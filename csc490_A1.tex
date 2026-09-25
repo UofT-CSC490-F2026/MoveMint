@@ -1,0 +1,385 @@
+\documentclass[11pt,letterpaper]{article}
+ 
+% ---------- Packages ----------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{charter}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{microtype}
+\usepackage{parskip}
+\usepackage{array,tabularx,booktabs,xltabular}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[table]{xcolor}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+ 
+% ---------- Styling ----------
+\definecolor{mint}{HTML}{1F8A70}
+\definecolor{mintlight}{HTML}{E8F5F1}
+\hypersetup{colorlinks=true,urlcolor=mint,linkcolor=black}
+ 
+\titleformat{\section}{\Large\bfseries\color{mint}}{}{0pt}{}
+\titleformat{\subsection}{\large\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlength{\parskip}{5pt}
+\setlist{nosep,leftmargin=1.4em,topsep=2pt}
+ 
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\cat}[1]{\multicolumn{3}{l}{\cellcolor{mintlight}\textbf{#1}}\\*}
+\newcommand{\src}[2]{\textbf{#1}\newline{\scriptsize\href{#2}{[link]}}}
+ 
+\begin{document}
+ 
+% =====================================================================
+% Title page
+% =====================================================================
+\begin{titlepage}
+  \centering
+  \vspace*{2.5in}
+  {\Huge\bfseries\color{mint} MoveMint\par}
+  \vspace{0.4in}
+  {\LARGE CSC490 --- Assignment 1\par}
+  \vspace{0.8in}
+  {\large
+  \begin{tabular}{ll}
+    Alessia Ruberto & 1008910680 \\
+    Emily Shen      & 1009055898 \\
+    Erin Kim        & 1008933950 \\
+    Karyna Lim      & 1008846082 \\
+  \end{tabular}\par}
+  \vfill
+  {\large September 2026\par}
+\end{titlepage}
+ 
+% =====================================================================
+% Part One
+% =====================================================================
+\section*{Part One: Interest Statements}
+ 
+According to Statistics Canada, one in three older adults falls each year, and fall-related deaths among Canadian seniors (65+) rose 51\% between 2017 and 2022. The leading causes (weakened mobility, balance, and muscles) are often preventable through consistent physical activity. Beyond physical injury, seniors who develop a fear of falling frequently restrict their daily activities, leading to reduced physical function and further loss of independence over time. This issue is personal to our team, as many of us have aging loved ones, and we understand how hard it is to find time to research preventive strategies. We want to build a product that delivers targeted physiotherapy programs to help seniors build strength, improve balance, and prevent falls. While the fitness app market is saturated, we see a clear opportunity to design technology around the specific needs and accessibility requirements of older adults, a population that is growing rapidly.
+ 
+\textbf{Alessia:} My motivation for this project comes from my grandmother's recovery after knee replacement surgery; she found her digital physiotherapy system difficult to use and set up on her own, which inspired me to create a more accessible solution that seniors can use independently and safely.
+ 
+\textbf{Karyna:} My social media has been flooded with longevity workout trends, reminding me to encourage my aging loved ones to prioritize mobility. My family member's recent low bone density diagnosis further motivates me to create a physio-centered product. On the technical side, I'm excited to build scalable, industry-grade systems and integrate computer vision for ML model training. I also look forward to refining product UX and accuracy based on real feedback from physiotherapists and older patients.
+ 
+\textbf{Erin:} I am hoping that through this project we will give the seniors around us independence and confidence through a more accessible form of physiotherapy. I'm also excited to learn more about building an ML system integrated with computer vision, as I don't have much experience with CV. It will also be interesting to build a system that has low enough latency to make our application feel like a real-time live feedback system.
+ 
+\textbf{Emily:} This project resonates with me because I used to work at a pharmacy in high school. Most of the patients were seniors and a lot of them got prescriptions for pain, both chronic and not. This project is also a reminder for me to keep active because if we don't take care of ourselves now, it'll be harder to stay healthy later in life. On the technical side, I'm excited to get hands-on experience with machine learning and computer vision and to improve my industry-applicable skills like architecture design. I am especially excited about evaluating our model accuracy.
+ 
+% =====================================================================
+% Part Two
+% =====================================================================
+\section*{Part Two: Landscape Analysis}
+ 
+{\small
+\renewcommand{\arraystretch}{1.15}
+\setlength{\LTpre}{2pt}\setlength{\LTpost}{0pt}
+\begin{xltabular}{\linewidth}{@{}L{0.17\linewidth} L{0.36\linewidth} Y@{}}
+\toprule
+\textbf{Relevant item} & \textbf{Description} & \textbf{Commentary} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Relevant item} & \textbf{Description} & \textbf{Commentary} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\cat{Open Source Technology}
+\src{MediaPipe Pose Landmarker}{https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker} &
+On-device ML framework by Google that detects 33 body landmarks in real time from a webcam. It is optimized for fitness applications, free, open source, and lightweight for varying devices. It is extendable for fall prevention and has been generalized for exercise-form research. &
+Foundational technology for our project since it is web-compatible and privacy-preserving (local processing). Since MediaPipe outputs both 2D and 3D coordinates, it enables vertical position tracking and form assessment from joint angles. Note: most of the training data is from younger people. \\
+\cat{Clinical Evidence}
+\src{Otago Exercise Programme}{https://www.frontiersin.org/journals/public-health/articles/10.3389/fpubh.2025.1522952/full} &
+A home-based strength and balance program built for fall prevention. A 2025 meta-analysis of 15 RCTs (1,278 adults aged 60--92) found significant gains in balance, gait and lower-limb strength. &
+Provides an evidence-backed exercise library: sit-to-stand, knee extension, hip abduction, heel raises, and single-leg stance. We can personalize routines since the exercises allow for progression. \\
+\cat{Datasets}
+\src{KIMORE}{https://ieeexplore.ieee.org/document/8736767} &
+Kinect RGB-D and skeleton recordings of rehab exercises. Includes healthy subjects and patients (stroke, Parkinson's, back pain), with physician-assigned quality scores. &
+Relevant to our users since it is based on impaired, older participants and clinical scores. The skeleton format differs from MediaPipe, so joint mapping and/or pose re-extraction from videos is needed for compatibility. \\
+\src{MobiPhysio} 
+{https://www.sciencedirect.com/science/article/pii/S2352340926001885#refdata001} &
+3,686 smartphone videos of 58 participants performing 9 Active Range of Motion physiotherapy exercises, scored 0--100 by physiotherapists. &
+Good for bootstrapping form classifiers on hip-relevant moves. It does not include older adults (ages 18--50), so a model trained on it may not transfer to seniors. \\
+\cat{Research}
+\src{Artificial intelligence in physical rehabilitation}{https://www.sciencedirect.com/science/article/pii/S0933365723002075} &
+Systematic review of 28 clinically tested ML-supported rehab projects spanning apps, robotics, gaming, and wearables. Solutions had varying implementation barriers (accuracy, user fatigue, ease of use). &
+CV and AI for rehab is a growing field with room to explore, but proper clinical evaluation is required to measure AI effectiveness; clinical impact was measured ambiguously and many solutions are early-stage. Past criticism highlights the need for simple, intuitive UI/UX for seniors and caregivers. \\
+\src{Exercise Posture Correction using MediaPipe and ML}{https://ieeexplore.ieee.org/document/11441289} &
+Real-time webcam-based posture correction using MediaPipe Pose and classical ML models (Logistic Regression, KNN) for exercise validation (squats, planks, bicep curls), achieving 97--99\% accuracy. &
+Targets general fitness, not senior mobility or fall detection. Shows classical ML on pose landmarks is sufficient (no heavy deep learning), though complexity depends on physiotherapy-recommended moves. MediaPipe accuracy may be limited by lighting and camera angle, so our solution must guide users on optimal environment setup. \\
+\cat{Company Products}
+\src{AVA by ForesightCares}{https://massaitc.org/2025/06/11/upcoming-webinar-tuesday-june-24-4pm-et-technological-advancements-in-functional-assessments-and-fall-prevention/} &
+An AI-powered movement assessment platform that analyses movement patterns with computer vision video on a mobile app. Mainly targets fall-risk assessments set up by caregivers in senior group or independent homes. Founded by University of North Carolina professors, in collaboration with the North Carolina government to promote at-home usage. &
+Exists as a platform for physio assessment at scale but lacks preventative guided exercise routines and live form feedback; exercises arrive as a static guide, and it is iPad-only. Its close work with physiotherapists and senior wellness directors enables accurate feedback, and our solution will seek similar structured guidance. \\
+\src{Rehabify}{https://www.rehabify.co/} &
+Gamified physiotherapy and active-ageing exercises through camera-based motion-tracking games targeting strength, balance, coordination, and cognitive health. &
+Simplified setup and activities but lacks user personalization and assessment. We can borrow gamification for fitness motivation since the concept provides great UX. \\
+\src{Hinge Health}{https://www.hingehealth.com/} &
+Digital health-care company with a senior fall-prevention program via exercise therapy. Acquired wrnch, a CV motion-tracking software, for skeletal joint tracking and 3D pose inference. In a 2026 non-randomized trial ($n=687$) there were 37\% fewer reported falls and 57\% lower odds of ER visits. &
+A strong competitor that has shown profitability. However, it is sold through US employers and health plans and relies on paid clinician staff. That leaves room for a Canadian, family-caregiver-driven, low-setup product. \\
+\src{Exer Health}{https://www.exer.ai/product/health} &
+Clinician-prescribed home exercise apps with on-device CV (Exer Health, Gait, Physio). &
+Closest match to our workflow, where a physiotherapist schedules and the patient presses play. It is aimed at MSK clinics in general, not seniors' accessibility needs or family involvement. \\
+\end{xltabular}
+}
+ 
+% =====================================================================
+% Part Three
+% =====================================================================
+\section*{Part Three: Project Outline}
+ 
+\subsection*{Problem Statement}
+Mobility becomes more essential for maintaining independence and quality of life as people age. However, declining muscle strength, balance, and flexibility can make everyday activities, such as climbing stairs, standing from a chair, or carrying groceries, more difficult and increase the risk of falls and injuries. As Canada experiences a demographic shift toward an aging population, more seniors may face mobility-related challenges and reduced independence. Additionally, limited access to personalized support can make it difficult for seniors to maintain their physical health consistently.
+ 
+\subsection*{Proposed Solution}
+We propose developing a web app that guides seniors through preventative strength, balance, and mobility exercises at home. The app would provide scheduled routines with text-to-speech coaching, use computer vision (CV) to assess form and count repetitions, and track exercise progress and consistency. It would also include CV-based fall detection, with alerts sent to a trusted family member to allow for safe, independent exercise. Exercise routines would be scheduled in advance by a caregiver, physiotherapist, or doctor, allowing seniors to simply receive a reminder and press play to begin their routine.
+ 
+\subsection*{Technical Approach and Milestones}
+We will develop a web app using React for the frontend, Python for the backend, and AWS for cloud hosting and data storage. We will use a pretrained pose-estimation model, such as MediaPipe Pose or equivalent, to extract body landmarks from the user's camera. Using these landmarks, we will develop and evaluate machine learning models for exercise form assessment and fall detection, alongside algorithms for range-of-motion tracking and repetition counting. The backend will manage exercise routines, progress data, and caregiver alerts.
+ 
+\textbf{Milestone 1: Research and Design}
+\begin{itemize}
+  \item Research senior-friendly hip mobility exercises and create initial training datasets.
+  \item Define the app's technical architecture, user flow, visual design, and accessibility requirements.
+\end{itemize}
+\textbf{Milestone 2: Core App Development}
+\begin{itemize}
+  \item Develop a CV system to assess form, range of motion, and repetitions for selected exercises, targeting over 70\% accuracy.
+  \item Build the core web app interface, including scheduled routines, reminders, exercise playback, and progress tracking.
+\end{itemize}
+\textbf{Milestone 3: MVP Integration and Deployment}
+\begin{itemize}
+  \item Integrate the CV system, text-to-speech coaching, caregiver or physiotherapist scheduling, and fall detection with family alerts.
+  \item Deploy a functional minimum viable product for testing.
+\end{itemize}
+\textbf{Milestone 4: Testing and Refinement}
+\begin{itemize}
+  \item Improve the accuracy of the exercise analysis and fall detection systems.
+  \item Test the interface with seniors and refine the app based on their feedback.
+\end{itemize}
+ 
+\subsection*{Unknowns To Investigate}
+\begin{itemize}
+  \item Are the CV features feasible within our timeline, given training data requirements and real-time processing latency constraints?
+  \item How can we ensure reliable fall detection while minimizing false alerts and accounting for falls outside the camera's view?
+  \item Most of our data (from MediaPipe's training data to our exercise form datasets) is limited to younger, healthier people. How can we mitigate the bias?
+  \item How can we design an accessible interface that accommodates seniors with varying levels of technological literacy?
+  \item Would seniors find the app useful and be willing to incorporate it into their lifestyle?
+\end{itemize}
+ 
+% =====================================================================
+% Part Four
+% =====================================================================
+\section*{Part Four: Press Release}
+{\small\itshape See Appendix A for iterations and feedback notes.}
+ 
+\begin{center}
+  {\large\bfseries MoveMint Helps Seniors Build Strength and Balance to Prevent Falls, Right at Home\par}
+  \vspace{3pt}
+  {\itshape A simple at-home exercise platform that gives older adults real-time feedback as they practice the fall-prevention exercises their doctor prescribes.\par}
+\end{center}
+ 
+\textbf{TORONTO, ON --- September 25, 2026} --- Today, MoveMint announced their platform to help seniors practice fall-prevention exercises at home with greater confidence. Using the camera on a phone, tablet, or laptop, MoveMint guides and gives feedback on every movement with clear visual and audio cues. Healthcare professionals can also view session information and progress between appointments, extending support beyond the clinic. No wearables or special equipment are needed.
+ 
+About 1 in 3 seniors will fall each year, according to the Public Health Agency of Canada. Falls can lead to serious injuries such as hip and arm fractures. Strength and balance exercises can lower that risk, but only when done consistently and correctly. At home, without a healthcare professional to guide them, many can't tell whether their form is right, whether they've done enough repetitions, or whether they're improving. Doing an exercise incorrectly can even lead to strain or injury, so many stop.
+ 
+``Our goal is to help people keep moving and build confidence in their movement, one exercise at a time,'' said Alessia Ruberto, co-founder of MoveMint. ``We all want to stay healthy and independent so we can keep enjoying life and spending time with our families. Staying strong and balanced helps us keep doing the things we love.''
+ 
+MoveMint brings guided exercise into the home. Doctors assign a personalized plan, and MoveMint uses the device's camera to check posture, balance, range of motion, and repetitions. Visual and audio cues let users focus on the movement instead of the screen, and clinicians can review session summaries between appointments to spot concerns early. In early use, healthcare professionals observed a 120\% increase in patients completing their given daily exercises compared with those using printed handouts or online tutorial links.
+ 
+``Many seniors I see come to me after a fall,'' said Dr.\ Robert Doe, a physiatrist and clinic partner. ``I've seen how hard recovery can be. With MoveMint, my patients make fall prevention part of their regular routine, and I can spot concerns between appointments before they become serious. MoveMint supports my guidance and never replaces it.''
+ 
+Getting started for older adults takes minutes. They open their plan on any device with a camera and prop it up a few metres away. They tap ``Start,'' and MoveMint walks them through each movement.
+ 
+``I always knew I should be working on my balance, but I never knew if I was doing it right,'' said Bartholomew Wilson, 70, an early user. ``MoveMint gave me feedback on every exercise. After six weeks, I can stand up from a chair without using my hands, and I can hold my grandson without worrying about my balance.''
+ 
+MoveMint is available now to individuals and clinics across Ontario. Patients can use it at no additional cost through OHIP if prescribed by their doctor. To learn more, visit MoveMint.ca.
+ 
+% =====================================================================
+% Citations
+% =====================================================================
+\newpage
+\section*{Citations}
+\begin{list}{}{\setlength{\leftmargin}{0.5in}\setlength{\itemindent}{-0.5in}\setlength{\itemsep}{6pt}}
+\item Deshpande, Nandini, et al. ``Activity Restriction Induced by Fear of Falling and Objective and Subjective Measures of Physical Function: A Prospective Cohort Study.'' \textit{Journal of the American Geriatrics Society}, vol.~56, no.~4, Apr.~2008, pp.~615--20, \url{https://doi.org/10.1111/j.1532-5415.2007.01639.x}. Accessed 24 September 2026.
+\item Fletcher, Paula C., et al. ``Risk Factors for Restriction in Activity Associated With Fear of Falling Among Seniors Within the Community.'' \textit{Journal of Patient Safety}, vol.~6, no.~3, Sept.~2010, pp.~187--91, \url{https://doi.org/10.1097/pts.0b013e3181f1251c}. Accessed 24 September 2026.
+\item ``Physical activity and sedentary behaviour: a brief to support older people.'' \textit{World Health Organization (WHO)}, 2022, \url{https://www.who.int/publications/i/item/9789240064096}. Accessed 24 September 2026.
+\item ``Population projections: Canada, provinces and territories, 2023 to 2073.'' \textit{Government of Canada}, 2024, \url{https://www150.statcan.gc.ca/n1/daily-quotidien/240624/dq240624b-eng.htm}. Accessed 24 September 2026.
+\item ``Seniors' Falls in Canada: Second Report.'' \textit{Canada.ca}, 2014, \url{https://www.canada.ca/en/public-health/services/publications/healthy-living/seniors-falls-canada-second-report.html}. Accessed 24 September 2026.
+\item ``Surveillance report on falls among older adults in Canada.'' \textit{Canada.ca}, \url{https://www.canada.ca/en/public-health/services/publications/healthy-living/surveillance-report-falls-older-adults-canada.html}. Accessed 24 September 2026.
+\item ``Technical report: Injury resulting from falls among Canadians age 65 and over on the analysis of data from the.'' \textit{Public Health Agency of Canada (PHAC) | Agence de la sant\'e publique du Canada (ASPC)}, \url{https://www.phac-aspc.gc.ca/seniors-aines/alt-formats/pdf/publications/pro/injury-blessure/seniors_falls/technical-report-injury_e.pdf}. Accessed 24 September 2026.
+\end{list}
+ 
+% =====================================================================
+% Appendix A
+% =====================================================================
+\newpage
+\section*{Appendix A: Press Release Iterations and Feedback}
+ 
+\newcommand{\prhead}[2]{\begin{center}{\bfseries #1\par}\vspace{2pt}{\itshape #2\par}\end{center}}
+\newenvironment{pr}{\begin{quote}\small}{\end{quote}}
+ 
+\subsection*{Iteration 1 (before scoping the project more clearly)}
+\textbf{Notes:}
+\begin{itemize}
+  \item \textbf{Pros:}
+  \begin{itemize}
+    \item Seems to have all the components (heading, subheading, summary, problem, solution, quotes, next steps).
+    \item Problem paragraph is clear and emphasizes the severity and why we want to solve it.
+  \end{itemize}
+  \item \textbf{Cons:}
+  \begin{itemize}
+    \item Maybe more quotes from clients and from us.
+    \item A bit too technical for a press release. Maybe stray away from AI and computer vision because it might cause fear about data privacy (can answer this in the FAQ).
+    \item Still need to scope; haven't decided on the specific body parts to target and whether we should go a more preventative route.
+    \item Should focus on the user more, rather than how it works or how to use it, for the majority of the press release.
+    \item Wording of the whole press release feels choppy, not really PR.
+    \item Some words aren't very professional in the beginning, like ``watches you'' and ``can't tell''.
+    \item Says ``you'' a lot. We should make it third person, so it sounds more like a press release announcement than an ad.
+  \end{itemize}
+\end{itemize}
+ 
+\begin{pr}
+\prhead{MoveMint Helps You Know You're Doing Your Rehab Exercises Right, Without Leaving Home}{People recovering from injury or surgery can now get real-time feedback using AI on their exercises through any device's camera, while their physiotherapist or doctor follows their progress between visits.}
+ 
+\textbf{TORONTO, ON, September 25, 2026} --- Today, MoveMint launched a web application that watches you do your rehabilitation exercises through your camera and tells you, as you move, whether you're doing them correctly. No special equipment is needed. Physiotherapists can also see how their patients are doing between appointments.
+ 
+After an injury or surgery, most people are sent home with a set of exercises and a few minutes of instruction. From there, they're on their own. They can't tell whether their form is right, whether they're pushing too hard or not enough, or whether they're helping or hurting their recovery. Physiotherapists face the same blind spot, too. They only find out how home exercises went at the next appointment, which may be weeks away. In a survey of 300 Ontario patients commissioned by the startup, more than half said they were unsure they were doing their home exercises correctly.
+ 
+MoveMint uses computer vision to follow your movements and compare them to the exercise you've been prescribed. If your form drifts away from what's intended, it tells you right away, so you can correct it mid-exercise rather than repeating it wrong for weeks. With your consent, your physiotherapist can see how often you exercise, how many repetitions you complete, and how closely your form matches the target, and adjust your plan without waiting for your next visit. Video is processed on your device and is never uploaded or stored. Only exercise results are saved.
+ 
+``I spent years watching patients leave my clinic confident, only to come back weeks later and realize they had been doing their exercises incorrectly every day. They weren't careless. They just had no way to know. MoveMint gives them that feedback at home, so they can exercise with confidence instead of guessing,'' said Dr.\ Bob.
+ 
+To get started, open MoveMint.ca in any modern browser, enter the plan code from your physiotherapist or choose a starter plan, place your device where the camera can see you, and begin. MoveMint is free for patients during its launch period, with clinics paying a monthly fee per active patient. It currently supports exercises for the knee, shoulder, hip, and lower back, including common post-surgical recovery programs.
+ 
+``MoveMint gives me feedback while I exercise instead of making me guess whether I'm doing the stuff correctly,'' said Bartholomew, a MoveMint pilot user recovering from a knee replacement.
+ 
+Get started today at MoveMint.ca.
+\end{pr}
+ 
+\subsection*{Iteration 2}
+\textbf{Changes:}
+\begin{itemize}
+  \item Changed scope to a fall-prevention exercise platform for seniors, with the target audience of healthcare professionals and individuals.
+  \item Made it more professional and more like a press release announcement.
+  \item Added more quotes from the founders (us) and doctors (another client).
+\end{itemize}
+\textbf{Notes:}
+\begin{itemize}
+  \item \textbf{Pros:} More professional; quotes make sense and fit a role in the press release.
+  \item \textbf{Cons:}
+  \begin{itemize}
+    \item May be too healthcare-professional focused now; we still want to cater to older adults who need fall prevention.
+    \item The problem paragraph can still use some changing: add real-life stats rather than a fake survey, and better wording.
+    \item The solution paragraph can still use some changing: a more user-friendly description of the web app, only saying the main things and not the small things.
+    \item Perhaps revise the quotes, heading, and subheading to be stronger, more user focused, and more appealing to the audience.
+  \end{itemize}
+\end{itemize}
+ 
+\begin{pr}
+\prhead{MoveMint Launches Giving Seniors Real-Time Feedback on Balance and Strength Exercises at Home}{Health professionals can now see whether prescribed exercises are being done, and done correctly, between visits.}
+ 
+\textbf{TORONTO, ON, September 25, 2026} --- Today, MoveMint announced their web application that uses any device's camera to guide and give older adults through balance and strength exercises and correct their form in real time. Clinicians can monitor progress remotely and adjust each patient's plan between appointments. It requires no special equipment.
+ 
+Falls are a leading cause of injury among older adults, and exercise focused on balance and strength is one of the most effective ways to reduce fall risk. But exercise only works when it is done correctly and consistently. Most patients receive a printed handout, guided videos or at best, a console for them to use to practice alone at home. Many cannot tell whether their posture, stance, or pace is right, and clinicians typically learn how it went only at the next visit, often weeks later. In a survey of 300 Ontario patients commissioned by MoveMint, more than half said they were unsure they were doing their home exercises correctly.
+ 
+MoveMint solves this by following a patient's movements and comparing them to the prescribed exercise, such as sit-to-stands. Real-time audio feedback and on-screen cues help correct and guide patients through the exercises so the changes happen mid-exercise rather than after weeks of repeating it wrong. With the patient's consent, clinicians see how often each patient exercises, how many repetitions they complete, and how closely their form matches the target. That lets them adjust the plan, flag declining performance early, and focus appointment time on the patients who need it most. Video is processed on the patient's device and is never uploaded or stored. Only exercise results are saved.
+ 
+``Fall prevention depends on what patients do between appointments, and until now that has been invisible to me,'' said Dr.\ Bob, a physiatrist and MoveMint pilot client. ``With MoveMint I can see who is doing my exercises, who is struggling with balance, and who needs a change to their plan. I can act weeks earlier than I could before and provide the best care for my patients.''
+ 
+``We started MoveMint after experiencing what a fall does to a loved one and learning about the statistics here in Canada,'' said Alessia Ruberto, co-founder of MoveMint. ``They weren't careless. They had no way to know. For someone at risk of falling, that prevention matters. Our goal is to give every patient confidence in their everyday movement and give every clinician a clear view of how their patients are doing before it's too late.''
+ 
+Getting started is simple. Patients open MoveMint.ca in any modern browser, enter the plan code from their clinician, place their device where the camera can see them, and begin.
+ 
+``I used to wonder whether I was doing my balance exercises properly or just going through the motions,'' said Bartholomew Wilson, a MoveMint pilot user. ``Now I know as I do them, and I feel steadier on my feet.''
+\end{pr}
+ 
+\subsection*{Iteration 3}
+\textbf{Changes:}
+\begin{itemize}
+  \item Added more meaningful statistics and quotes from an older adult, a doctor, and us.
+  \item Reworded sentences to be more senior-focused and even less technical.
+  \item Changed the heading and subheading to be more people-focused rather than product-focused.
+\end{itemize}
+\textbf{Notes:}
+\begin{itemize}
+  \item \textbf{Pros:} The quotes from the founders and health professional are more about the goal and a motivation everyone has as they grow older.
+  \item \textbf{Cons:}
+  \begin{itemize}
+    \item ``Older adults'' is repetitive.
+    \item Maybe add a statement about how it's not replacing doctors but supporting them.
+    \item Have a bit more on the health-professional side: why they should use it for their patients too.
+  \end{itemize}
+\end{itemize}
+ 
+\begin{pr}
+\prhead{MoveMint Aims to Help Older Adults Build the Strength and Balance to Prevent Falls}{A simple at-home exercise website that gives older adults real-time feedback as they practice fall prevention exercises their clinician prescribes.}
+ 
+\textbf{TORONTO, ON --- September 25, 2026} --- Today, MoveMint announced their website designed to help older adults practice fall-prevention exercises at home with greater confidence. Using the camera on any device, MoveMint counts repetitions, checks posture and balance, and guides every movement with visual and audio cues. Healthcare professionals can also view information on the session and progress between appointments, supporting the patient's well-being beyond the clinic. No wearables or special equipment are needed.
+ 
+About 1 in 3 Canadian older adults falls each year, according to the Public Health Agency of Canada, and that can lead to serious injuries like hip and arm fractures. Strength and balance exercises can lower that risk, but only when done consistently and correctly. At home, without a healthcare professional to guide them and having only papers or guided videos, many can't tell whether their form is right, whether they've done enough repetitions, or whether they're improving. Doing an exercise incorrectly can even lead to injury, so many stop.
+ 
+``Our goal is to help people keep moving and build confidence in their movement, one exercise at a time,'' said Erin Kim, Karyna Lim, Alessia Ruberto, and Emily Shen, co-founders of MoveMint. ``Staying strong and balanced will help us continue doing the things we love with confidence.''
+ 
+MoveMint brings guided exercise into the home. Healthcare professionals can provide seniors with exercises through the platform, and patients can practice them at home while MoveMint provides real-time feedback on posture, balance, range of motion, and repetitions. Visual and audio feedback allows users to focus on their exercises instead of constantly looking at the screen.
+ 
+``Many adults of older age I see come to me after a fall and that has already changed their lives,'' said Dr.\ Bob, a physiatrist and MoveMint pilot client. ``I've seen how difficult it can be to recover from a fall. There's so many injuries that you deal with. With MoveMint, I see how useful it is to my patients. These at-home exercises that focus on strength, balance, and mobility helps them make fall prevention part of their regular routine.''
+ 
+Getting started with MoveMint is designed to be simple. Healthcare professionals can provide patients with exercises through the platform, and patients can access MoveMint from any device with a camera. Once an exercise session begins, MoveMint guides the user through the movements and provides feedback as they exercise.
+ 
+``Sometimes I know I should be doing exercises to work on my balance, but it can be hard to know if I'm doing them correctly when I'm by myself,'' said Bartholomew Wilson, a MoveMint test user. ``[MoveMint] gives me feedback while I exercise, so I know I'm doing the movements properly.''
+\end{pr}
+ 
+\subsection*{Iteration 4 (before the final)}
+\textbf{Changes:}
+\begin{itemize}
+  \item Added sentences about not replacing doctors, and a conclusion.
+  \item Minor tweaks to sentences.
+\end{itemize}
+\textbf{Notes:}
+\begin{itemize}
+  \item \textbf{Pros:}
+  \begin{itemize}
+    \item Clear customer value and problem paragraph.
+    \item Quotes from founders, doctors, and actual patients are meaningful.
+    \item Clear on not replacing doctors.
+  \end{itemize}
+  \item \textbf{Cons:}
+  \begin{itemize}
+    \item Too long; not within the guideline.
+    \item Some repetition throughout the paragraphs, like healthcare professionals giving exercises.
+    \item The paragraph on not replacing doctors might sound too defensive; we should reword it.
+    \item No specific results; should probably add tangible results.
+    \item Quotes could use extra fixing and phrasing checks: Dr.\ Bob should have a full name for professionalism; four people in one quote might be too much (and we are not old ourselves); the user quote is not relatable and has no outcome.
+    \item Check spelling and grammar.
+    \item Price: maybe mention coverage, for example \url{https://yourdoctors.online/newsroom/your-doctors-online-launches-ohip-covered-virtual-specialist-consultations-in-ontario/}.
+  \end{itemize}
+\end{itemize}
+ 
+\begin{pr}
+\prhead{MoveMint Helps Seniors Build the Strength and Balance to Prevent Falls, Right at Home}{A simple at-home exercise platform that gives older adults real-time feedback as they practice fall prevention exercises their clinician prescribes.}
+ 
+\textbf{TORONTO, ON --- September 25, 2026} --- Today, MoveMint announced their platform designed to help seniors practice fall-prevention exercises at home with greater confidence. Using the camera on a phone, tablet, or laptop, MoveMint counts repetitions, checks posture and balance, and guides every movement with clear visual and audio cues. Healthcare professionals can also view exercise-session information and progress between appointments, helping extend support beyond the clinic. No wearables or special equipment are needed.
+ 
+About 1 in 3 Canadian seniors falls each year, according to the Public Health Agency of Canada, and a fall can lead to serious injuries such as hip and arm fractures. Strength and balance exercises can lower that risk, but only when done consistently and correctly. At home, without a healthcare professional to guide them, many can't tell whether their form is right, whether they've done enough repetitions, or whether they're improving. Doing an exercise incorrectly can even lead to strain or injury, so many stop.
+ 
+``Our goal is to help people keep moving and build confidence in their movement, one exercise at a time,'' said Erin Kim, Karyna Lim, Alessia Ruberto, and Emily Shen, co-founders of MoveMint. ``As we become older, we want to stay healthy and independent so we can keep enjoying life and spending time with our families. Staying strong and balanced will help us continue doing the things we love with confidence.''
+ 
+MoveMint brings guided exercise into the home using a device's camera. Healthcare professionals can provide patients with appropriate exercises through the platform, and patients can practice them at home while MoveMint provides feedback on posture, balance, range of motion, and repetitions. Visual and audio feedback allows users to focus on their exercises instead of constantly looking at the screen.
+ 
+``Many adults of older age I see come to me after a fall and that has already changed their lives,'' said Dr.\ Bob, a physiatrist and MoveMint pilot client. ``I've seen how difficult it can be to recover from a fall. With MoveMint, I see how useful it is to my patients. These at-home exercises that focus on strength, balance, and mobility helps them make fall prevention part of their regular routine.''
+ 
+Getting started with MoveMint is designed to be simple. Healthcare professionals can provide patients with exercises through the platform, and patients can access MoveMint from any device with a camera. Once an exercise session begins, MoveMint guides the user through the movements and provides feedback as they exercise.
+ 
+``Sometimes I know I should be doing exercises to work on my balance, but it can be hard to know if I'm doing them correctly when I'm by myself,'' said Bartholomew Wilson, a MoveMint test user. ``[MoveMint] gives me feedback while I exercise, so I know I'm doing the movements properly.''
+ 
+MoveMint is designed to help, not replace, professional guidance. Healthcare professionals determine which exercises are appropriate for their patients, while MoveMint helps patients practice those exercises consistently at home. Healthcare professionals can also review summarized information about exercise sessions, giving them additional context about their patients' activity between appointments, pinpointing any areas of concern early.
+ 
+To learn more about MoveMint, visit MoveMint.ca.
+\end{pr}
+ 
+\end{document}
