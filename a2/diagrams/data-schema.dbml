@@ -1,0 +1,104 @@
+// DBML diagram for the silver-layer MediaPipe Parquet schema.
+// Syntax reference: https://dbml.dbdiagram.io/docs/
+// Custom types preserve the intended Parquet/Arrow types.
+
+Project MoveMint_Pose_Parquet {
+  Note: '''
+    One exercise and one tracked participant per recording.
+    Recording is a metadata manifest. PoseFrame and RepAnnotation are separate
+    Parquet tables; frames are not stored as a list inside Recording.
+    Keys and references describe logical relationships; Parquet does not enforce them.
+    Account details, clinical data, and metadata registries remain in Postgres.
+    Store schema_version in Parquet key-value metadata.
+  '''
+}
+
+Table Recording {
+  recording_id string [pk, not null, note: 'Unique recording identifier']
+  exercise_id string [not null, note: 'External reference to exercise library']
+  participant_id string [not null, note: 'Pseudonymous subject ID; split training data by subject']
+  source_dataset string [not null, note: 'Dataset name or custom recording']
+  video_uri string [null, note: 'Retained only when permitted']
+  frame_count int32 [not null, note: 'Original video frame count']
+  duration_ms int64 [not null, note: 'Original recording duration in milliseconds']
+
+  Note: 'One row per recording; metadata manifest rather than video contents.'
+}
+
+Table PoseFrame {
+  recording_id string [not null, ref: > Recording.recording_id]
+  frame_index int32 [not null, note: 'Original zero-based frame index, preserved when detection fails']
+  timestamp_ms int64 [not null, note: 'Elapsed time since recording start; use source timestamps, not assumed constant FPS']
+  model_version_id string [not null, note: 'External model registry reference; exact extractor version']
+  landmark_set_id string [not null, note: 'External landmark registry reference; joint definitions and coordinate conventions']
+  pose_detected boolean [not null, note: 'False when no pose is detected']
+  image_landmarks "Landmark[]" [null, note: 'Parquet LIST of Landmark STRUCTs; image x/y normalized by width/height; z is relative depth']
+  world_landmarks "Landmark[]" [null, note: 'Parquet LIST of Landmark STRUCTs; estimated xyz in metres relative to hip midpoint']
+
+  indexes {
+    (recording_id, frame_index, model_version_id) [pk]
+  }
+
+  Note: '''
+    One row per original frame per model version, including failed detections.
+    If pose_detected is false, both landmark lists are NULL, never zero-filled.
+    A detected MediaPipe pose has 33 landmarks per supplied list.
+    Both lists use the same landmark_set_id; joint_id is unique within each list.
+    Re-extraction with another model version produces distinct frame keys.
+  '''
+}
+
+// Shown as a table only to visualize the reusable nested record type.
+// No FK lines connect these fields: Landmark[] is nesting, not a relational join.
+Table Landmark {
+  joint_id int16 [not null, note: 'Joint ID within landmark_set_id; MediaPipe IDs 0 through 32']
+  x float32 [not null, note: 'Image: width-normalized; world: metres']
+  y float32 [not null, note: 'Image: height-normalized; world: metres']
+  z float32 [not null, note: 'Image: relative depth from hip midpoint, approximately image-x scale; world: metres']
+  visibility float32 [null, note: 'Estimated visibility, 0 to 1']
+  presence float32 [null, note: 'Estimated presence, 0 to 1, if supplied by extractor']
+
+  Note: 'Nested STRUCT used by both PoseFrame landmark lists. Not a separate stored table; joint_id is not globally unique.'
+}
+
+Table RepAnnotation {
+  recording_id string [not null, ref: > Recording.recording_id]
+  rep_index int32 [not null, note: 'Zero-based repetition index within the recording']
+  start_frame int32 [not null, note: 'First included original video frame']
+  end_frame int32 [not null, note: 'First excluded original video frame']
+  start_ms int64 [not null, note: 'Inclusive elapsed-time boundary in milliseconds']
+  end_ms int64 [not null, note: 'Exclusive elapsed-time boundary in milliseconds']
+
+  indexes {
+    (recording_id, rep_index) [pk]
+  }
+
+  Note: '''
+    One row per repetition; boundaries use original frame/timestamp space
+    across model extractions.
+    Require 0 <= start_frame < end_frame <= Recording.frame_count and
+    0 <= start_ms < end_ms <= Recording.duration_ms.
+    Example: start_frame=30, end_frame=120 selects frames 30 through 119.
+  '''
+}
+
+Note Legend {
+  '''
+    PK = Primary Key; a composite key combines multiple fields.
+    FK = Foreign Key; a reference to another entity.
+    ID = Identifier.
+    URI = Uniform Resource Identifier; location of a resource.
+    ms = Milliseconds. FPS = Frames Per Second.
+    int16 / int32 / int64 = 16 / 32 / 64-bit signed integers.
+    float32 = 32-bit floating-point number.
+    boolean = True or false.
+    LIST / [] = Ordered collection.
+    STRUCT = Record containing named fields.
+    NULL = Missing or unavailable value.
+    > = Many-to-one relationship (frames/repetitions to recording).
+    Landmark is a nested type, not a stored table.
+  '''
+}
+
+// MediaPipe coordinate reference:
+// https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker

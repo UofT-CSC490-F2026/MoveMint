@@ -1,0 +1,71 @@
+{
+  "version": "3.0.0",
+  "darkMode": true,
+  "gridEnabling": false,
+  "currentViewName": null,
+  "defaultView": {
+    "detailLevel": "All",
+    "relationshipMode": "All",
+    "tablePositions": [
+      {
+        "name": "Recording",
+        "schemaName": "public",
+        "x": 16,
+        "y": 16
+      },
+      {
+        "name": "PoseFrame",
+        "schemaName": "public",
+        "x": 448,
+        "y": 112
+      },
+      {
+        "name": "RepAnnotation",
+        "schemaName": "public",
+        "x": 448,
+        "y": 488
+      },
+      {
+        "name": "Landmark",
+        "schemaName": "public",
+        "x": 16,
+        "y": 315.9202249497782
+      }
+    ],
+    "tableGroupCollapseStates": [],
+    "stickyNoteLayouts": [],
+    "referencePaths": [
+      {
+        "firstFieldNames": [
+          "recording_id"
+        ],
+        "firstTableName": "Recording",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "recording_id"
+        ],
+        "secondTableName": "PoseFrame",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "recording_id"
+        ],
+        "firstTableName": "Recording",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "recording_id"
+        ],
+        "secondTableName": "RepAnnotation",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      }
+    ]
+  },
+  "views": {}
+}
