@@ -10,26 +10,50 @@
       {
         "name": "Recording",
         "schemaName": "public",
-        "x": 16,
-        "y": 16
+        "x": 427.2884211574724,
+        "y": 309.8666666666666
       },
       {
         "name": "PoseFrame",
         "schemaName": "public",
-        "x": 448,
-        "y": 112
+        "x": 779.288027738524,
+        "y": 309.8666666666666
       },
       {
         "name": "RepAnnotation",
         "schemaName": "public",
-        "x": 448,
-        "y": 488
+        "x": 787.7324940395765,
+        "y": 612.1777777777778
       },
       {
-        "name": "Landmark",
+        "name": "Exercise",
         "schemaName": "public",
-        "x": 16,
-        "y": 315.9202249497782
+        "x": 60.46261327470525,
+        "y": 307.08776052959183
+      },
+      {
+        "name": "Joint",
+        "schemaName": "public",
+        "x": 642.1465088582573,
+        "y": 866.2225561693731
+      },
+      {
+        "name": "TargetArea",
+        "schemaName": "public",
+        "x": 60.46261327470525,
+        "y": 629.511111111111
+      },
+      {
+        "name": "ExerciseTargetArea",
+        "schemaName": "public",
+        "x": 60.46261327470525,
+        "y": 464.36987926269836
+      },
+      {
+        "name": "LandmarkStruct",
+        "schemaName": "public",
+        "x": 653.3765330247749,
+        "y": 1015.1609402337027
       }
     ],
     "tableGroupCollapseStates": [],
@@ -61,6 +85,82 @@
           "recording_id"
         ],
         "secondTableName": "RepAnnotation",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "exercise_id"
+        ],
+        "firstTableName": "Exercise",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "exercise_id"
+        ],
+        "secondTableName": "Recording",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "joint_id"
+        ],
+        "firstTableName": "Joint",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "joint_id"
+        ],
+        "secondTableName": "Landmark",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "secondEndpointSide": "right",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "exercise_id"
+        ],
+        "firstTableName": "Exercise",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "exercise_id"
+        ],
+        "secondTableName": "ExerciseTargetArea",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "target_area_id"
+        ],
+        "firstTableName": "TargetArea",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "target_area_id"
+        ],
+        "secondTableName": "ExerciseTargetArea",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "joint_id"
+        ],
+        "firstTableName": "Joint",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "joint_id"
+        ],
+        "secondTableName": "LandmarkStruct",
         "secondSchemaName": "public",
         "secondRelation": "*",
         "checkPoints": []

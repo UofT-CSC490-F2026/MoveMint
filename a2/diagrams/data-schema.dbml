@@ -5,6 +5,7 @@
 Project MoveMint_Pose_Parquet {
   Note: '''
     One exercise and one tracked participant per recording.
+    All pose data uses the fixed MediaPipe Pose 33-landmark definitions.
     Recording is a metadata manifest. PoseFrame and RepAnnotation are separate
     Parquet tables; frames are not stored as a list inside Recording.
     Keys and references describe logical relationships; Parquet does not enforce them.
@@ -13,9 +14,50 @@ Project MoveMint_Pose_Parquet {
   '''
 }
 
+Table Exercise {
+  exercise_id string [pk, not null, note: 'Stable exercise-library identifier']
+  exercise_name string [not null, note: 'Display name, such as Sit-to-stand or Heel raises']
+
+  Note: 'Exercise library metadata stored in Postgres. Recordings reference the identifier; names can change without rewriting pose sequences. Target areas are assigned through ExerciseTargetArea.'
+}
+
+Enum TargetAreaType {
+  muscle_group
+  body_region
+}
+
+Table TargetArea {
+  target_area_id string [pk, not null, note: 'Stable target-area identifier']
+  target_area_name string [not null, note: 'Display name, such as Quadriceps, Glutes, Hips or Ankles']
+
+  indexes {
+    (target_area_name) [unique]
+  }
+
+  Note: 'Exercise target-area lookup stored in Postgres. Describes the intended muscle group or body region; independent of MediaPipe landmark definitions.'
+}
+
+Table ExerciseTargetArea {
+  exercise_id string [not null, ref: > Exercise.exercise_id]
+  target_area_id string [not null, ref: > TargetArea.target_area_id]
+
+  indexes {
+    (exercise_id, target_area_id) [pk]
+  }
+
+  Note: 'Many-to-many assignment: one exercise can target several areas, and one area can be targeted by several exercises. The composite key prevents duplicate assignments.'
+}
+
+Table Joint {
+  joint_id int16 [pk, not null, note: 'MediaPipe Pose landmark ID, 0 through 32']
+  joint_name string [unique, not null, note: 'MediaPipe joint name, such as left_knee, right_hip or nose']
+
+  Note: 'Joint-name lookup metadata stored in Postgres. Contains the 33 fixed MediaPipe Pose landmark definitions. Each nested LandmarkStruct resolves its name directly through joint_id.'
+}
+
 Table Recording {
   recording_id string [pk, not null, note: 'Unique recording identifier']
-  exercise_id string [not null, note: 'External reference to exercise library']
+  exercise_id string [not null, ref: > Exercise.exercise_id]
   participant_id string [not null, note: 'Pseudonymous subject ID; split training data by subject']
   source_dataset string [not null, note: 'Dataset name or custom recording']
   video_uri string [null, note: 'Retained only when permitted']
@@ -29,36 +71,35 @@ Table PoseFrame {
   recording_id string [not null, ref: > Recording.recording_id]
   frame_index int32 [not null, note: 'Original zero-based frame index, preserved when detection fails']
   timestamp_ms int64 [not null, note: 'Elapsed time since recording start; use source timestamps, not assumed constant FPS']
-  model_version_id string [not null, note: 'External model registry reference; exact extractor version']
-  landmark_set_id string [not null, note: 'External landmark registry reference; joint definitions and coordinate conventions']
   pose_detected boolean [not null, note: 'False when no pose is detected']
-  image_landmarks "Landmark[]" [null, note: 'Parquet LIST of Landmark STRUCTs; image x/y normalized by width/height; z is relative depth']
-  world_landmarks "Landmark[]" [null, note: 'Parquet LIST of Landmark STRUCTs; estimated xyz in metres relative to hip midpoint']
+  image_landmarks "LandmarkStruct[]" [null, note: 'Parquet LIST of LandmarkStruct STRUCTs; image x/y normalized by width/height; z is relative depth']
+  world_landmarks "LandmarkStruct[]" [null, note: 'Parquet LIST of LandmarkStruct STRUCTs; estimated xyz in metres relative to hip midpoint']
 
   indexes {
-    (recording_id, frame_index, model_version_id) [pk]
+    (recording_id, frame_index) [pk]
   }
 
   Note: '''
     One row per original frame per model version, including failed detections.
     If pose_detected is false, both landmark lists are NULL, never zero-filled.
     A detected MediaPipe pose has 33 landmarks per supplied list.
-    Both lists use the same landmark_set_id; joint_id is unique within each list.
+    Both lists use the fixed MediaPipe Pose joint definitions; joint_id is unique within each list.
     Re-extraction with another model version produces distinct frame keys.
   '''
 }
 
 // Shown as a table only to visualize the reusable nested record type.
-// No FK lines connect these fields: Landmark[] is nesting, not a relational join.
-Table Landmark {
-  joint_id int16 [not null, note: 'Joint ID within landmark_set_id; MediaPipe IDs 0 through 32']
+// The reference to Joint documents a lookup for each nested landmark.
+// It does not make LandmarkStruct a separate stored table or enforce a FK in Parquet.
+Table LandmarkStruct {
+  joint_id int16 [not null, ref: > Joint.joint_id, note: 'MediaPipe Pose landmark ID, 0 through 32']
   x float32 [not null, note: 'Image: width-normalized; world: metres']
   y float32 [not null, note: 'Image: height-normalized; world: metres']
   z float32 [not null, note: 'Image: relative depth from hip midpoint, approximately image-x scale; world: metres']
   visibility float32 [null, note: 'Estimated visibility, 0 to 1']
   presence float32 [null, note: 'Estimated presence, 0 to 1, if supplied by extractor']
 
-  Note: 'Nested STRUCT used by both PoseFrame landmark lists. Not a separate stored table; joint_id is not globally unique.'
+  Note: 'Nested STRUCT used by both PoseFrame landmark lists. Not a separate stored table. The line to Joint represents a logical lookup of the MediaPipe joint name; the writer validates joint IDs.'
 }
 
 Table RepAnnotation {
@@ -95,8 +136,8 @@ Note Legend {
     LIST / [] = Ordered collection.
     STRUCT = Record containing named fields.
     NULL = Missing or unavailable value.
-    > = Many-to-one relationship (frames/repetitions to recording).
-    Landmark is a nested type, not a stored table.
+    > = Many-to-one relationship or logical lookup reference.
+    LandmarkStruct is a nested type, not a stored table.
   '''
 }
 
