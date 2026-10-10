@@ -104,6 +104,7 @@ Table LandmarkStruct {
 
 Table RepAnnotation {
   recording_id string [not null, ref: > Recording.recording_id]
+  correct boolean [not null, note: 'True if the repetition is performed correctly; false if it is incorrect']
   rep_index int32 [not null, note: 'Zero-based repetition index within the recording']
   start_frame int32 [not null, note: 'First included original video frame']
   end_frame int32 [not null, note: 'First excluded original video frame']
