@@ -1,5 +1,45 @@
 # UI-PRMD ingestion
 
+## Run locally
+
+From the repository root, with requirements installed in your Python environment:
+
+```powershell
+python -m pip install -r requirements.txt
+python -m a2.pipelines.run
+```
+
+The runner uses `a2/envs/.env.configs.local` by default. Configure input/output
+locations, source unit, sample rate and segmented-file selection there. Each
+execution writes the three validated Parquet tables into a fresh directory under
+`a2/data/processed/ui-prmd/`. Generated output is ignored by Git.
+
+The local default selects `UI-PRMD/Segmented` with `PIPELINE_SEGMENTED=true`.
+Both `Segmented` and `Unsegmented` contain `Kinect/Positions` and
+`Kinect/Angles`. Each segmented m05 episode becomes one recording with one
+full-interval repetition annotation. To process full recordings instead, set
+`PIPELINE_INPUT_URI=a2/data/sample-raw-data/UI-PRMD/Unsegmented` and
+`PIPELINE_SEGMENTED=false`; those files have no supplied repetition boundaries.
+
+```powershell
+python -m a2.pipelines.run --config a2/envs/.env.configs.local --run-id sample-001
+```
+
+Process environment variables override file values. Relative data paths resolve
+from the repository root, independently of the shell's working directory. Config
+files support literal `KEY=value`, matching outer quotes and full-line comments;
+they do not expand shell expressions or variables. Errors return exit status 1,
+including attempted overwrites. Writes are not atomic; a failed run can leave
+partial files, so retry with a fresh run ID.
+
+For future infrastructure, invoke the same module with `--env-only` and inject
+these settings, replacing local locations with S3 URIs. Python callers can use
+`run_pipeline(PipelineConfig.load(None))`. The existing storage abstraction
+handles both paths and URIs; infrastructure code can remain separate from the
+mapper and normalization logic.
+
+## Python API
+
 `UIPRMDMapper` implements the three `DatasetMapper` methods for Kinect
 sit-to-stand (`m05`). Run from the repository root with the requirements installed:
 
@@ -7,8 +47,9 @@ sit-to-stand (`m05`). Run from the repository root with the requirements install
 from a2.pipelines.dataset_mapper import UIPRMDMapper
 
 mapper = UIPRMDMapper(
-    "a2/data/sample-raw-data/UI-PRMD",
+    "a2/data/sample-raw-data/UI-PRMD/Segmented",
     source_unit="cm",
+    segmented=True,
 )
 tables = mapper.map()  # validated Arrow tables, no writes
 paths = mapper.write_parquet("a2/data/processed/ui-prmd/run-001")
@@ -97,7 +138,7 @@ performance for older adults.
 
 ## Repetitions
 
-The local `Movements` export contains complete multi-repetition sequences with
+The local `Unsegmented` export contains complete multi-repetition sequences with
 no supplied boundaries. `map_rep_annotations` therefore yields no rows for these
 files; it does not invent ten equal-length repetitions. If official segmented
 files are added, use `segmented=True`: each episode becomes its own recording,
