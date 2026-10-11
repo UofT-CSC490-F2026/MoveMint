@@ -19,3 +19,4 @@ MoveMint is a univeristy project proposing a web app that helps older adults pra
 - All data must be cleaned and follow schema as listed in a2\diagrams\data-schema.dbml
 - All data must be normalized and be in world coordinates, matching the format of MediaPipe
 - Data is located in a2\data
+- Current sample dataset is from: https://pmc.ncbi.nlm.nih.gov/articles/PMC5773117. We only need sit-to-stand exercise
