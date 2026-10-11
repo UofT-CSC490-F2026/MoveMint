@@ -5,7 +5,8 @@
 Project MoveMint_Pose_Parquet {
   Note: '''
     One exercise and one tracked participant per recording.
-    All pose data uses the fixed MediaPipe Pose 33-landmark definitions.
+    All pose data uses the fixed MediaPipe Pose 33-landmark identifiers.
+    Schema version 2 permits partial landmark lists for other sensors.
     Recording is a metadata manifest. PoseFrame and RepAnnotation are separate
     Parquet tables; frames are not stored as a list inside Recording.
     Keys and references describe logical relationships; Parquet does not enforce them.
@@ -61,7 +62,7 @@ Table Recording {
   participant_id string [not null, note: 'Pseudonymous subject ID; split training data by subject']
   source_dataset string [not null, note: 'Dataset name or custom recording']
   video_uri string [null, note: 'Retained only when permitted']
-  frame_count int32 [not null, note: 'Original video frame count']
+  frame_count int32 [not null, note: 'Original source frame count (video or sensor recording)']
   duration_ms int64 [not null, note: 'Original recording duration in milliseconds']
 
   Note: 'One row per recording; metadata manifest rather than video contents.'
@@ -70,10 +71,10 @@ Table Recording {
 Table PoseFrame {
   recording_id string [not null, ref: > Recording.recording_id]
   frame_index int32 [not null, note: 'Original zero-based frame index, preserved when detection fails']
-  timestamp_ms int64 [not null, note: 'Elapsed time since recording start; use source timestamps, not assumed constant FPS']
+  timestamp_ms int64 [not null, note: 'Elapsed time since recording start; prefer source timestamps. If unavailable, derive from documented sample rate and record timestamp provenance in Parquet metadata.']
   pose_detected boolean [not null, note: 'False when no pose is detected']
   image_landmarks "LandmarkStruct[]" [null, note: 'Parquet LIST of LandmarkStruct STRUCTs; image x/y normalized by width/height; z is relative depth']
-  world_landmarks "LandmarkStruct[]" [null, note: 'Parquet LIST of LandmarkStruct STRUCTs; estimated xyz in metres relative to hip midpoint']
+  world_landmarks "LandmarkStruct[]" [null, note: 'Parquet LIST of LandmarkStruct STRUCTs; xyz in metres relative to hip midpoint. Record sensor and coordinate-axis provenance in Parquet metadata.']
 
   indexes {
     (recording_id, frame_index) [pk]
@@ -83,6 +84,8 @@ Table PoseFrame {
     One row per original frame per model version, including failed detections.
     If pose_detected is false, both landmark lists are NULL, never zero-filled.
     A detected MediaPipe pose has 33 landmarks per supplied list.
+    Other sensors supply only corresponding measured joints (1 to 33 entries).
+    Unavailable joints are omitted; no fabricated facial, finger, or heel points.
     Both lists use the fixed MediaPipe Pose joint definitions; joint_id is unique within each list.
     Re-extraction with another model version produces distinct frame keys.
   '''

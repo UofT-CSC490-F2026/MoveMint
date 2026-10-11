@@ -8,7 +8,7 @@ require application validation; these schemas describe storage types only.
 import pyarrow as pa
 
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 _SCHEMA_METADATA = {b"schema_version": SCHEMA_VERSION.encode("utf-8")}
 
 LANDMARK_STRUCT = pa.struct(
@@ -23,7 +23,8 @@ LANDMARK_STRUCT = pa.struct(
 )
 
 # The list itself can be null for an unavailable pose. Supplied lists contain
-# landmark structs, never null elements. The writer must validate 33 landmarks.
+# landmark structs, never null elements. Version 2 permits nonempty subsets of
+# MediaPipe IDs for other sensors; absent joints are omitted, never fabricated.
 LANDMARK_LIST = pa.list_(pa.field("element", LANDMARK_STRUCT, nullable=False))
 
 RECORDING_SCHEMA = pa.schema(
