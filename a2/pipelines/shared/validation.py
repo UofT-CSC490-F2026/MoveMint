@@ -11,10 +11,7 @@ from numbers import Integral, Real
 
 import pyarrow as pa
 
-if __package__:
-    from .schema import LANDMARK_STRUCT, POSE_FRAME_SCHEMA, RECORDING_SCHEMA, REP_ANNOTATION_SCHEMA
-else:
-    from schema import LANDMARK_STRUCT, POSE_FRAME_SCHEMA, RECORDING_SCHEMA, REP_ANNOTATION_SCHEMA
+from .schema import LANDMARK_STRUCT, POSE_FRAME_SCHEMA, RECORDING_SCHEMA, REP_ANNOTATION_SCHEMA
 
 
 def _fail(path, message):

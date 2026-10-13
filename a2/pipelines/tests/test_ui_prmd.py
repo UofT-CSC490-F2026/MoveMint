@@ -9,9 +9,10 @@ import unittest
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from coordinates import kinect_world_to_mediapipe, normalize_world_landmarks, ui_prmd_world_positions
-from dataset_mapper import UIPRMDMapper
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from a2.pipelines.shared.coordinates import kinect_world_to_mediapipe, normalize_world_landmarks, ui_prmd_world_positions
+from a2.pipelines.adapters.ui_prmd import UIPRMDMapper
+from a2.pipelines.shared.config import PipelineConfig
 
 
 class GeometryTests(unittest.TestCase):
@@ -91,12 +92,15 @@ class AdapterTests(unittest.TestCase):
             self.assertIsNone(frame["image_landmarks"])
             knee = next(p for p in frame["world_landmarks"] if p["joint_id"] == 25)
             self.assertAlmostEqual(knee["y"], 0.4)
-            outputs = mapper.write_parquet((Path(root) / "out").as_uri())
+            config = PipelineConfig(input_uri=root, output_uri=(Path(root) / "out").as_uri())
+            outputs = mapper.write_parquet(config=config)
+            self.assertEqual(Path(outputs["recordings"]),
+                             Path(root) / "out" / mapper.dataset_name / "recordings.parquet")
             restored = pq.read_table(outputs["pose_frames"])
             self.assertEqual(restored.schema.metadata[b"world_unit"], b"m")
             self.assertEqual(restored.schema.metadata[b"schema_version"], b"2")
             with self.assertRaises(FileExistsError):
-                mapper.write_parquet((Path(root) / "out").as_uri())
+                mapper.write_parquet(config=config)
 
     def test_segmented_incorrect_and_generic_filesystem(self):
         with tempfile.TemporaryDirectory() as root:

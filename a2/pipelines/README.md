@@ -1,4 +1,74 @@
-# UI-PRMD ingestion
+# Data pipelines
+
+Two runnable entry points live at the top level. Shared code and source adapters
+are implementation modules, not additional commands:
+
+```text
+a2/pipelines/
+  clinical.py           # clean a clinical dataset at a supplied path
+  youtube.py            # download YouTube videos and source metadata
+  adapters/
+    ui_prmd.py          # UI-PRMD reading, joint mapping, and labels
+  shared/
+    config.py           # clinical settings and repository path defaults
+    dataset_mapper.py   # adapter contract, validated tables, Parquet writer/storage
+    coordinates.py      # world-coordinate normalization and Kinect kinematics
+    schema.py           # canonical Arrow schemas
+    validation.py       # canonical data integrity checks
+  tests/
+```
+
+The old `a2.pipelines.run` command is now `a2.pipelines.clinical`. Python imports
+also moved to `shared` and `adapters`; examples below use the new locations.
+
+## Clean a clinical dataset at a path
+
+Run from the repository root:
+
+```powershell
+python -m a2.pipelines.clinical "a2/data/sample-raw-data/UI-PRMD/Segmented" --segmented --output "a2/data/sample-clean-data"
+python -m a2.pipelines.clinical "C:/datasets/UI-PRMD/Unsegmented" --no-segmented --output "a2/data/clean-new-run"
+```
+
+UI-PRMD is the only supported adapter today, with sit-to-stand (`m05`) selected.
+This is a dataset directory, not an arbitrary joint-data file: the adapter needs
+paired `Kinect/Positions` and `Kinect/Angles` files. Add future datasets as new
+adapters, then register their selection in `clinical.py`; keep their source
+parsing outside the shared schema and validation modules.
+
+CLI arguments override environment variables, which override the config file.
+The path and `--output` resolve from the repository root when relative. Other
+overrides are `--source-unit m|cm|mm`, `--sample-rate-hz`, and
+`--segmented` / `--no-segmented`. Without a path, the command uses the configured
+input. A fully explicit run can use `--env-only` plus a path and `--output` to
+avoid reading a settings file.
+
+## Download YouTube videos
+
+Install dependencies with `python -m pip install -r requirements.txt`, then run:
+
+```powershell
+python -m a2.pipelines.youtube "https://www.youtube.com/watch?v=VIDEO_ID"
+python -m a2.pipelines.youtube "https://youtu.be/VIDEO_ID" "https://youtu.be/ANOTHER_ID" --output "a2/data/raw-videos"
+```
+
+The default output is `a2/data/sample-raw-data/youtube`. Each video is named by
+its YouTube ID and has an accompanying `.info.json` file. `downloaded.txt` tracks
+completed downloads so repeated runs skip them. Existing video and metadata
+files are not overwritten; interrupted downloads can resume. Individual video,
+Shorts, live-video, and embed URLs are accepted; playlists, channels, and search
+queries are rejected.
+
+The downloader uses [yt-dlp's Python API](https://github.com/yt-dlp/yt-dlp#embedding-yt-dlp).
+It selects a combined MP4 video/audio stream when available, otherwise another
+combined format, to avoid requiring FFmpeg merging. Install Deno on your PATH
+for full YouTube support; the `yt-dlp[default]` dependency includes the matching
+JavaScript components. See [yt-dlp dependencies](https://github.com/yt-dlp/yt-dlp#dependencies).
+
+This command produces **raw videos**, not cleaned Parquet. MediaPipe world-pose
+extraction, exercise labeling, and canonical validation remain future work;
+they should reuse `shared/coordinates.py`, `shared/schema.py`, and
+`shared/validation.py` before publishing cleaned data.
 
 ## Run locally
 
@@ -6,13 +76,15 @@ From the repository root, with requirements installed in your Python environment
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m a2.pipelines.run
+python -m a2.pipelines.clinical
 ```
 
 The runner uses `a2/envs/.env.configs.local` by default. Configure input/output
 locations, source unit, sample rate and segmented-file selection there. Each
-execution writes the three validated Parquet tables into a fresh directory under
-`a2/data/processed/ui-prmd/`. Generated output is ignored by Git.
+execution writes the three validated Parquet tables under
+`PIPELINE_OUTPUT_URI / dataset_name`. The local output base is
+`a2/data/sample-clean-data`, and `UIPRMDMapper.dataset_name` is `ui_prmd`, so
+the output directory is `a2/data/sample-clean-data/ui_prmd/`.
 
 The local default selects `UI-PRMD/Segmented` with `PIPELINE_SEGMENTED=true`.
 Both `Segmented` and `Unsegmented` contain `Kinect/Positions` and
@@ -22,7 +94,7 @@ full-interval repetition annotation. To process full recordings instead, set
 `PIPELINE_SEGMENTED=false`; those files have no supplied repetition boundaries.
 
 ```powershell
-python -m a2.pipelines.run --config a2/envs/.env.configs.local --run-id sample-001
+python -m a2.pipelines.clinical --config a2/envs/.env.configs.local
 ```
 
 Process environment variables override file values. Relative data paths resolve
@@ -30,7 +102,7 @@ from the repository root, independently of the shell's working directory. Config
 files support literal `KEY=value`, matching outer quotes and full-line comments;
 they do not expand shell expressions or variables. Errors return exit status 1,
 including attempted overwrites. Writes are not atomic; a failed run can leave
-partial files, so retry with a fresh run ID.
+partial files, so choose a fresh `PIPELINE_OUTPUT_URI` for a retry or another run.
 
 For future infrastructure, invoke the same module with `--env-only` and inject
 these settings, replacing local locations with S3 URIs. Python callers can use
@@ -40,11 +112,17 @@ mapper and normalization logic.
 
 ## Python API
 
-`UIPRMDMapper` implements the three `DatasetMapper` methods for Kinect
+`UIPRMDMapper` implements the three `ClinicalDatasetMapper` methods for Kinect
 sit-to-stand (`m05`). Run from the repository root with the requirements installed:
 
+Every concrete mapper must define a nonempty string `dataset_name`, either as a
+class constant (for example, `dataset_name = "ui_prmd"`) or a property. Use it for
+the `source_dataset` field in recording rows and provenance metadata. For writing,
+names must start with a letter or number and contain only letters, numbers,
+underscores or hyphens, so they represent a single output folder.
+
 ```python
-from a2.pipelines.dataset_mapper import UIPRMDMapper
+from a2.pipelines.adapters.ui_prmd import UIPRMDMapper
 
 mapper = UIPRMDMapper(
     "a2/data/sample-raw-data/UI-PRMD/Segmented",
@@ -52,16 +130,24 @@ mapper = UIPRMDMapper(
     segmented=True,
 )
 tables = mapper.map()  # validated Arrow tables, no writes
-paths = mapper.write_parquet("a2/data/processed/ui-prmd/run-001")
+paths = mapper.write_parquet()  # loads settings; writes output_uri / dataset_name
 ```
 
-Use a fresh output directory for each run. The shared writer accepts local paths,
+The shared writer always appends `dataset_name` to the configured output base.
+It loads the local settings and process-environment overrides by default, or
+accepts an explicit `PipelineConfig`. Its `output_uri` supports local paths,
 `file://` URIs, `s3://bucket/key` URIs, or an injected `pyarrow.fs.FileSystem`
 with a native path. The reader uses the same abstraction. For example:
 
 ```python
-mapper = UIPRMDMapper("s3://movemint-raw/ui-prmd", source_unit="cm")
-paths = mapper.write_parquet("s3://movemint-silver/ui-prmd/run-001")
+from a2.pipelines.shared.config import PipelineConfig
+
+config = PipelineConfig(
+    input_uri="s3://movemint-raw/ui-prmd",
+    output_uri="s3://movemint-silver/poses",
+)
+mapper = UIPRMDMapper(config.input_uri, source_unit=config.source_unit)
+paths = mapper.write_parquet(config=config)  # s3://movemint-silver/poses/ui_prmd/
 ```
 
 Arrow handles AWS credentials through its credential provider chain. Configure
@@ -81,8 +167,8 @@ the original dataset visualization before treating this as calibrated ground
 truth. The paper does not fully specify intrinsic/extrinsic rotation semantics.
 
 **Unit discrepancy:** the paper describes millimetres, but this local export has
-thigh/shin offsets around 30–40 and root depth around -230, consistent with
-centimetres (roughly 0.3–0.4 m limbs and 2.3 m camera distance). The adapter
+thigh/shin offsets around 30â€“40 and root depth around -230, consistent with
+centimetres (roughly 0.3â€“0.4 m limbs and 2.3 m camera distance). The adapter
 defaults to `cm` for this sample; this is an inference from the supplied data.
 Select `mm` for a confirmed millimetre export. Units are never guessed per frame
 or per subject and the chosen source unit is stored in metadata.
@@ -123,8 +209,8 @@ stored in all three Parquet files alongside schema version 2.
 Use **pose_world_landmarks**, which MediaPipe provides in metres relative to
 the hips, as documented in the
 [Pose Landmarker guide](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/python).
-Convert them to schema dictionaries with IDs 0–32 and run the same
-`normalize_world_landmarks` function from `coordinates.py`. Preserve real video
+Convert them to schema dictionaries with IDs 0â€“32 and run the same
+`normalize_world_landmarks` function from `shared/coordinates.py`. Preserve real video
 timestamps and confidence values; keep image landmarks in their separate field.
 
 For a model trained across sources, select the shared 12 IDs by ID (not list

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 LOCAL_CONFIG = PROJECT_ROOT / "a2/envs/.env.configs.local"
 
 
@@ -26,8 +26,8 @@ class PipelineConfig:
     segmented: bool = False
 
     @classmethod
-    def load(cls, path=LOCAL_CONFIG, *, environ=None):
-        """Read literal .env settings, then apply process-environment overrides.
+    def load(cls, path=LOCAL_CONFIG, *, environ=None, overrides=None):
+        """Read literal .env settings, then environment and explicit CLI overrides.
 
         Passing path=None uses only environment variables, suitable for a future
         job runner. Relative data paths always resolve from the project root.
@@ -56,6 +56,11 @@ class PipelineConfig:
                 values[key] = value
         env = os.environ if environ is None else environ
         values.update({key: env[key] for key in keys if key in env})
+        if overrides is not None:
+            unknown = set(overrides) - keys
+            if unknown:
+                raise ValueError(f"Unknown pipeline settings: {sorted(unknown)}")
+            values.update(overrides)
         for key in ("PIPELINE_INPUT_URI", "PIPELINE_OUTPUT_URI"):
             if not values.get(key, "").strip():
                 raise ValueError(f"Missing required setting: {key}")
