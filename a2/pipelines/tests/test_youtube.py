@@ -13,7 +13,7 @@ from a2.pipelines.youtube import download_videos, load_manifest, sync_metadata, 
 
 class YouTubeTests(unittest.TestCase):
     def test_curated_manifest_downloads_each_source_once_across_exercises(self):
-        path = PROJECT_ROOT / "a2/data/sample-raw-data/youtube/manifest.json"
+        path = PROJECT_ROOT / "a2/manifests/youtube.json"
         manifest = load_manifest(path)
         self.assertEqual(len(manifest["sources"]), 13)
         self.assertEqual(len(manifest["clips"]), 26)
@@ -64,7 +64,7 @@ class YouTubeTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), before)
 
     def test_sync_command_never_downloads(self):
-        path = PROJECT_ROOT / "a2/data/sample-raw-data/youtube/manifest.json"
+        path = PROJECT_ROOT / "a2/manifests/youtube.json"
         with patch("a2.pipelines.youtube.download_videos") as download, \
                 patch("a2.pipelines.youtube.sync_metadata") as sync:
             self.assertEqual(main(["--manifest", str(path), "--sync-metadata"]), 0)
@@ -87,7 +87,7 @@ class YouTubeTests(unittest.TestCase):
             self.assertFalse(any(path.is_dir() for path in output.iterdir()))
 
     def test_manifest_rejects_invalid_repetitions(self):
-        source = PROJECT_ROOT / "a2/data/sample-raw-data/youtube/manifest.json"
+        source = PROJECT_ROOT / "a2/manifests/youtube.json"
         manifest = load_manifest(source)
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "manifest.json"

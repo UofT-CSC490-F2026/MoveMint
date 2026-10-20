@@ -46,7 +46,7 @@ avoid reading a settings file.
 ## Download YouTube videos
 
 The curated raw dataset manifest is
-[`a2/data/sample-raw-data/youtube/manifest.json`](../data/sample-raw-data/youtube/manifest.json).
+[`a2/manifests/youtube.json`](../manifests/youtube.json).
 It contains 13 unique video sources and 26 proposed clip intervals from the
 exercise table, including the longer sit-to-stand routine mentioned in its notes.
 All annotations are unreviewed; null boundaries require inspection. Exercise IDs
@@ -54,15 +54,15 @@ are candidate labels, not registered exercise-library entries. Heel/toe movement
 that were not distinguished in the table remain explicitly unresolved.
 
 ```powershell
-python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/youtube/manifest.json --validate-only
-python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/youtube/manifest.json
+python -m a2.pipelines.youtube --manifest a2/manifests/youtube.json --validate-only
+python -m a2.pipelines.youtube --manifest a2/manifests/youtube.json
 ```
 
 Saving uses this layout (the actual video extension can differ):
 
 ```text
 a2/data/sample-raw-data/youtube/
-  manifest.json                 # curated sources and proposed intervals
+  manifest.json                 # generated snapshot of a2/manifests/youtube.json
   -w4DXEG-E7M.mp4                # complete source video
   -w4DXEG-E7M.info.json          # all exercise clips/reps referencing this video
   rBslnsgKjGc.mp4
@@ -79,8 +79,10 @@ original video, not a separate media file. All clip and repetition timestamps
 therefore remain in the original video's clock, with no offset conversion.
 Existing files in other layouts are left untouched; there is no automatic migration.
 
-The manifest is versioned in Git; downloaded media, source metadata and the
-archive are ignored in this default directory. A custom `--output` directory
+The curated `a2/manifests/youtube.json` is versioned in Git. Downloaded media,
+source metadata, the generated manifest snapshot and the archive are ignored in
+this default directory. Edit the curated manifest rather than the output snapshot.
+A custom `--output` directory
 needs its own Git exclusion. `--manifest` reads the supplied file and saves a
 copy alongside the downloaded assets in the output directory.
 
@@ -124,11 +126,11 @@ Use a unique `rep_id` for each annotation. `status: reviewed` means the interval
 has been checked, not that the exercise was performed correctly. Do not count
 the rise-only and full-cycle views of the same movement as separate reps.
 
-After editing `manifest.json`, synchronize existing sidecars without network
+After editing `a2/manifests/youtube.json`, synchronize existing sidecars without network
 access or redownloading videos:
 
 ```powershell
-python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/youtube/manifest.json --sync-metadata
+python -m a2.pipelines.youtube --manifest a2/manifests/youtube.json --sync-metadata
 ```
 
 Each `<video_id>.info.json` gains a `movemint` block containing all that video's

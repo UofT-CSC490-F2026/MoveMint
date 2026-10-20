@@ -2,6 +2,5 @@
 .venv
 __pycache__
 
-# Downloaded YouTube assets stay local; retain the curated manifest in Git.
+# Generated YouTube assets stay local; curated inputs live in a2/manifests.
 a2/data/sample-raw-data/youtube/*
-!a2/data/sample-raw-data/youtube/manifest.json
