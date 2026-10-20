@@ -16,22 +16,6 @@ LOGGER = logging.getLogger("movemint.youtube")
 DEFAULT_OUTPUT = PROJECT_ROOT / "a2/data/sample-raw-data/youtube"
 
 
-def exercise_folder(exercise):
-    """Use the exercise identifier as a portable, single directory name."""
-    if (not isinstance(exercise, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", exercise)
-            or exercise.upper() in {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
-                                    *(f"LPT{i}" for i in range(1, 10))}):
-        raise ValueError("Exercise folder must be a valid name using letters, numbers, underscores or hyphens")
-    return exercise
-
-
-def exercise_groups(manifest):
-    groups = {}
-    for clip in manifest.get("clips", []):
-        groups.setdefault(exercise_folder(clip.get("exercise_id")), []).append(clip)
-    return groups
-
-
 def load_manifest(path):
     """Read source videos and proposed clip intervals; do not infer rep labels."""
     path = Path(path).expanduser()
@@ -63,6 +47,8 @@ def load_manifest(path):
         clip_ids.add(clip["clip_id"])
         if clip["video_id"] not in source_ids:
             raise ValueError(f"Unknown clip source: {clip['video_id']}")
+        if not isinstance(clip.get("exercise_id"), str) or not clip["exercise_id"].strip():
+            raise ValueError("Each clip requires a nonempty exercise_id")
         start, end = clip["start_ms"], clip["end_ms"]
         if (start is None) != (end is None):
             raise ValueError("Clip boundaries must both be set or both be null")
@@ -80,7 +66,6 @@ def load_manifest(path):
                 raise ValueError(f"Repetition must lie within clip: {clip['clip_id']}")
             if not clip.get("exercise_id") or rep.get("status") not in ("unreviewed", "reviewed"):
                 raise ValueError("Repetitions require clip exercise_id and status (unreviewed or reviewed)")
-    exercise_groups(manifest)
     if source_ids - {clip["video_id"] for clip in manifest.get("clips", [])}:
         raise ValueError("Each source must have at least one clip with an exercise_id")
     return manifest
@@ -109,13 +94,12 @@ def sync_metadata(manifest, output=DEFAULT_OUTPUT):
     output = Path(output).expanduser()
     output = (output if output.is_absolute() else PROJECT_ROOT / output).resolve()
     updates = []
-    targets = [(exercise, video_id, [clip for clip in clips if clip["video_id"] == video_id])
-               for exercise, clips in exercise_groups(manifest).items()
-               for video_id in dict.fromkeys(clip["video_id"] for clip in clips)]
-    for exercise, video_id, clips in targets:
-        path = output / exercise / f"{video_id}.info.json"
+    for source in manifest["sources"]:
+        video_id = source["video_id"]
+        clips = [clip for clip in manifest.get("clips", []) if clip["video_id"] == video_id]
+        path = output / f"{video_id}.info.json"
         if not path.exists():
-            LOGGER.warning("No metadata yet for %s/%s; annotations remain in manifest", exercise, video_id)
+            LOGGER.warning("No metadata yet for %s; annotations remain in manifest", video_id)
             continue
         info = json.loads(path.read_text(encoding="utf-8"))
         if info.get("id") != video_id:
@@ -197,7 +181,6 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Download YouTube videos and metadata as raw source data.")
     parser.add_argument("urls", nargs="*", help="YouTube video URLs (no channel or playlist URLs)")
     parser.add_argument("--manifest", type=Path, help="Download the unique sources in a raw dataset manifest")
-    parser.add_argument("--exercise", help="Exercise folder name for downloads supplied as URLs, e.g. sit_to_stand")
     parser.add_argument("--validate-only", action="store_true", help="Validate a manifest without downloading")
     parser.add_argument("--sync-metadata", action="store_true", help="Update raw manifest and existing info.json annotations without downloading")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT,
@@ -207,8 +190,6 @@ def main(argv=None):
     try:
         if args.manifest and args.urls:
             raise ValueError("Use either URLs or --manifest")
-        if args.manifest and args.exercise:
-            raise ValueError("Manifest downloads use each clip's exercise_id; omit --exercise")
         if args.validate_only and not args.manifest:
             raise ValueError("--validate-only requires --manifest")
         if args.sync_metadata and (not args.manifest or args.validate_only):
@@ -223,24 +204,12 @@ def main(argv=None):
             return 0
         output = args.output
         if manifest:
-            sources = {source["video_id"]: source["url"] for source in manifest["sources"]}
-            failures = []
             try:
-                for exercise, clips in exercise_groups(manifest).items():
-                    urls = [sources[video_id] for video_id in dict.fromkeys(clip["video_id"] for clip in clips)]
-                    try:
-                        download_videos(urls, args.output / exercise)
-                    except Exception as exc:
-                        LOGGER.error("Exercise download failed for %s: %s", exercise, exc)
-                        failures.append(exercise)
-                if failures:
-                    raise RuntimeError(f"Downloads failed for exercises: {', '.join(failures)}")
+                output = download_videos([source["url"] for source in manifest["sources"]], args.output)
             finally:
                 sync_metadata(manifest, args.output)
         else:
-            if not args.exercise:
-                raise ValueError("URL downloads require --exercise, e.g. --exercise sit_to_stand")
-            output = download_videos(args.urls, args.output / exercise_folder(args.exercise))
+            output = download_videos(args.urls, args.output)
         LOGGER.info("Raw videos and metadata saved under %s", output)
     except Exception as exc:
         LOGGER.error("YouTube download failed (%s): %s", type(exc).__name__, exc)

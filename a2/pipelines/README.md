@@ -63,23 +63,21 @@ Saving uses this layout (the actual video extension can differ):
 ```text
 a2/data/sample-raw-data/youtube/
   manifest.json                 # curated sources and proposed intervals
-  sit_to_stand/
-    -w4DXEG-E7M.mp4              # complete source video
-    -w4DXEG-E7M.info.json        # source metadata and exercise annotations
-    downloaded.txt              # completed sources for this exercise
-  step_up/
-    rBslnsgKjGc.mp4
-    rBslnsgKjGc.info.json
-    downloaded.txt
+  -w4DXEG-E7M.mp4                # complete source video
+  -w4DXEG-E7M.info.json          # all exercise clips/reps referencing this video
+  rBslnsgKjGc.mp4
+  rBslnsgKjGc.info.json
+  downloaded.txt                # one archive shared across all exercises
 ```
 
-Manifest downloads create one folder per clip `exercise_id`, such as
-`sit_to_stand`. Folder names use letters, numbers, underscores or hyphens.
-Each unique source is downloaded once per exercise folder. A source covering
-several exercises is saved in each corresponding folder; each metadata sidecar
-contains only that exercise's clips. These remain full source videos; clip
-intervals are annotations for later extraction. Existing flat downloads are not
-moved or reused by the new layout; the old root archive is left untouched.
+All originals and metadata live in one flat raw directory, named by YouTube ID.
+Each source is downloaded once regardless of how many exercises it contains.
+Exercise grouping lives in each clip's `exercise_id` in the manifest and metadata.
+For example, sit-to-stand and chair-squat clips can both reference `ITv-_BkcrD0`
+without creating another video file. A clip is an annotated interval within the
+original video, not a separate media file. All clip and repetition timestamps
+therefore remain in the original video's clock, with no offset conversion.
+Existing files in other layouts are left untouched; there is no automatic migration.
 
 The manifest is versioned in Git; downloaded media, source metadata and the
 archive are ignored in this default directory. A custom `--output` directory
@@ -133,7 +131,7 @@ access or redownloading videos:
 python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/youtube/manifest.json --sync-metadata
 ```
 
-Each `<exercise_id>/<video_id>.info.json` gains a `movemint` block containing that exercise's
+Each `<video_id>.info.json` gains a `movemint` block containing all that video's
 `clips` with nested `repetitions`, annotation status and time convention. Original yt-dlp
 fields and chapters are preserved. The MP4 remains the original raw video; its
 timestamps live in these JSON sidecars rather than being embedded in the media.
@@ -155,14 +153,14 @@ partial files; rerun the same command to continue.
 Install dependencies with `python -m pip install -r requirements.txt`, then run:
 
 ```powershell
-python -m a2.pipelines.youtube "https://www.youtube.com/watch?v=VIDEO_ID" --exercise sit_to_stand
-python -m a2.pipelines.youtube "https://youtu.be/VIDEO_ID" "https://youtu.be/ANOTHER_ID" --exercise step_up --output "a2/data/raw-videos"
+python -m a2.pipelines.youtube "https://www.youtube.com/watch?v=VIDEO_ID"
+python -m a2.pipelines.youtube "https://youtu.be/VIDEO_ID" "https://youtu.be/ANOTHER_ID" --output "a2/data/raw-videos"
 ```
 
-The default output base is `a2/data/sample-raw-data/youtube`. URL downloads require
-`--exercise` to choose the subfolder; manifest downloads use each clip's `exercise_id`.
+The default output directory is `a2/data/sample-raw-data/youtube`. Downloads use
+this directory directly; there are no exercise folders or `--exercise` option.
 Each video is named by its YouTube ID and has an accompanying `.info.json` file.
-Each exercise's `downloaded.txt` tracks completed downloads so repeated runs skip them. Existing video and metadata
+The shared `downloaded.txt` tracks completed downloads so repeated runs skip them. Existing video and metadata
 files are not overwritten; interrupted downloads can resume. Individual video,
 Shorts, live-video, and embed URLs are accepted; playlists, channels, and search
 queries are rejected.
