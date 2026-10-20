@@ -16,6 +16,29 @@ LOGGER = logging.getLogger("movemint.youtube")
 DEFAULT_OUTPUT = PROJECT_ROOT / "a2/data/sample-raw-data/youtube"
 
 
+def timestamp_ms(value):
+    """Parse elapsed HH:MM:SS[.mmm] using integer arithmetic."""
+    if not isinstance(value, str):
+        raise ValueError("Timestamp must use HH:MM:SS or HH:MM:SS.mmm")
+    match = re.fullmatch(r"(\d{2,}):([0-5]\d):([0-5]\d)(?:\.(\d{1,3}))?", value, flags=re.ASCII)
+    if not match:
+        raise ValueError(f"Invalid timestamp {value!r}; expected HH:MM:SS or HH:MM:SS.mmm")
+    hours, minutes, seconds, fraction = match.groups()
+    return ((int(hours) * 60 + int(minutes)) * 60 + int(seconds)) * 1000 + int((fraction or "0").ljust(3, "0"))
+
+
+def _convert_boundaries(interval):
+    """Normalize editable timestamps; also accept generated millisecond manifests."""
+    if "start_time" in interval or "end_time" in interval:
+        if "start_ms" in interval or "end_ms" in interval:
+            raise ValueError("Use either start_time/end_time or start_ms/end_ms, not both")
+        if "start_time" not in interval or "end_time" not in interval:
+            raise ValueError("Provide both start_time and end_time")
+        for boundary in ("start", "end"):
+            value = interval.pop(f"{boundary}_time")
+            interval[f"{boundary}_ms"] = None if value is None else timestamp_ms(value)
+
+
 def load_manifest(path):
     """Read source videos and proposed clip intervals; do not infer rep labels."""
     path = Path(path).expanduser()
@@ -42,6 +65,7 @@ def load_manifest(path):
     clip_ids = set()
     rep_ids = set()
     for clip in manifest.get("clips", []):
+        _convert_boundaries(clip)
         if clip["clip_id"] in clip_ids:
             raise ValueError(f"Duplicate clip: {clip['clip_id']}")
         clip_ids.add(clip["clip_id"])
@@ -56,6 +80,7 @@ def load_manifest(path):
                                   or not 0 <= start < end):
             raise ValueError("Clip boundaries require integer 0 <= start_ms < end_ms")
         for rep in clip.get("repetitions", []):
+            _convert_boundaries(rep)
             if rep["rep_id"] in rep_ids:
                 raise ValueError(f"Duplicate repetition: {rep['rep_id']}")
             rep_ids.add(rep["rep_id"])
@@ -68,6 +93,7 @@ def load_manifest(path):
                 raise ValueError("Repetitions require clip exercise_id and status (unreviewed or reviewed)")
     if source_ids - {clip["video_id"] for clip in manifest.get("clips", [])}:
         raise ValueError("Each source must have at least one clip with an exercise_id")
+    manifest["time_convention"] = "Source-video milliseconds, start inclusive, end exclusive; null boundaries require review before extraction."
     return manifest
 
 
@@ -181,7 +207,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Download YouTube videos and metadata as raw source data.")
     parser.add_argument("urls", nargs="*", help="YouTube video URLs (no channel or playlist URLs)")
     parser.add_argument("--manifest", type=Path,
-                        help="Curated dataset manifest, e.g. a2/manifests/youtube.json (see a2/pipelines/README.md)")
+                        help="Curated dataset manifest, e.g. a2/data/sample-raw-data/manifests/youtube.json (see a2/pipelines/README.md)")
     parser.add_argument("--validate-only", action="store_true", help="Validate a manifest without downloading")
     parser.add_argument("--sync-metadata", action="store_true", help="Update raw manifest and existing info.json annotations without downloading")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT,

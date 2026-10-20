@@ -1,0 +1,124 @@
+{
+  "schema_version": 2,
+  "description": "Candidate exercise footage transcribed from the supplied table. Times, subject identity, repetitions and form quality require visual review.",
+  "time_convention": "Source-video HH:MM:SS[.mmm], start inclusive, end exclusive; null boundaries require review. Converted to integer milliseconds on load.",
+  "annotation_status": "unreviewed",
+  "split_policy": "Keep overlapping clips, the same video, and known shared participants in the same split. Participant identities are not yet assigned.",
+  "sources": [
+    {
+      "video_id": "-w4DXEG-E7M",
+      "url": "https://www.youtube.com/watch?v=-w4DXEG-E7M",
+      "notes": "Facing camera; face cut off while standing; two repetitions."
+    },
+    {
+      "video_id": "6ZewaAumizY",
+      "url": "https://www.youtube.com/watch?v=6ZewaAumizY",
+      "notes": "Slightly turned toward camera; full routine reportedly 7:03-8:03."
+    },
+    {
+      "video_id": "ITv-_BkcrD0",
+      "url": "https://www.youtube.com/watch?v=ITv-_BkcrD0",
+      "notes": "Side view on right and front view on left; determine whether these show the same person. Later variation uses shallow chair squats."
+    }
+  ],
+  "repetition_notes": "Candidate single-rep intervals copied from the supplied table, not visually verified. Do not infer individual reps from multiple-rep clips or treat rise-only and full-cycle clips as separate reps. Add reviewed boundaries under each clip's repetitions list as they become available.",
+  "clips": [
+    {
+      "clip_id": "-w4DXEG-E7M_01",
+      "video_id": "-w4DXEG-E7M",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:00:00",
+      "end_time": "00:00:21",
+      "repetitions": [
+        {
+          "rep_id": "-w4DXEG-E7M_01_rep_01",
+          "start_time": "00:00:05",
+          "end_time": "00:00:14",
+          "status": "correct",
+          "notes": ""
+        },
+        {
+          "rep_id": "-w4DXEG-E7M_01_rep_02",
+          "start_time": "00:00:14",
+          "end_time": "00:00:21",
+          "status": "correct",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "clip_id": "6ZewaAumizY_01",
+      "video_id": "6ZewaAumizY",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:05:50",
+      "end_time": "00:08:05",
+      "repetitions": [
+        {
+          "rep_id": "6ZewaAumizY_01_rep_01",
+          "start_time": "00:07:01",
+          "end_time": "00:07:09",
+          "status": "correct",
+          "notes": ""
+        },
+        {
+          "rep_id": "6ZewaAumizY_01_rep_02",
+          "start_time": "00:07:10",
+          "end_time": "00:07:16",
+          "status": "correct",
+          "notes": ""
+        },
+        {
+          "rep_id": "6ZewaAumizY_01_rep_03",
+          "start_time": "00:07:17",
+          "end_time": "00:07:23",
+          "status": "correct",
+          "notes": ""
+        },
+        {
+          "rep_id": "6ZewaAumizY_01_rep_04",
+          "start_time": "00:07:28",
+          "end_time": "00:07:34",
+          "status": "correct",
+          "notes": "assisted with hands on chair"
+        },
+        {
+          "rep_id": "6ZewaAumizY_01_rep_05",
+          "start_time": "00:07:35",
+          "end_time": "00:07:40",
+          "status": "correct",
+          "notes": "assisted with hands on chair"
+        },
+        {
+          "rep_id": "6ZewaAumizY_01_rep_06",
+          "start_time": "00:07:43",
+          "end_time": "00:07:47",
+          "status": "correct",
+          "notes": "difficult variation; not fully sitting in chair"
+        },
+        {
+          "rep_id": "6ZewaAumizY_01_rep_07",
+          "start_time": "00:07:47",
+          "end_time": "00:07:52",
+          "status": "correct",
+          "notes": "difficult variation; not fully sitting in chair"
+        }
+      ]
+    },
+    {
+      "clip_id": "ITv-_BkcrD0_01",
+      "video_id": "ITv-_BkcrD0",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:00:00",
+      "end_time": "00:00:43",
+      "repetitions": [
+        {
+          "rep_id": "ITv-_BkcrD0_01_rep_01",
+          "start_time": "00:00:17",
+          "end_time": "00:00:25",
+          "status": "correct",
+          "notes": ""
+        }
+      ]
+    }
+  ]
+}

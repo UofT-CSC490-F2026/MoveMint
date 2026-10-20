@@ -46,7 +46,7 @@ avoid reading a settings file.
 ## Download YouTube videos
 
 The curated raw dataset manifest is
-[`a2/manifests/youtube.json`](../manifests/youtube.json).
+[`a2/data/sample-raw-data/manifests/youtube.json`](../data/sample-raw-data/manifests/youtube.json).
 It contains 13 unique video sources and 26 proposed clip intervals from the
 exercise table, including the longer sit-to-stand routine mentioned in its notes.
 All annotations are unreviewed; null boundaries require inspection. Exercise IDs
@@ -54,15 +54,15 @@ are candidate labels, not registered exercise-library entries. Heel/toe movement
 that were not distinguished in the table remain explicitly unresolved.
 
 ```powershell
-python -m a2.pipelines.youtube --manifest a2/manifests/youtube.json --validate-only
-python -m a2.pipelines.youtube --manifest a2/manifests/youtube.json
+python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/manifests/youtube.json --validate-only
+python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/manifests/youtube.json
 ```
 
 Saving uses this layout (the actual video extension can differ):
 
 ```text
 a2/data/sample-raw-data/youtube/
-  manifest.json                 # generated snapshot of a2/manifests/youtube.json
+  manifest.json                 # generated snapshot of a2/data/sample-raw-data/manifests/youtube.json
   -w4DXEG-E7M.mp4                # complete source video
   -w4DXEG-E7M.info.json          # all exercise clips/reps referencing this video
   rBslnsgKjGc.mp4
@@ -79,14 +79,22 @@ original video, not a separate media file. All clip and repetition timestamps
 therefore remain in the original video's clock, with no offset conversion.
 Existing files in other layouts are left untouched; there is no automatic migration.
 
-The curated `a2/manifests/youtube.json` is versioned in Git. Downloaded media,
+The curated `a2/data/sample-raw-data/manifests/youtube.json` is versioned in Git. Downloaded media,
 source metadata, the generated manifest snapshot and the archive are ignored in
 this default directory. Edit the curated manifest rather than the output snapshot.
 A custom `--output` directory
 needs its own Git exclusion. `--manifest` reads the supplied file and saves a
-copy alongside the downloaded assets in the output directory.
+normalized millisecond snapshot alongside the downloaded assets in the output directory.
 
-Clip boundaries are milliseconds in the original video, start inclusive and end
+Editable clip and repetition boundaries use `start_time` and `end_time` as
+`HH:MM:SS` strings, optionally with 1-3 fractional digits, e.g. `00:07:03.125`.
+Hours have at least two digits; minutes and seconds range from 00 to 59. Keep both
+boundaries null when unknown. On loading, the pipeline converts these fields to
+integer `start_ms` and `end_ms` in memory without changing the editable file.
+Generated `manifest.json` and `.info.json` files use milliseconds. Generated
+millisecond manifests can also be read, but never mix both field styles in one interval.
+
+Clip boundaries refer to the original video, start inclusive and end
 exclusive. These are instructions for future extraction, not physical video cuts
 or verified repetition annotations. Keep the original video as raw data; create
 derived clips and pose tables separately. A clip used as a canonical recording
@@ -113,11 +121,11 @@ entries like this (replace `VIDEO_ID` with the actual manifest source ID):
   "clip_id": "example_clip",
   "video_id": "VIDEO_ID",
   "exercise_id": "sit_to_stand",
-  "start_ms": 0,
-  "end_ms": 9000,
+  "start_time": "00:00:00",
+  "end_time": "00:00:09",
   "repetitions": [
-    {"rep_id": "example_rep_01", "start_ms": 0, "end_ms": 6000, "phase": "stand_and_sit", "status": "reviewed"},
-    {"rep_id": "example_rep_02", "start_ms": 7000, "end_ms": 9000, "phase": "stand_and_sit", "status": "reviewed"}
+    {"rep_id": "example_rep_01", "start_time": "00:00:00", "end_time": "00:00:06", "status": "reviewed"},
+    {"rep_id": "example_rep_02", "start_time": "00:00:07", "end_time": "00:00:09", "status": "reviewed"}
   ]
 }
 ```
@@ -126,11 +134,11 @@ Use a unique `rep_id` for each annotation. `status: reviewed` means the interval
 has been checked, not that the exercise was performed correctly. Do not count
 the rise-only and full-cycle views of the same movement as separate reps.
 
-After editing `a2/manifests/youtube.json`, synchronize existing sidecars without network
+After editing `a2/data/sample-raw-data/manifests/youtube.json`, synchronize existing sidecars without network
 access or redownloading videos:
 
 ```powershell
-python -m a2.pipelines.youtube --manifest a2/manifests/youtube.json --sync-metadata
+python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/manifests/youtube.json --sync-metadata
 ```
 
 Each `<video_id>.info.json` gains a `movemint` block containing all that video's
