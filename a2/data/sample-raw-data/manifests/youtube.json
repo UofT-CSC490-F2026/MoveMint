@@ -34,15 +34,17 @@
           "rep_id": "-w4DXEG-E7M_01_rep_01",
           "start_time": "00:00:05",
           "end_time": "00:00:14",
-          "status": "correct",
-          "notes": ""
+          "status": "reviewed",
+          "notes": "",
+          "correct": true
         },
         {
           "rep_id": "-w4DXEG-E7M_01_rep_02",
           "start_time": "00:00:14",
           "end_time": "00:00:21",
-          "status": "correct",
-          "notes": ""
+          "status": "reviewed",
+          "notes": "",
+          "correct": true
         }
       ]
     },
@@ -57,50 +59,57 @@
           "rep_id": "6ZewaAumizY_01_rep_01",
           "start_time": "00:07:01",
           "end_time": "00:07:09",
-          "status": "correct",
-          "notes": ""
+          "status": "reviewed",
+          "notes": "",
+          "correct": true
         },
         {
           "rep_id": "6ZewaAumizY_01_rep_02",
           "start_time": "00:07:10",
           "end_time": "00:07:16",
-          "status": "correct",
-          "notes": ""
+          "status": "reviewed",
+          "notes": "",
+          "correct": true
         },
         {
           "rep_id": "6ZewaAumizY_01_rep_03",
           "start_time": "00:07:17",
           "end_time": "00:07:23",
-          "status": "correct",
-          "notes": ""
+          "status": "reviewed",
+          "notes": "",
+          "correct": true
         },
         {
           "rep_id": "6ZewaAumizY_01_rep_04",
           "start_time": "00:07:28",
           "end_time": "00:07:34",
-          "status": "correct",
-          "notes": "assisted with hands on chair"
+          "status": "reviewed",
+          "notes": "assisted with hands on chair",
+          "correct": true
         },
         {
           "rep_id": "6ZewaAumizY_01_rep_05",
           "start_time": "00:07:35",
           "end_time": "00:07:40",
-          "status": "correct",
-          "notes": "assisted with hands on chair"
+          "status": "reviewed",
+          "notes": "assisted with hands on chair",
+          "correct": true
         },
         {
           "rep_id": "6ZewaAumizY_01_rep_06",
           "start_time": "00:07:43",
           "end_time": "00:07:47",
-          "status": "correct",
-          "notes": "difficult variation; not fully sitting in chair"
+          "status": "reviewed",
+          "notes": "difficult variation; not fully sitting in chair",
+          "correct": true
         },
         {
           "rep_id": "6ZewaAumizY_01_rep_07",
           "start_time": "00:07:47",
           "end_time": "00:07:52",
-          "status": "correct",
-          "notes": "difficult variation; not fully sitting in chair"
+          "status": "reviewed",
+          "notes": "difficult variation; not fully sitting in chair",
+          "correct": true
         }
       ]
     },
@@ -115,8 +124,9 @@
           "rep_id": "ITv-_BkcrD0_01_rep_01",
           "start_time": "00:00:17",
           "end_time": "00:00:25",
-          "status": "correct",
-          "notes": ""
+          "status": "reviewed",
+          "notes": "",
+          "correct": true
         }
       ]
     }

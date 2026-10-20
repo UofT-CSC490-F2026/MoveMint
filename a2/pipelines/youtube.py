@@ -91,6 +91,8 @@ def load_manifest(path):
                 raise ValueError(f"Repetition must lie within clip: {clip['clip_id']}")
             if not clip.get("exercise_id") or rep.get("status") not in ("unreviewed", "reviewed"):
                 raise ValueError("Repetitions require clip exercise_id and status (unreviewed or reviewed)")
+            if rep.get("correct") is not None and type(rep["correct"]) is not bool:
+                raise ValueError("Repetition correct must be true, false, or null (unknown)")
     if source_ids - {clip["video_id"] for clip in manifest.get("clips", [])}:
         raise ValueError("Each source must have at least one clip with an exercise_id")
     manifest["time_convention"] = "Source-video milliseconds, start inclusive, end exclusive; null boundaries require review before extraction."

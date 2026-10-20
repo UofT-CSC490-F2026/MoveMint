@@ -36,6 +36,25 @@ class YouTubeTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 timestamp_ms(value)
 
+    def test_correctness_is_independent_of_review_status_and_survives_sync(self):
+        original = json.loads(self.manifest_path.read_text())
+        for correct in [True, False, None]:
+            original["clips"][0]["repetitions"][0]["correct"] = correct
+            self.manifest_path.write_text(json.dumps(original), encoding="utf-8")
+            loaded = load_manifest(self.manifest_path)
+            with tempfile.TemporaryDirectory() as root:
+                path = Path(root) / "example.info.json"
+                path.write_text('{"id":"example","duration":40}', encoding="utf-8")
+                sync_metadata(loaded, root)
+                rep = json.loads(path.read_text())["movemint"]["clips"][0]["repetitions"][0]
+                self.assertIs(rep["correct"], correct)
+                self.assertEqual(rep["status"], "unreviewed")
+        for invalid in ["true", "correct", 1, 0]:
+            original["clips"][0]["repetitions"][0]["correct"] = invalid
+            self.manifest_path.write_text(json.dumps(original), encoding="utf-8")
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "correct must"):
+                load_manifest(self.manifest_path)
+
     def test_readable_manifest_converts_nested_times_without_changing_input(self):
         manifest = {"schema_version": 2,
                     "sources": [{"video_id": "example", "url": "https://www.youtube.com/watch?v=example"}],

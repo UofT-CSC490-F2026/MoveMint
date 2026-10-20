@@ -124,8 +124,8 @@ entries like this (replace `VIDEO_ID` with the actual manifest source ID):
   "start_time": "00:00:00",
   "end_time": "00:00:09",
   "repetitions": [
-    {"rep_id": "example_rep_01", "start_time": "00:00:00", "end_time": "00:00:06", "status": "reviewed"},
-    {"rep_id": "example_rep_02", "start_time": "00:00:07", "end_time": "00:00:09", "status": "reviewed"}
+    {"rep_id": "example_rep_01", "start_time": "00:00:00", "end_time": "00:00:06", "status": "reviewed", "correct": true},
+    {"rep_id": "example_rep_02", "start_time": "00:00:07", "end_time": "00:00:09", "status": "reviewed", "correct": null}
   ]
 }
 ```
@@ -133,6 +133,9 @@ entries like this (replace `VIDEO_ID` with the actual manifest source ID):
 Use a unique `rep_id` for each annotation. `status: reviewed` means the interval
 has been checked, not that the exercise was performed correctly. Do not count
 the rise-only and full-cycle views of the same movement as separate reps.
+The separate `correct` field describes movement quality: `true` for correct,
+`false` for incorrect, and `null` or omitted when unknown. It is retained in
+generated metadata independently of review status.
 
 After editing `a2/data/sample-raw-data/manifests/youtube.json`, synchronize existing sidecars without network
 access or redownloading videos:
