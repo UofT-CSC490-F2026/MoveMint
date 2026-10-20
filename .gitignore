@@ -4,3 +4,8 @@ __pycache__
 
 # Generated YouTube assets stay local; curated inputs live in a2/data/sample-raw-data/manifests.
 a2/data/sample-raw-data/youtube/*
+
+# Downloaded MediaPipe models and generated YouTube pose tables.
+a2/models/*.task
+a2/models/*.download
+a2/data/sample-clean-data/youtube/

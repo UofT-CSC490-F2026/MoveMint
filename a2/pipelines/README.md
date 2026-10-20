@@ -1,14 +1,16 @@
 # Data pipelines
 
-Two runnable entry points live at the top level. Shared code and source adapters
+Three runnable entry points live at the top level. Shared code and source adapters
 are implementation modules, not additional commands:
 
 ```text
 a2/pipelines/
   clinical.py           # clean a clinical dataset at a supplied path
   youtube.py            # download YouTube videos and source metadata
+  youtube_pose.py       # extract MediaPipe poses from annotated raw videos
   adapters/
     ui_prmd.py          # UI-PRMD reading, joint mapping, and labels
+    youtube_pose.py     # video decoding, MediaPipe, clip and rep mapping
   shared/
     config.py           # clinical settings and repository path defaults
     dataset_mapper.py   # adapter contract, validated tables, Parquet writer/storage
@@ -186,10 +188,85 @@ for full YouTube support, or use Node.js 22+ on PATH (also enabled by this comma
 The `yt-dlp[default]` dependency includes the matching
 JavaScript components. See [yt-dlp dependencies](https://github.com/yt-dlp/yt-dlp#dependencies).
 
-This command produces **raw videos**, not cleaned Parquet. MediaPipe world-pose
-extraction, exercise labeling, and canonical validation remain future work;
-they should reuse `shared/coordinates.py`, `shared/schema.py`, and
-`shared/validation.py` before publishing cleaned data.
+This command produces **raw videos**. Use `youtube_pose` below to extract cleaned
+pose tables from the downloaded originals and their curated annotations.
+
+## Extract YouTube poses with MediaPipe
+
+Install the pose dependencies in an activated virtual environment, then run:
+
+```powershell
+python -m pip install -r requirements-pose.txt
+python -m a2.pipelines.youtube_pose --download-model
+```
+
+The default manifest is `a2/data/sample-raw-data/manifests/youtube.json`, raw videos
+are read from `a2/data/sample-raw-data/youtube`, and the output is:
+
+```text
+a2/data/sample-clean-data/youtube/
+  recordings.parquet
+  pose_frames.parquet
+  rep_annotations.parquet
+```
+
+`--download-model` downloads Google's full float16 v1 Pose Landmarker model to
+`a2/models/pose_landmarker_full.task` only if missing. After that, extraction is
+offline. Supply a different compatible local `.task` file with `--model`.
+Model SHA-256, MediaPipe/PyAV versions and a normalized-manifest hash are stored
+in Parquet metadata. Model files and the default generated outputs are Git-ignored.
+
+```powershell
+python -m a2.pipelines.youtube_pose --manifest a2/data/sample-raw-data/manifests/youtube.json --raw-dir a2/data/sample-raw-data/youtube --output a2/data/another-clean-run
+# Select a clip; use '=' because this particular ID starts with '-'.
+python -m a2.pipelines.youtube_pose --clip-id=-w4DXEG-E7M_01 --output a2/data/single-clip-run
+```
+
+Existing output tables are refused before inference. Use a fresh output directory
+for each run. The shared writer validates all rows before writing the three
+tables; writing the three files is not atomic. This adapter materializes the
+selected poses in memory, so select smaller sets of clips for large collections.
+
+Each clip becomes a **logical recording** with one exercise. No physical clips
+are created and raw files remain unchanged. Canonical frame indices start at
+zero within that interval and timestamps are elapsed milliseconds from the
+annotated clip start. The `clip_sources` metadata in each Parquet file records
+`source_first_frame`, `source_start_ms`, and `source_end_ms`. Recover source indices
+with `frame_index + source_first_frame`, and source timestamps with
+`timestamp_ms + source_start_ms`. This mapping also applies to rep boundaries.
+PyAV decodes presentation timestamps; timestamp values are not reconstructed
+from a fixed FPS. The final frame's duration comes from decoded duration, falling
+back to the stream's average frame rate only if that duration is unavailable.
+Missing, decreasing, or duplicate millisecond timestamps and out-of-video clip
+boundaries fail the run. Video timestamps are relative to the first decoded frame.
+
+MediaPipe runs synchronously in VIDEO mode with fresh tracking state per clip.
+It supplies 33 image and world landmarks with confidence values; metric world
+landmarks pass through the shared hip-centering normalization. Image coordinates
+are stored separately. Missing or ambiguous detections retain their frame row
+with `pose_detected=false` and null landmark lists. These are estimated hip-relative
+coordinates, not calibrated room positions. No smoothing or body-size scaling
+is applied after MediaPipe's own inference/tracking.
+
+The detector requests up to two poses and accepts a frame only when exactly one
+is returned. This does not prove participant identity or detect every bystander.
+For multiple people or split-screen footage, optionally add a fixed normalized
+`"roi": [left, top, right, bottom]` to the clip, e.g. `[0.5, 0, 1, 1]` for the right
+half. Inspect the footage before selecting it. Image coordinates are remapped to
+the full video frame after cropping; world coordinates remain metric.
+Optionally add a pseudonymous `participant_id` per clip. Otherwise the output uses
+`youtube:unknown:<video_id>` as a conservative grouping placeholder, not a verified
+identity. Keep shared participants and overlapping clips in the same dataset split.
+
+All included repetitions require `status: reviewed` and boolean `correct`, as the
+canonical schema requires known correctness. Unknown labels or unreviewed reps
+fail instead of being guessed. To extract a clip without repetition labels, use
+an empty `repetitions` list. Rep intervals become local half-open frame ranges
+using the first decoded frame at or after each boundary; millisecond boundaries
+are retained relative to clip start. Intervals containing no frames are rejected.
+
+References: [MediaPipe Python guide](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker/python)
+and [model bundles](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker#models).
 
 ## Run locally
 
