@@ -45,24 +45,134 @@ avoid reading a settings file.
 
 ## Download YouTube videos
 
+The curated raw dataset manifest is
+[`a2/data/sample-raw-data/youtube/manifest.json`](../data/sample-raw-data/youtube/manifest.json).
+It contains 13 unique video sources and 26 proposed clip intervals from the
+exercise table, including the longer sit-to-stand routine mentioned in its notes.
+All annotations are unreviewed; null boundaries require inspection. Exercise IDs
+are candidate labels, not registered exercise-library entries. Heel/toe movements
+that were not distinguished in the table remain explicitly unresolved.
+
+```powershell
+python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/youtube/manifest.json --validate-only
+python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/youtube/manifest.json
+```
+
+Saving uses this layout (the actual video extension can differ):
+
+```text
+a2/data/sample-raw-data/youtube/
+  manifest.json                 # curated sources and proposed intervals
+  sit_to_stand/
+    -w4DXEG-E7M.mp4              # complete source video
+    -w4DXEG-E7M.info.json        # source metadata and exercise annotations
+    downloaded.txt              # completed sources for this exercise
+  step_up/
+    rBslnsgKjGc.mp4
+    rBslnsgKjGc.info.json
+    downloaded.txt
+```
+
+Manifest downloads create one folder per clip `exercise_id`, such as
+`sit_to_stand`. Folder names use letters, numbers, underscores or hyphens.
+Each unique source is downloaded once per exercise folder. A source covering
+several exercises is saved in each corresponding folder; each metadata sidecar
+contains only that exercise's clips. These remain full source videos; clip
+intervals are annotations for later extraction. Existing flat downloads are not
+moved or reused by the new layout; the old root archive is left untouched.
+
+The manifest is versioned in Git; downloaded media, source metadata and the
+archive are ignored in this default directory. A custom `--output` directory
+needs its own Git exclusion. `--manifest` reads the supplied file and saves a
+copy alongside the downloaded assets in the output directory.
+
+Clip boundaries are milliseconds in the original video, start inclusive and end
+exclusive. These are instructions for future extraction, not physical video cuts
+or verified repetition annotations. Keep the original video as raw data; create
+derived clips and pose tables separately. A clip used as a canonical recording
+will need a source-offset mapping, participant identity and reviewed exercise ID.
+Missing Shorts boundaries must be reviewed before extraction. Do not infer
+`RepAnnotation.correct` from these candidate clips. Overlapping intervals and
+known shared participants must stay in the same training split.
+
+### Repetition timestamps
+
+Raw manifest version 2 nests a `repetitions` list inside each clip. Reps inherit
+the parent clip's `video_id` and `exercise_id`, and use the original video's clock.
+An empty list means no individual reps have been annotated for that clip.
+The initial 13 entries come from the table's candidate single-rep/full-cycle
+intervals and are marked `unreviewed`. They are not verified boundaries or form
+labels. Multiple-rep clips and Shorts need individual boundaries added manually;
+the pipeline does not divide them into guessed equal-duration reps.
+
+For example, **if review establishes** reps at 0-6 seconds and 7-9 seconds, add
+entries like this (replace `VIDEO_ID` with the actual manifest source ID):
+
+```json
+{
+  "clip_id": "example_clip",
+  "video_id": "VIDEO_ID",
+  "exercise_id": "sit_to_stand",
+  "start_ms": 0,
+  "end_ms": 9000,
+  "repetitions": [
+    {"rep_id": "example_rep_01", "start_ms": 0, "end_ms": 6000, "phase": "stand_and_sit", "status": "reviewed"},
+    {"rep_id": "example_rep_02", "start_ms": 7000, "end_ms": 9000, "phase": "stand_and_sit", "status": "reviewed"}
+  ]
+}
+```
+
+Use a unique `rep_id` for each annotation. `status: reviewed` means the interval
+has been checked, not that the exercise was performed correctly. Do not count
+the rise-only and full-cycle views of the same movement as separate reps.
+
+After editing `manifest.json`, synchronize existing sidecars without network
+access or redownloading videos:
+
+```powershell
+python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/youtube/manifest.json --sync-metadata
+```
+
+Each `<exercise_id>/<video_id>.info.json` gains a `movemint` block containing that exercise's
+`clips` with nested `repetitions`, annotation status and time convention. Original yt-dlp
+fields and chapters are preserved. The MP4 remains the original raw video; its
+timestamps live in these JSON sidecars rather than being embedded in the media.
+An edited manifest is the source of truth: synchronization replaces the previous
+`movemint` block, including removing deleted annotations. It also saves a copy of
+the manifest in `--output` when using a different directory.
+
+Manifest downloads synchronize annotations even for already archived videos and
+successful sources in a partially failed batch. Missing `.info.json` files are
+reported and skipped. Repetition boundaries must be nonnegative integer
+milliseconds, end after start, lie within their parent clip, and not exceed the
+source's known duration. JSON replacements are atomic per file; the entire batch is not atomic.
+
+Rerunning the command skips archived videos. The archive does not check that
+files still exist: if you manually remove media, remove its corresponding archive
+entry before retrying. A failed run can leave completed downloads and resumable
+partial files; rerun the same command to continue.
+
 Install dependencies with `python -m pip install -r requirements.txt`, then run:
 
 ```powershell
-python -m a2.pipelines.youtube "https://www.youtube.com/watch?v=VIDEO_ID"
-python -m a2.pipelines.youtube "https://youtu.be/VIDEO_ID" "https://youtu.be/ANOTHER_ID" --output "a2/data/raw-videos"
+python -m a2.pipelines.youtube "https://www.youtube.com/watch?v=VIDEO_ID" --exercise sit_to_stand
+python -m a2.pipelines.youtube "https://youtu.be/VIDEO_ID" "https://youtu.be/ANOTHER_ID" --exercise step_up --output "a2/data/raw-videos"
 ```
 
-The default output is `a2/data/sample-raw-data/youtube`. Each video is named by
-its YouTube ID and has an accompanying `.info.json` file. `downloaded.txt` tracks
-completed downloads so repeated runs skip them. Existing video and metadata
+The default output base is `a2/data/sample-raw-data/youtube`. URL downloads require
+`--exercise` to choose the subfolder; manifest downloads use each clip's `exercise_id`.
+Each video is named by its YouTube ID and has an accompanying `.info.json` file.
+Each exercise's `downloaded.txt` tracks completed downloads so repeated runs skip them. Existing video and metadata
 files are not overwritten; interrupted downloads can resume. Individual video,
 Shorts, live-video, and embed URLs are accepted; playlists, channels, and search
 queries are rejected.
 
 The downloader uses [yt-dlp's Python API](https://github.com/yt-dlp/yt-dlp#embedding-yt-dlp).
-It selects a combined MP4 video/audio stream when available, otherwise another
-combined format, to avoid requiring FFmpeg merging. Install Deno on your PATH
-for full YouTube support; the `yt-dlp[default]` dependency includes the matching
+It selects a combined MP4 video/audio stream when available, then another combined
+format, then video-only MP4 or another video-only format. Pose extraction needs no
+audio, and these selections avoid requiring FFmpeg merging. Install Deno on your PATH
+for full YouTube support, or use Node.js 22+ on PATH (also enabled by this command).
+The `yt-dlp[default]` dependency includes the matching
 JavaScript components. See [yt-dlp dependencies](https://github.com/yt-dlp/yt-dlp#dependencies).
 
 This command produces **raw videos**, not cleaned Parquet. MediaPipe world-pose
