@@ -1,0 +1,215 @@
+// DBML diagram for the gold-layer training tables (MVP: sit-to-stand, binary correct/incorrect).
+// Syntax reference: https://dbml.dbdiagram.io/docs/
+// Gold is derived from the silver tables (Recording, RepAnnotation, PoseFrame, Joint).
+// Silver tables appear below only as stubs so the logical references can be drawn.
+
+Project MoveMint_Gold_Training {
+  Note: '''
+    Grain: one row per repetition (rep). One rep = one training example.
+    Model target for the MVP: binary label, correct vs incorrect, for sit-to-stand only.
+    Intended models: rules and a small tabular model (logistic regression, LightGBM) on per-rep features.
+    A fixed-length sequence table is included as an optional stretch for a 1D-CNN or GRU.
+    Splits are assigned by participant, never by rep or frame, and live in one table.
+    Keys and references describe logical relationships; Parquet does not enforce them.
+    Every gold table carries version columns so any model run can be reproduced.
+    Store gold_schema_version in Parquet key-value metadata.
+  '''
+}
+
+// ---------------------------------------------------------------
+// Silver stubs (defined in the silver schema; not gold tables)
+// ---------------------------------------------------------------
+
+Table Recording {
+  recording_id string [pk, not null]
+  exercise_id string [not null]
+  participant_id string [not null]
+  source_dataset string [not null]
+
+  Note: 'Silver stub. See silver schema.'
+}
+
+Table RepAnnotation {
+  recording_id string [not null, ref: > Recording.recording_id]
+  rep_index int32 [not null]
+  correct boolean [not null]
+  start_frame int32 [not null]
+  end_frame int32 [not null]
+
+  indexes {
+    (recording_id, rep_index) [pk]
+  }
+
+  Note: 'Silver stub. Provides rep boundaries and the correct/incorrect label.'
+}
+
+// ---------------------------------------------------------------
+// Gold tables
+// ---------------------------------------------------------------
+
+Enum SplitRole {
+  train_pool
+  test
+}
+
+Table GoldParticipantSplit {
+  participant_id string [not null, note: 'Pseudonymous subject ID from Recording']
+  split_version string [not null, note: 'Version label for this assignment, such as split_v1']
+  split_role SplitRole [not null, note: 'test = held out and untouched until final evaluation; train_pool = used for training and cross-validation']
+  cv_fold int16 [null, note: 'Grouped k-fold (or leave-one-subject-out) fold index for train_pool participants; NULL for test']
+  seed int32 [not null, note: 'Random seed used to make the assignment reproducible']
+  created_at timestamp [not null]
+
+  indexes {
+    (participant_id, split_version) [pk]
+  }
+
+  Note: '''
+    Single source of truth for splits. One row per participant per split version.
+    All reps from a participant share one role and one fold, so no participant appears on both sides.
+    Splits are NOT stored on rep rows: a rep has a different role in each CV fold,
+    so the split is joined in at training time on participant_id.
+    With very few participants, prefer leave-one-subject-out over a fixed validation set.
+  '''
+}
+
+Table GoldRepBaseline {
+  participant_id string [not null]
+  exercise_id string [not null]
+  baseline_version string [not null, note: 'Version label of the method and parameters used']
+  baseline_method string [not null, note: 'How the reference was chosen, such as participant_median_all_reps or first_n_reps or physio_set']
+  n_reps_used int32 [not null, note: 'Number of reps that contributed']
+  knee_rom_ref_deg float32 [null, note: 'Reference knee range of motion for this person']
+  hip_rom_ref_deg float32 [null, note: 'Reference hip range of motion for this person']
+  trunk_lean_ref_deg float32 [null, note: 'Reference peak trunk lean for this person']
+  rep_duration_ref_ms int64 [null, note: 'Reference rep duration for this person']
+
+  indexes {
+    (participant_id, exercise_id, baseline_version) [pk]
+  }
+
+  Note: '''
+    Per-person reference values derived from the participant's own data, using no correct/incorrect labels.
+    Used to express features relative to the person, such as knee_rom_pct_of_baseline.
+    Optional for the MVP: train once with raw features and once with relative features, then compare.
+    In deployment this would come from a short calibration set or a physio-set target.
+  '''
+}
+
+Table GoldRepFeatures {
+  recording_id string [not null, ref: > Recording.recording_id]
+  rep_index int32 [not null, ref: > RepAnnotation.rep_index, note: 'Same index as RepAnnotation within the recording']
+  exercise_id string [not null, note: 'Denormalized from Recording; sit_to_stand for the MVP']
+  participant_id string [not null, note: 'Denormalized from Recording; join key to GoldParticipantSplit and GoldRepBaseline']
+  source_dataset string [not null]
+
+  label_correct boolean [not null, note: 'Target. Copied from RepAnnotation.correct. True = correct, false = incorrect']
+
+  // Timing
+  rep_duration_ms int64 [not null, note: 'end_ms minus start_ms from RepAnnotation']
+  time_to_peak_extension_frac float32 [null, note: 'Fraction of the rep (0 to 1) at which the knee reaches peak extension']
+
+  // Knee
+  knee_angle_min_deg float32 [null, note: 'Minimum of the mean left/right knee angle (hip-knee-ankle) during the rep']
+  knee_angle_max_deg float32 [null, note: 'Maximum of the same signal']
+  knee_rom_deg float32 [null, note: 'knee_angle_max_deg minus knee_angle_min_deg']
+  knee_peak_velocity_dps float32 [null, note: 'Peak absolute angular velocity of the smoothed knee angle, degrees per second']
+
+  // Hip and trunk
+  hip_angle_min_deg float32 [null, note: 'Minimum of the mean left/right hip angle (shoulder-hip-knee)']
+  hip_rom_deg float32 [null, note: 'Hip range of motion']
+  trunk_lean_max_deg float32 [null, note: 'Peak angle between the hip-to-shoulder vector and the vertical axis']
+  pelvis_rise_m float32 [null, note: 'Vertical rise of the hip midpoint across the rep, in metres (world landmarks)']
+
+  // Symmetry
+  knee_asymmetry_mean_deg float32 [null, note: 'Mean absolute left-minus-right knee angle across the rep']
+  knee_asymmetry_max_deg float32 [null, note: 'Maximum absolute left-minus-right knee angle']
+
+  // Smoothness
+  jerk_norm float32 [null, note: 'Normalized jerk of the hip midpoint trajectory; higher means less smooth']
+
+  // Person-relative features (NULL when no baseline is used)
+  knee_rom_pct_of_baseline float32 [null, note: 'knee_rom_deg divided by GoldRepBaseline.knee_rom_ref_deg']
+  rep_duration_ratio_to_baseline float32 [null, note: 'rep_duration_ms divided by GoldRepBaseline.rep_duration_ref_ms']
+
+  // Quality
+  n_frames int32 [not null, note: 'Frames inside the rep window']
+  detection_rate float32 [not null, note: 'Fraction of frames in the window with usable joints, 0 to 1']
+  is_usable boolean [not null, note: 'False when the rep fails quality rules; unusable reps stay in the table but are filtered out for training']
+  exclusion_reason string [null, note: 'Why is_usable is false, such as low_detection_rate or missing_joint']
+
+  // Versioning
+  feature_set_version string [not null, note: 'Version of the feature definitions and smoothing parameters']
+  pose_model_version string [not null, note: 'Pose extractor and joint mapping used in silver']
+  gold_run_id string [not null, note: 'Identifier of the transformation run that wrote this row']
+
+  indexes {
+    (recording_id, rep_index, feature_set_version) [pk]
+  }
+
+  Note: '''
+    Main training table: one row per rep, one numeric feature vector, one label.
+    Features are computed in the silver-to-gold job from joint coordinates (see transformation notes in the walkthrough),
+    not read from the source data. Angles are in degrees, lengths in metres.
+    Rules and tabular models read this table directly.
+    A joint missing in the sensor leaves dependent features NULL rather than zero.
+    No split column: join GoldParticipantSplit on participant_id.
+  '''
+}
+
+Table GoldRepSequence {
+  recording_id string [not null, ref: > Recording.recording_id]
+  rep_index int32 [not null]
+  participant_id string [not null]
+  exercise_id string [not null]
+  label_correct boolean [not null]
+  n_steps int32 [not null, note: 'Number of resampled time steps, for example 64']
+  n_channels int32 [not null, note: 'Number of angle channels, for example 7']
+  angles "float32[]" [not null, note: 'Flattened row-major array of n_channels x n_steps resampled to a fixed rep length; channel order is recorded in Parquet metadata']
+  rep_duration_ms int64 [not null, note: 'Kept because resampling removes the original speed information']
+  feature_set_version string [not null]
+  pose_model_version string [not null]
+
+  indexes {
+    (recording_id, rep_index, feature_set_version) [pk]
+  }
+
+  Note: 'Optional stretch table for a 1D-CNN or GRU. Same grain, keys and split rules as GoldRepFeatures. Not needed for the MVP.'
+}
+
+Table GoldRepPrediction {
+  run_id string [not null, note: 'Identifier of one training or evaluation run']
+  recording_id string [not null, ref: > Recording.recording_id]
+  rep_index int32 [not null]
+  participant_id string [not null]
+  eval_role string [not null, note: 'cv_validation or test']
+  cv_fold int16 [null]
+  model_name string [not null, note: 'For example rules_v1, logreg, lightgbm']
+  predicted_proba_correct float32 [not null, note: 'Predicted probability that the rep is correct']
+  predicted_correct boolean [not null, note: 'Thresholded prediction']
+  threshold float32 [not null]
+
+  indexes {
+    (run_id, recording_id, rep_index) [pk]
+  }
+
+  Note: '''
+    Model output, not model input. Stores out-of-fold and test predictions so metrics can be computed
+    per participant, with a spread, instead of one pooled number.
+  '''
+}
+
+Note Legend {
+  '''
+    PK = Primary Key; a composite key combines multiple fields.
+    FK = Foreign Key; a reference to another entity.
+    ROM = Range of motion (maximum minus minimum joint angle).
+    LOSO = Leave-one-subject-out cross-validation.
+    deg = Degrees. dps = Degrees per second. m = Metres. ms = Milliseconds.
+    float32 = 32-bit floating-point number.
+    [] = Ordered collection.
+    NULL = Missing or unavailable value.
+    > = Many-to-one relationship or logical lookup reference.
+    Silver stub tables are shown only to anchor references; they are defined in the silver schema.
+  '''
+}
