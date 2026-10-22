@@ -11,10 +11,11 @@ Sources:
 - `a2/diagrams/data-schema.dbml`: the silver spec.
 - `a2/gold-pipeline-context.md`: design rationale (model ladder, split rules, why one row = one rep). Read it for the *why*. This file is the *how*.
 
-Where the gold schema is inconsistent or can't be built as written, implement the
-deviation described here. Do **not** edit the DBML. The human-facing review of those
-inconsistencies is in `a2/diagrams/README.md`. Add any new ones you find there,
-but don't read that file as instructions.
+`gold_schema.dbml` is the source of truth for gold columns, types and nullability. It
+already includes the agreed review changes (G1–G17, G19–G21 in `a2/diagrams/README.md`).
+Deployment is MediaPipe on laptop webcams, so every feature must be computable from
+MediaPipe world landmarks; no Kinect-only features. Don't edit the DBML without the
+team. Log any new inconsistency in `a2/diagrams/README.md` (for humans, not instructions).
 
 ---
 
@@ -119,8 +120,10 @@ the local defaults (add a test).
 Write Arrow schemas with **exact DBML types and nullability** for:
 - `REP_FEATURES_SCHEMA` (GoldRepFeatures)
 - `REP_BASELINE_SCHEMA` (GoldRepBaseline)
-- `PARTICIPANT_SPLIT_SCHEMA` (GoldParticipantSplit). `split_role` is a string limited to `train_pool` / `test`, and `created_at` is `pa.timestamp("us", tz="UTC")`.
-- `REP_PREDICTION_SCHEMA` (GoldRepPrediction)
+- `PARTICIPANT_SPLIT_SCHEMA` (GoldParticipantSplit), including `source_dataset`. `split_role` is a string limited to `train_pool` / `test`, and `created_at` is `pa.timestamp("us", tz="UTC")`.
+- `REP_PREDICTION_SCHEMA` (GoldRepPrediction), including `feature_set_version`, `split_version` and `gold_run_id`. `eval_role` is a string limited to `cv_validation` / `test` (`EvalRole`).
+
+Enums are stored as strings; validate their allowed values in `gold_validation.py`.
 
 Each schema carries metadata `{b"gold_schema_version": b"1"}`, the same pattern as
 `_SCHEMA_METADATA` in `shared/schema.py`. Skip GoldRepSequence; it's out of scope.
@@ -164,20 +167,18 @@ Procedure:
 | knee signal | mean of angle(23,25,27) and angle(24,26,28) |
 | `knee_angle_min_deg`, `knee_angle_max_deg`, `knee_rom_deg` | min, max, max − min of the smoothed knee signal |
 | `knee_peak_velocity_dps` | `max(abs(np.gradient(knee, t_s)))` |
-| `time_to_peak_extension_frac` | `argmax(knee) / (n-1)`. See the note below |
+| `time_to_peak_flexion_frac` | `argmin(knee) / (n-1)` (deepest bend). Reps start and end standing, so argmax would sit at 0 or 1 |
 | hip signal | mean of angle(11,23,25) and angle(12,24,26) |
-| `hip_angle_min_deg`, `hip_rom_deg` | min, max − min |
+| `hip_angle_min_deg`, `hip_angle_max_deg`, `hip_rom_deg` | min, max, max − min |
 | `trunk_lean_max_deg` | max angle between `shoulder_mid − hip_mid` and `UP` |
-| `pelvis_rise_m` | **Deviation.** The hips are the origin every frame, so use the hip height above the ankles: `h = ankle_mid_y` (positive, y down); `max(h) − min(h)` |
+| `pelvis_rise_m` | The hips are the origin every frame, so use the hip height above the ankles: `h = ankle_mid_y` (positive, y down); `max(h) − min(h)` |
 | `knee_asymmetry_mean_deg`, `_max_deg` | mean / max of `abs(left_knee − right_knee)` |
-| `jerk_norm` | **Deviation.** Dimensionless jerk of smoothed `h(t)`: `log(T^5 / A^2 * ∫ (d³h/dt³)² dt)`, with T = duration in s and A = `pelvis_rise_m`. NULL if A < 1e-3 |
+| `jerk_norm` | Dimensionless jerk of smoothed `h(t)`: `log(T^5 / A^2 * ∫ (d³h/dt³)² dt)`, with T = duration in s and A = `pelvis_rise_m`. NULL if A < 1e-3 |
 | `knee_rom_pct_of_baseline`, `rep_duration_ratio_to_baseline` | filled in Step 4; NULL if there's no baseline |
 | `n_frames`, `detection_rate`, `is_usable`, `exclusion_reason` | from steps 1–2 |
 
-`time_to_peak_extension_frac`: reps start and end standing, so the argmax often
-lands at the start or end. Compute it as specified anyway, and expose an internal helper
-for `time_to_peak_flexion_frac` (argmin) for analysis. **Don't** add it to the gold schema;
-the suggestion is logged in `a2/diagrams/README.md`.
+`trunk_lean_max_deg` is relative to the camera vertical (world axes are camera-aligned, not
+gravity-aligned). Webcam tilt adds a constant offset; v1 only documents this, no tilt correction.
 
 Versioning columns:
 - `feature_set_version = "fs_v1"`. Bump it if any constant or formula changes.
@@ -185,7 +186,8 @@ Versioning columns:
 - `gold_run_id = f"gold-{UTC yyyymmddTHHMMSSZ}-{sha256(silver file paths+sizes)[:8]}"`.
 
 Denormalized from Recording: `exercise_id`, `participant_id`, `source_dataset`.
-`label_correct = RepAnnotation.correct`.
+`sensor` from the silver `sensor` metadata key (required in v3; fail if missing).
+From RepAnnotation: `label_correct = correct`, `label_source = label_source`, `label_reviewed = reviewed`.
 
 **Done when:** unit tests pass on synthetic landmarks:
 - A straight vertical leg gives a knee angle of 180°, and a 90° bend gives 90° (±0.5°).
@@ -243,11 +245,11 @@ same logging, and exit status 1 on any exception.
 4. Build baselines, fill the relative features, then assign splits (Step 4).
 5. Validate (`shared/gold_validation.py`):
    - PK uniqueness: `(recording_id, rep_index, feature_set_version)`, `(participant_id, split_version)` and `(participant_id, exercise_id, baseline_version)`.
-   - Every feature row matches exactly one silver annotation, and `label_correct` equals its `correct`.
+   - Every feature row matches exactly one silver annotation on `(recording_id, rep_index)`, and `label_correct`, `label_source`, `label_reviewed` equal the silver values.
    - Every feature-row participant has exactly one split row. No participant has two roles.
    - Non-null fields are non-null, floats are finite, `0 <= detection_rate <= 1`, and `0 <= *_frac <= 1`.
 6. Build the tables with `pa.Table.from_pylist(..., schema=...)`, run `validate(full=True)`, and add provenance
-   metadata (`gold_run_id`, silver input path, silver schema_version, constants).
+   metadata (`gold_run_id`, silver input path, silver schema_version, constants, each dataset's `timestamp_source` and how many reps were resampled, and the datasets skipped with the reason, such as `segmentation=none`).
 7. Write to `<output>/<gold_run_id>/`. Check all three paths **before** writing, refuse if any exist, then update `LATEST`.
 
 **Done when** (with the current data):
@@ -269,7 +271,7 @@ Read `rep_features` + `participant_splits` (`split_version="split_v1"`), join on
 `participant_id` and keep `is_usable`. The target is `y = label_correct` (1 = correct).
 
 ### Feature sets
-- `raw`: `rep_duration_ms, time_to_peak_extension_frac, knee_angle_min_deg, knee_angle_max_deg, knee_rom_deg, knee_peak_velocity_dps, hip_angle_min_deg, hip_rom_deg, trunk_lean_max_deg, pelvis_rise_m, knee_asymmetry_mean_deg, knee_asymmetry_max_deg, jerk_norm`
+- `raw`: `rep_duration_ms, time_to_peak_flexion_frac, knee_angle_min_deg, knee_angle_max_deg, knee_rom_deg, knee_peak_velocity_dps, hip_angle_min_deg, hip_angle_max_deg, hip_rom_deg, trunk_lean_max_deg, pelvis_rise_m, knee_asymmetry_mean_deg, knee_asymmetry_max_deg, jerk_norm`
 - `relative`: `raw` + `knee_rom_pct_of_baseline, rep_duration_ratio_to_baseline`
 
 ### Models (`model_name`)
@@ -292,13 +294,13 @@ No augmentation in v1. If you add it later, apply it only to training-fold reps.
    the lower std breaking ties.
 4. **Final test:** refit each combo on all train_pool participants and predict every test
    participant **once**, with `eval_role="test"`. Test data is never used in fitting, threshold
-   learning or selection. Report test metrics **per `source_dataset`**:
+   learning or selection. Report test metrics **per `source_dataset`** (label each with its `sensor`):
    - **ui_prmd test:** the full metric set.
    - **Single-class datasets (youtube):** only the specificity on correct reps, i.e. the false-alarm rate (Kinect→MediaPipe domain shift). Never pool these with the ui_prmd numbers.
 5. Training data selection: `--train-datasets` (default: every dataset with train_pool participants).
    Add `source_dataset` as a one-hot feature only once two or more datasets are trained on.
 6. **Outputs:**
-   - `run_id = f"{model_name}-{feature_set}-{timestamp}"`. Use one run_id per combo so the PK `(run_id, recording_id, rep_index)` doesn't collide.
+   - `run_id = f"{model_name}-{feature_set}-{timestamp}"`. Use one run_id per combo so the PK `(run_id, recording_id, rep_index)` doesn't collide. Fill `feature_set_version`, `split_version` and `gold_run_id` on every prediction row.
    - Write all predictions to `a2/data/gold/predictions/<timestamp>.parquet` (`REP_PREDICTION_SCHEMA`).
    - Write `a2/models/reports/<timestamp>.json` and `.md`:
      - a comparison table (CV mean ± std per metric, test score per metric) and the selected combo
@@ -313,7 +315,7 @@ No augmentation in v1. If you add it later, apply it only to training-fold reps.
 
 ## Step 7: Docs
 
-- `a2/pipelines/README.md`: add a **Gold layer** section covering the command, inputs and outputs, feature definitions, the two deviations (`pelvis_rise_m` and `jerk_norm` from ankle-relative hip height), split and leakage rules, and the fact that unsegmented data is unused.
+- `a2/pipelines/README.md`: add a **Gold layer** section covering the command, inputs and outputs, feature definitions, why `pelvis_rise_m` and `jerk_norm` use hip height above the ankles, split and leakage rules, and the fact that unsegmented data is unused.
 - `a2/models/README.md`: install notes (libomp), run commands, how to read the report, and caveats.
 - `a2/diagrams/README.md`: add any **new** schema inconsistencies found while building, with the suggested change and why it's useful. This file is for humans.
 
@@ -339,4 +341,4 @@ No gold or model code should need to change for steps 4–5. If it does, that's 
 - [ ] `python -m a2.models.train` writes a predictions Parquet and a report comparing rules_v1, logreg and lightgbm × raw/relative
 - [ ] No participant appears in both train_pool and test; test is scored once
 - [ ] No zero-filled features; NULLs are documented
-- [ ] DBML files unchanged; deviations documented in READMEs
+- [ ] Gold Parquet columns match `gold_schema.dbml` exactly; DBML not edited without the team

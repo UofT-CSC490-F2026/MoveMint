@@ -13,6 +13,11 @@ Project MoveMint_Gold_Training {
     Keys and references describe logical relationships; Parquet does not enforce them.
     Every gold table carries version columns so any model run can be reproduced.
     Store gold_schema_version in Parquet key-value metadata.
+    Deployment is MediaPipe on laptop webcams; every feature must be computable from MediaPipe world landmarks.
+    Features use only the 12 joints common to all sources (11-16, 23-28), selected by joint_id.
+    A joint is present when finite and its visibility is NULL or >= MIN_VISIBILITY (0.5, silver shared/schema.py).
+    Time comes from PoseFrame.timestamp_ms, never from an assumed frame rate.
+    Datasets whose silver segmentation metadata is none are skipped; the run metadata lists them.
   '''
 }
 
@@ -26,7 +31,7 @@ Table Recording {
   participant_id string [not null]
   source_dataset string [not null]
 
-  Note: 'Silver stub. See silver schema.'
+  Note: 'Silver stub. See silver schema. Dataset-level Parquet metadata supplies sensor, pose_model_version, timestamp_source and segmentation.'
 }
 
 Table RepAnnotation {
@@ -35,12 +40,30 @@ Table RepAnnotation {
   correct boolean [not null]
   start_frame int32 [not null]
   end_frame int32 [not null]
+  start_ms int64 [not null]
+  end_ms int64 [not null]
+  label_source string [not null]
+  reviewed boolean [null]
 
   indexes {
     (recording_id, rep_index) [pk]
   }
 
-  Note: 'Silver stub. Provides rep boundaries and the correct/incorrect label.'
+  Note: 'Silver stub. Provides rep boundaries, the correct/incorrect label and label provenance.'
+}
+
+Table PoseFrame {
+  recording_id string [not null, ref: > Recording.recording_id]
+  frame_index int32 [not null]
+  timestamp_ms int64 [not null]
+  pose_detected boolean [not null]
+  world_landmarks "LandmarkStruct[]" [null]
+
+  indexes {
+    (recording_id, frame_index) [pk]
+  }
+
+  Note: 'Silver stub. Per-frame landmarks that gold slices into reps with start_frame <= frame_index < end_frame.'
 }
 
 // ---------------------------------------------------------------
@@ -52,13 +75,19 @@ Enum SplitRole {
   test
 }
 
+Enum EvalRole {
+  cv_validation
+  test
+}
+
 Table GoldParticipantSplit {
-  participant_id string [not null, note: 'Pseudonymous subject ID from Recording']
+  participant_id string [not null, note: 'Pseudonymous, dataset-qualified subject ID from Recording. For web video it is per video and identity is not verified; merge IDs only when a reviewer confirms the same person']
+  source_dataset string [not null, note: 'Splits are assigned within each dataset']
   split_version string [not null, note: 'Version label for this assignment, such as split_v1']
   split_role SplitRole [not null, note: 'test = held out and untouched until final evaluation; train_pool = used for training and cross-validation']
   cv_fold int16 [null, note: 'Grouped k-fold (or leave-one-subject-out) fold index for train_pool participants; NULL for test']
   seed int32 [not null, note: 'Random seed used to make the assignment reproducible']
-  created_at timestamp [not null]
+  created_at timestamp [not null, note: 'UTC (Arrow timestamp(us, UTC))']
 
   indexes {
     (participant_id, split_version) [pk]
@@ -70,6 +99,8 @@ Table GoldParticipantSplit {
     Splits are NOT stored on rep rows: a rep has a different role in each CV fold,
     so the split is joined in at training time on participant_id.
     With very few participants, prefer leave-one-subject-out over a fixed validation set.
+    A dataset with only one label class puts all its participants in test (never trained on; used as an external false-alarm check).
+    Existing participants keep their role when new data arrives; changing a role needs a new split_version.
   '''
 }
 
@@ -93,21 +124,26 @@ Table GoldRepBaseline {
     Used to express features relative to the person, such as knee_rom_pct_of_baseline.
     Optional for the MVP: train once with raw features and once with relative features, then compare.
     In deployment this would come from a short calibration set or a physio-set target.
+    participant_median_all_reps includes deliberately incorrect reps (half of each UI-PRMD participant),
+    which blurs the relative features; prefer first_n_reps or physio_set once that data exists.
   '''
 }
 
 Table GoldRepFeatures {
   recording_id string [not null, ref: > Recording.recording_id]
-  rep_index int32 [not null, ref: > RepAnnotation.rep_index, note: 'Same index as RepAnnotation within the recording']
-  exercise_id string [not null, note: 'Denormalized from Recording; sit_to_stand for the MVP']
+  rep_index int32 [not null, note: 'Same index as RepAnnotation within the recording; unique only together with recording_id']
+  exercise_id string [not null, note: 'Canonical silver EXERCISE_IDS value, denormalized from Recording; sit_to_stand for the MVP']
   participant_id string [not null, note: 'Denormalized from Recording; join key to GoldParticipantSplit and GoldRepBaseline']
   source_dataset string [not null]
+  sensor string [not null, note: 'Silver sensor metadata, such as kinect_brekel or mediapipe_pose; groups domain-shift reports']
 
   label_correct boolean [not null, note: 'Target. Copied from RepAnnotation.correct. True = correct, false = incorrect']
+  label_source string [not null, note: 'Copied from RepAnnotation.label_source: dataset or manual_review']
+  label_reviewed boolean [null, note: 'Copied from RepAnnotation.reviewed; NULL for dataset labels']
 
   // Timing
   rep_duration_ms int64 [not null, note: 'end_ms minus start_ms from RepAnnotation']
-  time_to_peak_extension_frac float32 [null, note: 'Fraction of the rep (0 to 1) at which the knee reaches peak extension']
+  time_to_peak_flexion_frac float32 [null, note: 'Fraction of the rep (0 to 1) at which the knee reaches its minimum angle (deepest bend). Reps start and end standing, so peak extension would sit at 0 or 1']
 
   // Knee
   knee_angle_min_deg float32 [null, note: 'Minimum of the mean left/right knee angle (hip-knee-ankle) during the rep']
@@ -117,16 +153,17 @@ Table GoldRepFeatures {
 
   // Hip and trunk
   hip_angle_min_deg float32 [null, note: 'Minimum of the mean left/right hip angle (shoulder-hip-knee)']
+  hip_angle_max_deg float32 [null, note: 'Maximum of the same signal (hip extension at the top)']
   hip_rom_deg float32 [null, note: 'Hip range of motion']
-  trunk_lean_max_deg float32 [null, note: 'Peak angle between the hip-to-shoulder vector and the vertical axis']
-  pelvis_rise_m float32 [null, note: 'Vertical rise of the hip midpoint across the rep, in metres (world landmarks)']
+  trunk_lean_max_deg float32 [null, note: 'Peak angle between the hip-to-shoulder vector and the camera vertical (0,-1,0). World axes are camera-aligned, not gravity-aligned, so webcam tilt adds a constant offset']
+  pelvis_rise_m float32 [null, note: 'Range (max minus min) of hip height above the ankle midpoint, in metres. World landmarks are hip-centred every frame, so hip height is measured as ankle_mid_y (y down)']
 
   // Symmetry
   knee_asymmetry_mean_deg float32 [null, note: 'Mean absolute left-minus-right knee angle across the rep']
   knee_asymmetry_max_deg float32 [null, note: 'Maximum absolute left-minus-right knee angle']
 
   // Smoothness
-  jerk_norm float32 [null, note: 'Normalized jerk of the hip midpoint trajectory; higher means less smooth']
+  jerk_norm float32 [null, note: 'Dimensionless jerk of the smoothed hip height above the ankles: log(T^5 / A^2 * integral of squared third derivative), A = pelvis_rise_m; NULL when A < 1e-3. Higher means less smooth']
 
   // Person-relative features (NULL when no baseline is used)
   knee_rom_pct_of_baseline float32 [null, note: 'knee_rom_deg divided by GoldRepBaseline.knee_rom_ref_deg']
@@ -134,13 +171,13 @@ Table GoldRepFeatures {
 
   // Quality
   n_frames int32 [not null, note: 'Frames inside the rep window']
-  detection_rate float32 [not null, note: 'Fraction of frames in the window with usable joints, 0 to 1']
+  detection_rate float32 [not null, note: 'Fraction of frames in the window where pose_detected is true and joints 11, 12, 23-28 are present (see visibility rule in the project note), 0 to 1']
   is_usable boolean [not null, note: 'False when the rep fails quality rules; unusable reps stay in the table but are filtered out for training']
-  exclusion_reason string [null, note: 'Why is_usable is false, such as low_detection_rate or missing_joint']
+  exclusion_reason string [null, note: 'Why is_usable is false: too_short, low_detection_rate or missing_joint']
 
   // Versioning
   feature_set_version string [not null, note: 'Version of the feature definitions and smoothing parameters']
-  pose_model_version string [not null, note: 'Pose extractor and joint mapping used in silver']
+  pose_model_version string [not null, note: 'Silver metadata pose_model_version plus |silver_v<schema_version>']
   gold_run_id string [not null, note: 'Identifier of the transformation run that wrote this row']
 
   indexes {
@@ -164,11 +201,14 @@ Table GoldRepSequence {
   exercise_id string [not null]
   label_correct boolean [not null]
   n_steps int32 [not null, note: 'Number of resampled time steps, for example 64']
-  n_channels int32 [not null, note: 'Number of angle channels, for example 7']
+  n_channels int32 [not null, note: 'Number of angle channels; the ordered list is a versioned constant tied to feature_set_version']
   angles "float32[]" [not null, note: 'Flattened row-major array of n_channels x n_steps resampled to a fixed rep length; channel order is recorded in Parquet metadata']
   rep_duration_ms int64 [not null, note: 'Kept because resampling removes the original speed information']
-  feature_set_version string [not null]
+  is_usable boolean [not null]
+  exclusion_reason string [null]
+  feature_set_version string [not null, note: 'Also fixes the channel list and order']
   pose_model_version string [not null]
+  gold_run_id string [not null]
 
   indexes {
     (recording_id, rep_index, feature_set_version) [pk]
@@ -178,16 +218,19 @@ Table GoldRepSequence {
 }
 
 Table GoldRepPrediction {
-  run_id string [not null, note: 'Identifier of one training or evaluation run']
+  run_id string [not null, note: 'One model and feature set per run_id, such as logreg-relative-<timestamp>']
   recording_id string [not null, ref: > Recording.recording_id]
   rep_index int32 [not null]
   participant_id string [not null]
-  eval_role string [not null, note: 'cv_validation or test']
+  eval_role EvalRole [not null]
   cv_fold int16 [null]
   model_name string [not null, note: 'For example rules_v1, logreg, lightgbm']
   predicted_proba_correct float32 [not null, note: 'Predicted probability that the rep is correct']
   predicted_correct boolean [not null, note: 'Thresholded prediction']
   threshold float32 [not null]
+  feature_set_version string [not null]
+  split_version string [not null]
+  gold_run_id string [not null, note: 'Gold run whose tables were used']
 
   indexes {
     (run_id, recording_id, rep_index) [pk]
@@ -198,6 +241,10 @@ Table GoldRepPrediction {
     per participant, with a spread, instead of one pooled number.
   '''
 }
+
+Ref: GoldRepFeatures.(recording_id, rep_index) > RepAnnotation.(recording_id, rep_index)
+Ref: GoldRepSequence.(recording_id, rep_index) > RepAnnotation.(recording_id, rep_index)
+Ref: GoldRepPrediction.(recording_id, rep_index) > RepAnnotation.(recording_id, rep_index)
 
 Note Legend {
   '''
