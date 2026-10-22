@@ -11,7 +11,10 @@ from numbers import Integral, Real
 
 import pyarrow as pa
 
-from .schema import LANDMARK_STRUCT, POSE_FRAME_SCHEMA, RECORDING_SCHEMA, REP_ANNOTATION_SCHEMA
+from .schema import (
+    LABEL_SOURCES, LANDMARK_STRUCT, POSE_FRAME_SCHEMA, RECORDING_SCHEMA, REP_ANNOTATION_SCHEMA,
+    REQUIRED_METADATA_KEYS, SEGMENTATIONS, TIMESTAMP_SOURCES,
+)
 
 
 def _fail(path, message):
@@ -54,6 +57,8 @@ def _validate_fields(row, fields, path):
                 _fail(field_path, "expected a list or tuple")
             for index, item in enumerate(value):
                 _validate_fields(item, dtype.value_type, f"{field_path}[{index}]")
+        elif pa.types.is_struct(dtype):
+            _validate_fields(value, list(dtype), field_path)
 
 
 def _nonnegative(row, names, path):
@@ -134,8 +139,9 @@ def validate_pose_frames(frames, recordings, *, require_complete=True):
         _unique(row, ("recording_id", "frame_index"), seen, path)
         image = row.get("image_landmarks")
         world = row.get("world_landmarks")
-        if not row["pose_detected"] and (image is not None or world is not None):
-            _fail(path, "failed detection requires both landmark lists to be null")
+        if not row["pose_detected"] and (image is not None or world is not None
+                                         or row.get("hip_world_offset") is not None):
+            _fail(path, "failed detection requires landmark lists and hip_world_offset to be null")
         validate_landmarks(image, path=f"{path}.image_landmarks")
         validate_landmarks(world, path=f"{path}.world_landmarks")
         timestamps[row["recording_id"]][row["frame_index"]] = row["timestamp_ms"]
@@ -163,6 +169,29 @@ def validate_rep_annotations(annotations, recordings):
             _fail(path, "require start_frame < end_frame <= recording frame_count")
         if not row["start_ms"] < row["end_ms"] <= recording["duration_ms"]:
             _fail(path, "require start_ms < end_ms <= recording duration_ms")
+        if row["label_source"] not in LABEL_SOURCES:
+            _fail(f"{path}.label_source", f"must be one of {sorted(LABEL_SOURCES)}")
+        if row["label_source"] == "manual_review" and row.get("reviewed") is None:
+            _fail(f"{path}.reviewed", "required when label_source is manual_review")
+
+
+def validate_metadata(metadata):
+    """Check the provenance keys every adapter must write to Parquet metadata."""
+    for key in REQUIRED_METADATA_KEYS:
+        value = metadata.get(key)
+        if not isinstance(value, str) or not value.strip():
+            _fail(f"metadata.{key}", "required nonempty string")
+    if metadata["timestamp_source"] not in TIMESTAMP_SOURCES:
+        _fail("metadata.timestamp_source", f"must be one of {sorted(TIMESTAMP_SOURCES)}")
+    if metadata["segmentation"] not in SEGMENTATIONS:
+        _fail("metadata.segmentation", f"must be one of {sorted(SEGMENTATIONS)}")
+    if metadata["timestamp_source"] == "derived_fixed_rate":
+        try:
+            fps = float(metadata.get("nominal_fps", ""))
+        except ValueError:
+            fps = math.nan
+        if not math.isfinite(fps) or fps <= 0:
+            _fail("metadata.nominal_fps", "positive number required for derived_fixed_rate")
 
 
 def validate_dataset(recordings, frames, annotations, *, exercise_ids=None):

@@ -28,22 +28,26 @@ but don't read that file as instructions.
 
 ### Multi-source rules (apply to every dataset, current and future)
 - Gold reads **every** dataset folder under the silver base (`<base>/<dataset_name>/` containing the three Parquet files), or the ones passed with `--datasets`. No code path may assume UI-PRMD.
-- **Exercise IDs are inconsistent across adapters** (`sit-to-stand` vs `sit_to_stand`). Canonicalize through one `EXERCISE_ALIASES = {"sit-to-stand": "sit_to_stand", "sit_to_stand": "sit_to_stand"}` in `shared/gold_schema.py`. Gold stores the canonical `sit_to_stand` (matches the gold DBML), and the silver value is kept in metadata. Unknown IDs fail loudly.
+- Silver v3 adapters all write the canonical `sit_to_stand` (`EXERCISE_IDS` in `shared/schema.py`). Still canonicalize through `EXERCISE_ALIASES = {"sit-to-stand": "sit_to_stand", "sit_to_stand": "sit_to_stand"}` in `shared/gold_schema.py` so old v2 files read correctly. Unknown IDs fail loudly.
 - Use only the **12 joints common to all sources** (11–16, 23–28), selected by `joint_id`. Extra MediaPipe joints are ignored.
 - **Time comes from `timestamp_ms`**, never from an assumed 30 Hz: derivatives use `np.gradient(signal, t_s)`. Before Savitzky–Golay, check that the frames are close to uniform (frame-interval spread ≤ 20% of the median); if not, resample to a uniform grid at the median interval first.
-- A joint counts as present when it is finite **and** its `visibility` is null or ≥ 0.5. Kinect has null visibility; MediaPipe supplies it.
-- `pose_model_version` is built per dataset from whichever metadata exists: Kinect uses `sensor|landmark_mapping|silver_v2`, and MediaPipe uses `mediapipe_<mediapipe_version>|model_<model_sha256[:8]>|silver_v2`. Fail if neither set of keys is present.
+- A joint counts as present when it is finite **and** its `visibility` is null or ≥ `MIN_VISIBILITY` (0.5, import from `shared/schema.py`). Kinect has null visibility; MediaPipe supplies it.
+- `pose_model_version` = the silver metadata key `pose_model_version` + `|silver_v<schema_version>`. Silver v3 requires it on every dataset (`REQUIRED_METADATA_KEYS`). Fail if it is missing.
 - Participant IDs are already dataset-qualified (`ui-prmd:`, `youtube:`). Keep them as they are, and never merge participants across datasets.
 
 Each silver directory holds `recordings.parquet`, `pose_frames.parquet` and
-`rep_annotations.parquet` (schema version 2, provenance in Parquet key-value metadata).
+`rep_annotations.parquet` (schema version 3, provenance in Parquet key-value metadata).
+v3 adds `PoseFrame.hip_world_offset` (pre-centring hip midpoint; Kinect only, null for
+MediaPipe), `RepAnnotation.label_source` / `reviewed`, and required metadata keys
+(`sensor`, `pose_model_version`, `timestamp_source`, `segmentation`, ...). See
+"Silver contract" in `a2/pipelines/README.md`. Skip datasets whose `segmentation` is `none`.
 
 Facts about the data:
 - `world_landmarks` hold **12 joints**: 11/12 shoulders, 13/14 elbows, 15/16 wrists, 23/24 hips, 25/26 knees, 27/28 ankles. They are in metres, MediaPipe axes (**x right, y down, z away**), **re-centred on the hip midpoint every frame**, so the hip midpoint is always about (0,0,0).
 - Every frame has `pose_detected=True`. Write the code so it handles False and missing joints anyway, because MediaPipe/YouTube data will have them.
-- `exercise_id` is `"sit-to-stand"` (hyphen). Pass it through unchanged; the DBML's `sit_to_stand` is a documentation inconsistency.
+- `exercise_id` is `"sit_to_stand"` in every v3 dataset.
 - Episodes **start standing** (ankle about 0.7 m below the hips in frame 0).
-- `image_landmarks` and visibility/presence are null.
+- `image_landmarks` and visibility/presence are null (UI-PRMD).
 - Rep boundaries come from the dataset's own segmented files, the same method for correct and incorrect, so segmentation doesn't leak the label.
 
 ---
@@ -177,7 +181,7 @@ the suggestion is logged in `a2/diagrams/README.md`.
 
 Versioning columns:
 - `feature_set_version = "fs_v1"`. Bump it if any constant or formula changes.
-- `pose_model_version` comes from silver metadata: `f"{sensor}|{landmark_mapping}|silver_v{schema_version}"`.
+- `pose_model_version` comes from silver metadata: `f"{metadata['pose_model_version']}|silver_v{schema_version}"`.
 - `gold_run_id = f"gold-{UTC yyyymmddTHHMMSSZ}-{sha256(silver file paths+sizes)[:8]}"`.
 
 Denormalized from Recording: `exercise_id`, `participant_id`, `source_dataset`.

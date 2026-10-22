@@ -22,7 +22,7 @@ class SyntheticMapper(ClinicalDatasetMapper):
 
     def map_recordings(self):
         yield {
-            "recording_id": "test-r1", "exercise_id": "squat",
+            "recording_id": "test-r1", "exercise_id": "sit_to_stand",
             "participant_id": "test-p1", "source_dataset": self.dataset_name,
             "frame_count": 1, "duration_ms": 100,
         }
@@ -36,8 +36,51 @@ class SyntheticMapper(ClinicalDatasetMapper):
     def map_rep_annotations(self, recordings):
         return []
 
+    def parquet_metadata(self):
+        return {"source_dataset": self.dataset_name, "sensor": "synthetic",
+                "pose_model_version": "synthetic_v1", "landmark_mapping": "none",
+                "world_origin": "per-frame measured hip midpoint (23,24)",
+                "timestamp_source": "derived_fixed_rate", "nominal_fps": "10",
+                "segmentation": "none"}
+
 
 class ClinicalDatasetMapperTests(unittest.TestCase):
+    def test_required_metadata_enforced(self):
+        base = SyntheticMapper().parquet_metadata()
+        for key, value in [("sensor", None), ("timestamp_source", "guessed"),
+                           ("segmentation", "auto"), ("nominal_fps", None)]:
+            with self.subTest(key=key):
+                class BadMetadata(SyntheticMapper):
+                    def parquet_metadata(self, key=key, value=value):
+                        metadata = dict(base)
+                        if value is None:
+                            del metadata[key]
+                        else:
+                            metadata[key] = value
+                        return metadata
+                with self.assertRaisesRegex(ValueError, f"metadata\\.{key}"):
+                    BadMetadata().map()
+
+    def test_unknown_exercise_refused_by_default(self):
+        class Hyphenated(SyntheticMapper):
+            def map_recordings(self):
+                for row in super().map_recordings():
+                    yield dict(row, exercise_id="sit-to-stand")
+        with self.assertRaisesRegex(ValueError, "exercise registry"):
+            Hyphenated().map()
+
+    def test_manual_review_requires_reviewed(self):
+        class Reviewed(SyntheticMapper):
+            def map_pose_frames(self, recordings):
+                yield {"recording_id": "test-r1", "frame_index": 0, "timestamp_ms": 0,
+                       "pose_detected": False}
+            def map_rep_annotations(self, recordings):
+                yield {"recording_id": "test-r1", "correct": True, "rep_index": 0,
+                       "start_frame": 0, "end_frame": 1, "start_ms": 0, "end_ms": 100,
+                       "label_source": "manual_review"}
+        with self.assertRaisesRegex(ValueError, "reviewed"):
+            Reviewed().map()
+
     def test_interface_requires_implementations(self):
         with self.assertRaises(TypeError):
             ClinicalDatasetMapper()
@@ -61,7 +104,7 @@ class ClinicalDatasetMapperTests(unittest.TestCase):
                     InvalidNameMapper()
 
     def test_map_materializes_generators_and_empty_annotations(self):
-        tables = SyntheticMapper(exercise_ids={"squat"}).map()
+        tables = SyntheticMapper(exercise_ids={"sit_to_stand"}).map()
         self.assertEqual(tables.recordings.num_rows, 1)
         self.assertEqual(tables.pose_frames.num_rows, 1)
         self.assertEqual(tables.rep_annotations.num_rows, 0)

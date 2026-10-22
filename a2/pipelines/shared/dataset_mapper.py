@@ -26,8 +26,8 @@ import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
 from .config import PipelineConfig
-from .schema import POSE_FRAME_SCHEMA, RECORDING_SCHEMA, REP_ANNOTATION_SCHEMA
-from .validation import validate_dataset
+from .schema import EXERCISE_IDS, POSE_FRAME_SCHEMA, RECORDING_SCHEMA, REP_ANNOTATION_SCHEMA
+from .validation import validate_dataset, validate_metadata
 
 
 Row = Mapping[str, Any]
@@ -47,13 +47,13 @@ class ClinicalDatasetMapper(ABC):
 
     A mapping covers one complete set of recordings and one pose extraction per
     recording. All original frames must be included, even failed detections.
-    Optional exercise_ids checks exercise references against a supplied registry.
+    exercise_ids defaults to the canonical EXERCISE_IDS; pass a registry to override.
     """
 
     def __init__(self, *, exercise_ids: Iterable[str] | None = None):
         if not isinstance(self.dataset_name, str) or not self.dataset_name.strip():
             raise ValueError("dataset_name must be a nonempty string")
-        self.exercise_ids = None if exercise_ids is None else frozenset(exercise_ids)
+        self.exercise_ids = EXERCISE_IDS if exercise_ids is None else frozenset(exercise_ids)
 
     @property
     @abstractmethod
@@ -95,7 +95,9 @@ class ClinicalDatasetMapper(ABC):
         validate_dataset(
             recordings, frames, annotations, exercise_ids=self.exercise_ids
         )
-        metadata = {key.encode(): value.encode() for key, value in self.parquet_metadata().items()}
+        provenance = self.parquet_metadata()
+        validate_metadata(provenance)
+        metadata = {key.encode(): value.encode() for key, value in provenance.items()}
         def with_provenance(schema):
             return schema.with_metadata({**metadata, **schema.metadata})
 
@@ -109,7 +111,11 @@ class ClinicalDatasetMapper(ABC):
         return tables
 
     def parquet_metadata(self) -> Mapping[str, str]:
-        """Adapter-specific coordinate and timing provenance for all tables."""
+        """Coordinate and timing provenance for all tables.
+
+        Must include every key in schema.REQUIRED_METADATA_KEYS (plus nominal_fps
+        for derived_fixed_rate timestamps); extra adapter-specific keys are kept.
+        """
         return {}
 
     def write_parquet(

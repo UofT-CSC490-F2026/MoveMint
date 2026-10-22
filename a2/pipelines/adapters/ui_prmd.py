@@ -6,7 +6,10 @@ import re
 
 import pyarrow.fs as fs
 
-from ..shared.coordinates import UI_PRMD_TO_MEDIAPIPE, kinect_world_to_mediapipe, ui_prmd_world_positions
+from ..shared.coordinates import (
+    UI_PRMD_TO_MEDIAPIPE, hip_midpoint, kinect_to_mediapipe_axes, normalize_world_landmarks,
+    ui_prmd_world_positions,
+)
 from ..shared.dataset_mapper import ClinicalDatasetMapper, resolve_filesystem
 
 
@@ -25,7 +28,7 @@ class UIPRMDMapper(ClinicalDatasetMapper):
     _filename = re.compile(r"m05_(s\d{2})(?:_(e\d{2}))?_positions(_inc)?\.txt", re.I)
 
     def __init__(self, source_dir, *, filesystem=None, source_unit="cm",
-                 sample_rate_hz=30, segmented=False, exercise_id="sit-to-stand",
+                 sample_rate_hz=30, segmented=False, exercise_id="sit_to_stand",
                  exercise_ids=None):
         super().__init__(exercise_ids=exercise_ids)
         if source_unit not in ("m", "cm", "mm"):
@@ -96,13 +99,15 @@ class UIPRMDMapper(ClinicalDatasetMapper):
         for recording in recordings:
             positions, angles, _, _ = self._sources[recording["recording_id"]]
             for index, (offsets, rotations) in enumerate(zip(positions, angles)):
-                world = kinect_world_to_mediapipe(
+                points = kinect_to_mediapipe_axes(
                     ui_prmd_world_positions(offsets, rotations),
                     joint_map=UI_PRMD_TO_MEDIAPIPE, source_unit=self.source_unit,
                     axis_signs=(1, -1, -1))
+                world = normalize_world_landmarks(points)
                 yield {"recording_id": recording["recording_id"], "frame_index": index,
                        "timestamp_ms": self._time(index), "pose_detected": world is not None,
-                       "image_landmarks": None, "world_landmarks": world}
+                       "image_landmarks": None, "world_landmarks": world,
+                       "hip_world_offset": hip_midpoint(points) if world is not None else None}
 
     def map_rep_annotations(self, recordings):
         # A whole m05 recording has ten repetitions but no supplied boundaries.
@@ -112,10 +117,14 @@ class UIPRMDMapper(ClinicalDatasetMapper):
             if episode is not None:
                 yield {"recording_id": recording["recording_id"], "correct": not incorrect,
                        "rep_index": 0, "start_frame": 0, "end_frame": recording["frame_count"],
-                       "start_ms": 0, "end_ms": recording["duration_ms"]}
+                       "start_ms": 0, "end_ms": recording["duration_ms"],
+                       "label_source": "dataset", "reviewed": None}
 
     def parquet_metadata(self):
-        return {"source_dataset": self.dataset_name, "sensor": "Kinect/Brekel",
+        return {"source_dataset": self.dataset_name, "sensor": "kinect_brekel",
+                "pose_model_version": "kinect_brekel|ui_prmd22_to_mp12|fk_v1",
+                "timestamp_source": "derived_fixed_rate", "nominal_fps": f"{self.sample_rate_hz:g}",
+                "segmentation": "dataset_segmented" if self.segmented else "none",
                 "source_position_unit": self.source_unit, "world_unit": "m",
                 "world_origin": "per-frame measured hip midpoint (23,24)",
                 "coordinate_transform": "Brekel XYZ -> (X,-Y,-Z); no body rotation or scaling",

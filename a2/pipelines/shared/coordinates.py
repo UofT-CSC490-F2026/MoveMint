@@ -4,14 +4,8 @@ import math
 from collections.abc import Mapping
 
 
-def normalize_world_landmarks(landmarks):
-    """Center metre-valued MediaPipe IDs on the measured hip midpoint.
-
-    Keeps metric scale, axes, confidence, and missing joints. Apply to both
-    converted sensors and MediaPipe pose_world_landmarks, never image landmarks.
-    Missing/nonfinite hips make the frame unavailable (None).
-    """
-    landmarks = list(landmarks)
+def hip_midpoint(landmarks):
+    """Return the {x, y, z} midpoint of joints 23/24, or None if unavailable."""
     by_id = {point["joint_id"]: point for point in landmarks}
     if len(by_id) != len(landmarks):
         raise ValueError("Duplicate landmark IDs")
@@ -20,8 +14,21 @@ def normalize_world_landmarks(landmarks):
     if any(not math.isfinite(by_id[joint][axis])
            for joint in (23, 24) for axis in ("x", "y", "z")):
         return None
-    origin = {axis: (by_id[23][axis] + by_id[24][axis]) / 2
-              for axis in ("x", "y", "z")}
+    return {axis: (by_id[23][axis] + by_id[24][axis]) / 2
+            for axis in ("x", "y", "z")}
+
+
+def normalize_world_landmarks(landmarks):
+    """Center metre-valued MediaPipe IDs on the measured hip midpoint.
+
+    Keeps metric scale, axes, confidence, and missing joints. Apply to both
+    converted sensors and MediaPipe pose_world_landmarks, never image landmarks.
+    Missing/nonfinite hips make the frame unavailable (None).
+    """
+    landmarks = list(landmarks)
+    origin = hip_midpoint(landmarks)
+    if origin is None:
+        return None
     return [dict(point, **{axis: point[axis] - origin[axis]
                           for axis in origin})
             for point in landmarks
@@ -38,7 +45,18 @@ KINECT_V2_TO_MEDIAPIPE = {
 def kinect_world_to_mediapipe(
     joints, *, joint_map=None, source_unit="m", axis_signs=(-1, -1, 1)
 ):
-    """Convert absolute sensor XYZ positions to hip-relative MediaPipe metres.
+    """Convert absolute sensor XYZ positions to hip-relative MediaPipe metres."""
+    return normalize_world_landmarks(kinect_to_mediapipe_axes(
+        joints, joint_map=joint_map, source_unit=source_unit, axis_signs=axis_signs))
+
+
+def kinect_to_mediapipe_axes(
+    joints, *, joint_map=None, source_unit="m", axis_signs=(-1, -1, 1)
+):
+    """Convert absolute sensor XYZ positions to MediaPipe IDs, axes and metres.
+
+    Points stay in the sensor frame (not hip-centred); use hip_midpoint on the
+    result for PoseFrame.hip_world_offset.
 
     joints is an index->XYZ mapping or indexed sequence. Default mapping/axes
     are for native Kinect v2 camera space (x left, y up, z away). Brekel exports
@@ -70,7 +88,7 @@ def kinect_world_to_mediapipe(
                        **{axis: float(value) * scales[source_unit] * sign
                           for axis, value, sign in zip(("x", "y", "z"), xyz, axis_signs)},
                        "visibility": None, "presence": None})
-    return normalize_world_landmarks(points)
+    return points
 
 
 UI_PRMD_PARENTS = (-1, 0, 1, 2, 3, 4, 2, 6, 7, 8, 2, 10, 11, 12,

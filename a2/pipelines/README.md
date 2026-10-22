@@ -400,7 +400,42 @@ duplicate source IDs are rejected rather than silently discarded.
 
 Timestamps use `round(frame_index * 1000 / 30)`; duration uses the exclusive
 boundary `round(frame_count * 1000 / 30)`. Timing and coordinate provenance are
-stored in all three Parquet files alongside schema version 2.
+stored in all three Parquet files alongside schema version 3.
+`hip_world_offset` keeps each frame's hip midpoint (MediaPipe axes, metres, sensor
+frame) from before re-centring, so global pelvis motion is not lost.
+
+## Silver contract (schema version 3)
+
+Every adapter must make each dataset folder look the same to gold and model code:
+
+- `exercise_id` uses the canonical spelling in `shared/schema.py` `EXERCISE_IDS`
+  (`sit_to_stand`). Mappers reject other IDs unless a registry is passed explicitly.
+- `parquet_metadata()` returns every key in `REQUIRED_METADATA_KEYS`; `map()` fails otherwise:
+
+  | Key | Values |
+  |---|---|
+  | `source_dataset` | dataset folder name |
+  | `sensor` | e.g. `kinect_brekel`, `mediapipe_pose` |
+  | `pose_model_version` | names the one pose extraction in this folder, e.g. `mediapipe_1.1.1\|model_5134a3aa` |
+  | `landmark_mapping` | how source joints became MediaPipe IDs |
+  | `world_origin` | origin of `world_landmarks` |
+  | `timestamp_source` | `derived_fixed_rate` (also needs `nominal_fps`) or `source_pts` |
+  | `segmentation` | `dataset_segmented`, `manual_review` or `none` |
+
+  Adapters may add extra keys (e.g. YouTube `clip_sources`, `frame_mapping`).
+- One pose extraction per dataset folder. Re-extracting with another model writes a
+  new folder with a new `pose_model_version`.
+- `RepAnnotation.label_source` is `dataset` or `manual_review`; `reviewed` is required
+  for `manual_review` and null for dataset labels.
+- `PoseFrame.hip_world_offset` is null when the extractor has no global hip position
+  (MediaPipe world landmarks are already hip-centred).
+- Landmark `visibility` null means "sensor gives no confidence; treat as present".
+  Otherwise a joint is present when visibility >= `MIN_VISIBILITY` (0.5).
+- Frame indices may be local to a logical clip recording; the offset to the original
+  video is recorded in adapter metadata.
+
+Adding a dataset: subclass `ClinicalDatasetMapper`, use the canonical exercise ID,
+and fill the required metadata. Gold and model code should need no changes.
 
 ## Matching YouTube / MediaPipe
 

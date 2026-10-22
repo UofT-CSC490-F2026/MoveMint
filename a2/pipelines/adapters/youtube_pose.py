@@ -156,7 +156,8 @@ class YouTubePoseMapper(ClinicalDatasetMapper):
                     frames.append({"recording_id": recording_id, "frame_index": len(frames),
                                    "timestamp_ms": timestamp - clip["start_ms"],
                                    "pose_detected": world is not None,
-                                   "image_landmarks": image, "world_landmarks": world})
+                                   "image_landmarks": image, "world_landmarks": world,
+                                   "hip_world_offset": None})
                     source_indices.append(source_index)
             if not frames or (not reached_end and last_end < clip["end_ms"]):
                 raise ValueError(f"Clip interval is empty or exceeds decoded video: {clip['clip_id']}")
@@ -187,17 +188,24 @@ class YouTubePoseMapper(ClinicalDatasetMapper):
                 if first >= last:
                     raise ValueError(f"Rep contains no decoded frames: {rep['rep_id']}")
                 yield {"recording_id": recording_id, "correct": rep["correct"], "rep_index": index,
-                       "start_frame": first, "end_frame": last, "start_ms": start, "end_ms": end}
+                       "start_frame": first, "end_frame": last, "start_ms": start, "end_ms": end,
+                       "label_source": "manual_review", "reviewed": True}
 
     def parquet_metadata(self):
-        return {"source_dataset": self.dataset_name, "world_unit": "m",
+        mediapipe_version = importlib.metadata.version("mediapipe")
+        model_sha256 = hashlib.sha256(self.model_path.read_bytes()).hexdigest()
+        return {"source_dataset": self.dataset_name, "sensor": "mediapipe_pose",
+                "pose_model_version": f"mediapipe_{mediapipe_version}|model_{model_sha256[:8]}",
+                "landmark_mapping": "MediaPipe 33 (identity)",
+                "timestamp_source": "source_pts", "segmentation": "manual_review",
+                "world_unit": "m",
                 "world_origin": "per-frame measured hip midpoint (23,24)",
                 "coordinate_transform": "MediaPipe world axes; no body rotation or size scaling",
                 "timestamp_provenance": "PyAV presentation timestamps relative to first decoded source frame; rounded to ms",
                 "frame_mapping": "source_frame = local frame_index + source_first_frame; source_ms = timestamp_ms + source_start_ms",
                 "clip_sources": json.dumps(self._provenance, sort_keys=True),
                 "manifest_sha256": hashlib.sha256(json.dumps(self.manifest, sort_keys=True).encode()).hexdigest(),
-                "model_sha256": hashlib.sha256(self.model_path.read_bytes()).hexdigest(),
-                "mediapipe_version": importlib.metadata.version("mediapipe"),
+                "model_sha256": model_sha256,
+                "mediapipe_version": mediapipe_version,
                 "decoder_version": importlib.metadata.version("av"),
                 "person_selection": "accept exactly one detected pose; reject zero/multiple; optional fixed ROI; identity not verified"}

@@ -98,7 +98,10 @@ class AdapterTests(unittest.TestCase):
                              Path(root) / "out" / mapper.dataset_name / "recordings.parquet")
             restored = pq.read_table(outputs["pose_frames"])
             self.assertEqual(restored.schema.metadata[b"world_unit"], b"m")
-            self.assertEqual(restored.schema.metadata[b"schema_version"], b"2")
+            self.assertEqual(restored.schema.metadata[b"schema_version"], b"3")
+            self.assertEqual(restored.schema.metadata[b"segmentation"], b"none")
+            offsets = restored.column("hip_world_offset").to_pylist()
+            self.assertTrue(all(offset is not None for offset in offsets))
             with self.assertRaises(FileExistsError):
                 mapper.write_parquet(config=config)
 
@@ -112,6 +115,7 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(annotation["rep_index"], 0)
             self.assertEqual(annotation["end_frame"], 3)
             self.assertEqual(annotation["end_ms"], 100)
+            self.assertEqual((annotation["label_source"], annotation["reviewed"]), ("dataset", None))
 
     def test_malformed_or_misaligned_input_refused(self):
         with tempfile.TemporaryDirectory() as root:
