@@ -19,6 +19,17 @@
       "video_id": "ITv-_BkcrD0",
       "url": "https://www.youtube.com/watch?v=ITv-_BkcrD0",
       "notes": "Split-screen only from 13.1 s to 26.2 s (hard cut in at 13.01 s, dissolve out at 26.2-26.6 s): front view left of x=0.327, side view right; same person in both, synchronized. Clipped to that segment as ITv-_BkcrD0_front and ITv-_BkcrD0_side. Excluded: title cards (0-3 s, 38-43 s), wide side intro (4-7 s), leg close-up with upper body cut off (8-13 s), standing chair squats (28-37 s)."
+    },
+    {
+      "video_id": "-jjnRFJg63k",
+      "url": "https://www.youtube.com/watch?v=-jjnRFJg63k",
+      "ai_generated": true,
+      "notes": "AI-GENERATED video (YouTube Short), not real footage; keep out of training/evaluation unless synthetic data is explicitly wanted. Labelled by dan 2026-10-23: correct rep 0:01-0:03, incorrect rep 0:07-0:09 (knees held together instead of hip-width apart)."
+    },
+    {
+      "video_id": "IfgTZt6Z_fs",
+      "url": "https://www.youtube.com/watch?v=IfgTZt6Z_fs",
+      "notes": "Senior sit-to-stand coaching video with paired incorrect/correct demonstrations, labelled by dan 2026-10-23 (7:25-11:31). The 9:29-9:59 segment (arms used to push up, and its hands-on-knees / hold-a-chair fixes) is left out for now. Each clip is one labelled segment; where dan gave both a one-rep and a multi-rep range, the clip spans the multi-rep range and only the one-rep interval is a repetition. Participant identity not assigned (null = one participant for the whole video, so all clips share a split)."
     }
   ],
   "repetition_notes": "Candidate single-rep intervals copied from the supplied table, not visually verified. Do not infer individual reps from multiple-rep clips or treat rise-only and full-cycle clips as separate reps. Add reviewed boundaries under each clip's repetitions list as they become available.",
@@ -191,6 +202,342 @@
           "status": "reviewed",
           "notes": "Same rep as the other panel (front view).",
           "correct": true
+        }
+      ]
+    },
+    {
+      "clip_id": "-jjnRFJg63k_01",
+      "video_id": "-jjnRFJg63k",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:00:01",
+      "end_time": "00:00:03",
+      "camera_view": "front",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "free",
+      "participant_id": null,
+      "correct": true,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "-jjnRFJg63k_01_rep_01",
+          "start_time": "00:00:01",
+          "end_time": "00:00:03",
+          "status": "reviewed",
+          "notes": "AI-generated video. Correct form. dan labelled arms 'up' (raised forward); mapped to free.",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "clip_id": "-jjnRFJg63k_02",
+      "video_id": "-jjnRFJg63k",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:00:07",
+      "end_time": "00:00:09",
+      "camera_view": "front",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "free",
+      "participant_id": null,
+      "correct": false,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "-jjnRFJg63k_02_rep_01",
+          "start_time": "00:00:07",
+          "end_time": "00:00:09",
+          "status": "reviewed",
+          "notes": "AI-generated video. Incorrect: knees held together instead of apart. dan labelled arms 'up' (raised forward); mapped to free.",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_01",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:07:25",
+      "end_time": "00:07:36",
+      "camera_view": "side",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "push_off",
+      "participant_id": null,
+      "correct": false,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_01_rep_01",
+          "start_time": "00:07:25",
+          "end_time": "00:07:26",
+          "status": "reviewed",
+          "notes": "Incorrect: torso not leaning forward when rising. Fix: start from a higher seat, then lower it. Clip 7:25-7:36 is multiple reps; rep interval is 1 s as labelled, check it covers the whole rep.",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_02",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:07:41",
+      "end_time": "00:07:46",
+      "camera_view": "side",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "push_off",
+      "participant_id": null,
+      "correct": false,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_02_rep_01",
+          "start_time": "00:07:41",
+          "end_time": "00:07:46",
+          "status": "reviewed",
+          "notes": "Incorrect: rocking back and forth to push up.",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_03",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:07:54",
+      "end_time": "00:07:56",
+      "camera_view": "side",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "push_off",
+      "participant_id": null,
+      "correct": true,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_03_rep_01",
+          "start_time": "00:07:54",
+          "end_time": "00:07:56",
+          "status": "reviewed",
+          "notes": "Correct form using a higher seat.",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_04",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:08:06",
+      "end_time": "00:08:29",
+      "camera_view": "front",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "push_off",
+      "participant_id": null,
+      "correct": false,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_04_rep_01",
+          "start_time": "00:08:06",
+          "end_time": "00:08:15",
+          "status": "reviewed",
+          "notes": "Incorrect: knee collapse (knees/feet roll inward, weak glute medius), on both standing and sitting. Fix: ball between legs or rubber band. Clip 8:06-8:29 is two reps.",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_05",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:08:30",
+      "end_time": "00:08:40",
+      "camera_view": "front",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "push_off",
+      "participant_id": null,
+      "correct": true,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_05_rep_01",
+          "start_time": "00:08:30",
+          "end_time": "00:08:40",
+          "status": "reviewed",
+          "notes": "Correct form using an object between the legs.",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_06",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:08:42",
+      "end_time": "00:08:55",
+      "camera_view": "front",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "push_off",
+      "participant_id": null,
+      "correct": true,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_06_rep_01",
+          "start_time": "00:08:42",
+          "end_time": "00:08:50",
+          "status": "reviewed",
+          "notes": "Correct form using a rubber band. Clip 8:42-8:55 is two reps.",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_07",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:09:06",
+      "end_time": "00:09:10",
+      "camera_view": "front",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "free",
+      "participant_id": null,
+      "correct": false,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_07_rep_01",
+          "start_time": "00:09:06",
+          "end_time": "00:09:10",
+          "status": "reviewed",
+          "notes": "Incorrect: lack of control sitting down (head hits wall). Fix: slower, controlled descent. dan labelled arms 'side' (at sides); mapped to free.",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_08",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:10:09",
+      "end_time": "00:10:13",
+      "camera_view": "side",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "free",
+      "participant_id": null,
+      "correct": true,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_08_rep_01",
+          "start_time": "00:10:09",
+          "end_time": "00:10:13",
+          "status": "reviewed",
+          "notes": "Correct form. dan labelled arms 'up' (raised forward); mapped to free.",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_09",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:10:15",
+      "end_time": "00:10:19",
+      "camera_view": "front",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "crossed",
+      "participant_id": null,
+      "correct": true,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_09_rep_01",
+          "start_time": "00:10:15",
+          "end_time": "00:10:19",
+          "status": "reviewed",
+          "notes": "Correct form.",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_10",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:10:33",
+      "end_time": "00:10:43",
+      "camera_view": "side",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "swing",
+      "participant_id": null,
+      "correct": false,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_10_rep_01",
+          "start_time": "00:10:33",
+          "end_time": "00:10:37",
+          "status": "reviewed",
+          "notes": "Incorrect: feet and knees too far from the chair. Fix: bring feet closer, scoot forward. Clip 10:33-10:43 is multiple reps.",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_11",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:10:50",
+      "end_time": "00:10:54",
+      "camera_view": "side",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "push_off",
+      "participant_id": null,
+      "correct": false,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_11_rep_01",
+          "start_time": "00:10:50",
+          "end_time": "00:10:54",
+          "status": "reviewed",
+          "notes": "Incorrect: feet too close to the chair, heels lift off the ground when rising. Fix: move feet further out, scoot back.",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "clip_id": "IfgTZt6Z_fs_12",
+      "video_id": "IfgTZt6Z_fs",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:11:09",
+      "end_time": "00:11:31",
+      "camera_view": "front",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "push_off",
+      "participant_id": null,
+      "correct": false,
+      "status": "reviewed",
+      "repetitions": [
+        {
+          "rep_id": "IfgTZt6Z_fs_12_rep_01",
+          "start_time": "00:11:09",
+          "end_time": "00:11:13",
+          "status": "reviewed",
+          "notes": "Incorrect: uneven weight distribution on the feet when standing. Clip 11:09-11:31 is multiple reps.",
+          "correct": false
         }
       ]
     }

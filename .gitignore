@@ -1,5 +1,5 @@
 .env.secrets.*
-.venv
+.venv*
 __pycache__
 
 # Generated YouTube assets stay local; curated inputs live in a2/data/sample-raw-data/manifests.
