@@ -1,4 +1,15 @@
 .env.secrets.*
+# Terraform local state, provider downloads, and saved plans.
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+*.tfplan
+crash.log
+crash.*.log
+# Keep local secret inputs out of Git; non-secret environment defaults live in .tf.
+*.secret.tfvars
+*.secret.tfvars.json
 .venv
 __pycache__
 
