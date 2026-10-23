@@ -17,6 +17,47 @@ def _location(value):
     return str((path if path.is_absolute() else PROJECT_ROOT / path).resolve())
 
 
+def _read_settings(path, keys, *, environ=None, overrides=None, label="pipeline"):
+    """Merge literal .env values, then environment, then explicit overrides for keys."""
+    values = {}
+    if path is not None:
+        for number, line in enumerate(Path(path).read_text(encoding="utf-8-sig").splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            key, separator, value = line.partition("=")
+            key, value = key.strip(), value.strip()
+            if not separator or not key:
+                raise ValueError(f"Config line {number}: expected KEY=value")
+            if key not in keys:
+                continue  # The shared config may contain unrelated application settings.
+            if key in values:
+                raise ValueError(f"Duplicate config key: {key}")
+            if value.startswith(("'", '"')):
+                if len(value) < 2 or value[-1] != value[0]:
+                    raise ValueError(f"Config line {number}: unmatched quote")
+                value = value[1:-1]
+            values[key] = value
+    env = os.environ if environ is None else environ
+    values.update({key: env[key] for key in keys if key in env})
+    if overrides is not None:
+        unknown = set(overrides) - keys
+        if unknown:
+            raise ValueError(f"Unknown {label} settings: {sorted(unknown)}")
+        values.update(overrides)
+    return values
+
+
+def _integer(values, key, default, minimum):
+    try:
+        number = int(values.get(key, default))
+    except ValueError:
+        raise ValueError(f"{key} must be an integer >= {minimum}") from None
+    if number < minimum:
+        raise ValueError(f"{key} must be an integer >= {minimum}")
+    return number
+
+
 @dataclass(frozen=True)
 class PipelineConfig:
     input_uri: str
@@ -35,32 +76,8 @@ class PipelineConfig:
         """
         keys = {"PIPELINE_INPUT_URI", "PIPELINE_OUTPUT_URI", "PIPELINE_SOURCE_UNIT",
                 "PIPELINE_SAMPLE_RATE_HZ", "PIPELINE_SEGMENTED"}
-        values = {}
-        if path is not None:
-            for number, line in enumerate(Path(path).read_text(encoding="utf-8-sig").splitlines(), 1):
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                key, separator, value = line.partition("=")
-                key, value = key.strip(), value.strip()
-                if not separator or not key:
-                    raise ValueError(f"Config line {number}: expected KEY=value")
-                if key not in keys:
-                    continue  # The shared config may contain unrelated application settings.
-                if key in values:
-                    raise ValueError(f"Duplicate config key: {key}")
-                if value.startswith(("'", '"')):
-                    if len(value) < 2 or value[-1] != value[0]:
-                        raise ValueError(f"Config line {number}: unmatched quote")
-                    value = value[1:-1]
-                values[key] = value
-        env = os.environ if environ is None else environ
-        values.update({key: env[key] for key in keys if key in env})
-        if overrides is not None:
-            unknown = set(overrides) - keys
-            if unknown:
-                raise ValueError(f"Unknown pipeline settings: {sorted(unknown)}")
-            values.update(overrides)
+        values = _read_settings(path, keys, environ=environ, overrides=overrides,
+                                label="pipeline")
         for key in ("PIPELINE_INPUT_URI", "PIPELINE_OUTPUT_URI"):
             if not values.get(key, "").strip():
                 raise ValueError(f"Missing required setting: {key}")
@@ -75,3 +92,23 @@ class PipelineConfig:
             raise ValueError("PIPELINE_SEGMENTED must be true or false")
         return cls(_location(values["PIPELINE_INPUT_URI"]),
                    _location(values["PIPELINE_OUTPUT_URI"]), unit, rate, segmented == "true")
+
+
+@dataclass(frozen=True)
+class GoldConfig:
+    input_uri: str
+    output_uri: str
+    split_seed: int = 490
+    n_test_participants: int = 2
+
+    @classmethod
+    def load(cls, path=LOCAL_CONFIG, *, environ=None, overrides=None):
+        """Same precedence as PipelineConfig: file, then environment, then overrides."""
+        keys = {"GOLD_INPUT_URI", "GOLD_OUTPUT_URI", "GOLD_SPLIT_SEED", "GOLD_N_TEST_PARTICIPANTS"}
+        values = _read_settings(path, keys, environ=environ, overrides=overrides, label="gold")
+        for key in ("GOLD_INPUT_URI", "GOLD_OUTPUT_URI"):
+            if not values.get(key, "").strip():
+                raise ValueError(f"Missing required setting: {key}")
+        return cls(_location(values["GOLD_INPUT_URI"]), _location(values["GOLD_OUTPUT_URI"]),
+                   _integer(values, "GOLD_SPLIT_SEED", "490", 0),
+                   _integer(values, "GOLD_N_TEST_PARTICIPANTS", "2", 1))

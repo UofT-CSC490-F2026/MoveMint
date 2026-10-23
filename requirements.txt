@@ -2,3 +2,8 @@ pyarrow==26.0.0
 yt-dlp[default]==2026.8.19
 mediapipe==1.1.1
 av==18.1.0
+numpy==2.2.4
+pandas==2.2.3
+scipy==1.15.2
+scikit-learn==1.6.1
+lightgbm==4.6.0

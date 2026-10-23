@@ -467,3 +467,63 @@ examples. Split by dataset-qualified participant ID across all episodes and
 correct/incorrect variants.
 
 Run checks with `python -m unittest discover -s a2/pipelines/tests -v`.
+
+## Gold layer
+
+Gold turns silver Parquet into one row per rep for the sit-to-stand correct/incorrect
+models. The spec is `a2/diagrams/gold_schema.dbml`; the build guide is `a2/CLAUDE.md`.
+
+```bash
+python -m a2.pipelines.gold                          # every dataset under GOLD_INPUT_URI
+python -m a2.pipelines.gold --datasets ui_prmd youtube --seed 490 --n-test 2
+python -m unittest discover -s a2/pipelines/tests -v
+```
+
+Defaults come from `GOLD_*` keys in `a2/envs/.env.configs.local` (CLI > env > file).
+
+**Inputs.** Each `<silver_base>/<dataset>/` folder with the three silver tables. A dataset
+with `segmentation=none` or 0 rep annotations is skipped with a warning (the unsegmented
+`clean-new-run` set is not used). `exercise_id` is canonicalized through
+`EXERCISE_ALIASES`; unknown IDs fail. `pose_model_version` and `sensor` metadata are required.
+
+**Outputs.** `<GOLD_OUTPUT_URI>/<gold_run_id>/{rep_features,rep_baselines,participant_splits}.parquet`,
+then `<GOLD_OUTPUT_URI>/LATEST` naming the run. `gold_run_id = gold-<UTC time>-<hash of silver
+paths and sizes>`. Existing files are refused. Parquet metadata records the gold run, silver
+input, per-dataset silver versions, `timestamp_source`, resampled-rep counts, skipped datasets
+and the feature constants.
+
+**Features** (`shared/features.py`, `fs_v1`). Only the 12 common joints (11–16, 23–28), by
+`joint_id`. A joint is present when finite and visibility is null or ≥ `MIN_VISIBILITY`.
+Each signal uses the frames where its own joints are present; interior gaps of ≤ 3 frames
+are interpolated, longer gaps are not. Time is `timestamp_ms`; uneven frame intervals
+(spread > 20% of the median) are resampled to the median interval before Savitzky–Golay
+smoothing (window ≤ 7, order 2; none below 5 samples).
+
+- Knee = mean of left/right hip-knee-ankle angles; hip = mean shoulder-hip-knee angles.
+- `time_to_peak_flexion_frac` = position of the knee minimum (reps start and end standing).
+- `trunk_lean_max_deg` is against the camera vertical; webcam tilt is not corrected.
+- `pelvis_rise_m` and `jerk_norm` use **hip height above the ankle midpoint**, because silver
+  world landmarks are hip-centred every frame (the hip trajectory is always zero). MediaPipe
+  has no global hip position, so this is the cross-source definition.
+- NULLs: a feature is NULL when its joints are missing or there are too few samples, and
+  `jerk_norm` is NULL when `pelvis_rise_m` < 1 mm. Nothing is zero-filled. Relative features
+  are NULL without a nonzero baseline.
+
+**Quality.** `too_short` (< 500 ms), then `missing_joint` (a required joint absent in every
+frame), then `low_detection_rate` (< 90% usable frames). `missing_joint` is checked before the
+detection rate because a missing joint also drives the rate to 0 and is the more useful reason.
+Unusable reps stay in the table with `is_usable=false`.
+
+**Baselines.** Per participant: median of usable reps' knee ROM, hip ROM, trunk lean and
+duration. Labels are never read, so test participants get baselines too (label-free calibration).
+
+**Splits and leakage.** Drawn within each dataset (`numpy` seed, sorted IDs). Datasets with
+one label class (YouTube) go entirely to `test`. `cv_fold` numbers train_pool participants,
+one per fold (LOSO). With a previous split (`--previous-split`, default `LATEST`), existing
+participants keep their role and fold; changing a role needs a new `split_version`. Split
+columns never go on rep rows; training joins on `participant_id`.
+
+**Known data issue.** In seated UI-PRMD frames the silver leg landmarks place the ankles above
+the hips (likely a leg forward-kinematics sign problem in `adapters/ui_prmd.py`), while
+`hip_world_offset` shows a plausible ~0.4 m rise. `pelvis_rise_m` and `jerk_norm` are inflated
+for UI-PRMD until silver is fixed; angle features are less affected.

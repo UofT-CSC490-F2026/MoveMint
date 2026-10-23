@@ -86,3 +86,15 @@ row says what was implemented. The contract is summarised in `a2/pipelines/READM
   check an automatic rep counter (each recording has about 10 reps).
 - 10 healthy subjects with deliberately performed incorrect reps don't show how well
   the model works for older adults.
+- UI-PRMD silver leg landmarks look wrong when seated: ankles end up above the hips and the
+  legs cross (e.g. `m05_s01_e01`, frame 40: left knee x = −0.24, left ankle y = −0.18). The
+  `hip_world_offset` rise (~0.41 m) is plausible, so the issue is in the leg chain of the
+  forward kinematics. Gold `pelvis_rise_m` (~1.2 m) and `jerk_norm` are inflated for UI-PRMD.
+
+## 4. Found while building gold v1
+
+| # | Issue | Suggested change | Why it's worth considering |
+|---|---|---|---|
+| G22 | `knee_rom_pct_of_baseline` is defined as a ratio (`knee_rom_deg / knee_rom_ref_deg`, ~1.0) but named "pct". | Rename to `knee_rom_ratio_to_baseline` (matching `rep_duration_ratio_to_baseline`), or multiply by 100. | A reader expects ~100 from "pct" and gets ~1. |
+| G23 | `GoldRepFeatures` doesn't say whether a rep was resampled to a uniform time grid. | Add `was_resampled boolean`. Gold v1 only records a per-dataset count in metadata. | MediaPipe PTS can be uneven; a per-rep flag makes it easy to check if resampled reps behave differently. |
+| G24 | The build guide's quality-rule order (`low_detection_rate` before `missing_joint`) can never produce `missing_joint`, because a joint missing everywhere also makes the detection rate 0. | Document the order as `too_short`, `missing_joint`, `low_detection_rate` (what gold v1 does). | The more specific reason is more useful when debugging a sensor or adapter. |

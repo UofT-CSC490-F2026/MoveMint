@@ -1,0 +1,826 @@
+{
+  "caveats": [
+    "10 healthy subjects; small per-participant samples make the spread large.",
+    "Incorrect reps were performed deliberately, not observed in patients.",
+    "Training data is Kinect (UI-PRMD); deployment is MediaPipe on laptop webcams.",
+    "No evidence yet that these results carry over to older adults."
+  ],
+  "combos": [
+    {
+      "cv": {
+        "balanced_accuracy": {
+          "mean": 0.60625,
+          "n_participants": 8,
+          "std": 0.1589762167747113
+        },
+        "confusion": {
+          "true_correct_flagged": 60,
+          "true_correct_passed": 20,
+          "true_incorrect_flagged": 77,
+          "true_incorrect_missed": 3
+        },
+        "f1_incorrect": {
+          "mean": 0.7230118914901523,
+          "n_participants": 8,
+          "std": 0.09069848761707085
+        },
+        "roc_auc": {
+          "mean": 0.928125,
+          "n_participants": 8,
+          "std": 0.07825988356111961
+        }
+      },
+      "cv_per_participant": {
+        "ui-prmd:s01": {
+          "balanced_accuracy": 0.5,
+          "f1_incorrect": 0.6666666666666666,
+          "n_reps": 20,
+          "roc_auc": 0.955
+        },
+        "ui-prmd:s02": {
+          "balanced_accuracy": 0.6,
+          "f1_incorrect": 0.6923076923076923,
+          "n_reps": 20,
+          "roc_auc": 0.74
+        },
+        "ui-prmd:s04": {
+          "balanced_accuracy": 0.5,
+          "f1_incorrect": 0.6666666666666666,
+          "n_reps": 20,
+          "roc_auc": 0.97
+        },
+        "ui-prmd:s06": {
+          "balanced_accuracy": 0.9,
+          "f1_incorrect": 0.8888888888888888,
+          "n_reps": 20,
+          "roc_auc": 0.9
+        },
+        "ui-prmd:s07": {
+          "balanced_accuracy": 0.5,
+          "f1_incorrect": 0.6666666666666666,
+          "n_reps": 20,
+          "roc_auc": 0.93
+        },
+        "ui-prmd:s08": {
+          "balanced_accuracy": 0.5,
+          "f1_incorrect": 0.6666666666666666,
+          "n_reps": 20,
+          "roc_auc": 0.9299999999999999
+        },
+        "ui-prmd:s09": {
+          "balanced_accuracy": 0.85,
+          "f1_incorrect": 0.8695652173913043,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s10": {
+          "balanced_accuracy": 0.5,
+          "f1_incorrect": 0.6666666666666666,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        }
+      },
+      "explanation": {
+        "rules": {
+          "knee_asymmetry_max_deg": {
+            "direction": "le",
+            "threshold": 6.548913240432739,
+            "train_balanced_accuracy": 0.8
+          },
+          "knee_rom_deg": {
+            "direction": "le",
+            "threshold": 93.06861877441406,
+            "train_balanced_accuracy": 0.6
+          },
+          "rep_duration_ms": {
+            "direction": "le",
+            "threshold": 2950.0,
+            "train_balanced_accuracy": 0.79375
+          },
+          "trunk_lean_max_deg": {
+            "direction": "le",
+            "threshold": 37.69590759277344,
+            "train_balanced_accuracy": 0.875
+          }
+        }
+      },
+      "feature_set": "raw",
+      "model_name": "rules_v1",
+      "run_id": "rules_v1-raw-20261022T224735Z",
+      "test": {
+        "ui_prmd": {
+          "balanced_accuracy": {
+            "mean": 0.5,
+            "n_participants": 2,
+            "std": 0.0
+          },
+          "confusion": {
+            "true_correct_flagged": 20,
+            "true_correct_passed": 0,
+            "true_incorrect_flagged": 20,
+            "true_incorrect_missed": 0
+          },
+          "f1_incorrect": {
+            "mean": 0.6666666666666666,
+            "n_participants": 2,
+            "std": 0.0
+          },
+          "roc_auc": {
+            "mean": 0.6050000000000001,
+            "n_participants": 2,
+            "std": 0.15500000000000005
+          },
+          "sensor": "kinect_brekel"
+        },
+        "youtube": {
+          "false_alarm_check": {
+            "false_alarm_rate": 1.0,
+            "n_correct_reps": 9,
+            "specificity": 0.0
+          },
+          "sensor": "mediapipe_pose"
+        }
+      }
+    },
+    {
+      "cv": {
+        "balanced_accuracy": {
+          "mean": 0.875,
+          "n_participants": 8,
+          "std": 0.09999999999999998
+        },
+        "confusion": {
+          "true_correct_flagged": 11,
+          "true_correct_passed": 69,
+          "true_incorrect_flagged": 71,
+          "true_incorrect_missed": 9
+        },
+        "f1_incorrect": {
+          "mean": 0.8807503804979913,
+          "n_participants": 8,
+          "std": 0.07916114486448816
+        },
+        "roc_auc": {
+          "mean": 1.0,
+          "n_participants": 8,
+          "std": 0.0
+        }
+      },
+      "cv_per_participant": {
+        "ui-prmd:s01": {
+          "balanced_accuracy": 1.0,
+          "f1_incorrect": 1.0,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s02": {
+          "balanced_accuracy": 0.85,
+          "f1_incorrect": 0.8235294117647058,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s04": {
+          "balanced_accuracy": 0.9,
+          "f1_incorrect": 0.8888888888888888,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s06": {
+          "balanced_accuracy": 0.85,
+          "f1_incorrect": 0.8235294117647058,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s07": {
+          "balanced_accuracy": 0.65,
+          "f1_incorrect": 0.7407407407407407,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s08": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9473684210526315,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s09": {
+          "balanced_accuracy": 0.85,
+          "f1_incorrect": 0.8695652173913043,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s10": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9523809523809523,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        }
+      },
+      "explanation": {
+        "standardized_coefficients": {
+          "hip_angle_max_deg": 0.35175019173546573,
+          "hip_angle_min_deg": 1.613174160751292,
+          "hip_rom_deg": -1.271933470733601,
+          "jerk_norm": -1.5485411459999934,
+          "knee_angle_max_deg": 0.45047137867508186,
+          "knee_angle_min_deg": 0.08406044556205439,
+          "knee_asymmetry_max_deg": -1.0040303212306505,
+          "knee_asymmetry_mean_deg": -1.2479520007433784,
+          "knee_peak_velocity_dps": 0.25324421894569615,
+          "knee_rom_deg": 0.26194021733161355,
+          "pelvis_rise_m": 0.68679369782914,
+          "rep_duration_ms": -0.10056084614246091,
+          "time_to_peak_flexion_frac": 0.023279022794307113,
+          "trunk_lean_max_deg": -1.1612085186149088
+        }
+      },
+      "feature_set": "raw",
+      "model_name": "logreg",
+      "run_id": "logreg-raw-20261022T224735Z",
+      "test": {
+        "ui_prmd": {
+          "balanced_accuracy": {
+            "mean": 0.675,
+            "n_participants": 2,
+            "std": 0.125
+          },
+          "confusion": {
+            "true_correct_flagged": 9,
+            "true_correct_passed": 11,
+            "true_incorrect_flagged": 16,
+            "true_incorrect_missed": 4
+          },
+          "f1_incorrect": {
+            "mean": 0.7198275862068966,
+            "n_participants": 2,
+            "std": 0.030172413793103425
+          },
+          "roc_auc": {
+            "mean": 0.92,
+            "n_participants": 2,
+            "std": 0.07999999999999996
+          },
+          "sensor": "kinect_brekel"
+        },
+        "youtube": {
+          "false_alarm_check": {
+            "false_alarm_rate": 1.0,
+            "n_correct_reps": 9,
+            "specificity": 0.0
+          },
+          "sensor": "mediapipe_pose"
+        }
+      }
+    },
+    {
+      "cv": {
+        "balanced_accuracy": {
+          "mean": 0.91875,
+          "n_participants": 8,
+          "std": 0.04284784125250652
+        },
+        "confusion": {
+          "true_correct_flagged": 6,
+          "true_correct_passed": 74,
+          "true_incorrect_flagged": 73,
+          "true_incorrect_missed": 7
+        },
+        "f1_incorrect": {
+          "mean": 0.9162936865336246,
+          "n_participants": 8,
+          "std": 0.04873417003227887
+        },
+        "roc_auc": {
+          "mean": 0.9975,
+          "n_participants": 8,
+          "std": 0.006614378277661483
+        }
+      },
+      "cv_per_participant": {
+        "ui-prmd:s01": {
+          "balanced_accuracy": 0.9,
+          "f1_incorrect": 0.9,
+          "n_reps": 20,
+          "roc_auc": 0.98
+        },
+        "ui-prmd:s02": {
+          "balanced_accuracy": 0.85,
+          "f1_incorrect": 0.8235294117647058,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s04": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9473684210526315,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s06": {
+          "balanced_accuracy": 0.9,
+          "f1_incorrect": 0.8888888888888888,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s07": {
+          "balanced_accuracy": 0.9,
+          "f1_incorrect": 0.9090909090909091,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s08": {
+          "balanced_accuracy": 1.0,
+          "f1_incorrect": 1.0,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s09": {
+          "balanced_accuracy": 0.9,
+          "f1_incorrect": 0.9090909090909091,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s10": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9523809523809523,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        }
+      },
+      "explanation": {
+        "gain_importance": {
+          "hip_angle_max_deg": 0.6348819732666016,
+          "hip_angle_min_deg": 178.04457791615278,
+          "hip_rom_deg": 1528.7343503152952,
+          "jerk_norm": 9.119434023275971,
+          "knee_angle_max_deg": 23.274936204776168,
+          "knee_angle_min_deg": 11.313795894151554,
+          "knee_asymmetry_max_deg": 237.04621758172289,
+          "knee_asymmetry_mean_deg": 74.77117262408137,
+          "knee_peak_velocity_dps": 11.587196052074432,
+          "knee_rom_deg": 6.718063877895474,
+          "pelvis_rise_m": 35.19718906452181,
+          "rep_duration_ms": 84.68620174750686,
+          "time_to_peak_flexion_frac": 7.733854115009308,
+          "trunk_lean_max_deg": 26.967014396039303
+        }
+      },
+      "feature_set": "raw",
+      "model_name": "lightgbm",
+      "run_id": "lightgbm-raw-20261022T224735Z",
+      "test": {
+        "ui_prmd": {
+          "balanced_accuracy": {
+            "mean": 0.525,
+            "n_participants": 2,
+            "std": 0.025000000000000022
+          },
+          "confusion": {
+            "true_correct_flagged": 17,
+            "true_correct_passed": 3,
+            "true_incorrect_flagged": 18,
+            "true_incorrect_missed": 2
+          },
+          "f1_incorrect": {
+            "mean": 0.6533333333333333,
+            "n_participants": 2,
+            "std": 0.013333333333333308
+          },
+          "roc_auc": {
+            "mean": 0.685,
+            "n_participants": 2,
+            "std": 0.17500000000000004
+          },
+          "sensor": "kinect_brekel"
+        },
+        "youtube": {
+          "false_alarm_check": {
+            "false_alarm_rate": 1.0,
+            "n_correct_reps": 9,
+            "specificity": 0.0
+          },
+          "sensor": "mediapipe_pose"
+        }
+      }
+    },
+    {
+      "cv": {
+        "balanced_accuracy": {
+          "mean": 0.76875,
+          "n_participants": 8,
+          "std": 0.167588595972399
+        },
+        "confusion": {
+          "true_correct_flagged": 37,
+          "true_correct_passed": 43,
+          "true_incorrect_flagged": 80,
+          "true_incorrect_missed": 0
+        },
+        "f1_incorrect": {
+          "mean": 0.8279397007845284,
+          "n_participants": 8,
+          "std": 0.1161099935057183
+        },
+        "roc_auc": {
+          "mean": 0.9525000000000001,
+          "n_participants": 8,
+          "std": 0.05782516753110187
+        }
+      },
+      "cv_per_participant": {
+        "ui-prmd:s01": {
+          "balanced_accuracy": 0.55,
+          "f1_incorrect": 0.6896551724137931,
+          "n_reps": 20,
+          "roc_auc": 0.9550000000000001
+        },
+        "ui-prmd:s02": {
+          "balanced_accuracy": 0.6,
+          "f1_incorrect": 0.7142857142857143,
+          "n_reps": 20,
+          "roc_auc": 0.9149999999999999
+        },
+        "ui-prmd:s04": {
+          "balanced_accuracy": 1.0,
+          "f1_incorrect": 1.0,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s06": {
+          "balanced_accuracy": 0.65,
+          "f1_incorrect": 0.7407407407407407,
+          "n_reps": 20,
+          "roc_auc": 0.93
+        },
+        "ui-prmd:s07": {
+          "balanced_accuracy": 0.65,
+          "f1_incorrect": 0.7407407407407407,
+          "n_reps": 20,
+          "roc_auc": 0.8250000000000001
+        },
+        "ui-prmd:s08": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9523809523809523,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s09": {
+          "balanced_accuracy": 0.8,
+          "f1_incorrect": 0.8333333333333334,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s10": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9523809523809523,
+          "n_reps": 20,
+          "roc_auc": 0.995
+        }
+      },
+      "explanation": {
+        "rules": {
+          "knee_asymmetry_max_deg": {
+            "direction": "le",
+            "threshold": 6.548913240432739,
+            "train_balanced_accuracy": 0.8
+          },
+          "knee_rom_pct_of_baseline": {
+            "direction": "le",
+            "threshold": 1.006778061389923,
+            "train_balanced_accuracy": 0.70625
+          },
+          "rep_duration_ratio_to_baseline": {
+            "direction": "le",
+            "threshold": 1.0030909180641174,
+            "train_balanced_accuracy": 0.9
+          },
+          "trunk_lean_max_deg": {
+            "direction": "le",
+            "threshold": 37.69590759277344,
+            "train_balanced_accuracy": 0.875
+          }
+        }
+      },
+      "feature_set": "relative",
+      "model_name": "rules_v1",
+      "run_id": "rules_v1-relative-20261022T224735Z",
+      "test": {
+        "ui_prmd": {
+          "balanced_accuracy": {
+            "mean": 0.475,
+            "n_participants": 2,
+            "std": 0.024999999999999994
+          },
+          "confusion": {
+            "true_correct_flagged": 20,
+            "true_correct_passed": 0,
+            "true_incorrect_flagged": 19,
+            "true_incorrect_missed": 1
+          },
+          "f1_incorrect": {
+            "mean": 0.6436781609195402,
+            "n_participants": 2,
+            "std": 0.02298850574712641
+          },
+          "roc_auc": {
+            "mean": 0.6300000000000001,
+            "n_participants": 2,
+            "std": 0.09500000000000003
+          },
+          "sensor": "kinect_brekel"
+        },
+        "youtube": {
+          "false_alarm_check": {
+            "false_alarm_rate": 1.0,
+            "n_correct_reps": 9,
+            "specificity": 0.0
+          },
+          "sensor": "mediapipe_pose"
+        }
+      }
+    },
+    {
+      "cv": {
+        "balanced_accuracy": {
+          "mean": 0.90625,
+          "n_participants": 8,
+          "std": 0.0681794507164732
+        },
+        "confusion": {
+          "true_correct_flagged": 8,
+          "true_correct_passed": 72,
+          "true_incorrect_flagged": 73,
+          "true_incorrect_missed": 7
+        },
+        "f1_incorrect": {
+          "mean": 0.9070733365810092,
+          "n_participants": 8,
+          "std": 0.06500854975637001
+        },
+        "roc_auc": {
+          "mean": 0.99875,
+          "n_participants": 8,
+          "std": 0.0033071891388307415
+        }
+      },
+      "cv_per_participant": {
+        "ui-prmd:s01": {
+          "balanced_accuracy": 1.0,
+          "f1_incorrect": 1.0,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s02": {
+          "balanced_accuracy": 0.85,
+          "f1_incorrect": 0.8235294117647058,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s04": {
+          "balanced_accuracy": 0.9,
+          "f1_incorrect": 0.8888888888888888,
+          "n_reps": 20,
+          "roc_auc": 0.99
+        },
+        "ui-prmd:s06": {
+          "balanced_accuracy": 0.9,
+          "f1_incorrect": 0.8888888888888888,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s07": {
+          "balanced_accuracy": 0.8,
+          "f1_incorrect": 0.8333333333333334,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s08": {
+          "balanced_accuracy": 1.0,
+          "f1_incorrect": 1.0,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s09": {
+          "balanced_accuracy": 0.85,
+          "f1_incorrect": 0.8695652173913043,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s10": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9523809523809523,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        }
+      },
+      "explanation": {
+        "standardized_coefficients": {
+          "hip_angle_max_deg": 0.37842416282033725,
+          "hip_angle_min_deg": 1.352660717636948,
+          "hip_rom_deg": -1.0255848395892508,
+          "jerk_norm": -1.0860784792799978,
+          "knee_angle_max_deg": 0.33583614238704634,
+          "knee_angle_min_deg": -0.0329524042119427,
+          "knee_asymmetry_max_deg": -0.7863277068683379,
+          "knee_asymmetry_mean_deg": -1.2711003418854998,
+          "knee_peak_velocity_dps": 0.09673028220926887,
+          "knee_rom_deg": 0.2759154820995641,
+          "knee_rom_pct_of_baseline": -0.1743897197967344,
+          "pelvis_rise_m": 0.5934957715690616,
+          "rep_duration_ms": 0.24663245356293698,
+          "rep_duration_ratio_to_baseline": -1.901644426312097,
+          "time_to_peak_flexion_frac": 0.15896323658899295,
+          "trunk_lean_max_deg": -1.0898213864354929
+        }
+      },
+      "feature_set": "relative",
+      "model_name": "logreg",
+      "run_id": "logreg-relative-20261022T224735Z",
+      "test": {
+        "ui_prmd": {
+          "balanced_accuracy": {
+            "mean": 0.75,
+            "n_participants": 2,
+            "std": 0.050000000000000044
+          },
+          "confusion": {
+            "true_correct_flagged": 6,
+            "true_correct_passed": 14,
+            "true_incorrect_flagged": 16,
+            "true_incorrect_missed": 4
+          },
+          "f1_incorrect": {
+            "mean": 0.7596153846153846,
+            "n_participants": 2,
+            "std": 0.009615384615384637
+          },
+          "roc_auc": {
+            "mean": 0.9550000000000001,
+            "n_participants": 2,
+            "std": 0.04499999999999999
+          },
+          "sensor": "kinect_brekel"
+        },
+        "youtube": {
+          "false_alarm_check": {
+            "false_alarm_rate": 1.0,
+            "n_correct_reps": 9,
+            "specificity": 0.0
+          },
+          "sensor": "mediapipe_pose"
+        }
+      }
+    },
+    {
+      "cv": {
+        "balanced_accuracy": {
+          "mean": 0.90625,
+          "n_participants": 8,
+          "std": 0.05266343608235221
+        },
+        "confusion": {
+          "true_correct_flagged": 5,
+          "true_correct_passed": 75,
+          "true_incorrect_flagged": 70,
+          "true_incorrect_missed": 10
+        },
+        "f1_incorrect": {
+          "mean": 0.9014896309400953,
+          "n_participants": 8,
+          "std": 0.05693035067429302
+        },
+        "roc_auc": {
+          "mean": 0.9850000000000001,
+          "n_participants": 8,
+          "std": 0.03605551275463989
+        }
+      },
+      "cv_per_participant": {
+        "ui-prmd:s01": {
+          "balanced_accuracy": 0.9,
+          "f1_incorrect": 0.9,
+          "n_reps": 20,
+          "roc_auc": 0.99
+        },
+        "ui-prmd:s02": {
+          "balanced_accuracy": 0.85,
+          "f1_incorrect": 0.8235294117647058,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s04": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9473684210526315,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s06": {
+          "balanced_accuracy": 0.9,
+          "f1_incorrect": 0.8888888888888888,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s07": {
+          "balanced_accuracy": 0.8,
+          "f1_incorrect": 0.8,
+          "n_reps": 20,
+          "roc_auc": 0.89
+        },
+        "ui-prmd:s08": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9473684210526315,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s09": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9523809523809523,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        },
+        "ui-prmd:s10": {
+          "balanced_accuracy": 0.95,
+          "f1_incorrect": 0.9523809523809523,
+          "n_reps": 20,
+          "roc_auc": 1.0
+        }
+      },
+      "explanation": {
+        "gain_importance": {
+          "hip_angle_max_deg": 0.0,
+          "hip_angle_min_deg": 145.58891703560948,
+          "hip_rom_deg": 1415.8651111880317,
+          "jerk_norm": 20.487974040210247,
+          "knee_angle_max_deg": 3.5386219738284126,
+          "knee_angle_min_deg": 7.717116822488606,
+          "knee_asymmetry_max_deg": 186.65589774306864,
+          "knee_asymmetry_mean_deg": 32.429639427457005,
+          "knee_peak_velocity_dps": 5.1540530025959015,
+          "knee_rom_deg": 0.0746942013502121,
+          "knee_rom_pct_of_baseline": 1.1987830102443695,
+          "pelvis_rise_m": 16.013645437080413,
+          "rep_duration_ms": 21.189643618185073,
+          "rep_duration_ratio_to_baseline": 376.52425324546493,
+          "time_to_peak_flexion_frac": 0.0,
+          "trunk_lean_max_deg": 11.258310534060001
+        }
+      },
+      "feature_set": "relative",
+      "model_name": "lightgbm",
+      "run_id": "lightgbm-relative-20261022T224735Z",
+      "test": {
+        "ui_prmd": {
+          "balanced_accuracy": {
+            "mean": 0.525,
+            "n_participants": 2,
+            "std": 0.025000000000000022
+          },
+          "confusion": {
+            "true_correct_flagged": 17,
+            "true_correct_passed": 3,
+            "true_incorrect_flagged": 18,
+            "true_incorrect_missed": 2
+          },
+          "f1_incorrect": {
+            "mean": 0.6533333333333333,
+            "n_participants": 2,
+            "std": 0.013333333333333308
+          },
+          "roc_auc": {
+            "mean": 0.7750000000000001,
+            "n_participants": 2,
+            "std": 0.14499999999999996
+          },
+          "sensor": "kinect_brekel"
+        },
+        "youtube": {
+          "false_alarm_check": {
+            "false_alarm_rate": 1.0,
+            "n_correct_reps": 9,
+            "specificity": 0.0
+          },
+          "sensor": "mediapipe_pose"
+        }
+      }
+    }
+  ],
+  "n_reps": {
+    "test": 49,
+    "train_pool": 160
+  },
+  "seed": 490,
+  "selected": {
+    "feature_set": "raw",
+    "model_name": "lightgbm",
+    "run_id": "lightgbm-raw-20261022T224735Z"
+  },
+  "timestamp": "20261022T224735Z",
+  "train_datasets": [
+    "ui_prmd"
+  ],
+  "versions": {
+    "baseline_version": "bl_v1",
+    "feature_set_version": "fs_v1",
+    "gold_run_id": "gold-20261022T224734Z-ce973fe9",
+    "split_version": "split_v1"
+  }
+}
