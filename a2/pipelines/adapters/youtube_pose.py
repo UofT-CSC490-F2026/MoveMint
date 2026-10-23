@@ -1,7 +1,8 @@
 """Map annotated intervals of original YouTube videos to canonical pose tables."""
 
 from bisect import bisect_left
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from functools import partial
 import hashlib
 import importlib.metadata
 import json
@@ -19,11 +20,16 @@ LOGGER = logging.getLogger("movemint.youtube_pose")
 
 
 def decode_video(path):
-    """Yield original decoded indices and presentation timestamps, never guessed FPS times."""
+    """Yield original decoded indices and presentation timestamps, never guessed FPS times.
+
+    The last item is a callable returning the RGB array, so frames outside every
+    clip skip the costly colour conversion.
+    """
     import av
 
     with av.open(str(path)) as container:
         stream = container.streams.video[0]
+        stream.thread_type = "AUTO"
         origin = None
         previous = -1
         for index, frame in enumerate(container.decode(stream)):
@@ -41,7 +47,7 @@ def decode_video(path):
                 duration = 1 / stream.average_rate
             if duration is None:
                 raise ValueError(f"Frame duration unavailable in {path}")
-            yield index, timestamp, max(1, round(duration * 1000)), frame.to_ndarray(format="rgb24")
+            yield index, timestamp, max(1, round(duration * 1000)), partial(frame.to_ndarray, format="rgb24")
 
 
 @contextmanager
@@ -134,55 +140,87 @@ class YouTubePoseMapper(ClinicalDatasetMapper):
             raise FileNotFoundError(f"Source video missing: {path}")
         return path
 
+    def _detect_frame(self, detect, rgb, timestamp, clip, recording_id, frame_index):
+        height, width = rgb.shape[:2]
+        left, top, right, bottom = 0, 0, width, height
+        if clip.get("roi"):
+            x0, y0, x1, y1 = clip["roi"]
+            left, top, right, bottom = int(x0 * width), int(y0 * height), int(x1 * width), int(y1 * height)
+            if right <= left or bottom <= top:
+                raise ValueError("roi contains no pixels")
+        # Cropped arrays must be contiguous for MediaPipe's image input.
+        result = detect(rgb[top:bottom, left:right].copy(), timestamp)
+        image = world = None
+        if len(result.pose_landmarks) == len(result.pose_world_landmarks) == 1:
+            image = landmark_rows(result.pose_landmarks[0])
+            world = normalize_world_landmarks(landmark_rows(result.pose_world_landmarks[0]))
+            for point in image:
+                point["x"] = (left + point["x"] * (right - left)) / width
+                point["y"] = (top + point["y"] * (bottom - top)) / height
+                point["z"] *= (right - left) / width
+            if world is None or any(not math.isfinite(point[axis])
+                    for point in image for axis in ("x", "y", "z")):
+                image = world = None
+        return {"recording_id": recording_id, "frame_index": frame_index,
+                "timestamp_ms": timestamp - clip["start_ms"],
+                "pose_detected": world is not None,
+                "image_landmarks": image, "world_landmarks": world,
+                "hip_world_offset": None}
+
+    def _extract_video(self, path, clips):
+        """Decode one source video once and run every clip's detector on its frames.
+
+        Each interval gets fresh tracking state, including overlapping clips.
+        """
+        extracted = {clip["clip_id"]: ([], []) for clip in clips}
+        final_end = max(clip["end_ms"] for clip in clips)
+        last_timestamp = last_end = -1
+        with ExitStack() as videos:
+            open_clips = {}
+            for source_index, timestamp, duration, rgb in self.decoder(path):
+                last_timestamp, last_end = timestamp, timestamp + duration
+                if timestamp >= final_end:
+                    break
+                for clip_id in [clip_id for clip_id, (clip, _, _) in open_clips.items()
+                                if timestamp >= clip["end_ms"]]:
+                    open_clips.pop(clip_id)[2].close()
+                active = [clip for clip in clips if clip["start_ms"] <= timestamp < clip["end_ms"]]
+                if not active:
+                    continue
+                if callable(rgb):
+                    rgb = rgb()
+                for clip in active:
+                    clip_id = clip["clip_id"]
+                    if clip_id not in open_clips:
+                        LOGGER.info("Extracting clip %s (%d-%d ms)", clip_id, clip["start_ms"], clip["end_ms"])
+                        stack = videos.enter_context(ExitStack())
+                        open_clips[clip_id] = (clip, stack.enter_context(self.detector_factory(self.model_path)), stack)
+                    frames, source_indices = extracted[clip_id]
+                    frames.append(self._detect_frame(open_clips[clip_id][1], rgb, timestamp, clip,
+                                                     f"youtube:{clip_id}", len(frames)))
+                    source_indices.append(source_index)
+        for clip in clips:
+            frames, _ = extracted[clip["clip_id"]]
+            if not frames or (last_timestamp < clip["end_ms"] and last_end < clip["end_ms"]):
+                raise ValueError(f"Clip interval is empty or exceeds decoded video: {clip['clip_id']}")
+        return extracted
+
     def map_recordings(self):
         self._frames.clear()
         self._clips.clear()
         self._provenance.clear()
+        by_video = {}
         for clip in self.manifest["clips"]:
-            LOGGER.info("Extracting clip %s (%d-%d ms)", clip["clip_id"], clip["start_ms"], clip["end_ms"])
+            by_video.setdefault(clip["video_id"], []).append(clip)
+        paths, extracted = {}, {}
+        # One decoding pass per source video serves all of its clips.
+        for video_id, clips in by_video.items():
+            paths[video_id] = self._source_path(video_id)
+            extracted.update(self._extract_video(paths[video_id], clips))
+        for clip in self.manifest["clips"]:
             recording_id = f"youtube:{clip['clip_id']}"
-            path = self._source_path(clip["video_id"])
-            frames = []
-            source_indices = []
-            last_end = 0
-            reached_end = False
-            # Each interval gets fresh tracking state, including overlapping clips.
-            with self.detector_factory(self.model_path) as detect:
-                for source_index, timestamp, duration, rgb in self.decoder(path):
-                    last_end = timestamp + duration
-                    if timestamp >= clip["end_ms"]:
-                        reached_end = True
-                        break
-                    if timestamp < clip["start_ms"]:
-                        continue
-                    height, width = rgb.shape[:2]
-                    left, top, right, bottom = 0, 0, width, height
-                    if clip.get("roi"):
-                        x0, y0, x1, y1 = clip["roi"]
-                        left, top, right, bottom = int(x0 * width), int(y0 * height), int(x1 * width), int(y1 * height)
-                        if right <= left or bottom <= top:
-                            raise ValueError("roi contains no pixels")
-                    # Cropped arrays must be contiguous for MediaPipe's image input.
-                    result = detect(rgb[top:bottom, left:right].copy(), timestamp)
-                    image = world = None
-                    if len(result.pose_landmarks) == len(result.pose_world_landmarks) == 1:
-                        image = landmark_rows(result.pose_landmarks[0])
-                        world = normalize_world_landmarks(landmark_rows(result.pose_world_landmarks[0]))
-                        for point in image:
-                            point["x"] = (left + point["x"] * (right - left)) / width
-                            point["y"] = (top + point["y"] * (bottom - top)) / height
-                            point["z"] *= (right - left) / width
-                        if world is None or any(not math.isfinite(point[axis])
-                                for point in image for axis in ("x", "y", "z")):
-                            image = world = None
-                    frames.append({"recording_id": recording_id, "frame_index": len(frames),
-                                   "timestamp_ms": timestamp - clip["start_ms"],
-                                   "pose_detected": world is not None,
-                                   "image_landmarks": image, "world_landmarks": world,
-                                   "hip_world_offset": None})
-                    source_indices.append(source_index)
-            if not frames or (not reached_end and last_end < clip["end_ms"]):
-                raise ValueError(f"Clip interval is empty or exceeds decoded video: {clip['clip_id']}")
+            path = paths[clip["video_id"]]
+            frames, source_indices = extracted[clip["clip_id"]]
             self._frames[recording_id] = frames
             self._clips[recording_id] = clip
             self._provenance[recording_id] = {"video_id": clip["video_id"], "clip_id": clip["clip_id"],

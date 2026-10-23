@@ -220,6 +220,32 @@ class YouTubePoseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceeds decoded video"):
             self.mapper().map()
 
+    def test_clips_of_one_video_share_one_decode_and_convert_only_clip_frames(self):
+        decodes, conversions, detectors = [], [], []
+
+        def decoder(path):
+            decodes.append(path)
+            for index, time in enumerate((400, 700, 1000, 1300, 1600, 1900, 2200)):
+                yield index, time, 300, lambda time=time: conversions.append(time) or np.zeros((100, 100, 3), dtype=np.uint8)
+
+        @contextmanager
+        def detector(model):
+            calls = []
+            detectors.append(calls)
+            yield lambda rgb, time: calls.append(time) or result()
+
+        overlap = dict(self.manifest["clips"][0], clip_id="overlap", start_ms=1300, end_ms=2200,
+                       repetitions=[])
+        self.manifest["clips"].append(overlap)
+        tables = YouTubePoseMapper(self.manifest, self.root, self.model,
+                                   decoder=decoder, detector_factory=detector).map()
+        self.assertEqual(len(decodes), 1)
+        self.assertEqual(conversions, [1000, 1300, 1600, 1900])
+        self.assertEqual(detectors, [[1000, 1300, 1600, 1900], [1300, 1600, 1900]])
+        self.assertEqual([row["frame_count"] for row in tables.recordings.to_pylist()], [4, 3])
+        mapping = json.loads(tables.pose_frames.schema.metadata[b"clip_sources"])
+        self.assertEqual(mapping["youtube:overlap"]["source_first_frame"], 3)
+
     def test_real_decoder_uses_variable_frame_presentation_times(self):
         import av
 
