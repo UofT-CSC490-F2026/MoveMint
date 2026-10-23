@@ -7,12 +7,16 @@ from pathlib import Path
 from types import SimpleNamespace
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
+import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
 from a2.pipelines.adapters.youtube_pose import YouTubePoseMapper, decode_video
 from a2.pipelines.shared.config import PipelineConfig
+from a2.pipelines.youtube_pose import main, run_pipeline
+from a2.infra.scripts.verify_pipeline_s3 import verify_youtube as verify_outputs
 
 
 def result(count=1):
@@ -50,6 +54,98 @@ class YouTubePoseTests(unittest.TestCase):
     def mapper(self):
         return YouTubePoseMapper(self.manifest, self.root, self.model,
                                  decoder=self.decoder, detector_factory=self.detector)
+
+    def test_staged_video_keeps_durable_source_uri(self):
+        mapper = YouTubePoseMapper(
+            self.manifest, self.root, self.model, decoder=self.decoder,
+            detector_factory=self.detector,
+            source_video_uris={"example": "s3://raw/videos/example.mp4"},
+        )
+        self.assertEqual(mapper.map().recordings.to_pylist()[0]["video_uri"],
+                         "s3://raw/videos/example.mp4")
+
+    def pipeline_manifest(self):
+        manifest = dict(self.manifest, sources=[{
+            "video_id": "example", "url": "https://www.youtube.com/watch?v=example"}])
+        path = self.root / "manifest.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        return path
+
+    def pipeline_mapper(self, *args, **kwargs):
+        mapper = YouTubePoseMapper(*args, **kwargs, decoder=self.decoder, detector_factory=self.detector)
+        self.staged_directory = mapper.raw_dir
+        return mapper
+
+    def fake_s3(self, uri, filesystem=None):
+        """Exercise real file copies and Parquet I/O without network credentials."""
+        return fs.LocalFileSystem(), str(self.root / uri.removeprefix("s3://"))
+
+    def test_local_pipeline_and_cli_preserve_paths_and_refuse_overwrites(self):
+        manifest = self.pipeline_manifest()
+        output = self.root / "clean"
+        with patch("a2.pipelines.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
+            result = run_pipeline(PipelineConfig(str(self.root), str(output)), manifest=manifest, model=self.model)
+            recordings = pq.read_table(result.paths["recordings"]).to_pylist()
+            self.assertEqual(recordings[0]["video_uri"], (self.root / "example.mp4").as_uri())
+            self.assertEqual(result.pose_frames.num_rows, 4)
+            self.assertEqual(main(["--manifest", str(manifest), "--raw-dir", str(self.root),
+                                   "--output", str(output), "--model", str(self.model)]), 1)
+            with self.assertRaisesRegex(ValueError, "Unknown clip IDs"):
+                run_pipeline(PipelineConfig(str(self.root), str(self.root / "unused")),
+                             manifest=manifest, model=self.model, clip_ids=["missing"])
+
+    def test_s3_pipeline_stages_cleans_up_and_can_be_verified_separately(self):
+        manifest = self.pipeline_manifest()
+        raw = "s3://raw/videos"
+        cleaned = "s3://cleaned/run"
+        remote = self.root / "raw/videos"
+        remote.mkdir(parents=True)
+        for name in ("manifest.json", "example.mp4", "example.info.json"):
+            (remote / name).write_bytes((self.root / name).read_bytes())
+        with patch("a2.pipelines.youtube_pose.resolve_filesystem", side_effect=self.fake_s3), \
+             patch("a2.pipelines.shared.dataset_mapper.resolve_filesystem", side_effect=self.fake_s3), \
+             patch("a2.pipelines.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
+            result = run_pipeline(PipelineConfig(raw, cleaned), manifest=raw + "/manifest.json",
+                                  model=self.model, clip_ids=["cycle"])
+        self.assertFalse(self.staged_directory.exists())
+        self.assertEqual(pq.read_table(result.paths["recordings"]).to_pylist()[0]["video_uri"],
+                         raw + "/example.mp4")
+        with patch("a2.infra.scripts.verify_pipeline_s3.resolve_filesystem", side_effect=self.fake_s3):
+            args = dict(raw=raw, cleaned=cleaned, local_source=self.root, manifest=manifest)
+            self.assertEqual(verify_outputs(**args, expected_pose_frames=result.pose_frames)["rows"]["pose_frames"], 4)
+            self.assertEqual(verify_outputs(**args)["source_videos"], 1)
+            with self.assertRaisesRegex(ValueError, "differ from inference"):
+                verify_outputs(**args, expected_pose_frames=result.pose_frames.slice(0, 1))
+            (remote / "example.mp4").write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "Uploaded bytes differ"):
+                verify_outputs(**args)
+
+        # An unselected source must not be downloaded when --clip-id selects cycle.
+        (remote / "example.mp4").write_bytes((self.root / "example.mp4").read_bytes())
+        remote_manifest = json.loads(manifest.read_text())
+        remote_manifest["sources"].append({"video_id": "other", "url": "https://www.youtube.com/watch?v=other"})
+        remote_manifest["clips"].append(dict(remote_manifest["clips"][0], clip_id="other",
+                                            video_id="other", repetitions=[]))
+        (remote / "manifest.json").write_text(json.dumps(remote_manifest))
+        with patch("a2.pipelines.youtube_pose.resolve_filesystem", side_effect=self.fake_s3), \
+             patch("a2.pipelines.shared.dataset_mapper.resolve_filesystem", side_effect=self.fake_s3), \
+             patch("a2.pipelines.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
+            selected = run_pipeline(PipelineConfig(raw, "s3://cleaned/selected"),
+                                    manifest=raw + "/manifest.json", model=self.model, clip_ids=["cycle"])
+        self.assertEqual(pq.read_table(selected.paths["recordings"]).num_rows, 1)
+        self.assertFalse(self.staged_directory.exists())
+
+    def test_s3_staging_cleans_up_after_missing_video(self):
+        self.pipeline_manifest()
+        raw = self.root / "raw/videos"
+        raw.mkdir(parents=True)
+        (raw / "example.info.json").write_bytes((self.root / "example.info.json").read_bytes())
+        with patch("a2.pipelines.youtube_pose.resolve_filesystem", side_effect=self.fake_s3), \
+             patch("a2.pipelines.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
+            with self.assertRaises(FileNotFoundError):
+                run_pipeline(PipelineConfig("s3://raw/videos", "s3://cleaned/run"),
+                             manifest=self.root / "manifest.json", model=self.model)
+        self.assertFalse(self.staged_directory.exists())
 
     def test_offsets_repetitions_failed_frames_and_world_normalization(self):
         tables = self.mapper().map()

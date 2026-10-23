@@ -193,6 +193,29 @@ pose tables from the downloaded originals and their curated annotations.
 
 ## Extract YouTube poses with MediaPipe
 
+For a verified development-S3 workflow using cached videos, see the
+[infrastructure runner](../infra/README.md#run-youtube-pose-extraction-against-development-s3).
+The shared command is `python -m a2.infra.scripts.run_pipeline_s3 youtube`;
+use `clinical` for clinical data or `all` to run both datasets sequentially.
+It uploads raw sources, stages them back from S3 for local decoding, and writes
+validated pose tables directly to the cleaned bucket with durable S3 video URIs.
+The runner calls the same `youtube_pose.run_pipeline(...)` function as the CLI.
+The CLI accepts local paths or S3 URIs for `--manifest`, `--raw-dir`, and `--output`;
+the MediaPipe model remains a local file. Relative local paths use the repository root.
+
+For raw assets already uploaded to S3, run extraction directly without Terraform
+or a new upload (replace the example locations with your own):
+
+```powershell
+python -m a2.pipelines.youtube_pose --manifest s3://RAW-BUCKET/uploads/RUN/youtube/manifest.json --raw-dir s3://RAW-BUCKET/uploads/RUN/youtube --output s3://CLEANED-BUCKET/runs/NEW-RUN
+```
+
+Remote manifests, videos, and sidecars use temporary local staging, removed on
+success or failure. Only videos referenced by selected clips are staged, once per
+source. Recordings preserve their original S3 video URIs after staging is removed.
+Provide credentials through the execution environment; Terraform discovery and
+local AWS CLI credential export belong to the development runner.
+
 Install the pose dependencies in an activated virtual environment, then run:
 
 ```powershell

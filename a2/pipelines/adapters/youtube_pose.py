@@ -12,6 +12,7 @@ from pathlib import Path
 from ..shared.coordinates import normalize_world_landmarks
 from ..shared.dataset_mapper import ClinicalDatasetMapper
 from ..shared.schema import CAMERA_VIEWS
+from ..youtube import source_filename
 
 
 LOGGER = logging.getLogger("movemint.youtube_pose")
@@ -87,15 +88,19 @@ class YouTubePoseMapper(ClinicalDatasetMapper):
 
     Canonical indices are local to the logical recording. Source frame offsets
     and original clip times are stored in Parquet metadata for exact mapping.
+    source_video_uris optionally maps video IDs to durable original locations
+    when the decoder reads temporary local copies staged from cloud storage.
     """
 
     dataset_name = "youtube"
 
-    def __init__(self, manifest, raw_dir, model_path, *, decoder=decode_video, detector_factory=pose_detector):
+    def __init__(self, manifest, raw_dir, model_path, *, decoder=decode_video, detector_factory=pose_detector,
+                 source_video_uris=None):
         super().__init__()
         self.manifest = manifest
         self.raw_dir = Path(raw_dir)
         self.model_path = Path(model_path)
+        self.source_video_uris = dict(source_video_uris or {})
         self.decoder = decoder
         self.detector_factory = detector_factory
         self._frames = {}
@@ -124,10 +129,7 @@ class YouTubePoseMapper(ClinicalDatasetMapper):
     def _source_path(self, video_id):
         info_path = self.raw_dir / f"{video_id}.info.json"
         info = json.loads(info_path.read_text(encoding="utf-8"))
-        extension = info.get("ext")
-        if info.get("id") != video_id or extension not in ("mp4", "webm", "mkv", "mov", "avi"):
-            raise ValueError(f"Invalid source metadata: {info_path}")
-        path = self.raw_dir / f"{video_id}.{extension}"
+        path = self.raw_dir / source_filename(info, video_id)
         if not path.is_file():
             raise FileNotFoundError(f"Source video missing: {path}")
         return path
@@ -191,7 +193,8 @@ class YouTubePoseMapper(ClinicalDatasetMapper):
                 "participant_identity": "provided" if clip.get("participant_id") else "unknown; grouped by source video"}
             yield {"recording_id": recording_id, "exercise_id": clip["exercise_id"],
                    "participant_id": clip.get("participant_id") or f"youtube:unknown:{clip['video_id']}",
-                   "source_dataset": self.dataset_name, "video_uri": path.resolve().as_uri(),
+                   "source_dataset": self.dataset_name,
+                   "video_uri": self.source_video_uris.get(clip["video_id"], path.resolve().as_uri()),
                    "frame_count": len(frames), "duration_ms": clip["end_ms"] - clip["start_ms"],
                    "camera_view": clip.get("camera_view")}
 

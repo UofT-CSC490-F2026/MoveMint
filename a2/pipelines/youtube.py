@@ -16,6 +16,14 @@ LOGGER = logging.getLogger("movemint.youtube")
 DEFAULT_OUTPUT = PROJECT_ROOT / "a2/data/sample-raw-data/youtube"
 
 
+def source_filename(info, video_id):
+    """Validate sidecar identity and extension before using it as a filename."""
+    extension = info.get("ext")
+    if info.get("id") != video_id or extension not in ("mp4", "webm", "mkv", "mov", "avi"):
+        raise ValueError(f"Invalid source metadata: {video_id}")
+    return f"{video_id}.{extension}"
+
+
 def timestamp_ms(value):
     """Parse elapsed HH:MM:SS[.mmm] using integer arithmetic."""
     if not isinstance(value, str):
