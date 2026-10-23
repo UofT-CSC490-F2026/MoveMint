@@ -12,9 +12,20 @@ import pyarrow.fs as fs
 
 from a2.infra.scripts import run_pipeline_s3, s3_runtime, verify_pipeline_s3
 from a2.infra.scripts.verify_pipeline_s3 import local_source_files, verify_clinical as verify_outputs
+from a2.infra.scripts.configure_backend import migration_flags
 
 
 class StorageTests(unittest.TestCase):
+    def test_backend_migration_never_overwrites_remote_or_abandons_existing_state(self):
+        with self.assertRaisesRegex(ValueError, "Both local and remote"):
+            migration_flags({}, "state", "dev", remote_exists=True, has_local=True)
+        with self.assertRaisesRegex(ValueError, "points elsewhere"):
+            migration_flags({"type": "s3", "config": {"bucket": "other", "key": "dev"}},
+                            "state", "dev", remote_exists=False, has_local=False)
+        self.assertIn("-migrate-state", migration_flags({}, "state", "dev", remote_exists=False, has_local=True))
+        self.assertEqual(migration_flags({"type": "s3", "config": {"bucket": "state", "key": "dev"}},
+                                        "state", "dev", remote_exists=True, has_local=True), ["-reconfigure"])
+
     def responses(self, raw_region="us-east-2", cleaned_region="us-east-2"):
         return [{"Account": "test-account"},
                 {"raw": "movemint-dev-raw-test", "cleaned": "movemint-dev-cleaned-test"},
@@ -130,6 +141,49 @@ class DispatcherTests(unittest.TestCase):
         context.return_value.__exit__.assert_called_once()
 
 class DatasetRunnerTests(unittest.TestCase):
+    def task_settings(self):
+        return {"region": "us-east-2", "cluster_arn": "cluster", "task_definition_arn": "definition:1",
+                "subnet_ids": ["subnet-one"], "security_group_id": "sg-one", "assign_public_ip": "ENABLED",
+                "log_group": "/movemint/dev/clinical"}
+
+    def test_fargate_request_uses_explicit_paths_without_exported_credentials(self):
+        request = run_pipeline_s3.clinical_task_request(self.task_settings(), "s3://raw/uploads/run", "s3://cleaned/runs/run")
+        self.assertEqual(request["launchType"], "FARGATE")
+        self.assertEqual(request["taskDefinition"], "definition:1")
+        override = request["overrides"]["containerOverrides"][0]
+        self.assertEqual(override["command"][:3], ["s3://raw/uploads/run", "--output", "s3://cleaned/runs/run"])
+        self.assertIn("--env-only", override["command"])
+        self.assertNotIn("environment", override)
+        with self.assertRaisesRegex(ValueError, "No clinical task definition"):
+            run_pipeline_s3.clinical_task_request({"task_definition_arn": None}, "raw", "cleaned")
+
+    def test_fargate_failure_is_not_reported_as_success(self):
+        for responses in ([{"failures": [{"reason": "capacity"}]}],
+                          [{"tasks": [{"taskArn": "task-one"}]},
+                           {"tasks": [{"lastStatus": "STOPPED", "stoppedReason": "error", "containers": [{"exitCode": 1}]}]}]):
+            with self.subTest(responses=responses), \
+                 patch.object(run_pipeline_s3, "command_json", side_effect=responses), \
+                 patch.object(run_pipeline_s3.subprocess, "run"), redirect_stdout(io.StringIO()), \
+                 self.assertRaises(RuntimeError):
+                run_pipeline_s3.execute_clinical_fargate(self.task_settings(), {})
+
+    def test_fargate_runs_processing_remotely_then_verifies_outputs(self):
+        storage = MagicMock(region="us-east-2")
+        storage.locations.return_value = ("clinical-remote", "s3://raw/uploads/run", "s3://cleaned/runs/run")
+        settings = {**self.task_settings(), "image": "repo@sha256:digest"}
+        with patch.object(run_pipeline_s3, "command_json", return_value=settings), \
+             patch.object(run_pipeline_s3, "upload_files") as upload, \
+             patch.object(run_pipeline_s3, "run_clinical_pipeline") as local, \
+             patch.object(run_pipeline_s3, "execute_clinical_fargate", return_value="task-one") as remote, \
+             patch.object(run_pipeline_s3, "verify_clinical", return_value={"verified": True}) as verify:
+            summary = run_pipeline_s3.run_clinical(storage, {}, execution="fargate")
+        local.assert_not_called()
+        remote.assert_called_once()
+        verify.assert_called_once()
+        upload.assert_called_once()
+        self.assertEqual(summary["task_arn"], "task-one")
+        self.assertTrue(summary["verified"])
+
     def test_combined_verifier_cli_selects_dataset(self):
         options = ["--raw", "s3://raw/run", "--cleaned", "s3://cleaned/run", "--local-source", "source"]
         for name in ("clinical", "youtube"):

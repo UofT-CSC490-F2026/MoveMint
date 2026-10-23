@@ -46,17 +46,24 @@ def development_storage():
         regions.append("eu-west-1" if region == "EU" else region or "us-east-1")
     if regions[0] != regions[1]:
         raise ValueError("Development bucket regions differ")
+    with aws_credentials(regions[0]):
+        yield DevelopmentStorage(buckets["raw"], buckets["cleaned"], regions[0])
+
+
+@contextmanager
+def aws_credentials(region):
+    """Bridge aws login credentials to Arrow and Terraform's S3 backend in memory."""
     credentials = command_json("aws", "configure", "export-credentials", "--format", "process")
     if not credentials.get("AccessKeyId") or not credentials.get("SecretAccessKey"):
         raise ValueError("AWS CLI returned incomplete credentials")
     settings = {"AWS_ACCESS_KEY_ID": credentials["AccessKeyId"],
                 "AWS_SECRET_ACCESS_KEY": credentials["SecretAccessKey"],
                 "AWS_SESSION_TOKEN": credentials.get("SessionToken") or "",
-                "AWS_REGION": regions[0], "AWS_DEFAULT_REGION": regions[0]}
+                "AWS_REGION": region, "AWS_DEFAULT_REGION": region}
     previous = {key: os.environ.get(key) for key in settings}
     try:
         os.environ.update(settings)
-        yield DevelopmentStorage(buckets["raw"], buckets["cleaned"], regions[0])
+        yield
     finally:
         for key, value in previous.items():
             if value is None:

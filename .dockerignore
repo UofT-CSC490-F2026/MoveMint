@@ -1,0 +1,10 @@
+**
+!a2/
+!a2/pipelines/
+!a2/pipelines/**
+!a2/infra/
+!a2/infra/containers/
+!a2/infra/containers/clinical/
+!a2/infra/containers/clinical/**
+**/__pycache__
+**/tests

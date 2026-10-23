@@ -1,0 +1,52 @@
+"""Build a clinical release, publish to ECR, and pin dev to its immutable digest."""
+
+import argparse
+import base64
+from datetime import datetime, timezone
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+from uuid import uuid4
+
+from a2.pipelines.shared.config import PROJECT_ROOT
+from .s3_runtime import command_json
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--skip-build", action="store_true", help="Publish the already smoke-tested movemint-clinical:step2 image")
+    args = parser.parse_args(argv)
+    foundation = command_json("terraform", "-chdir=a2/infra/foundation", "output", "-json")
+    repository, region = (foundation[name]["value"] for name in ("repository_url", "region"))
+    registry = repository.split("/")[0]
+    tag = "clinical-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]
+    image = f"{repository}:{tag}"
+    if not args.skip_build:
+        subprocess.run(["docker", "build", "--platform", "linux/amd64", "--memory", "2g",
+                        "--cpu-period", "100000", "--cpu-quota", "100000", "-f",
+                        "a2/infra/containers/clinical/Dockerfile", "-t", "movemint-clinical:step2", "."],
+                       check=True, cwd=PROJECT_ROOT)
+    # Keep temporary registry credentials out of command arguments and logs.
+    host = subprocess.check_output(["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], text=True).strip()
+    # Isolate registry authentication from desktop credential-helper configuration.
+    # Docker's temporary registry token file is removed on success or failure.
+    with tempfile.TemporaryDirectory(prefix="movemint-registry-") as directory:
+        docker = ["docker", "--config", directory, "--host", host]
+        password = subprocess.check_output(["aws", "ecr", "get-login-password", "--region", region]).strip()
+        auth = base64.b64encode(b"AWS:" + password).decode()
+        (Path(directory) / "config.json").write_text(json.dumps({"auths": {registry: {"auth": auth}}}), encoding="utf-8")
+        subprocess.run([*docker, "tag", "movemint-clinical:step2", image], check=True)
+        # Fargate runs the tested AMD64 manifest; avoid Docker Desktop's extra
+        # attestation/index tag writes conflicting with immutable ECR tags.
+        subprocess.run([*docker, "push", "--platform", "linux/amd64", image], check=True)
+    digest = command_json("aws", "ecr", "describe-images", "--repository-name", "movemint-pipelines",
+                          "--image-ids", f"imageTag={tag}", "--region", region, "--output", "json")["imageDetails"][0]["imageDigest"]
+    pinned = f"{repository}@{digest}"
+    release = PROJECT_ROOT / "a2/infra/envs/dev/release.auto.tfvars"
+    release.write_text(f'# Published release: {tag}\ncontainer_image = "{pinned}"\n', encoding="utf-8")
+    print(f"Pinned dev release in {release}: {pinned}. Review and apply the Terraform plan next.")
+
+
+if __name__ == "__main__":
+    main()

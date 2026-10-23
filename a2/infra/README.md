@@ -1,9 +1,13 @@
-# MoveMint infrastructure: storage
+# MoveMint infrastructure: data platform
 
-This first Part 4 increment creates two S3 buckets per environment:
-raw (original clinical files, videos and annotations) and cleaned (validated
-Parquet tables). Dev and prod call the same local storage module with separate
-state. Creating the buckets does not upload data or execute pipelines.
+Dev and prod share reusable storage, network, and clinical-compute modules, with
+separate S3 state keys and locking. An independent foundation holds Terraform
+state, recovery snapshots, and immutable container images. Raw and cleaned data
+remain in S3; the clinical processor can now execute as a one-off Fargate task.
+
+See [deployment and recovery foundation](DEPLOYMENT.md) for bootstrap, image
+publishing, environment promotion, permissions, and running clinical compute on AWS.
+The data platform is the A2 scope; web-app hosting is not included.
 
 ## What is configured
 
@@ -19,9 +23,9 @@ state. Creating the buckets does not upload data or execute pipelines.
 
 There are no public or cross-account grants. Existing IAM permissions still
 determine which authenticated users/roles can access data. A signed-in identity
-does not automatically have S3 permissions. Pipeline task roles will later get
-only the bucket/prefix permissions each stage needs; this module does not create
-users or attach broad account permissions.
+does not automatically have S3 permissions. The storage module does not create
+users or attach account permissions. The clinical-compute module creates separate,
+scoped execution and pipeline task roles with the required bucket/prefix access.
 
 Bucket names start with movemint-dev-raw-, movemint-dev-cleaned-, etc.
 Terraform adds a unique suffix; always use outputs rather than guessing names.
@@ -33,7 +37,7 @@ Check that the first command shows the intended AWS account:
 
 ```powershell
 aws sts get-caller-identity
-terraform -chdir=a2/infra/envs/dev init
+terraform -chdir=a2/infra/envs/dev init "-backend-config=backend.hcl"
 terraform -chdir=a2/infra/envs/dev fmt -check
 terraform -chdir=a2/infra/envs/dev validate
 terraform -chdir=a2/infra/envs/dev plan -out=storage.tfplan
@@ -48,14 +52,14 @@ Never put credentials into Terraform files. A provider credential error after
 a successful CLI login may indicate provider/SDK credential compatibility; resolve
 that authentication issue before applying.
 
-The default region is ca-central-1. To choose another region, include
-`-var="aws_region=YOUR-REGION"` when planning. Do not change region after deployment
+Both environment defaults are us-east-2, matching the existing dev deployment
+and the foundation's ECR repository. A different compute region needs a matching
+repository and reviewed configuration. Do not change region after deployment
 without reviewing the effect on existing resources.
 
-Review the plan before applying. It should add 12 resources (six settings/resources
-for each bucket), with no changes or deletions to existing resources.
-Only dev is deployed by these commands. For production, repeat using
-`-chdir=a2/infra/envs/prod` after setting up shared state and recovery backups.
+Review the actual plan before applying; an existing dev deployment must preserve
+the original bucket resource addresses and names. The full deployment sequence is
+in [DEPLOYMENT.md](DEPLOYMENT.md). Production is configured and planned separately.
 
 ## Verify in AWS
 
@@ -153,6 +157,15 @@ For compatibility with PyArrow's credential provider, the script captures
 credentials through process environment variables to Python. It prints no
 credentials, writes none to disk, and restores prior environment values on exit.
 These credentials expire; the script does not refresh them during a run.
+
+To run processing on AWS instead of locally:
+
+```powershell
+python -m a2.infra.scripts.run_pipeline_s3 clinical --execution fargate
+```
+
+This uses the deployed immutable container and task role; uploads and final
+independent verification still run locally. See [deployment instructions](DEPLOYMENT.md).
 
 Verification reads every uploaded file back and compares SHA-256 hashes with the
 local files. It reads all three Parquet tables from S3, checks schemas, provenance
@@ -268,14 +281,12 @@ Verified development run on October 23, 2026:
 
 ## State, cost and recovery
 
-State is currently local under each environment directory. Git ignores state,
-saved plans and downloaded provider directories. Commit .tf files and each
-environment's .terraform.lock.hcl. Keep state securely: deleting it loses
-Terraform's resource mapping. This checkout lives in OneDrive, so Git exclusions
-do not prevent OneDrive from syncing local state.
-
-Before teammates manage the same environment or production is deployed, migrate
-state to a protected S3 backend with locking outside the destroyable environment.
+Environment state uses the independent encrypted/versioned S3 backend with native
+locking and distinct dev/prod keys. Commit .tf files, backend configuration,
+release digest inputs, and provider lock files. State, migration safety files,
+and saved plans remain Git-ignored. Bootstrap state remains local with a versioned
+copy in the state bucket; OneDrive exclusions are separate from Git exclusions.
+See [state and snapshot procedures](DEPLOYMENT.md).
 
 S3 bills for stored data, requests and applicable transfer. Previous object
 versions also consume storage. No automatic object expiry is configured.
@@ -284,8 +295,9 @@ For the later observability increment, enable server access logging to a separat
 encrypted log bucket, CloudTrail S3 data events, and CloudWatch request metrics;
 review their additional charges before enabling them.
 
-Versioning is not a backup that survives bucket deletion. Part 5 still needs an
-independent backup/restore design outside prod before any deletion rehearsal.
+The independent recovery bucket now supports hash-verified snapshots of current
+dev objects. Versioning alone does not survive bucket deletion. Part 5 still needs
+a tested production backup/restore workflow before any deletion rehearsal.
 For empty practice buckets only, review a destroy plan with
 `terraform -chdir=a2/infra/envs/dev plan -destroy`.
 Populated versioned buckets require deliberate handling of every version and

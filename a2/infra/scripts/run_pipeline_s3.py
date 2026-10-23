@@ -3,6 +3,10 @@
 import argparse
 import json
 import logging
+from pathlib import Path
+import subprocess
+import tempfile
+from functools import partial
 
 from a2.pipelines.clinical import run_pipeline as run_clinical_pipeline
 from a2.pipelines.shared.config import PROJECT_ROOT, PipelineConfig
@@ -11,7 +15,7 @@ from a2.pipelines.youtube_pose import (
     DEFAULT_MANIFEST, DEFAULT_MODEL, run_pipeline as run_youtube_pipeline, validate_local_inputs,
 )
 
-from .s3_runtime import development_storage, upload_files
+from .s3_runtime import command_json, development_storage, upload_files
 from .verify_pipeline_s3 import local_source_files, verify_clinical, verify_youtube
 
 
@@ -23,13 +27,62 @@ def prepare_clinical_inputs():
     return local_source_files(CLINICAL_DIRECTORY)
 
 
-def run_clinical(storage, inputs):
+def clinical_task_request(settings, raw_uri, cleaned_uri):
+    """Use Terraform's pinned release and explicit inputs, never caller credentials."""
+    if not settings.get("task_definition_arn"):
+        raise ValueError("No clinical task definition: publish and apply an immutable container_image first")
+    return {
+        "cluster": settings["cluster_arn"], "taskDefinition": settings["task_definition_arn"],
+        "launchType": "FARGATE", "platformVersion": "1.4.0", "count": 1,
+        "networkConfiguration": {"awsvpcConfiguration": {
+            "subnets": settings["subnet_ids"], "securityGroups": [settings["security_group_id"]],
+            "assignPublicIp": settings["assign_public_ip"],
+        }},
+        "overrides": {"containerOverrides": [{"name": "clinical", "command": [
+            raw_uri, "--output", cleaned_uri, "--env-only", "--segmented", "--source-unit", "cm",
+            "--sample-rate-hz", "30",
+        ]}]},
+    }
+
+
+def execute_clinical_fargate(settings, request):
+    with tempfile.TemporaryDirectory(prefix="movemint-task-") as directory:
+        path = Path(directory) / "request.json"
+        path.write_text(json.dumps(request), encoding="utf-8")
+        launched = command_json("aws", "ecs", "run-task", "--cli-input-json", "file://" + str(path),
+                                "--region", settings["region"], "--output", "json", "--no-cli-pager")
+    if launched.get("failures") or not launched.get("tasks"):
+        raise RuntimeError(f"ECS launch failed: {launched.get('failures', [])}")
+    task_arn = launched["tasks"][0]["taskArn"]
+    print(f"Fargate task: {task_arn}; logs: {settings['log_group']}", flush=True)
+    subprocess.run(["aws", "ecs", "wait", "tasks-stopped", "--cluster", settings["cluster_arn"],
+                    "--tasks", task_arn, "--region", settings["region"]], check=True, cwd=PROJECT_ROOT)
+    completed = command_json("aws", "ecs", "describe-tasks", "--cluster", settings["cluster_arn"],
+                              "--tasks", task_arn, "--region", settings["region"], "--output", "json", "--no-cli-pager")
+    task = completed["tasks"][0] if completed.get("tasks") else {}
+    containers = task.get("containers", [])
+    if task.get("lastStatus") != "STOPPED" or not containers or any(c.get("exitCode") != 0 for c in containers):
+        raise RuntimeError(f"Clinical task failed: {task.get('stoppedReason', completed.get('failures'))}; inspect {settings['log_group']}")
+    return task_arn
+
+
+def run_clinical(storage, inputs, *, execution="local"):
     run_id, raw_uri, cleaned_uri = storage.locations("clinical", "UI-PRMD/Segmented")
+    if execution == "fargate":
+        settings = command_json("terraform", "-chdir=a2/infra/envs/dev", "output", "-json", "clinical_task")
+        if settings["region"] != storage.region:
+            raise ValueError("Task region does not match the deployed development buckets")
+        request = clinical_task_request(settings, raw_uri, cleaned_uri)
     upload_files(inputs, raw_uri)
-    run_clinical_pipeline(PipelineConfig(input_uri=raw_uri, output_uri=cleaned_uri,
-                                        segmented=True, source_unit="cm", sample_rate_hz=30))
+    details = {}
+    if execution == "fargate":
+        details = {"execution": "fargate", "task_arn": execute_clinical_fargate(settings, request),
+                   "image": settings["image"], "log_group": settings["log_group"]}
+    else:
+        run_clinical_pipeline(PipelineConfig(input_uri=raw_uri, output_uri=cleaned_uri,
+                                            segmented=True, source_unit="cm", sample_rate_hz=30))
     summary = verify_clinical(raw=raw_uri, cleaned=cleaned_uri, local_source=CLINICAL_DIRECTORY)
-    return {"run_id": run_id, "region": storage.region, **summary}
+    return {"run_id": run_id, "region": storage.region, **details, **summary}
 
 
 def prepare_youtube_inputs():
@@ -61,10 +114,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pipeline", choices=("clinical", "youtube", "all"),
                         help="Select a dataset, or run clinical then YouTube")
+    parser.add_argument("--execution", choices=("local", "fargate"), default="local",
+                        help="Fargate currently supports the clinical pipeline only; verification runs locally")
     args = parser.parse_args(argv)
+    if args.execution == "fargate" and args.pipeline != "clinical":
+        parser.error("--execution fargate currently requires clinical")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     workflows = {"clinical": (prepare_clinical_inputs, run_clinical),
                  "youtube": (prepare_youtube_inputs, run_youtube)}
+    if args.execution == "fargate":
+        workflows["clinical"] = (prepare_clinical_inputs, partial(run_clinical, execution="fargate"))
     names = ("clinical", "youtube") if args.pipeline == "all" else (args.pipeline,)
     try:
         # Preflight every selected dataset before connecting or uploading anything.
