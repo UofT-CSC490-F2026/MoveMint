@@ -12,10 +12,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from a2.pipelines.shared.config import GoldConfig, PROJECT_ROOT
 from a2.pipelines.shared.features import (
-    angle, apply_baselines, build_baselines, compute_rep_features, time_to_peak_frac,
+    angle, apply_baselines, build_baselines, compute_rep_features, rise_phase, time_to_peak_frac,
 )
 from a2.pipelines.shared.gold_schema import (
     PARTICIPANT_SPLIT_SCHEMA, REP_BASELINE_SCHEMA, REP_FEATURES_SCHEMA, REP_PREDICTION_SCHEMA,
+    SYNTHETIC_REP_SCHEMA,
 )
 from a2.pipelines.shared.splits import assign_splits
 
@@ -69,20 +70,38 @@ class GeometryTests(unittest.TestCase):
         self.assertTrue(values["is_usable"])
         self.assertAlmostEqual(values["knee_angle_min_deg"], 90, delta=1.5)
         self.assertAlmostEqual(values["knee_angle_max_deg"], 180, delta=1.5)
-        self.assertAlmostEqual(values["time_to_peak_flexion_frac"], 0.5, delta=0.05)
+        self.assertEqual((values["signal_leg"], values["start_posture"]), ("both", "standing"))
+        self.assertAlmostEqual(values["rise_frac"], 0.5, delta=0.05)
+        self.assertAlmostEqual(values["knee_peak_velocity_norm"],
+                               values["knee_peak_velocity_dps"] * 60 * 0.033 / values["knee_rom_deg"], places=4)
         self.assertAlmostEqual(values["pelvis_rise_m"], 0.45, delta=0.02)
         self.assertIsNotNone(values["jerk_norm"])
         self.assertEqual(time_to_peak_frac(np.array([3.0, 1.0, 2.0]), flexion=False), 0.0)
 
+    def test_rise_phase_for_both_conventions(self):
+        t = np.linspace(0, 2, 21)
+        standing_start = 180 - 90 * np.sin(np.pi * t / 2)   # stand -> sit -> stand; rise is the second half
+        seated_start = 90 + 90 * np.sin(np.pi * t / 2)      # sit -> stand -> sit; rise is the first half
+        self.assertEqual(rise_phase(standing_start, t), ("standing", 1.0))
+        self.assertEqual(rise_phase(seated_start, t), ("seated", 1.0))
+        self.assertEqual(rise_phase(np.full(21, 170.0), t), (None, None))
+
 
 class QualityTests(unittest.TestCase):
     def test_missing_joint(self):
-        values, _ = compute_rep_features(frames_for(sit_to_stand(), drop={25}), 0, 60 * 33)
+        values, _ = compute_rep_features(frames_for(sit_to_stand(), drop={11}), 0, 60 * 33)
         self.assertFalse(values["is_usable"])
         self.assertEqual(values["exclusion_reason"], "missing_joint")
-        for name in ("knee_angle_min_deg", "knee_rom_deg", "knee_peak_velocity_dps", "knee_asymmetry_max_deg"):
+        for name in ("trunk_lean_max_deg", "hip_angle_min_deg", "hip_rom_deg"):
             self.assertIsNone(values[name])
-        self.assertIsNotNone(values["trunk_lean_max_deg"])  # unaffected features are still computed
+        self.assertIsNotNone(values["knee_rom_deg"])  # unaffected features are still computed
+
+    def test_hidden_leg_uses_visible_leg(self):
+        values, _ = compute_rep_features(frames_for(sit_to_stand(), drop={25}), 0, 60 * 33)
+        self.assertTrue(values["is_usable"])
+        self.assertEqual(values["signal_leg"], "right")
+        self.assertAlmostEqual(values["knee_angle_min_deg"], 90, delta=1.5)
+        self.assertIsNone(values["knee_asymmetry_max_deg"])
 
     def test_too_short(self):
         values, _ = compute_rep_features(frames_for(sit_to_stand(10)), 0, 10 * 33)
@@ -99,8 +118,10 @@ class QualityTests(unittest.TestCase):
         frames = frames_for(sit_to_stand())
         for frame in frames:
             for landmark in frame["world_landmarks"]:
-                landmark["visibility"] = 0.2 if landmark["joint_id"] == 26 else 0.9
-        self.assertEqual(compute_rep_features(frames, 0, 60 * 33)[0]["exclusion_reason"], "missing_joint")
+                landmark["visibility"] = 0.2 if landmark["joint_id"] in (26, 28) else 0.9
+        values = compute_rep_features(frames, 0, 60 * 33)[0]
+        self.assertEqual(values["signal_leg"], "left")  # side view: far leg below MIN_VISIBILITY
+        self.assertTrue(values["is_usable"])
 
     def test_uneven_timestamps_are_resampled(self):
         frames = frames_for(sit_to_stand())
@@ -108,6 +129,7 @@ class QualityTests(unittest.TestCase):
             frame["timestamp_ms"] = i * 33 + (15 if i % 2 else 0)
         values, resampled = compute_rep_features(frames, 0, 60 * 33)
         self.assertTrue(resampled)
+        self.assertTrue(values["was_resampled"])
         self.assertTrue(values["is_usable"])
 
 
@@ -117,9 +139,11 @@ class BaselineAndSplitTests(unittest.TestCase):
         for p in range(4):
             for r in range(6):
                 rows.append({"participant_id": f"d:p{p}", "exercise_id": "sit_to_stand",
-                             "label_correct": r % 2 == 0, "is_usable": r != 5,
+                             "recording_id": f"d:p{p}_r{r}", "rep_index": 0,
+                             "label_correct": r % 2 == 0, "is_usable": r != 1,
                              "knee_rom_deg": 90.0 + p + r, "hip_rom_deg": 80.0 + r,
-                             "trunk_lean_max_deg": 20.0 + r, "rep_duration_ms": 2000 + 100 * r})
+                             "trunk_lean_max_deg": 20.0 + r, "knee_asymmetry_max_deg": 5.0 + r,
+                             "rep_duration_ms": 2000 + 100 * r})
         return rows
 
     def test_baselines_ignore_labels(self):
@@ -130,9 +154,13 @@ class BaselineAndSplitTests(unittest.TestCase):
         for row, label in zip(rows, labels):
             row["label_correct"] = label
         self.assertEqual(before, build_baselines(rows))
-        self.assertEqual(before[0]["n_reps_used"], 5)
+        # First 3 usable reps (r0, r2, r3; r1 is unusable) form the reference.
+        self.assertEqual(before[0]["n_reps_used"], 3)
+        self.assertEqual(before[0]["knee_rom_max_ref_deg"], 93.0)
         apply_baselines(rows, before)
-        self.assertAlmostEqual(rows[2]["knee_rom_pct_of_baseline"], 92 / 92)
+        self.assertAlmostEqual(rows[2]["knee_rom_ratio_to_baseline"], 92 / 92)
+        self.assertAlmostEqual(rows[5]["knee_rom_pct_of_person_max"], 95 / 93 * 100)
+        self.assertAlmostEqual(rows[5]["trunk_lean_delta_deg"], 25 - 22)
 
     def participants(self):
         both = {True, False}
@@ -183,6 +211,7 @@ class SchemaAndConfigTests(unittest.TestCase):
     def test_schema_fields_match_dbml(self):
         for table, schema in (("GoldRepFeatures", REP_FEATURES_SCHEMA), ("GoldRepBaseline", REP_BASELINE_SCHEMA),
                               ("GoldParticipantSplit", PARTICIPANT_SPLIT_SCHEMA),
+                              ("GoldSyntheticRepFeatures", SYNTHETIC_REP_SCHEMA),
                               ("GoldRepPrediction", REP_PREDICTION_SCHEMA)):
             self.assertEqual(schema.names, self.dbml_columns(table), table)
             self.assertEqual(schema.metadata[b"gold_schema_version"], b"1")

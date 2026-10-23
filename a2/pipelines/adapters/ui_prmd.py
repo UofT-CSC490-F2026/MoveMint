@@ -91,7 +91,8 @@ class UIPRMDMapper(ClinicalDatasetMapper):
             yield {"recording_id": recording_id, "exercise_id": self.exercise_id,
                    "participant_id": f"ui-prmd:{subject.lower()}", "source_dataset": self.dataset_name,
                    "video_uri": None, "frame_count": len(positions),
-                   "duration_ms": self._time(len(positions))}
+                   "duration_ms": self._time(len(positions)),
+                   "camera_view": "front"}  # Kinect faced the subject (hip-line yaw 0-11 degrees)
         if not self._sources:
             raise ValueError("No matching m05 Kinect Positions recordings found")
 
@@ -128,7 +129,7 @@ class UIPRMDMapper(ClinicalDatasetMapper):
                 "source_position_unit": self.source_unit, "world_unit": "m",
                 "world_origin": "per-frame measured hip midpoint (23,24)",
                 "coordinate_transform": "Brekel XYZ -> (X,-Y,-Z); no body rotation or scaling",
-                "kinematics": "parent-world @ local; R=Ry(y)@Rx(x)@Rz(z); XYZ degree columns",
+                "kinematics": "parent-world @ local; R=Rz(z)@Rx(x)@Ry(y) (BVH ZXY); XYZ degree columns",
                 "landmark_mapping": "UI-PRMD 22 -> MediaPipe 12 measured limb joints",
                 "timestamp_provenance": f"derived from {self.sample_rate_hz:g} Hz; round(frame*1000/hz)",
                 "repetition_provenance": "one per segmented file" if self.segmented else "boundaries unavailable"}

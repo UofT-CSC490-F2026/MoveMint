@@ -12,7 +12,7 @@ from numbers import Integral, Real
 import pyarrow as pa
 
 from .schema import (
-    LABEL_SOURCES, LANDMARK_STRUCT, POSE_FRAME_SCHEMA, RECORDING_SCHEMA, REP_ANNOTATION_SCHEMA,
+    CAMERA_VIEWS, LABEL_SOURCES, LANDMARK_STRUCT, POSE_FRAME_SCHEMA, RECORDING_SCHEMA, REP_ANNOTATION_SCHEMA,
     REQUIRED_METADATA_KEYS, SEGMENTATIONS, TIMESTAMP_SOURCES,
 )
 
@@ -88,6 +88,8 @@ def validate_recordings(recordings, *, exercise_ids=None):
         _unique(row, ("recording_id",), seen, path)
         if exercise_ids is not None and row["exercise_id"] not in exercise_ids:
             _fail(f"{path}.exercise_id", "not found in exercise registry")
+        if row.get("camera_view") is not None and row["camera_view"] not in CAMERA_VIEWS:
+            _fail(f"{path}.camera_view", f"must be one of {sorted(CAMERA_VIEWS)} or null")
 
 
 def validate_landmarks(landmarks, *, path="landmarks"):
@@ -171,8 +173,8 @@ def validate_rep_annotations(annotations, recordings):
             _fail(path, "require start_ms < end_ms <= recording duration_ms")
         if row["label_source"] not in LABEL_SOURCES:
             _fail(f"{path}.label_source", f"must be one of {sorted(LABEL_SOURCES)}")
-        if row["label_source"] == "manual_review" and row.get("reviewed") is None:
-            _fail(f"{path}.reviewed", "required when label_source is manual_review")
+        if row["label_source"] in ("manual_review", "video_level") and row.get("reviewed") is None:
+            _fail(f"{path}.reviewed", f"required when label_source is {row['label_source']}")
 
 
 def validate_metadata(metadata):

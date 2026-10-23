@@ -18,6 +18,9 @@ Project MoveMint_Gold_Training {
     A joint is present when finite and its visibility is NULL or >= MIN_VISIBILITY (0.5, silver shared/schema.py).
     Time comes from PoseFrame.timestamp_ms, never from an assumed frame rate.
     Datasets whose silver segmentation metadata is none are skipped; the run metadata lists them.
+    One model is trained on all camera views pooled; camera_view is kept for per-view reporting.
+    In a side view the far leg is hidden, so knee and hip signals fall back to the visible leg (signal_leg).
+    Synthetic (augmented) reps live only in GoldSyntheticRepFeatures and are training-only.
   '''
 }
 
@@ -30,6 +33,7 @@ Table Recording {
   exercise_id string [not null]
   participant_id string [not null]
   source_dataset string [not null]
+  camera_view string [null]
 
   Note: 'Silver stub. See silver schema. Dataset-level Parquet metadata supplies sensor, pose_model_version, timestamp_source and segmentation.'
 }
@@ -108,11 +112,13 @@ Table GoldRepBaseline {
   participant_id string [not null]
   exercise_id string [not null]
   baseline_version string [not null, note: 'Version label of the method and parameters used']
-  baseline_method string [not null, note: 'How the reference was chosen, such as participant_median_all_reps or first_n_reps or physio_set']
+  baseline_method string [not null, note: 'How the reference was chosen: first_n_reps (default; the first 3 usable reps in recording/rep order), later physio_set']
   n_reps_used int32 [not null, note: 'Number of reps that contributed']
-  knee_rom_ref_deg float32 [null, note: 'Reference knee range of motion for this person']
+  knee_rom_ref_deg float32 [null, note: 'Median knee range of motion over the reference reps']
+  knee_rom_max_ref_deg float32 [null, note: 'Largest knee range of motion over the reference reps (the person deepest rep)']
   hip_rom_ref_deg float32 [null, note: 'Reference hip range of motion for this person']
-  trunk_lean_ref_deg float32 [null, note: 'Reference peak trunk lean for this person']
+  trunk_lean_ref_deg float32 [null, note: 'Median peak trunk lean over the reference reps']
+  knee_asymmetry_ref_deg float32 [null, note: 'Median peak knee asymmetry over the reference reps; NULL for one-leg (side-view) reps']
   rep_duration_ref_ms int64 [null, note: 'Reference rep duration for this person']
 
   indexes {
@@ -121,11 +127,11 @@ Table GoldRepBaseline {
 
   Note: '''
     Per-person reference values derived from the participant's own data, using no correct/incorrect labels.
-    Used to express features relative to the person, such as knee_rom_pct_of_baseline.
+    Used to express features relative to the person, such as knee_rom_ratio_to_baseline.
     Optional for the MVP: train once with raw features and once with relative features, then compare.
-    In deployment this would come from a short calibration set or a physio-set target.
-    participant_median_all_reps includes deliberately incorrect reps (half of each UI-PRMD participant),
-    which blurs the relative features; prefer first_n_reps or physio_set once that data exists.
+    In deployment this is the app's calibration step: the first reps, ideally done with a physio.
+    Relative features hide a person who is consistently wrong, so absolute features are kept alongside them.
+    UI-PRMD has no time order between files, and its first reps can include deliberately incorrect ones.
   '''
 }
 
@@ -136,44 +142,55 @@ Table GoldRepFeatures {
   participant_id string [not null, note: 'Denormalized from Recording; join key to GoldParticipantSplit and GoldRepBaseline']
   source_dataset string [not null]
   sensor string [not null, note: 'Silver sensor metadata, such as kinect_brekel or mediapipe_pose; groups domain-shift reports']
+  camera_view string [null, note: 'From silver Recording.camera_view: front, oblique or side. For per-view reporting, not a default model feature']
 
   label_correct boolean [not null, note: 'Target. Copied from RepAnnotation.correct. True = correct, false = incorrect']
-  label_source string [not null, note: 'Copied from RepAnnotation.label_source: dataset or manual_review']
+  label_source string [not null, note: 'Copied from RepAnnotation.label_source: dataset, manual_review or video_level']
   label_reviewed boolean [null, note: 'Copied from RepAnnotation.reviewed; NULL for dataset labels']
 
   // Timing
   rep_duration_ms int64 [not null, note: 'end_ms minus start_ms from RepAnnotation']
-  time_to_peak_flexion_frac float32 [null, note: 'Fraction of the rep (0 to 1) at which the knee reaches its minimum angle (deepest bend). Reps start and end standing, so peak extension would sit at 0 or 1']
+  start_posture string [null, note: 'seated or standing: whether the smoothed knee angle starts above the midpoint of its range. UI-PRMD reps start standing, YouTube reps start seated. NULL for a flat signal']
+  rise_duration_ms int64 [null, note: 'Stand-up phase: time from the deepest knee bend to the following full extension (standing start) or from the seated minimum to the peak extension (seated start). Phase-invariant across both conventions']
+  rise_frac float32 [null, note: 'rise_duration_ms divided by rep_duration_ms, 0 to 1']
+
+  // Leg used for knee and hip signals
+  signal_leg string [not null, note: 'both, or left/right when the other leg is visible in fewer than half the frames (the far leg in a side view). One-leg reps have NULL asymmetry, and the hidden leg does not count against detection_rate']
 
   // Knee
-  knee_angle_min_deg float32 [null, note: 'Minimum of the mean left/right knee angle (hip-knee-ankle) during the rep']
+  knee_angle_min_deg float32 [null, note: 'Minimum of the knee angle (hip-knee-ankle; mean of both legs, or the signal_leg) during the rep']
   knee_angle_max_deg float32 [null, note: 'Maximum of the same signal']
   knee_rom_deg float32 [null, note: 'knee_angle_max_deg minus knee_angle_min_deg']
   knee_peak_velocity_dps float32 [null, note: 'Peak absolute angular velocity of the smoothed knee angle, degrees per second']
+  knee_peak_velocity_norm float32 [null, note: 'Dimensionless: knee_peak_velocity_dps x rep duration (s) / knee_rom_deg. Removes pace and range differences between people; NULL when knee_rom_deg < 1']
 
   // Hip and trunk
-  hip_angle_min_deg float32 [null, note: 'Minimum of the mean left/right hip angle (shoulder-hip-knee)']
+  hip_angle_min_deg float32 [null, note: 'Minimum of the hip angle (shoulder-hip-knee; mean of both sides, or the signal_leg side)']
   hip_angle_max_deg float32 [null, note: 'Maximum of the same signal (hip extension at the top)']
   hip_rom_deg float32 [null, note: 'Hip range of motion']
   trunk_lean_max_deg float32 [null, note: 'Peak angle between the hip-to-shoulder vector and the camera vertical (0,-1,0). World axes are camera-aligned, not gravity-aligned, so webcam tilt adds a constant offset']
-  pelvis_rise_m float32 [null, note: 'Range (max minus min) of hip height above the ankle midpoint, in metres. World landmarks are hip-centred every frame, so hip height is measured as ankle_mid_y (y down)']
+  pelvis_rise_m float32 [null, note: 'Range (max minus min) of hip height above the ankle midpoint (or the signal_leg ankle), in metres. World landmarks are hip-centred every frame, so hip height is measured from ankle y (y down)']
 
   // Symmetry
-  knee_asymmetry_mean_deg float32 [null, note: 'Mean absolute left-minus-right knee angle across the rep']
-  knee_asymmetry_max_deg float32 [null, note: 'Maximum absolute left-minus-right knee angle']
+  knee_asymmetry_mean_deg float32 [null, note: 'Mean absolute left-minus-right knee angle across the rep; NULL unless signal_leg is both']
+  knee_asymmetry_max_deg float32 [null, note: 'Maximum absolute left-minus-right knee angle; NULL unless signal_leg is both']
 
   // Smoothness
   jerk_norm float32 [null, note: 'Dimensionless jerk of the smoothed hip height above the ankles: log(T^5 / A^2 * integral of squared third derivative), A = pelvis_rise_m; NULL when A < 1e-3. Higher means less smooth']
 
   // Person-relative features (NULL when no baseline is used)
-  knee_rom_pct_of_baseline float32 [null, note: 'knee_rom_deg divided by GoldRepBaseline.knee_rom_ref_deg']
+  knee_rom_ratio_to_baseline float32 [null, note: 'knee_rom_deg divided by GoldRepBaseline.knee_rom_ref_deg']
   rep_duration_ratio_to_baseline float32 [null, note: 'rep_duration_ms divided by GoldRepBaseline.rep_duration_ref_ms']
+  knee_rom_pct_of_person_max float32 [null, note: '100 x knee_rom_deg / GoldRepBaseline.knee_rom_max_ref_deg (percent of the person deepest reference rep)']
+  trunk_lean_delta_deg float32 [null, note: 'trunk_lean_max_deg minus GoldRepBaseline.trunk_lean_ref_deg; also cancels a constant camera-tilt offset']
+  knee_asymmetry_delta_deg float32 [null, note: 'knee_asymmetry_max_deg minus GoldRepBaseline.knee_asymmetry_ref_deg']
 
   // Quality
   n_frames int32 [not null, note: 'Frames inside the rep window']
-  detection_rate float32 [not null, note: 'Fraction of frames in the window where pose_detected is true and joints 11, 12, 23-28 are present (see visibility rule in the project note), 0 to 1']
+  detection_rate float32 [not null, note: 'Fraction of frames in the window where pose_detected is true and the required joints are present (11, 12, 23, 24, plus knee and ankle of each signal_leg; see the visibility rule in the project note), 0 to 1']
   is_usable boolean [not null, note: 'False when the rep fails quality rules; unusable reps stay in the table but are filtered out for training']
-  exclusion_reason string [null, note: 'Why is_usable is false: too_short, low_detection_rate or missing_joint']
+  exclusion_reason string [null, note: 'Why is_usable is false, first match in this order: too_short, missing_joint (a required joint absent in every frame), low_detection_rate']
+  was_resampled boolean [not null, note: 'True when uneven frame intervals were resampled to a uniform grid before smoothing']
 
   // Versioning
   feature_set_version string [not null, note: 'Version of the feature definitions and smoothing parameters']
@@ -191,6 +208,78 @@ Table GoldRepFeatures {
     Rules and tabular models read this table directly.
     A joint missing in the sensor leaves dependent features NULL rather than zero.
     No split column: join GoldParticipantSplit on participant_id.
+  '''
+}
+
+Enum SyntheticMistake {
+  too_shallow
+  too_fast
+  trunk_lean
+  asymmetry
+}
+
+Table GoldSyntheticRepFeatures {
+  synthetic_id string [pk, not null, note: 'Unique ID, such as synthetic:<source recording_id>:<rep_index>:<mistake>:<k>']
+  source_recording_id string [not null, ref: > Recording.recording_id, note: 'The real correct rep the synthetic one was made from']
+  source_rep_index int32 [not null]
+  synthetic_mistake SyntheticMistake [not null]
+  magnitude float32 [not null, note: 'Perturbation size: scale factor (too_shallow, too_fast) or added degrees (trunk_lean, asymmetry)']
+  seed int32 [not null]
+
+  exercise_id string [not null, note: 'Canonical silver EXERCISE_IDS value, denormalized from Recording; sit_to_stand for the MVP']
+  participant_id string [not null, note: 'Denormalized from Recording; join key to GoldParticipantSplit and GoldRepBaseline']
+  source_dataset string [not null]
+  sensor string [not null, note: 'Silver sensor metadata, such as kinect_brekel or mediapipe_pose; groups domain-shift reports']
+  camera_view string [null, note: 'From silver Recording.camera_view: front, oblique or side. For per-view reporting, not a default model feature']
+  label_correct boolean [not null, note: 'Always false (a synthetic mistake)']
+  label_source string [not null, note: 'Always synthetic']
+  label_reviewed boolean [null, note: 'Reviewed flag of the source rep']
+  // Timing
+  rep_duration_ms int64 [not null, note: 'end_ms minus start_ms from RepAnnotation']
+  start_posture string [null, note: 'seated or standing: whether the smoothed knee angle starts above the midpoint of its range. UI-PRMD reps start standing, YouTube reps start seated. NULL for a flat signal']
+  rise_duration_ms int64 [null, note: 'Stand-up phase: time from the deepest knee bend to the following full extension (standing start) or from the seated minimum to the peak extension (seated start). Phase-invariant across both conventions']
+  rise_frac float32 [null, note: 'rise_duration_ms divided by rep_duration_ms, 0 to 1']
+  // Leg used for knee and hip signals
+  signal_leg string [not null, note: 'both, or left/right when the other leg is visible in fewer than half the frames (the far leg in a side view). One-leg reps have NULL asymmetry, and the hidden leg does not count against detection_rate']
+  // Knee
+  knee_angle_min_deg float32 [null, note: 'Minimum of the knee angle (hip-knee-ankle; mean of both legs, or the signal_leg) during the rep']
+  knee_angle_max_deg float32 [null, note: 'Maximum of the same signal']
+  knee_rom_deg float32 [null, note: 'knee_angle_max_deg minus knee_angle_min_deg']
+  knee_peak_velocity_dps float32 [null, note: 'Peak absolute angular velocity of the smoothed knee angle, degrees per second']
+  knee_peak_velocity_norm float32 [null, note: 'Dimensionless: knee_peak_velocity_dps x rep duration (s) / knee_rom_deg. Removes pace and range differences between people; NULL when knee_rom_deg < 1']
+  // Hip and trunk
+  hip_angle_min_deg float32 [null, note: 'Minimum of the hip angle (shoulder-hip-knee; mean of both sides, or the signal_leg side)']
+  hip_angle_max_deg float32 [null, note: 'Maximum of the same signal (hip extension at the top)']
+  hip_rom_deg float32 [null, note: 'Hip range of motion']
+  trunk_lean_max_deg float32 [null, note: 'Peak angle between the hip-to-shoulder vector and the camera vertical (0,-1,0). World axes are camera-aligned, not gravity-aligned, so webcam tilt adds a constant offset']
+  pelvis_rise_m float32 [null, note: 'Range (max minus min) of hip height above the ankle midpoint (or the signal_leg ankle), in metres. World landmarks are hip-centred every frame, so hip height is measured from ankle y (y down)']
+  // Symmetry
+  knee_asymmetry_mean_deg float32 [null, note: 'Mean absolute left-minus-right knee angle across the rep; NULL unless signal_leg is both']
+  knee_asymmetry_max_deg float32 [null, note: 'Maximum absolute left-minus-right knee angle; NULL unless signal_leg is both']
+  // Smoothness
+  jerk_norm float32 [null, note: 'Dimensionless jerk of the smoothed hip height above the ankles: log(T^5 / A^2 * integral of squared third derivative), A = pelvis_rise_m; NULL when A < 1e-3. Higher means less smooth']
+  // Person-relative features (NULL when no baseline is used)
+  knee_rom_ratio_to_baseline float32 [null, note: 'knee_rom_deg divided by GoldRepBaseline.knee_rom_ref_deg']
+  rep_duration_ratio_to_baseline float32 [null, note: 'rep_duration_ms divided by GoldRepBaseline.rep_duration_ref_ms']
+  knee_rom_pct_of_person_max float32 [null, note: '100 x knee_rom_deg / GoldRepBaseline.knee_rom_max_ref_deg (percent of the person deepest reference rep)']
+  trunk_lean_delta_deg float32 [null, note: 'trunk_lean_max_deg minus GoldRepBaseline.trunk_lean_ref_deg; also cancels a constant camera-tilt offset']
+  knee_asymmetry_delta_deg float32 [null, note: 'knee_asymmetry_max_deg minus GoldRepBaseline.knee_asymmetry_ref_deg']
+  // Quality
+  n_frames int32 [not null, note: 'Frames inside the rep window']
+  detection_rate float32 [not null, note: 'Fraction of frames in the window where pose_detected is true and the required joints are present (11, 12, 23, 24, plus knee and ankle of each signal_leg; see the visibility rule in the project note), 0 to 1']
+  is_usable boolean [not null, note: 'False when the rep fails quality rules; unusable reps stay in the table but are filtered out for training']
+  exclusion_reason string [null, note: 'Why is_usable is false, first match in this order: too_short, missing_joint (a required joint absent in every frame), low_detection_rate']
+  was_resampled boolean [not null, note: 'True when uneven frame intervals were resampled to a uniform grid before smoothing']
+  // Versioning
+  feature_set_version string [not null, note: 'Version of the feature definitions and smoothing parameters']
+  pose_model_version string [not null, note: 'Silver metadata pose_model_version plus |silver_v<schema_version>']
+  gold_run_id string [not null, note: 'Identifier of the transformation run that wrote this row']
+
+  Note: '''
+    Training-only augmented reps (Phase 2 Step 12). Same feature columns as GoldRepFeatures, recomputed by the
+    same feature code from perturbed signals, never by editing feature values.
+    label_correct is false and label_source is synthetic. Rows are generated only from training-fold videos and
+    never appear in GoldRepFeatures, GoldRepPrediction or any reported metric.
   '''
 }
 

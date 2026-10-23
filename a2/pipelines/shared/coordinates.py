@@ -107,8 +107,10 @@ def _multiply(a, b):
 def ui_prmd_world_positions(offsets, angles):
     """Forward kinematics for 22 Brekel joints; angles are XYZ degrees.
 
-    Uses the paper's YXZ Euler composition: Ry(y) @ Rx(x) @ Rz(z),
-    column vectors, parent-world @ local. Root translation is absolute.
+    Uses the BVH ZXY channel composition: Rz(z) @ Rx(x) @ Ry(y),
+    column vectors, parent-world @ local. The paper's YXZ reading
+    (Ry @ Rx @ Rz) put seated ankles above the hips; ZXY keeps the legs
+    below the hips in every m05 frame and matches the root's vertical rise. Root translation is absolute.
     Nonfinite parents propagate missing data to their descendants.
     """
     if len(offsets) != 22 or len(angles) != 22:
@@ -122,7 +124,7 @@ def ui_prmd_world_positions(offsets, angles):
             rx = ((1, 0, 0), (0, cx, -sx), (0, sx, cx))
             ry = ((cy, 0, sy), (0, 1, 0), (-sy, 0, cy))
             rz = ((cz, -sz, 0), (sz, cz, 0), (0, 0, 1))
-            rotation = _multiply(_multiply(ry, rx), rz)
+            rotation = _multiply(_multiply(rz, rx), ry)
         else:
             rotation = ((math.nan,) * 3,) * 3
         if parent == -1:

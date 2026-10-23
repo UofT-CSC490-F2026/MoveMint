@@ -359,10 +359,14 @@ Kinect stream, 22 joints, an absolute waist/root, parent-relative offsets and
 orientations for the other joints, and YXZ Euler rotations. Both Positions and
 Angles files are required. Forward kinematics composes each child's local
 transform with its parent's world transform. The implementation takes angle
-columns as XYZ degrees and uses `Ry(y) @ Rx(x) @ Rz(z)` with column vectors.
-The multiplication convention is explicit in Parquet metadata; validate against
-the original dataset visualization before treating this as calibrated ground
-truth. The paper does not fully specify intrinsic/extrinsic rotation semantics.
+columns as XYZ degrees and uses `Rz(z) @ Rx(x) @ Ry(y)` with column vectors
+(the BVH ZXY channel order Brekel exports), recorded in Parquet metadata `kinematics`.
+
+The paper's YXZ wording read as `Ry @ Rx @ Rz` was checked against the data
+and rejected: across m05 s01–s05 it put the ankles above the hips in 47% of sampled
+frames and crossed the legs when seated. ZXY gives 0% of either, and the hip-above-ankle
+rise (~42 cm) matches the root's independent vertical travel (`hip_world_offset`, ~41 cm).
+Of the six orders and their inverses, only ZXY passes both checks.
 
 **Unit discrepancy:** the paper describes millimetres, but this local export has
 thigh/shin offsets around 30â€“40 and root depth around -230, consistent with
@@ -499,8 +503,13 @@ are interpolated, longer gaps are not. Time is `timestamp_ms`; uneven frame inte
 (spread > 20% of the median) are resampled to the median interval before Savitzky–Golay
 smoothing (window ≤ 7, order 2; none below 5 samples).
 
-- Knee = mean of left/right hip-knee-ankle angles; hip = mean shoulder-hip-knee angles.
-- `time_to_peak_flexion_frac` = position of the knee minimum (reps start and end standing).
+- Knee = mean of left/right hip-knee-ankle angles; hip = mean shoulder-hip-knee angles. When one
+  leg is visible in fewer than half the frames (the far leg in a side view), both use the visible
+  leg (`signal_leg`), asymmetry is NULL, and the hidden leg doesn't count against `detection_rate`.
+- `start_posture`, `rise_duration_ms`, `rise_frac` time the stand-up phase, whether the rep starts
+  standing (UI-PRMD) or seated (YouTube).
+- `knee_peak_velocity_norm` = peak knee velocity × duration / knee ROM (dimensionless).
+- `camera_view` is copied from silver `Recording` (reporting only).
 - `trunk_lean_max_deg` is against the camera vertical; webcam tilt is not corrected.
 - `pelvis_rise_m` and `jerk_norm` use **hip height above the ankle midpoint**, because silver
   world landmarks are hip-centred every frame (the hip trajectory is always zero). MediaPipe
@@ -510,12 +519,20 @@ smoothing (window ≤ 7, order 2; none below 5 samples).
   are NULL without a nonzero baseline.
 
 **Quality.** `too_short` (< 500 ms), then `missing_joint` (a required joint absent in every
-frame), then `low_detection_rate` (< 90% usable frames). `missing_joint` is checked before the
+frame), then `low_detection_rate` (< 90% usable frames). `was_resampled` marks reps whose frames
+were put on a uniform time grid. `missing_joint` is checked before the
 detection rate because a missing joint also drives the rate to 0 and is the more useful reason.
 Unusable reps stay in the table with `is_usable=false`.
 
-**Baselines.** Per participant: median of usable reps' knee ROM, hip ROM, trunk lean and
-duration. Labels are never read, so test participants get baselines too (label-free calibration).
+**Baselines** (`first_n_reps`). Per participant, the first 3 usable reps in (recording, rep) order
+are the reference, like the app's calibration step: medians of knee ROM, hip ROM, trunk lean,
+knee asymmetry and duration, plus the max knee ROM. Rows get ratios (`knee_rom_ratio_to_baseline`,
+`rep_duration_ratio_to_baseline`, `knee_rom_pct_of_person_max`) and deltas (`trunk_lean_delta_deg`,
+`knee_asymmetry_delta_deg`). Labels are never read, so test participants get baselines too.
+UI-PRMD has no time order between files, so its "first" reps can include incorrect ones.
+
+**Synthetic reps** (`GoldSyntheticRepFeatures`, `SYNTHETIC_REP_SCHEMA`) have a schema but aren't
+generated yet (Phase 2 Step 12). They're training-only and never written into `rep_features`.
 
 **Splits and leakage.** Drawn within each dataset (`numpy` seed, sorted IDs). Datasets with
 one label class (YouTube) go entirely to `test`. `cv_fold` numbers train_pool participants,
@@ -523,7 +540,6 @@ one per fold (LOSO). With a previous split (`--previous-split`, default `LATEST`
 participants keep their role and fold; changing a role needs a new `split_version`. Split
 columns never go on rep rows; training joins on `participant_id`.
 
-**Known data issue.** In seated UI-PRMD frames the silver leg landmarks place the ankles above
-the hips (likely a leg forward-kinematics sign problem in `adapters/ui_prmd.py`), while
-`hip_world_offset` shows a plausible ~0.4 m rise. `pelvis_rise_m` and `jerk_norm` are inflated
-for UI-PRMD until silver is fixed; angle features are less affected.
+**UI-PRMD leg kinematics.** An earlier silver build composed joint rotations in the wrong order,
+which put seated ankles above the hips and inflated `pelvis_rise_m` to ~1.2 m. Silver now uses ZXY
+(see "Coordinates and cleaning"). Gold runs built before the fix should be deleted, not compared.

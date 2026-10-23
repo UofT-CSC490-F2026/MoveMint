@@ -51,13 +51,14 @@ class GeometryTests(unittest.TestCase):
         for actual, expected in zip(world[2], (9, 21, 30)):
             self.assertAlmostEqual(actual, expected)
 
-    def test_noncommuting_yxz_rotation(self):
+    def test_noncommuting_zxy_rotation(self):
         offsets = [(0, 0, 0)] * 22
         angles = [(0, 0, 0)] * 22
         offsets[1] = (1, 0, 0)
         angles[0] = (90, 90, 90)
         world = ui_prmd_world_positions(offsets, angles)
-        for actual, expected in zip(world[1], (1, 0, 0)):
+        # Rz(90) @ Rx(90) @ Ry(90) maps x to -x; the old Ry @ Rx @ Rz order left it at +x.
+        for actual, expected in zip(world[1], (-1, 0, 0)):
             self.assertAlmostEqual(actual, expected)
 
 

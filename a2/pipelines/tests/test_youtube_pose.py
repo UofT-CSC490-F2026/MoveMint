@@ -92,6 +92,23 @@ class YouTubePoseTests(unittest.TestCase):
         self.assertAlmostEqual(rows[0]["image_landmarks"][0]["x"], 0.5)
         self.assertAlmostEqual(rows[0]["image_landmarks"][1]["z"], 0.05)
 
+    def test_reviewer_fields_are_validated_and_recorded(self):
+        clip = self.manifest["clips"][0]
+        clip.update(camera_view="side", target_person={"position": "left"}, arm_strategy="crossed")
+        tables = self.mapper().map()
+        self.assertEqual(tables.recordings.to_pylist()[0]["camera_view"], "side")
+        sources = json.loads(tables.recordings.schema.metadata[b"clip_sources"])
+        self.assertEqual(sources["youtube:cycle"]["target_person"], {"position": "left"})
+        for field, value, message in (("camera_view", "top", "camera_view"),
+                                      ("target_person", {"position": "middle"}, "target_person"),
+                                      ("target_person", {"box": [0.5, 0, 0.2, 1]}, "target_person")):
+            with self.subTest(field=field, value=value):
+                bad = dict(clip, **{field: value})
+                self.manifest["clips"][0] = bad
+                with self.assertRaisesRegex(ValueError, message):
+                    self.mapper()
+        self.manifest["clips"][0] = clip
+
     def test_unknown_correctness_and_unreviewed_reps_are_rejected(self):
         rep = self.manifest["clips"][0]["repetitions"][0]
         rep["correct"] = None

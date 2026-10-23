@@ -4,7 +4,7 @@ import numpy as np
 
 
 RAW_RULE_FEATURES = ("knee_rom_deg", "trunk_lean_max_deg", "knee_asymmetry_max_deg", "rep_duration_ms")
-RELATIVE_RULE_FEATURES = ("knee_rom_pct_of_baseline", "trunk_lean_max_deg", "knee_asymmetry_max_deg",
+RELATIVE_RULE_FEATURES = ("knee_rom_ratio_to_baseline", "trunk_lean_max_deg", "knee_asymmetry_max_deg",
                           "rep_duration_ratio_to_baseline")
 
 

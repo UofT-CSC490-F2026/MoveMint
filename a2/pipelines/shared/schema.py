@@ -25,8 +25,10 @@ REQUIRED_METADATA_KEYS = (
     "world_origin", "timestamp_source", "segmentation",
 )
 TIMESTAMP_SOURCES = frozenset({"derived_fixed_rate", "source_pts"})  # derived_fixed_rate also needs nominal_fps
-SEGMENTATIONS = frozenset({"dataset_segmented", "manual_review", "none"})
-LABEL_SOURCES = frozenset({"dataset", "manual_review"})
+SEGMENTATIONS = frozenset({"dataset_segmented", "manual_review", "auto", "none"})
+# video_level: an automatically segmented rep inherits its clip's reviewed label.
+LABEL_SOURCES = frozenset({"dataset", "manual_review", "video_level"})
+CAMERA_VIEWS = frozenset({"front", "oblique", "side"})
 
 LANDMARK_STRUCT = pa.struct(
     [
@@ -63,6 +65,7 @@ RECORDING_SCHEMA = pa.schema(
         pa.field("video_uri", pa.string(), nullable=True),
         pa.field("frame_count", pa.int32(), nullable=False),
         pa.field("duration_ms", pa.int64(), nullable=False),
+        pa.field("camera_view", pa.string(), nullable=True),
     ],
     metadata=_SCHEMA_METADATA,
 )

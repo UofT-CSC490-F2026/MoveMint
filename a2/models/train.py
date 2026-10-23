@@ -29,13 +29,15 @@ from .rules import RAW_RULE_FEATURES, RELATIVE_RULE_FEATURES, RulesModel
 LOGGER = logging.getLogger("movemint.models")
 REPORTS_DIR = PROJECT_ROOT / "a2/models/reports"
 RAW_FEATURES = (
-    "rep_duration_ms", "time_to_peak_flexion_frac", "knee_angle_min_deg", "knee_angle_max_deg",
+    "rep_duration_ms", "rise_duration_ms", "rise_frac", "knee_angle_min_deg", "knee_angle_max_deg",
     "knee_rom_deg", "knee_peak_velocity_dps", "hip_angle_min_deg", "hip_angle_max_deg", "hip_rom_deg",
     "trunk_lean_max_deg", "pelvis_rise_m", "knee_asymmetry_mean_deg", "knee_asymmetry_max_deg", "jerk_norm",
 )
 FEATURE_SETS = {
     "raw": RAW_FEATURES,
-    "relative": RAW_FEATURES + ("knee_rom_pct_of_baseline", "rep_duration_ratio_to_baseline"),
+    "relative": RAW_FEATURES + ("knee_rom_ratio_to_baseline", "rep_duration_ratio_to_baseline",
+                                "knee_peak_velocity_norm", "knee_rom_pct_of_person_max",
+                                "trunk_lean_delta_deg", "knee_asymmetry_delta_deg"),
 }
 RULE_FEATURES = {"raw": RAW_RULE_FEATURES, "relative": RELATIVE_RULE_FEATURES}
 MODEL_NAMES = ("rules_v1", "logreg", "lightgbm")
@@ -186,8 +188,17 @@ def _labels(rows, data):
     frame = pd.DataFrame(rows)
     if frame.empty:
         return frame
-    keys = data[["recording_id", "rep_index", "y", "source_dataset", "sensor"]]
-    return frame.merge(keys, on=["recording_id", "rep_index"], how="left")
+    keys = data[["recording_id", "rep_index", "y", "source_dataset", "sensor", "camera_view"]]
+    frame = frame.merge(keys, on=["recording_id", "rep_index"], how="left")
+    frame["camera_view"] = frame["camera_view"].fillna("unknown")
+    return frame
+
+
+def _test_entry(group):
+    """Full metrics when both labels are present, else the false-alarm check on correct reps."""
+    if group["y"].nunique() > 1:
+        return summarise(group)[0]
+    return {"false_alarm_check": false_alarm_check(group)}
 
 
 def _combo_report(name, feature_set, run_id, cv_rows, test_rows, data, model):
@@ -195,11 +206,10 @@ def _combo_report(name, feature_set, run_id, cv_rows, test_rows, data, model):
     test = {}
     test_frame = _labels(test_rows, data)
     for dataset, group in (test_frame.groupby("source_dataset") if len(test_frame) else ()):
-        entry = {"sensor": str(group["sensor"].iloc[0])}
-        if group["y"].nunique() > 1:
-            entry.update(summarise(group)[0])
-        else:
-            entry["false_alarm_check"] = false_alarm_check(group)
+        entry = {"sensor": str(group["sensor"].iloc[0]), **_test_entry(group)}
+        # Per camera view, never pooled across datasets (one model is trained on all views).
+        entry["by_camera_view"] = {view: {"n_reps": int(len(rows)), **_test_entry(rows)}
+                                   for view, rows in group.groupby("camera_view", sort=True)}
         test[dataset] = entry
     return {"model_name": name, "feature_set": feature_set, "run_id": run_id, "cv": cv_summary,
             "cv_per_participant": cv_per_participant, "test": test, "explanation": model.explanation()}
@@ -242,6 +252,28 @@ def render_markdown(report):
         lines.append("| " + " | ".join(cells) + " |")
     lines += ["", "Test sensors: " + ", ".join(
         f"{d} = {next(c['test'][d]['sensor'] for c in report['combos'] if d in c['test'])}" for d in test_sets), ""]
+    lines += ["## Test results by camera view", "",
+              "Metrics within each dataset split by `camera_view`. Single-class views show the false-alarm "
+              "rate on correct reps; others show balanced accuracy. Very few reps per view: read as a check, "
+              "not a score.", ""]
+    views = sorted({(d, v) for c in report["combos"] for d, e in c["test"].items()
+                    for v in e.get("by_camera_view", {})})
+    if views:
+        header = ["Model", "Features"] + [f"{d} / {v}" for d, v in views]
+        lines += ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+        for combo in report["combos"]:
+            cells = [combo["model_name"], combo["feature_set"]]
+            for dataset, view in views:
+                entry = combo["test"].get(dataset, {}).get("by_camera_view", {}).get(view)
+                if entry is None:
+                    cells.append("n/a")
+                elif "false_alarm_check" in entry:
+                    rate = entry["false_alarm_check"]["false_alarm_rate"]
+                    cells.append("n/a" if rate is None else f"FA {rate:.2f} ({entry['n_reps']})")
+                else:
+                    cells.append(f"BA {_format(entry['balanced_accuracy'])} ({entry['n_reps']})")
+            lines.append("| " + " | ".join(cells) + " |")
+        lines.append("")
     lines += ["## Pooled CV confusion (selected combo)", ""]
     selected = next(c for c in report["combos"] if c["run_id"] == report["selected"]["run_id"])
     lines += [f"- {k}: {v}" for k, v in selected["cv"]["confusion"].items()] + [""]

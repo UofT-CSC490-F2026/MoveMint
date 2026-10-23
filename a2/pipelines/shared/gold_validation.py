@@ -9,8 +9,9 @@ import pyarrow as pa
 
 from .gold_schema import (
     EVAL_ROLES, EXCLUSION_REASONS, PARTICIPANT_SPLIT_SCHEMA, REP_BASELINE_SCHEMA,
-    REP_FEATURES_SCHEMA, REP_PREDICTION_SCHEMA, SPLIT_ROLES,
+    REP_FEATURES_SCHEMA, REP_PREDICTION_SCHEMA, SIGNAL_LEGS, SPLIT_ROLES, START_POSTURES,
 )
+from .schema import CAMERA_VIEWS
 
 
 def _fail(path, message):
@@ -56,9 +57,15 @@ def validate_features(rows, annotations):
                 _fail(f"{path}.{gold_name}", f"differs from silver {silver_name}")
         if not 0 <= row["detection_rate"] <= 1:
             _fail(f"{path}.detection_rate", "must be in [0, 1]")
-        fraction = row["time_to_peak_flexion_frac"]
+        fraction = row["rise_frac"]
         if fraction is not None and not 0 <= fraction <= 1:
-            _fail(f"{path}.time_to_peak_flexion_frac", "must be in [0, 1]")
+            _fail(f"{path}.rise_frac", "must be in [0, 1]")
+        for name, allowed in (("signal_leg", SIGNAL_LEGS), ("start_posture", START_POSTURES),
+                              ("camera_view", CAMERA_VIEWS)):
+            if row[name] is not None and row[name] not in allowed:
+                _fail(f"{path}.{name}", f"must be one of {sorted(allowed)}")
+        if row["signal_leg"] != "both" and row["knee_asymmetry_max_deg"] is not None:
+            _fail(f"{path}.knee_asymmetry_max_deg", "must be null when only one leg is visible")
         if row["is_usable"] != (row["exclusion_reason"] is None):
             _fail(f"{path}.exclusion_reason", "must be set exactly when is_usable is false")
         if row["exclusion_reason"] not in EXCLUSION_REASONS | {None}:

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ..shared.coordinates import normalize_world_landmarks
 from ..shared.dataset_mapper import ClinicalDatasetMapper
+from ..shared.schema import CAMERA_VIEWS
 
 
 LOGGER = logging.getLogger("movemint.youtube_pose")
@@ -57,6 +58,22 @@ def pose_detector(model_path):
             mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), timestamp)
 
 
+def _validate_target_person(clip):
+    """Reviewer hint naming the person to keep: {"position": left|right|center} or {"box": [x0, y0, x1, y1]}."""
+    hint = clip.get("target_person")
+    if hint is None:
+        return
+    box = hint.get("box") if isinstance(hint, dict) else None
+    valid = isinstance(hint, dict) and len(hint) == 1 and (
+        hint.get("position") in ("left", "right", "center")
+        or (isinstance(box, list) and len(box) == 4
+            and all(type(v) in (float, int) and math.isfinite(v) for v in box)
+            and 0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1))
+    if not valid:
+        raise ValueError(f"Clip {clip['clip_id']}: target_person must be "
+                         '{"position": "left"|"right"|"center"} or {"box": [x0, y0, x1, y1]} normalized')
+
+
 def landmark_rows(points):
     if len(points) != 33:
         raise ValueError("MediaPipe must return 33 landmarks per pose")
@@ -97,6 +114,9 @@ class YouTubePoseMapper(ClinicalDatasetMapper):
                     or any(type(v) not in (float, int) or not math.isfinite(v) for v in roi)
                     or not 0 <= roi[0] < roi[2] <= 1 or not 0 <= roi[1] < roi[3] <= 1):
                 raise ValueError("roi must be normalized [left, top, right, bottom] within [0,1]")
+            if clip.get("camera_view") is not None and clip["camera_view"] not in CAMERA_VIEWS:
+                raise ValueError(f"Clip {clip['clip_id']}: camera_view must be one of {sorted(CAMERA_VIEWS)}")
+            _validate_target_person(clip)
             for rep in clip.get("repetitions", []):
                 if rep.get("status") != "reviewed" or type(rep.get("correct")) is not bool:
                     raise ValueError(f"Rep {rep['rep_id']} requires reviewed status and boolean correct")
@@ -167,11 +187,13 @@ class YouTubePoseMapper(ClinicalDatasetMapper):
                 "source_start_ms": clip["start_ms"], "source_end_ms": clip["end_ms"],
                 "source_first_frame": source_indices[0], "roi": clip.get("roi"),
                 "rep_ids": [rep["rep_id"] for rep in clip.get("repetitions", [])],
+                "target_person": clip.get("target_person"), "arm_strategy": clip.get("arm_strategy"),
                 "participant_identity": "provided" if clip.get("participant_id") else "unknown; grouped by source video"}
             yield {"recording_id": recording_id, "exercise_id": clip["exercise_id"],
                    "participant_id": clip.get("participant_id") or f"youtube:unknown:{clip['video_id']}",
                    "source_dataset": self.dataset_name, "video_uri": path.resolve().as_uri(),
-                   "frame_count": len(frames), "duration_ms": clip["end_ms"] - clip["start_ms"]}
+                   "frame_count": len(frames), "duration_ms": clip["end_ms"] - clip["start_ms"],
+                   "camera_view": clip.get("camera_view")}
 
     def map_pose_frames(self, recordings):
         for recording in recordings:

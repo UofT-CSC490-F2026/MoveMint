@@ -13,15 +13,24 @@
     {
       "video_id": "6ZewaAumizY",
       "url": "https://www.youtube.com/watch?v=6ZewaAumizY",
-      "notes": "Slightly turned toward camera; full routine reportedly 7:03-8:03."
+      "notes": "Slightly turned toward camera. Sit-to-stand set (60 s on-screen timer) runs from the end of the '3. SIT TO STAND' title fade at 6:55.4 to the dissolve into '4. HEEL RAISE' at 8:04.2; clip trimmed to that. Excluded: seated arm raises (5:50-6:22), standing arm exercise (6:25-6:48), title card (6:49.5-6:55.3). Reps after 7:52 are not hand-annotated."
     },
     {
       "video_id": "ITv-_BkcrD0",
       "url": "https://www.youtube.com/watch?v=ITv-_BkcrD0",
-      "notes": "Side view on right and front view on left; determine whether these show the same person. Later variation uses shallow chair squats."
+      "notes": "Split-screen only from 13.1 s to 26.2 s (hard cut in at 13.01 s, dissolve out at 26.2-26.6 s): front view left of x=0.327, side view right; same person in both, synchronized. Clipped to that segment as ITv-_BkcrD0_front and ITv-_BkcrD0_side. Excluded: title cards (0-3 s, 38-43 s), wide side intro (4-7 s), leg close-up with upper body cut off (8-13 s), standing chair squats (28-37 s)."
     }
   ],
   "repetition_notes": "Candidate single-rep intervals copied from the supplied table, not visually verified. Do not infer individual reps from multiple-rep clips or treat rise-only and full-cycle clips as separate reps. Add reviewed boundaries under each clip's repetitions list as they become available.",
+  "review_fields": {
+    "camera_view": "front | oblique | side",
+    "target_person": "null if only one person is visible; else {\"position\": \"left\" | \"right\" | \"center\"} or {\"box\": [x0, y0, x1, y1]} (normalized, at start_time)",
+    "roi": "null, or [left, top, right, bottom] normalized crop; split-screen videos need one clip per panel",
+    "arm_strategy": "crossed | free | swing | push_off",
+    "participant_id": "null = one participant per video; set the same \"youtube:<name>\" on clips showing the same person",
+    "correct": "clip-level label for auto-segmented reps: true | false",
+    "status": "clip-level review: unreviewed | reviewed"
+  },
   "clips": [
     {
       "clip_id": "-w4DXEG-E7M_01",
@@ -29,6 +38,13 @@
       "exercise_id": "sit_to_stand",
       "start_time": "00:00:00",
       "end_time": "00:00:21",
+      "camera_view": "front",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "push_off",
+      "participant_id": null,
+      "correct": null,
+      "status": null,
       "repetitions": [
         {
           "rep_id": "-w4DXEG-E7M_01_rep_01",
@@ -52,8 +68,15 @@
       "clip_id": "6ZewaAumizY_01",
       "video_id": "6ZewaAumizY",
       "exercise_id": "sit_to_stand",
-      "start_time": "00:05:50",
-      "end_time": "00:08:05",
+      "start_time": "00:06:55.400",
+      "end_time": "00:08:04.000",
+      "camera_view": "oblique",
+      "target_person": null,
+      "roi": null,
+      "arm_strategy": "crossed",
+      "participant_id": null,
+      "correct": null,
+      "status": null,
       "repetitions": [
         {
           "rep_id": "6ZewaAumizY_01_rep_01",
@@ -114,18 +137,59 @@
       ]
     },
     {
-      "clip_id": "ITv-_BkcrD0_01",
+      "clip_id": "ITv-_BkcrD0_front",
       "video_id": "ITv-_BkcrD0",
       "exercise_id": "sit_to_stand",
-      "start_time": "00:00:00",
-      "end_time": "00:00:43",
+      "start_time": "00:00:13.100",
+      "end_time": "00:00:26.200",
+      "camera_view": "front",
+      "target_person": null,
+      "roi": [
+        0.0,
+        0.0,
+        0.32,
+        1.0
+      ],
+      "arm_strategy": "free",
+      "participant_id": "youtube:unknown:ITv-_BkcrD0",
+      "correct": null,
+      "status": null,
       "repetitions": [
         {
-          "rep_id": "ITv-_BkcrD0_01_rep_01",
+          "rep_id": "ITv-_BkcrD0_front_rep_01",
           "start_time": "00:00:17",
           "end_time": "00:00:25",
           "status": "reviewed",
-          "notes": "",
+          "notes": "Same rep as the other panel (side view).",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "clip_id": "ITv-_BkcrD0_side",
+      "video_id": "ITv-_BkcrD0",
+      "exercise_id": "sit_to_stand",
+      "start_time": "00:00:13.100",
+      "end_time": "00:00:26.200",
+      "camera_view": "side",
+      "target_person": null,
+      "roi": [
+        0.335,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "arm_strategy": "free",
+      "participant_id": "youtube:unknown:ITv-_BkcrD0",
+      "correct": null,
+      "status": null,
+      "repetitions": [
+        {
+          "rep_id": "ITv-_BkcrD0_side_rep_01",
+          "start_time": "00:00:17",
+          "end_time": "00:00:25",
+          "status": "reviewed",
+          "notes": "Same rep as the other panel (front view).",
           "correct": true
         }
       ]

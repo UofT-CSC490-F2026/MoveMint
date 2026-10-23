@@ -84,6 +84,8 @@ class TrainTests(unittest.TestCase):
             report = json.loads(paths["report_json"].read_text())
             self.assertEqual(len(report["combos"]), 6)
             self.assertIn("false_alarm_check", report["combos"][0]["test"]["web"])
+            self.assertIn("unknown", report["combos"][0]["test"]["web"]["by_camera_view"])
+            self.assertIn("## Test results by camera view", paths["report_md"].read_text())
             self.assertIn("## Caveats", paths["report_md"].read_text())
             with self.assertRaises(FileExistsError):
                 train.write_outputs(self.rows, self.report, Path(out) / "predictions", Path(out) / "reports")

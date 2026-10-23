@@ -15,7 +15,7 @@ Project MoveMint_Pose_Parquet {
     Every dataset folder also stores these required metadata keys:
     source_dataset, sensor, pose_model_version, landmark_mapping, world_origin,
     timestamp_source (derived_fixed_rate | source_pts; derived_fixed_rate also needs nominal_fps),
-    segmentation (dataset_segmented | manual_review | none).
+    segmentation (dataset_segmented | manual_review | auto | none).
     One dataset folder holds exactly one pose extraction, named by pose_model_version.
   '''
 }
@@ -69,8 +69,15 @@ Table Recording {
   video_uri string [null, note: 'Retained only when permitted']
   frame_count int32 [not null, note: 'Original source frame count (video or sensor recording)']
   duration_ms int64 [not null, note: 'Original recording duration in milliseconds']
+  camera_view string [null, note: 'front, oblique or side. YouTube: reviewer-supplied in the manifest (checked against hip-line yaw). UI-PRMD: front. NULL when unknown']
 
-  Note: 'One row per recording; metadata manifest rather than video contents.'
+  Note: '''
+    One row per recording; metadata manifest rather than video contents.
+    For video sources, the recording follows one target person: the person seated at the start of the
+    clip who stands up. A reviewer may name them with a manifest target_person hint (position or box),
+    and split-screen panels become separate recordings through a manifest roi. Adapter metadata
+    person_selection describes the rule used.
+  '''
 }
 
 Table PoseFrame {
@@ -127,8 +134,8 @@ Table RepAnnotation {
   end_frame int32 [not null, note: 'First excluded original video frame']
   start_ms int64 [not null, note: 'Inclusive elapsed-time boundary in milliseconds']
   end_ms int64 [not null, note: 'Exclusive elapsed-time boundary in milliseconds']
-  label_source string [not null, note: 'Where the correct label came from: dataset or manual_review']
-  reviewed boolean [null, note: 'Reviewer confirmed boundaries and label; required for manual_review, NULL for dataset labels']
+  label_source string [not null, note: 'Where the correct label came from: dataset, manual_review, or video_level (an automatically segmented rep inherits its reviewed clip label)']
+  reviewed boolean [null, note: 'Reviewer confirmed the label; required for manual_review and video_level, NULL for dataset labels']
 
   indexes {
     (recording_id, rep_index) [pk]

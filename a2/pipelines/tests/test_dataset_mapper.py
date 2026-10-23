@@ -48,7 +48,7 @@ class ClinicalDatasetMapperTests(unittest.TestCase):
     def test_required_metadata_enforced(self):
         base = SyntheticMapper().parquet_metadata()
         for key, value in [("sensor", None), ("timestamp_source", "guessed"),
-                           ("segmentation", "auto"), ("nominal_fps", None)]:
+                           ("segmentation", "guessed"), ("nominal_fps", None)]:
             with self.subTest(key=key):
                 class BadMetadata(SyntheticMapper):
                     def parquet_metadata(self, key=key, value=value):

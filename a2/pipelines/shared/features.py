@@ -25,6 +25,9 @@ UNIFORM_TOLERANCE = 0.2  # frame-interval spread allowed, as a fraction of the m
 SAVGOL_WINDOW = 7
 SAVGOL_ORDER = 2
 MIN_JERK_AMPLITUDE_M = 1e-3
+MIN_LEG_VISIBLE_FRAC = 0.5  # below this, a leg counts as hidden (e.g. the far leg in a side view)
+N_CALIBRATION_REPS = 3  # first usable reps per person form the label-free baseline
+MIN_ROM_FOR_NORM_DEG = 1.0
 
 FEATURE_CONSTANTS = {
     "required_joints": ",".join(map(str, REQUIRED_JOINTS)),
@@ -34,18 +37,20 @@ FEATURE_CONSTANTS = {
     "max_gap_frames": str(MAX_GAP_FRAMES),
     "uniform_tolerance": str(UNIFORM_TOLERANCE),
     "savgol": f"window={SAVGOL_WINDOW},order={SAVGOL_ORDER}",
+    "min_leg_visible_frac": str(MIN_LEG_VISIBLE_FRAC),
+    "n_calibration_reps": str(N_CALIBRATION_REPS),
 }
 
-_KNEE_JOINTS = (23, 24, 25, 26, 27, 28)
-_HIP_JOINTS = (11, 12, 23, 24, 25, 26)
+# (hip, knee, ankle) and same-side shoulder per leg, by MediaPipe joint_id.
+_LEGS = {"left": (23, 25, 27, 11), "right": (24, 26, 28, 12)}
 _TRUNK_JOINTS = (11, 12, 23, 24)
-_HEIGHT_JOINTS = (23, 24, 27, 28)
+SIGNAL_LEGS = ("both", "left", "right")
 
 FEATURE_NAMES = (
-    "time_to_peak_flexion_frac", "knee_angle_min_deg", "knee_angle_max_deg", "knee_rom_deg",
-    "knee_peak_velocity_dps", "hip_angle_min_deg", "hip_angle_max_deg", "hip_rom_deg",
-    "trunk_lean_max_deg", "pelvis_rise_m", "knee_asymmetry_mean_deg", "knee_asymmetry_max_deg",
-    "jerk_norm",
+    "rise_frac", "knee_angle_min_deg", "knee_angle_max_deg", "knee_rom_deg",
+    "knee_peak_velocity_dps", "knee_peak_velocity_norm", "hip_angle_min_deg", "hip_angle_max_deg",
+    "hip_rom_deg", "trunk_lean_max_deg", "pelvis_rise_m", "knee_asymmetry_mean_deg",
+    "knee_asymmetry_max_deg", "jerk_norm",
 )
 
 
@@ -107,39 +112,78 @@ def _value(number):
     return float(number) if number is not None and math.isfinite(number) else None
 
 
-def _signals(positions, t_s):
+def choose_signal_leg(positions):
+    """both, or the one visible leg when the other is hidden in most frames (side view)."""
+    seen = {leg: float(np.mean(np.all(np.isfinite(positions[:, list(joints[:3]), :]), axis=(1, 2))))
+            if len(positions) else 0.0 for leg, joints in _LEGS.items()}
+    if min(seen.values()) >= MIN_LEG_VISIBLE_FRAC or max(seen.values()) == 0:
+        return "both"
+    return max(seen, key=seen.get)
+
+
+def required_joints(leg):
+    """Shoulders and hips always; the knee and ankle of each leg the signals use."""
+    legs = _LEGS.values() if leg == "both" else (_LEGS[leg],)
+    return tuple(sorted({11, 12, 23, 24} | {j for hip, knee, ankle, _ in legs for j in (knee, ankle)}))
+
+
+def _signals(positions, t_s, leg):
     """Smoothed knee, hip, trunk-lean and hip-height signals with their time bases."""
     def present(joints):
-        return np.all(np.isfinite(positions[:, joints, :]), axis=(1, 2))
+        return np.all(np.isfinite(positions[:, list(joints), :]), axis=(1, 2))
 
     def masked(signal, joints):
-        return np.where(present(list(joints)), signal, np.nan)
+        return np.where(present(joints), signal, np.nan)
 
     p = positions
-    left_knee, right_knee = angle(p[:, 23], p[:, 25], p[:, 27]), angle(p[:, 24], p[:, 26], p[:, 28])
-    hip = (angle(p[:, 11], p[:, 23], p[:, 25]) + angle(p[:, 12], p[:, 24], p[:, 26])) / 2
+    legs = ("left", "right") if leg == "both" else (leg,)
+    knees = {side: angle(p[:, _LEGS[side][0]], p[:, _LEGS[side][1]], p[:, _LEGS[side][2]]) for side in legs}
+    hips = {side: angle(p[:, _LEGS[side][3]], p[:, _LEGS[side][0]], p[:, _LEGS[side][1]]) for side in legs}
+    knee_joints = {j for side in legs for j in _LEGS[side][:3]}  # hip, knee, ankle
+    hip_joints = {j for side in legs for j in _LEGS[side]}  # plus the same-side shoulder
     trunk = np.mean(p[:, [11, 12]], axis=1) - np.mean(p[:, [23, 24]], axis=1)
     norm = np.linalg.norm(trunk, axis=1)
     lean = np.degrees(np.arccos(np.clip(trunk @ UP / norm, -1.0, 1.0)))
     # Hips are the per-frame origin, so hip height above the ankles stands in for pelvis height.
-    height = np.mean(p[:, [27, 28], 1], axis=1) - np.mean(p[:, [23, 24], 1], axis=1)
+    ankles = [_LEGS[side][2] for side in legs]
+    height = np.mean(p[:, ankles, 1], axis=1) - np.mean(p[:, [23, 24], 1], axis=1)
     raw = {
-        "knee": masked((left_knee + right_knee) / 2, _KNEE_JOINTS),
-        "asymmetry": masked(np.abs(left_knee - right_knee), _KNEE_JOINTS),
-        "hip": masked(hip, _HIP_JOINTS),
+        "knee": masked(np.mean(list(knees.values()), axis=0), knee_joints),
+        "hip": masked(np.mean(list(hips.values()), axis=0), hip_joints),
         "lean": masked(lean, _TRUNK_JOINTS),
-        "height": masked(height, _HEIGHT_JOINTS),
+        "height": masked(height, set(ankles) | {23, 24}),
     }
+    if leg == "both":  # asymmetry needs both legs; NULL for one-leg (side-view) reps
+        raw["asymmetry"] = masked(np.abs(knees["left"] - knees["right"]), knee_joints)
     prepared = {name: _prepare(signal, t_s) for name, signal in raw.items()}
     return prepared, any(resampled for _, _, resampled in prepared.values())
 
 
 def time_to_peak_frac(signal, *, flexion=True):
-    """Fraction of the rep at the knee minimum (flexion) or maximum (extension)."""
+    """Fraction of the rep at the knee minimum (flexion) or maximum (extension); analysis only."""
     if len(signal) < 2:
         return None
     index = np.argmin(signal) if flexion else np.argmax(signal)
     return float(index / (len(signal) - 1))
+
+
+def rise_phase(knee, t):
+    """(start_posture, rise_duration_s) for the stand-up phase: deepest bend -> full extension.
+
+    Reps that start standing (UI-PRMD) rise after their deepest bend; reps that start
+    seated (YouTube) rise to their highest extension first. NULLs for flat signals.
+    """
+    if len(knee) < 3 or knee.max() - knee.min() < MIN_ROM_FOR_NORM_DEG:
+        return None, None
+    standing = knee[0] >= (knee.min() + knee.max()) / 2
+    if standing:
+        low = int(np.argmin(knee))
+        high = low + int(np.argmax(knee[low:]))
+    else:
+        high = int(np.argmax(knee))
+        low = int(np.argmin(knee[:high + 1]))
+    rise = float(t[high] - t[low]) if high > low else None
+    return ("standing" if standing else "seated"), rise
 
 
 def compute_rep_features(frames, start_ms, end_ms):
@@ -148,9 +192,11 @@ def compute_rep_features(frames, start_ms, end_ms):
     n_frames = len(frames)
     positions, _ = landmark_array(frames)
     t_s = np.array([frame["timestamp_ms"] for frame in frames], dtype=float) / 1000.0
-    usable = np.all(np.isfinite(positions[:, list(REQUIRED_JOINTS), :]), axis=(1, 2))
+    leg = choose_signal_leg(positions)
+    required = list(required_joints(leg))
+    usable = np.all(np.isfinite(positions[:, required, :]), axis=(1, 2))
     detection_rate = float(usable.mean()) if n_frames else 0.0
-    joint_seen = np.any(np.isfinite(positions[:, list(REQUIRED_JOINTS), 0]), axis=0)
+    joint_seen = np.any(np.isfinite(positions[:, required, 0]), axis=0)
 
     # A joint missing everywhere is reported before the detection rate it also lowers.
     reason = None
@@ -162,23 +208,32 @@ def compute_rep_features(frames, start_ms, end_ms):
         reason = "low_detection_rate"
 
     values = dict.fromkeys(FEATURE_NAMES)
-    values.update(rep_duration_ms=duration_ms, n_frames=n_frames, detection_rate=detection_rate,
-                  is_usable=reason is None, exclusion_reason=reason)
+    values.update(rep_duration_ms=duration_ms, rise_duration_ms=None, start_posture=None,
+                  signal_leg=leg, n_frames=n_frames, detection_rate=detection_rate,
+                  is_usable=reason is None, exclusion_reason=reason, was_resampled=False)
     if not n_frames:
         return values, False
     with np.errstate(invalid="ignore", divide="ignore"):  # NaN joints propagate to NaN signals
-        signals, resampled = _signals(positions, t_s)
+        signals, resampled = _signals(positions, t_s, leg)
 
     t, knee, _ = signals["knee"]
     if len(knee):
-        values.update(knee_angle_min_deg=knee.min(), knee_angle_max_deg=knee.max(),
-                      knee_rom_deg=knee.max() - knee.min(),
-                      time_to_peak_flexion_frac=time_to_peak_frac(knee))
+        rom = knee.max() - knee.min()
+        values.update(knee_angle_min_deg=knee.min(), knee_angle_max_deg=knee.max(), knee_rom_deg=rom)
+        posture, rise_s = rise_phase(knee, t)
+        values["start_posture"] = posture
+        if rise_s is not None:
+            values["rise_duration_ms"] = int(round(rise_s * 1000))
+            values["rise_frac"] = min(rise_s * 1000 / duration_ms, 1.0) if duration_ms > 0 else None
         if len(knee) >= 2:
-            values["knee_peak_velocity_dps"] = np.max(np.abs(np.gradient(knee, t)))
-    _, asymmetry, _ = signals["asymmetry"]
-    if len(asymmetry):
-        values.update(knee_asymmetry_mean_deg=asymmetry.mean(), knee_asymmetry_max_deg=asymmetry.max())
+            velocity = np.max(np.abs(np.gradient(knee, t)))
+            values["knee_peak_velocity_dps"] = velocity
+            if rom >= MIN_ROM_FOR_NORM_DEG:  # dimensionless: comparable across slow and fast movers
+                values["knee_peak_velocity_norm"] = velocity * (duration_ms / 1000.0) / rom
+    if "asymmetry" in signals:
+        _, asymmetry, _ = signals["asymmetry"]
+        if len(asymmetry):
+            values.update(knee_asymmetry_mean_deg=asymmetry.mean(), knee_asymmetry_max_deg=asymmetry.max())
     _, hip, _ = signals["hip"]
     if len(hip):
         values.update(hip_angle_min_deg=hip.min(), hip_angle_max_deg=hip.max(),
@@ -198,6 +253,7 @@ def compute_rep_features(frames, start_ms, end_ms):
                 values["jerk_norm"] = math.log(duration_s ** 5 / rise ** 2 * integral)
     for name in FEATURE_NAMES:
         values[name] = _value(values[name])
+    values["was_resampled"] = bool(resampled)
     return values, resampled
 
 
@@ -207,14 +263,20 @@ def _median(values):
 
 
 def build_baselines(feature_rows):
-    """Per (participant_id, exercise_id) medians over usable reps; labels are never read."""
+    """Per (participant_id, exercise_id): the first N_CALIBRATION_REPS usable reps. Labels are never read.
+
+    Reps are taken in (recording_id, rep_index) order, the closest stand-in for time order.
+    """
     groups = defaultdict(list)
     for row in feature_rows:
         groups[(row["participant_id"], row["exercise_id"])].append(row)
     baselines = []
     for (participant_id, exercise_id), rows in sorted(groups.items()):
-        used = [row for row in rows if row["is_usable"]]
+        usable = sorted((row for row in rows if row["is_usable"]),
+                        key=lambda row: (row["recording_id"], row["rep_index"]))
+        used = usable[:N_CALIBRATION_REPS]
         duration = _median(row["rep_duration_ms"] for row in used)
+        roms = [row["knee_rom_deg"] for row in used if row["knee_rom_deg"] is not None]
         baselines.append({
             "participant_id": participant_id,
             "exercise_id": exercise_id,
@@ -222,23 +284,32 @@ def build_baselines(feature_rows):
             "baseline_method": BASELINE_METHOD,
             "n_reps_used": len(used),
             "knee_rom_ref_deg": _median(row["knee_rom_deg"] for row in used),
+            "knee_rom_max_ref_deg": max(roms) if roms else None,
             "hip_rom_ref_deg": _median(row["hip_rom_deg"] for row in used),
             "trunk_lean_ref_deg": _median(row["trunk_lean_max_deg"] for row in used),
+            "knee_asymmetry_ref_deg": _median(row["knee_asymmetry_max_deg"] for row in used),
             "rep_duration_ref_ms": None if duration is None else int(round(duration)),
         })
     return baselines
 
 
 def apply_baselines(feature_rows, baselines):
-    """Fill the person-relative features in place; NULL without a nonzero reference."""
+    """Fill the person-relative features in place; NULL without a usable reference."""
     by_key = {(row["participant_id"], row["exercise_id"]): row for row in baselines}
 
-    def ratio(value, reference):
-        return None if value is None or not reference else float(value / reference)
+    def ratio(value, reference, scale=1.0):
+        return None if value is None or not reference else float(value / reference * scale)
+
+    def delta(value, reference):
+        return None if value is None or reference is None else float(value - reference)
 
     for row in feature_rows:
         baseline = by_key.get((row["participant_id"], row["exercise_id"]), {})
-        row["knee_rom_pct_of_baseline"] = ratio(row["knee_rom_deg"], baseline.get("knee_rom_ref_deg"))
+        row["knee_rom_ratio_to_baseline"] = ratio(row["knee_rom_deg"], baseline.get("knee_rom_ref_deg"))
         row["rep_duration_ratio_to_baseline"] = ratio(row["rep_duration_ms"],
                                                       baseline.get("rep_duration_ref_ms"))
+        row["knee_rom_pct_of_person_max"] = ratio(row["knee_rom_deg"], baseline.get("knee_rom_max_ref_deg"), 100.0)
+        row["trunk_lean_delta_deg"] = delta(row["trunk_lean_max_deg"], baseline.get("trunk_lean_ref_deg"))
+        row["knee_asymmetry_delta_deg"] = delta(row["knee_asymmetry_max_deg"],
+                                                baseline.get("knee_asymmetry_ref_deg"))
     return feature_rows
