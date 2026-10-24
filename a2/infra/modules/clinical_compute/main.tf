@@ -12,9 +12,16 @@ variable "container_image" {
   type        = string
   default     = null
   validation {
-    condition     = var.container_image == null ? true : can(regex("^[0-9]+\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/movemint-pipelines@sha256:[a-f0-9]{64}$", var.container_image))
-    error_message = "Pin the movemint-pipelines image by ECR SHA-256 digest, never a mutable tag."
+    condition     = var.container_image == null ? true : can(regex("@sha256:[a-f0-9]{64}$", var.container_image))
+    error_message = "Pin the image by ECR SHA-256 digest, never a mutable tag."
   }
+}
+variable "image_repository" {
+  description = "The foundation's pipeline image repository; pinned images must come from it."
+  type = object({
+    arn = string
+    url = string
+  })
 }
 variable "memory_mib" { type = number }
 variable "log_retention_days" { type = number }
@@ -22,7 +29,6 @@ variable "log_retention_days" { type = number }
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 data "aws_partition" "current" {}
-data "aws_ecr_repository" "pipeline" { name = "movemint-pipelines" }
 
 locals {
   name = "movemint-${var.environment}-clinical"
@@ -62,7 +68,7 @@ resource "aws_iam_role_policy" "execution" {
     Version = "2012-10-17"
     Statement = [
       { Effect = "Allow", Action = ["ecr:GetAuthorizationToken"], Resource = "*" },
-      { Effect = "Allow", Action = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"], Resource = data.aws_ecr_repository.pipeline.arn },
+      { Effect = "Allow", Action = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"], Resource = var.image_repository.arn },
       { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.clinical.arn}:*" }
     ]
   })
@@ -113,6 +119,12 @@ resource "aws_ecs_task_definition" "clinical" {
     mountPoints     = [], portMappings = [], systemControls = [], volumesFrom = []
     linuxParameters = { capabilities = { add = [], drop = ["ALL"] } }
   }])
+  lifecycle {
+    precondition {
+      condition     = startswith(var.container_image, "${var.image_repository.url}@sha256:")
+      error_message = "Use the foundation's immutable ECR image digest."
+    }
+  }
   depends_on = [aws_iam_role_policy.execution, aws_iam_role_policy.task]
 }
 

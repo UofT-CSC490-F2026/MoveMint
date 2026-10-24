@@ -46,7 +46,7 @@ resource "aws_iam_role_policy" "execution" {
       {
         Effect   = "Allow"
         Action   = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"]
-        Resource = data.aws_ecr_repository.pipeline.arn
+        Resource = var.image_repository.arn
       },
       {
         Effect   = "Allow"

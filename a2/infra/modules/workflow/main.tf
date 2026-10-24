@@ -1,8 +1,5 @@
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
-data "aws_ecr_repository" "pipeline" {
-  name = "movemint-pipelines"
-}
 
 locals {
   name       = "movemint-${var.environment}-pipeline"
@@ -93,7 +90,7 @@ resource "aws_ecs_task_definition" "worker" {
 
   lifecycle {
     precondition {
-      condition     = startswith(var.image, "${data.aws_ecr_repository.pipeline.repository_url}@sha256:")
+      condition     = startswith(var.image, "${var.image_repository.url}@sha256:")
       error_message = "Use the environment foundation's immutable ECR image digest."
     }
   }

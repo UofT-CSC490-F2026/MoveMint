@@ -6,12 +6,6 @@ mock_provider "aws" {
   mock_data "aws_region" {
     defaults = { region = "us-east-2" }
   }
-  mock_data "aws_ecr_repository" {
-    defaults = {
-      arn            = "arn:aws:ecr:us-east-2:123456789012:repository/movemint-pipelines"
-      repository_url = "123456789012.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines"
-    }
-  }
   # The provider validates ARN arguments, so mocked ARNs must be well formed.
   mock_resource "aws_iam_role" {
     defaults = { arn = "arn:aws:iam::123456789012:role/mock" }
@@ -34,7 +28,11 @@ mock_provider "aws" {
 }
 
 variables {
-  environment        = "dev"
+  environment = "dev"
+  image_repository = {
+    arn = "arn:aws:ecr:us-east-2:123456789012:repository/movemint-pipelines"
+    url = "123456789012.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines"
+  }
   image              = "123456789012.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   cluster_arn        = "arn:aws:ecs:us-east-2:123456789012:cluster/movemint-dev"
   subnet_ids         = ["subnet-a", "subnet-b"]

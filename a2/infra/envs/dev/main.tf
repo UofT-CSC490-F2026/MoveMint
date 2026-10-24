@@ -4,6 +4,20 @@ locals {
   environment        = "dev"
   cidr_block         = "10.40.0.0/16"
   log_retention_days = 14
+  # Created by the foundation stack (its repository_name output). The foundation
+  # state is local to its owner, so environments look it up by name here once.
+  image_repository_name = "movemint-pipelines"
+}
+
+data "aws_ecr_repository" "pipeline" {
+  name = local.image_repository_name
+}
+
+locals {
+  image_repository = {
+    arn = data.aws_ecr_repository.pipeline.arn
+    url = data.aws_ecr_repository.pipeline.repository_url
+  }
 }
 
 provider "aws" {
@@ -34,6 +48,7 @@ module "clinical_compute" {
   raw_bucket_arn     = module.storage.bucket_arns["raw"]
   cleaned_bucket_arn = module.storage.bucket_arns["cleaned"]
   container_image    = var.container_image
+  image_repository   = local.image_repository
   memory_mib         = 2048
   log_retention_days = local.log_retention_days
 }
@@ -44,6 +59,7 @@ module "workflow" {
   source             = "../../modules/workflow"
   environment        = local.environment
   image              = var.workflow_image
+  image_repository   = local.image_repository
   cluster_arn        = module.clinical_compute.cluster_arn
   subnet_ids         = module.network.subnet_ids
   security_group_id  = module.network.security_group_id

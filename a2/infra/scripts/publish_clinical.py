@@ -20,7 +20,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     foundation = command_json("terraform", "-chdir=a2/infra/foundation", "output", "-json")
     repository, region = (foundation[name]["value"] for name in ("repository_url", "region"))
-    registry = repository.split("/")[0]
+    registry, repository_name = repository.split("/", 1)
     tag = args.target + "-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]
     image = f"{repository}:{tag}"
     local_image = "movemint-clinical:step2" if args.target == "clinical" else "movemint-workflow:step3"
@@ -48,7 +48,7 @@ def main(argv=None):
         # Fargate runs the tested AMD64 manifest; avoid Docker Desktop's extra
         # attestation/index tag writes conflicting with immutable ECR tags.
         subprocess.run([*docker, "push", "--platform", "linux/amd64", image], check=True)
-    digest = command_json("aws", "ecr", "describe-images", "--repository-name", "movemint-pipelines",
+    digest = command_json("aws", "ecr", "describe-images", "--repository-name", repository_name,
                           "--image-ids", f"imageTag={tag}", "--region", region, "--output", "json")["imageDetails"][0]["imageDigest"]
     pinned = f"{repository}@{digest}"
     filename, variable = ("release.auto.tfvars", "container_image") if args.target == "clinical" else ("workflow.auto.tfvars", "workflow_image")

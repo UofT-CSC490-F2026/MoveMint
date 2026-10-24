@@ -8,6 +8,14 @@ variable "image" {
   type        = string
 }
 
+variable "image_repository" {
+  description = "The foundation's pipeline image repository; pinned images must come from it."
+  type = object({
+    arn = string
+    url = string
+  })
+}
+
 variable "cluster_arn" {
   description = "ECS cluster that runs the stage tasks."
   type        = string
