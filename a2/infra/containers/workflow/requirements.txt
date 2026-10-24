@@ -1,9 +1,0 @@
-pyarrow==26.0.0
-mediapipe==1.1.1
-av==18.1.0
-numpy==2.2.4
-boto3==1.43.118
-scipy==1.15.2
-pandas==2.2.3
-scikit-learn==1.6.1
-lightgbm==4.6.0
