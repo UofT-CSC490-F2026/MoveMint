@@ -6,5 +6,11 @@
 !a2/infra/containers/
 !a2/infra/containers/clinical/
 !a2/infra/containers/clinical/**
+!a2/infra/containers/workflow/
+!a2/infra/containers/workflow/**
+!a2/infra/scripts/
+!a2/infra/scripts/**
+!a2/models/
+!a2/models/pose_landmarker_full.task
 **/__pycache__
 **/tests

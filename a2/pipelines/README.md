@@ -23,6 +23,10 @@ a2/pipelines/
 The old `a2.pipelines.run` command is now `a2.pipelines.clinical`. Python imports
 also moved to `shared` and `adapters`; examples below use the new locations.
 
+For processing and verification on AWS, use the infrastructure's
+[manifest-driven workflow](../infra/WORKFLOW.md). It calls these same pipeline
+modules and records the accepted attempt after verification.
+
 ## Clean a clinical dataset at a path
 
 Run from the repository root:

@@ -154,7 +154,10 @@ class ClinicalDatasetMapper(ABC):
         for path, _ in outputs.values():
             if filesystem.get_file_info(path).type != fs.FileType.NotFound:
                 raise FileExistsError(f"Output already exists: {path}")
-        filesystem.create_dir(directory, recursive=True)
+        # S3 keys need no directories. Recursive creation writes ancestor marker
+        # objects, which unnecessarily requires permission outside this output.
+        if not isinstance(filesystem, fs.S3FileSystem):
+            filesystem.create_dir(directory, recursive=True)
         for path, table in outputs.values():
             pq.write_table(table, path, filesystem=filesystem, compression="zstd")
         return {name: path for name, (path, _) in outputs.items()}

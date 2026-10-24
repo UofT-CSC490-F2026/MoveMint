@@ -1,13 +1,16 @@
 # MoveMint infrastructure: data platform
 
-Dev and prod share reusable storage, network, and clinical-compute modules, with
+Dev and prod share reusable storage, network, compute, and workflow modules, with
 separate S3 state keys and locking. An independent foundation holds Terraform
 state, recovery snapshots, and immutable container images. Raw and cleaned data
-remain in S3; the clinical processor can now execute as a one-off Fargate task.
+remain in S3. A manually launched Step Functions workflow runs clinical or
+YouTube processing, verifies outputs, and publishes the accepted attempt.
 
 See [deployment and recovery foundation](DEPLOYMENT.md) for bootstrap, image
 publishing, environment promotion, permissions, and running clinical compute on AWS.
 The data platform is the A2 scope; web-app hosting is not included.
+See [manual workflows](WORKFLOW.md) for complete input manifests, launch commands,
+fresh attempt prefixes, and conditional success records.
 
 ## What is configured
 

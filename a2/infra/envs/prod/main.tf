@@ -72,3 +72,35 @@ output "clinical_task" {
     image               = module.clinical_compute.image
   }
 }
+
+variable "workflow_image" {
+  description = "Immutable multi-stage clinical/YouTube worker image, deployed separately from the step-2 clinical image."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.workflow_image == null ? true : can(regex("@sha256:[a-f0-9]{64}$", var.workflow_image))
+    error_message = "Pin workflow_image by SHA-256 digest."
+  }
+}
+
+module "workflow" {
+  count              = var.workflow_image == null ? 0 : 1
+  source             = "../../modules/workflow"
+  environment        = "prod"
+  image              = var.workflow_image
+  cluster_arn        = module.clinical_compute.cluster_arn
+  subnet_ids         = module.network.subnet_ids
+  security_group_id  = module.network.security_group_id
+  raw_bucket         = module.storage.bucket_names["raw"]
+  cleaned_bucket     = module.storage.bucket_names["cleaned"]
+  log_retention_days = 30
+}
+
+output "workflow" {
+  value = {
+    region            = var.aws_region
+    state_machine_arn = try(module.workflow[0].state_machine_arn, null)
+    log_group         = try(module.workflow[0].log_group, null)
+    image             = var.workflow_image
+  }
+}

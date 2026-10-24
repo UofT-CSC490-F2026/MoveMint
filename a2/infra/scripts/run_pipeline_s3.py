@@ -23,8 +23,8 @@ CLINICAL_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/UI-PRMD/Segmented"
 YOUTUBE_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/youtube"
 
 
-def prepare_clinical_inputs():
-    return local_source_files(CLINICAL_DIRECTORY)
+def prepare_clinical_inputs(source=None):
+    return local_source_files(source if source is not None else CLINICAL_DIRECTORY)
 
 
 def clinical_task_request(settings, raw_uri, cleaned_uri):
@@ -85,17 +85,19 @@ def run_clinical(storage, inputs, *, execution="local"):
     return {"run_id": run_id, "region": storage.region, **details, **summary}
 
 
-def prepare_youtube_inputs():
+def prepare_youtube_inputs(manifest_path=None, source=None):
     # Check inference libraries before making uploads, without running inference.
     import av
     import mediapipe
 
-    manifest = load_manifest(DEFAULT_MANIFEST)
-    sources = validate_local_inputs(manifest, YOUTUBE_DIRECTORY, DEFAULT_MODEL)
-    files = {"manifest.json": DEFAULT_MANIFEST}
+    manifest_path = Path(manifest_path if manifest_path is not None else DEFAULT_MANIFEST)
+    source = Path(source if source is not None else YOUTUBE_DIRECTORY)
+    manifest = load_manifest(manifest_path)
+    sources = validate_local_inputs(manifest, source, DEFAULT_MODEL)
+    files = {"manifest.json": manifest_path}
     for video_id, video in sources.items():
         files[video.name] = video
-        sidecar = YOUTUBE_DIRECTORY / f"{video_id}.info.json"
+        sidecar = source / f"{video_id}.info.json"
         files[sidecar.name] = sidecar
     return files
 

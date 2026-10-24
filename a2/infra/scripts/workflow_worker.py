@@ -1,0 +1,279 @@
+"""Version-pinned processing, verification, and conditional publication on Fargate."""
+
+import argparse
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path, PurePosixPath
+import re
+import tempfile
+from urllib.parse import urlparse
+from uuid import UUID
+
+import boto3
+from botocore.config import Config
+import pyarrow.parquet as pq
+
+from a2.pipelines.shared.config import PipelineConfig
+from a2.pipelines.shared.dataset_mapper import resolve_filesystem
+from a2.pipelines.youtube import load_manifest, source_filename
+from a2.pipelines.youtube_pose import DEFAULT_MODEL
+from .verify_pipeline_s3 import local_source_files, verify_clinical, verify_youtube
+
+
+def aws_client(service):
+    return boto3.client(service, config=Config(retries={"mode": "standard", "total_max_attempts": 3},
+                                                connect_timeout=10, read_timeout=120))
+
+
+def json_bytes(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+def split_uri(uri):
+    parsed = urlparse(uri)
+    if parsed.scheme != "s3" or not parsed.netloc or not parsed.path.strip("/") or parsed.query or parsed.fragment:
+        raise ValueError("Expected an S3 object URI without query parameters")
+    return parsed.netloc, parsed.path.lstrip("/")
+
+
+def validate_request(request):
+    for field in ("run_id", "dataset", "manifest_uri", "manifest_version", "manifest_sha256"):
+        if not isinstance(request.get(field), str) or not request[field]:
+            raise ValueError(f"Missing request field: {field}")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", request["run_id"]):
+        raise ValueError("run_id must contain 1-64 letters, digits, underscores or hyphens")
+    if request["dataset"] not in ("clinical", "youtube"):
+        raise ValueError("Unknown dataset")
+    if not re.fullmatch(r"[a-f0-9]{64}", request["manifest_sha256"]):
+        raise ValueError("Invalid manifest SHA-256")
+    if request["manifest_version"] == "null":
+        raise ValueError("A versioned manifest is required")
+    split_uri(request["manifest_uri"])
+    return request
+
+
+def get_json(s3, bucket, key, version=None):
+    options = {"Bucket": bucket, "Key": key}
+    if version:
+        options["VersionId"] = version
+    response = s3.get_object(**options)
+    with closing(response["Body"]) as stream:
+        content = stream.read(2 * 1024 * 1024 + 1)
+    if len(content) > 2 * 1024 * 1024:
+        raise ValueError("JSON control document exceeds 2 MiB")
+    return json.loads(content), content
+
+
+def put_json(s3, bucket, key, value):
+    # Control documents, manifests, and successful-run records are never overwritten.
+    return s3.put_object(Bucket=bucket, Key=key, Body=json_bytes(value), ContentType="application/json", IfNoneMatch="*")
+
+
+def validate_source_path(path):
+    if (not isinstance(path, str) or not path or ":" in path or "\\" in path
+            or any(part in ("", ".", "..") for part in path.split("/"))
+            or PurePosixPath(path).is_absolute()):
+        raise ValueError("Unsafe source path")
+    return path
+
+
+def load_request_manifest(s3, request, raw_bucket):
+    validate_request(request)
+    bucket, key = split_uri(request["manifest_uri"])
+    if bucket != raw_bucket or key != f"uploads/{request['run_id']}/request.json":
+        raise ValueError("Manifest must belong to this environment and run")
+    manifest, content = get_json(s3, bucket, key, request["manifest_version"])
+    if hashlib.sha256(content).hexdigest() != request["manifest_sha256"]:
+        raise ValueError("Request manifest SHA-256 mismatch")
+    if manifest.get("schema_version") != 1 or any(manifest.get(name) != request[name] for name in ("run_id", "dataset")):
+        raise ValueError("Manifest identity does not match run request")
+    if manifest.get("raw_uri") != f"s3://{raw_bucket}/uploads/{request['run_id']}/sources":
+        raise ValueError("Invalid raw source prefix")
+    files = manifest.get("files")
+    if not isinstance(files, list) or not files:
+        raise ValueError("A complete nonempty file manifest is required")
+    seen = set()
+    for entry in files:
+        path = entry.get("path", "")
+        validate_source_path(path)
+        if path in seen:
+            raise ValueError("Unsafe or duplicate source path")
+        seen.add(path)
+        if (not isinstance(entry.get("version_id"), str) or entry["version_id"] in ("", "null")
+                or not re.fullmatch(r"[a-f0-9]{64}", entry.get("sha256", ""))
+                or type(entry.get("size")) is not int or entry["size"] < 0):
+            raise ValueError("Each source needs a version, size and SHA-256")
+    return manifest
+
+
+@contextmanager
+def staged_sources(s3, manifest):
+    bucket, prefix = split_uri(manifest["raw_uri"])
+    with tempfile.TemporaryDirectory(prefix="movemint-workflow-") as directory:
+        root = Path(directory)
+        for entry in manifest["files"]:
+            response = s3.get_object(Bucket=bucket, Key=f"{prefix}/{entry['path']}", VersionId=entry["version_id"])
+            path = root / entry["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            digest, size = hashlib.sha256(), 0
+            with closing(response["Body"]) as stream, path.open("wb") as target:
+                for chunk in stream.iter_chunks(1024 * 1024):
+                    target.write(chunk)
+                    digest.update(chunk)
+                    size += len(chunk)
+            if size != entry["size"] or digest.hexdigest() != entry["sha256"]:
+                raise ValueError(f"Source checksum/size mismatch: {entry['path']}")
+        if manifest["dataset"] == "clinical":
+            expected = set(local_source_files(root))
+        else:
+            curated = load_manifest(root / "manifest.json")
+            expected = {"manifest.json"}
+            for source in curated["sources"]:
+                sidecar = f"{source['video_id']}.info.json"
+                info = json.loads((root / sidecar).read_text(encoding="utf-8"))
+                expected.update((sidecar, source_filename(info, source["video_id"])))
+        if expected != {entry["path"] for entry in manifest["files"]}:
+            raise ValueError("Manifest file set does not match the selected dataset")
+        yield root
+
+
+def object_info(s3, uri, version=None):
+    bucket, key = split_uri(uri)
+    options = {"Bucket": bucket, "Key": key}
+    if version:
+        options["VersionId"] = version
+    response = s3.get_object(**options)
+    with closing(response["Body"]) as body:
+        digest = hashlib.file_digest(body, "sha256").hexdigest()
+    if response.get("VersionId") in (None, "", "null"):
+        raise ValueError("Output versioning is required")
+    return {"uri": uri, "version_id": response["VersionId"], "sha256": digest, "size": response["ContentLength"]}
+
+
+def attempt_location(request, attempt_id, cleaned_bucket):
+    if str(UUID(attempt_id)) != attempt_id:
+        raise ValueError("Expected a UUID attempt ID")
+    return f"s3://{cleaned_bucket}/runs/{request['run_id']}/attempts/{attempt_id}"
+
+
+def check_identity(document, request, attempt_id):
+    if document.get("request") != request or document.get("attempt_id") != attempt_id:
+        raise ValueError("Attempt receipt does not match the request")
+
+
+def check_outputs(document, request, output):
+    folder = "ui_prmd" if request["dataset"] == "clinical" else "youtube"
+    names = {"recordings", "pose_frames", "rep_annotations"}
+    if set(document.get("outputs", {})) != names:
+        raise ValueError("Receipt must identify all three output tables")
+    for name, entry in document["outputs"].items():
+        if (entry.get("uri") != f"{output}/{folder}/{name}.parquet"
+                or not isinstance(entry.get("version_id"), str) or entry["version_id"] in ("", "null")
+                or not re.fullmatch(r"[a-f0-9]{64}", entry.get("sha256", ""))
+                or type(entry.get("size")) is not int or entry["size"] < 0):
+            raise ValueError("Output reference must identify this attempt's versioned table")
+
+
+def process(s3, request, manifest, attempt_id, output):
+    bucket, prefix = split_uri(output)
+    with staged_sources(s3, manifest) as root:
+        config = PipelineConfig(input_uri=str(root), output_uri=output, segmented=True, source_unit="cm", sample_rate_hz=30)
+        if request["dataset"] == "clinical":
+            from a2.pipelines.clinical import run_pipeline
+            run_pipeline(config)
+        else:
+            from a2.pipelines.youtube_pose import run_pipeline
+            if hashlib.sha256(DEFAULT_MODEL.read_bytes()).hexdigest() != manifest.get("model_sha256"):
+                raise ValueError("Packaged pose model does not match request")
+            curated = load_manifest(root / "manifest.json")
+            sources = {}
+            for source in curated["sources"]:
+                video_id = source["video_id"]
+                info = json.loads((root / f"{video_id}.info.json").read_text(encoding="utf-8"))
+                sources[video_id] = manifest["raw_uri"] + "/" + source_filename(info, video_id)
+            result = run_pipeline(config, manifest=root / "manifest.json", source_video_uris=sources)
+            filesystem, path = resolve_filesystem(output + "/inference_pose_frames.parquet")
+            pq.write_table(result.pose_frames, path, filesystem=filesystem, compression="zstd")
+    folder = "ui_prmd" if request["dataset"] == "clinical" else "youtube"
+    outputs = {name: object_info(s3, f"{output}/{folder}/{name}.parquet")
+               for name in ("recordings", "pose_frames", "rep_annotations")}
+    receipt = {"request": request, "attempt_id": attempt_id, "outputs": outputs, "image": os.environ.get("WORKFLOW_IMAGE", "local")}
+    if request["dataset"] == "youtube":
+        receipt["inference"] = object_info(s3, output + "/inference_pose_frames.parquet")
+    put_json(s3, bucket, prefix + "/processed.json", receipt)
+
+
+def verify(s3, request, manifest, attempt_id, output):
+    bucket, prefix = split_uri(output)
+    receipt, _ = get_json(s3, bucket, prefix + "/processed.json")
+    check_identity(receipt, request, attempt_id)
+    check_outputs(receipt, request, output)
+    for entry in receipt["outputs"].values():
+        if object_info(s3, entry["uri"]) != entry:
+            raise ValueError("Processed output changed before verification")
+    with staged_sources(s3, manifest) as root:
+        if request["dataset"] == "clinical":
+            summary = verify_clinical(raw=manifest["raw_uri"], cleaned=output, local_source=root)
+        else:
+            inference = receipt["inference"]
+            if inference["uri"] != output + "/inference_pose_frames.parquet":
+                raise ValueError("Inference reference must belong to this attempt")
+            if object_info(s3, inference["uri"]) != inference:
+                raise ValueError("Inference reference changed before verification")
+            filesystem, path = resolve_filesystem(inference["uri"])
+            summary = verify_youtube(raw=manifest["raw_uri"], cleaned=output, local_source=root,
+                                     manifest=root / "manifest.json", expected_pose_frames=pq.read_table(path, filesystem=filesystem))
+    report = {**receipt, "verified": True, "summary": summary,
+              "verified_at": datetime.now(timezone.utc).isoformat()}
+    put_json(s3, bucket, prefix + "/verified.json", report)
+
+
+def record_success(s3, request, attempt_id, output):
+    bucket, prefix = split_uri(output)
+    report, _ = get_json(s3, bucket, prefix + "/verified.json")
+    check_identity(report, request, attempt_id)
+    check_outputs(report, request, output)
+    if report.get("verified") is not True or not report.get("outputs"):
+        raise ValueError("Only verified outputs can be published")
+    record = {"schema_version": 1, "status": "SUCCEEDED", "request": request,
+              "accepted_attempt": attempt_id, "accepted_output_uri": output,
+              "verification": object_info(s3, output + "/verified.json"),
+              "outputs": report["outputs"], "summary": report["summary"], "image": report["image"]}
+    key = f"runs/{request['run_id']}/SUCCESS.json"
+    try:
+        put_json(s3, bucket, key, record)
+        return record
+    except s3.exceptions.ClientError as error:
+        if error.response.get("Error", {}).get("Code") not in ("PreconditionFailed", "412"):
+            raise
+        existing, _ = get_json(s3, bucket, key)
+        if existing.get("request") != request or existing.get("status") != "SUCCEEDED":
+            raise ValueError("run_id already accepted a different request") from error
+        return existing  # Concurrent/duplicate publication retains the first verified winner.
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", choices=("process", "verify", "record"))
+    for name in ("run-id", "dataset", "manifest-uri", "manifest-version", "manifest-sha256", "attempt-id"):
+        parser.add_argument("--" + name, required=True)
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    request = {name: getattr(args, name) for name in ("run_id", "dataset", "manifest_uri", "manifest_version", "manifest_sha256")}
+    validate_request(request)
+    s3 = aws_client("s3")
+    manifest = load_request_manifest(s3, request, os.environ["RAW_BUCKET"])
+    output = attempt_location(request, args.attempt_id, os.environ["CLEANED_BUCKET"])
+    if args.stage == "record":
+        print(json.dumps(record_success(s3, request, args.attempt_id, output), indent=2))
+    else:
+        {"process": process, "verify": verify}[args.stage](s3, request, manifest, args.attempt_id, output)
+        logging.info("%s completed: %s", args.stage, output)
+
+
+if __name__ == "__main__":
+    main()

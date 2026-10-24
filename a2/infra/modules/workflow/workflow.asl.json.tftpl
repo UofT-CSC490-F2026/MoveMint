@@ -1,0 +1,278 @@
+{
+  "Comment": "Manual manifest-driven processing, verification, and first-writer-wins publication. Every whole-attempt retry gets a fresh UUID.",
+  "TimeoutSeconds": 7200,
+  "StartAt": "ValidateRequest",
+  "States": {
+    "ValidateRequest": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "And": [
+            { "Variable": "$.run_id", "IsPresent": true },
+            { "Variable": "$.dataset", "IsPresent": true },
+            { "Variable": "$.manifest_uri", "IsPresent": true },
+            { "Variable": "$.manifest_version", "IsPresent": true },
+            { "Variable": "$.manifest_sha256", "IsPresent": true },
+            {
+              "Variable": "$.run_id",
+              "IsString": true
+            },
+            {
+              "Variable": "$.dataset",
+              "IsString": true
+            },
+            {
+              "Variable": "$.manifest_uri",
+              "IsString": true
+            },
+            {
+              "Variable": "$.manifest_version",
+              "IsString": true
+            },
+            {
+              "Variable": "$.manifest_sha256",
+              "IsString": true
+            },
+            {
+              "Or": [
+                {
+                  "Variable": "$.dataset",
+                  "StringEquals": "clinical"
+                },
+                {
+                  "Variable": "$.dataset",
+                  "StringEquals": "youtube"
+                }
+              ]
+            }
+          ],
+          "Next": "Initialize"
+        }
+      ],
+      "Default": "InvalidRequest"
+    },
+    "Initialize": {
+      "Type": "Pass",
+      "Parameters": {
+        "request.$": "$",
+        "attempt": {
+          "number": 0
+        }
+      },
+      "Next": "FreshAttempt"
+    },
+    "FreshAttempt": {
+      "Type": "Pass",
+      "Parameters": {
+        "number.$": "States.MathAdd($.attempt.number, 1)",
+        "id.$": "States.UUID()"
+      },
+      "ResultPath": "$.attempt",
+      "Next": "Process"
+    },
+    "Process": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::ecs:runTask.sync",
+      "TimeoutSeconds": 1200,
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "TaskDefinition": "${process_task}",
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "Subnets": ${subnet_ids},
+            "SecurityGroups": [
+              "${security_group}"
+            ],
+            "AssignPublicIp": "ENABLED"
+          }
+        },
+        "Overrides": {
+          "ContainerOverrides": [
+            {
+              "Name": "worker",
+              "Command.$": "States.Array('process', '--run-id', $.request.run_id, '--dataset', $.request.dataset, '--manifest-uri', $.request.manifest_uri, States.Format('--manifest-version={}', $.request.manifest_version), '--manifest-sha256', $.request.manifest_sha256, '--attempt-id', $.attempt.id)"
+            }
+          ]
+        }
+      },
+      "ResultPath": "$.task",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "RetryAttempt"
+        }
+      ],
+      "Next": "CheckProcess"
+    },
+    "Verify": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::ecs:runTask.sync",
+      "TimeoutSeconds": 1200,
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "TaskDefinition": "${verify_task}",
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "Subnets": ${subnet_ids},
+            "SecurityGroups": [
+              "${security_group}"
+            ],
+            "AssignPublicIp": "ENABLED"
+          }
+        },
+        "Overrides": {
+          "ContainerOverrides": [
+            {
+              "Name": "worker",
+              "Command.$": "States.Array('verify', '--run-id', $.request.run_id, '--dataset', $.request.dataset, '--manifest-uri', $.request.manifest_uri, States.Format('--manifest-version={}', $.request.manifest_version), '--manifest-sha256', $.request.manifest_sha256, '--attempt-id', $.attempt.id)"
+            }
+          ]
+        }
+      },
+      "ResultPath": "$.task",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "RetryAttempt"
+        }
+      ],
+      "Next": "CheckVerify"
+    },
+    "Record": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::ecs:runTask.sync",
+      "TimeoutSeconds": 600,
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "TaskDefinition": "${record_task}",
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "Subnets": ${subnet_ids},
+            "SecurityGroups": [
+              "${security_group}"
+            ],
+            "AssignPublicIp": "ENABLED"
+          }
+        },
+        "Overrides": {
+          "ContainerOverrides": [
+            {
+              "Name": "worker",
+              "Command.$": "States.Array('record', '--run-id', $.request.run_id, '--dataset', $.request.dataset, '--manifest-uri', $.request.manifest_uri, States.Format('--manifest-version={}', $.request.manifest_version), '--manifest-sha256', $.request.manifest_sha256, '--attempt-id', $.attempt.id)"
+            }
+          ]
+        }
+      },
+      "ResultPath": "$.task",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "RetryAttempt"
+        }
+      ],
+      "Next": "CheckRecord"
+    },
+    "RetryAttempt": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.attempt.number",
+          "NumericLessThan": 2,
+          "Next": "FreshAttempt"
+        }
+      ],
+      "Default": "Failed"
+    },
+    "Finish": {
+      "Type": "Pass",
+      "Parameters": {
+        "run_id.$": "$.request.run_id",
+        "dataset.$": "$.request.dataset",
+        "success_uri.$": "States.Format('s3://${cleaned_bucket}/runs/{}/SUCCESS.json', $.request.run_id)"
+      },
+      "End": true
+    },
+    "InvalidRequest": {
+      "Type": "Fail",
+      "Error": "InvalidRunRequest",
+      "Cause": "Supply dataset, run_id, and a version-pinned manifest URI/SHA-256"
+    },
+    "Failed": {
+      "Type": "Fail",
+      "Error": "PipelineAttemptsExhausted",
+      "Cause": "Processing, verification, or publication failed; inspect workflow-worker logs. No unverified output is accepted."
+    },
+    "CheckProcess": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "NumericEquals": 0
+            }
+          ],
+          "Next": "Verify"
+        }
+      ],
+      "Default": "RetryAttempt"
+    },
+    "CheckVerify": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "NumericEquals": 0
+            }
+          ],
+          "Next": "Record"
+        }
+      ],
+      "Default": "RetryAttempt"
+    },
+    "CheckRecord": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "NumericEquals": 0
+            }
+          ],
+          "Next": "Finish"
+        }
+      ],
+      "Default": "RetryAttempt"
+    }
+  }
+}

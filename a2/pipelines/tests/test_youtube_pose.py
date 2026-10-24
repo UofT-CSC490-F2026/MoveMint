@@ -94,6 +94,15 @@ class YouTubePoseTests(unittest.TestCase):
                 run_pipeline(PipelineConfig(str(self.root), str(self.root / "unused")),
                              manifest=manifest, model=self.model, clip_ids=["missing"])
 
+    def test_pipeline_can_process_pinned_local_sources_with_durable_video_uris(self):
+        manifest = self.pipeline_manifest()
+        with patch("a2.pipelines.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
+            result = run_pipeline(PipelineConfig(str(self.root), str(self.root / "pinned-clean")),
+                                  manifest=manifest, model=self.model,
+                                  source_video_uris={"example": "s3://raw/uploads/run/sources/example.mp4"})
+        recording = pq.read_table(result.paths["recordings"]).to_pylist()[0]
+        self.assertEqual(recording["video_uri"], "s3://raw/uploads/run/sources/example.mp4")
+
     def test_s3_pipeline_stages_cleans_up_and_can_be_verified_separately(self):
         manifest = self.pipeline_manifest()
         raw = "s3://raw/videos"

@@ -62,7 +62,7 @@ resource "aws_s3_bucket_policy" "https_only" {
   bucket = each.value.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = concat([{
       Sid       = "DenyInsecureTransport"
       Effect    = "Deny"
       Principal = "*"
@@ -74,7 +74,14 @@ resource "aws_s3_bucket_policy" "https_only" {
           "aws:PrincipalIsAWSService" = "false"
         }
       }
-    }]
+      }], each.key == "cleaned" ? [{
+      Sid       = "RequireFirstWriterForSuccessfulRuns"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "s3:PutObject"
+      Resource  = "${each.value.arn}/runs/*/SUCCESS.json"
+      Condition = { StringNotEquals = { "s3:if-none-match" = "*" } }
+    }] : [])
   })
 
   depends_on = [aws_s3_bucket_public_access_block.data]

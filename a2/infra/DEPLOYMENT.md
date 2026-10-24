@@ -1,9 +1,30 @@
-# Data platform foundation and clinical compute
+# Data platform deployment
 
-This increment runs the clinical data pipeline on AWS. It does not deploy the
-web application, database, Step Functions, gold processing, or training.
+Steps 1–2 established the foundation and clinical compute described below.
+Step 3 adds the [manual clinical/YouTube workflow](WORKFLOW.md), with verification
+and conditional publication on AWS. Web applications, databases, gold processing,
+and training remain outside this deployment.
 
-## Verified deployment on October 23, 2026
+## Step 3 verified deployment
+
+The manual workflow is deployed in dev (`us-east-2`). Both clinical and YouTube
+executions completed processing, verification, and conditional publication, with
+all six tasks exiting zero. The accepted table/report versions were independently
+read back and SHA-256 checked. No tasks remained running. An invalid manifest
+failed after exactly two distinct UUID attempts and produced no success record
+before the valid rerun. All 84 relevant regression tests passed; native CPU
+inference and non-root scratch checks passed in the published container.
+
+Dev's final Terraform plan has no changes. All three roots validate. Prod pins
+the same tested image; its preview adds 46 resources with no changes/deletions,
+and it has not been applied. See [workflow commands](WORKFLOW.md) and
+[machine-readable evidence](evidence/step3.json).
+
+The YouTube smoke run used a separate manifest containing the three cached
+videos/four clips. The full curated manifest was preserved; its other two videos
+must be cached before preparing a complete run from that manifest.
+
+## Steps 1–2 deployment evidence (October 23, 2026)
 
 Dev foundation and clinical compute are deployed in `us-east-2`; the original raw
 and cleaned buckets were preserved. Dev re-plans with no changes. Prod has its own
@@ -26,13 +47,14 @@ image, S3 locations, snapshot, and backend details.
 
 ```text
 infra/foundation/        # independent state, recovery, and release artifacts
-infra/envs/dev/          # storage + network + clinical_compute
+infra/envs/dev/          # storage + network + clinical_compute + workflow
 infra/envs/prod/         # same module sources, separate state and resources
 infra/modules/
   foundation/           # versioned state/recovery buckets and immutable ECR tags
   storage/              # existing raw/cleaned buckets; resource addresses preserved
   network/              # two task subnets, HTTPS egress, S3 gateway endpoint
   clinical_compute/     # ECS cluster, one-off task definition, roles, and logs
+  workflow/             # clinical/YouTube stages, Step Functions, publication roles
 ```
 
 Both environment roots default to `us-east-2`, matching the deployed dev buckets.
@@ -127,7 +149,8 @@ Explicit input/output URIs, segmentation, centimetre units, and 30 Hz are passed
 arguments. It waits for the task to stop and requires exit code zero. It then
 hash-checks the uploaded inputs and compares the three S3 output tables with an
 independent local mapping. Verification and uploading remain local in this increment.
-YouTube processing still uses `--execution local`; Fargate supports clinical only.
+This original direct-task command supports clinical only. Use the new
+[workflow commands](WORKFLOW.md) for either dataset and cloud-side verification.
 
 The task gets temporary credentials from its own IAM role; the runner does not
 send personal AWS credentials into the container. The execution role can pull only
@@ -146,8 +169,9 @@ private subnet/security-group design.
 
 Logs are under `/movemint/dev/clinical`. A failed run leaves its raw and any partial
 cleaned prefix for inspection. Only the final verified summary establishes a
-successful run. Each invocation gets a new run ID; retry/resume orchestration will
-be added with Step Functions.
+successful run for this original direct-task command. The new Step Functions
+workflow records accepted outputs in `SUCCESS.json` and retries with fresh
+attempt prefixes; see [attempts and publication](WORKFLOW.md#attempts-and-publication).
 
 ## Independent recovery copies
 

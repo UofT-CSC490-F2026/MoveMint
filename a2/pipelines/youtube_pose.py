@@ -76,7 +76,7 @@ def validate_local_inputs(manifest, raw_dir, model):
 
 
 def run_pipeline(config: PipelineConfig, *, manifest=DEFAULT_MANIFEST, model=DEFAULT_MODEL,
-                 clip_ids=None, download_model=False):
+                 clip_ids=None, download_model=False, source_video_uris=None):
     """Extract local or S3 inputs once, retaining inference frames for read-back checks.
 
     The model stays local. S3 sources are staged only for selected clips, with
@@ -109,10 +109,10 @@ def run_pipeline(config: PipelineConfig, *, manifest=DEFAULT_MANIFEST, model=DEF
             if unknown:
                 raise ValueError(f"Unknown clip IDs: {sorted(unknown)}")
             selected["clips"] = [clip for clip in selected["clips"] if clip["clip_id"] in clip_ids]
-        source_uris = {}
+        source_uris = dict(source_video_uris or {})
         raw_dir = Path(raw_uri) if "://" not in raw_uri else staging / "videos"
         # Validate annotations before downloading potentially large source files.
-        mapper = YouTubePoseMapper(selected, raw_dir, model)
+        mapper = YouTubePoseMapper(selected, raw_dir, model, source_video_uris=source_uris)
         if "://" in raw_uri:
             raw_fs, raw_path = resolve_filesystem(raw_uri)
             raw_dir.mkdir()

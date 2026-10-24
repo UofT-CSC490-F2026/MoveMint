@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
@@ -164,6 +164,17 @@ class ClinicalDatasetMapperTests(unittest.TestCase):
             paths = SyntheticMapper().write_parquet(config=native_config, filesystem=filesystem)
             self.assertEqual(paths["recordings"], "native/test/recordings.parquet")
             self.assertTrue((Path(root) / paths["recordings"]).is_file())
+
+    def test_s3_writer_does_not_require_ancestor_directory_marker_permissions(self):
+        filesystem = MagicMock(spec=fs.S3FileSystem)
+        filesystem.get_file_info.return_value.type = fs.FileType.NotFound
+        output = "bucket/runs/run/attempts/uuid"
+        with patch("a2.pipelines.shared.dataset_mapper.pq.write_table") as write:
+            paths = SyntheticMapper().write_parquet(config=PipelineConfig(input_uri="unused", output_uri=output),
+                                                     filesystem=filesystem)
+        filesystem.create_dir.assert_not_called()
+        self.assertEqual(write.call_count, 3)
+        self.assertTrue(all(path.startswith(output + "/test/") for path in paths.values()))
 
     def test_dataset_name_cannot_escape_output_directory(self):
         for name in ("../escape", "nested/name", "nested\\name", "/absolute", "C:\\absolute", ".", ".."):
