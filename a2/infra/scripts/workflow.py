@@ -11,7 +11,7 @@ from uuid import uuid4
 from a2.pipelines.shared.config import PROJECT_ROOT
 from a2.pipelines.youtube_pose import DEFAULT_MODEL
 from .run_pipeline_s3 import prepare_clinical_inputs, prepare_youtube_inputs
-from .s3_runtime import command_json, development_storage
+from .s3_runtime import command_json, environment_storage
 from .workflow_worker import aws_client, json_bytes, put_json, validate_request, validate_source_path
 
 
@@ -72,20 +72,23 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     upload = commands.add_parser("prepare")
+    upload.add_argument("--environment", choices=("dev", "prod"), default="dev")
     upload.add_argument("dataset", choices=("clinical", "youtube"))
     upload.add_argument("--run-id", required=True)
     upload.add_argument("--request-file", type=Path, required=True)
     upload.add_argument("--source-dir", type=Path, help="Local dataset directory (defaults to the cached sample)")
     upload.add_argument("--manifest", type=Path, help="YouTube annotation manifest (defaults to the curated sample)")
     launch = commands.add_parser("start")
+    launch.add_argument("--environment", choices=("dev", "prod"), default="dev")
     launch.add_argument("--request-file", type=Path, required=True)
     launch.add_argument("--wait", action="store_true")
     inspect = commands.add_parser("status")
+    inspect.add_argument("--environment", choices=("dev", "prod"), default="dev")
     inspect.add_argument("execution_arn")
     args = parser.parse_args(argv)
     if args.command == "prepare" and args.dataset == "clinical" and args.manifest:
         parser.error("--manifest selects YouTube annotations; clinical uses its complete source directory")
-    with development_storage() as storage:
+    with environment_storage(args.environment) as storage:
         if args.command == "prepare":
             options = {"source": args.source_dir} if args.source_dir else {}
             if args.dataset == "youtube" and args.manifest:
@@ -101,7 +104,7 @@ def main(argv=None):
         if args.command == "status":
             result = status(client, args.execution_arn)
         else:
-            settings = command_json("terraform", "-chdir=a2/infra/envs/dev", "output", "-json", "workflow")
+            settings = command_json("terraform", f"-chdir=a2/infra/envs/{args.environment}", "output", "-json", "workflow")
             request = json.loads(args.request_file.read_text(encoding="utf-8"))
             arn = start(client, settings, request)
             print(f"Execution: {arn}", flush=True)
