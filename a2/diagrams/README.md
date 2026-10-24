@@ -74,12 +74,29 @@ are in place and filled by the pipelines. The algorithms that will *use* some of
 person tracking with `target_person` (Step 8), automatic segmentation writing `auto` / `video_level`
 (Step 10), and generating `GoldSyntheticRepFeatures` rows (Step 12).
 
+### Inference gold: unlabeled app sessions (G32)
+
+| # | Change | Where | Why |
+|---|---|---|---|
+| G32 | Two new tables, written only by `a2/pipelines/frontend.py`: `GoldSessionRepFeatures` (one row per auto-segmented rep: every `GoldRepFeatures` feature column with the same name, type and formula, **no** label columns, plus rep boundaries, `segmentation_method`, `calibration_status`, `camera_tilt_deg`) and `GoldSessionCalibration` (one row per session: setup checks, measured tilt and the applied rotation, segment lengths, standing knee angle, flipped frames rejected). `GoldRepBaseline` is reused unchanged for `frontend:` participants. | gold | App sessions have no labels; the model supplies the answer, and its output goes to predictions. Identical feature columns let a trained model read the table unchanged. Rep boundaries live on the row because silver `RepAnnotation` requires a label. The training tables are not changed, and frontend silver (`segmentation = none`) is skipped by the training gold job. See T1 for the known measurement differences. |
+
 **Declined:** G18 (a Kinect-only `pelvis_rise_world_m` from `hip_world_offset`). Deployment is
 MediaPipe, which can't compute it, so it would add complexity without helping the shipped model.
 
-## 2. Open proposals
+## 2. Open items
 
-None right now.
+### T1: align training data with the app's processing (deferred)
+
+The training tables and the app tables share feature columns, but two steps run only on app data.
+Until training data goes through the same steps, model scores on app sessions are provisional,
+especially for trunk lean and rep timing.
+
+| # | Mismatch | Affects | Fix to do later |
+|---|---|---|---|
+| T1a | **Tilt correction.** App sessions are rotated so "up" is gravity (from the standing calibration). UI-PRMD and YouTube use camera axes, so their lean includes each camera's tilt (the demo sessions measured 15-17 deg). | `trunk_lean_max_deg`, `pelvis_rise_m`, and their baseline deltas | Estimate tilt for training recordings from their standing frames and apply the same rotation, or switch tilt correction off for app data until then. Compare lean before and after. |
+| T1b | **Rep boundaries.** Training reps are hand- or dataset-segmented and include some hold time. App reps are auto-segmented edge-to-edge (`auto_knee_hysteresis_v1`), so they exclude holds. | `rep_duration_ms`, `rise_frac`, `jerk_norm`, `knee_peak_velocity_norm`, `rep_duration_ratio_to_baseline` | Run the same segmenter on the training recordings (`a2/CLAUDE.md` Step 10), check counts against the hand counts, and compare feature distributions. |
+
+Not a mismatch: the flipped-frame filter runs only on app data, but YouTube training silver has no such frames (0 of 6,962).
 
 ## Data notes (not schema issues)
 

@@ -91,6 +91,64 @@ SYNTHETIC_REP_SCHEMA = pa.schema(
     metadata=_SCHEMA_METADATA,
 )
 
+# Inference gold for unlabeled frontend sessions (a2/pipelines/frontend.py; DBML G32). Feature columns
+# match REP_FEATURES_SCHEMA so a trained model's column list applies unchanged; labels are dropped
+# because the model supplies the decision.
+SEGMENTATION_METHOD = "auto_knee_hysteresis_v1"
+CALIBRATION_VERSION = "cal_v1"
+CALIBRATION_STATUSES = frozenset({
+    "ok", "no_calibration", "too_few_frames", "joints_not_visible", "out_of_frame",
+    "not_still", "not_standing", "tilt_too_large",
+})
+LABEL_COLUMNS = ("label_correct", "label_source", "label_reviewed")
+
+_session_fields = [field for field in REP_FEATURES_SCHEMA if field.name not in LABEL_COLUMNS]
+_after_rep_index = [field.name for field in _session_fields].index("rep_index") + 1
+_before_versions = [field.name for field in _session_fields].index("feature_set_version")
+SESSION_REP_FEATURES_SCHEMA = pa.schema(
+    [
+        *_session_fields[:_after_rep_index],
+        pa.field("start_frame", pa.int32(), nullable=False),
+        pa.field("end_frame", pa.int32(), nullable=False),
+        pa.field("start_ms", pa.int64(), nullable=False),
+        pa.field("end_ms", pa.int64(), nullable=False),
+        *_session_fields[_after_rep_index:_before_versions],
+        pa.field("segmentation_method", pa.string(), nullable=False),
+        pa.field("calibration_status", pa.string(), nullable=False),
+        _float("camera_tilt_deg"),
+        *_session_fields[_before_versions:],
+    ],
+    metadata=_SCHEMA_METADATA,
+)
+
+SESSION_CALIBRATION_SCHEMA = pa.schema(
+    [
+        pa.field("recording_id", pa.string(), nullable=False),
+        pa.field("participant_id", pa.string(), nullable=False),
+        pa.field("calibration_version", pa.string(), nullable=False),
+        pa.field("calibration_start_ms", pa.int64(), nullable=True),
+        pa.field("calibration_end_ms", pa.int64(), nullable=True),
+        pa.field("n_frames", pa.int32(), nullable=False),
+        pa.field("frames_rejected_implausible", pa.int32(), nullable=False),  # whole session, not just the window
+        pa.field("visible_frac", pa.float32(), nullable=True),
+        pa.field("in_frame_frac", pa.float32(), nullable=True),
+        pa.field("motion_std_m", pa.float32(), nullable=True),
+        pa.field("calibration_status", pa.string(), nullable=False),
+        _float("camera_tilt_deg"),
+        _float("up_x"),
+        _float("up_y"),
+        _float("up_z"),
+        # Row-major 3x3 rotation applied to world landmarks; identity unless status is ok.
+        pa.field("rotation", pa.list_(pa.field("element", pa.float32(), nullable=False)), nullable=False),
+        _float("thigh_length_m"),
+        _float("shank_length_m"),
+        _float("torso_length_m"),
+        _float("knee_stand_ref_deg"),
+        pa.field("gold_run_id", pa.string(), nullable=False),
+    ],
+    metadata=_SCHEMA_METADATA,
+)
+
 REP_BASELINE_SCHEMA = pa.schema(
     [
         pa.field("participant_id", pa.string(), nullable=False),

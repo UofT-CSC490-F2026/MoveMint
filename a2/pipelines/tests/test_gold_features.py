@@ -16,7 +16,7 @@ from a2.pipelines.shared.features import (
 )
 from a2.pipelines.shared.gold_schema import (
     PARTICIPANT_SPLIT_SCHEMA, REP_BASELINE_SCHEMA, REP_FEATURES_SCHEMA, REP_PREDICTION_SCHEMA,
-    SYNTHETIC_REP_SCHEMA,
+    SESSION_CALIBRATION_SCHEMA, SESSION_REP_FEATURES_SCHEMA, SYNTHETIC_REP_SCHEMA,
 )
 from a2.pipelines.shared.splits import assign_splits
 
@@ -212,7 +212,9 @@ class SchemaAndConfigTests(unittest.TestCase):
         for table, schema in (("GoldRepFeatures", REP_FEATURES_SCHEMA), ("GoldRepBaseline", REP_BASELINE_SCHEMA),
                               ("GoldParticipantSplit", PARTICIPANT_SPLIT_SCHEMA),
                               ("GoldSyntheticRepFeatures", SYNTHETIC_REP_SCHEMA),
-                              ("GoldRepPrediction", REP_PREDICTION_SCHEMA)):
+                              ("GoldRepPrediction", REP_PREDICTION_SCHEMA),
+                              ("GoldSessionRepFeatures", SESSION_REP_FEATURES_SCHEMA),
+                              ("GoldSessionCalibration", SESSION_CALIBRATION_SCHEMA)):
             self.assertEqual(schema.names, self.dbml_columns(table), table)
             self.assertEqual(schema.metadata[b"gold_schema_version"], b"1")
 

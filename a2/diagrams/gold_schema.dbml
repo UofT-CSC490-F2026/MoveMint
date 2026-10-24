@@ -21,6 +21,7 @@ Project MoveMint_Gold_Training {
     One model is trained on all camera views pooled; camera_view is kept for per-view reporting.
     In a side view the far leg is hidden, so knee and hip signals fall back to the visible leg (signal_leg).
     Synthetic (augmented) reps live only in GoldSyntheticRepFeatures and are training-only.
+    Unlabeled app sessions live only in GoldSessionRepFeatures and GoldSessionCalibration (inference input, never training).
   '''
 }
 
@@ -328,6 +329,119 @@ Table GoldRepPrediction {
   Note: '''
     Model output, not model input. Stores out-of-fold and test predictions so metrics can be computed
     per participant, with a spread, instead of one pooled number.
+  '''
+}
+
+// ---------------------------------------------------------------
+// Inference gold: unlabeled app webcam sessions (G32)
+// Written by a2/pipelines/frontend.py, never by the training gold job.
+// ---------------------------------------------------------------
+
+Enum CalibrationStatus {
+  ok
+  no_calibration
+  too_few_frames
+  joints_not_visible
+  out_of_frame
+  not_still
+  not_standing
+  tilt_too_large
+}
+
+Table GoldSessionCalibration {
+  recording_id string [not null, ref: > Recording.recording_id, note: 'One row per app session']
+  participant_id string [not null, note: 'frontend:<participant_id>']
+  calibration_version string [not null, note: 'Version of the calibration rules and thresholds']
+  calibration_start_ms int64 [null, note: 'Calibration window start from the payload (standing still, facing the camera); NULL when the app sent none']
+  calibration_end_ms int64 [null, note: 'Calibration window end (exclusive)']
+  n_frames int32 [not null, note: 'Frames inside the calibration window']
+  frames_rejected_implausible int32 [not null, note: 'Whole-session count of single-frame tracker flips (trunk more than 90 deg from up, or ankles not 5 cm below the hips) turned into failed detections before calibration']
+  visible_frac float32 [null, note: 'Fraction of calibration frames with every required joint present']
+  in_frame_frac float32 [null, note: 'Fraction of calibration frames with every required joint inside the image; NULL without image landmarks']
+  motion_std_m float32 [null, note: 'Largest spread (std, metres) of the shoulder or ankle midpoint during calibration']
+  calibration_status CalibrationStatus [not null, note: 'First failed check, in this order: no_calibration, too_few_frames, joints_not_visible, out_of_frame, not_still, not_standing, tilt_too_large; ok when all pass']
+  camera_tilt_deg float32 [null, note: 'Angle between the measured up direction (median mid-ankle to mid-shoulder) and the camera vertical']
+  up_x float32 [null, note: 'Measured up direction (unit vector, MediaPipe camera axes)']
+  up_y float32 [null]
+  up_z float32 [null]
+  rotation "float32[]" [not null, note: 'Row-major 3x3 rotation applied to world landmarks before features; identity unless calibration_status is ok']
+  thigh_length_m float32 [null, note: 'Median hip-knee length while standing']
+  shank_length_m float32 [null, note: 'Median knee-ankle length while standing']
+  torso_length_m float32 [null, note: 'Median hip-midpoint to shoulder-midpoint length']
+  knee_stand_ref_deg float32 [null, note: 'Median standing knee angle; lowers the segmentation standing threshold for people who cannot fully extend']
+  gold_run_id string [not null, note: 'Identifier of the frontend gold run that wrote this row']
+
+  indexes {
+    (recording_id, calibration_version) [pk]
+  }
+
+  Note: '''
+    One row per app session: setup quality checks and camera-tilt correction from a short standing-still capture.
+    MediaPipe world axes follow the camera, so a tilted laptop webcam shifts vertical-axis features; the rotation removes it.
+    A failed check leaves the rotation at identity and is reported, so the app can ask the user to adjust the camera.
+  '''
+}
+
+Table GoldSessionRepFeatures {
+  recording_id string [not null, ref: > Recording.recording_id, note: 'frontend:<participant_id>:<captured_at UTC>:<session_id>; one recording per app session']
+  rep_index int32 [not null, note: 'Same definition as GoldRepFeatures']
+  start_frame int32 [not null, note: 'First included frame_index of the auto-segmented rep']
+  end_frame int32 [not null, note: 'First excluded frame_index (half-open, like RepAnnotation)']
+  start_ms int64 [not null, note: 'Inclusive rep start, ms since session start']
+  end_ms int64 [not null, note: 'Exclusive rep end, ms since session start']
+  exercise_id string [not null, note: 'Same definition as GoldRepFeatures']
+  participant_id string [not null, note: 'frontend:<participant_id>; join key to GoldRepBaseline']
+  source_dataset string [not null, note: 'Same definition as GoldRepFeatures']
+  sensor string [not null, note: 'Same definition as GoldRepFeatures']
+  camera_view string [null, note: 'Same definition as GoldRepFeatures']
+  rep_duration_ms int64 [not null, note: 'end_ms minus start_ms of the auto-segmented rep. Same formula as GoldRepFeatures']
+  start_posture string [null, note: 'Same definition as GoldRepFeatures']
+  rise_duration_ms int64 [null, note: 'Same definition as GoldRepFeatures']
+  rise_frac float32 [null, note: 'Same definition as GoldRepFeatures']
+  signal_leg string [not null, note: 'Same definition as GoldRepFeatures']
+  knee_angle_min_deg float32 [null, note: 'Same definition as GoldRepFeatures']
+  knee_angle_max_deg float32 [null, note: 'Same definition as GoldRepFeatures']
+  knee_rom_deg float32 [null, note: 'Same definition as GoldRepFeatures']
+  knee_peak_velocity_dps float32 [null, note: 'Same definition as GoldRepFeatures']
+  knee_peak_velocity_norm float32 [null, note: 'Same definition as GoldRepFeatures']
+  hip_angle_min_deg float32 [null, note: 'Same definition as GoldRepFeatures']
+  hip_angle_max_deg float32 [null, note: 'Same definition as GoldRepFeatures']
+  hip_rom_deg float32 [null, note: 'Same definition as GoldRepFeatures']
+  trunk_lean_max_deg float32 [null, note: 'Same formula as GoldRepFeatures, measured after tilt correction when calibration_status is ok (gravity vertical, not camera vertical)']
+  pelvis_rise_m float32 [null, note: 'Same formula as GoldRepFeatures, after tilt correction when calibration_status is ok']
+  knee_asymmetry_mean_deg float32 [null, note: 'Same definition as GoldRepFeatures']
+  knee_asymmetry_max_deg float32 [null, note: 'Same definition as GoldRepFeatures']
+  jerk_norm float32 [null, note: 'Same definition as GoldRepFeatures']
+  knee_rom_ratio_to_baseline float32 [null, note: 'Same definition as GoldRepFeatures']
+  rep_duration_ratio_to_baseline float32 [null, note: 'Same definition as GoldRepFeatures']
+  knee_rom_pct_of_person_max float32 [null, note: 'Same definition as GoldRepFeatures']
+  trunk_lean_delta_deg float32 [null, note: 'Same definition as GoldRepFeatures']
+  knee_asymmetry_delta_deg float32 [null, note: 'Same definition as GoldRepFeatures']
+  n_frames int32 [not null, note: 'Same definition as GoldRepFeatures']
+  detection_rate float32 [not null, note: 'Same definition as GoldRepFeatures']
+  is_usable boolean [not null, note: 'Same definition as GoldRepFeatures']
+  exclusion_reason string [null, note: 'Same definition as GoldRepFeatures']
+  was_resampled boolean [not null, note: 'Same definition as GoldRepFeatures']
+  segmentation_method string [not null, note: 'Rep segmentation algorithm, such as auto_knee_hysteresis_v1: one rep per stand-up, plateau edge to plateau edge']
+  calibration_status CalibrationStatus [not null, note: 'Copied from GoldSessionCalibration for this recording; features of a session that failed calibration are not tilt-corrected']
+  camera_tilt_deg float32 [null, note: 'Copied from GoldSessionCalibration']
+  feature_set_version string [not null, note: 'Same definition as GoldRepFeatures']
+  pose_model_version string [not null, note: 'Same definition as GoldRepFeatures']
+  gold_run_id string [not null, note: 'Identifier of the frontend gold run that wrote this row']
+
+  indexes {
+    (recording_id, rep_index, feature_set_version) [pk]
+  }
+
+  Note: '''
+    Model input for unlabeled app sessions: one row per automatically segmented rep.
+    Every feature column has the same name, type and formula (compute_rep_features) as GoldRepFeatures,
+    so a model trained on GoldRepFeatures reads this table unchanged. The model output goes to predictions.
+    No label columns: the correct/incorrect answer is what the model supplies.
+    Rep boundaries live here because silver RepAnnotation requires a label.
+    Person-relative columns use GoldRepBaseline rows for frontend participants (first 3 usable reps across their sessions).
+    Never read by the training gold job or train.py; frontend silver has segmentation none, so training gold skips it.
+    Known differences from training data (see a2/diagrams/README.md, G32): tilt correction and rep boundaries.
   '''
 }
 

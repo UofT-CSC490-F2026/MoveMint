@@ -50,14 +50,14 @@ def discover_datasets(filesystem, base):
                    for table in SILVER_TABLES)]
 
 
-def read_silver(filesystem, base, dataset):
+def read_silver(filesystem, base, dataset, frame_columns=_FRAME_COLUMNS):
     """Return (tables dict, metadata dict, [(path, size)]) for one silver dataset folder."""
     tables, files = {}, []
     for table in SILVER_TABLES:
         path = _join(filesystem, base, dataset, f"{table}.parquet")
         if not _exists(filesystem, path):
             raise ValueError(f"{path}: missing silver table")
-        columns = _FRAME_COLUMNS if table == "pose_frames" else None
+        columns = frame_columns if table == "pose_frames" else None
         tables[table] = pq.read_table(path, filesystem=filesystem, columns=columns)
         files.append((path, filesystem.get_file_info(path).size))
     raw = pq.read_schema(files[2][0], filesystem=filesystem).metadata or {}
@@ -68,10 +68,10 @@ def read_silver(filesystem, base, dataset):
     return tables, metadata, files
 
 
-def make_gold_run_id(files, now=None):
+def make_gold_run_id(files, now=None, prefix="gold"):
     now = datetime.now(timezone.utc) if now is None else now
     digest = hashlib.sha256("".join(f"{path}:{size}\n" for path, size in sorted(files)).encode("utf-8"))
-    return f"gold-{now.strftime('%Y%m%dT%H%M%SZ')}-{digest.hexdigest()[:8]}"
+    return f"{prefix}-{now.strftime('%Y%m%dT%H%M%SZ')}-{digest.hexdigest()[:8]}"
 
 
 def _canonical_exercise(value, path):

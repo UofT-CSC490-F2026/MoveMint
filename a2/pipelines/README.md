@@ -6,15 +6,19 @@ are implementation modules, not additional commands:
 ```text
 a2/pipelines/
   clinical.py           # clean a clinical dataset at a supplied path
+  frontend.py           # app webcam sessions: landing JSON -> silver -> inference gold
   youtube.py            # download YouTube videos and source metadata
   youtube_pose.py       # extract MediaPipe poses from annotated raw videos
   adapters/
     ui_prmd.py          # UI-PRMD reading, joint mapping, and labels
+    frontend.py         # frontend payload contract and session cleaning
     youtube_pose.py     # video decoding, MediaPipe, clip and rep mapping
   shared/
     config.py           # clinical settings and repository path defaults
     dataset_mapper.py   # adapter contract, validated tables, Parquet writer/storage
     coordinates.py      # world-coordinate normalization and Kinect kinematics
+    calibration.py      # standing calibration: tilt correction, framing and visibility checks
+    segmentation.py     # automatic sit-to-stand rep segmentation (knee-angle hysteresis)
     schema.py           # canonical Arrow schemas
     validation.py       # canonical data integrity checks
   tests/
@@ -566,3 +570,122 @@ columns never go on rep rows; training joins on `participant_id`.
 **UI-PRMD leg kinematics.** An earlier silver build composed joint rotations in the wrong order,
 which put seated ankles above the hips and inflated `pelvis_rise_m` to ~1.2 m. Silver now uses ZXY
 (see "Coordinates and cleaning"). Gold runs built before the fix should be deleted, not compared.
+
+## Frontend sessions (app webcam -> inference gold)
+
+The React app runs MediaPipe Tasks in the browser (`@mediapipe/tasks-vision`, `PoseLandmarker`
+in VIDEO mode) and posts **landmarks only**; video never leaves the device. Sessions are unlabeled:
+the output is model-ready features per automatically segmented rep, with no `correct` label.
+
+```text
+POST JSON -> land   -> a2/data/frontend/landing/<participant_id>/<session_id>.json      (bronze, as received)
+          -> silver -> a2/data/frontend/silver/<run_id>/frontend/{recordings,pose_frames,rep_annotations}.parquet
+          -> gold   -> a2/data/frontend/gold/<run_id>/{session_calibrations,session_rep_features,rep_baselines}.parquet
+```
+
+```powershell
+python -m a2.pipelines.frontend land session.json          # what the backend endpoint does per POST
+python -m a2.pipelines.frontend run                        # all landed sessions -> new silver + gold run
+python -m a2.pipelines.frontend gold a2/data/frontend/silver/<run_id> --baselines <earlier rep_baselines.parquet>
+python -m a2.pipelines.tests.frontend_fixtures example.json # write a synthetic example payload
+```
+
+Locations come from `FRONTEND_LANDING_URI`, `FRONTEND_SILVER_URI` and `FRONTEND_GOLD_URI`
+(`a2/envs/.env.configs.local`, overridable by environment and CLI, `s3://` supported).
+`a2/data/frontend/` is Git-ignored. The backend can call `land_payload(request_body, landing_uri)`
+directly; it validates the contract and refuses to overwrite an existing session.
+
+### Payload contract (`payload_version: "1"`)
+
+```json
+{
+  "payload_version": "1",
+  "session_id": "3f2a9c1e-...",              // 1-64 of [A-Za-z0-9_.-]
+  "participant_id": "u_8d1f",                // pseudonymous, no PII; stored as frontend:<id>
+  "exercise_id": "sit_to_stand",
+  "captured_at": "2026-10-23T14:00:00Z",     // timezone required
+  "camera_view": "oblique",                  // front | oblique | side | null
+  "calibration": {"start_ms": 0, "end_ms": 3000},   // standing still facing the camera; or null
+  "client": {"tasks_vision_version": "0.10.21", "model": "pose_landmarker_full",
+             "num_poses": 2, "video_width": 640, "video_height": 480, "user_agent": "..."},
+  "frames": [
+    {"t_ms": 0.0, "n_poses": 1,
+     "image": [[x, y, z, visibility, presence], ...33],   // or null
+     "world": [[x, y, z, visibility, presence], ...33]}   // or null
+  ]
+}
+```
+
+`t_ms` is the video frame's time since the session started (use `requestVideoFrameCallback`'s
+`mediaTime`, not `Date.now()`). Request `numPoses: 2` and send `n_poses` honestly: a frame counts
+as detected only when exactly one pose was found. A minimal capture loop:
+
+```js
+const landmarker = await PoseLandmarker.createFromOptions(vision, {
+  baseOptions: { modelAssetPath: "pose_landmarker_full.task", delegate: "GPU" },
+  runningMode: "VIDEO", numPoses: 2 });
+const row = (p) => [p.x, p.y, p.z, p.visibility ?? null, p.presence ?? null];
+let t0 = null;
+const onFrame = (now, meta) => {
+  t0 ??= meta.mediaTime;
+  const r = landmarker.detectForVideo(video, now);
+  frames.push({ t_ms: (meta.mediaTime - t0) * 1000, n_poses: r.landmarks.length,
+                image: r.landmarks.length === 1 ? r.landmarks[0].map(row) : null,
+                world: r.worldLandmarks.length === 1 ? r.worldLandmarks[0].map(row) : null });
+  video.requestVideoFrameCallback(onFrame);
+};
+video.requestVideoFrameCallback(onFrame);
+```
+
+### Silver
+
+`adapters/frontend.py` (`FrontendSessionMapper`) writes one recording per session through the shared
+writer and validation. Frames are sorted by `t_ms`, rounded to ms, and duplicate or non-increasing
+timestamps are dropped. Zero/multiple poses or a null coordinate give `pose_detected=false` with
+null landmark lists. World landmarks are re-centred on the hip midpoint; nothing is smoothed,
+interpolated, rotated or scaled. `rep_annotations` is empty and `segmentation` is `none`, so
+`python -m a2.pipelines.gold` skips this dataset. Metadata `session_sources` keeps each session's
+calibration window, client info, payload SHA-256 and cleaning counts. One run must use a single
+`pose_model_version` (`tasks_vision_<version>|<model>`).
+
+### Calibration (`shared/calibration.py`)
+
+From frames inside the calibration window: checks (in order) at least 15 frames, required joints
+visible in >= 90% of frames, whole body inside the image in >= 90%, standing still (shoulder/ankle
+spread <= 5 cm), standing (median knee >= 140 deg), and tilt <= 30 deg. Gravity's up is the median
+mid-ankle -> mid-shoulder direction; if every check passes, world landmarks are rotated so it maps
+onto MediaPipe's up `(0, -1, 0)`. This corrects `trunk_lean_max_deg` and `pelvis_rise_m`; joint angles
+are unchanged. Otherwise the rotation stays identity and the failure is in `calibration_status`
+on every rep row (`no_calibration`, `too_few_frames`, `joints_not_visible`, `out_of_frame`,
+`not_still`, `not_standing`, `tilt_too_large`), so the app can ask the user to adjust the camera.
+
+### Rep segmentation (`shared/segmentation.py`)
+
+`segment_reps(knee_deg, t_s)` runs a hysteresis state machine on the smoothed knee angle: seated
+< 120 deg, standing > 150 deg, states shorter than 0.2 s ignored. One rep per **stand-up**, in the
+convention the recording starts in: standing -> seated -> standing for app sessions (calibration is
+standing, like UI-PRMD), seated -> standing -> seated for recordings that start seated (YouTube). A rep
+runs from the moment the person leaves the first hold to the moment they settle into the last one
+(within 2 deg of each hold's extreme), so time spent holding still between reps isn't rep time. A
+trailing half cycle (e.g. a final sit-down) is dropped. The segmentation signal averages whichever legs
+are visible in each frame, so turning side-on mid-session doesn't hide reps. With a good calibration,
+the standing threshold drops to the person's standing knee angle minus 15 deg (never below 130 deg)
+for people who can't fully straighten their knees.
+
+**Tracker flips.** Webcam MediaPipe sometimes returns a single upside-down skeleton (shoulders below
+the hips, full visibility) right after losing the person for a frame. Before calibration, frames whose
+trunk is more than 90 deg from up or whose ankles aren't at least 5 cm below the hips are treated as failed
+detections and counted in `session_calibrations.frames_rejected_implausible`. (YouTube training silver
+has none of these: 0 of 6,962 frames.)
+
+### Gold
+
+Each rep goes through the same `compute_rep_features` as training gold. `session_rep_features`
+has every `rep_features` feature column with the same name and type, minus the three label columns,
+plus the rep boundaries, `segmentation_method`, `calibration_status` and `camera_tilt_deg`.
+**Personal baseline:** the first three usable reps per person (`first_n_reps`) fill the
+`*_to_baseline` / `*_delta_*` columns. Pass `--baselines` with an earlier run's `rep_baselines.parquet`
+to keep comparing each known person against their original reference; new people get a fresh baseline,
+and the output table holds both. Only complete baselines (3 reps used) are carried forward; an
+incomplete one is rebuilt rather than frozen. Schema: `GoldSessionRepFeatures` and `GoldSessionCalibration` in `a2/diagrams/gold_schema.dbml` (G32). Known differences from training data (tilt correction, rep boundaries) are tracked as T1 in `a2/diagrams/README.md`.
+

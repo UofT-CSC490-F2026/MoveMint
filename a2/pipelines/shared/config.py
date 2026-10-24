@@ -112,3 +112,21 @@ class GoldConfig:
         return cls(_location(values["GOLD_INPUT_URI"]), _location(values["GOLD_OUTPUT_URI"]),
                    _integer(values, "GOLD_SPLIT_SEED", "490", 0),
                    _integer(values, "GOLD_N_TEST_PARTICIPANTS", "2", 1))
+
+
+@dataclass(frozen=True)
+class FrontendConfig:
+    landing_uri: str
+    silver_uri: str
+    gold_uri: str
+
+    @classmethod
+    def load(cls, path=LOCAL_CONFIG, *, environ=None, overrides=None):
+        """Same precedence as PipelineConfig: file, then environment, then overrides."""
+        keys = {"FRONTEND_LANDING_URI", "FRONTEND_SILVER_URI", "FRONTEND_GOLD_URI"}
+        values = _read_settings(path, keys, environ=environ, overrides=overrides, label="frontend")
+        for key in sorted(keys):
+            if not values.get(key, "").strip():
+                raise ValueError(f"Missing required setting: {key}")
+        return cls(_location(values["FRONTEND_LANDING_URI"]), _location(values["FRONTEND_SILVER_URI"]),
+                   _location(values["FRONTEND_GOLD_URI"]))

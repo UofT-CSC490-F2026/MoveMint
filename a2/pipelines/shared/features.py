@@ -127,6 +127,22 @@ def required_joints(leg):
     return tuple(sorted({11, 12, 23, 24} | {j for hip, knee, ankle, _ in legs for j in (knee, ankle)}))
 
 
+def knee_signal(positions, t_s):
+    """(t_s, smoothed knee angle) for a whole recording, for rep segmentation.
+
+    Each frame averages whichever legs are present, so a leg hidden for part of a
+    session (turning side-on) doesn't blank the signal; per-rep features still use
+    choose_signal_leg.
+    """
+    with np.errstate(invalid="ignore", divide="ignore"):
+        knees = np.array([angle(positions[:, hip], positions[:, knee], positions[:, ankle])
+                          for hip, knee, ankle, _ in _LEGS.values()])
+    present = np.isfinite(knees)
+    knee = np.where(present.any(axis=0), np.nansum(knees, axis=0) / np.maximum(present.sum(axis=0), 1), np.nan)
+    t, knee, _ = _prepare(knee, t_s)
+    return t, knee
+
+
 def _signals(positions, t_s, leg):
     """Smoothed knee, hip, trunk-lean and hip-height signals with their time bases."""
     def present(joints):
