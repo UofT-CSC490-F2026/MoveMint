@@ -173,11 +173,20 @@ python -m a2.models.eval --predictions a2/data/gold/predictions/<timestamp>.parq
 python -m a2.models.eval --no-baseline                     # metrics only, no gate
 ```
 
-Writes `a2/models/evals/<timestamp>.md` and `.json`: per-source CV, every combo's CV metrics with a
-participant-bootstrap 95% interval and Brier score, test results (false alarms per video for
-single-class sets), and a threshold sweep for the selected combo (read-only). The **gate** passes
-when the selected combo's mean CV balanced accuracy, over the participants both runs scored, drops
-by at most 0.02, and no single-class test false-alarm rate rises.
+It reads the training report written with the predictions (same timestamp) for the selected combo
+and the experiment's headline source (`selection.metric_source`, e.g. `ui_prmd`). Writes
+`a2/models/evals/<timestamp>.md` and `.json`:
+
+| Section | What it shows |
+|---|---|
+| Gate | PASS when the selected combo's mean CV balanced accuracy, over the participants both runs scored, drops by at most 0.02 vs the baseline's selection, and no single-class test false-alarm rate rises |
+| CV by source | One table per source (headline first in importance): BA with a participant-bootstrap 95% interval, ROC-AUC, Brier, pooled detection and false-alarm rates; `_excl_ai` without AI videos |
+| Test | Test BA for two-label sets; false alarms per single-class set and per video |
+| All CV pooled | Every CV participant together, mixing sources; reference only |
+| Threshold sweep | For the selected combo, per threshold: headline CV BA and missed incorrect reps, other sources' CV detection and false alarms, test false alarms. Read-only |
+
+With `--register`, the gate result is written into the saved model's card (status `registered`
+or `rejected`), and a PASS moves `registry/LATEST`. The eval report names the model and its status.
 
 ## Reading the report
 

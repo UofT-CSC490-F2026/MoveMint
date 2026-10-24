@@ -185,6 +185,10 @@ class PipelineTests(unittest.TestCase):
         candidate = evaluation.evaluate_run(paths["predictions"], self.gold_base, reports_dir=out / "reports",
                                             n_bootstrap=50)
         self.assertIn("senior", next(iter(candidate["combos"]))["cv_by_source"])
+        self.assertEqual(candidate["headline_source"], "clinic")  # from the training report's selection
+        sweep = next(iter(candidate["combos"]))["threshold_sweep"][0]
+        self.assertIn("senior", sweep["cv_other_sources"])
+        self.assertIn("## CV by source", evaluation.render_markdown({"timestamp": "t", "candidate": candidate}))
         comparison = evaluation.compare(candidate, candidate)
         self.assertTrue(comparison["gate"]["passed"])
         self.assertEqual(comparison["selected"]["cv_balanced_accuracy_delta"], 0.0)
