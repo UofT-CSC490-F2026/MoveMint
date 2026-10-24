@@ -162,6 +162,15 @@ checks it against the fitted model). The app must compute the input features wit
 code as gold (`a2/pipelines/shared/features.py`) and the reference with `reference.py`, from at
 least 3 calibration reps.
 
+## Training on AWS
+
+The training workflow (`movemint-<env>-training`, see
+[WORKFLOW.md](../infra/WORKFLOW.md#model-training)) runs this train → eval → gate
+sequence on Fargate. It uses an accepted cloud gold run, plus the pinned experiment
+config, YouTube manifest and frozen baseline. Its outputs and model card stay in S3, and
+the run's `SUCCESS.json` records `registered` or `rejected`. This git registry changes
+only when someone copies a model in deliberately.
+
 ## Evaluate
 
 `a2.models.eval` scores a saved predictions run without refitting anything, so it can't leak test

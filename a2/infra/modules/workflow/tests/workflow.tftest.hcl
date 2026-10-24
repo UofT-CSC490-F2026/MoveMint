@@ -262,3 +262,29 @@ run "gold_instance_writes_only_gold_runs" {
     error_message = "Gold resources must not collide with the silver workflow's names."
   }
 }
+
+run "training_instance_writes_only_training_runs" {
+  command = apply
+  variables {
+    name       = "training"
+    log_name   = "training"
+    datasets   = ["training"]
+    run_prefix = "train-"
+  }
+
+  assert {
+    condition = [for statement in jsondecode(aws_iam_role_policy.worker["process"].policy).Statement : statement.Resource if statement.Action == ["s3:PutObject"]][0] == [
+      "arn:aws:s3:::movemint-dev-cleaned-x/runs/train-*/attempts/*/training/*",
+      "arn:aws:s3:::movemint-dev-cleaned-x/runs/train-*/attempts/*/processed.json",
+    ]
+    error_message = "Training may write only its artifacts and receipt in train-* runs."
+  }
+  assert {
+    condition     = alltrue([for policy in aws_iam_role_policy.worker : length(jsondecode(policy.policy).Statement) == 2])
+    error_message = "Training stages use boto3 only: no listing, bucket-location or multipart grants."
+  }
+  assert {
+    condition     = aws_sfn_state_machine.pipeline.name == "movemint-dev-training"
+    error_message = "Each pipeline gets its own state machine."
+  }
+}

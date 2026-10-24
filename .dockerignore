@@ -12,5 +12,6 @@
 !a2/infra/worker/**
 !a2/models/
 !a2/models/pose_landmarker_full.task
+!a2/models/*.py
 **/__pycache__
 **/tests

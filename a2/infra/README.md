@@ -1,10 +1,11 @@
 # MoveMint infrastructure: data platform
 
 Terraform for MoveMint's A2 data platform on AWS. It stores raw and cleaned
-exercise-pose data in S3 and runs the clinical (UI-PRMD) and YouTube pipelines
-on Fargate through a Step Functions workflow that processes, independently
-verifies, and then publishes each run. Web-app hosting, databases, the gold
-layer, and model training are outside this scope.
+exercise-pose data in S3 and runs every data pipeline on Fargate through Step
+Functions workflows that process, independently verify, and then publish each run:
+clinical (UI-PRMD) and YouTube bronze → silver, silver → gold, webcam sessions →
+session gold, and model training with its evaluation gate. Web-app hosting, user
+login, databases and model serving are outside this scope.
 
 | Document | Contents |
 |---|---|
@@ -34,9 +35,11 @@ three separate Fargate tasks, each with its own IAM role that can write only tha
 stage's objects. Only verified outputs can be published, and consumers read the
 accepted outputs from `SUCCESS.json`. See [WORKFLOW.md](WORKFLOW.md).
 
-A second instance of the same module, `movemint-<env>-gold`, builds the gold
-tables from accepted silver runs. Its request pins their `SUCCESS.json` versions
-instead of uploading sources. See [Silver to gold](WORKFLOW.md#silver-to-gold).
+The same module is instantiated four times per environment: the silver workflow
+above, plus `movemint-<env>-gold`, `-frontend` and `-training`. Each may write only
+its own runs (`gold-*`, `frontend-*`, `train-*`). Gold and training requests pin
+earlier runs' `SUCCESS.json` versions instead of uploading data again. See the
+[workflow table](WORKFLOW.md).
 
 ## Layout
 
@@ -54,7 +57,7 @@ infra/
     workflow/          # Stage tasks and roles, Step Functions, failure alerts
     backup/            # Daily AWS Backup plan for an environment's buckets
   containers/          # Dockerfiles for the clinical and workflow images
-  worker/              # Code that runs inside the workflow's Fargate tasks (packaged in the image)
+  worker/              # Code inside the Fargate tasks: one worker per dataset (packaged in the image)
   scripts/             # Operator CLIs: publish an image, prepare/start/inspect runs
   tests/               # Python unit tests for the scripts and worker (no AWS needed)
   evidence/            # Dated deployment and verification records
@@ -174,7 +177,7 @@ Python appears only where Terraform does not apply:
 
 | Code | Why it is not Terraform |
 |---|---|
-| `worker/` | The pipeline workload itself: process, verify and record. Terraform deploys it as a digest-pinned container image. |
+| `worker/` | The pipeline workload itself: process, verify and record for each dataset (silver, gold, frontend, training). Terraform deploys it as a digest-pinned container image. |
 | `scripts/workflow.py` | Uploads one run's inputs and starts or inspects an execution. Runs are data operations, not infrastructure state: as Terraform resources, every run would live in state and `destroy` would delete data. |
 | `scripts/publish_image.py` | Builds the image, smoke-tests real inference, pushes it, and pins the digest in tfvars. Building artifacts is a release step, so Terraform deploys only an immutable image that already passed its checks. |
 | `scripts/s3_runtime.py` | Shared helper for the two CLIs: reads Terraform outputs and lends them temporary AWS CLI credentials. |

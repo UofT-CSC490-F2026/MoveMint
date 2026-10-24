@@ -50,7 +50,7 @@ class GoldWorkflowTests(unittest.TestCase):
 
     def run_gold(self, run_id, silver_runs=("clinical-001", "youtube-001"), previous=None, **options):
         request = workflow.prepare_gold(self.s3, STORAGE, run_id, list(silver_runs), previous, **options)
-        manifest = gold.load_gold_manifest(self.s3, request, "raw", "cleaned")
+        manifest = gold.load_manifest(self.s3, request, "raw", "cleaned")
         attempt = str(uuid4())
         output = worker.attempt_location(request, attempt, "cleaned")
         gold.process(self.s3, request, manifest, attempt, output)
@@ -88,7 +88,7 @@ class GoldWorkflowTests(unittest.TestCase):
 
     def test_changed_gold_output_is_rejected_before_verification(self):
         request = workflow.prepare_gold(self.s3, STORAGE, "gold-001", ["clinical-001", "youtube-001"])
-        manifest = gold.load_gold_manifest(self.s3, request, "raw", "cleaned")
+        manifest = gold.load_manifest(self.s3, request, "raw", "cleaned")
         attempt = str(uuid4())
         output = worker.attempt_location(request, attempt, "cleaned")
         gold.process(self.s3, request, manifest, attempt, output)
@@ -99,7 +99,7 @@ class GoldWorkflowTests(unittest.TestCase):
 
     def test_output_that_differs_from_recomputation_is_not_verified(self):
         request = workflow.prepare_gold(self.s3, STORAGE, "gold-001", ["clinical-001", "youtube-001"])
-        manifest = gold.load_gold_manifest(self.s3, request, "raw", "cleaned")
+        manifest = gold.load_manifest(self.s3, request, "raw", "cleaned")
         attempt = str(uuid4())
         output = worker.attempt_location(request, attempt, "cleaned")
         build = gold.build_gold
@@ -125,19 +125,19 @@ class GoldWorkflowTests(unittest.TestCase):
             version = self.s3.put_object(Bucket="raw", Key="uploads/gold-001/request.json", Body=content)["VersionId"]
             changed = {**request, "manifest_version": version, "manifest_sha256": hashlib.sha256(content).hexdigest()}
             with self.subTest(manifest=manifest), self.assertRaises(ValueError):
-                gold.load_gold_manifest(self.s3, changed, "raw", "cleaned")
+                gold.load_manifest(self.s3, changed, "raw", "cleaned")
 
     def test_inputs_must_be_unchanged_accepted_runs_of_distinct_datasets(self):
         with self.assertRaisesRegex(ValueError, "not a gold run"):
             workflow.prepare_gold(self.s3, STORAGE, "gold-001", ["clinical-001"], previous_run="youtube-001")
         self.accept_silver("clinical-002", "clinical", n_participants=3)
         request = workflow.prepare_gold(self.s3, STORAGE, "gold-002", ["clinical-001", "clinical-002"])
-        manifest = gold.load_gold_manifest(self.s3, request, "raw", "cleaned")
+        manifest = gold.load_manifest(self.s3, request, "raw", "cleaned")
         with self.assertRaisesRegex(ValueError, "one accepted run per silver dataset"):
             with gold.staged_inputs(self.s3, manifest, "cleaned"):
                 self.fail("Two runs of one dataset must not be staged")
         request = workflow.prepare_gold(self.s3, STORAGE, "gold-003", ["clinical-001"])
-        manifest = gold.load_gold_manifest(self.s3, request, "raw", "cleaned")
+        manifest = gold.load_manifest(self.s3, request, "raw", "cleaned")
         manifest["silver_runs"][0]["sha256"] = "f" * 64
         with self.assertRaisesRegex(ValueError, "changed"):
             with gold.staged_inputs(self.s3, manifest, "cleaned"):

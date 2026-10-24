@@ -85,15 +85,20 @@ module "workflow" {
   alert_emails       = var.alert_emails
 }
 
-# The silver-to-gold workflow: same module and image, its own state machine and gold-* runs.
-module "gold_workflow" {
-  count              = var.workflow_image == null ? 0 : 1
+# Gold, frontend and training each get their own state machine from the same module and
+# image. Each may write only its own runs (gold-*, frontend-*, train-*).
+module "pipeline_workflows" {
+  for_each = var.workflow_image == null ? {} : {
+    gold     = "gold-"
+    frontend = "frontend-"
+    training = "train-"
+  }
   source             = "../../modules/workflow"
   environment        = local.environment
-  name               = "gold"
-  log_name           = "gold"
-  datasets           = ["gold"]
-  run_prefix         = "gold-"
+  name               = each.key
+  log_name           = each.key
+  datasets           = [each.key]
+  run_prefix         = each.value
   image              = var.workflow_image
   image_repository   = local.image_repository
   cluster_arn        = module.clinical_compute.cluster_arn

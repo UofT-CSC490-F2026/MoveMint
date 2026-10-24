@@ -1,9 +1,11 @@
 """Version-pinned processing, verification, and conditional publication on Fargate."""
 
 import argparse
+import base64
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import hashlib
+import importlib
 import json
 import logging
 import os
@@ -30,6 +32,24 @@ MISSING_OBJECT_CODES = ("NoSuchKey", "NoSuchVersion")
 
 
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+SILVER_DATASETS = ("clinical", "youtube")
+# Datasets with their own workflow; each workflow's IAM may write only runs with its prefix.
+RUN_PREFIXES = {"gold": "gold-", "frontend": "frontend-", "training": "train-"}
+DATASETS = SILVER_DATASETS + tuple(RUN_PREFIXES)
+SILVER_TABLES = ("recordings", "pose_frames", "rep_annotations")
+# Folder and file of every output an accepted attempt holds, per dataset.
+OUTPUT_FILES = {
+    "clinical": ("ui_prmd", {name: f"{name}.parquet" for name in SILVER_TABLES}),
+    "youtube": ("youtube", {name: f"{name}.parquet" for name in SILVER_TABLES}),
+    "gold": ("gold", {name: f"{name}.parquet" for name in ("rep_features", "rep_baselines", "participant_splits")}),
+    "frontend": ("frontend", {name: f"{name}.parquet" for name in (
+        *SILVER_TABLES, "session_calibrations", "session_rep_features", "rep_baselines")}),
+    "training": ("training", {"predictions": "predictions.parquet", "report": "report.json", "report_md": "report.md",
+                              "eval": "eval.json", "eval_md": "eval.md", "model": "model.joblib",
+                              "model_card": "model_card.json", "export": "export.json"}),
+}
+# Only logreg and rules_v1 models have a plain-JSON export for the app.
+OPTIONAL_OUTPUTS = {"training": {"export"}}
 
 
 def aws_client(service):
@@ -54,10 +74,11 @@ def validate_request(request):
             raise ValueError(f"Missing request field: {field}")
     if not RUN_ID.fullmatch(request["run_id"]):
         raise ValueError("run_id must contain 1-64 letters, digits, underscores or hyphens")
-    if request["dataset"] not in ("clinical", "youtube", "gold"):
+    if request["dataset"] not in DATASETS:
         raise ValueError("Unknown dataset")
-    if (request["dataset"] == "gold") != request["run_id"].startswith("gold-"):
-        raise ValueError("Gold run IDs, and only gold run IDs, start with gold-")
+    for dataset, prefix in RUN_PREFIXES.items():
+        if (request["dataset"] == dataset) != request["run_id"].startswith(prefix):
+            raise ValueError(f"{dataset} run IDs, and only {dataset} run IDs, start with {prefix}")
     if not re.fullmatch(r"[a-f0-9]{64}", request["manifest_sha256"]):
         raise ValueError("Invalid manifest SHA-256")
     if request["manifest_version"] == "null":
@@ -135,25 +156,43 @@ def download_pinned(s3, bucket, key, entry, path):
     return path
 
 
+def silver_source_files(root, dataset):
+    """Relative paths a complete clinical or YouTube upload must contain, from the staged sources."""
+    if dataset == "clinical":
+        return set(local_source_files(root))
+    curated = load_manifest(root / "manifest.json")
+    expected = {"manifest.json"}
+    for source in curated["sources"]:
+        sidecar = f"{source['video_id']}.info.json"
+        info = json.loads((root / sidecar).read_text(encoding="utf-8"))
+        expected.update((sidecar, source_filename(info, source["video_id"])))
+    return expected
+
+
 @contextmanager
-def staged_sources(s3, manifest):
+def staged_sources(s3, manifest, expected_files=None):
+    """Download every pinned source; expected_files(root) names the complete file set (default: silver)."""
     bucket, prefix = split_uri(manifest["raw_uri"])
     with tempfile.TemporaryDirectory(prefix="movemint-workflow-") as directory:
         root = Path(directory)
         for entry in manifest["files"]:
             download_pinned(s3, bucket, f"{prefix}/{entry['path']}", entry, root / entry["path"])
-        if manifest["dataset"] == "clinical":
-            expected = set(local_source_files(root))
+        if expected_files is None:
+            expected = silver_source_files(root, manifest["dataset"])
         else:
-            curated = load_manifest(root / "manifest.json")
-            expected = {"manifest.json"}
-            for source in curated["sources"]:
-                sidecar = f"{source['video_id']}.info.json"
-                info = json.loads((root / sidecar).read_text(encoding="utf-8"))
-                expected.update((sidecar, source_filename(info, source["video_id"])))
+            expected = expected_files(root)
         if expected != {entry["path"] for entry in manifest["files"]}:
             raise ValueError("Manifest file set does not match the selected dataset")
         yield root
+
+
+def upload(s3, bucket, key, path):
+    """Create one object from a local file; refuses to replace an existing key."""
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256")
+        stream.seek(0)
+        s3.put_object(Bucket=bucket, Key=key, Body=stream, IfNoneMatch="*",
+                      ChecksumSHA256=base64.b64encode(digest.digest()).decode())
 
 
 def object_info(s3, uri, version=None):
@@ -181,22 +220,60 @@ def check_identity(document, request, attempt_id):
 
 
 def output_tables(dataset):
-    """Output folder and table names that an accepted attempt of this dataset contains."""
-    if dataset == "gold":
-        return "gold", ("rep_features", "rep_baselines", "participant_splits")
-    return ("ui_prmd" if dataset == "clinical" else "youtube"), ("recordings", "pose_frames", "rep_annotations")
+    """Output folder and output names that an accepted attempt of this dataset contains."""
+    folder, files = OUTPUT_FILES[dataset]
+    return folder, tuple(files)
+
+
+def output_uri(output, dataset, name):
+    folder, files = OUTPUT_FILES[dataset]
+    return f"{output}/{folder}/{files[name]}"
 
 
 def check_outputs(document, request, output):
-    folder, names = output_tables(request["dataset"])
-    if set(document.get("outputs", {})) != set(names):
-        raise ValueError("Receipt must identify all three output tables")
+    dataset = request["dataset"]
+    names = set(OUTPUT_FILES[dataset][1])
+    present = set(document.get("outputs", {}))
+    if not names - OPTIONAL_OUTPUTS.get(dataset, set()) <= present <= names:
+        raise ValueError("Receipt must identify every output of this dataset")
     for name, entry in document["outputs"].items():
-        if (entry.get("uri") != f"{output}/{folder}/{name}.parquet"
+        if (entry.get("uri") != output_uri(output, dataset, name)
                 or not isinstance(entry.get("version_id"), str) or entry["version_id"] in ("", "null")
                 or not re.fullmatch(r"[a-f0-9]{64}", entry.get("sha256", ""))
                 or type(entry.get("size")) is not int or entry["size"] < 0):
             raise ValueError("Output reference must identify this attempt's versioned table")
+
+
+def success_uri(cleaned_bucket, run_id):
+    return f"s3://{cleaned_bucket}/runs/{run_id}/SUCCESS.json"
+
+
+def check_reference(ref, cleaned_bucket):
+    """A pinned SUCCESS.json reference: run ID, URI, version, size and SHA-256."""
+    if (not isinstance(ref, dict) or set(ref) != {"run_id", "uri", "version_id", "sha256", "size"}
+            or not isinstance(ref["run_id"], str) or not RUN_ID.fullmatch(ref["run_id"])
+            or ref["uri"] != success_uri(cleaned_bucket, ref["run_id"])
+            or not isinstance(ref["version_id"], str) or ref["version_id"] in ("", "null")
+            or not isinstance(ref["sha256"], str) or len(ref["sha256"]) != 64
+            or type(ref["size"]) is not int or ref["size"] < 0):
+        raise ValueError("Each input run needs a pinned SUCCESS.json version, size and SHA-256")
+    return ref
+
+
+def read_success(s3, ref, cleaned_bucket):
+    """Read a pinned success record and check that it names its own accepted outputs."""
+    bucket, key = split_uri(ref["uri"])
+    record, content = get_json(s3, bucket, key, ref["version_id"])
+    if len(content) != ref["size"] or hashlib.sha256(content).hexdigest() != ref["sha256"]:
+        raise ValueError(f"Success record changed: {ref['uri']}")
+    request = validate_request(dict(record.get("request") or {}))
+    if record.get("status") != "SUCCEEDED" or request["run_id"] != ref["run_id"]:
+        raise ValueError(f"Not an accepted run: {ref['run_id']}")
+    output = attempt_location(request, record.get("accepted_attempt", ""), cleaned_bucket)
+    if record.get("accepted_output_uri") != output:
+        raise ValueError(f"Success record does not point at its accepted attempt: {ref['run_id']}")
+    check_outputs(record, request, output)
+    return record
 
 
 def process(s3, request, manifest, attempt_id, output):
@@ -289,10 +366,11 @@ def main(argv=None):
     try:
         validate_request(request)
         stages = {"process": process, "verify": verify}
-        if request["dataset"] == "gold":
-            from . import gold_worker
-            manifest = gold_worker.load_gold_manifest(s3, request, os.environ["RAW_BUCKET"], os.environ["CLEANED_BUCKET"])
-            stages = {"process": gold_worker.process, "verify": gold_worker.verify}
+        if request["dataset"] in RUN_PREFIXES:
+            # Each dataset with its own workflow has a worker module with the same three entry points.
+            worker = importlib.import_module(f".{request['dataset']}_worker", __package__)
+            manifest = worker.load_manifest(s3, request, os.environ["RAW_BUCKET"], os.environ["CLEANED_BUCKET"])
+            stages = {"process": worker.process, "verify": worker.verify}
         else:
             manifest = load_request_manifest(s3, request, os.environ["RAW_BUCKET"])
         output = attempt_location(request, args.attempt_id, os.environ["CLEANED_BUCKET"])

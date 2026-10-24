@@ -124,9 +124,13 @@ def load_experiment(path=None, **overrides):
     return replace(experiment, **values)
 
 
-def ai_generated_participants(data, manifest=YOUTUBE_MANIFEST):
-    """Participants whose YouTube recordings come from a source marked ai_generated in the manifest."""
-    path = Path(manifest)
+def ai_generated_participants(data, manifest=None):
+    """Participants whose YouTube recordings come from a source marked ai_generated in the manifest.
+
+    manifest defaults to the module's YOUTUBE_MANIFEST, read at call time so a cloud worker can
+    point it at a pinned staged copy.
+    """
+    path = Path(YOUTUBE_MANIFEST if manifest is None else manifest)
     if not path.exists():
         return set()
     sources = json.loads(path.read_text(encoding="utf-8")).get("sources", [])

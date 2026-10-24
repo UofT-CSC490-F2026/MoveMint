@@ -30,13 +30,16 @@ Worker roles have no delete permission. Version IDs and SHA-256 values in each
 success record identify the accepted objects even if a privileged user later
 writes newer versions.
 
-The gold instance of this module (`datasets = ["gold"]`, `run_prefix = "gold-"`)
-keeps the same per-stage split inside `runs/gold-*`: process writes only
-`attempts/*/gold/*` and `processed.json`, verify only `verified.json`, and record
-only `runs/gold-*/SUCCESS.json`. Gold reads silver success records and tables
-through the same read grant. It works on staged local copies with plain boto3
-`GetObject`/`PutObject`, so its roles get no listing, bucket-location or
-multipart permissions.
+The gold, frontend and training instances of this module each set `datasets` to
+their one dataset and `run_prefix` to `gold-`, `frontend-` or `train-`. Each keeps the
+same per-stage split inside its own runs. For example, training's process role writes
+only `runs/train-*/attempts/*/training/*` and `processed.json`, verify only
+`verified.json`, and record only `runs/train-*/SUCCESS.json`. So no workflow can write
+another's runs.
+
+These instances read earlier runs' success records and outputs through the same read
+grant. They work on staged local copies with plain boto3 `GetObject`/`PutObject`, so
+their roles get no listing, bucket-location or multipart permissions.
 
 The orchestration role can run only the three pinned task definitions in its
 cluster, pass only their execution/task roles to ECS, and describe/stop tasks in

@@ -1,6 +1,8 @@
 """Prepare a complete input manifest, manually start a workflow, or inspect it.
 
-Silver requests pin uploaded raw sources; gold requests pin accepted silver SUCCESS.json records.
+Silver and frontend requests pin uploaded raw sources; gold requests pin accepted silver
+SUCCESS.json records; training requests pin an accepted gold run plus its uploaded config and
+frozen baseline. Requests that build on an earlier run pin that run's SUCCESS.json too.
 """
 
 import argparse
@@ -13,8 +15,10 @@ import time
 from uuid import uuid4
 
 from a2.infra.worker.verify_pipeline_s3 import local_source_files
-from a2.infra.worker.workflow_worker import RUN_ID, aws_client, json_bytes, put_json, validate_request, validate_source_path
-from a2.pipelines.shared.config import PROJECT_ROOT, GoldConfig
+from a2.infra.worker.workflow_worker import (
+    RUN_ID, RUN_PREFIXES, aws_client, json_bytes, put_json, validate_request, validate_source_path,
+)
+from a2.pipelines.shared.config import PROJECT_ROOT, FrontendConfig, GoldConfig
 from a2.pipelines.youtube import load_manifest
 from a2.pipelines.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL, validate_local_inputs
 from .s3_runtime import command_json, development_storage
@@ -23,6 +27,7 @@ from .s3_runtime import command_json, development_storage
 GOLD_DEFAULTS = GoldConfig(input_uri="", output_uri="")
 CLINICAL_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/UI-PRMD/Segmented"
 YOUTUBE_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/youtube"
+MODELS_DIRECTORY = PROJECT_ROOT / "a2/models"
 
 
 def prepare_clinical_inputs(source=None):
@@ -48,7 +53,42 @@ def prepare_youtube_inputs(manifest_path=None, source=None):
     return files
 
 
-def prepare(s3, storage, dataset, run_id, files):
+def prepare_frontend_inputs(source=None):
+    """Every landed <participant_id>/<session_id>.json session, checked before upload."""
+    from a2.infra.worker.frontend_worker import landed_files
+
+    source = Path(source if source is not None else FrontendConfig.load().landing_uri)
+    return {relative: source / relative for relative in sorted(landed_files(source))}
+
+
+def prepare_training_inputs(experiment, baseline_predictions=None, youtube_manifest=None, gold_base=None,
+                            reports_dir=None):
+    """The experiment config, YouTube manifest, and the frozen baseline's predictions, report and gold tables."""
+    import pyarrow.parquet as pq
+
+    from a2.models.eval import BASELINE_PREDICTIONS
+
+    gold_base = Path(gold_base if gold_base is not None else GoldConfig.load().output_uri)
+    predictions = Path(baseline_predictions if baseline_predictions is not None
+                       else gold_base / "predictions" / BASELINE_PREDICTIONS)
+    gold_runs = set(pq.read_table(predictions, columns=["gold_run_id"]).column("gold_run_id").to_pylist())
+    if len(gold_runs) != 1:
+        raise ValueError(f"{predictions}: expected predictions from one gold run")
+    gold_run_id = gold_runs.pop()
+    files = {"experiment.json": Path(experiment),
+             "youtube_manifest.json": Path(youtube_manifest if youtube_manifest is not None else DEFAULT_MANIFEST),
+             f"baseline/predictions/{predictions.name}": predictions,
+             f"baseline/reports/{predictions.stem}.json":
+                 Path(reports_dir if reports_dir is not None else MODELS_DIRECTORY / "reports") / f"{predictions.stem}.json"}
+    for name in ("rep_features", "participant_splits"):
+        files[f"baseline/gold/{gold_run_id}/{name}.parquet"] = gold_base / gold_run_id / f"{name}.parquet"
+    missing = [str(path) for path in files.values() if not path.is_file()]
+    if missing:
+        raise ValueError(f"Missing training inputs: {missing}")
+    return files
+
+
+def prepare(s3, storage, dataset, run_id, files, extra=None):
     prefix = f"uploads/{run_id}"
     # Validate identity before any upload. Uploading request.json is the commit
     # point: no run request is returned unless every versioned source was saved.
@@ -60,7 +100,7 @@ def prepare(s3, storage, dataset, run_id, files):
     for relative in files:
         validate_source_path(relative)
     manifest = {"schema_version": 1, "run_id": run_id, "dataset": dataset,
-                "raw_uri": f"s3://{storage.raw_bucket}/{prefix}/sources", "files": []}
+                "raw_uri": f"s3://{storage.raw_bucket}/{prefix}/sources", "files": [], **(extra or {})}
     for relative, path in files.items():
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256")
@@ -131,6 +171,16 @@ def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,
     return request
 
 
+def accepted_reference(s3, storage, run_id, dataset):
+    """Pinned SUCCESS.json reference to an accepted run of the given dataset (None passes through)."""
+    if run_id is None:
+        return None
+    reference, found = success_reference(s3, storage.cleaned_bucket, run_id)
+    if found != dataset:
+        raise ValueError(f"{run_id} is not a {dataset} run")
+    return reference
+
+
 def start(client, settings, request):
     validate_request(request)
     if not settings.get("state_machine_arn"):
@@ -148,46 +198,87 @@ def status(client, arn):
     return result
 
 
+def workflow_settings(dataset):
+    """Terraform settings of the state machine that runs this dataset's requests."""
+    if dataset in RUN_PREFIXES:
+        workflows = command_json("terraform", "-chdir=a2/infra/envs/dev", "output", "-json", "pipeline_workflows")
+        return workflows.get(dataset) or {}
+    return command_json("terraform", "-chdir=a2/infra/envs/dev", "output", "-json", "workflow")
+
+
+def check_prepare_options(parser, args):
+    """Each dataset accepts only its own options; builds on earlier runs must choose explicitly."""
+    allowed = {"clinical": {"source_dir"}, "youtube": {"source_dir", "manifest"},
+               "gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test"},
+               "frontend": {"source_dir", "previous_run", "fresh_baselines"},
+               "training": {"gold_run", "experiment", "baseline_predictions", "manifest", "seed", "n_bootstrap"}}
+    defaults = {"n_test": GOLD_DEFAULTS.n_test_participants, "n_bootstrap": 1000}
+    used = {name for name in set().union(*allowed.values())
+            if getattr(args, name) not in (None, False, defaults.get(name))}
+    extra = used - allowed[args.dataset]
+    if extra:
+        parser.error(f"{args.dataset} does not take " + ", ".join("--" + name.replace("_", "-") for name in sorted(extra)))
+    if args.dataset == "gold" and (not args.silver_runs or not (args.previous_run or args.fresh_split)):
+        parser.error("gold needs --silver-runs and either --previous-run (keep split roles) or --fresh-split")
+    if args.dataset == "frontend" and not (args.previous_run or args.fresh_baselines):
+        parser.error("frontend needs --previous-run (keep baselines) or --fresh-baselines")
+    if args.dataset == "training" and not (args.gold_run and args.experiment):
+        parser.error("training needs --gold-run and --experiment")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     upload = commands.add_parser("prepare")
-    upload.add_argument("dataset", choices=("clinical", "youtube", "gold"))
+    upload.add_argument("dataset", choices=("clinical", "youtube", "gold", "frontend", "training"))
     upload.add_argument("--run-id", required=True)
     upload.add_argument("--request-file", type=Path, required=True)
     upload.add_argument("--source-dir", type=Path, help="Local dataset directory (defaults to the cached sample)")
     upload.add_argument("--manifest", type=Path, help="YouTube annotation manifest (defaults to the curated sample)")
     upload.add_argument("--silver-runs", nargs="+", metavar="RUN_ID", help="Gold: accepted silver run IDs, one per dataset")
     split = upload.add_mutually_exclusive_group()
-    split.add_argument("--previous-run", metavar="RUN_ID", help="Gold: accepted gold run whose split roles are kept")
+    split.add_argument("--previous-run", metavar="RUN_ID",
+                       help="Gold: accepted gold run whose split roles are kept; "
+                            "frontend: accepted frontend run whose complete baselines are kept")
     split.add_argument("--fresh-split", action="store_true", help="Gold: draw new split roles (first gold run only)")
-    upload.add_argument("--seed", type=int, default=GOLD_DEFAULTS.split_seed, help="Gold: split seed")
+    split.add_argument("--fresh-baselines", action="store_true", help="Frontend: build every baseline from these sessions")
+    upload.add_argument("--seed", type=int, help=f"Gold: split seed (default {GOLD_DEFAULTS.split_seed}); "
+                                                  "training: evaluation bootstrap seed (default 490)")
     upload.add_argument("--n-test", type=int, default=GOLD_DEFAULTS.n_test_participants, help="Gold: test participants per dataset")
+    upload.add_argument("--gold-run", metavar="RUN_ID", help="Training: accepted gold run to train on")
+    upload.add_argument("--experiment", type=Path, help="Training: experiment config, e.g. a2/models/configs/senior_pooled_v1.json")
+    upload.add_argument("--baseline-predictions", type=Path,
+                        help="Training: frozen baseline predictions (default: the eval module's baseline)")
+    upload.add_argument("--n-bootstrap", type=int, default=1000, help="Training: evaluation bootstrap samples")
     launch = commands.add_parser("start")
     launch.add_argument("--request-file", type=Path, required=True)
     launch.add_argument("--wait", action="store_true")
     inspect = commands.add_parser("status")
     inspect.add_argument("execution_arn")
     args = parser.parse_args(argv)
-    if args.command == "prepare" and args.dataset == "clinical" and args.manifest:
-        parser.error("--manifest selects YouTube annotations; clinical uses its complete source directory")
-    if args.command == "prepare" and args.dataset == "gold":
-        if args.source_dir or args.manifest or not args.silver_runs:
-            parser.error("gold takes --silver-runs, not --source-dir or --manifest")
-        if not (args.previous_run or args.fresh_split):
-            parser.error("gold needs --previous-run (keep split roles) or --fresh-split")
-    elif args.command == "prepare" and (args.silver_runs or args.previous_run or args.fresh_split):
-        parser.error("--silver-runs, --previous-run and --fresh-split apply only to gold")
+    if args.command == "prepare":
+        check_prepare_options(parser, args)
     with development_storage() as storage:
+        s3 = aws_client("s3") if args.command == "prepare" else None
         if args.command == "prepare" and args.dataset == "gold":
-            request = prepare_gold(aws_client("s3"), storage, args.run_id, args.silver_runs,
-                                   args.previous_run, args.seed, args.n_test)
+            seed = GOLD_DEFAULTS.split_seed if args.seed is None else args.seed
+            request = prepare_gold(s3, storage, args.run_id, args.silver_runs, args.previous_run, seed, args.n_test)
+        elif args.command == "prepare" and args.dataset == "frontend":
+            previous = accepted_reference(s3, storage, args.previous_run, "frontend")
+            request = prepare(s3, storage, "frontend", args.run_id, prepare_frontend_inputs(args.source_dir),
+                              {"previous_frontend": previous})
+        elif args.command == "prepare" and args.dataset == "training":
+            gold_run = accepted_reference(s3, storage, args.gold_run, "gold")
+            files = prepare_training_inputs(args.experiment, args.baseline_predictions, args.manifest)
+            request = prepare(s3, storage, "training", args.run_id, files,
+                              {"gold_run": gold_run, "n_bootstrap": args.n_bootstrap,
+                               "seed": 490 if args.seed is None else args.seed})
         elif args.command == "prepare":
             options = {"source": args.source_dir} if args.source_dir else {}
             if args.dataset == "youtube" and args.manifest:
                 options["manifest_path"] = args.manifest
             files = {"clinical": prepare_clinical_inputs, "youtube": prepare_youtube_inputs}[args.dataset](**options)
-            request = prepare(aws_client("s3"), storage, args.dataset, args.run_id, files)
+            request = prepare(s3, storage, args.dataset, args.run_id, files)
         if args.command == "prepare":
             path = args.request_file if args.request_file.is_absolute() else PROJECT_ROOT / args.request_file
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -199,8 +290,7 @@ def main(argv=None):
             result = status(client, args.execution_arn)
         else:
             request = json.loads(args.request_file.read_text(encoding="utf-8"))
-            output = "gold_workflow" if request.get("dataset") == "gold" else "workflow"
-            settings = command_json("terraform", "-chdir=a2/infra/envs/dev", "output", "-json", output)
+            settings = workflow_settings(request.get("dataset"))
             arn = start(client, settings, request)
             print(f"Execution: {arn}", flush=True)
             result = status(client, arn)

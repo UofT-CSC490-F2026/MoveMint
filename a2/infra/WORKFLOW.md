@@ -1,16 +1,27 @@
-# Running the clinical, YouTube and gold workflows
+# Running the data workflows
 
-The Standard Step Functions workflow runs the existing Python pipelines on
-Fargate, verifies their persisted outputs in a separate task, then records the
-accepted attempt in S3. It starts once per complete manifest, with no per-file S3
+Four Standard Step Functions workflows run the existing Python pipelines on
+Fargate. Each verifies its persisted outputs in a separate task, then records the
+accepted attempt in S3. All four come from the same `modules/workflow` source and
+worker image:
+
+| State machine | Request `dataset` | Run IDs | Inputs | Pipeline |
+|---|---|---|---|---|
+| `movemint-<env>-pipeline` | `clinical`, `youtube` | any other | Uploaded raw sources | bronze → silver |
+| `movemint-<env>-gold` | `gold` | `gold-*` | Accepted silver runs | silver → gold ([below](#silver-to-gold)) |
+| `movemint-<env>-frontend` | `frontend` | `frontend-*` | Uploaded webcam session JSON | sessions → silver → session gold ([below](#frontend-sessions)) |
+| `movemint-<env>-training` | `training` | `train-*` | An accepted gold run + uploaded config and baseline | train → evaluate → gate ([below](#model-training)) |
+
+Each workflow can write only its own runs. `start` picks the state machine from the
+request's `dataset`. It starts once per complete manifest, with no per-file S3
 trigger. The client can disconnect after starting an execution. Runs are
 started by hand because a run needs a complete, reviewed set of inputs; there is
 no schedule or upload trigger.
 
 ```text
 Complete version-pinned input manifest + run ID
-  → Process clinical or YouTube sources
-  → Verify source bytes and canonical Parquet tables
+  → Process (clinical, YouTube, gold, frontend or training)
+  → Verify the persisted outputs in a separate task
   → Conditionally create runs/<run_id>/SUCCESS.json
 ```
 
@@ -78,7 +89,7 @@ the uploaded prefix causes verification to fail.
 
 ## Silver to gold
 
-A second state machine, `movemint-<env>-gold`, builds the gold tables
+`movemint-<env>-gold` builds the gold tables
 (`rep_features`, `rep_baselines`, `participant_splits`) from **accepted** silver
 runs. It uses the same `modules/workflow` source, worker image, attempt/retry rules
 and publication role design as the silver workflow, so nothing is uploaded from
@@ -105,7 +116,7 @@ python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/gold
 
 Preparation reads each named `SUCCESS.json`, refuses runs that are not accepted, and
 pins its version, size and SHA-256 in `uploads/<run_id>/request.json` (written once).
-`start` picks the gold state machine from the request's `dataset`. You must choose
+You must choose
 `--previous-run` or `--fresh-split`. The cloud has no mutable `LATEST` pointer, so an
 omitted flag cannot silently redraw the test set. `--seed` and `--n-test` default to
 `GoldConfig` (490 and 2).
@@ -127,7 +138,89 @@ Verification restages the pinned inputs and reruns gold with the receipt's times
 and previous split. It requires table- and metadata-level equality with the uploaded
 versions, one feature row for every segmented silver rep, and unchanged rows for every
 previously split participant. Unsegmented silver datasets are skipped by gold itself.
-Model training (`a2.models.train`) is not part of this workflow.
+
+## Frontend sessions
+
+`movemint-<env>-frontend` runs [`a2.pipelines.frontend`](../pipelines/README.md) on
+landed webcam sessions: the landmark JSON the browser posts, never video. It builds
+silver and then inference-ready session gold (`session_calibrations`,
+`session_rep_features`, `rep_baselines`). Sessions are unlabeled; nothing here trains.
+Runs are batches started by hand, like the others. The in-browser feedback does not
+wait for them.
+
+```text
+Landed <participant_id>/<session_id>.json files [+ previous accepted frontend run]
+  → Stage pinned sessions, run silver then session gold, upload the six tables
+  → Verify: recompute both from the same pinned inputs and timestamp; tables must match exactly
+  → Conditionally create runs/<frontend-run_id>/SUCCESS.json
+```
+
+```sh
+# First run: build every person's baseline from these sessions.
+python -m a2.infra.scripts.workflow prepare frontend --run-id frontend-example-001 --source-dir a2/data/frontend/landing --fresh-baselines --request-file a2/infra/.requests/frontend.json
+# Later runs: keep each person's complete baseline from the last accepted run.
+python -m a2.infra.scripts.workflow prepare frontend --run-id frontend-example-002 --source-dir NEW-LANDING-DIR --previous-run frontend-example-001 --request-file a2/infra/.requests/frontend-2.json
+python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/frontend.json --wait
+```
+
+`--source-dir` defaults to `FRONTEND_LANDING_URI`. Preparation checks every file
+before uploading: it must be a valid payload stored at
+`<participant_id>/<session_id>.json` with matching IDs. You must choose
+`--previous-run` or `--fresh-baselines`. A baseline is a person's first
+`N_CALIBRATION_REPS` usable reps, so silently rebuilding it from later sessions would
+change what their reps are compared against. Outputs land in
+`runs/<frontend-run_id>/attempts/<uuid>/frontend/`, all six tables in one folder.
+Verification also requires one silver recording per landed session, and every
+complete previous baseline unchanged.
+
+## Model training
+
+`movemint-<env>-training` runs [`a2.models.train`](../models/README.md) on an accepted
+gold run, saves the selected model, evaluates it with `a2.models.eval` against the
+frozen baseline, and records the gate. A run whose gate fails still succeeds: its
+model card says `rejected`, and `SUCCESS.json` records why.
+
+```text
+Accepted gold SUCCESS.json + uploaded experiment config, YouTube manifest and frozen baseline
+  → Train, save the selected model, evaluate it against the baseline, record the gate
+  → Verify: predictions vs gold and split roles, model reload, recomputed evaluation and gate
+  → Conditionally create runs/<train-run_id>/SUCCESS.json
+```
+
+```sh
+python -m a2.infra.scripts.workflow prepare training --run-id train-example-001 --gold-run gold-example-001 --experiment a2/models/configs/senior_pooled_v1.json --request-file a2/infra/.requests/training.json
+python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/training.json --wait
+```
+
+Preparation uploads these and pins each one:
+
+- the experiment config (required; there is no implicit default);
+- the YouTube annotation manifest (`--manifest`, default the curated one), which marks
+  AI-generated videos. Without it, training would silently treat no one as AI-generated;
+- the frozen baseline: its predictions (`--baseline-predictions`, default the eval
+  module's baseline), its training report, and the two gold tables it was scored on.
+
+`--seed` (490) and `--n-bootstrap` (1000) control the evaluation. Outputs land in
+`runs/<train-run_id>/attempts/<uuid>/training/`:
+
+```text
+predictions.parquet  report.json  report.md  eval.json  eval.md
+model.joblib  model_card.json  export.json (logreg and rules_v1 only)
+```
+
+Verification does **not** retrain, because multithreaded LightGBM is not guaranteed
+to be bit-identical. Instead it checks that:
+
+- every prediction is a usable rep of the pinned gold run;
+- test predictions belong to test participants and CV predictions to train_pool ones;
+- the model reloads and matches its card;
+- the report, card, evaluation and export agree;
+- the evaluation and gate, which are deterministic, recompute exactly from the stored predictions.
+
+The git registry (`a2/models/registry/`, `LATEST`) is not changed. In the cloud, an
+accepted training run's `SUCCESS.json`, with `summary.status = "registered"`, is the
+registry entry. To use that model in the app, copy its `model.joblib`,
+`model_card.json` and `export.json` into the git registry deliberately.
 
 ## Attempts and publication
 
@@ -185,14 +278,15 @@ version, the request-manifest version/hash, and the container image digest.
 
 ## Operations
 
-Workflow history is in Step Functions. Worker logs are in
-`/movemint/<env>/workflow-worker`, and state machine logs in
-`/movemint/<env>/workflow`, with execution payload logging disabled. Failed,
+Workflow history is in Step Functions. The silver workflow's worker logs are in
+`/movemint/<env>/workflow-worker` and its state machine logs in `/movemint/<env>/workflow`.
+The others use `/movemint/<env>/<gold|frontend|training>-worker` and
+`/movemint/<env>/<gold|frontend|training>`. Execution payload logging is disabled. Failed,
 timed-out, and aborted executions email the environment's `alert_emails`. Inspect task
 failures and the preserved attempt receipts before rerunning. Do not overwrite
 inputs or reuse a logical run ID for another manifest.
 
-Three task definitions share the digest-pinned image, with a read-only root
+Each state machine has three task definitions. All share the digest-pinned image, with a read-only root
 filesystem, UID 10001, and writable ephemeral `/tmp`. Size and timeouts default to
 1 vCPU, 4 GiB, and 20/20/10 minutes per stage, and are variables of the workflow module. They use the
 existing HTTPS-only task network and S3 gateway endpoint, with no inbound rules.
@@ -207,6 +301,6 @@ trigger, database, or web application in this workflow.
 Run the workflow contract tests together with the pipeline tests it depends on:
 
 ```sh
-python -m unittest a2.infra.tests.test_workflow a2.infra.tests.test_gold_workflow a2.pipelines.tests.test_gold_pipeline a2.infra.tests.test_s3_runners a2.pipelines.tests.test_local_runner a2.pipelines.tests.test_ui_prmd a2.pipelines.tests.test_dataset_mapper a2.pipelines.tests.test_youtube a2.pipelines.tests.test_youtube_pose -q
+python -m unittest a2.infra.tests.test_workflow a2.infra.tests.test_gold_workflow a2.infra.tests.test_frontend_workflow a2.infra.tests.test_training_workflow a2.pipelines.tests.test_gold_pipeline a2.pipelines.tests.test_frontend a2.infra.tests.test_s3_runtime a2.pipelines.tests.test_local_runner a2.pipelines.tests.test_ui_prmd a2.pipelines.tests.test_dataset_mapper a2.pipelines.tests.test_youtube a2.pipelines.tests.test_youtube_pose -q
 terraform -chdir=a2/infra/modules/workflow test
 ```

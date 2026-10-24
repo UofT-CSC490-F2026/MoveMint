@@ -8,15 +8,17 @@ locals {
     clinical = ["${local.attempt}/ui_prmd/*"]
     youtube  = ["${local.attempt}/youtube/*", "${local.attempt}/inference_pose_frames.parquet"]
     gold     = ["${local.attempt}/gold/*"]
+    frontend = ["${local.attempt}/frontend/*"]
+    training = ["${local.attempt}/training/*"]
   }
   write_paths = {
     process = concat(flatten([for dataset in var.datasets : local.dataset_outputs[dataset]]), ["${local.attempt}/processed.json"])
     verify  = ["${local.attempt}/verified.json"]
     record  = ["${local.runs}/SUCCESS.json"]
   }
-  # Silver stages read and write tables through Arrow's S3 filesystem; gold uses
-  # plain boto3 GetObject/PutObject on staged local copies.
-  uses_arrow = length(setsubtract(var.datasets, ["gold"])) > 0
+  # Clinical and YouTube stages read and write tables through Arrow's S3 filesystem;
+  # gold, frontend and training use plain boto3 GetObject/PutObject on staged local copies.
+  uses_arrow = length(setintersection(var.datasets, ["clinical", "youtube"])) > 0
 
   task_trust = jsonencode({
     Version = "2012-10-17"

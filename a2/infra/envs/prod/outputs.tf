@@ -38,13 +38,15 @@ output "workflow" {
   }
 }
 
-output "gold_workflow" {
-  description = "Settings the workflow CLI uses to start silver-to-gold executions."
+output "pipeline_workflows" {
+  description = "Settings the workflow CLI uses to start gold, frontend and training executions, by dataset."
   value = {
-    region            = var.aws_region
-    state_machine_arn = try(module.gold_workflow[0].state_machine_arn, null)
-    log_group         = try(module.gold_workflow[0].log_group, null)
-    image             = var.workflow_image
-    alerts_topic_arn  = try(module.gold_workflow[0].alerts_topic_arn, null)
+    for dataset, workflow in module.pipeline_workflows : dataset => {
+      region            = var.aws_region
+      state_machine_arn = workflow.state_machine_arn
+      log_group         = workflow.log_group
+      image             = var.workflow_image
+      alerts_topic_arn  = workflow.alerts_topic_arn
+    }
   }
 }

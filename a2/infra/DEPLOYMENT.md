@@ -85,7 +85,7 @@ is simply not created, so infrastructure can be planned before any image exists.
 terraform -chdir=a2/infra/envs/dev plan -out=dev.tfplan
 terraform -chdir=a2/infra/envs/dev apply dev.tfplan
 terraform -chdir=a2/infra/envs/dev output -json workflow
-terraform -chdir=a2/infra/envs/dev output -json gold_workflow
+terraform -chdir=a2/infra/envs/dev output -json pipeline_workflows    # gold, frontend, training
 ```
 
 Always read the plan before applying. Existing buckets must never be replaced; a

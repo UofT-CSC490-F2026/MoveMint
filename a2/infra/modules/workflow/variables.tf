@@ -119,13 +119,13 @@ variable "datasets" {
   type        = list(string)
   default     = ["clinical", "youtube"]
   validation {
-    condition     = length(var.datasets) > 0 && alltrue([for dataset in var.datasets : contains(["clinical", "youtube", "gold"], dataset)])
-    error_message = "Datasets must be a nonempty subset of clinical, youtube and gold."
+    condition     = length(var.datasets) > 0 && alltrue([for dataset in var.datasets : contains(["clinical", "youtube", "gold", "frontend", "training"], dataset)])
+    error_message = "Datasets must be a nonempty subset of clinical, youtube, gold, frontend and training."
   }
 }
 
 variable "run_prefix" {
-  description = "Run-ID prefix that scopes this workflow's writes, e.g. \"gold-\". Empty allows any run."
+  description = "Run-ID prefix that scopes this workflow's writes (gold-, frontend- or train-). Empty allows any run."
   type        = string
   default     = ""
 }

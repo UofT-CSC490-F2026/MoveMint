@@ -1,6 +1,5 @@
 """Silver-to-gold processing and verification from accepted, version-pinned silver runs."""
 
-import base64
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
@@ -15,31 +14,13 @@ from a2.pipelines.gold import run_gold
 from a2.pipelines.shared.config import GoldConfig
 from a2.pipelines.shared.gold_schema import EXERCISE_ALIASES, SPLIT_VERSION
 from .workflow_worker import (
-    RUN_ID, attempt_location, check_identity, check_outputs, download_pinned, get_json, object_info,
-    output_tables, put_json, split_uri, validate_request,
+    SILVER_DATASETS, check_identity, check_outputs, check_reference, download_pinned, get_json, object_info,
+    output_tables, put_json, read_success, split_uri, upload, validate_request,
 )
 
 
-SILVER_DATASETS = ("clinical", "youtube")
 
-
-def success_uri(cleaned_bucket, run_id):
-    return f"s3://{cleaned_bucket}/runs/{run_id}/SUCCESS.json"
-
-
-def check_reference(ref, cleaned_bucket):
-    """A pinned SUCCESS.json reference: run ID, URI, version, size and SHA-256."""
-    if (not isinstance(ref, dict) or set(ref) != {"run_id", "uri", "version_id", "sha256", "size"}
-            or not isinstance(ref["run_id"], str) or not RUN_ID.fullmatch(ref["run_id"])
-            or ref["uri"] != success_uri(cleaned_bucket, ref["run_id"])
-            or not isinstance(ref["version_id"], str) or ref["version_id"] in ("", "null")
-            or not isinstance(ref["sha256"], str) or len(ref["sha256"]) != 64
-            or type(ref["size"]) is not int or ref["size"] < 0):
-        raise ValueError("Each input run needs a pinned SUCCESS.json version, size and SHA-256")
-    return ref
-
-
-def load_gold_manifest(s3, request, raw_bucket, cleaned_bucket):
+def load_manifest(s3, request, raw_bucket, cleaned_bucket):
     validate_request(request)
     if request["dataset"] != "gold":
         raise ValueError("Expected a gold request")
@@ -66,22 +47,6 @@ def load_gold_manifest(s3, request, raw_bucket, cleaned_bucket):
         if type(manifest.get(name)) is not int or manifest[name] < minimum:
             raise ValueError(f"{name} must be an integer >= {minimum}")
     return manifest
-
-
-def read_success(s3, ref, cleaned_bucket):
-    """Read a pinned success record and check that it names its own accepted outputs."""
-    bucket, key = split_uri(ref["uri"])
-    record, content = get_json(s3, bucket, key, ref["version_id"])
-    if len(content) != ref["size"] or hashlib.sha256(content).hexdigest() != ref["sha256"]:
-        raise ValueError(f"Success record changed: {ref['uri']}")
-    request = validate_request(dict(record.get("request") or {}))
-    if record.get("status") != "SUCCEEDED" or request["run_id"] != ref["run_id"]:
-        raise ValueError(f"Not an accepted run: {ref['run_id']}")
-    output = attempt_location(request, record.get("accepted_attempt", ""), cleaned_bucket)
-    if record.get("accepted_output_uri") != output:
-        raise ValueError(f"Success record does not point at its accepted attempt: {ref['run_id']}")
-    check_outputs(record, request, output)
-    return record
 
 
 @contextmanager
@@ -117,14 +82,6 @@ def build_gold(root, manifest, now):
     paths = run_gold(config, previous_split="previous" if manifest["previous_gold"] else None,
                      filesystem=local, now=now)
     return {name: root / path for name, path in paths.items()}
-
-
-def upload(s3, bucket, key, path):
-    with path.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256")
-        stream.seek(0)
-        s3.put_object(Bucket=bucket, Key=key, Body=stream, IfNoneMatch="*",
-                      ChecksumSHA256=base64.b64encode(digest.digest()).decode())
 
 
 def receipt_inputs(manifest):

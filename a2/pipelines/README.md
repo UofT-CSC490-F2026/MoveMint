@@ -577,6 +577,10 @@ The React app runs MediaPipe Tasks in the browser (`@mediapipe/tasks-vision`, `P
 in VIDEO mode) and posts **landmarks only**; video never leaves the device. Sessions are unlabeled:
 the output is model-ready features per automatically segmented rep, with no `correct` label.
 
+On AWS, batches of landed sessions run through the frontend workflow
+([WORKFLOW.md](../infra/WORKFLOW.md#frontend-sessions)), which verifies both stages
+before accepting a run.
+
 ```text
 POST JSON -> land   -> a2/data/frontend/landing/<participant_id>/<session_id>.json      (bronze, as received)
           -> silver -> a2/data/frontend/silver/<run_id>/frontend/{recordings,pose_frames,rep_annotations}.parquet
