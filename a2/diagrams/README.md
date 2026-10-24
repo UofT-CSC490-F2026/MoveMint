@@ -1,121 +1,721 @@
-# Schema diagrams
+# Data schema guide
 
-- `data-schema.dbml`: silver layer (canonical MediaPipe-format Parquet tables)
-- `gold_schema.dbml`: gold layer (per-rep training tables for sit-to-stand)
+This guide explains MoveMint's two data layers. **Silver** is standard pose data from every
+source. **Gold** is one row of measurements per repetition, ready for training and for scoring
+app sessions. For each table it covers what the columns mean, why the rules exist, how the
+pipelines produce and check the data, and how the next stage uses it. The DBML files are the
+spec; this file is the explanation for people.
 
-This file tracks schema suggestions for the team. Section 1 lists everything **adopted**
-(both DBMLs and the pipelines match), including the Phase 2 senior-webcam changes (G25–G31).
-New proposals go in section 2 and need team approval before a DBML changes.
-This is still the first version of the project, so adopted changes were made in place,
-without version bumps.
+| File | Read it for |
+|---|---|
+| [`data-schema.dbml`](data-schema.dbml) | The silver spec: every column, type and rule |
+| [`gold_schema.dbml`](gold_schema.dbml) | The gold spec |
+| [`schema-overview.md`](schema-overview.md) | A simplified picture of both layers, for a first look |
+| [`pipeline.md`](pipeline.md) | How data flows from raw recordings to a trained model and the app |
+| `render.sh` | Regenerates the SVG diagrams from the DBML and Mermaid sources |
 
-The review was done against the silver Parquet in `a2/data/sample-clean-data/ui_prmd`
-(Kinect, adapter `ui_prmd`) and `a2/data/sample-clean-data/youtube` (MediaPipe, adapter
-`youtube_pose`).
+Code that implements the schema:
 
-## 1. Adopted
+- Arrow schemas and constants: [`shared/schema.py`](../pipelines/shared/schema.py) (silver),
+  [`shared/gold_schema.py`](../pipelines/shared/gold_schema.py) (gold)
+- Checks: [`shared/validation.py`](../pipelines/shared/validation.py) (silver),
+  [`shared/gold_validation.py`](../pipelines/shared/gold_validation.py) (gold)
+- Feature code: [`shared/features.py`](../pipelines/shared/features.py), splits in
+  [`shared/splits.py`](../pipelines/shared/splits.py)
+- Adapters: [`a2/pipelines/adapters/`](../pipelines/adapters/)
 
-### Silver (`data-schema.dbml`)
+Current versions: silver schema **3**, gold schema **1**, feature set **`fs_v1`**. This is still
+the project's first version, so schema changes are made in place without bumping a version.
 
-| # | Change | Why |
+---
+
+## 1. Where silver and gold fit
+
+```
+bronze (raw)                  silver                          gold                               models
+---------------------------   -----------------------------   --------------------------------   -------------------
+UI-PRMD Kinect .txt files  -> recordings.parquet           -> rep_features.parquet            -> train, evaluate,
+YouTube videos + manifest  -> pose_frames.parquet          -> rep_baselines.parquet              register, export
+app session JSON           -> rep_annotations.parquet      -> participant_splits.parquet     -> predictions
+      (one adapter per source)  (one folder per dataset)      app sessions:
+                                                              session_calibrations.parquet
+                                                              session_rep_features.parquet
+```
+
+Every source becomes **the same three silver tables**, so gold and the models never need
+source-specific code. Gold then turns each rep into **one row of numbers**, which is what the
+models learn from. Adding a dataset means writing an adapter. If gold or model code has to
+change, that's a bug in the contract.
+
+Folder layout:
+
+- Silver: `<silver_base>/<dataset_name>/{recordings,pose_frames,rep_annotations}.parquet`
+- Gold: `<gold_base>/<gold_run_id>/{rep_features,rep_baselines,participant_splits}.parquet`,
+  plus `<gold_base>/LATEST` naming the newest run
+- App-session gold: `<frontend_gold_base>/<frontend_gold_run_id>/{session_calibrations,session_rep_features,rep_baselines}.parquet`
+
+---
+
+## 2. How to read the DBML
+
+- **Parquet tables** (`Recording`, `PoseFrame`, `RepAnnotation`, and every `Gold…` table) are
+  the data files.
+- **Lookup tables** (`Exercise`, `TargetArea`, `ExerciseTargetArea`, `Joint`) are planned for a
+  Postgres registry. No database exists yet; the IDs are constants in `shared/schema.py`.
+  Pose data stores only the IDs, so names can change without rewriting Parquet.
+- **Nested types** (`LandmarkStruct`, `HipOffsetStruct`) are drawn as tables only to show
+  their fields. They are stored *inside* `PoseFrame` columns, not as separate files.
+- **Silver stubs** in `gold_schema.dbml` (`Recording`, `RepAnnotation`, `PoseFrame`) repeat
+  only the columns gold reads, so a silver change that would break gold shows up on the diagram.
+- **Enums** (`SplitRole`, `EvalRole`, `CalibrationStatus`, `SyntheticMistake`) are stored as
+  plain strings and checked in code.
+- **`pk` and `ref`** describe intended keys and relationships. Parquet is just a file format and
+  does not enforce them, which is normal for data-lake formats (Parquet, Delta, Iceberg; BigQuery
+  and Snowflake don't enforce declared keys either). The pipelines enforce them instead
+  (sections 5 and 11): nothing is written unless the checks pass.
+
+---
+
+## 3. How the tables relate
+
+Keys only; the DBML has every column.
+
+```mermaid
+erDiagram
+  Recording ||--|{ PoseFrame : "frames"
+  Recording ||--o{ RepAnnotation : "labelled reps"
+  RepAnnotation ||--o| GoldRepFeatures : "measured as"
+  GoldParticipantSplit ||--o{ GoldRepFeatures : "role, joined on participant_id"
+  GoldRepBaseline ||--o{ GoldRepFeatures : "reference, joined on participant_id"
+  GoldRepFeatures ||--o{ GoldRepPrediction : "scored by each model run"
+  Recording ||--o| GoldSessionCalibration : "app session setup check"
+  Recording ||--o{ GoldSessionRepFeatures : "auto-found app reps"
+  GoldRepBaseline ||--o{ GoldSessionRepFeatures : "reference, joined on participant_id"
+
+  Recording {
+    string recording_id PK
+  }
+  PoseFrame {
+    string recording_id PK, FK
+    int frame_index PK
+  }
+  RepAnnotation {
+    string recording_id PK, FK
+    int rep_index PK
+  }
+  GoldRepFeatures {
+    string recording_id PK, FK
+    int rep_index PK
+    string feature_set_version PK
+    string participant_id
+  }
+  GoldParticipantSplit {
+    string participant_id PK
+    string split_version PK
+  }
+  GoldRepBaseline {
+    string participant_id PK
+    string exercise_id PK
+    string baseline_version PK
+  }
+  GoldRepPrediction {
+    string run_id PK
+    string recording_id PK, FK
+    int rep_index PK
+  }
+  GoldSessionCalibration {
+    string recording_id PK, FK
+    string calibration_version PK
+  }
+  GoldSessionRepFeatures {
+    string recording_id PK, FK
+    int rep_index PK
+    string feature_set_version PK
+  }
+```
+
+| Join | On | Meaning |
 |---|---|---|
-| S1 | Every adapter writes the canonical `exercise_id` `sit_to_stand` (`EXERCISE_IDS`, checked on write). | Different spellings silently dropped whole datasets from joins. |
-| S2 | One pose extraction per dataset folder, named by the `pose_model_version` metadata key (no new column). | Two extractions of one video would collide on `(recording_id, frame_index)`, and you couldn't tell which model made which features. |
-| S3 | Required metadata keys for every adapter: `source_dataset`, `sensor`, `pose_model_version`, `landmark_mapping`, `world_origin`, `timestamp_source`, `segmentation`. | Gold reads one common set of keys, so a new dataset needs no gold change. |
-| S4 | Clip-local `frame_index` is allowed; offsets to the original video stay in `clip_sources` / `frame_mapping` metadata. | YouTube recordings are clips of longer videos. |
-| S5 | `RepAnnotation.label_source` (`dataset` \| `manual_review`) and `reviewed`. | Gold can filter to trusted labels. |
-| S6 | `timestamp_source` (`derived_fixed_rate` \| `source_pts`), plus `nominal_fps` for derived timestamps. | Gold knows whether frame times are real or synthetic. |
-| S7 | Null `visibility` = "sensor gives no confidence; treat as present"; `MIN_VISIBILITY = 0.5`. | One shared "is this joint present" rule. |
-| S8 | `segmentation` metadata (`dataset_segmented` \| `manual_review` \| `none`). | Gold skips unsegmented datasets with a clear reason. |
-| S9 | `PoseFrame.hip_world_offset` (Kinect only; null for MediaPipe). | Keeps the true hip movement where the sensor has it. |
+| A rep's frames | `PoseFrame` rows of the recording with `start_frame <= frame_index < end_frame` | Half-open boundaries, so back-to-back reps never share a frame |
+| `GoldRepFeatures` ↔ `RepAnnotation` | `(recording_id, rep_index)` | Exactly one feature row per labelled rep, per feature-set version |
+| `GoldRepFeatures` → `GoldParticipantSplit` | `participant_id` (one `split_version`) | Train/test role, joined in at training time |
+| `GoldRepFeatures` → `GoldRepBaseline` | `(participant_id, exercise_id)` + `baseline_version` | Already applied: the relative columns are filled in on each row |
+| `GoldRepPrediction` → `GoldRepFeatures` | `(recording_id, rep_index)` | Each prediction also records its feature set, split and gold run |
+| `GoldSessionRepFeatures` → `GoldSessionCalibration` | `recording_id` | Each app rep copies its session's calibration status and tilt |
 
-### Gold (`gold_schema.dbml`)
+---
 
-| # | Change | Why |
+# Part A: Silver
+
+## 4. Silver-wide rules (the `Project` note)
+
+| Rule | Why it matters |
+|---|---|
+| One exercise and one tracked person per recording | Features, baselines and splits are per person. Two people in one recording would mix their data. |
+| All pose data uses the 33 MediaPipe joint IDs (0–32) | The app uses MediaPipe, so training data must use the same numbering. Kinect joints are mapped onto these IDs. |
+| Partial landmark lists are allowed for other sensors | Kinect measures 12 matching joints. The schema forbids inventing the rest (face, fingers, heels). |
+| `Recording`, `PoseFrame` and `RepAnnotation` are separate tables | Most jobs (counting reps, drawing splits, filtering labels) never need frames. Separate tables let them read a few KB instead of every landmark, and labels can be fixed without rewriting pose data. |
+| Keys are logical, not enforced by Parquet | See section 2. Enforced by `validation.py`. |
+| Account and clinical records stay out of the Parquet files | Keeps personal data out of training files; that belongs in the planned Postgres registry. |
+| `schema_version` and the required metadata keys are stored in each Parquet file's footer | Provenance travels with the data (section 5). |
+| One pose extraction per dataset folder, named by `pose_model_version` | See "Pose extraction" in section 7. |
+
+## 5. Required metadata keys
+
+These are stored **inside each `.parquet` file** as key-value metadata in the file footer, not
+in a separate file. Read them with:
+
+```bash
+python3 -c "import pyarrow.parquet as pq; print(pq.read_metadata('a2/data/sample-clean-data/youtube/pose_frames.parquet').metadata)"
+```
+
+`REQUIRED_METADATA_KEYS` in `shared/schema.py` lists them, and `validate_metadata` rejects a
+dataset missing any of them. Adapters may add more.
+
+| Key | Meaning | ui_prmd | youtube | How gold uses it |
+|---|---|---|---|---|
+| `source_dataset` | Dataset name | `ui_prmd` | `youtube` | Labels rows; splits are drawn per dataset |
+| `sensor` | Device or estimator family | `kinect_brekel` | `mediapipe_pose` | Copied to every gold row; results are reported per sensor |
+| `pose_model_version` | Exact estimator that produced the landmarks | `kinect_brekel\|ui_prmd22_to_mp12\|fk_v1` | `mediapipe_1.1.1\|model_5134a3aa` | Becomes gold `pose_model_version` (`<value>\|silver_v3`); gold fails if it's missing |
+| `landmark_mapping` | How source joints map to MediaPipe IDs | UI-PRMD 22 → MediaPipe 12 | MediaPipe 33 (identity) | Provenance only |
+| `world_origin` | Origin of `world_landmarks` | per-frame hip midpoint | per-frame hip midpoint | Confirms features can treat the hips as (0, 0, 0) |
+| `timestamp_source` | `source_pts` (real video timestamps) or `derived_fixed_rate` (computed from the frame number) | `derived_fixed_rate` | `source_pts` | Recorded in gold run metadata, next to how many reps were resampled |
+| `nominal_fps` | Required when timestamps are derived | `30` | — | Provenance |
+| `segmentation` | Where rep boundaries come from (section 7) | `dataset_segmented` | `manual_review` | Gold **skips** datasets with `none` |
+
+Why a fixed set: without it, each source would write its own provenance keys and gold would
+need a code branch per source. With it, gold reads the same keys from every dataset.
+
+YouTube also writes `clip_sources` (each clip's source video, offsets, `target_person`,
+`arm_strategy`), `frame_mapping`, `person_selection`, and the model and manifest hashes.
+
+Sample data today:
+
+| Folder | Sensor | Recordings | Frames | Reps | Notes |
+|---|---|---|---|---|---|
+| `sample-clean-data/ui_prmd` | Kinect | 200 | 18,808 | 200 (100 correct / 100 incorrect) | 1 recording = 1 rep, 10 participants, all front view |
+| `sample-clean-data/youtube` | MediaPipe | 18 clips from 5 videos | 6,952 | 25 (17 correct / 8 incorrect) | Reps marked by a reviewer; 5 participants; front, oblique and side views |
+| `clean-new-run/ui_prmd` | Kinect | 20 | 20,167 | 0 | Unsegmented (`segmentation = none`); gold skips it |
+
+## 6. Silver tables
+
+### 6.1 `Recording`: one row per recording
+
+| Column | Meaning | ui_prmd | youtube |
+|---|---|---|---|
+| `recording_id` | Unique ID | from the file name | `youtube:<clip_id>` |
+| `exercise_id` | References `Exercise` | `sit_to_stand` | from the manifest |
+| `participant_id` | Pseudonymous person ID, prefixed by dataset | `ui-prmd:s01` … | manifest `participant_id`, else `youtube:unknown:<video_id>` |
+| `source_dataset` | Dataset name | `ui_prmd` | `youtube` |
+| `video_uri` | Source video, only where allowed | null | local file URI |
+| `frame_count` | Frames in the recording | Kinect samples | decoded frames in the clip |
+| `duration_ms` | Recording length | derived | clip end − clip start |
+| `camera_view` | `front`, `oblique` or `side`; null if unknown | always `front` (Kinect faced the subject) | set by the reviewer in the manifest |
+
+**Why `participant_id` matters:** splits are by person, so nobody appears in both training and
+test. The dataset prefix stops two datasets' `s01` from being merged. Both panels of a
+split-screen video show the same person and share one ID.
+
+**Why `camera_view` matters:** features come from 3D world landmarks, so joint angles are mostly
+the same from any angle, but the *noise* differs. From the front, forward trunk lean lies along
+the depth axis, which MediaPipe estimates poorly. From the side, the far leg is hidden, so knee
+asymmetry is unreliable. The view is stored so results can be reported per view. It is not a
+model input by default.
+
+**Who the target person is (video sources):** the person seated at the start of the clip who
+then stands up. Today the YouTube adapter keeps a frame only when exactly one pose is detected,
+optionally inside a cropped `roi` (`person_selection` records this). A manifest
+`target_person` hint is checked but not used yet; tracking several people is planned.
+
+### 6.2 `PoseFrame`: one row per frame
+
+| Column | Meaning |
+|---|---|
+| `recording_id`, `frame_index` | Primary key. `frame_index` starts at 0 in each recording. A YouTube recording is a clip of a longer video, so the index counts from the start of the **clip**; the offset back to the source video is in metadata `clip_sources` / `frame_mapping`. |
+| `timestamp_ms` | Time since the recording started: real decoder timestamps when available (`source_pts`), otherwise `frame × 1000 / fps` (`derived_fixed_rate`). Never decreases. |
+| `pose_detected` | False when no single pose was found. The row is still kept. |
+| `image_landmarks` | List of `LandmarkStruct`: 2D position in the image (x, y as fractions of width and height) |
+| `world_landmarks` | List of `LandmarkStruct`: 3D in metres, MediaPipe axes (x right, y down, z away), centred on the hip midpoint in every frame. **The only landmark column gold uses.** |
+| `hip_world_offset` | Where the hip midpoint was *before* re-centring, in metres |
+
+Rules and why:
+
+- **Failed detections keep their row, with null landmarks, never zeros.** A zero joint would
+  look like a real joint at the hips, and a missing row would break timing and frame counts.
+  `validate_pose_frames` checks that every frame from 0 to `frame_count − 1` exists.
+- **A MediaPipe pose has 33 landmarks; other sensors give 1–33.** Missing joints are left out,
+  never invented.
+- **`joint_id` is unique within each list**, and joints are always looked up by ID, never by
+  position in the list.
+
+Which columns are null for which source:
+
+| Column | ui_prmd (Kinect) | youtube (MediaPipe) | Why |
+|---|---|---|---|
+| `image_landmarks` | **null** | filled | Kinect gives a 3D skeleton; the dataset has no video |
+| `world_landmarks` | filled | filled | Both sources provide 3D |
+| `hip_world_offset` | filled | **null** | MediaPipe's world landmarks are already hip-centred and don't report the original hip position |
+| `visibility`, `presence` | null | filled | Kinect gives no per-joint confidence |
+| all landmarks | null if `pose_detected = false` | same | No pose, no landmarks |
+
+**Why `hip_world_offset` exists, and why gold doesn't use it.** Hip-centring removes how far the
+pelvis actually rose. Kinect lets us keep that; MediaPipe doesn't. Gold measures `pelvis_rise_m`
+as hip height above the ankles instead, which MediaPipe *can* provide, because the app only has
+MediaPipe (a Kinect-only feature was declined). The offset's value is as a data check: comparing
+it with hip-above-ankle rise exposed a bug in the UI-PRMD leg kinematics.
+
+### 6.3 `LandmarkStruct` (nested type)
+
+| Field | Image list | World list |
 |---|---|---|
-| G1 | `pelvis_rise_m` and `jerk_norm` use **hip height above the ankle midpoint**. | World landmarks are hip-centred every frame, so the hip trajectory is always zero. MediaPipe has no global hip position, so this is the cross-source definition. |
-| G2 | `exercise_id` note: the canonical `EXERCISE_IDS` value. | Matches S1. |
-| G3 | Silver stubs list every column gold reads (`RepAnnotation` times and labels; a `PoseFrame` stub). | A silver change that breaks gold shows up on the diagram. |
-| G4 | Composite refs `(recording_id, rep_index)` from features, sequences and predictions. | `rep_index` restarts at 0 in each recording (every UI-PRMD rep is 0). |
-| G5 | `pose_model_version` = silver metadata `pose_model_version` + `\|silver_v<schema_version>`. | One defined source; no per-adapter branch. |
-| G6 | `detection_rate` names the required joints (11, 12, 23–28) and the visibility rule. | Kinect and MediaPipe rates become comparable. |
-| G7 | Features use only the 12 joints common to all sources (11–16, 23–28), by `joint_id`. | No feature can depend on a MediaPipe-only joint. |
-| G8 | `trunk_lean_max_deg` is measured against the camera vertical; webcam tilt is documented, not corrected. | Laptop camera tilt adds a constant offset. |
-| G9 | `time_to_peak_flexion_frac` replaced peak extension (later replaced by G26). | UI-PRMD reps start and end standing, so peak extension was always at 0 or 1. |
-| G10 | `GoldParticipantSplit.source_dataset`; single-class datasets go entirely to `test`. | Per-dataset reporting, and a one-class set stays out of training. |
-| G11 | Note that web-video participant identity isn't verified (one video = one participant until merged). | Splits are leak-free only if IDs identify people. |
-| G12 | `GoldRepPrediction` gets `feature_set_version`, `split_version`, `gold_run_id`; one model per `run_id`. | Comparing models can't collide on the PK, and predictions can be reproduced. |
-| G13 | Baseline contamination documented (the all-reps median was later replaced by `first_n_reps`, G28). | Half of each UI-PRMD participant's reps are deliberately incorrect. |
-| G14 | `hip_angle_max_deg` added. | Symmetry with knee; hip extension at the top is a form cue. |
-| G15 | `EvalRole` enum (`cv_validation`, `test`). | Typos can't silently drop rows from metrics. |
-| G16 | `GoldRepSequence` gets `is_usable`, `exclusion_reason`, `gold_run_id`; channel list tied to the feature set. | Sequence models filter and reproduce like the tabular ones. |
-| G17 | `created_at` is UTC. | No timezone ambiguity. |
-| G19 | `label_source` and `label_reviewed` copied onto `GoldRepFeatures`. | Train or evaluate on reviewed labels without re-reading silver. |
-| G20 | `sensor` on `GoldRepFeatures`; `timestamp_source` and resampled counts in run metadata. | Domain-shift reports group by sensor. |
-| G21 | Datasets with `segmentation = none` are skipped and listed in run metadata. | It's visible why a dataset contributed 0 rows. |
-| G22 | `knee_rom_pct_of_baseline` renamed `knee_rom_ratio_to_baseline`. | It's a ratio (~1.0), not a percentage. |
-| G23 | `was_resampled` per rep. | Shows which reps had uneven frame times put on a uniform grid. |
-| G24 | Quality-rule order `too_short`, `missing_joint`, `low_detection_rate`. | A joint missing everywhere also zeroes the detection rate, so the more specific reason is checked first. |
+| `joint_id` | MediaPipe ID 0–32 | same |
+| `x`, `y` | fractions of image width and height (can fall outside 0–1) | metres |
+| `z` | relative depth, roughly image-x scale | metres |
+| `visibility` | 0–1, or null | same |
+| `presence` | 0–1, or null | same |
 
-### Phase 2: senior webcam data (silver + gold)
+**Visibility** is MediaPipe's confidence, for one joint in one frame, that the joint is actually
+visible rather than hidden behind the body or out of view. For example, in a side view the far
+knee scores about 0.25 because the near leg hides it.
 
-| # | Change | Where | Why |
+**"Joint present"** is one rule for all sources: the coordinates are finite numbers **and**
+`visibility` is null or at least `MIN_VISIBILITY` (0.5). Null means "this sensor gives no
+confidence score" (Kinect), so the joint is trusted. Without this rule, Kinect and MediaPipe
+detection rates couldn't be compared.
+
+### 6.4 `HipOffsetStruct` (nested type)
+
+`x`, `y`, `z` in metres, MediaPipe axes, in the sensor's frame. Used only by
+`PoseFrame.hip_world_offset`.
+
+### 6.5 `RepAnnotation`: one row per repetition
+
+| Column | Meaning |
+|---|---|
+| `recording_id`, `rep_index` | Primary key; `rep_index` starts at 0 in each recording |
+| `correct` | Whether the rep was done correctly. **This is what the model learns to predict.** Never null. |
+| `start_frame`, `end_frame` | Boundaries as `PoseFrame.frame_index` values. Start is included and end is excluded, so `30, 120` means frames 30–119. |
+| `start_ms`, `end_ms` | The same boundaries in milliseconds |
+| `label_source` | Where `correct` came from: `dataset`, `manual_review` or `video_level` |
+| `reviewed` | Whether a person confirmed the label. Required for `manual_review` and `video_level`; null for `dataset`. |
+
+Checked on write: `0 <= start < end <= frame_count` (and the same in ms), unique keys, allowed
+`label_source` values, and `reviewed` present where required.
+
+**Why `label_source` and `reviewed`:** gold copies them onto every row, so a model can be trained
+or evaluated on trusted labels only.
+
+| Dataset | `label_source` | `reviewed` | `correct` |
 |---|---|---|---|
-| G25 | `camera_view` (`side`, `oblique`, `front`): reviewer-supplied in the YouTube manifest, set to `front` by the UI-PRMD adapter (measured yaw 0–11°) → silver `Recording` → `GoldRepFeatures`. The adapter cross-checks the reviewer's value against the hip-line yaw and warns on disagreement | silver + gold | One model is trained on all views pooled, but metrics are reported per view. Lean is noisy from the front and asymmetry from the side, so per-view results show where it breaks. |
-| G26 | Replace `time_to_peak_flexion_frac` with `rise_duration_ms`, `rise_frac`, `start_posture` | gold | UI-PRMD reps start standing and YouTube reps start seated, so the old timing feature measures different phases. |
-| G27 | Reviewer-supplied clip-level `correct` / `status` in the manifest; silver `segmentation = "auto"`; `RepAnnotation.label_source = "video_level"` | silver | Reps from automatic segmentation inherit one reviewed label per video, and this keeps that visible. |
-| G28 | Person-normalized features (`knee_peak_velocity_norm`, `knee_rom_pct_of_person_max`, `trunk_lean_delta_deg`, `knee_asymmetry_delta_deg`) and `baseline_method = "first_n_reps"` (first 3 usable reps); `knee_rom_pct_of_person_max` is a true percentage (×100) | gold | Removes age and pace offsets between populations; matches the app's calibration step. |
-| G29 | `label_source = "synthetic"` and `synthetic_mistake` (`too_shallow`, `too_fast`, `trunk_lean`, `asymmetry`) for augmented reps, in the training-only table `GoldSyntheticRepFeatures` (schema only until Step 12), not in `GoldRepFeatures` | gold | Synthetic rows must never mix into evaluation tables or be mistaken for real reps. |
-| G30 | Reviewer-supplied manifest `target_person` hint (`position` or `box`) and `roi` per clip (existing field); metadata `person_selection` describes the rule | silver (manifest) | Senior videos often show an instructor plus a participant. The target is the person seated at the start who stands up; a hint removes ambiguity, and split-screen panels become separate recordings. |
-| G31 | `GoldRepFeatures.signal_leg` (`both`, `left`, `right`) and a rule: when one leg is hidden (side view), knee and hip features use the visible leg, asymmetry is NULL, and the hidden leg doesn't lower `detection_rate` | gold | In a pure side view MediaPipe can't see the far leg (`ITv-_BkcrD0_side`: far knee missing in 239/240 frames), so two-leg features make every side-view rep unusable. |
+| ui_prmd | `dataset` | null | 100 true, 100 false |
+| youtube | `manual_review` | true | 17 true, 8 false |
 
-What's implemented now vs. later (`a2/CLAUDE.md` Phase 2): all columns, allowed values and validation
-are in place and filled by the pipelines. The algorithms that will *use* some of them come later:
-person tracking with `target_person` (Step 8), automatic segmentation writing `auto` / `video_level`
-(Step 10), and generating `GoldSyntheticRepFeatures` rows (Step 12).
+Lookup tables: `Exercise` holds stable snake_case IDs such as `sit_to_stand`, and adapters must
+use the exact IDs in `EXERCISE_IDS`. (UI-PRMD once wrote `sit-to-stand`, which would silently drop
+a whole dataset from a join; gold still maps old spellings through `EXERCISE_ALIASES`.) `Joint`
+holds the 33 MediaPipe names (`11 = left_shoulder`, `25 = left_knee`, …). `TargetArea` and
+`ExerciseTargetArea` describe which body areas an exercise targets and aren't used yet.
 
-### Inference gold: unlabeled app sessions (G32)
+## 7. Silver concepts
 
-| # | Change | Where | Why |
+### Pose extraction
+
+The "model" here is the **pose estimator** (a MediaPipe version and model file, or Kinect with
+Brekel software), not a classifier. An extraction is one run of the estimator over the source
+videos; its output is the `pose_frames` table. Each dataset folder holds exactly one extraction.
+Re-running with a different estimator gives slightly different landmarks for the same frames, so
+it goes in a **new folder** with a new `pose_model_version`. If two extractions shared a folder,
+two rows would share a `(recording_id, frame_index)` key with no way to tell them apart, and a
+change in model accuracy could come from the estimator rather than the classifier.
+
+The same estimator can also give slightly different output on different processors. Running
+YouTube extraction on a Mac (arm64) and on AWS Fargate (amd64) gave landmarks a few millimetres
+apart (median 4 mm on the key joints). Build a dataset on one platform; the AWS workflow is the
+reference.
+
+### Segmentation (where rep boundaries come from)
+
+| `segmentation` | Boundaries come from | Used by |
+|---|---|---|
+| `dataset_segmented` | The dataset ships reps already split | UI-PRMD (one file per rep) |
+| `manual_review` | A reviewer marks each rep in the manifest | YouTube |
+| `auto` | Code finds reps from the knee angle | Planned for training videos |
+| `none` | No boundaries | Unsegmented UI-PRMD and app sessions; **training gold skips it** |
+
+Automatic segmentation already runs on app sessions (`shared/segmentation.py`). It is plain
+code, not a trained model: the smoothed knee angle below 120° counts as seated and above 150° as
+standing, with a minimum time in each state. The gap between the two thresholds stops a wobble
+from counting as extra reps. Each stand-up is one rep. Once it runs on training videos, the
+reviewer labels a whole clip once and every rep inherits that label (`label_source = video_level`).
+
+### What counts as one rep
+
+| Source | One rep | Why |
+|---|---|---|
+| UI-PRMD | stand → sit → stand | How the dataset was recorded |
+| YouTube and app | sit → stand → sit | How senior videos start and end, and what the segmenter produces |
+
+Gold handles both: it records `start_posture` per rep and measures the stand-up phase
+(`rise_duration_ms`, `rise_frac`) the same way either way. New manifests should use
+sit → stand → sit.
+
+### Joint present and detection rate
+
+Three levels, from smallest to largest:
+
+1. **Visibility**: one joint, one frame. MediaPipe's 0–1 confidence (section 6.3).
+2. **Joint present**: one joint, one frame. Finite coordinates and visibility null or ≥ 0.5.
+3. **Detection rate**: one rep, computed in gold. A frame is *usable* when a pose was detected
+   **and** all 8 required joints are present (shoulders 11/12, hips 23/24, knees 25/26, ankles
+   27/28). `detection_rate = usable frames / frames in the rep`. Below 0.9 the rep is kept but
+   marked unusable. In a side view gold uses only the visible leg (`signal_leg`), so the hidden
+   leg doesn't count against the rate.
+
+### Why so many nullable columns
+
+Nulls here record "this source can't measure this", which is information. The alternatives are
+worse:
+
+- **A schema per source:** gold would need a code path per source.
+- **Fake values (zeros):** models would learn from invented data.
+- **Dropping the columns:** loses MediaPipe visibility (needed for the side-view fallback) and
+  the Kinect hip offset (which caught the kinematics bug).
+
+They're also cheap: Parquet stores nulls as a bitmap, about 1 bit per row.
+
+## 8. How the pipelines make silver match the schema
+
+Each adapter subclasses `ClinicalDatasetMapper` (`shared/dataset_mapper.py`) and implements
+`map_recordings`, `map_pose_frames`, `map_rep_annotations` and `parquet_metadata`. The shared
+`map()` then:
+
+1. Runs `validate_dataset` on every row: types and nullability, unique keys, every frame and rep
+   pointing to an existing recording, no missing frames, non-decreasing timestamps, rep boundaries
+   inside the recording, allowed `exercise_id`, `label_source` and `camera_view` values, landmark
+   IDs 0–32 and unique, visibility and presence in 0–1, and null landmarks when `pose_detected` is
+   false.
+2. Runs `validate_metadata`: every required key present, allowed `timestamp_source` and
+   `segmentation` values, `nominal_fps` when timestamps are derived.
+3. Builds the tables with the fixed Arrow schemas and attaches the metadata to the file footer.
+4. Writes with zstd and refuses to overwrite existing files. If any check fails, nothing is written.
+
+| Requirement | UI-PRMD (`adapters/ui_prmd.py`) | YouTube (`adapters/youtube_pose.py`) | App (`adapters/frontend.py`) |
 |---|---|---|---|
-| G32 | Two new tables, written only by `a2/pipelines/frontend.py`: `GoldSessionRepFeatures` (one row per auto-segmented rep: every `GoldRepFeatures` feature column with the same name, type and formula, **no** label columns, plus rep boundaries, `segmentation_method`, `calibration_status`, `camera_tilt_deg`) and `GoldSessionCalibration` (one row per session: setup checks, measured tilt and the applied rotation, segment lengths, standing knee angle, flipped frames rejected). `GoldRepBaseline` is reused unchanged for `frontend:` participants. | gold | App sessions have no labels; the model supplies the answer, and its output goes to predictions. Identical feature columns let a trained model read the table unchanged. Rep boundaries live on the row because silver `RepAnnotation` requires a label. The training tables are not changed, and frontend silver (`segmentation = none`) is skipped by the training gold job. See T1 for the known measurement differences. |
+| One person per recording | One subject per file | Frames with exactly one detected pose, optionally inside `roi` | Frames where the browser found exactly one pose |
+| Joints, axes, units | Kinect joints → 12 MediaPipe IDs by forward kinematics; cm → m; axes flipped to MediaPipe | Already MediaPipe | Already MediaPipe |
+| Timestamps | Derived from 30 Hz | Real decoder timestamps | The browser's frame times |
+| `camera_view` | Always `front` | From the manifest | From the app, or null |
+| Rep boundaries and labels | Segmented files; `correct = false` when the file name ends in `_inc` | Manifest times converted to clip-local frames | None (`segmentation = none`); gold finds reps itself |
 
-**Declined:** G18 (a Kinect-only `pelvis_rise_world_m` from `hip_world_offset`). Deployment is
-MediaPipe, which can't compute it, so it would add complexity without helping the shipped model.
+**What the checks don't catch.** Schema checks confirm the *shape*, not that values are
+believable. The UI-PRMD kinematics bug (ankles above the hips while seated) passed every schema
+check and was found by comparing hip-above-ankle rise with `hip_world_offset`. When adding a
+source, plot a few frames and check that standing knees are near 180° and ankles are below the hips.
 
-## 2. Open items
+---
 
-### T1: align training data with the app's processing (deferred)
+# Part B: Gold
+
+## 9. Gold-wide rules (the `Project` note)
+
+| Rule | Why it matters |
+|---|---|
+| One row per repetition; one rep = one training example | The app's feedback is per rep, and the planned models (rules, logistic regression, LightGBM) need one fixed-length row per example |
+| Target: binary `correct` vs `incorrect`, sit-to-stand only | The data has no mistake-type labels yet, so there are no per-mistake columns |
+| Splits are by participant, in one table, never on rep rows | Keeps each person on one side of train/test, and a rep's role changes between cross-validation folds (section 10.3) |
+| Every feature must be computable from MediaPipe world landmarks | The app only has MediaPipe; a Kinect-only feature could never be used in production |
+| Only the 12 joints common to all sources (11–16, 23–28), selected by `joint_id` | No feature can depend on a joint one source lacks |
+| Time comes from `PoseFrame.timestamp_ms`, never an assumed frame rate | Video and app frame rates vary; uneven gaps are resampled to a uniform grid first |
+| Missing joints make dependent features NULL, never zero | Same reason as silver: zero is a real value |
+| Datasets with `segmentation = none` are skipped and listed in the run metadata | It's visible why a dataset contributed no rows |
+| One model is trained on all camera views pooled; `camera_view` is kept for reporting | Not enough data per view for separate models; per-view results show where it breaks |
+| Synthetic reps and app sessions get their own tables | An artificial or unlabeled rep can never be mistaken for a real labelled one |
+| Every row carries version columns | Any model result can be traced to the exact features, pose estimator and run (section 11) |
+
+Run metadata (in each gold file's footer): `gold_run_id`, `silver_input`, `gold_schema_version`,
+`feature_set_version`, per-dataset details in `datasets` (pose model, sensor, silver schema
+version, `timestamp_source`, rep and resampled counts), `skipped_datasets` with the reason, and
+every feature constant (`feature_required_joints`, `feature_min_duration_ms`,
+`feature_min_detection_rate`, `feature_savgol`, …).
+
+## 10. Gold tables
+
+### 10.1 `GoldRepFeatures`: one row per labelled rep (the training table)
+
+Key: `(recording_id, rep_index, feature_set_version)`. Angles are in degrees, lengths in metres.
+
+| Group | Columns | Meaning |
+|---|---|---|
+| Identity | `recording_id`, `rep_index`, `exercise_id`, `participant_id`, `source_dataset`, `sensor`, `camera_view` | Copied from silver, so models never re-read silver. `participant_id` is the join key to splits and baselines. |
+| Label | `label_correct`, `label_source`, `label_reviewed` | Copied from `RepAnnotation`; `label_correct` is the target |
+| Timing | `rep_duration_ms`, `start_posture`, `rise_duration_ms`, `rise_frac` | Rep length; whether it starts seated or standing; the stand-up phase and its share of the rep |
+| Leg used | `signal_leg` | `both`, or `left`/`right` when the other leg is visible in fewer than half the frames |
+| Knee | `knee_angle_min_deg`, `knee_angle_max_deg`, `knee_rom_deg`, `knee_peak_velocity_dps`, `knee_peak_velocity_norm` | Hip–knee–ankle angle: deepest bend, fullest extension, range of motion, peak speed, and speed scaled by duration and range |
+| Hip and trunk | `hip_angle_min_deg`, `hip_angle_max_deg`, `hip_rom_deg`, `trunk_lean_max_deg`, `pelvis_rise_m` | Shoulder–hip–knee angle and range; peak forward lean from vertical; how far the hips rise above the ankles |
+| Symmetry | `knee_asymmetry_mean_deg`, `knee_asymmetry_max_deg` | Left-minus-right knee angle; NULL unless both legs are visible |
+| Smoothness | `jerk_norm` | Dimensionless jerk of the hip-height curve; higher is less smooth |
+| Person-relative | `knee_rom_ratio_to_baseline`, `rep_duration_ratio_to_baseline`, `knee_rom_pct_of_person_max`, `trunk_lean_delta_deg`, `knee_asymmetry_delta_deg` | The same measurements compared with the person's baseline (10.2); NULL without one |
+| Quality | `n_frames`, `detection_rate`, `is_usable`, `exclusion_reason`, `was_resampled` | Whether the rep is trustworthy, and why not |
+| Versions | `feature_set_version`, `pose_model_version`, `gold_run_id` | Section 11 |
+
+How a row is computed (`compute_rep_features`):
+
+1. Take the rep's frames (`start_frame <= frame_index < end_frame`) and build an array of the
+   world landmarks, with NaN wherever a joint is missing or below the visibility cut-off.
+2. Choose the signal leg, then mark each frame *usable* when a pose was detected and every
+   required joint is present (both shoulders and hips, plus the knee and ankle of each signal leg).
+3. Apply the quality rules, in this order: shorter than 500 ms → `too_short`; a required joint
+   absent in every frame → `missing_joint`; detection rate below 0.9 → `low_detection_rate`.
+   An unusable rep **stays in the table** with `is_usable = false` and whatever could be computed.
+4. Fill short interior gaps (up to 3 frames) by interpolation, never extrapolating. If frame
+   intervals vary by more than 20% of the median, resample to a uniform grid (`was_resampled`).
+5. Smooth each angle and height signal (Savitzky–Golay, window 7, order 2), then compute the
+   features from the smoothed signals, with speeds from the real timestamps.
+
+Why some features are defined the way they are:
+
+- **`pelvis_rise_m` and `jerk_norm` use hip height above the ankles.** World landmarks are
+  re-centred on the hips in every frame, so the hips never appear to move. The ankles' height
+  below the hips gives the same rise, and every source can compute it.
+- **`trunk_lean_max_deg` is measured against the camera's vertical.** World axes follow the camera,
+  not gravity, so a tilted webcam adds a constant offset. The baseline delta
+  (`trunk_lean_delta_deg`) cancels it; app sessions also correct it directly (10.5).
+- **`signal_leg`.** In a pure side view MediaPipe can't see the far leg (in one sample clip the far
+  knee was missing in 239 of 240 frames). Using the visible leg keeps those reps usable; asymmetry
+  is NULL because only one leg was measured.
+- **`rise_duration_ms` and `rise_frac`.** UI-PRMD reps start standing and YouTube reps start seated,
+  so "time to the deepest bend" would measure different phases. The stand-up phase means the same
+  thing in both.
+- **`knee_peak_velocity_norm`.** Older adults move more slowly through a smaller range. Scaling peak
+  speed by duration and range makes a slow senior and a fast young adult comparable.
+
+Current gold run (`a2/data/gold/LATEST`): 225 rows. UI-PRMD contributes 200 reps (100 correct, all
+usable). YouTube contributes 25 reps (17 correct, 20 usable; 5 excluded for `low_detection_rate`).
+7 reps use one leg.
+
+### 10.2 `GoldRepBaseline`: one row per person and exercise
+
+Key: `(participant_id, exercise_id, baseline_version)`.
+
+| Column | Meaning |
+|---|---|
+| `baseline_version`, `baseline_method` | `bl_v1`, `first_n_reps`: the person's first 3 usable reps in recording and rep order |
+| `n_reps_used` | How many reps contributed (fewer than 3 if the person has fewer usable reps) |
+| `knee_rom_ref_deg`, `hip_rom_ref_deg`, `trunk_lean_ref_deg`, `knee_asymmetry_ref_deg`, `rep_duration_ref_ms` | Medians over the reference reps |
+| `knee_rom_max_ref_deg` | The person's deepest reference rep |
+
+**Why baselines exist:** older adults move more slowly and less deeply than the young adults in
+UI-PRMD, so raw angles and speeds don't transfer between the groups. Comparing each rep with the
+person's own normal removes that gap.
+
+**Why they never use labels:** the app can't know which reps are correct either. There, the
+baseline is the user's calibration reps, ideally done with a physio. Because the baseline is
+label-free, it is fine to compute it for test participants too.
+
+**Two caveats.** Relative features hide a person who is *always* wrong, so the absolute values stay
+in the table. And UI-PRMD's "first 3" reps can include deliberately incorrect ones, so training
+builds its own reference instead: up to 3 *other* correct reps of the same person, same camera
+view first (`correct_loo` in `a2/models/reference.py`). That reference is computed during
+training, not stored in gold.
+
+### 10.3 `GoldParticipantSplit`: one row per person
+
+Key: `(participant_id, split_version)`.
+
+| Column | Meaning |
+|---|---|
+| `source_dataset` | Splits are assigned within each dataset |
+| `split_version` | `split_v1` |
+| `split_role` | `train_pool` (training and cross-validation) or `test` (held out until the final evaluation) |
+| `cv_fold` | One fold per `train_pool` person (leave-one-person-out); NULL for `test` |
+| `seed`, `created_at` | Seed 490 makes the draw reproducible; `created_at` is UTC |
+
+How roles are assigned (`assign_splits`):
+
+- Within each dataset with both labels, the IDs are sorted and 2 people are drawn into `test`
+  with the seed. Everyone else goes to `train_pool`.
+- A dataset with only one label class puts everyone in `test`. A classifier can't learn from one
+  class, so such a dataset measures false alarms instead.
+- **Roles are stable.** When new data arrives, existing people keep their role and fold, and only
+  new people are assigned. Changing someone's role needs a new `split_version`, so earlier test
+  results stay honest.
+
+**Why splits aren't columns on the rep rows:** in leave-one-person-out cross-validation, a rep is
+training data in most folds and validation data in one. No single column could hold that, so
+training joins the split in on `participant_id`.
+
+**Why participant IDs carry their dataset** (`ui-prmd:`, `youtube:`, `frontend:`): two datasets'
+people can never be merged by accident. A web video counts as one person until a reviewer confirms
+otherwise.
+
+### 10.4 `GoldRepPrediction`: one row per rep per model run
+
+Key: `(run_id, recording_id, rep_index)`.
+
+| Column | Meaning |
+|---|---|
+| `run_id` | One model and feature set per run, such as `logreg-relative_only-<timestamp>` |
+| `model_name` | `rules_v1`, `logreg`, `lightgbm` or `person_distance` |
+| `eval_role` | `cv_validation` (predicted while the person was held out) or `test` (final evaluation) |
+| `cv_fold` | The fold for CV predictions; NULL for test |
+| `predicted_proba_correct`, `predicted_correct`, `threshold` | The score, the decision, and the cut-off used |
+| `feature_set_version`, `split_version`, `gold_run_id` | Exactly which inputs produced the prediction |
+
+**Why predictions are stored per rep:** metrics are computed **per person** and then averaged, with
+a spread, rather than as one pooled number. With only a few people, one person's result can move
+the pooled figure a lot.
+
+### 10.5 `GoldSessionCalibration`: one row per app session
+
+Key: `(recording_id, calibration_version)`.
+
+The app asks the user to stand still for about 3 seconds. This table records what that window
+showed and the tilt correction applied to the session.
+
+| Check, in order | Fails when | `calibration_status` |
+|---|---|---|
+| A calibration window was sent | the app sent none | `no_calibration` |
+| Enough frames | fewer than 15 frames in the window | `too_few_frames` |
+| Joints visible | fewer than 90% of frames have every required joint present | `joints_not_visible` |
+| In frame | fewer than 90% of frames have every required joint inside the image | `out_of_frame` |
+| Still | shoulder or ankle positions spread more than 5 cm | `not_still` |
+| Standing | median knee angle below 140° | `not_standing` |
+| Camera tilt | tilt above 30° | `tilt_too_large` |
+
+When all checks pass (`ok`), the measured "up" direction (ankles to shoulders) defines a rotation
+that turns camera axes into gravity axes, and it is applied to the world landmarks before features
+are computed. A failed check leaves the rotation at identity and is reported, so the app can ask the
+user to adjust the camera. The table also stores segment lengths, the standing knee angle (which
+lowers the segmenter's "standing" threshold for people who can't fully straighten their knees), and
+how many single-frame tracker flips were rejected.
+
+### 10.6 `GoldSessionRepFeatures`: one row per automatically found app rep
+
+Key: `(recording_id, rep_index, feature_set_version)`.
+
+Every feature column has **the same name, type and formula** as `GoldRepFeatures` (both use
+`compute_rep_features`), so a model trained on `GoldRepFeatures` reads this table unchanged.
+The differences:
+
+- **No label columns.** App sessions are unlabeled; the label is what the model supplies.
+- **Rep boundaries on the row** (`start_frame`, `end_frame`, `start_ms`, `end_ms`), because silver
+  `RepAnnotation` requires a label. `segmentation_method` records the segmenter
+  (`auto_knee_hysteresis_v1`).
+- **Calibration copied in** (`calibration_status`, `camera_tilt_deg`). Trunk lean and pelvis rise
+  are measured after tilt correction when calibration passed.
+- Person-relative columns use `GoldRepBaseline` rows for `frontend:` participants: their first 3
+  usable reps across sessions.
+
+Training never reads this table, and training gold skips app silver (`segmentation = none`).
+
+### 10.7 Planned and optional tables
+
+- **`GoldSyntheticRepFeatures` (planned, not generated yet):** practice mistakes made from correct
+  senior reps by changing their signals (too shallow, too fast, extra lean, asymmetry) and
+  recomputing features with the same code. Training-only: rows come only from training-fold videos
+  and never appear in `GoldRepFeatures`, predictions or any reported metric.
+- **`GoldRepSequence` (optional):** each rep as a fixed-length series of angles, for future sequence
+  models (1D-CNN, GRU). Same key and split rules as `GoldRepFeatures`.
+
+## 11. Versions and provenance
+
+| Column | Current value | Records | Bump when (after the first release) |
+|---|---|---|---|
+| `feature_set_version` | `fs_v1` | Feature definitions and smoothing settings | A formula or constant changes |
+| `pose_model_version` | e.g. `mediapipe_1.1.1\|model_5134a3aa\|silver_v3` | Pose estimator and silver schema version | Set automatically from silver |
+| `gold_run_id` | `gold-<UTC time>-<hash of the silver inputs>` | The run that wrote the row | Every run |
+| `baseline_version` | `bl_v1` | Baseline method and parameters | The method changes |
+| `split_version` | `split_v1` | The participant split | A role must change |
+| `calibration_version` | `cal_v1` | Calibration rules and thresholds | A check or threshold changes |
+
+Each gold run writes to its own `<gold_run_id>/` folder, refuses to overwrite existing files, and
+updates `LATEST` only after success. By default a new run carries the split roles forward from
+`LATEST`.
+
+## 12. How the pipelines make gold match the schema
+
+`a2/pipelines/gold.py` reads every dataset folder under the silver base (or those given with
+`--datasets`), skipping datasets with no rep annotations or `segmentation = none`. Before writing,
+`gold_validation.py` checks:
+
+- Every column against the Arrow schema: no unexpected fields, no nulls in required columns,
+  every float finite.
+- Primary keys unique in every table, and `cv_fold` unique (one person per fold).
+- **Exactly one feature row per silver rep**, with `label_correct`, `label_source` and
+  `label_reviewed` equal to the silver values.
+- Every participant in the feature table has exactly one split row and one role.
+- Value rules: `detection_rate` and `rise_frac` in 0–1; allowed values for `signal_leg`,
+  `start_posture`, `split_role` and `exclusion_reason`; `exclusion_reason` set exactly when
+  `is_usable` is false; asymmetry NULL for one-leg reps; `cv_fold` set only for `train_pool`.
+- App tables: boundaries inside their recording, allowed `calibration_status` values, and a valid
+  3×3 rotation.
+
+If any check fails, the run writes nothing.
+
+## 13. How the models use gold
+
+Training (`a2/models/train.py`) reads `rep_features` and `participant_splits` from a gold run, joins
+them on `participant_id`, and keeps only `is_usable` rows. It compares three feature sets:
+
+| Feature set | Columns | Idea |
+|---|---|---|
+| `raw` | The 15 absolute timing, knee, hip, trunk, symmetry and smoothness features | What the rep looked like |
+| `relative` | `raw` plus the 6 person-relative features | Both views |
+| `relative_only` | The 6 person-relative features | How the rep differs from the person's own normal; constant offsets (camera tilt, sensor, age) cancel out |
+
+Each combination of model and feature set is scored with leave-one-person-out cross-validation on
+`train_pool` people, then tested once on the `test` people. Predictions are written in the
+`GoldRepPrediction` format, so every reported number can be traced back to its gold run.
+
+---
+
+## 14. Known issues and gaps
+
+### Training data and app data are processed slightly differently (G32)
 
 The training tables and the app tables share feature columns, but two steps run only on app data.
 Until training data goes through the same steps, model scores on app sessions are provisional,
 especially for trunk lean and rep timing.
 
-| # | Mismatch | Affects | Fix to do later |
-|---|---|---|---|
-| T1a | **Tilt correction.** App sessions are rotated so "up" is gravity (from the standing calibration). UI-PRMD and YouTube use camera axes, so their lean includes each camera's tilt (the demo sessions measured 15-17 deg). | `trunk_lean_max_deg`, `pelvis_rise_m`, and their baseline deltas | Estimate tilt for training recordings from their standing frames and apply the same rotation, or switch tilt correction off for app data until then. Compare lean before and after. |
-| T1b | **Rep boundaries.** Training reps are hand- or dataset-segmented and include some hold time. App reps are auto-segmented edge-to-edge (`auto_knee_hysteresis_v1`), so they exclude holds. | `rep_duration_ms`, `rise_frac`, `jerk_norm`, `knee_peak_velocity_norm`, `rep_duration_ratio_to_baseline` | Run the same segmenter on the training recordings (`a2/CLAUDE.md` Step 10), check counts against the hand counts, and compare feature distributions. |
+| Difference | Affects | Planned fix |
+|---|---|---|
+| **Tilt correction.** App sessions are rotated so "up" is gravity. UI-PRMD and YouTube use camera axes, so their lean includes each camera's tilt (the demo sessions measured 15–17°). | `trunk_lean_max_deg`, `pelvis_rise_m` and their baseline deltas | Estimate tilt for training recordings from their standing frames and apply the same rotation, or switch tilt correction off for app data until then |
+| **Rep boundaries.** Training reps come from the dataset or a reviewer and include some hold time. App reps are found automatically, edge to edge, so they exclude holds. | `rep_duration_ms`, `rise_frac`, `jerk_norm`, `knee_peak_velocity_norm`, `rep_duration_ratio_to_baseline` | Run the same segmenter on the training recordings, check the counts against the hand counts, and compare the feature distributions |
 
-Not a mismatch: the flipped-frame filter runs only on app data, but YouTube training silver has no such frames (0 of 6,962).
+The flipped-frame filter also runs only on app data, but that isn't a mismatch: YouTube training
+data has no such frames.
 
-## Data notes (not schema issues)
+### Documentation and data caveats
 
-- `a2/data/clean-new-run/ui_prmd` (unsegmented) has no rep annotations. It holds the same
-  reps as the segmented set, so gold doesn't use it. It can check the automatic rep counter
-  (each recording has about 10 reps).
-- 10 healthy young subjects with deliberately performed incorrect reps don't show how well the
-  model works for older adults. UI-PRMD is still used for which features separate correct from
-  incorrect, how large mistakes are, and as the only real-mistake test (`a2/CLAUDE.md` Step 13).
-- YouTube reps are seated → standing → seated (knee ~100° → ~163° → ~100°); UI-PRMD reps are
-  standing → seated → standing. See G26.
-- **Fixed:** `ITv-_BkcrD0` was one 0–43 s clip mixing title cards, a leg close-up, a split-screen
-  section and a different exercise (45% detected). It's now two clips covering only the split-screen
-  section (13.1–26.2 s): `ITv-_BkcrD0_front` (`roi` left of x = 0.32) and `ITv-_BkcrD0_side` (right of
-  0.335), both with the same `participant_id`. Both are 100% detected. `6ZewaAumizY_01` was trimmed to the sit-to-stand
-  set (6:55.4–8:04.0); it had included two other exercises and a title card.
-- **Fixed:** UI-PRMD silver leg landmarks were wrong when seated (ankles above the hips, legs
-  crossed) because forward kinematics composed rotations as `Ry @ Rx @ Rz`. Silver now uses the
-  BVH ZXY order `Rz @ Rx @ Ry`: 0 crossed-leg frames, and the hip-above-ankle rise (~42 cm)
-  matches `hip_world_offset` (~41 cm). The ~0.5% of frames that still have one ankle near hip
-  height are all in deliberately incorrect (`_inc`) reps. Gold runs built before the fix should
-  be deleted.
+- `data-schema.dbml` says YouTube `camera_view` is "checked against hip-line yaw", but the adapter
+  doesn't run that check yet.
+- The `RepAnnotation` table note in `data-schema.dbml` still describes boundaries as "original
+  frame/timestamp space across model extractions"; the column notes (clip-local
+  `PoseFrame.frame_index` values) are the accurate description.
+- **UI-PRMD** has 10 healthy young adults performing incorrect reps on purpose. It is the only
+  source of real mistakes, but it says little about how older adults move. It is used to learn
+  which features separate good reps from bad ones and as the only real-mistake test.
+- **Model choice is sensitive** at this data size. With about 9 people in cross-validation, one
+  person's result moves balanced accuracy by about 0.05, and the top model combinations are often
+  within that margin. Treat "which model won" with care.
+
+## 15. Adding a new dataset
+
+1. Write `adapters/<name>.py` subclassing `ClinicalDatasetMapper`.
+2. Guarantee one person per recording, map joints to MediaPipe IDs, convert to metres and MediaPipe
+   axes, and centre on the hip midpoint.
+3. Use real timestamps where possible; otherwise `derived_fixed_rate` plus `nominal_fps`.
+4. Return every required metadata key, with a `pose_model_version` that names the estimator.
+5. Prefix `participant_id` with the dataset name.
+6. Set `camera_view`, `segmentation` and `label_source` honestly; use `none` if there are no rep
+   boundaries.
+7. Plot a few frames as a sanity check (section 8).
+8. Run gold, then training. Existing people keep their split roles, and no gold or model code should
+   need to change.
+
+## 16. Changing the schema
+
+1. Propose the change to the team with the reason. A column nobody reads is cost without benefit.
+2. Update the DBML, the Arrow schema (`shared/schema.py` or `shared/gold_schema.py`), the validators
+   and the tests in the same change.
+3. Regenerate the diagrams with `./render.sh`.
