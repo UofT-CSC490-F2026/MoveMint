@@ -1,15 +1,11 @@
-# Manual clinical and YouTube workflow
+# Running the clinical and YouTube workflow
 
 The Standard Step Functions workflow runs the existing Python pipelines on
 Fargate, verifies their persisted outputs in a separate task, then records the
 accepted attempt in S3. It starts once per complete manifest, with no per-file S3
-trigger. The client can disconnect after starting an execution.
-
-Dev's verified cloud executions and pinned output hashes are recorded in
-[step 3 evidence](evidence/step3.json). Clinical produced 200 recordings, 18,808
-pose frames, and 200 annotations; the separate three-video YouTube smoke manifest
-produced 4 recordings, 3,472 pose frames, and 11 annotations. Both workflows
-published success records. Prod is configured and planned, and has not been deployed.
+trigger. The client can disconnect after starting an execution. Runs are
+started by hand because a run needs a complete, reviewed set of inputs; there is
+no schedule or upload trigger.
 
 ```text
 Complete version-pinned input manifest + run ID
@@ -20,29 +16,9 @@ Complete version-pinned input manifest + run ID
 
 ## Deploy
 
-Run commands from the repository root in the project Python environment. Docker's
-Linux engine must already be running; publishing does not start Docker Desktop.
-The local `a2/models/pose_landmarker_full.task` must already exist; see
-[model setup](../pipelines/README.md#extract-youtube-poses-with-mediapipe) in the pipeline guide.
-
-```powershell
-python -m pip install -r requirements.txt -r requirements-pose.txt
-python -m a2.infra.scripts.publish_clinical --target workflow
-terraform -chdir=a2/infra/envs/dev plan "-out=workflow.tfplan"
-terraform -chdir=a2/infra/envs/dev apply workflow.tfplan
-terraform -chdir=a2/infra/envs/dev output -json workflow
-```
-
-The publisher supports both the original clinical image and the new workflow
-image. The workflow image packages the MediaPipe model and pinned Python
-dependencies; it does not download a model or YouTube footage during execution.
-Before pushing, the publisher runs real native CPU inference on a blank image
-with a read-only root filesystem and non-root writable scratch volume.
-Dev and prod use the same `modules/workflow` source. Setting `workflow_image` to
-an immutable ECR digest enables it in either environment. Promote the tested
-`workflow.auto.tfvars` to prod and review its separate plan before deployment.
-Let active executions finish before changing a deployed image: the release
-updates task revisions and the orchestration role's permitted task definitions.
+Publish a workflow image and apply the environment as described in
+[DEPLOYMENT.md](DEPLOYMENT.md). The workflow image packages the MediaPipe model
+and pinned dependencies, so tasks never download a model or footage while running.
 
 ## Prepare and launch
 
@@ -50,7 +26,7 @@ The convenience CLI targets **dev** and gets bucket names, region, and workflow
 ARN from Terraform. AWS CLI credentials are exported temporarily for the local
 SDK, restored afterward, and never sent to Fargate.
 
-```powershell
+```sh
 python -m a2.infra.scripts.workflow prepare clinical --run-id clinical-example-001 --request-file a2/infra/.requests/clinical.json
 python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/clinical.json
 python -m a2.infra.scripts.workflow status <execution-arn>
@@ -64,7 +40,7 @@ For YouTube, first cache **every** video/sidecar listed in your annotation
 manifest, using the downloader in [the pipeline guide](../pipelines/README.md).
 Then prepare the complete input set:
 
-```powershell
+```sh
 python -m a2.infra.scripts.workflow prepare youtube --run-id youtube-example-001 --manifest a2/data/sample-raw-data/manifests/youtube.json --source-dir a2/data/sample-raw-data/youtube --request-file a2/infra/.requests/youtube.json
 python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/youtube.json --wait
 ```
@@ -120,9 +96,9 @@ a manifest or source hash/version mismatch, a missing pinned object version, or
 a `run_id` already accepted for a different request) exits with code 2, and the
 execution fails immediately as `InvalidRunInput` without a retry, because a
 fresh attempt would read the same input. Tasks have no automatic retries against an
-existing output prefix. Processing/verification have 20-minute task timeouts;
-publication has 10 minutes, including Fargate startup. The execution has a
-two-hour timeout. Exhausted attempts fail the execution and preserve partial
+existing output prefix. By default processing and verification have
+20-minute task timeouts and publication 10 minutes, including Fargate startup;
+the execution has a two-hour timeout. Exhausted attempts fail the execution and preserve partial
 outputs for inspection. There is no automatic cleanup or overwrite of
 current objects. Bucket lifecycle rules abort multipart uploads unfinished
 after 7 days and, in the cleaned bucket only, remove superseded or deleted
@@ -156,14 +132,16 @@ version, the request-manifest version/hash, and the container image digest.
 
 ## Operations
 
-Workflow history is in Step Functions; worker logs are in
-`/movemint/dev/workflow-worker`. The workflow log group is
-`/movemint/dev/workflow`, with execution payload logging disabled. Inspect task
+Workflow history is in Step Functions. Worker logs are in
+`/movemint/<env>/workflow-worker`, and state machine logs in
+`/movemint/<env>/workflow`, with execution payload logging disabled. Failed,
+timed-out, and aborted executions email the environment's `alert_emails`. Inspect task
 failures and the preserved attempt receipts before rerunning. Do not overwrite
 inputs or reuse a logical run ID for another manifest.
 
-Three task definitions share the digest-pinned image, using 1 vCPU/4 GiB, a
-read-only root filesystem, UID 10001, and writable ephemeral `/tmp`. They use the
+Three task definitions share the digest-pinned image, with a read-only root
+filesystem, UID 10001, and writable ephemeral `/tmp`. Size and timeouts default to
+1 vCPU, 4 GiB, and 20/20/10 minutes per stage, and are variables of the workflow module. They use the
 existing HTTPS-only task network and S3 gateway endpoint, with no inbound rules.
 Task-role credentials come from ECS. See [permissions](modules/workflow/IAM.md).
 
@@ -173,8 +151,9 @@ Retries repeat processing and verification; retained attempts and old object
 versions consume storage. There is no always-running worker, schedule, S3 upload
 trigger, database, or web application in this workflow.
 
-Run contract and pipeline regression tests with:
+Run the workflow contract tests together with the pipeline tests it depends on:
 
-```powershell
+```sh
 python -m unittest a2.infra.tests.test_workflow a2.infra.tests.test_s3_runners a2.pipelines.tests.test_local_runner a2.pipelines.tests.test_ui_prmd a2.pipelines.tests.test_dataset_mapper a2.pipelines.tests.test_youtube a2.pipelines.tests.test_youtube_pose -q
+terraform -chdir=a2/infra/modules/workflow test
 ```

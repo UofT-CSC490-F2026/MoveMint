@@ -1,221 +1,161 @@
-# Data platform deployment
+# Deploying the data platform
 
-Steps 1–2 established the foundation and clinical compute described below.
-Step 3 adds the [manual clinical/YouTube workflow](WORKFLOW.md), with verification
-and conditional publication on AWS. Web applications, databases, gold processing,
-and training remain outside this deployment.
+Procedures for setting up, releasing, and promoting the infrastructure. Run every
+command from the repository root with Terraform >= 1.10, AWS CLI v2, an
+authenticated AWS identity (`aws login`), and the project's Python environment.
+Check `aws sts get-caller-identity` shows the intended account before applying anything.
 
-## Step 3 verified deployment
-
-The manual workflow is deployed in dev (`us-east-2`). Both clinical and YouTube
-executions completed processing, verification, and conditional publication, with
-all six tasks exiting zero. The accepted table/report versions were independently
-read back and SHA-256 checked. No tasks remained running. An invalid manifest
-failed after exactly two distinct UUID attempts and produced no success record
-before the valid rerun. All 84 relevant regression tests passed; native CPU
-inference and non-root scratch checks passed in the published container.
-
-Dev's final Terraform plan has no changes. All three roots validate. Prod pins
-the same tested image; its preview adds 46 resources with no changes/deletions,
-and it has not been applied. See [workflow commands](WORKFLOW.md) and
-[machine-readable evidence](evidence/step3.json).
-
-The YouTube smoke run used a separate manifest containing the three cached
-videos/four clips. The full curated manifest was preserved; its other two videos
-must be cached before preparing a complete run from that manifest.
-
-## Steps 1–2 deployment evidence (October 23, 2026)
-
-Dev foundation and clinical compute are deployed in `us-east-2`; the original raw
-and cleaned buckets were preserved. Dev re-plans with no changes. Prod has its own
-backend and the same image digest, and its final preview adds 30 resources without
-changes or deletions; prod has not been applied.
-
-The Fargate run `clinical-20261023T232155Z-2496c53a` exited with code zero and passed
-source SHA-256 checks, canonical schema/metadata validation, and exact equality
-with independently mapped local inputs: 400 source files (24,174,166 bytes),
-200 recordings, 18,808 pose frames, and 200 repetition annotations for 10 participants.
-No tasks remained running after verification. All 71 non-gold pipeline and
-infrastructure regression tests passed; all three Terraform roots validated.
-
-An independent snapshot of the pre-run dev data verified 413 objects
-(100,034,289 bytes). This is a completed copy verification, not a tested restore.
-See [machine-readable deployment evidence](evidence/step1-2.json) for the task,
-image, S3 locations, snapshot, and backend details.
-
-## Module and environment boundaries
+## Order of stacks
 
 ```text
-infra/foundation/        # independent state, recovery, and release artifacts
-infra/envs/dev/          # storage + network + clinical_compute + workflow
-infra/envs/prod/         # same module sources, separate state and resources
-infra/modules/
-  foundation/           # versioned state/recovery buckets and immutable ECR tags
-  storage/              # existing raw/cleaned buckets; resource addresses preserved
-  network/              # two task subnets, HTTPS egress, S3 gateway endpoint
-  clinical_compute/     # ECS cluster, one-off task definition, roles, and logs
-  workflow/             # clinical/YouTube stages, Step Functions, publication roles
+1. foundation/   once per account: state bucket, recovery bucket, image repository, budget
+2. envs/dev/     storage, network, compute, workflow
+3. envs/prod/    the same modules, promoted with images already tested in dev
 ```
 
-Both environment roots default to `us-east-2`, matching the deployed dev buckets.
-Prod had no deployed buckets when this was configured. Dev and prod use distinct
-CIDRs (`10.40.0.0/16`, `10.41.0.0/16`) and log retention (14 and 30 days).
-No production resources are deployed by setting up its backend or running a plan.
+The foundation lives outside both environments and is never destroyed with
+them. Its buckets and repository have `prevent_destroy` and refuse deletion while
+they hold data. This protects against deleting an environment, not against account
+loss or a malicious administrator. Keep it out of the production recovery exercise.
 
-The foundation is outside both environments. Its buckets and repository refuse
-Terraform destruction and have `force_destroy`/`force_delete` disabled. This is
-protection against an environment deletion, not against account loss or malicious
-administrators. Keep foundation out of the production recovery rehearsal.
+## 1. Foundation and remote state
 
-## Bootstrap and remote state
+**New account only.** Do not create a second foundation for an existing deployment.
 
-Run from the repository root with Terraform >= 1.10, AWS CLI v2, and an authenticated
-AWS identity. Use the project virtual environment for Python commands.
-
-For a **new foundation only**:
-
-```powershell
-aws sts get-caller-identity
+```sh
 terraform -chdir=a2/infra/foundation init
-terraform -chdir=a2/infra/foundation plan "-out=foundation.tfplan"
+terraform -chdir=a2/infra/foundation plan -out=foundation.tfplan
 terraform -chdir=a2/infra/foundation apply foundation.tfplan
 python -m a2.infra.scripts.configure_backend dev
 python -m a2.infra.scripts.configure_backend prod
 ```
 
-The configuration script uses the foundation outputs to write each environment's
-`backend.hcl` and `backend.tf`. Dev and prod have different state keys in the same
-encrypted, versioned state bucket, with S3-native locking (`use_lockfile = true`).
-The backend also restricts the permitted AWS account. Existing local state is
-copied to a versioned safety key before migration. The script refuses to overwrite
-an existing remote state when an unrelated local state is present.
+`configure_backend` writes each environment's `backend.hcl` and `backend.tf` from
+the foundation's outputs. Dev and prod get separate state keys in the encrypted,
+versioned state bucket, with S3-native locking (`use_lockfile = true`) and the
+account pinned through `allowed_account_ids`. If an environment already has local
+state, the script first copies it to a versioned safety key, then migrates it.
+It refuses to overwrite an existing remote state or abandon a different backend.
 
-For an **existing deployment on a fresh checkout**, use the committed backend
-configuration directly; do not create another foundation:
+The foundation's own state is **local** to whoever created it, because the state
+bucket cannot hold the state of the stack that creates it. `configure_backend`
+copies it to `bootstrap/foundation.tfstate` in the state bucket; repeat that copy
+after every foundation change. To manage the foundation from another machine,
+restore that file to `a2/infra/foundation/terraform.tfstate` first. Otherwise
+Terraform would try to create a second foundation.
 
-```powershell
+**Existing deployment, fresh checkout.** The backend configuration is committed:
+
+```sh
 terraform -chdir=a2/infra/envs/dev init "-backend-config=backend.hcl"
 terraform -chdir=a2/infra/envs/prod init "-backend-config=backend.hcl"
 ```
 
-The bootstrap foundation deliberately uses local state to avoid requiring a state
-bucket before it can create one. `configure_backend` copies that state to
-`bootstrap/foundation.tfstate` in the versioned state bucket. Repeat this copy after
-future foundation changes. Recover that file before managing an existing foundation
-from a fresh checkout; otherwise Terraform would attempt to create a second stack.
-Local migration safety files and bootstrap state remain Git-ignored; OneDrive
-exclusions are separate from Git exclusions.
+## 2. Publish an image
 
-## Build and publish the clinical release
+Docker's Linux engine must be running; the script does not start Docker Desktop.
+The workflow image also needs the local `a2/models/pose_landmarker_full.task`
+(see [model setup](../pipelines/README.md#extract-youtube-poses-with-mediapipe)).
 
-Docker Desktop must already be running with its Linux engine enabled.
-
-```powershell
-python -m a2.infra.scripts.publish_clinical
+```sh
+python -m pip install -r requirements.txt
+python -m a2.infra.scripts.publish_clinical --target workflow    # or --target clinical
 ```
 
-This builds an AMD64 image from a digest-pinned Python base, installing only the
-clinical dependency, pinned PyArrow. The build context excludes datasets, AWS
-configuration, Terraform state, and secrets. The image runs as UID 10001.
-ECR authentication uses a short-lived token in an isolated temporary Docker config,
-removed on success or failure; the user's normal Docker configuration is unchanged.
-The publisher pushes a unique immutable tag and writes the digest to
-`envs/dev/release.auto.tfvars`. Commit that non-secret release input with the code.
+The script:
 
-Before the first release, `container_image = null` allows infrastructure planning
-without inventing a nonexistent image. No task definition exists until a digest is
-supplied; the launcher rejects such a deployment before uploading data.
+1. Builds an AMD64 image from a digest-pinned Python base. The build context
+   excludes datasets, AWS configuration, Terraform state, and secrets. The image
+   runs as UID 10001.
+2. For the workflow image, runs real MediaPipe CPU inference on a blank frame with
+   a read-only root filesystem and non-root scratch volume, before anything is pushed.
+3. Pushes a unique tag to the immutable repository, using a short-lived ECR token
+   in a temporary Docker config that is removed afterwards.
+4. Writes the image digest to `envs/dev/workflow.auto.tfvars` (or
+   `release.auto.tfvars` for the clinical image). Commit that file with the code.
 
-Review and deploy dev:
+Until a digest is set, the variable is `null` and the workflow (or clinical task)
+is simply not created, so infrastructure can be planned before any image exists.
 
-```powershell
-terraform -chdir=a2/infra/envs/dev validate
-terraform -chdir=a2/infra/envs/dev plan "-out=compute.tfplan"
-terraform -chdir=a2/infra/envs/dev apply compute.tfplan
+## 3. Deploy dev
+
+```sh
+terraform -chdir=a2/infra/envs/dev plan -out=dev.tfplan
+terraform -chdir=a2/infra/envs/dev apply dev.tfplan
+terraform -chdir=a2/infra/envs/dev output -json workflow
 ```
 
-The first compute plan should add infrastructure and leave existing storage
-resources unchanged. Always inspect the actual plan instead of assuming counts.
+Always read the plan before applying. Existing buckets must never be replaced; a
+plan that destroys a bucket means something is wrong. Let running executions
+finish before releasing a new image: a release creates new task revisions and
+changes which revisions the workflow may run.
 
-## Execute and verify on Fargate
+Then run a pipeline as described in [WORKFLOW.md](WORKFLOW.md) and confirm it
+publishes `SUCCESS.json`.
 
-```powershell
-python -m a2.infra.scripts.run_pipeline_s3 clinical --execution fargate
+## 4. Promote to prod
+
+Promote the exact image tested in dev rather than rebuilding it:
+
+```sh
+cp a2/infra/envs/dev/workflow.auto.tfvars a2/infra/envs/prod/workflow.auto.tfvars
+cp a2/infra/envs/dev/release.auto.tfvars a2/infra/envs/prod/release.auto.tfvars
+terraform -chdir=a2/infra/envs/prod plan -out=prod.tfplan
+terraform -chdir=a2/infra/envs/prod apply prod.tfplan
 ```
 
-The runner verifies dev bucket owner/region, uploads only the cached sit-to-stand
-clinical sources to a fresh raw prefix, and starts the Terraform-managed task.
-Explicit input/output URIs, segmentation, centimetre units, and 30 Hz are passed as
-arguments. It waits for the task to stop and requires exit code zero. It then
-hash-checks the uploaded inputs and compares the three S3 output tables with an
-independent local mapping. Verification and uploading remain local in this increment.
-This original direct-task command supports clinical only. Use the new
-[workflow commands](WORKFLOW.md) for either dataset and cloud-side verification.
+(PowerShell: use `Copy-Item` in place of `cp`.) Check that the plan creates prod's
+own resources and changes nothing in dev.
 
-The task gets temporary credentials from its own IAM role; the runner does not
-send personal AWS credentials into the container. The execution role can pull only
-the pipeline repository and write its log group. The processing role reads raw
-`uploads/` and reads/writes cleaned `runs/`, with no delete, state, recovery-bucket,
-IAM, or other-environment permissions. It can list the cleaned bucket because
-PyArrow checks its existence with `HeadBucket` when creating output directories;
-that metadata permission does not grant object reads outside `runs/`.
+## Clinical-only task
 
-Tasks use 1 vCPU and 2 GiB memory, a read-only root filesystem, and dropped Linux
-capabilities. No inbound security-group rules are present. Temporary public IPv4
-addresses allow outbound HTTPS for image pulls and logs, while S3 uses a gateway
-endpoint. There is no NAT gateway, load balancer, or always-running ECS service.
-This is a small batch-platform network; a future private database needs its own
-private subnet/security-group design.
+`modules/clinical_compute` holds the ECS cluster and the original clinical-only
+task, which `run_pipeline_s3 clinical --execution fargate` launches. The workflow
+reuses the cluster. The task uses 1 vCPU, 2 GiB, a read-only root filesystem, and
+dropped capabilities. Its role reads raw `uploads/` and reads/writes cleaned
+`runs/`, with no delete permission. Logs are under `/movemint/<env>/clinical`.
+Prefer the workflow, which verifies on AWS and records accepted outputs.
 
-Logs are under `/movemint/dev/clinical`. A failed run leaves its raw and any partial
-cleaned prefix for inspection. Only the final verified summary establishes a
-successful run for this original direct-task command. The new Step Functions
-workflow records accepted outputs in `SUCCESS.json` and retries with fresh
-attempt prefixes; see [attempts and publication](WORKFLOW.md#attempts-and-publication).
+## Network
 
-## Independent recovery copies
+Tasks run in two subnets with temporary public IPv4 addresses for outbound HTTPS
+(image pulls and logs). There are no inbound rules, NAT gateway, load balancer, or
+always-running service. S3 traffic goes through a gateway endpoint. A future
+private database would need its own private subnets and security groups.
 
-```powershell
+## Recovery snapshots
+
+```sh
 python -m a2.infra.scripts.backup_s3
 ```
 
-This copies all **current** objects from dev raw/cleaned into a fresh prefix of the
-independent recovery bucket, checks SHA-256 for every copy, and writes a completed
-manifest last. It never deletes or overwrites source objects. It does not archive
-historical object versions or delete markers, and it is an explicit snapshot, not
-scheduled continuous backup. Stop writes while taking a recovery snapshot.
+This copies every **current** object in dev's raw and cleaned buckets to a new
+prefix in the recovery bucket, checks each copy's SHA-256, and writes the snapshot
+manifest last. It never changes the source. It does not copy older object versions
+or delete markers, and it runs only when invoked. Stop writes while it runs.
+Keep release digests, Terraform configuration, and provider locks with a snapshot.
 
-The manifest records source bucket/key, size, and hash. Preserve release digests,
-Terraform configuration, provider locks, and the independent state alongside it.
-Before the later production destruction exercise, add an environment-parameterized
-backup/restore workflow and actually test restoration. Database backups and restore
-are outside this increment; there is no database yet.
+The script currently snapshots dev only, and there is no restore script yet;
+both are needed before the production recovery exercise.
 
-## Promote the tested image
+## Costs
 
-After dev verification, promote the same image rather than rebuilding it:
+S3 and ECR storage and requests, CloudWatch logs, Fargate runtime, Step Functions
+transitions, and public IPv4 addresses incur charges. Idle clusters and task
+definitions cost nothing. Recovery snapshots and release images are never expired
+automatically.
 
-```powershell
-Copy-Item a2/infra/envs/dev/release.auto.tfvars a2/infra/envs/prod/release.auto.tfvars
-terraform -chdir=a2/infra/envs/prod plan "-out=prod.tfplan"
-```
+## Validate before a pull request
 
-Review that prod uses its own resources and state. Applying production is a separate
-deployment; this increment only plans it.
-
-S3/ECR storage and requests, CloudWatch logs, Fargate runtime, and public IPv4 usage
-can incur charges. Idle clusters/task definitions do not run containers. No
-automatic expiry of recovery snapshots or release images is configured.
-
-## Validation
-
-```powershell
+```sh
 terraform fmt -check -recursive a2/infra
 terraform -chdir=a2/infra/foundation validate
 terraform -chdir=a2/infra/envs/dev validate
 terraform -chdir=a2/infra/envs/prod validate
 python -m unittest discover -s a2/infra/tests -q
 ```
+
+Plus the module tests in the [README](README.md#tests).
 
 References: [S3 backend and native locking](https://developer.hashicorp.com/terraform/language/backend/s3),
 [ECS task roles](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html),
