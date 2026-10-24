@@ -211,7 +211,39 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(task["Parameters"]["NetworkConfiguration"]["AwsvpcConfiguration"]["Subnets"], ["subnet-a", "subnet-b"])
             check = states["Check" + phase]
             self.assertEqual(check["Choices"][0]["Next"], next_phase)
+            rejected = check["Choices"][1]
+            self.assertEqual(rejected["Next"], "Rejected")
+            self.assertEqual(rejected["And"][0], {"Variable": "$.task.Containers[0].ExitCode", "IsPresent": True})
+            self.assertEqual(rejected["And"][1]["NumericEquals"], worker.INVALID_INPUT_EXIT)
             self.assertEqual(check["Default"], "RetryAttempt")
+        self.assertEqual(states["Rejected"]["Type"], "Fail")
+
+    def run_main(self, error):
+        argv = ["process", "--run-id", "test-run", "--dataset", "clinical", "--manifest-uri", self.request["manifest_uri"],
+                "--manifest-version", "1", "--manifest-sha256", "0" * 64, "--attempt-id", self.attempt]
+        with patch.object(worker, "aws_client", return_value=self.s3), \
+                patch.object(worker, "load_request_manifest", side_effect=error), \
+                patch.dict("os.environ", {"RAW_BUCKET": "raw", "CLEANED_BUCKET": "cleaned"}), \
+                self.assertLogs(level="ERROR"):
+            worker.main(argv)
+
+    def test_invalid_input_exits_without_retry_code(self):
+        for error in (ValueError("Request manifest SHA-256 mismatch"),
+                      ClientError({"Error": {"Code": "NoSuchVersion"}}, "GetObject")):
+            with self.subTest(error=error), self.assertRaises(SystemExit) as raised:
+                self.run_main(error)
+            self.assertEqual(raised.exception.code, worker.INVALID_INPUT_EXIT)
+
+    def test_transient_aws_errors_propagate_for_a_fresh_attempt(self):
+        for code in ("SlowDown", "AccessDenied", "InternalError"):
+            with self.subTest(code=code), self.assertRaises(ClientError):
+                with patch.object(worker, "aws_client", return_value=self.s3), \
+                        patch.object(worker, "load_request_manifest",
+                                     side_effect=ClientError({"Error": {"Code": code}}, "GetObject")), \
+                        patch.dict("os.environ", {"RAW_BUCKET": "raw", "CLEANED_BUCKET": "cleaned"}):
+                    worker.main(["verify", "--run-id", "test-run", "--dataset", "clinical",
+                                 "--manifest-uri", self.request["manifest_uri"], "--manifest-version", "1",
+                                 "--manifest-sha256", "0" * 64, "--attempt-id", self.attempt])
 
 
 if __name__ == "__main__":

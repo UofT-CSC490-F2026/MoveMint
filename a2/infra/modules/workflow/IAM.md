@@ -13,12 +13,15 @@ module intersects its actions with GetObject, GetObjectVersion, and PutObject,
 then scopes resources to this environment's upload/run prefixes. SSE-S3 and
 bucket-owner-enforced ownership require none of the generated KMS, ACL, tagging,
 object-lock, or access-point permissions. Arrow's native S3 implementation is
-outside the Python analyzer: listing, bucket-location, and multipart permissions
-are explicit additions for process and verify.
+outside the Python analyzer: listing and bucket-location permissions are explicit
+additions for process and verify, and multipart permissions for process only.
 The shared Parquet writer skips S3 directory creation, avoiding ancestor marker
 writes outside the permitted attempt prefix; S3 objects need no directory setup.
 
-Process and verify can write only attempt prefixes. Record can write only
+Each stage can create only its own objects inside an attempt. Process can write
+the dataset tables, `inference_pose_frames.parquet`, and `processed.json`.
+Verify can write only `verified.json`, so it cannot rewrite the tables it checks,
+and process cannot write its own verification. Record can write only
 `runs/*/SUCCESS.json`; it cannot change the tables or verification reports.
 The cleaned bucket denies success-record writes without `If-None-Match: *`.
 Worker roles have no delete permission. Version IDs and SHA-256 values in each

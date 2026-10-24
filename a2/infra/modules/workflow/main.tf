@@ -22,6 +22,14 @@ locals {
   raw_arn   = "arn:aws:s3:::${var.raw_bucket}"
   clean_arn = "arn:aws:s3:::${var.cleaned_bucket}"
   phases    = toset(["process", "verify", "record"])
+  # Each stage may create only its own objects, so verification cannot rewrite
+  # the tables it checks and processing cannot write its own verification.
+  attempt = "${local.clean_arn}/runs/*/attempts/*"
+  write_paths = {
+    process = ["${local.attempt}/ui_prmd/*", "${local.attempt}/youtube/*", "${local.attempt}/inference_pose_frames.parquet", "${local.attempt}/processed.json"]
+    verify  = ["${local.attempt}/verified.json"]
+    record  = ["${local.clean_arn}/runs/*/SUCCESS.json"]
+  }
   # Generated from boto3 source with IAM Policy Autopilot. Environmental
   # narrowing removes unused ACL, object-lock, tagging, access-point and KMS
   # permissions: these buckets use enforced ownership and SSE-S3.
@@ -77,14 +85,16 @@ resource "aws_iam_role_policy" "worker" {
     Version = "2012-10-17"
     Statement = concat([
       { Effect = "Allow", Action = local.read_actions, Resource = ["${local.raw_arn}/uploads/*", "${local.clean_arn}/runs/*"] },
-      { Effect = "Allow", Action = local.write_actions, Resource = each.key == "record" ? "${local.clean_arn}/runs/*/SUCCESS.json" : "${local.clean_arn}/runs/*/attempts/*" }
+      { Effect = "Allow", Action = local.write_actions, Resource = local.write_paths[each.key] }
       ], [for statement in [
-        # Shared Arrow filesystem API needs metadata/listing and multipart support.
+        # Shared Arrow filesystem API needs metadata/listing support.
         { Effect = "Allow", Action = ["s3:GetBucketLocation"], Resource = [local.raw_arn, local.clean_arn] },
         { Effect = "Allow", Action = ["s3:ListBucket"], Resource = local.raw_arn, Condition = { StringLike = { "s3:prefix" = ["uploads", "uploads/*"] } } },
-        { Effect = "Allow", Action = ["s3:ListBucket"], Resource = local.clean_arn },
-        { Effect = "Allow", Action = ["s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"], Resource = "${local.clean_arn}/runs/*/attempts/*" }
-    ] : statement if each.key != "record"])
+        { Effect = "Allow", Action = ["s3:ListBucket"], Resource = local.clean_arn }
+      ] : statement if each.key != "record"], each.key == "process" ? [
+      # Only Arrow's table writes in processing use multipart uploads.
+      { Effect = "Allow", Action = ["s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"], Resource = local.write_paths.process }
+    ] : [])
   })
 }
 

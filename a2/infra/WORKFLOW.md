@@ -114,12 +114,19 @@ cleaned/runs/<run_id>/attempts/<uuid>/
 cleaned/runs/<run_id>/SUCCESS.json
 ```
 
-The processing, verification, or publication stage failing causes the next
-**whole** attempt to use a new UUID. Tasks have no automatic retries against an
+A stage that crashes, times out, or hits an AWS error causes the next **whole**
+attempt to use a new UUID. A stage that rejects its input (an invalid request,
+a manifest or source hash/version mismatch, a missing pinned object version, or
+a `run_id` already accepted for a different request) exits with code 2, and the
+execution fails immediately as `InvalidRunInput` without a retry, because a
+fresh attempt would read the same input. Tasks have no automatic retries against an
 existing output prefix. Processing/verification have 20-minute task timeouts;
 publication has 10 minutes, including Fargate startup. The execution has a
 two-hour timeout. Exhausted attempts fail the execution and preserve partial
-outputs for inspection. There is no automatic cleanup or overwrite.
+outputs for inspection. There is no automatic cleanup or overwrite of
+current objects. Bucket lifecycle rules abort multipart uploads unfinished
+after 7 days and, in the cleaned bucket only, remove superseded or deleted
+object versions after 90 days.
 
 Manual reruns use a unique execution name with the same logical run ID/request.
 Step Functions redrive may first revisit a partially written prefix: existing

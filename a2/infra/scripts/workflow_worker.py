@@ -23,6 +23,11 @@ from a2.pipelines.youtube import load_manifest, source_filename
 from a2.pipelines.youtube_pose import DEFAULT_MODEL
 from .verify_pipeline_s3 import local_source_files, verify_clinical, verify_youtube
 
+# The workflow fails immediately on this exit code instead of retrying: the
+# request, manifest, or sources are wrong, so a fresh attempt cannot succeed.
+INVALID_INPUT_EXIT = 2
+MISSING_OBJECT_CODES = ("NoSuchKey", "NoSuchVersion")
+
 
 def aws_client(service):
     return boto3.client(service, config=Config(retries={"mode": "standard", "total_max_attempts": 3},
@@ -264,15 +269,21 @@ def main(argv=None):
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     request = {name: getattr(args, name) for name in ("run_id", "dataset", "manifest_uri", "manifest_version", "manifest_sha256")}
-    validate_request(request)
     s3 = aws_client("s3")
-    manifest = load_request_manifest(s3, request, os.environ["RAW_BUCKET"])
-    output = attempt_location(request, args.attempt_id, os.environ["CLEANED_BUCKET"])
-    if args.stage == "record":
-        print(json.dumps(record_success(s3, request, args.attempt_id, output), indent=2))
-    else:
-        {"process": process, "verify": verify}[args.stage](s3, request, manifest, args.attempt_id, output)
-        logging.info("%s completed: %s", args.stage, output)
+    try:
+        validate_request(request)
+        manifest = load_request_manifest(s3, request, os.environ["RAW_BUCKET"])
+        output = attempt_location(request, args.attempt_id, os.environ["CLEANED_BUCKET"])
+        if args.stage == "record":
+            print(json.dumps(record_success(s3, request, args.attempt_id, output), indent=2))
+        else:
+            {"process": process, "verify": verify}[args.stage](s3, request, manifest, args.attempt_id, output)
+            logging.info("%s completed: %s", args.stage, output)
+    except (ValueError, s3.exceptions.ClientError) as error:
+        if isinstance(error, s3.exceptions.ClientError) and error.response.get("Error", {}).get("Code") not in MISSING_OBJECT_CODES:
+            raise  # Throttling, access, and network errors may succeed on a fresh attempt.
+        logging.error("%s rejected invalid input: %s", args.stage, error)
+        raise SystemExit(INVALID_INPUT_EXIT) from error
 
 
 if __name__ == "__main__":

@@ -212,6 +212,11 @@
       "Error": "InvalidRunRequest",
       "Cause": "Supply dataset, run_id, and a version-pinned manifest URI/SHA-256"
     },
+    "Rejected": {
+      "Type": "Fail",
+      "Error": "InvalidRunInput",
+      "Cause": "The request, manifest, sources, or an existing success record are invalid; a fresh attempt cannot succeed. Inspect workflow-worker logs."
+    },
     "Failed": {
       "Type": "Fail",
       "Error": "PipelineAttemptsExhausted",
@@ -232,6 +237,19 @@
             }
           ],
           "Next": "Verify"
+        },
+        {
+          "And": [
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "NumericEquals": 2
+            }
+          ],
+          "Next": "Rejected"
         }
       ],
       "Default": "RetryAttempt"
@@ -251,6 +269,19 @@
             }
           ],
           "Next": "Record"
+        },
+        {
+          "And": [
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "NumericEquals": 2
+            }
+          ],
+          "Next": "Rejected"
         }
       ],
       "Default": "RetryAttempt"
@@ -270,6 +301,19 @@
             }
           ],
           "Next": "Finish"
+        },
+        {
+          "And": [
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.task.Containers[0].ExitCode",
+              "NumericEquals": 2
+            }
+          ],
+          "Next": "Rejected"
         }
       ],
       "Default": "RetryAttempt"
