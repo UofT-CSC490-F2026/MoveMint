@@ -16,6 +16,13 @@ variable "aws_region" {
 
 provider "aws" {
   region = var.aws_region
+  default_tags {
+    tags = {
+      Project     = "MoveMint"
+      Environment = "dev"
+      ManagedBy   = "Terraform"
+    }
+  }
 }
 
 module "storage" {

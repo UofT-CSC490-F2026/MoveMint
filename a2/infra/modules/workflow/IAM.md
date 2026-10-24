@@ -8,9 +8,11 @@ directory supplied. From the repository root (substitute your absolute path):
 uvx iam-policy-autopilot@latest generate-policies C:/path/to/MoveMint/a2/infra/scripts/workflow_worker.py --tf-dir C:/path/to/MoveMint/a2/infra/envs/dev --region us-east-2 --account 755610386764 --service-hints s3 --pretty
 ```
 
-The generated baseline is intentionally broader than the deployed roles. The
-module intersects its actions with GetObject, GetObjectVersion, and PutObject,
-then scopes resources to this environment's upload/run prefixes. SSE-S3 and
+The generated baseline is intentionally broader than the deployed roles and is
+kept as evidence of what the worker's boto3 calls can need; Terraform does not
+read it. `iam.tf` lists the deployed actions explicitly (GetObject,
+GetObjectVersion, and PutObject), scoped to this environment's upload/run
+prefixes, and `tests/workflow.tftest.hcl` asserts them. SSE-S3 and
 bucket-owner-enforced ownership require none of the generated KMS, ACL, tagging,
 object-lock, or access-point permissions. Arrow's native S3 implementation is
 outside the Python analyzer: listing and bucket-location permissions are explicit

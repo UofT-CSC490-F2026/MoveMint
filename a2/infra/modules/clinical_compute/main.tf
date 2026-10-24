@@ -41,7 +41,6 @@ locals {
 
 resource "aws_ecs_cluster" "pipeline" {
   name = "movemint-${var.environment}"
-  tags = { Project = "MoveMint", Environment = var.environment, ManagedBy = "Terraform" }
 }
 resource "aws_cloudwatch_log_group" "clinical" {
   name              = "/movemint/${var.environment}/clinical"

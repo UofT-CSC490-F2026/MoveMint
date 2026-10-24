@@ -11,7 +11,16 @@ variable "aws_region" {
   default     = "us-east-2"
 }
 
-provider "aws" { region = var.aws_region }
+provider "aws" {
+  region = var.aws_region
+  default_tags {
+    tags = {
+      Project   = "MoveMint"
+      Scope     = "foundation"
+      ManagedBy = "Terraform"
+    }
+  }
+}
 module "foundation" { source = "../modules/foundation" }
 
 output "state_bucket" { value = module.foundation.state_bucket }

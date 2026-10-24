@@ -9,11 +9,9 @@ resource "aws_s3_bucket" "data" {
   bucket_prefix = "movemint-${var.environment}-${each.key}-"
   force_destroy = false
 
+  # Project, Environment and ManagedBy come from the provider's default_tags.
   tags = {
-    Project     = "MoveMint"
-    Environment = var.environment
-    DataLayer   = each.key
-    ManagedBy   = "Terraform"
+    DataLayer = each.key
   }
 }
 

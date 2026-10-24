@@ -116,6 +116,19 @@ Run runner regression checks without an AWS connection:
 python -m unittest discover -s a2/infra/tests -q
 ```
 
+Each Terraform module has `terraform test` checks under `modules/<name>/tests/`.
+They run against a mocked AWS provider, so they need no credentials and create
+nothing. They check security settings (private, encrypted, versioned buckets;
+HTTPS-only egress; immutable images), per-stage IAM write paths, and variable
+validation:
+
+```powershell
+foreach ($module in "storage", "network", "workflow", "foundation") {
+  terraform -chdir=a2/infra/modules/$module init -input=false
+  terraform -chdir=a2/infra/modules/$module test
+}
+```
+
 ### Run the clinical pipeline against development S3
 
 From the repository root in your authenticated PowerShell terminal:

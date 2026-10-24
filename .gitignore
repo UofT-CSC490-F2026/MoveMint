@@ -5,6 +5,8 @@
 *.tfstate.*
 .terraform.tfstate.lock.info
 *.tfplan
+# Reusable modules are versioned with their callers; only root configurations lock providers.
+a2/infra/modules/*/.terraform.lock.hcl
 crash.log
 crash.*.log
 a2/infra/.smoke-*/

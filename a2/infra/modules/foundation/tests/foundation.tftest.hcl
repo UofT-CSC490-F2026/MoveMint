@@ -1,0 +1,44 @@
+# Runs against a mocked AWS provider: no credentials or real resources needed.
+mock_provider "aws" {}
+
+run "state_and_recovery_buckets_are_protected" {
+  command = apply
+
+  assert {
+    condition     = toset(keys(aws_s3_bucket.persistent)) == toset(["state", "recovery"])
+    error_message = "Expected exactly the state and recovery buckets."
+  }
+  assert {
+    condition     = alltrue([for bucket in aws_s3_bucket.persistent : !bucket.force_destroy])
+    error_message = "Foundation buckets must not be destroyable by Terraform."
+  }
+  assert {
+    condition = alltrue([for block in aws_s3_bucket_public_access_block.persistent :
+      block.block_public_acls && block.block_public_policy && block.ignore_public_acls && block.restrict_public_buckets
+    ])
+    error_message = "All four public access block settings must be enabled."
+  }
+  assert {
+    condition = alltrue([for versioning in aws_s3_bucket_versioning.persistent :
+      alltrue([for config in versioning.versioning_configuration : config.status == "Enabled"])
+    ])
+    error_message = "State and recovery buckets must be versioned."
+  }
+}
+
+run "release_images_are_immutable_and_scanned" {
+  command = apply
+
+  assert {
+    condition     = aws_ecr_repository.pipeline.image_tag_mutability == "IMMUTABLE"
+    error_message = "Image tags must be immutable so pinned releases cannot change."
+  }
+  assert {
+    condition     = !aws_ecr_repository.pipeline.force_delete
+    error_message = "The repository must not be deletable while it holds images."
+  }
+  assert {
+    condition     = aws_ecr_repository.pipeline.image_scanning_configuration[0].scan_on_push
+    error_message = "Images must be scanned on push."
+  }
+}
