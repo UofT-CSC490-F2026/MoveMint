@@ -5,17 +5,23 @@
 Project MoveMint_Pose_Parquet {
   Note: '''
     One exercise and one tracked participant per recording.
-    All pose data uses the fixed MediaPipe Pose 33-landmark definitions.
+    All pose data uses the fixed MediaPipe Pose 33-landmark identifiers.
+    Schema version 3 permits partial landmark lists for other sensors.
     Recording is a metadata manifest. PoseFrame and RepAnnotation are separate
     Parquet tables; frames are not stored as a list inside Recording.
     Keys and references describe logical relationships; Parquet does not enforce them.
     Account details, clinical data, and metadata registries remain in Postgres.
     Store schema_version in Parquet key-value metadata.
+    Every dataset folder also stores these required metadata keys:
+    source_dataset, sensor, pose_model_version, landmark_mapping, world_origin,
+    timestamp_source (derived_fixed_rate | source_pts; derived_fixed_rate also needs nominal_fps),
+    segmentation (dataset_segmented | manual_review | auto | none).
+    One dataset folder holds exactly one pose extraction, named by pose_model_version.
   '''
 }
 
 Table Exercise {
-  exercise_id string [pk, not null, note: 'Stable exercise-library identifier']
+  exercise_id string [pk, not null, note: 'Stable exercise-library identifier, snake_case (e.g. sit_to_stand); adapters must use these exact IDs']
   exercise_name string [not null, note: 'Display name, such as Sit-to-stand or Heel raises']
 
   Note: 'Exercise library metadata stored in Postgres. Recordings reference the identifier; names can change without rewriting pose sequences. Target areas are assigned through ExerciseTargetArea.'
@@ -61,31 +67,49 @@ Table Recording {
   participant_id string [not null, note: 'Pseudonymous subject ID; split training data by subject']
   source_dataset string [not null, note: 'Dataset name or custom recording']
   video_uri string [null, note: 'Retained only when permitted']
-  frame_count int32 [not null, note: 'Original video frame count']
+  frame_count int32 [not null, note: 'Original source frame count (video or sensor recording)']
   duration_ms int64 [not null, note: 'Original recording duration in milliseconds']
+  camera_view string [null, note: 'front, oblique or side. YouTube: reviewer-supplied in the manifest (checked against hip-line yaw). UI-PRMD: front. NULL when unknown']
 
-  Note: 'One row per recording; metadata manifest rather than video contents.'
+  Note: '''
+    One row per recording; metadata manifest rather than video contents.
+    For video sources, the recording follows one target person: the person seated at the start of the
+    clip who stands up. A reviewer may name them with a manifest target_person hint (position or box),
+    and split-screen panels become separate recordings through a manifest roi. Adapter metadata
+    person_selection describes the rule used.
+  '''
 }
 
 Table PoseFrame {
   recording_id string [not null, ref: > Recording.recording_id]
-  frame_index int32 [not null, note: 'Original zero-based frame index, preserved when detection fails']
-  timestamp_ms int64 [not null, note: 'Elapsed time since recording start; use source timestamps, not assumed constant FPS']
+  frame_index int32 [not null, note: 'Zero-based frame index within the recording, preserved when detection fails. A recording may be a clip of a longer video; then the index is clip-local and the source offset is in adapter metadata (e.g. clip_sources)']
+  timestamp_ms int64 [not null, note: 'Elapsed time since recording start; prefer source timestamps. If unavailable, derive from documented sample rate and record timestamp provenance in Parquet metadata.']
   pose_detected boolean [not null, note: 'False when no pose is detected']
   image_landmarks "LandmarkStruct[]" [null, note: 'Parquet LIST of LandmarkStruct STRUCTs; image x/y normalized by width/height; z is relative depth']
-  world_landmarks "LandmarkStruct[]" [null, note: 'Parquet LIST of LandmarkStruct STRUCTs; estimated xyz in metres relative to hip midpoint']
+  world_landmarks "LandmarkStruct[]" [null, note: 'Parquet LIST of LandmarkStruct STRUCTs; xyz in metres relative to hip midpoint. Record sensor and coordinate-axis provenance in Parquet metadata.']
+  hip_world_offset HipOffsetStruct [null, note: 'Hip midpoint before re-centring: metres, MediaPipe axes, sensor/camera frame. NULL when the extractor does not report it (MediaPipe world landmarks) or pose_detected is false']
 
   indexes {
     (recording_id, frame_index) [pk]
   }
 
   Note: '''
-    One row per original frame per model version, including failed detections.
+    One row per frame, including failed detections. One pose extraction (model version)
+    per dataset folder; re-extraction writes a new folder with a new pose_model_version.
     If pose_detected is false, both landmark lists are NULL, never zero-filled.
     A detected MediaPipe pose has 33 landmarks per supplied list.
+    Other sensors supply only corresponding measured joints (1 to 33 entries).
+    Unavailable joints are omitted; no fabricated facial, finger, or heel points.
     Both lists use the fixed MediaPipe Pose joint definitions; joint_id is unique within each list.
-    Re-extraction with another model version produces distinct frame keys.
   '''
+}
+
+Table HipOffsetStruct {
+  x float32 [not null]
+  y float32 [not null]
+  z float32 [not null]
+
+  Note: 'Nested STRUCT for PoseFrame.hip_world_offset. Not a separate stored table.'
 }
 
 // Shown as a table only to visualize the reusable nested record type.
@@ -96,7 +120,7 @@ Table LandmarkStruct {
   x float32 [not null, note: 'Image: width-normalized; world: metres']
   y float32 [not null, note: 'Image: height-normalized; world: metres']
   z float32 [not null, note: 'Image: relative depth from hip midpoint, approximately image-x scale; world: metres']
-  visibility float32 [null, note: 'Estimated visibility, 0 to 1']
+  visibility float32 [null, note: 'Estimated visibility, 0 to 1. NULL = sensor gives no confidence (treat as present). Otherwise present when >= 0.5 (MIN_VISIBILITY)']
   presence float32 [null, note: 'Estimated presence, 0 to 1, if supplied by extractor']
 
   Note: 'Nested STRUCT used by both PoseFrame landmark lists. Not a separate stored table. The line to Joint represents a logical lookup of the MediaPipe joint name; the writer validates joint IDs.'
@@ -104,11 +128,14 @@ Table LandmarkStruct {
 
 Table RepAnnotation {
   recording_id string [not null, ref: > Recording.recording_id]
+  correct boolean [not null, note: 'True if the repetition is performed correctly; false if it is incorrect']
   rep_index int32 [not null, note: 'Zero-based repetition index within the recording']
-  start_frame int32 [not null, note: 'First included original video frame']
-  end_frame int32 [not null, note: 'First excluded original video frame']
+  start_frame int32 [not null, note: 'Inclusive boundary: first PoseFrame.frame_index in the rep (zero-based, clip-local)']
+  end_frame int32 [not null, note: 'Exclusive boundary: first PoseFrame.frame_index after the rep (zero-based, clip-local)']
   start_ms int64 [not null, note: 'Inclusive elapsed-time boundary in milliseconds']
   end_ms int64 [not null, note: 'Exclusive elapsed-time boundary in milliseconds']
+  label_source string [not null, note: 'Where the correct label came from: dataset, manual_review, or video_level (an automatically segmented rep inherits its reviewed clip label)']
+  reviewed boolean [null, note: 'Reviewer confirmed the label; required for manual_review and video_level, NULL for dataset labels']
 
   indexes {
     (recording_id, rep_index) [pk]
