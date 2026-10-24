@@ -90,6 +90,12 @@ variable "workflow_image" {
   }
 }
 
+variable "alert_emails" {
+  description = "Addresses emailed when a workflow execution fails, times out, or is aborted."
+  type        = list(string)
+  default     = []
+}
+
 module "workflow" {
   count              = var.workflow_image == null ? 0 : 1
   source             = "../../modules/workflow"
@@ -101,6 +107,7 @@ module "workflow" {
   raw_bucket         = module.storage.bucket_names["raw"]
   cleaned_bucket     = module.storage.bucket_names["cleaned"]
   log_retention_days = 30
+  alert_emails       = var.alert_emails
 }
 
 output "workflow" {
@@ -109,5 +116,6 @@ output "workflow" {
     state_machine_arn = try(module.workflow[0].state_machine_arn, null)
     log_group         = try(module.workflow[0].log_group, null)
     image             = var.workflow_image
+    alerts_topic_arn  = try(module.workflow[0].alerts_topic_arn, null)
   }
 }

@@ -29,8 +29,8 @@ resource "aws_ecs_task_definition" "worker" {
   family                   = "${local.name}-${each.key}"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
-  cpu                      = "1024"
-  memory                   = "4096"
+  cpu                      = tostring(var.task_cpu)
+  memory                   = tostring(var.task_memory_mib)
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.worker[each.key].arn
 
@@ -41,6 +41,13 @@ resource "aws_ecs_task_definition" "worker" {
 
   volume {
     name = "scratch"
+  }
+
+  dynamic "ephemeral_storage" {
+    for_each = var.ephemeral_storage_gib == null ? [] : [var.ephemeral_storage_gib]
+    content {
+      size_in_gib = ephemeral_storage.value
+    }
   }
 
   container_definitions = jsonencode([{
@@ -106,12 +113,22 @@ resource "aws_sfn_state_machine" "pipeline" {
     verify_task    = aws_ecs_task_definition.worker["verify"].arn
     record_task    = aws_ecs_task_definition.worker["record"].arn
     cleaned_bucket = var.cleaned_bucket
+    timeouts       = var.stage_timeout_seconds
+    execution      = var.execution_timeout_seconds
   })
 
   logging_configuration {
     log_destination        = "${aws_cloudwatch_log_group.workflow.arn}:*"
     include_execution_data = false
     level                  = "ALL"
+  }
+
+  lifecycle {
+    precondition {
+      # The workflow makes up to two whole attempts of every stage.
+      condition     = var.execution_timeout_seconds >= 2 * sum(values(var.stage_timeout_seconds))
+      error_message = "execution_timeout_seconds must cover two attempts of every stage."
+    }
   }
 
   depends_on = [aws_iam_role_policy.orchestrator]

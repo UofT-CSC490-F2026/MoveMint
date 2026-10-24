@@ -33,6 +33,26 @@ scoped execution and pipeline task roles with the required bucket/prefix access.
 Bucket names start with movemint-dev-raw-, movemint-dev-cleaned-, etc.
 Terraform adds a unique suffix; always use outputs rather than guessing names.
 
+## Alerts, budget, and task sizing
+
+- **Failure alerts:** each environment's workflow has an SNS topic that emails
+  `alert_emails` when an execution fails, times out, or is aborted. Each address
+  must click AWS's confirmation email once before alerts arrive.
+- **Budget:** the foundation creates one account-wide monthly budget (default
+  25 USD) when `budget_emails` is set. It emails at 80% of actual spend and when
+  forecast spend exceeds the limit. Dev and prod share the account, so it covers both.
+- **Task sizing:** the workflow module's `task_cpu`, `task_memory_mib`,
+  `ephemeral_storage_gib`, `stage_timeout_seconds`, and `execution_timeout_seconds`
+  default to the tested values (1 vCPU, 4 GiB, 20/20/10-minute stages, 2-hour
+  executions). Raise them in an environment's module call when larger inputs need it.
+
+Pass addresses at plan time instead of committing personal emails:
+
+```powershell
+$env:TF_VAR_alert_emails = '["you@example.com"]'    # envs/dev or envs/prod
+$env:TF_VAR_budget_emails = '["you@example.com"]'   # foundation
+```
+
 ## Deploy development from PowerShell
 
 Run these commands in your own authenticated terminal from the repository root.

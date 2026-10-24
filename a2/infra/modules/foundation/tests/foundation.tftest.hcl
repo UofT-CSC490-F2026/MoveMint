@@ -42,3 +42,31 @@ run "release_images_are_immutable_and_scanned" {
     error_message = "Images must be scanned on push."
   }
 }
+
+run "no_budget_without_recipients" {
+  command = apply
+
+  assert {
+    condition     = length(aws_budgets_budget.monthly) == 0
+    error_message = "A budget needs at least one recipient."
+  }
+}
+
+run "budget_warns_on_actual_and_forecast_spend" {
+  command = apply
+  variables {
+    budget_emails      = ["team@example.com"]
+    monthly_budget_usd = 30
+  }
+
+  assert {
+    condition     = aws_budgets_budget.monthly[0].limit_amount == "30" && aws_budgets_budget.monthly[0].time_unit == "MONTHLY"
+    error_message = "The account budget must use the configured monthly limit."
+  }
+  assert {
+    condition = toset([for notice in aws_budgets_budget.monthly[0].notification : "${notice.notification_type}:${notice.threshold}"]) == toset([
+      "ACTUAL:80", "FORECASTED:100",
+    ])
+    error_message = "Alert at 80% of actual spend and 100% of forecast spend."
+  }
+}

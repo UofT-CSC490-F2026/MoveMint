@@ -21,7 +21,23 @@ provider "aws" {
     }
   }
 }
-module "foundation" { source = "../modules/foundation" }
+variable "budget_emails" {
+  description = "Addresses emailed at 80% of actual and 100% of forecast monthly spend."
+  type        = list(string)
+  default     = []
+}
+
+variable "monthly_budget_usd" {
+  description = "Monthly AWS spend limit for the whole account, in US dollars."
+  type        = number
+  default     = 25
+}
+
+module "foundation" {
+  source             = "../modules/foundation"
+  budget_emails      = var.budget_emails
+  monthly_budget_usd = var.monthly_budget_usd
+}
 
 output "state_bucket" { value = module.foundation.state_bucket }
 output "recovery_bucket" { value = module.foundation.recovery_bucket }

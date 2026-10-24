@@ -12,3 +12,8 @@ output "definition" {
   description = "Rendered state machine definition."
   value       = aws_sfn_state_machine.pipeline.definition
 }
+
+output "alerts_topic_arn" {
+  description = "SNS topic receiving failed, timed-out, and aborted execution alerts."
+  value       = aws_sns_topic.alerts.arn
+}

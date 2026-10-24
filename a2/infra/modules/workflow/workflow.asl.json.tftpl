@@ -1,6 +1,6 @@
 {
   "Comment": "Manual manifest-driven processing, verification, and first-writer-wins publication. Every whole-attempt retry gets a fresh UUID.",
-  "TimeoutSeconds": 7200,
+  "TimeoutSeconds": ${execution},
   "StartAt": "ValidateRequest",
   "States": {
     "ValidateRequest": {
@@ -73,7 +73,7 @@
     "Process": {
       "Type": "Task",
       "Resource": "arn:aws:states:::ecs:runTask.sync",
-      "TimeoutSeconds": 1200,
+      "TimeoutSeconds": ${timeouts.process},
       "Parameters": {
         "Cluster": "${cluster}",
         "TaskDefinition": "${process_task}",
@@ -112,7 +112,7 @@
     "Verify": {
       "Type": "Task",
       "Resource": "arn:aws:states:::ecs:runTask.sync",
-      "TimeoutSeconds": 1200,
+      "TimeoutSeconds": ${timeouts.verify},
       "Parameters": {
         "Cluster": "${cluster}",
         "TaskDefinition": "${verify_task}",
@@ -151,7 +151,7 @@
     "Record": {
       "Type": "Task",
       "Resource": "arn:aws:states:::ecs:runTask.sync",
-      "TimeoutSeconds": 600,
+      "TimeoutSeconds": ${timeouts.record},
       "Parameters": {
         "Cluster": "${cluster}",
         "TaskDefinition": "${record_task}",

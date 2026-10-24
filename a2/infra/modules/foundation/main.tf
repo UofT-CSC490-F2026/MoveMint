@@ -84,3 +84,31 @@ resource "aws_ecr_repository" "pipeline" {
     prevent_destroy = true
   }
 }
+
+# Dev and prod share this account, so one account-wide budget covers both. It
+# lives here so the production recovery exercise never deletes it.
+resource "aws_budgets_budget" "monthly" {
+  count        = length(var.budget_emails) > 0 ? 1 : 0
+  name         = "movemint-monthly"
+  budget_type  = "COST"
+  limit_amount = tostring(var.monthly_budget_usd)
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 80
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = var.budget_emails
+  }
+
+  # Warns before the month ends if current spending is on track to exceed the limit.
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = var.budget_emails
+  }
+}

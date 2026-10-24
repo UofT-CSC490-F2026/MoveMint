@@ -200,6 +200,8 @@ class WorkflowTests(unittest.TestCase):
     def test_retry_contract_and_network_configuration_cover_all_stages(self):
         path = Path(__file__).parents[1] / "modules/workflow/workflow.asl.json.tftpl"
         template = path.read_text().replace("${subnet_ids}", '["subnet-a","subnet-b"]')
+        for placeholder, seconds in (("execution", 7200), ("timeouts.process", 1200), ("timeouts.verify", 1200), ("timeouts.record", 600)):
+            template = template.replace("${" + placeholder + "}", str(seconds))
         states = json.loads(template)["States"]
         self.assertEqual(states["FreshAttempt"]["Parameters"]["id.$"], "States.UUID()")
         self.assertEqual(states["RetryAttempt"]["Choices"][0]["NumericLessThan"], 2)
