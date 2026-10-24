@@ -12,10 +12,39 @@ Account region for all records: `us-east-2`.
 The code changes made after the October 23 deployment (`InvalidRunInput` exit code 2,
 per-stage write paths, S3 lifecycle rules, `default_tags`, failure alerts, task sizing
 variables, the backup vault and plan, and the gold, frontend and training workflows)
-were applied to the foundation and dev on October 24 (below). Still outstanding:
+were applied to the foundation, dev and prod on October 24 (below), together with the
+merged pinned bucket names. Still outstanding:
 
-- **Prod** runs the earlier image and has not received these changes.
 - **Account budget:** not created, because `budget_emails` was not set at the foundation apply.
+- **Restore rehearsal:** `scripts/restore.py` is unit-tested only; no AWS Backup restore has been run.
+
+## October 24, 2026: prod promoted and all five workflows on prod
+
+Prod was promoted with the release tested on dev (`workflow-20261024T065413Z-e6662a44`,
+`sha256:543c1493…7678b`), copied from dev's `workflow.auto.tfvars` rather than rebuilt.
+Prod's existing state matched the code's resource addresses, and its pinned bucket names
+(`recovery.auto.tfvars.json`) matched the live buckets.
+
+- **Apply:** 90 added, 26 changed, 3 destroyed. The destroys were the silver workflow's
+  three task definitions, replaced by new revisions; no execution was running. No bucket
+  was replaced. Added the gold, frontend and training state machines, the
+  `movemint-prod-data` backup plan (35-day retention), and failure-alert topics with the
+  same four subscriptions as dev (pending confirmation). The silver workflow has the
+  60-minute process stage and 3-hour execution limit, confirmed on the live state machine.
+  A replan afterwards showed no changes.
+- **Test runs**, all `SUCCEEDED` with `SUCCESS.json` naming the release digest:
+
+| Workflow | Run ID | Accepted output |
+|---|---|---|
+| Clinical silver | `clinical-20261024-prod` | 200 recordings, 18,808 pose frames, 200 annotations, 10 participants; 400 sources SHA-256 checked |
+| YouTube silver | `youtube-20261024-prod` | Full curated manifest: 5 videos (583,797,077 bytes verified), 18 recordings, 6,952 pose frames (6,924 detected), 25 annotations; 30 minutes |
+| Gold | `gold-20261024-prod` (`gold-20261024T105744Z-565424bb`) | 225 rep features, 15 baselines, 15 splits. ui_prmd: 200 reps (100 correct, all usable), 2 test + 8 train_pool. youtube: 25 reps (17 correct, 20 usable), 2 test + 3 train_pool; fresh split |
+| Frontend | `frontend-20261024-prod` | 4 sessions from 1 participant: 1,580 pose frames, 7 reps, 4 calibrations, 1 baseline |
+| Training | `train-20261024-prod` | `senior_pooled_v1`: selected rules_v1 / `relative_only`; gate passed; status `registered` (model `20261024T110139Z-rules_v1-relative_only`); 2,200 prediction rows |
+
+Prod's gold differs from dev's because prod's gold used the full YouTube manifest, which
+includes incorrect reps, so YouTube participants now also enter train_pool. Dev's gold
+used the October 23 four-clip YouTube run (11 correct reps, all test).
 
 ## October 24, 2026: foundation, dev release and all five workflows on dev
 
