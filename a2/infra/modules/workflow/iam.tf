@@ -1,17 +1,22 @@
 locals {
   # Each stage may create only its own objects, so verification cannot rewrite
   # the tables it checks and processing cannot write its own verification.
-  attempt = "${local.clean_arn}/runs/*/attempts/*"
-  write_paths = {
-    process = [
-      "${local.attempt}/ui_prmd/*",
-      "${local.attempt}/youtube/*",
-      "${local.attempt}/inference_pose_frames.parquet",
-      "${local.attempt}/processed.json",
-    ]
-    verify = ["${local.attempt}/verified.json"]
-    record = ["${local.clean_arn}/runs/*/SUCCESS.json"]
+  # run_prefix ("gold-" for the gold workflow) keeps each workflow to its own runs.
+  runs    = "${local.clean_arn}/runs/${var.run_prefix}*"
+  attempt = "${local.runs}/attempts/*"
+  dataset_outputs = {
+    clinical = ["${local.attempt}/ui_prmd/*"]
+    youtube  = ["${local.attempt}/youtube/*", "${local.attempt}/inference_pose_frames.parquet"]
+    gold     = ["${local.attempt}/gold/*"]
   }
+  write_paths = {
+    process = concat(flatten([for dataset in var.datasets : local.dataset_outputs[dataset]]), ["${local.attempt}/processed.json"])
+    verify  = ["${local.attempt}/verified.json"]
+    record  = ["${local.runs}/SUCCESS.json"]
+  }
+  # Silver stages read and write tables through Arrow's S3 filesystem; gold uses
+  # plain boto3 GetObject/PutObject on staged local copies.
+  uses_arrow = length(setsubtract(var.datasets, ["gold"])) > 0
 
   task_trust = jsonencode({
     Version = "2012-10-17"
@@ -101,9 +106,9 @@ resource "aws_iam_role_policy" "worker" {
           Action   = ["s3:ListBucket"]
           Resource = local.clean_arn
         },
-      ] : statement if each.key != "record"],
+      ] : statement if each.key != "record" && local.uses_arrow],
       # Only Arrow's table writes in processing use multipart uploads.
-      each.key == "process" ? [
+      each.key == "process" && local.uses_arrow ? [
         {
           Effect   = "Allow"
           Action   = ["s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]

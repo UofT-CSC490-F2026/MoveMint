@@ -1,4 +1,8 @@
-"""Build a clinical or workflow release, publish to ECR, and pin its digest."""
+"""Build a clinical or workflow image, smoke-test it, publish it to ECR, and pin its digest.
+
+Image builds are a release step, not infrastructure: Terraform deploys only the
+immutable, already-tested digest this writes to the environment's tfvars.
+"""
 
 import argparse
 import base64

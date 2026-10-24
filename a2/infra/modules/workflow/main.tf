@@ -2,21 +2,25 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 locals {
-  name       = "movemint-${var.environment}-pipeline"
+  name       = "movemint-${var.environment}-${var.name}"
   account_id = data.aws_caller_identity.current.account_id
   region     = data.aws_region.current.region
   raw_arn    = "arn:aws:s3:::${var.raw_bucket}"
   clean_arn  = "arn:aws:s3:::${var.cleaned_bucket}"
   stages     = toset(["process", "verify", "record"])
+
+  # A single accepted dataset renders a plain condition instead of a one-item Or.
+  dataset_choices = [for dataset in var.datasets : { Variable = "$.dataset", StringEquals = dataset }]
+  dataset_rule    = length(var.datasets) == 1 ? jsonencode(local.dataset_choices[0]) : jsonencode({ Or = local.dataset_choices })
 }
 
 resource "aws_cloudwatch_log_group" "worker" {
-  name              = "/movemint/${var.environment}/workflow-worker"
+  name              = "/movemint/${var.environment}/${var.log_name}-worker"
   retention_in_days = var.log_retention_days
 }
 
 resource "aws_cloudwatch_log_group" "workflow" {
-  name              = "/movemint/${var.environment}/workflow"
+  name              = "/movemint/${var.environment}/${var.log_name}"
   retention_in_days = var.log_retention_days
 }
 
@@ -112,6 +116,7 @@ resource "aws_sfn_state_machine" "pipeline" {
     cleaned_bucket = var.cleaned_bucket
     timeouts       = var.stage_timeout_seconds
     execution      = var.execution_timeout_seconds
+    dataset_rule   = local.dataset_rule
   })
 
   logging_configuration {

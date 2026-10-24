@@ -8,7 +8,7 @@ Check `aws sts get-caller-identity` shows the intended account before applying a
 ## Order of stacks
 
 ```text
-1. foundation/   once per account: state bucket, recovery bucket, image repository, budget
+1. foundation/   once per account: state bucket, backup vault, image repository, budget
 2. envs/dev/     storage, network, compute, workflow
 3. envs/prod/    the same modules, promoted with images already tested in dev
 ```
@@ -26,21 +26,23 @@ loss or a malicious administrator. Keep it out of the production recovery exerci
 terraform -chdir=a2/infra/foundation init
 terraform -chdir=a2/infra/foundation plan -out=foundation.tfplan
 terraform -chdir=a2/infra/foundation apply foundation.tfplan
-python -m a2.infra.scripts.configure_backend dev
-python -m a2.infra.scripts.configure_backend prod
+terraform -chdir=a2/infra/foundation output -raw state_bucket
 ```
 
-`configure_backend` writes each environment's `backend.hcl` and `backend.tf` from
-the foundation's outputs. Dev and prod get separate state keys in the encrypted,
-versioned state bucket, with S3-native locking (`use_lockfile = true`) and the
-account pinned through `allowed_account_ids`. If an environment already has local
-state, the script first copies it to a versioned safety key, then migrates it.
-It refuses to overwrite an existing remote state or abandon a different backend.
+Put that bucket name in `envs/dev/backend.hcl` and `envs/prod/backend.hcl`, then
+run the fresh-checkout `init` below. Dev and prod use separate state keys in the
+encrypted, versioned state bucket, with S3-native locking (`use_lockfile = true`)
+and the account pinned through `allowed_account_ids`. Both files are committed, so
+this edit happens once per account.
 
 The foundation's own state is **local** to whoever created it, because the state
-bucket cannot hold the state of the stack that creates it. `configure_backend`
-copies it to `bootstrap/foundation.tfstate` in the state bucket; repeat that copy
-after every foundation change. To manage the foundation from another machine,
+bucket cannot hold the state of the stack that creates it. Copy it to the state
+bucket after creating the foundation and after every foundation change:
+
+```sh
+aws s3 cp a2/infra/foundation/terraform.tfstate s3://STATE-BUCKET/bootstrap/foundation.tfstate
+```
+ To manage the foundation from another machine,
 restore that file to `a2/infra/foundation/terraform.tfstate` first. Otherwise
 Terraform would try to create a second foundation.
 
@@ -59,7 +61,7 @@ The workflow image also needs the local `a2/models/pose_landmarker_full.task`
 
 ```sh
 python -m pip install -r requirements.txt
-python -m a2.infra.scripts.publish_clinical --target workflow    # or --target clinical
+python -m a2.infra.scripts.publish_image --target workflow    # or --target clinical
 ```
 
 The script:
@@ -83,6 +85,7 @@ is simply not created, so infrastructure can be planned before any image exists.
 terraform -chdir=a2/infra/envs/dev plan -out=dev.tfplan
 terraform -chdir=a2/infra/envs/dev apply dev.tfplan
 terraform -chdir=a2/infra/envs/dev output -json workflow
+terraform -chdir=a2/infra/envs/dev output -json gold_workflow
 ```
 
 Always read the plan before applying. Existing buckets must never be replaced; a
@@ -110,8 +113,8 @@ own resources and changes nothing in dev.
 ## Clinical-only task
 
 `modules/clinical_compute` holds the ECS cluster and the original clinical-only
-task, which `run_pipeline_s3 clinical --execution fargate` launches. The workflow
-reuses the cluster. The task uses 1 vCPU, 2 GiB, a read-only root filesystem, and
+task from the first deployment step. The workflow reuses the cluster; no script
+launches the clinical-only task any more. The task uses 1 vCPU, 2 GiB, a read-only root filesystem, and
 dropped capabilities. Its role reads raw `uploads/` and reads/writes cleaned
 `runs/`, with no delete permission. Logs are under `/movemint/<env>/clinical`.
 Prefer the workflow, which verifies on AWS and records accepted outputs.
@@ -123,26 +126,34 @@ Tasks run in two subnets with temporary public IPv4 addresses for outbound HTTPS
 always-running service. S3 traffic goes through a gateway endpoint. A future
 private database would need its own private subnets and security groups.
 
-## Recovery snapshots
+## Backups and restore
 
-```sh
-python -m a2.infra.scripts.backup_s3
-```
+`modules/backup` gives each environment a daily AWS Backup plan (05:00 UTC) for
+its raw and cleaned buckets. It keeps recovery points for 14 days in dev and 35 in
+prod (`backup_retention_days` in each root's `locals`). The points go into the
+foundation's `movemint-backups` vault, so they survive destroying the environment
+or its buckets. AWS Backup copies every object version the bucket holds at backup
+time, which keeps the version IDs pinned by run manifests and success records restorable.
 
-This copies every **current** object in dev's raw and cleaned buckets to a new
-prefix in the recovery bucket, checks each copy's SHA-256, and writes the snapshot
-manifest last. It never changes the source. It does not copy older object versions
-or delete markers, and it runs only when invoked. Stop writes while it runs.
-Keep release digests, Terraform configuration, and provider locks with a snapshot.
+The foundation also opts the account into AWS Backup for S3 in its region. Apply
+the foundation before the first environment plan that includes `modules/backup`,
+because the environment looks the vault up by name.
 
-The script currently snapshots dev only, and there is no restore script yet;
-both are needed before the production recovery exercise.
+To restore, start a restore job from a recovery point in the vault (console:
+**AWS Backup > Vaults > movemint-backups**, or `aws backup start-restore-job`).
+Use the environment's `movemint-<env>-data-backup` role, and target a **new**
+bucket first, never a live one. Check the restored objects and run a
+workflow against them before pointing an environment at the restored bucket.
+
+The foundation's `recovery` bucket holds earlier hash-verified manual snapshots.
+Nothing writes to it any more; it is kept because it still holds data.
 
 ## Costs
 
 S3 and ECR storage and requests, CloudWatch logs, Fargate runtime, Step Functions
 transitions, and public IPv4 addresses incur charges. Idle clusters and task
-definitions cost nothing. Recovery snapshots and release images are never expired
+definitions cost nothing. AWS Backup bills for recovery-point storage until each point
+expires. Release images are never expired
 automatically.
 
 ## Validate before a pull request

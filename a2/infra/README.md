@@ -34,6 +34,10 @@ three separate Fargate tasks, each with its own IAM role that can write only tha
 stage's objects. Only verified outputs can be published, and consumers read the
 accepted outputs from `SUCCESS.json`. See [WORKFLOW.md](WORKFLOW.md).
 
+A second instance of the same module, `movemint-<env>-gold`, builds the gold
+tables from accepted silver runs. Its request pins their `SUCCESS.json` versions
+instead of uploading sources. See [Silver to gold](WORKFLOW.md#silver-to-gold).
+
 ## Layout
 
 ```text
@@ -43,13 +47,15 @@ infra/
   envs/dev/            # Dev environment: storage + network + compute + workflow
   envs/prod/           # Prod environment: same modules, separate state and resources
   modules/
-    foundation/        # Versioned state/recovery buckets, immutable ECR, budget
+    foundation/        # Versioned state/recovery buckets, backup vault, immutable ECR, budget
     storage/           # Raw and cleaned buckets: private, encrypted, versioned, lifecycle rules
     network/           # VPC, two task subnets, HTTPS-only egress, S3 gateway endpoint
     clinical_compute/  # ECS cluster and the original clinical-only Fargate task
     workflow/          # Stage tasks and roles, Step Functions, failure alerts
+    backup/            # Daily AWS Backup plan for an environment's buckets
   containers/          # Dockerfiles for the clinical and workflow images
-  scripts/             # Python CLIs: publish images, configure state, prepare/start runs, back up
+  worker/              # Code that runs inside the workflow's Fargate tasks (packaged in the image)
+  scripts/             # Operator CLIs: publish an image, prepare/start/inspect runs
   tests/               # Python unit tests for the scripts and worker (no AWS needed)
   evidence/            # Dated deployment and verification records
 ```
@@ -66,6 +72,7 @@ block holding the only settings that differ:
 |---|---|---|
 | VPC CIDR | `10.40.0.0/16` | `10.41.0.0/16` |
 | Log retention | 14 days | 30 days |
+| Backup retention | 14 days | 35 days |
 | Terraform state key | `environments/dev/terraform.tfstate` | `environments/prod/terraform.tfstate` |
 
 Both use `us-east-2`, where the foundation's image repository lives. Bucket names
@@ -149,7 +156,7 @@ Neither needs AWS credentials:
 python -m unittest discover -s a2/infra/tests -q      # scripts and worker
 
 # Terraform modules, against a mocked AWS provider (creates nothing)
-for module in storage network workflow foundation; do
+for module in storage network workflow backup foundation; do
   terraform -chdir=a2/infra/modules/$module init -input=false
   terraform -chdir=a2/infra/modules/$module test
 done
@@ -160,42 +167,31 @@ immutable images, each stage's exact IAM write paths, alerts, the budget, and
 variable validation. Also run `terraform fmt -check -recursive a2/infra` and
 `terraform validate` in each root before opening a pull request.
 
-## Running pipelines without the workflow
+## Why there are Python scripts
 
-`run_pipeline_s3` uploads the cached sample data to fresh dev prefixes, runs the
-pipeline **on your computer** against S3, and verifies the results. It is useful
-for debugging a pipeline change before publishing an image:
+Every AWS resource is defined in Terraform, in modules shared by dev and prod.
+Python appears only where Terraform does not apply:
 
-```sh
-python -m a2.infra.scripts.run_pipeline_s3 clinical    # or youtube, or all
-```
+| Code | Why it is not Terraform |
+|---|---|
+| `worker/` | The pipeline workload itself: process, verify and record. Terraform deploys it as a digest-pinned container image. |
+| `scripts/workflow.py` | Uploads one run's inputs and starts or inspects an execution. Runs are data operations, not infrastructure state: as Terraform resources, every run would live in state and `destroy` would delete data. |
+| `scripts/publish_image.py` | Builds the image, smoke-tests real inference, pushes it, and pins the digest in tfvars. Building artifacts is a release step, so Terraform deploys only an immutable image that already passed its checks. |
+| `scripts/s3_runtime.py` | Shared helper for the two CLIs: reads Terraform outputs and lends them temporary AWS CLI credentials. |
 
-- Clinical uploads only the sit-to-stand Kinect files
-  (`Kinect/Positions/m05_*.txt`, `Kinect/Angles/m05_*.txt`) and runs with
-  segmented data, centimetres, and 30 Hz.
-- YouTube uploads each cached video, its sidecar, and the manifest, then runs
-  MediaPipe locally. The decoder needs local staging, which is removed afterwards.
-- Every run uses new `uploads/<pipeline>-<UTC>-<id>/` and `runs/<pipeline>-<UTC>-<id>/`
-  prefixes, so reruns never overwrite earlier ones (but do store another copy of the inputs).
-- Verification re-hashes every upload against the local file, validates the three
-  Parquet tables' schemas and integrity, and compares them with an independent local
-  mapping (clinical) or the in-memory inference result (YouTube).
-- AWS CLI credentials are exported in memory for PyArrow and restored afterwards;
-  nothing is printed or written to disk. They are not refreshed during a long run.
+Backups are a Terraform module (`modules/backup`), not a script. State-backend
+setup is two committed `backend.hcl` files.
 
-`--execution fargate` runs clinical processing in the original clinical-only task
-instead; uploads and verification still run locally. Prefer the workflow for
-cloud runs.
-
-To re-verify an existing run on its own:
+To re-verify an accepted silver run's tables against the original local sources:
 
 ```sh
-python -m a2.infra.scripts.verify_pipeline_s3 clinical --raw s3://RAW-BUCKET/uploads/RUN/UI-PRMD/Segmented --cleaned s3://CLEANED-BUCKET/runs/RUN --local-source a2/data/sample-raw-data/UI-PRMD/Segmented
-python -m a2.infra.scripts.verify_pipeline_s3 youtube --raw s3://RAW-BUCKET/uploads/RUN/youtube --cleaned s3://CLEANED-BUCKET/runs/RUN --local-source a2/data/sample-raw-data/youtube --manifest a2/data/sample-raw-data/manifests/youtube.json
+python -m a2.infra.worker.verify_pipeline_s3 clinical --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source a2/data/sample-raw-data/UI-PRMD/Segmented
+python -m a2.infra.worker.verify_pipeline_s3 youtube --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source a2/data/sample-raw-data/youtube --manifest a2/data/sample-raw-data/manifests/youtube.json
 ```
 
-Passing verification proves data integrity, not clinical validity: the UI-PRMD
-units are inferred, and YouTube labels are reviewer judgements.
+Use the accepted attempt from the run's `SUCCESS.json`. Passing verification
+proves data integrity, not clinical validity: the UI-PRMD units are inferred, and
+YouTube labels are reviewer judgements.
 
 ## References
 

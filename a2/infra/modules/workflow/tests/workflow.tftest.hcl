@@ -224,3 +224,41 @@ run "rejects_execution_timeout_shorter_than_two_attempts" {
   }
   expect_failures = [aws_sfn_state_machine.pipeline]
 }
+
+run "gold_instance_writes_only_gold_runs" {
+  command = apply
+  variables {
+    name       = "gold"
+    log_name   = "gold"
+    datasets   = ["gold"]
+    run_prefix = "gold-"
+  }
+
+  assert {
+    condition = [for statement in jsondecode(aws_iam_role_policy.worker["process"].policy).Statement : statement.Resource if statement.Action == ["s3:PutObject"]][0] == [
+      "arn:aws:s3:::movemint-dev-cleaned-x/runs/gold-*/attempts/*/gold/*",
+      "arn:aws:s3:::movemint-dev-cleaned-x/runs/gold-*/attempts/*/processed.json",
+    ]
+    error_message = "Gold processing may write only gold tables and its receipt in gold runs."
+  }
+  assert {
+    condition = [for statement in jsondecode(aws_iam_role_policy.worker["record"].policy).Statement : statement.Resource if statement.Action == ["s3:PutObject"]][0] == [
+      "arn:aws:s3:::movemint-dev-cleaned-x/runs/gold-*/SUCCESS.json",
+    ]
+    error_message = "Gold record may write only gold success records."
+  }
+  assert {
+    condition     = alltrue([for policy in aws_iam_role_policy.worker : length(jsondecode(policy.policy).Statement) == 2])
+    error_message = "Gold stages use boto3 only: no listing, bucket-location or multipart grants."
+  }
+  assert {
+    condition = contains(jsondecode(aws_sfn_state_machine.pipeline.definition).States.ValidateRequest.Choices[0].And, {
+      Variable = "$.dataset", StringEquals = "gold"
+    })
+    error_message = "The gold state machine accepts only gold requests."
+  }
+  assert {
+    condition     = aws_sfn_state_machine.pipeline.name == "movemint-dev-gold" && aws_cloudwatch_log_group.worker.name == "/movemint/dev/gold-worker"
+    error_message = "Gold resources must not collide with the silver workflow's names."
+  }
+}

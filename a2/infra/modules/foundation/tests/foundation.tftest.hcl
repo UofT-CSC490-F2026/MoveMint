@@ -1,8 +1,9 @@
 # Runs against a mocked AWS provider: no credentials or real resources needed.
+# Plans only: prevent_destroy would stop the test framework from tearing down an apply.
 mock_provider "aws" {}
 
 run "state_and_recovery_buckets_are_protected" {
-  command = apply
+  command = plan
 
   assert {
     condition     = toset(keys(aws_s3_bucket.persistent)) == toset(["state", "recovery"])
@@ -27,7 +28,7 @@ run "state_and_recovery_buckets_are_protected" {
 }
 
 run "release_images_are_immutable_and_scanned" {
-  command = apply
+  command = plan
 
   assert {
     condition     = aws_ecr_repository.pipeline.image_tag_mutability == "IMMUTABLE"
@@ -44,7 +45,7 @@ run "release_images_are_immutable_and_scanned" {
 }
 
 run "no_budget_without_recipients" {
-  command = apply
+  command = plan
 
   assert {
     condition     = length(aws_budgets_budget.monthly) == 0
@@ -53,7 +54,7 @@ run "no_budget_without_recipients" {
 }
 
 run "budget_warns_on_actual_and_forecast_spend" {
-  command = apply
+  command = plan
   variables {
     budget_emails      = ["team@example.com"]
     monthly_budget_usd = 30
@@ -68,5 +69,18 @@ run "budget_warns_on_actual_and_forecast_spend" {
       "ACTUAL:80", "FORECASTED:100",
     ])
     error_message = "Alert at 80% of actual spend and 100% of forecast spend."
+  }
+}
+
+run "backups_outlive_environments" {
+  command = plan
+
+  assert {
+    condition     = aws_backup_vault.data.name == "movemint-backups" && !aws_backup_vault.data.force_destroy
+    error_message = "The backup vault must not be deletable while it holds recovery points."
+  }
+  assert {
+    condition     = aws_backup_region_settings.s3.resource_type_opt_in_preference["S3"]
+    error_message = "AWS Backup must be opted in for S3 in this region."
   }
 }

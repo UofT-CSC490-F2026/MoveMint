@@ -14,7 +14,8 @@ from uuid import uuid4
 from botocore.exceptions import ClientError
 from botocore.response import StreamingBody
 
-from a2.infra.scripts import workflow, workflow_worker as worker
+from a2.infra.scripts import workflow
+from a2.infra.worker import workflow_worker as worker
 
 
 class MemoryS3:
@@ -199,7 +200,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_retry_contract_and_network_configuration_cover_all_stages(self):
         path = Path(__file__).parents[1] / "modules/workflow/workflow.asl.json.tftpl"
-        template = path.read_text().replace("${subnet_ids}", '["subnet-a","subnet-b"]')
+        template = (path.read_text().replace("${subnet_ids}", '["subnet-a","subnet-b"]')
+                    .replace("${dataset_rule}", '{"Variable": "$.dataset", "StringEquals": "clinical"}'))
         for placeholder, seconds in (("execution", 7200), ("timeouts.process", 1200), ("timeouts.verify", 1200), ("timeouts.record", 600)):
             template = template.replace("${" + placeholder + "}", str(seconds))
         states = json.loads(template)["States"]

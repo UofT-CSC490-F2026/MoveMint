@@ -1,17 +1,12 @@
-"""Shared development S3 setup and uploads; does not provision infrastructure."""
+"""Dev bucket lookup and temporary CLI credentials for the operator scripts; provisions nothing."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
 import json
 import os
 import subprocess
-from uuid import uuid4
-
-import pyarrow.fs as fs
 
 from a2.pipelines.shared.config import PROJECT_ROOT
-from a2.pipelines.shared.dataset_mapper import resolve_filesystem
 
 
 def command_json(*args):
@@ -23,12 +18,6 @@ class DevelopmentStorage:
     raw_bucket: str
     cleaned_bucket: str
     region: str
-
-    def locations(self, pipeline, source_folder):
-        """Allocate fresh prefixes for each dataset, including when running both."""
-        run_id = pipeline + "-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]
-        return (run_id, f"s3://{self.raw_bucket}/uploads/{run_id}/{source_folder}",
-                f"s3://{self.cleaned_bucket}/runs/{run_id}")
 
 
 @contextmanager
@@ -71,10 +60,3 @@ def aws_credentials(region):
             else:
                 os.environ[key] = value
 
-
-def upload_files(files, raw_uri):
-    """Upload the selected relative paths, preserving their directory structure."""
-    raw_fs, raw_path = resolve_filesystem(raw_uri)
-    print(f"Uploading {len(files)} source files to {raw_uri}", flush=True)
-    for relative, local in files.items():
-        fs.copy_files(str(local), f"{raw_path.rstrip('/')}/{relative}", destination_filesystem=raw_fs)

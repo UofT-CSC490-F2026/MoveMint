@@ -7,6 +7,9 @@ locals {
   # Created by the foundation stack (its repository_name output). The foundation
   # state is local to its owner, so environments look it up by name here once.
   image_repository_name = "movemint-pipelines"
+  # The foundation's backup vault (its backup_vault_name output), looked up the same way.
+  backup_vault_name     = "movemint-backups"
+  backup_retention_days = 14
 }
 
 data "aws_ecr_repository" "pipeline" {
@@ -36,6 +39,19 @@ module "storage" {
   environment = local.environment
 }
 
+data "aws_backup_vault" "data" {
+  name = local.backup_vault_name
+}
+
+# Daily AWS Backup snapshots of both data buckets into the foundation vault.
+module "backup" {
+  source         = "../../modules/backup"
+  environment    = local.environment
+  vault_name     = data.aws_backup_vault.data.name
+  bucket_arns    = values(module.storage.bucket_arns)
+  retention_days = local.backup_retention_days
+}
+
 module "network" {
   source      = "../../modules/network"
   environment = local.environment
@@ -58,6 +74,26 @@ module "workflow" {
   count              = var.workflow_image == null ? 0 : 1
   source             = "../../modules/workflow"
   environment        = local.environment
+  image              = var.workflow_image
+  image_repository   = local.image_repository
+  cluster_arn        = module.clinical_compute.cluster_arn
+  subnet_ids         = module.network.subnet_ids
+  security_group_id  = module.network.security_group_id
+  raw_bucket         = module.storage.bucket_names["raw"]
+  cleaned_bucket     = module.storage.bucket_names["cleaned"]
+  log_retention_days = local.log_retention_days
+  alert_emails       = var.alert_emails
+}
+
+# The silver-to-gold workflow: same module and image, its own state machine and gold-* runs.
+module "gold_workflow" {
+  count              = var.workflow_image == null ? 0 : 1
+  source             = "../../modules/workflow"
+  environment        = local.environment
+  name               = "gold"
+  log_name           = "gold"
+  datasets           = ["gold"]
+  run_prefix         = "gold-"
   image              = var.workflow_image
   image_repository   = local.image_repository
   cluster_arn        = module.clinical_compute.cluster_arn

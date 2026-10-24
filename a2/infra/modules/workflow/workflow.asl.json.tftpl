@@ -33,18 +33,7 @@
               "Variable": "$.manifest_sha256",
               "IsString": true
             },
-            {
-              "Or": [
-                {
-                  "Variable": "$.dataset",
-                  "StringEquals": "clinical"
-                },
-                {
-                  "Variable": "$.dataset",
-                  "StringEquals": "youtube"
-                }
-              ]
-            }
+            ${dataset_rule}
           ],
           "Next": "Initialize"
         }

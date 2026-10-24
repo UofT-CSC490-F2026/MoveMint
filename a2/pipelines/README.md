@@ -197,13 +197,9 @@ pose tables from the downloaded originals and their curated annotations.
 
 ## Extract YouTube poses with MediaPipe
 
-For a verified development-S3 workflow using cached videos, see the
-[infrastructure runner](../infra/README.md#running-pipelines-without-the-workflow).
-The shared command is `python -m a2.infra.scripts.run_pipeline_s3 youtube`;
-use `clinical` for clinical data or `all` to run both datasets sequentially.
-It uploads raw sources, stages them back from S3 for local decoding, and writes
-validated pose tables directly to the cleaned bucket with durable S3 video URIs.
-The runner calls the same `youtube_pose.run_pipeline(...)` function as the CLI.
+To run extraction on AWS with verification and an accepted-run record, use the
+[cloud workflow](../infra/WORKFLOW.md): `prepare youtube` uploads the cached videos,
+sidecars and manifest, then the workflow runs `youtube_pose.run_pipeline(...)` on Fargate.
 The CLI accepts local paths or S3 URIs for `--manifest`, `--raw-dir`, and `--output`;
 the MediaPipe model remains a local file. Relative local paths use the repository root.
 

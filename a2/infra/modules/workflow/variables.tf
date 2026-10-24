@@ -101,3 +101,31 @@ variable "execution_timeout_seconds" {
   type        = number
   default     = 7200
 }
+
+variable "name" {
+  description = "State machine suffix: movemint-<environment>-<name>. The silver workflow keeps \"pipeline\"."
+  type        = string
+  default     = "pipeline"
+}
+
+variable "log_name" {
+  description = "Log group prefix: /movemint/<environment>/<log_name>[-worker]."
+  type        = string
+  default     = "workflow"
+}
+
+variable "datasets" {
+  description = "Request datasets this state machine accepts; processing may write only their output folders."
+  type        = list(string)
+  default     = ["clinical", "youtube"]
+  validation {
+    condition     = length(var.datasets) > 0 && alltrue([for dataset in var.datasets : contains(["clinical", "youtube", "gold"], dataset)])
+    error_message = "Datasets must be a nonempty subset of clinical, youtube and gold."
+  }
+}
+
+variable "run_prefix" {
+  description = "Run-ID prefix that scopes this workflow's writes, e.g. \"gold-\". Empty allows any run."
+  type        = string
+  default     = ""
+}

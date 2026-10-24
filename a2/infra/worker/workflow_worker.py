@@ -29,6 +29,9 @@ INVALID_INPUT_EXIT = 2
 MISSING_OBJECT_CODES = ("NoSuchKey", "NoSuchVersion")
 
 
+RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
 def aws_client(service):
     return boto3.client(service, config=Config(retries={"mode": "standard", "total_max_attempts": 3},
                                                 connect_timeout=10, read_timeout=120))
@@ -49,10 +52,12 @@ def validate_request(request):
     for field in ("run_id", "dataset", "manifest_uri", "manifest_version", "manifest_sha256"):
         if not isinstance(request.get(field), str) or not request[field]:
             raise ValueError(f"Missing request field: {field}")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", request["run_id"]):
+    if not RUN_ID.fullmatch(request["run_id"]):
         raise ValueError("run_id must contain 1-64 letters, digits, underscores or hyphens")
-    if request["dataset"] not in ("clinical", "youtube"):
+    if request["dataset"] not in ("clinical", "youtube", "gold"):
         raise ValueError("Unknown dataset")
+    if (request["dataset"] == "gold") != request["run_id"].startswith("gold-"):
+        raise ValueError("Gold run IDs, and only gold run IDs, start with gold-")
     if not re.fullmatch(r"[a-f0-9]{64}", request["manifest_sha256"]):
         raise ValueError("Invalid manifest SHA-256")
     if request["manifest_version"] == "null":
@@ -115,23 +120,28 @@ def load_request_manifest(s3, request, raw_bucket):
     return manifest
 
 
+def download_pinned(s3, bucket, key, entry, path):
+    """Save one pinned object version; fail unless its size and SHA-256 match the entry."""
+    response = s3.get_object(Bucket=bucket, Key=key, VersionId=entry["version_id"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    digest, size = hashlib.sha256(), 0
+    with closing(response["Body"]) as stream, path.open("wb") as target:
+        for chunk in stream.iter_chunks(1024 * 1024):
+            target.write(chunk)
+            digest.update(chunk)
+            size += len(chunk)
+    if size != entry["size"] or digest.hexdigest() != entry["sha256"]:
+        raise ValueError(f"Source checksum/size mismatch: {key}")
+    return path
+
+
 @contextmanager
 def staged_sources(s3, manifest):
     bucket, prefix = split_uri(manifest["raw_uri"])
     with tempfile.TemporaryDirectory(prefix="movemint-workflow-") as directory:
         root = Path(directory)
         for entry in manifest["files"]:
-            response = s3.get_object(Bucket=bucket, Key=f"{prefix}/{entry['path']}", VersionId=entry["version_id"])
-            path = root / entry["path"]
-            path.parent.mkdir(parents=True, exist_ok=True)
-            digest, size = hashlib.sha256(), 0
-            with closing(response["Body"]) as stream, path.open("wb") as target:
-                for chunk in stream.iter_chunks(1024 * 1024):
-                    target.write(chunk)
-                    digest.update(chunk)
-                    size += len(chunk)
-            if size != entry["size"] or digest.hexdigest() != entry["sha256"]:
-                raise ValueError(f"Source checksum/size mismatch: {entry['path']}")
+            download_pinned(s3, bucket, f"{prefix}/{entry['path']}", entry, root / entry["path"])
         if manifest["dataset"] == "clinical":
             expected = set(local_source_files(root))
         else:
@@ -170,10 +180,16 @@ def check_identity(document, request, attempt_id):
         raise ValueError("Attempt receipt does not match the request")
 
 
+def output_tables(dataset):
+    """Output folder and table names that an accepted attempt of this dataset contains."""
+    if dataset == "gold":
+        return "gold", ("rep_features", "rep_baselines", "participant_splits")
+    return ("ui_prmd" if dataset == "clinical" else "youtube"), ("recordings", "pose_frames", "rep_annotations")
+
+
 def check_outputs(document, request, output):
-    folder = "ui_prmd" if request["dataset"] == "clinical" else "youtube"
-    names = {"recordings", "pose_frames", "rep_annotations"}
-    if set(document.get("outputs", {})) != names:
+    folder, names = output_tables(request["dataset"])
+    if set(document.get("outputs", {})) != set(names):
         raise ValueError("Receipt must identify all three output tables")
     for name, entry in document["outputs"].items():
         if (entry.get("uri") != f"{output}/{folder}/{name}.parquet"
@@ -272,12 +288,18 @@ def main(argv=None):
     s3 = aws_client("s3")
     try:
         validate_request(request)
-        manifest = load_request_manifest(s3, request, os.environ["RAW_BUCKET"])
+        stages = {"process": process, "verify": verify}
+        if request["dataset"] == "gold":
+            from . import gold_worker
+            manifest = gold_worker.load_gold_manifest(s3, request, os.environ["RAW_BUCKET"], os.environ["CLEANED_BUCKET"])
+            stages = {"process": gold_worker.process, "verify": gold_worker.verify}
+        else:
+            manifest = load_request_manifest(s3, request, os.environ["RAW_BUCKET"])
         output = attempt_location(request, args.attempt_id, os.environ["CLEANED_BUCKET"])
         if args.stage == "record":
             print(json.dumps(record_success(s3, request, args.attempt_id, output), indent=2))
         else:
-            {"process": process, "verify": verify}[args.stage](s3, request, manifest, args.attempt_id, output)
+            stages[args.stage](s3, request, manifest, args.attempt_id, output)
             logging.info("%s completed: %s", args.stage, output)
     except (ValueError, s3.exceptions.ClientError) as error:
         if isinstance(error, s3.exceptions.ClientError) and error.response.get("Error", {}).get("Code") not in MISSING_OBJECT_CODES:

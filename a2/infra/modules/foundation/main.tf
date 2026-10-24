@@ -112,3 +112,27 @@ resource "aws_budgets_budget" "monthly" {
     subscriber_email_addresses = var.budget_emails
   }
 }
+
+# Each environment's AWS Backup plan (modules/backup) writes its S3 recovery
+# points here. Living in the foundation, they survive the environment's
+# destruction; Terraform refuses to delete the vault while it holds any.
+resource "aws_backup_vault" "data" {
+  name          = "movemint-backups"
+  force_destroy = false
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# AWS Backup protects S3 only after the account opts in per region. This setting
+# is one per account and region, so the foundation owns it rather than dev or prod.
+# Only S3 is set here; other services' preferences are left to the account, and
+# AWS adding new resource types must not cause perpetual diffs.
+resource "aws_backup_region_settings" "s3" {
+  resource_type_opt_in_preference = { "S3" = true }
+
+  lifecycle {
+    ignore_changes = [resource_type_opt_in_preference, resource_type_management_preference]
+  }
+}

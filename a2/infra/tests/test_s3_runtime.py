@@ -1,0 +1,139 @@
+"""Operator credential handling and the shared verifier; storage stays local or mocked."""
+
+from contextlib import redirect_stdout
+import io
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import pyarrow.fs as fs
+
+from a2.infra.scripts import s3_runtime, workflow
+from a2.infra.worker import verify_pipeline_s3
+from a2.infra.worker.verify_pipeline_s3 import local_source_files, verify_clinical
+from a2.pipelines.clinical import run_pipeline as run_clinical_pipeline
+from a2.pipelines.shared.config import PipelineConfig
+
+
+class StorageTests(unittest.TestCase):
+    def responses(self, raw_region="us-east-2", cleaned_region="us-east-2"):
+        return [{"Account": "test-account"},
+                {"raw": "movemint-dev-raw-test", "cleaned": "movemint-dev-cleaned-test"},
+                {"LocationConstraint": raw_region}, {"LocationConstraint": cleaned_region},
+                {"AccessKeyId": "fake-access", "SecretAccessKey": "fake-secret", "SessionToken": "fake-token"}]
+
+    def test_credentials_restored_on_success_and_failure(self):
+        original = {"AWS_ACCESS_KEY_ID": "original", "AWS_REGION": "original-region"}
+        for fail in (False, True):
+            with self.subTest(fail=fail), patch.dict(os.environ, original, clear=True), \
+                 patch.object(s3_runtime, "command_json", side_effect=self.responses()) as command:
+                try:
+                    with s3_runtime.development_storage() as storage:
+                        self.assertEqual(storage.region, "us-east-2")
+                        self.assertEqual(os.environ["AWS_ACCESS_KEY_ID"], "fake-access")
+                        self.assertEqual(os.environ["AWS_SESSION_TOKEN"], "fake-token")
+                        self.assertEqual(os.environ["AWS_DEFAULT_REGION"], "us-east-2")
+                        if fail:
+                            raise RuntimeError("pipeline failed")
+                except RuntimeError:
+                    self.assertTrue(fail)
+                self.assertEqual(dict(os.environ), original)
+                self.assertEqual(command.call_count, 5)
+                self.assertIn("--expected-bucket-owner", command.call_args_list[2].args)
+                self.assertIn("test-account", command.call_args_list[2].args)
+
+    def test_legacy_regions_and_empty_session_token(self):
+        for region, expected in ((None, "us-east-1"), ("EU", "eu-west-1")):
+            responses = self.responses(region, region)
+            responses[-1].pop("SessionToken")
+            with self.subTest(region=region), patch.dict(os.environ, {"AWS_SESSION_TOKEN": "old"}, clear=True), \
+                 patch.object(s3_runtime, "command_json", side_effect=responses):
+                with s3_runtime.development_storage() as storage:
+                    self.assertEqual(storage.region, expected)
+                    self.assertEqual(os.environ["AWS_SESSION_TOKEN"], "")
+                self.assertEqual(os.environ["AWS_SESSION_TOKEN"], "old")
+
+    def test_invalid_storage_or_credentials_never_enters_run(self):
+        bad_name = self.responses()
+        bad_name[1]["raw"] = "movemint-prod-raw-test"
+        bad_credentials = self.responses()
+        bad_credentials[-1] = {"AccessKeyId": "fake-access"}
+        for responses in (bad_name, self.responses("us-east-1", "us-east-2"), bad_credentials):
+            with self.subTest(responses=responses), patch.dict(os.environ, {}, clear=True), \
+                 patch.object(s3_runtime, "command_json", side_effect=responses):
+                with self.assertRaises(ValueError):
+                    with s3_runtime.development_storage():
+                        self.fail("Invalid storage must not start a run")
+                self.assertEqual(dict(os.environ), {})
+
+
+class VerifierTests(unittest.TestCase):
+    def test_combined_verifier_cli_selects_dataset(self):
+        options = ["--raw", "s3://raw/run", "--cleaned", "s3://cleaned/run", "--local-source", "source"]
+        for name in ("clinical", "youtube"):
+            extra = ["--manifest", "manifest.json"] if name == "youtube" else []
+            with self.subTest(dataset=name), \
+                 patch.object(verify_pipeline_s3, "verify_clinical", return_value={"dataset": "clinical"}) as clinical, \
+                 patch.object(verify_pipeline_s3, "verify_youtube", return_value={"dataset": "youtube"}) as youtube, \
+                 redirect_stdout(io.StringIO()) as output:
+                verify_pipeline_s3.main([name, *options, *extra])
+                selected, other = (clinical, youtube) if name == "clinical" else (youtube, clinical)
+                selected.assert_called_once()
+                other.assert_not_called()
+                self.assertEqual(selected.call_args.kwargs["raw"], "s3://raw/run")
+                self.assertIn(f'"dataset": "{name}"', output.getvalue())
+
+    def test_youtube_verifier_requires_manifest_before_reading_storage(self):
+        with patch.object(verify_pipeline_s3, "verify_youtube") as verify, \
+             patch("sys.stderr", new_callable=io.StringIO), self.assertRaises(SystemExit) as error:
+            verify_pipeline_s3.main(["youtube", "--raw", "s3://raw/run", "--cleaned", "s3://cleaned/run",
+                                     "--local-source", "source"])
+        self.assertEqual(error.exception.code, 2)
+        verify.assert_not_called()
+
+    def test_clinical_inputs_processing_and_independent_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            raw, cleaned = "s3://raw/clinical", "s3://cleaned/run"
+            for folder, kind in (("Positions", "positions"), ("Angles", "angles")):
+                local = source / "Kinect" / folder
+                local.mkdir(parents=True)
+                (local / f"m05_s01_e01_{kind}.txt").write_text((" ".join(["0"] * 66) + "\n") * 3)
+                (local / f"m01_s01_e01_{kind}.txt").write_text("ignored")
+            (source / "Vicon").mkdir()
+            (source / "Vicon/m05_other.txt").write_text("ignored")
+
+            def resolve(location, filesystem=None):
+                location = str(location)
+                path = str(root / location.removeprefix("s3://")) if location.startswith("s3://") else location
+                return fs.LocalFileSystem(), path
+
+            # The workflow uploads only paired sit-to-stand Kinect files.
+            inputs = workflow.prepare_clinical_inputs(source)
+            self.assertEqual(sorted(inputs), ["Kinect/Angles/m05_s01_e01_angles.txt",
+                                              "Kinect/Positions/m05_s01_e01_positions.txt"])
+            for relative, path in inputs.items():
+                target = root / "raw/clinical" / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(path.read_bytes())
+            with patch("a2.infra.worker.verify_pipeline_s3.resolve_filesystem", side_effect=resolve), \
+                 patch("a2.pipelines.adapters.ui_prmd.resolve_filesystem", side_effect=resolve), \
+                 patch("a2.pipelines.shared.dataset_mapper.resolve_filesystem", side_effect=resolve), \
+                 redirect_stdout(io.StringIO()):
+                run_clinical_pipeline(PipelineConfig(input_uri=raw, output_uri=cleaned, segmented=True,
+                                                     source_unit="cm", sample_rate_hz=30))
+                summary = verify_clinical(raw=raw, cleaned=cleaned, local_source=source)
+                self.assertEqual(summary["rows"], {"recordings": 1, "pose_frames": 3, "rep_annotations": 1})
+                self.assertEqual(summary["uploaded_files_verified_sha256"], 2)
+                (root / "raw/clinical/Kinect/Positions/m05_s01_e01_positions.txt").write_text("corrupt")
+                with self.assertRaisesRegex(ValueError, "Uploaded bytes differ"):
+                    verify_clinical(raw=raw, cleaned=cleaned, local_source=source)
+            with self.assertRaisesRegex(ValueError, "No local sit-to-stand"):
+                local_source_files(root / "missing")
+
+
+if __name__ == "__main__":
+    unittest.main()

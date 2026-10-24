@@ -6,10 +6,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libegl1 
 COPY a2/infra/containers/workflow/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt && useradd --uid 10001 --no-create-home worker
 COPY a2/pipelines /app/a2/pipelines
-COPY a2/infra/scripts /app/a2/infra/scripts
+COPY a2/infra/worker /app/a2/infra/worker
 COPY a2/models/pose_landmarker_full.task /app/a2/models/pose_landmarker_full.task
 COPY a2/infra/containers/workflow/smoke.py /app/smoke.py
 RUN chmod 1777 /tmp
 VOLUME ["/tmp"]
 USER 10001
-ENTRYPOINT ["python", "-m", "a2.infra.scripts.workflow_worker"]
+ENTRYPOINT ["python", "-m", "a2.infra.worker.workflow_worker"]

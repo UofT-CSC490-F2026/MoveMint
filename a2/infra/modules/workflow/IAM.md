@@ -5,7 +5,7 @@ the boto3 worker source, with the environment's region, account, and Terraform
 directory supplied. From the repository root (substitute your absolute path):
 
 ```powershell
-uvx iam-policy-autopilot@latest generate-policies C:/path/to/MoveMint/a2/infra/scripts/workflow_worker.py --tf-dir C:/path/to/MoveMint/a2/infra/envs/dev --region us-east-2 --account 755610386764 --service-hints s3 --pretty
+uvx iam-policy-autopilot@latest generate-policies C:/path/to/MoveMint/a2/infra/worker/workflow_worker.py --tf-dir C:/path/to/MoveMint/a2/infra/envs/dev --region us-east-2 --account 755610386764 --service-hints s3 --pretty
 ```
 
 The generated baseline is intentionally broader than the deployed roles and is
@@ -29,6 +29,14 @@ The cleaned bucket denies success-record writes without `If-None-Match: *`.
 Worker roles have no delete permission. Version IDs and SHA-256 values in each
 success record identify the accepted objects even if a privileged user later
 writes newer versions.
+
+The gold instance of this module (`datasets = ["gold"]`, `run_prefix = "gold-"`)
+keeps the same per-stage split inside `runs/gold-*`: process writes only
+`attempts/*/gold/*` and `processed.json`, verify only `verified.json`, and record
+only `runs/gold-*/SUCCESS.json`. Gold reads silver success records and tables
+through the same read grant. It works on staged local copies with plain boto3
+`GetObject`/`PutObject`, so its roles get no listing, bucket-location or
+multipart permissions.
 
 The orchestration role can run only the three pinned task definitions in its
 cluster, pass only their execution/task roles to ECS, and describe/stop tasks in

@@ -1,4 +1,4 @@
-# Running the clinical and YouTube workflow
+# Running the clinical, YouTube and gold workflows
 
 The Standard Step Functions workflow runs the existing Python pipelines on
 Fargate, verifies their persisted outputs in a separate task, then records the
@@ -75,6 +75,59 @@ The worker checks environment/run ownership, manifest identity/hash, safe unique
 paths, versions, sizes, and source hashes before processing. YouTube requests
 also pin the packaged model hash. A source mismatch or extra clinical source in
 the uploaded prefix causes verification to fail.
+
+## Silver to gold
+
+A second state machine, `movemint-<env>-gold`, builds the gold tables
+(`rep_features`, `rep_baselines`, `participant_splits`) from **accepted** silver
+runs. It uses the same `modules/workflow` source, worker image, attempt/retry rules
+and publication role design as the silver workflow, so nothing is uploaded from
+your machine except a small request manifest.
+
+```text
+Accepted silver SUCCESS.json versions (one clinical + one YouTube run) [+ previous accepted gold run]
+  → Stage pinned silver tables, run a2.pipelines.gold, upload the three tables
+  → Verify: recompute gold from the same pinned inputs and timestamp; tables must match exactly
+  → Conditionally create runs/<gold-run_id>/SUCCESS.json
+```
+
+Gold run IDs must start with `gold-`, and only gold run IDs may. The gold roles can
+write only `runs/gold-*/attempts/*` and `runs/gold-*/SUCCESS.json`. Run silver first,
+then name its accepted run IDs:
+
+```sh
+# First gold run: draw the participant split once.
+python -m a2.infra.scripts.workflow prepare gold --run-id gold-example-001 --silver-runs clinical-example-001 youtube-example-001 --fresh-split --request-file a2/infra/.requests/gold.json
+# Every later run: carry the split roles forward from the last accepted gold run.
+python -m a2.infra.scripts.workflow prepare gold --run-id gold-example-002 --silver-runs clinical-example-002 youtube-example-001 --previous-run gold-example-001 --request-file a2/infra/.requests/gold-2.json
+python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/gold.json --wait
+```
+
+Preparation reads each named `SUCCESS.json`, refuses runs that are not accepted, and
+pins its version, size and SHA-256 in `uploads/<run_id>/request.json` (written once).
+`start` picks the gold state machine from the request's `dataset`. You must choose
+`--previous-run` or `--fresh-split`. The cloud has no mutable `LATEST` pointer, so an
+omitted flag cannot silently redraw the test set. `--seed` and `--n-test` default to
+`GoldConfig` (490 and 2).
+
+At most one accepted run per silver dataset (`ui_prmd`, `youtube`) is allowed per
+gold run. The worker checks that every input record is still the pinned version and
+names its own accepted attempt, then downloads and hash-checks every table. Gold runs
+on a local copy; paths are relative so `gold_run_id` is reproducible. The three tables
+are uploaded with `If-None-Match: *`:
+
+```text
+cleaned/runs/<gold-run_id>/attempts/<uuid>/
+  gold/rep_features.parquet, rep_baselines.parquet, participant_splits.parquet
+  processed.json   # inputs, gold_run_id, generated_at, output versions/hashes
+  verified.json    # plus per-dataset rep/usable/correct counts and split roles
+```
+
+Verification restages the pinned inputs and reruns gold with the receipt's timestamp
+and previous split. It requires table- and metadata-level equality with the uploaded
+versions, one feature row for every segmented silver rep, and unchanged rows for every
+previously split participant. Unsegmented silver datasets are skipped by gold itself.
+Model training (`a2.models.train`) is not part of this workflow.
 
 ## Attempts and publication
 
@@ -154,6 +207,6 @@ trigger, database, or web application in this workflow.
 Run the workflow contract tests together with the pipeline tests it depends on:
 
 ```sh
-python -m unittest a2.infra.tests.test_workflow a2.infra.tests.test_s3_runners a2.pipelines.tests.test_local_runner a2.pipelines.tests.test_ui_prmd a2.pipelines.tests.test_dataset_mapper a2.pipelines.tests.test_youtube a2.pipelines.tests.test_youtube_pose -q
+python -m unittest a2.infra.tests.test_workflow a2.infra.tests.test_gold_workflow a2.pipelines.tests.test_gold_pipeline a2.infra.tests.test_s3_runners a2.pipelines.tests.test_local_runner a2.pipelines.tests.test_ui_prmd a2.pipelines.tests.test_dataset_mapper a2.pipelines.tests.test_youtube a2.pipelines.tests.test_youtube_pose -q
 terraform -chdir=a2/infra/modules/workflow test
 ```

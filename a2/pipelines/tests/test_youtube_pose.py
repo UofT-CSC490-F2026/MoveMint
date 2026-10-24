@@ -16,7 +16,7 @@ import pyarrow.parquet as pq
 from a2.pipelines.adapters.youtube_pose import YouTubePoseMapper, decode_video
 from a2.pipelines.shared.config import PipelineConfig
 from a2.pipelines.youtube_pose import main, run_pipeline
-from a2.infra.scripts.verify_pipeline_s3 import verify_youtube as verify_outputs
+from a2.infra.worker.verify_pipeline_s3 import verify_youtube as verify_outputs
 
 
 def result(count=1):
@@ -119,7 +119,7 @@ class YouTubePoseTests(unittest.TestCase):
         self.assertFalse(self.staged_directory.exists())
         self.assertEqual(pq.read_table(result.paths["recordings"]).to_pylist()[0]["video_uri"],
                          raw + "/example.mp4")
-        with patch("a2.infra.scripts.verify_pipeline_s3.resolve_filesystem", side_effect=self.fake_s3):
+        with patch("a2.infra.worker.verify_pipeline_s3.resolve_filesystem", side_effect=self.fake_s3):
             args = dict(raw=raw, cleaned=cleaned, local_source=self.root, manifest=manifest)
             self.assertEqual(verify_outputs(**args, expected_pose_frames=result.pose_frames)["rows"]["pose_frames"], 4)
             self.assertEqual(verify_outputs(**args)["source_videos"], 1)
