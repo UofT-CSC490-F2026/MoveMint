@@ -560,6 +560,11 @@ Real senior incorrect reps are scarce. Make them by changing correct ones on pur
 
 ## Step 13: Use each dataset for what it's good at
 
+> Status 2026-10-23: the training side of this step is built (experiment configs, per-source metrics,
+> `train_datasets` vs scored sources, weights, `correct_loo` reference, registry and export; see
+> `a2/models/README.md` and `a2/models/experiments/2026-10-23-pooled-training.md`). Effect sizes,
+> `rules_v2` and synthetic mistakes are not built yet.
+
 UI-PRMD's young adults performed exercises on purpose, so its raw numbers (speed, depth, lean)
 don't describe seniors. But it's still the **only real correct-vs-incorrect data**: the same
 person does the movement both right and wrong. That makes it useful in four ways, none of which

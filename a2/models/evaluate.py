@@ -53,3 +53,15 @@ def false_alarm_check(predictions):
     specificity = float(correct["predicted_correct"].astype(bool).mean())
     return {"n_correct_reps": int(len(correct)), "specificity": specificity,
             "false_alarm_rate": 1 - specificity}
+
+
+def pooled_rates(predictions):
+    """Rep-level rates pooled over participants: share of incorrect reps flagged (detection) and
+    share of correct reps flagged (false alarms). Used where participants are too few or too
+    unbalanced for a per-participant mean (the senior videos)."""
+    flagged = ~predictions["predicted_correct"].astype(bool)
+    incorrect, correct = predictions["y"] == 0, predictions["y"] == 1
+    return {"n_reps": int(len(predictions)), "n_participants": int(predictions["participant_id"].nunique()),
+            "n_incorrect": int(incorrect.sum()), "n_correct": int(correct.sum()),
+            "detection_rate": float(flagged[incorrect].mean()) if incorrect.any() else None,
+            "false_alarm_rate": float(flagged[correct].mean()) if correct.any() else None}
