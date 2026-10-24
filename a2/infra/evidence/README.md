@@ -7,20 +7,56 @@ Machine-readable details (task ARNs, image digests, S3 locations, hashes) are in
 
 Account region for all records: `us-east-2`.
 
-## Changes since the last recorded deployment
+## Changes not yet applied everywhere
 
-These were made in code after the October 23, 2026 deployment. Whether each has
-been applied is not recorded yet; add a dated entry below when it is.
+The code changes made after the October 23 deployment (`InvalidRunInput` exit code 2,
+per-stage write paths, S3 lifecycle rules, `default_tags`, failure alerts, task sizing
+variables, the backup vault and plan, and the gold, frontend and training workflows)
+were applied to the foundation and dev on October 24 (below). Still outstanding:
 
-- Invalid input fails immediately as `InvalidRunInput` instead of retrying (worker exit code 2).
-- Each workflow stage's role writes only its own objects; multipart permissions are process-only.
-- S3 lifecycle rules: abort incomplete uploads after 7 days; expire old cleaned versions after 90 days.
-- Provider `default_tags` replace per-resource tags (tag-only updates expected in the plan).
-- Workflow failure alerts (SNS email), account budget (foundation), and task sizing variables.
-- Environment roots split into standard files; image repository passed in from each root.
+- **Prod** runs the earlier image and has not received these changes.
+- **Account budget:** not created, because `budget_emails` was not set at the foundation apply.
 
-Applying these needs a new workflow image (for the worker change), a dev plan
-and apply, and a foundation apply by the holder of its state (for the budget).
+## October 24, 2026: foundation, dev release and all five workflows on dev
+
+Release `workflow-20261024T065413Z-e6662a44`
+(`movemint-pipelines@sha256:543c14936ad36e56ca2409245a709462bbc0f8b59d8c6fcf2feb4fd17497678b`),
+built and pushed with `scripts/publish_image.py` on Docker 29.9.2. The image's smoke
+test passed native CPU inference and non-root scratch checks and imported the gold,
+frontend and training workers. The previous image predated those workers.
+
+- **Foundation:** restored from `bootstrap/foundation.tfstate`, applied (2 added,
+  3 tag-only changes, 0 destroyed), and the updated state copied back to the state
+  bucket (SHA-256 checked). Added the `movemint-backups` vault and the S3 opt-in for
+  AWS Backup in `us-east-2`.
+- **Dev:** applied 90 added, 26 changed, 3 destroyed. The three destroys were the
+  silver workflow's task definitions, replaced by new revisions for the new image;
+  no execution was running. No bucket was replaced. Added the gold, frontend and
+  training state machines, the `movemint-dev-data` backup plan, and failure-alert
+  topics. A replan afterwards showed no changes.
+- **Alerts:** four team addresses subscribed to each of the four topics (16
+  subscriptions), passed through the git-ignored `envs/dev/alerts.secret.tfvars`.
+  All were pending confirmation at the time of this record.
+- **Test runs**, all `SUCCEEDED` with `SUCCESS.json` naming the release digest above:
+
+| Workflow | Run ID | Accepted output |
+|---|---|---|
+| Clinical silver | `clinical-20261024-infra` | 200 recordings, 18,808 pose frames, 200 annotations, 10 participants; 400 sources SHA-256 checked; exact equality with the local mapping |
+| Gold | `gold-20261024-infra` (`gold-20261024T070917Z-b5f05dac`) | 211 rep features, 13 baselines, 13 splits. ui_prmd: 200 reps (100 correct, all usable), 2 test + 8 train_pool. youtube: 11 reps (all correct and usable), 3 test. Inputs: `clinical-20261024-infra` and the Oct 23 `workflow-youtube-20261023`; fresh split |
+| Frontend | `frontend-20261024-infra` | 4 sessions from 1 participant: 1,580 pose frames, 7 reps, 4 calibrations, 1 baseline; fresh baselines |
+| Training | `train-20261024-infra` | `senior_pooled_v1`: selected logreg / `relative_only`; gate passed; status `registered` (model `20261024T071643Z-logreg-relative_only`); 2,110 prediction rows. The git registry was not changed |
+| YouTube silver | `youtube-20261024-infra` | Full curated manifest: 5 videos (583,797,077 bytes verified), 18 recordings, 6,952 pose frames (6,924 with a detected pose), 25 annotations. Exercised the per-stage YouTube write paths |
+
+- **YouTube timeout:** the first YouTube execution (`…-3e32c9bf`) failed as
+  `PipelineAttemptsExhausted`. Both attempts hit the 20-minute process limit, the
+  first after 14 of 18 clips, before writing any output. Dev's silver workflow was
+  then given a 60-minute process stage and a 3-hour execution limit (1 changed,
+  mirrored in prod's code but not applied there). The rerun (`…-0cf28a26`) took
+  29 minutes and succeeded on its first attempt.
+
+- **Prod correction:** the October 23 entries say prod was not applied. Prod's state
+  file was written on October 24 at 00:56 EDT, and `movemint-prod-pipeline` exists,
+  so prod was applied after those entries. Its contents were not inspected for this record.
 
 ## October 23, 2026: manual workflow on dev (step 3)
 

@@ -35,8 +35,9 @@ provider "aws" {
 }
 
 module "storage" {
-  source      = "../../modules/storage"
-  environment = local.environment
+  source       = "../../modules/storage"
+  environment  = local.environment
+  bucket_names = var.data_bucket_names
 }
 
 data "aws_backup_vault" "data" {
@@ -83,6 +84,10 @@ module "workflow" {
   cleaned_bucket     = module.storage.bucket_names["cleaned"]
   log_retention_days = local.log_retention_days
   alert_emails       = var.alert_emails
+  # The full YouTube manifest (18 clips) needs more than the default 20-minute
+  # process stage on 1 vCPU; the execution limit must still fit two full attempts.
+  stage_timeout_seconds     = { process = 3600, verify = 1200, record = 600 }
+  execution_timeout_seconds = 10800
 }
 
 # Gold, frontend and training each get their own state machine from the same module and

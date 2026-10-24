@@ -68,6 +68,17 @@ class StorageTests(unittest.TestCase):
                         self.fail("Invalid storage must not start a run")
                 self.assertEqual(dict(os.environ), {})
 
+    def test_prod_storage_reads_the_prod_root_and_bucket_names(self):
+        responses = self.responses()
+        responses[1] = {"raw": "movemint-prod-raw-test", "cleaned": "movemint-prod-cleaned-test"}
+        with patch.dict(os.environ, {}, clear=True), patch.object(s3_runtime, "command_json", side_effect=responses) as command:
+            with s3_runtime.environment_storage("prod") as storage:
+                self.assertEqual(storage.environment, "prod")
+        self.assertIn("-chdir=a2/infra/envs/prod", command.call_args_list[1].args)
+        with self.assertRaises(ValueError):
+            with s3_runtime.environment_storage("staging"):
+                self.fail("Only dev and prod exist")
+
 
 class VerifierTests(unittest.TestCase):
     def test_combined_verifier_cli_selects_dataset(self):

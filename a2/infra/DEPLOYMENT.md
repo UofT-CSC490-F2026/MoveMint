@@ -133,17 +133,39 @@ its raw and cleaned buckets. It keeps recovery points for 14 days in dev and 35 
 prod (`backup_retention_days` in each root's `locals`). The points go into the
 foundation's `movemint-backups` vault, so they survive destroying the environment
 or its buckets. AWS Backup copies every object version the bucket holds at backup
-time, which keeps the version IDs pinned by run manifests and success records restorable.
+time, so the exact versions pinned by run manifests and success records are kept.
+A restore writes them back with **new** version IDs, though, so those records need
+repairing afterwards (step 3 below).
 
 The foundation also opts the account into AWS Backup for S3 in its region. Apply
 the foundation before the first environment plan that includes `modules/backup`,
 because the environment looks the vault up by name.
 
-To restore, start a restore job from a recovery point in the vault (console:
-**AWS Backup > Vaults > movemint-backups**, or `aws backup start-restore-job`).
-Use the environment's `movemint-<env>-data-backup` role, and target a **new**
-bucket first, never a live one. Check the restored objects and run a
-workflow against them before pointing an environment at the restored bucket.
+To restore:
+
+1. Start a restore job for each bucket's recovery point (console: **AWS Backup >
+   Vaults > movemint-backups**, or `aws backup start-restore-job`). Use the
+   environment's `movemint-<env>-data-backup` role and restore into **new** buckets,
+   never live ones. The live cleaned bucket refuses rewritten `SUCCESS.json` versions.
+2. Wait for both jobs to complete.
+3. Repair the run records. Preview first, then apply and verify:
+
+   ```sh
+   python -m a2.infra.scripts.restore remap --environment dev --target-raw NEW-RAW --target-cleaned NEW-CLEANED
+   python -m a2.infra.scripts.restore remap --environment dev --target-raw NEW-RAW --target-cleaned NEW-CLEANED --apply
+   python -m a2.infra.scripts.restore verify --environment dev --target-raw NEW-RAW --target-cleaned NEW-CLEANED
+   ```
+
+   `remap` matches every pinned reference to a restored version by key and SHA-256,
+   rewrites each manifest, receipt and success record as a new version (in dependency
+   order, so a gold manifest pins the rewritten silver record), and swaps in the new
+   bucket names. It stops at the first reference with no matching restored content.
+   `verify` follows every accepted run's references and checks each object's SHA-256
+   and size.
+4. Run a workflow against the restored buckets before pointing an environment at
+   them. To adopt them, set their names in the root's `recovery.auto.tfvars.json`
+   and bring them into Terraform state with `terraform import`, then plan and check
+   that nothing else would be replaced.
 
 The foundation's `recovery` bucket holds earlier hash-verified manual snapshots.
 Nothing writes to it any more; it is kept because it still holds data.

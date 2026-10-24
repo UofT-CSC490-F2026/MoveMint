@@ -1,4 +1,4 @@
-"""Dev bucket lookup and temporary CLI credentials for the operator scripts; provisions nothing."""
+"""Environment bucket lookup and temporary CLI credentials for the operator scripts; provisions nothing."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -14,29 +14,43 @@ def command_json(*args):
 
 
 @dataclass(frozen=True)
-class DevelopmentStorage:
+class EnvironmentStorage:
     raw_bucket: str
     cleaned_bucket: str
     region: str
+    environment: str = "dev"
 
 
 @contextmanager
-def development_storage():
-    """Read dev Terraform outputs and expose temporary credentials only during a run."""
+def environment_storage(environment):
+    """Read environment outputs and expose temporary credentials only during a run."""
+    if environment not in ("dev", "prod"):
+        raise ValueError("Environment must be dev or prod")
     identity = command_json("aws", "sts", "get-caller-identity", "--output", "json", "--no-cli-pager")
-    buckets = command_json("terraform", "-chdir=a2/infra/envs/dev", "output", "-json", "bucket_names")
+    buckets = command_json("terraform", f"-chdir=a2/infra/envs/{environment}", "output", "-json", "bucket_names")
     regions = []
     for layer in ("raw", "cleaned"):
-        if not buckets[layer].startswith(f"movemint-dev-{layer}-"):
-            raise ValueError("Expected MoveMint development buckets")
+        if not buckets[layer].startswith(f"movemint-{environment}-{layer}-"):
+            raise ValueError(f"Expected MoveMint {environment} {layer} bucket")
         region = command_json("aws", "s3api", "get-bucket-location", "--bucket", buckets[layer],
                               "--expected-bucket-owner", identity["Account"], "--output", "json",
                               "--no-cli-pager")["LocationConstraint"]
         regions.append("eu-west-1" if region == "EU" else region or "us-east-1")
     if regions[0] != regions[1]:
-        raise ValueError("Development bucket regions differ")
+        raise ValueError(f"MoveMint {environment} bucket regions differ")
     with aws_credentials(regions[0]):
-        yield DevelopmentStorage(buckets["raw"], buckets["cleaned"], regions[0])
+        yield EnvironmentStorage(buckets["raw"], buckets["cleaned"], regions[0], environment)
+
+
+@contextmanager
+def development_storage():
+    """Backward-compatible development environment helper."""
+    with environment_storage("dev") as storage:
+        yield storage
+
+
+# Kept for callers and tests written before explicit environment selection.
+DevelopmentStorage = EnvironmentStorage
 
 
 @contextmanager

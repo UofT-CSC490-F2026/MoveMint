@@ -58,7 +58,7 @@ infra/
     backup/            # Daily AWS Backup plan for an environment's buckets
   containers/          # Dockerfiles for the clinical and workflow images
   worker/              # Code inside the Fargate tasks: one worker per dataset (packaged in the image)
-  scripts/             # Operator CLIs: publish an image, prepare/start/inspect runs
+  scripts/             # Operator CLIs: publish an image, prepare/start/inspect runs, repair restored records
   tests/               # Python unit tests for the scripts and worker (no AWS needed)
   evidence/            # Dated deployment and verification records
 ```
@@ -79,8 +79,9 @@ block holding the only settings that differ:
 | Terraform state key | `environments/dev/terraform.tfstate` | `environments/prod/terraform.tfstate` |
 
 Both use `us-east-2`, where the foundation's image repository lives. Bucket names
-get a random suffix (`movemint-dev-raw-…`), so scripts always read names from
-Terraform outputs. For what is currently deployed, see [evidence/](evidence/README.md).
+got a random suffix when first created (`movemint-dev-raw-…`) and are now pinned in
+each root's `recovery.auto.tfvars.json`, so a recreated environment keeps the same
+`s3://` URIs. Scripts still read names from Terraform outputs. For what is currently deployed, see [evidence/](evidence/README.md).
 
 ## Quickstart (existing deployment)
 
@@ -180,9 +181,11 @@ Python appears only where Terraform does not apply:
 | `worker/` | The pipeline workload itself: process, verify and record for each dataset (silver, gold, frontend, training). Terraform deploys it as a digest-pinned container image. |
 | `scripts/workflow.py` | Uploads one run's inputs and starts or inspects an execution. Runs are data operations, not infrastructure state: as Terraform resources, every run would live in state and `destroy` would delete data. |
 | `scripts/publish_image.py` | Builds the image, smoke-tests real inference, pushes it, and pins the digest in tfvars. Building artifacts is a release step, so Terraform deploys only an immutable image that already passed its checks. |
-| `scripts/s3_runtime.py` | Shared helper for the two CLIs: reads Terraform outputs and lends them temporary AWS CLI credentials. |
+| `scripts/restore.py` | After an AWS Backup restore, rewrites run manifests and success records to the restored objects' new version IDs and bucket names, then verifies every accepted run. Rewriting object contents is a one-off data repair, and Terraform has no restore-job resource. |
+| `scripts/s3_runtime.py` | Shared helper for the CLIs: reads Terraform outputs and lends them temporary AWS CLI credentials. |
 
-Backups are a Terraform module (`modules/backup`), not a script. State-backend
+Backups are a Terraform module (`modules/backup`), not a script; `restore.py` only
+repairs records after a restore. State-backend
 setup is two committed `backend.hcl` files.
 
 To re-verify an accepted silver run's tables against the original local sources:

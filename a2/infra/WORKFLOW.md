@@ -33,8 +33,8 @@ and pinned dependencies, so tasks never download a model or footage while runnin
 
 ## Prepare and launch
 
-The convenience CLI targets **dev** and gets bucket names, region, and workflow
-ARN from Terraform. AWS CLI credentials are exported temporarily for the local
+The convenience CLI targets **dev** by default (`--environment prod` for prod) and
+gets bucket names, region, and workflow ARN from that root's Terraform outputs. AWS CLI credentials are exported temporarily for the local
 SDK, restored afterward, and never sent to Fargate.
 
 ```sh

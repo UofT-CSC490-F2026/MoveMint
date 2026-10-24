@@ -5,8 +5,10 @@ locals {
 resource "aws_s3_bucket" "data" {
   for_each = local.layers
 
-  # Terraform adds a unique suffix; names are exposed as outputs.
-  bucket_prefix = "movemint-${var.environment}-${each.key}-"
+  # Initial deployments use a unique suffix. Each environment then pins the
+  # resulting names, so a recreated environment keeps the same S3 URIs.
+  bucket        = var.bucket_names == null ? null : var.bucket_names[each.key]
+  bucket_prefix = var.bucket_names == null ? "movemint-${var.environment}-${each.key}-" : null
   force_destroy = false
 
   # Project, Environment and ManagedBy come from the provider's default_tags.

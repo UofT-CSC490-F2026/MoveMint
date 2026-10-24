@@ -21,7 +21,7 @@ from a2.infra.worker.workflow_worker import (
 from a2.pipelines.shared.config import PROJECT_ROOT, FrontendConfig, GoldConfig
 from a2.pipelines.youtube import load_manifest
 from a2.pipelines.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL, validate_local_inputs
-from .s3_runtime import command_json, development_storage
+from .s3_runtime import command_json, environment_storage
 
 
 GOLD_DEFAULTS = GoldConfig(input_uri="", output_uri="")
@@ -198,12 +198,12 @@ def status(client, arn):
     return result
 
 
-def workflow_settings(dataset):
+def workflow_settings(dataset, environment="dev"):
     """Terraform settings of the state machine that runs this dataset's requests."""
     if dataset in RUN_PREFIXES:
-        workflows = command_json("terraform", "-chdir=a2/infra/envs/dev", "output", "-json", "pipeline_workflows")
+        workflows = command_json("terraform", f"-chdir=a2/infra/envs/{environment}", "output", "-json", "pipeline_workflows")
         return workflows.get(dataset) or {}
-    return command_json("terraform", "-chdir=a2/infra/envs/dev", "output", "-json", "workflow")
+    return command_json("terraform", f"-chdir=a2/infra/envs/{environment}", "output", "-json", "workflow")
 
 
 def check_prepare_options(parser, args):
@@ -230,6 +230,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     upload = commands.add_parser("prepare")
+    upload.add_argument("--environment", choices=("dev", "prod"), default="dev")
     upload.add_argument("dataset", choices=("clinical", "youtube", "gold", "frontend", "training"))
     upload.add_argument("--run-id", required=True)
     upload.add_argument("--request-file", type=Path, required=True)
@@ -251,14 +252,16 @@ def main(argv=None):
                         help="Training: frozen baseline predictions (default: the eval module's baseline)")
     upload.add_argument("--n-bootstrap", type=int, default=1000, help="Training: evaluation bootstrap samples")
     launch = commands.add_parser("start")
+    launch.add_argument("--environment", choices=("dev", "prod"), default="dev")
     launch.add_argument("--request-file", type=Path, required=True)
     launch.add_argument("--wait", action="store_true")
     inspect = commands.add_parser("status")
+    inspect.add_argument("--environment", choices=("dev", "prod"), default="dev")
     inspect.add_argument("execution_arn")
     args = parser.parse_args(argv)
     if args.command == "prepare":
         check_prepare_options(parser, args)
-    with development_storage() as storage:
+    with environment_storage(args.environment) as storage:
         s3 = aws_client("s3") if args.command == "prepare" else None
         if args.command == "prepare" and args.dataset == "gold":
             seed = GOLD_DEFAULTS.split_seed if args.seed is None else args.seed
@@ -290,7 +293,7 @@ def main(argv=None):
             result = status(client, args.execution_arn)
         else:
             request = json.loads(args.request_file.read_text(encoding="utf-8"))
-            settings = workflow_settings(request.get("dataset"))
+            settings = workflow_settings(request.get("dataset"), args.environment)
             arn = start(client, settings, request)
             print(f"Execution: {arn}", flush=True)
             result = status(client, arn)

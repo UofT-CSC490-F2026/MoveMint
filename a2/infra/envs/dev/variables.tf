@@ -25,3 +25,10 @@ variable "alert_emails" {
   type        = list(string)
   default     = []
 }
+
+variable "data_bucket_names" {
+  description = "Fixed raw/cleaned bucket names (recovery.auto.tfvars.json), kept if the environment is recreated."
+  type        = map(string)
+  default     = null
+  nullable    = true
+}

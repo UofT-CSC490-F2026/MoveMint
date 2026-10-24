@@ -7,6 +7,17 @@ variable "environment" {
   }
 }
 
+variable "bucket_names" {
+  description = "Optional fixed raw/cleaned names retained across a destroy/recreate or restore."
+  type        = map(string)
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.bucket_names == null || toset(keys(var.bucket_names)) == toset(["raw", "cleaned"])
+    error_message = "bucket_names must be null or contain exactly raw and cleaned."
+  }
+}
 
 variable "incomplete_upload_days" {
   description = "Days before unfinished multipart uploads are aborted in both buckets."

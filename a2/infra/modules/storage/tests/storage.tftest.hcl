@@ -95,3 +95,23 @@ run "rejects_short_recovery_window" {
   }
   expect_failures = [var.cleaned_noncurrent_version_days]
 }
+
+run "pinned_names_replace_the_generated_suffix" {
+  command = plan
+  variables {
+    bucket_names = { raw = "movemint-dev-raw-pinned", cleaned = "movemint-dev-cleaned-pinned" }
+  }
+
+  assert {
+    condition     = aws_s3_bucket.data["raw"].bucket == "movemint-dev-raw-pinned" && aws_s3_bucket.data["cleaned"].bucket == "movemint-dev-cleaned-pinned"
+    error_message = "Pinned names must be used exactly, so a recreated environment keeps its S3 URIs."
+  }
+}
+
+run "rejects_incomplete_pinned_names" {
+  command = plan
+  variables {
+    bucket_names = { raw = "movemint-dev-raw-pinned" }
+  }
+  expect_failures = [var.bucket_names]
+}
