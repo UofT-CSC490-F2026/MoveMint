@@ -1,0 +1,26 @@
+.env.secrets.*
+# Terraform local state, provider downloads, and saved plans.
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+*.tfplan
+# Reusable modules are versioned with their callers; only root configurations lock providers.
+a2/infra/modules/*/.terraform.lock.hcl
+crash.log
+crash.*.log
+a2/infra/.smoke-*/
+a2/infra/.requests/
+# Keep local secret inputs out of Git; non-secret environment defaults live in .tf.
+*.secret.tfvars
+*.secret.tfvars.json
+.venv
+__pycache__
+
+# Generated YouTube assets stay local; curated inputs live in a2/data/sample-raw-data/manifests.
+a2/data/sample-raw-data/youtube/*
+
+# Downloaded MediaPipe models and generated YouTube pose tables.
+a2/models/*.task
+a2/models/*.download
+
