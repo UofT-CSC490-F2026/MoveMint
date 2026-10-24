@@ -1,2 +1,0 @@
-# Clinical mapping uses Arrow and the Python standard library only.
-pyarrow==26.0.0
