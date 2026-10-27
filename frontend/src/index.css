@@ -37,6 +37,7 @@
   --text-signage--line-height: 1;
 
   --radius-control: 1rem;
+  --radius-marker: 0.375rem;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 

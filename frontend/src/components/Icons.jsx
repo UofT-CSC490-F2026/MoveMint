@@ -53,3 +53,49 @@ export function CheckIcon(props) {
     </svg>
   );
 }
+
+// Safety check items
+
+export function ClearSpaceIcon(props) {
+  // an open floor area: four corners with a person-sized space in the middle
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 11V4h7M21 4h7v7M28 21v7h-7M11 28H4v-7" />
+      <circle cx="16" cy="16" r="3.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function ChairIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M9 4v24M9 17h14v11" strokeWidth="4" />
+    </svg>
+  );
+}
+
+export function ShoeIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 25v-12l7 3c4 1.5 8 3 12 3.5 3 .5 5 2 5 4.5v1H4z" />
+    </svg>
+  );
+}
+
+export function PhoneIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="9" y="3" width="14" height="26" rx="3" />
+      <circle cx="16" cy="24" r="1.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function SpeakerIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 12h5l7-6v20l-7-6H4z" fill="currentColor" />
+      <path d="M21 11.5a6.5 6.5 0 0 1 0 9M25 7.5a12 12 0 0 1 0 17" />
+    </svg>
+  );
+}
