@@ -1,3 +1,4 @@
+import { createContext, useContext, useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { HelpIcon, ProgressIcon, TodayIcon } from "./Icons.jsx";
 import Logo from "./Logo.jsx";
@@ -83,37 +84,63 @@ function BottomNav() {
   );
 }
 
+const FullScreenContext = createContext(() => {});
+
+/**
+ * For screens that need the whole window, such as the live camera: while the calling component is
+ * shown, the header and nav are hidden. That screen must offer its own way to Help.
+ */
+export function useFullScreenLayout() {
+  const setFullScreen = useContext(FullScreenContext);
+  useEffect(() => {
+    setFullScreen(true);
+    return () => setFullScreen(false);
+  }, [setFullScreen]);
+}
+
 export default function AppShell({ children }) {
+  const [fullScreen, setFullScreen] = useState(false);
   return (
-    <div className="flex min-h-dvh flex-col">
-      <a
-        href="#main"
-        className="sr-only z-50 rounded-control bg-ink px-6 py-4 text-ground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
-      >
-        Skip to main content
-      </a>
+    <FullScreenContext.Provider value={setFullScreen}>
+      <div className={`flex flex-col ${fullScreen ? "h-dvh" : "min-h-dvh"}`}>
+        <a
+          href="#main"
+          className="sr-only z-50 rounded-control bg-ink px-6 py-4 text-ground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+        >
+          Skip to main content
+        </a>
 
-      <header className="on-mint bg-mint text-ground">
-        <div className="mx-auto flex h-24 w-full max-w-6xl items-center justify-between gap-6 px-6 sm:px-10">
-          <Wordmark />
-          <TopNav />
-          {/* Short phone-width screens (e.g. 200% zoom on a laptop) push the bottom bar into the page flow,
-              so Help stays reachable from the header. */}
-          <NavLink
-            to="/help"
-            className="hidden min-h-14 items-center gap-2 rounded-control px-4 text-lead font-bold text-ground no-underline hover:bg-mint-deep max-md:[@media(max-height:540px)]:flex"
-          >
-            <HelpIcon className="size-8" />
-            Help
-          </NavLink>
-        </div>
-      </header>
+        {!fullScreen && (
+          <header className="on-mint bg-mint text-ground">
+            <div className="mx-auto flex h-24 w-full max-w-6xl items-center justify-between gap-6 px-6 sm:px-10">
+              <Wordmark />
+              <TopNav />
+              {/* Short phone-width screens (e.g. 200% zoom on a laptop) push the bottom bar into the page flow,
+                  so Help stays reachable from the header. */}
+              <NavLink
+                to="/help"
+                className="hidden min-h-14 items-center gap-2 rounded-control px-4 text-lead font-bold text-ground no-underline hover:bg-mint-deep max-md:[@media(max-height:540px)]:flex"
+              >
+                <HelpIcon className="size-8" />
+                Help
+              </NavLink>
+            </div>
+          </header>
+        )}
 
-      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-6 pb-36 pt-8 sm:px-10 md:pb-16 md:pt-10 [@media(max-height:540px)]:pb-10">
-        {children}
-      </main>
+        <main
+          id="main"
+          className={
+            fullScreen
+              ? "flex min-h-0 w-full flex-1 flex-col px-6 py-6 sm:px-8"
+              : "mx-auto w-full max-w-6xl flex-1 px-6 pb-36 pt-8 sm:px-10 md:pb-16 md:pt-10 [@media(max-height:540px)]:pb-10"
+          }
+        >
+          {children}
+        </main>
 
-      <BottomNav />
-    </div>
+        {!fullScreen && <BottomNav />}
+      </div>
+    </FullScreenContext.Provider>
   );
 }

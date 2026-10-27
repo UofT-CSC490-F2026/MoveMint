@@ -99,3 +99,32 @@ export function SpeakerIcon(props) {
     </svg>
   );
 }
+
+// Camera step
+
+export function CameraIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="3" y="9" width="18" height="15" rx="3" />
+      <path d="M21 14.5l8-4.5v12l-8-4.5z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function LockIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="6" y="14" width="20" height="14" rx="3" fill="currentColor" />
+      <path d="M10.5 14v-3.5a5.5 5.5 0 0 1 11 0V14" />
+    </svg>
+  );
+}
+
+export function SoundOffIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 12h5l7-6v20l-7-6H4z" fill="currentColor" />
+      <path d="M21 12l7 8M28 12l-7 8" />
+    </svg>
+  );
+}

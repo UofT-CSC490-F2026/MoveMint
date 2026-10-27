@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "../Button.jsx";
-import { ArrowIcon, ChairIcon, CheckIcon, ClearSpaceIcon, PhoneIcon, ShoeIcon, SpeakerIcon } from "../Icons.jsx";
-import { canSpeak, speak, stopSpeaking } from "../../lib/speech.js";
+import ReadAloudButton from "./ReadAloudButton.jsx";
+import { ArrowIcon, ChairIcon, CheckIcon, ClearSpaceIcon, PhoneIcon, ShoeIcon } from "../Icons.jsx";
+import { stopSpeaking } from "../../lib/speech.js";
 
 const ITEMS = [
   { id: "space", label: "Clear space", detail: "Move rugs, cords and furniture out of the way.", Icon: ClearSpaceIcon },
@@ -13,6 +14,13 @@ const ITEMS = [
 const STOP_NOTE =
   "Stop if you feel pain, dizzy or short of breath. The “I feel unwell” button stays on screen the whole time.";
 
+const READ_ALOUD = [
+  "Before you start, check these four things.",
+  ...ITEMS.map((item) => `${item.label}. ${item.detail}`),
+  STOP_NOTE,
+  "Tick each one, then press I’m ready.",
+].join(" ");
+
 /** "a", "a and b", "a, b and c" */
 function listNames(names) {
   if (names.length < 2) return names.join("");
@@ -23,7 +31,6 @@ function listNames(names) {
 export default function SafetyCheck({ exercise, stepLabel, onReady }) {
   const [checked, setChecked] = useState({});
   const [missing, setMissing] = useState([]);
-  const [reading, setReading] = useState(false);
   const inputs = useRef({});
 
   useEffect(() => stopSpeaking, []);
@@ -45,22 +52,6 @@ export default function SafetyCheck({ exercise, stepLabel, onReady }) {
     onReady();
   };
 
-  const readAloud = () => {
-    if (reading) {
-      stopSpeaking();
-      setReading(false);
-      return;
-    }
-    const text = [
-      "Before you start, check these four things.",
-      ...ITEMS.map((item) => `${item.label}. ${item.detail}`),
-      STOP_NOTE,
-      "Tick each one, then press I’m ready.",
-    ].join(" ");
-    setReading(true);
-    speak(text, { force: true, onEnd: () => setReading(false) });
-  };
-
   const missingNames = ITEMS.filter((item) => missing.includes(item.id)).map((item) => item.label.toLowerCase());
 
   return (
@@ -74,12 +65,7 @@ export default function SafetyCheck({ exercise, stepLabel, onReady }) {
             {exercise.name} · {stepLabel}
           </p>
         </header>
-        {canSpeak() && (
-          <Button variant="secondary" onClick={readAloud}>
-            <SpeakerIcon className="size-8" />
-            {reading ? "Stop reading" : "Read this to me"}
-          </Button>
-        )}
+        <ReadAloudButton text={READ_ALOUD} />
       </div>
 
       <fieldset>
@@ -98,7 +84,9 @@ export default function SafetyCheck({ exercise, stepLabel, onReady }) {
                   ].join(" ")}
                 >
                   <input
-                    ref={(el) => (inputs.current[id] = el)}
+                    ref={(el) => {
+                      inputs.current[id] = el;
+                    }}
                     type="checkbox"
                     className="sr-only"
                     checked={on}
