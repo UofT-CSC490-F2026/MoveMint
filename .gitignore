@@ -24,3 +24,6 @@ a2/data/sample-raw-data/youtube/*
 a2/models/*.task
 a2/models/*.download
 
+
+# Local design-tool metadata.
+.impeccable/
