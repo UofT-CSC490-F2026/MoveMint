@@ -78,19 +78,39 @@
 }
 
 /* The one authored moment: completed track draws in from the start of the route. */
+/* Negative top/bottom/right insets keep the taller terminus bar at the end of the line visible. */
 @keyframes route-draw {
   from {
-    clip-path: inset(0 100% 0 0);
+    clip-path: inset(-48px 100% -48px 0);
   }
   to {
-    clip-path: inset(0 0 0 0);
+    clip-path: inset(-48px -16px -48px 0);
   }
 }
 .route-done-track {
-  animation: route-draw 900ms var(--ease-out-expo) 150ms both;
+  animation: route-draw 1100ms var(--ease-out-expo) 150ms both;
 }
 @media (prefers-reduced-motion: reduce) {
   .route-done-track {
+    animation: none;
+  }
+}
+
+/* Tap-to-count: a short pulse on the number each time one is counted. */
+@keyframes count-pulse {
+  from {
+    transform: scale(1.12);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.count-pulse {
+  display: inline-block;
+  animation: count-pulse 260ms var(--ease-out-expo);
+}
+@media (prefers-reduced-motion: reduce) {
+  .count-pulse {
     animation: none;
   }
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { getToday } from "../api/index.js";
 import { describeTarget, getExercise } from "../data/exercises.js";
 import Button from "../components/Button.jsx";
@@ -17,10 +18,15 @@ const formatDate = (date) =>
   date.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" });
 
 /** Index of the exercise finished in the session the patient just came back from, if any. */
-function justCompletedIndex() {
-  // TODO: the session screen will pass this in router state; ?just=<index> previews it until then.
-  const value = new URLSearchParams(window.location.search).get("just");
-  return value === null ? null : Number(value);
+function useJustCompleted() {
+  const location = useLocation();
+  const [index] = useState(() => {
+    const fromSession = location.state?.justCompleted;
+    if (Number.isInteger(fromSession)) return fromSession;
+    const preview = new URLSearchParams(location.search).get("just"); // ?just=<index> previews it
+    return preview === null ? null : Number(preview);
+  });
+  return index;
 }
 
 /** "1 of 3 done", or "3 exercises today" before anything is done (a big 0 reads like "none"). */
@@ -92,6 +98,7 @@ export default function Today() {
 }
 
 function Plan({ plan, done, name }) {
+  const justCompleted = useJustCompleted();
   if (plan.length === 0) {
     return (
       <section aria-labelledby="rest-heading" className="max-w-2xl">
@@ -116,7 +123,7 @@ function Plan({ plan, done, name }) {
         Today’s exercises
       </h2>
 
-      <RouteLine plan={plan} justCompleted={justCompletedIndex()} />
+      <RouteLine plan={plan} justCompleted={justCompleted} />
 
       {allDone ? (
         <div>

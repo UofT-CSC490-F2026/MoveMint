@@ -128,3 +128,77 @@ export function SoundOffIcon(props) {
     </svg>
   );
 }
+
+// Exercise controls and feelings
+
+export function PauseIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M11 7v18M21 7v18" strokeWidth="5" />
+    </svg>
+  );
+}
+
+export function PlayIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M10 6l16 10-16 10z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function StopIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="7" y="7" width="18" height="18" rx="2.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function PlusIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M16 6v20M6 16h20" strokeWidth="4.5" />
+    </svg>
+  );
+}
+
+export function MinusIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M6 16h20" strokeWidth="4.5" />
+    </svg>
+  );
+}
+
+export function FeelEasyIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="16" cy="16" r="13" />
+      <circle cx="11.5" cy="13" r="1.9" fill="currentColor" stroke="none" />
+      <circle cx="20.5" cy="13" r="1.9" fill="currentColor" stroke="none" />
+      <path d="M10 19c3.5 4 8.5 4 12 0" />
+    </svg>
+  );
+}
+
+export function FeelRightIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="16" cy="16" r="13" />
+      <circle cx="11.5" cy="13" r="1.9" fill="currentColor" stroke="none" />
+      <circle cx="20.5" cy="13" r="1.9" fill="currentColor" stroke="none" />
+      <path d="M10.5 20.5h11" />
+    </svg>
+  );
+}
+
+export function FeelHardIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="16" cy="16" r="13" />
+      <path d="M9.5 12.5l3.5 1.5M22.5 12.5l-3.5 1.5" />
+      <path d="M10 22l3-2.5 3 2.5 3-2.5 3 2.5" />
+    </svg>
+  );
+}

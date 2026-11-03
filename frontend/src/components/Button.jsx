@@ -1,3 +1,4 @@
+import { forwardRef } from "react";
 import { Link } from "react-router-dom";
 
 const VARIANTS = {
@@ -12,8 +13,11 @@ const SIZES = {
   large: "min-h-16 px-7 text-lead gap-3",
 };
 
-/** Large, labelled button. Renders a router Link when `to` is given. */
-export default function Button({ variant = "primary", size = "large", to, className = "", children, ...props }) {
+/** Large, labelled button. Renders a router Link when `to` is given. Forwards its ref (for focus). */
+const Button = forwardRef(function Button(
+  { variant = "primary", size = "large", to, className = "", children, ...props },
+  ref,
+) {
   const classes = [
     "inline-flex items-center justify-center rounded-control font-bold no-underline transition-[background-color] duration-150",
     "disabled:cursor-not-allowed disabled:opacity-60",
@@ -23,14 +27,16 @@ export default function Button({ variant = "primary", size = "large", to, classN
   ].join(" ");
   if (to) {
     return (
-      <Link to={to} className={classes} {...props}>
+      <Link ref={ref} to={to} className={classes} {...props}>
         {children}
       </Link>
     );
   }
   return (
-    <button type="button" className={classes} {...props}>
+    <button ref={ref} type="button" className={classes} {...props}>
       {children}
     </button>
   );
-}
+});
+
+export default Button;

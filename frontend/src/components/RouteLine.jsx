@@ -15,7 +15,7 @@ const STOP_STYLES = {
  * Done stops are solid, the next stop is ringed, later stops are open. Status is always
  * also written in words, so nothing depends on colour.
  */
-export default function RouteLine({ plan }) {
+export default function RouteLine({ plan, justCompleted = null }) {
   const count = plan.length;
   const reached = Math.max(
     plan.findIndex((item) => item.status === "next"),
@@ -24,7 +24,14 @@ export default function RouteLine({ plan }) {
   const center = (index) => ((index + 0.5) / count) * 100;
   const trackStart = center(0);
   const trackEnd = center(count - 1);
-  const doneEnd = reached >= 0 ? center(reached) : trackStart;
+  const allDone = count > 0 && plan.every((item) => item.status === "done");
+  // When every stop is done, the line runs on past the last stop to an end bar (the terminus).
+  const terminus = Math.min(100, center(count - 1) + (100 / count) * 0.36);
+  const doneEnd = allDone ? terminus : reached >= 0 ? center(reached) : trackStart;
+  // The stop finished in the session just ended: track up to it is drawn already, the rest draws in.
+  const earnedFrom =
+    Number.isInteger(justCompleted) && plan[justCompleted]?.status === "done" ? center(justCompleted) : null;
+  const staticEnd = earnedFrom !== null && earnedFrom < doneEnd ? earnedFrom : doneEnd;
 
   return (
     <div className="relative">
@@ -40,12 +47,23 @@ export default function RouteLine({ plan }) {
                 "repeating-linear-gradient(90deg, var(--color-ink-soft) 0 14px, transparent 14px 26px)",
             }}
           />
-          {/* track already travelled: solid mint */}
-          {doneEnd > trackStart && (
+          {/* track already travelled: solid mint, drawn from the first paint */}
+          {staticEnd > trackStart && (
+            <div
+              className="absolute top-1/2 h-4 -translate-y-1/2 rounded-full bg-mint"
+              style={{ left: `${trackStart}%`, right: `${100 - staticEnd}%` }}
+            >
+              {allDone && staticEnd === doneEnd && <Terminus />}
+            </div>
+          )}
+          {/* the segment just earned: the one authored motion */}
+          {doneEnd > staticEnd && (
             <div
               className="route-done-track absolute top-1/2 h-4 -translate-y-1/2 rounded-full bg-mint"
-              style={{ left: `${trackStart}%`, right: `${100 - doneEnd}%` }}
-            />
+              style={{ left: `${staticEnd}%`, right: `${100 - doneEnd}%` }}
+            >
+              {allDone && <Terminus />}
+            </div>
           )}
         </div>
       )}
@@ -78,6 +96,11 @@ export default function RouteLine({ plan }) {
       </ol>
     </div>
   );
+}
+
+/** The end of the line: a solid vertical bar where the finished route stops. */
+function Terminus() {
+  return <span className="absolute -right-1 top-1/2 h-16 w-4 -translate-y-1/2 rounded-full bg-mint sm:h-20" />;
 }
 
 function StatusLabel({ status }) {
