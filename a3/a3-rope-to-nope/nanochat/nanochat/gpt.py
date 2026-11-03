@@ -1,8 +1,8 @@
 """
 GPT model (rewrite, a lot simpler)
 Notable features:
-- rotary embeddings (and no positional embeddings)
-- QK norm
+- rotary embeddings (and no positional embeddings), optionally NoPE on some layers via rope_pattern
+- QK norm (can be disabled via qk_norm)
 - untied weights for token embedding and lm_head
 - relu^2 activation in MLP
 - norm after token embedding
@@ -37,6 +37,13 @@ class GPTConfig:
     # Characters: L=long (full context), S=short (quarter context)
     # Examples: "L"=all full context, "SL"=alternating, "SSL"=two short then one long
     window_pattern: str = "SSSL"
+    # Positional encoding pattern string, tiled across layers (RNoPE, https://arxiv.org/abs/2501.18795)
+    # Characters: R=RoPE, N=NoPE (no positional encoding, relies on the causal mask alone)
+    # Examples: "R"=all RoPE (default), "RRRN" with window_pattern "SSSL"=RoPE on local layers, NoPE on global
+    # If the pattern contains any N, the final layer is NoPE, matching its forced L in window_pattern.
+    rope_pattern: str = "R"
+    # Normalize queries and keys before attention. RNoPE-SWA in the paper above sets this to False.
+    qk_norm: bool = True
 
 
 def norm(x):
@@ -53,6 +60,14 @@ class Linear(nn.Linear):
 def has_ve(layer_idx, n_layer):
     """Returns True if GPT layer should have Value Embedding (alternating, last layer always included)."""
     return layer_idx % 2 == (n_layer - 1) % 2
+
+def uses_rope(layer_idx, config):
+    """Returns True if GPT layer should apply RoPE (tiled pattern, final layer is NoPE if the pattern has any N)."""
+    pattern = config.rope_pattern.upper()
+    assert all(c in "RN" for c in pattern), f"Invalid rope_pattern: {pattern}. Use only R and N."
+    if layer_idx == config.n_layer - 1 and "N" in pattern:
+        return False
+    return pattern[layer_idx % len(pattern)] == "R"
 
 def apply_rotary_emb(x, cos, sin):
     # note: this rotates by -theta, the transpose of the textbook convention. Functionally
@@ -80,6 +95,8 @@ class CausalSelfAttention(nn.Module):
         self.c_proj = Linear(self.n_embd, self.n_embd, bias=False)
         self.ve_gate_channels = 12
         self.ve_gate = Linear(self.ve_gate_channels, self.n_kv_head, bias=False) if has_ve(layer_idx, config.n_layer) else None
+        self.use_rope = uses_rope(layer_idx, config)
+        self.qk_norm = config.qk_norm
 
     def forward(self, x, ve, cos_sin, window_size, kv_cache):
         B, T, C = x.size()
@@ -96,12 +113,14 @@ class CausalSelfAttention(nn.Module):
             gate = 3 * torch.sigmoid(self.ve_gate(x[..., :self.ve_gate_channels]))  # (B, T, n_kv_head), range (0, 3)
             v = v + gate.unsqueeze(-1) * ve
 
-        # Apply Rotary Embeddings to queries and keys to get relative positional encoding
-        cos, sin = cos_sin
-        q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)
-        q, k = norm(q), norm(k) # QK norm
-        q = q * 1.2  # sharper attention (split scale between Q and K), TODO think through better
-        k = k * 1.2
+        # Apply Rotary Embeddings to queries and keys to get relative positional encoding (skipped on NoPE layers)
+        if self.use_rope:
+            cos, sin = cos_sin
+            q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)
+        if self.qk_norm:
+            q, k = norm(q), norm(k) # QK norm
+            q = q * 1.2  # sharper attention (split scale between Q and K), TODO think through better
+            k = k * 1.2
 
         # Flash Attention (FA3 or SDPA fallback)
         # window_size is (left, right) tuple: (N, 0) for causal, (-1, 0) for full context
