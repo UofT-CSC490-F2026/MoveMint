@@ -2,6 +2,8 @@
 
 The task is held-out document continuation: does the model assign higher probability to the same ending when it can read more preceding text? This is useful for a pretrained language model and directly tests the context-window change. It does not establish instruction-following, factual retrieval, or application-level usefulness.
 
+See [the literature rationale](LITERATURE.md) for primary research supporting the training curriculum, context ablations, paired comparisons, and proposed training budgets.
+
 This design applies [Lecture 7](<../../Oct 21 - Lecture 7- Feature Stores and Evals.pdf>), particularly slides 24 (connect metrics to the use case), 29 (error bars), and 32 (failure scenarios and metric granularity). The specific continuation task, prefix intervention, and bootstrap implementation are our choices, rather than procedures prescribed by the slides.
 
 ## Comparison and metrics
