@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -24,9 +23,7 @@ class ContextEvalTests(unittest.TestCase):
         runner_spec = importlib.util.spec_from_file_location("context_test_runner", ROOT / "run.py")
         runner = importlib.util.module_from_spec(runner_spec)
         runner_spec.loader.exec_module(runner)
-        snapshot = Path(cls.temporary.name) / "part4.patch"
-        shutil.copyfile(ROOT / "experiments/part4.patch", snapshot)
-        runner.apply_experiment_patch(cls.work, snapshot)
+        runner.prepare_experiment(cls.work, ROOT / "experiments/part4/part4.patch", Path(cls.temporary.name))
         sys.path.insert(0, str(cls.work))
         cls.environment = patch.dict(os.environ, {"NANOCHAT_BASE_DIR": str(Path(cls.temporary.name) / "cache")})
         cls.environment.start()

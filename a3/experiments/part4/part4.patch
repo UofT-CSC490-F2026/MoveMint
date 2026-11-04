@@ -1,0 +1,129 @@
+diff --git a/scripts/base_train.py b/scripts/base_train.py
+--- a/scripts/base_train.py
++++ b/scripts/base_train.py
+@@ -13,6 +13,9 @@
+ 
+ import os
+ os.environ["PYTORCH_ALLOC_CONF"] = "expandable_segments:True"
++import sys
++if "--disable-compile" in sys.argv:
++    os.environ["TORCH_COMPILE_DISABLE"] = "1"
+ import gc
+ import json
+ import time
+@@ -42,6 +45,7 @@
+ # Logging
+ parser.add_argument("--run", type=str, default="dummy", help="wandb run name ('dummy' disables wandb logging)")
+ # Runtime
++parser.add_argument("--disable-compile", action="store_true", help="disable model and optimizer compilation for local portability")
+ parser.add_argument("--device-type", type=str, default="", help="cuda|cpu|mps (empty = autodetect)")
+ # FP8 training
+ parser.add_argument("--fp8", action="store_true", help="enable FP8 training (requires H100+ GPU)")
+@@ -67,6 +71,8 @@
+ parser.add_argument("--warmup-steps", type=int, default=40, help="number of steps for LR warmup")
+ parser.add_argument("--warmdown-ratio", type=float, default=0.65, help="ratio of iterations for LR warmdown")
+ parser.add_argument("--final-lr-frac", type=float, default=0.05, help="final LR as fraction of initial LR")
++parser.add_argument("--resume-checkpoint-dir", type=str, default=None, help="load a checkpoint from a separate stage directory")
++parser.add_argument("--schedule-iterations", type=int, default=-1, help="shared schedule horizon across short/long stages; must be >= num-iterations")
+ parser.add_argument("--resume-from-step", type=int, default=-1, help="resume training from this step (-1 = disable)")
+ # Evaluation
+ parser.add_argument("--eval-every", type=int, default=250, help="evaluate val bpb every N steps (-1 = disable)")
+@@ -78,6 +84,12 @@
+ # Output
+ parser.add_argument("--model-tag", type=str, default=None, help="override model tag for checkpoint directory name")
+ args = parser.parse_args()
++if args.resume_checkpoint_dir and args.resume_from_step < 0:
++    parser.error("--resume-checkpoint-dir requires --resume-from-step")
++if args.resume_from_step >= 0 and args.num_iterations > 0 and args.resume_from_step >= args.num_iterations:
++    parser.error("--num-iterations must exceed --resume-from-step")
++if args.schedule_iterations != -1 and (args.num_iterations < 1 or args.schedule_iterations < args.num_iterations):
++    parser.error("--schedule-iterations requires explicit --num-iterations and must be >= it")
+ user_config = vars(args).copy()  # for logging
+ # -----------------------------------------------------------------------------
+ # Compute init and wandb logging
+@@ -157,7 +169,22 @@
+ resuming = args.resume_from_step != -1
+ if resuming:
+     print0(f"Resuming optimization from step {args.resume_from_step}")
+-    model_data, optimizer_data, meta_data = load_checkpoint(checkpoint_dir, args.resume_from_step, device, load_optimizer=True, rank=ddp_rank)
++    resume_dir = args.resume_checkpoint_dir or checkpoint_dir
++    model_data, optimizer_data, meta_data = load_checkpoint(resume_dir, args.resume_from_step, device, load_optimizer=True, rank=ddp_rank)
++    previous = meta_data["model_config"]
++    for key, value in model_config_kwargs.items():
++        if key != "sequence_len" and previous.get(key) != value:
++            raise ValueError(f"Resume architecture mismatch for {key}: {previous.get(key)} != {value}")
++    if args.max_seq_len < previous["sequence_len"]:
++        raise ValueError("Context continuation cannot shorten the trained sequence length")
++    if args.total_batch_size != meta_data["total_batch_size"]:
++        raise ValueError("Keep total-batch-size fixed when continuing context training")
++    previous_world_size = meta_data.get("world_size", 1)
++    if previous_world_size != ddp_world_size:
++        raise ValueError("Optimizer continuation requires the same distributed world size")
++    previous_schedule = meta_data.get("user_config", {}).get("schedule_iterations", -1)
++    if previous_schedule != args.schedule_iterations:
++        raise ValueError("Use the same schedule-iterations in both stages")
+     model.load_state_dict(model_data, strict=True, assign=True)
+     del model_data # free up this memory after the copy
+ 
+@@ -243,7 +270,7 @@
+ # Compile the model
+ 
+ orig_model = model # original, uncompiled model, for saving raw model state_dict and for inference/evaluation (because the shapes may change shape)
+-model = torch.compile(model, dynamic=False) # the inputs to model will never change shape so dynamic=False is safe
++model = model if args.disable_compile else torch.compile(model, dynamic=False) # the inputs to model will never change shape so dynamic=False is safe
+ 
+ # -----------------------------------------------------------------------------
+ # Scaling laws and muP extrapolations to determine the optimal training horizon, batch size, learning rates, weight decay.
+@@ -351,6 +378,9 @@
+     print0(f"Calculated number of iterations from target data:param ratio: {num_iterations:,}")
+ else:
+     raise ValueError("No training horizon specified")
++if resuming and args.resume_from_step >= num_iterations:
++    raise ValueError("Training horizon must exceed the resume step")
++schedule_iterations = args.schedule_iterations if args.schedule_iterations > 0 else num_iterations
+ total_tokens = total_batch_size * num_iterations # the actual number of tokens we will train for
+ print0(f"Total number of training tokens: {total_tokens:,}")
+ print0(f"Tokens : Scaling params ratio: {total_batch_size * num_iterations / num_scaling_params:.2f}") # e.g. Chinchilla was ~20
+@@ -359,19 +389,19 @@
+ # Learning rate schedule (linear warmup, constant, linear warmdown)
+ def get_lr_multiplier(it):
+     warmup_iters = args.warmup_steps
+-    warmdown_iters = round(args.warmdown_ratio * num_iterations)
++    warmdown_iters = round(args.warmdown_ratio * schedule_iterations)
+     if it < warmup_iters:
+         return (it + 1) / warmup_iters
+-    elif it <= num_iterations - warmdown_iters:
++    elif it <= schedule_iterations - warmdown_iters:
+         return 1.0
+     else:
+-        progress = (num_iterations - it) / warmdown_iters
++        progress = (schedule_iterations - it) / warmdown_iters
+         return progress * 1.0 + (1 - progress) * args.final_lr_frac
+ 
+ # Momentum scheduler for Muon optimizer (warms up to 0.97, warms down to 0.90 during LR warmdown)
+ def get_muon_momentum(it):
+-    warmdown_iters = round(args.warmdown_ratio * num_iterations)
+-    warmdown_start = num_iterations - warmdown_iters
++    warmdown_iters = round(args.warmdown_ratio * schedule_iterations)
++    warmdown_start = schedule_iterations - warmdown_iters
+     if it < 400:
+         frac = it / 400
+         return (1 - frac) * 0.85 + frac * 0.97
+@@ -383,7 +413,7 @@
+ 
+ # Weight decay scheduler for Muon optimizer (cosine decay to zero over the course of training)
+ def get_weight_decay(it):
+-    return weight_decay_scaled * 0.5 * (1 + math.cos(math.pi * it / num_iterations))
++    return weight_decay_scaled * 0.5 * (1 + math.cos(math.pi * it / schedule_iterations))
+ 
+ # -----------------------------------------------------------------------------
+ # Training loop
+@@ -482,6 +512,8 @@
+             optimizer.state_dict(), # optimizer state
+             { # metadata saved as json
+                 "step": step,
++                "world_size": ddp_world_size,
++                "resume_checkpoint_dir": args.resume_checkpoint_dir,
+                 "val_bpb": val_bpb, # loss at last step
+                 "model_config": model_config_kwargs,
+                 "user_config": user_config, # inputs to the training script

@@ -45,9 +45,15 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary) / "nanochat"
             shutil.copytree(ROOT / "nanochat", work)
-            snapshot = Path(temporary) / "part4.patch"
-            shutil.copyfile(ROOT / "experiments/part4.patch", snapshot)
-            runner.apply_experiment_patch(work, snapshot)
+            artifacts = Path(temporary) / "artifacts"
+            artifacts.mkdir()
+            files_before = runner.source_digest(ROOT / "experiments/part4/scripts")
+            metadata = runner.prepare_experiment(work, ROOT / "experiments/part4/part4.patch", artifacts)
+            self.assertEqual(metadata["experiment_files_sha256"], runner.source_digest(artifacts / "part4"))
+            self.assertEqual(runner.source_digest(artifacts / "part4/scripts"), files_before)
+            self.assertEqual(runner.source_digest(ROOT / "experiments/part4/scripts"), files_before)
+            self.assertFalse((work / "part4.patch").exists())
+            self.assertTrue((artifacts / "part4.patch").is_file())
             import ast
             for name in ("base_train", "part4", "context_eval"):
                 ast.parse((work / "scripts" / f"{name}.py").read_text(encoding="utf-8"))
@@ -57,7 +63,7 @@ class RunnerTests(unittest.TestCase):
     def test_patch_handles_windows_and_linux_line_endings(self):
         import ast
         before = runner.source_digest(ROOT / "nanochat")
-        original_patch = (ROOT / "experiments/part4.patch").read_bytes()
+        original_patch = (ROOT / "experiments/part4/part4.patch").read_bytes()
         for source_newline, patch_newline in ((b"\r\n", b"\n"), (b"\n", b"\r\n"), (b"\r\n", b"\r\n"), (b"\n", b"\n")):
             with self.subTest(source=source_newline, patch=patch_newline), tempfile.TemporaryDirectory() as temporary:
                 work = Path(temporary) / "nanochat"
@@ -78,10 +84,25 @@ class RunnerTests(unittest.TestCase):
                 self.assertNotIn(b"\r\n", snapshot.read_bytes())
                 self.assertEqual(binary.read_bytes(), b"\0\r\n\xff")
                 self.assertIn("patch_sha256", result)
-                for module in ("base_train", "part4", "context_eval"):
+                for module in ("base_train",):
                     ast.parse((work / "scripts" / f"{module}.py").read_text(encoding="utf-8"))
-        self.assertEqual((ROOT / "experiments/part4.patch").read_bytes(), original_patch)
+        self.assertEqual((ROOT / "experiments/part4/part4.patch").read_bytes(), original_patch)
         self.assertEqual(before, runner.source_digest(ROOT / "nanochat"))
+
+    def test_experiment_files_cannot_overwrite_upstream(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            shutil.copytree(ROOT / "nanochat", source)
+            experiment = root / "experiments/part4"
+            experiment.mkdir(parents=True)
+            shutil.copyfile(ROOT / "experiments/part4/part4.patch", experiment / "part4.patch")
+            (experiment / "scripts").mkdir()
+            (experiment / "scripts/base_train.py").write_text("overwrite", encoding="utf-8")
+            artifacts = root / "artifacts"
+            artifacts.mkdir()
+            with self.assertRaisesRegex(ValueError, "Experiment files must be new"):
+                runner.prepare_experiment(source, experiment / "part4.patch", artifacts)
 
     def test_baseline_and_failure_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:

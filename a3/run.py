@@ -1,4 +1,4 @@
-"""Run baseline nanochat or an experiments/*.patch in an isolated source copy."""
+"""Run baseline nanochat or an experiment in an isolated source copy."""
 
 import argparse
 from datetime import datetime, timezone
@@ -33,7 +33,7 @@ def make_plan(args):
     name = args.patch.removesuffix(".patch")
     if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
         raise ValueError("Patch names must contain only letters, digits, underscores or hyphens")
-    patch = None if name == "baseline" else ROOT / "experiments" / f"{name}.patch"
+    patch = None if name == "baseline" else ROOT / "experiments" / name / f"{name}.patch"
     if patch is not None and not patch.is_file():
         raise ValueError(f"Patch does not exist: {patch}")
     module = args.module or ("scripts.part4" if name == "part4" else "scripts.base_train")
@@ -58,7 +58,7 @@ def execute(plan):
     data_dir.mkdir(parents=True, exist_ok=True)
     metadata = dict(plan, status="running", python=sys.version)
     manifest = run_dir / "run.json"
-    patch = None if plan["patch"] == "baseline" else ROOT / "experiments" / f"{plan['patch']}.patch"
+    patch = None if plan["patch"] == "baseline" else ROOT / "experiments" / plan["patch"] / f"{plan['patch']}.patch"
     env = dict(os.environ, NANOCHAT_BASE_DIR=str(data_dir), NANOCHAT_RUN_DIR=str(run_dir),
                PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
     # The copied tree must take precedence over any caller-provided import path.
@@ -73,9 +73,7 @@ def execute(plan):
                             ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", ".pytest_cache"))
             metadata["source_sha256"] = source_digest(source)
             if patch is not None:
-                snapshot = run_dir / patch.name
-                shutil.copyfile(patch, snapshot)
-                metadata.update(apply_experiment_patch(source, snapshot))
+                metadata.update(prepare_experiment(source, patch, run_dir))
             command = [sys.executable, "-m", plan["module"], *plan["args"]]
             metadata["command"] = command
             manifest.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
@@ -103,6 +101,27 @@ def execute(plan):
         metadata["finished_at"] = datetime.now(timezone.utc).isoformat()
         manifest.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     return str(run_dir)
+
+
+def prepare_experiment(source, patch, run_dir):
+    """Snapshot the experiment, apply upstream edits, and copy its new files."""
+    snapshot = run_dir / patch.name
+    shutil.copyfile(patch, snapshot)
+    metadata = apply_experiment_patch(source, snapshot)
+    files = patch.parent
+    if files.is_dir():
+        saved_files = run_dir / files.name
+        shutil.copytree(files, saved_files,
+                        ignore=shutil.ignore_patterns(patch.name, "__pycache__", ".pytest_cache"))
+        for path in sorted(p for p in saved_files.rglob("*") if p.is_file()):
+            relative = path.relative_to(saved_files)
+            destination = source / relative
+            if destination.exists():
+                raise ValueError(f"Experiment files must be new; use the patch to edit {relative}")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, destination)
+        metadata["experiment_files_sha256"] = source_digest(saved_files)
+    return metadata
 
 
 def normalize_text_line_endings(path):

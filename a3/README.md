@@ -34,6 +34,8 @@ a3/.venv/Scripts/python.exe a3/run.py --patch part4 -- --short-steps 1000 --long
 
 Options before `--` configure the runner; options after it configure the experiment.
 
+Edit Part 4 scripts in `a3/experiments/part4/scripts/`; `a3/experiments/part4/part4.patch` holds changes to upstream files. The runner snapshots both into each run's output and copies them into the temporary checkout.
+
 - `--patch baseline`: run unmodified upstream training; pass training options after `--`.
 - `--dry-run`: preview the command without starting a run.
 - `--data-dir PATH` / `--output-dir PATH`: change local cache/output locations.
