@@ -37,6 +37,33 @@ It still used RoPE on every layer and QK-Norm everywhere, so we made both of tho
 - **`--seed`:** this only changes weight initialization. Data order stays the same across seeds, so seed spread
   understates the true run-to-run noise.
 
+### Peri-LN
+
+`--peri-ln` adds [Peri-LN](https://arxiv.org/abs/2502.02732) (Kim et al.). Stock nanochat is Pre-LN: each block computes
+`x = x + F(norm(x))`. Peri-LN also normalizes the sublayer output, `x = x + g * norm(F(norm(x)))`, where `g` is a learnable
+per-channel gain for each attention and MLP sublayer. nanochat already normalizes the embedding and the final hidden
+state, so this is the only missing piece. With the flag off, the model is exactly upstream.
+
+| File | Change |
+|---|---|
+| `nanochat/gpt.py` | Added `peri_ln` to `GPTConfig`, the gains `GPT.peri_ln_gains`, the output norm in `Block.forward`, and its init and optimizer group |
+| `scripts/base_train.py` | Added `--peri-ln`, and logs the residual-stream RMS after each layer at every eval (all variants) |
+| `scripts/chat_sft.py` | Saves `peri_ln` in checkpoint metadata |
+| `tests/test_peri_ln.py` | New tests for the option |
+
+Implementation notes:
+
+- **Where the gains live:** `setup_optimizer` sends every `transformer.h` parameter to Muon, which only takes 2D
+  matrices. The gains are therefore one flat parameter on `GPT` (viewed as `(n_layer, 2, n_embd)`) in their own AdamW
+  group, with the same LR as `resid_lambdas` and no weight decay. It is flat because multi-GPU AdamW shards a parameter
+  along its first dimension, which must divide the GPU count (12 layers on 8 GPUs would not).
+- **Init:** upstream zero-initializes both output projections (`c_proj`). The norm of an all-zero vector has a huge
+  gradient, so with Peri-LN they are initialized like `mlp.c_fc` instead. Gains start at 1.
+- **Residual logging:** `resid_rms/layer_XX` and `resid_rms/max` in WandB (and a printed line) at each `--eval-every`.
+  Pre-LN residuals usually grow with depth; this is the number to compare against Peri-LN. At init Peri-LN's residuals
+  are larger, since every sublayer adds a unit-RMS vector, so look at how they evolve rather than at step 0.
+- **Stability run:** the `*-lr04` Modal variants double the Muon LR to see which variant stays stable.
+
 ### Usage
 
 Add these flags to `scripts/base_train.py`:
@@ -47,6 +74,7 @@ Add these flags to `scripts/base_train.py`:
 | No QK-Norm | `--no-qk-norm` |
 | RNoPE | `--rope-pattern=RRRN` |
 | Full RNoPE-SWA | `--rope-pattern=RRRN --no-qk-norm` |
+| Peri-LN | `--peri-ln` |
 
 `--window-pattern=SSSL` is the default, so it is not listed. Give each run its own `--model-tag`, or checkpoints
 overwrite each other. Use `--seed` for repeats and `--wandb-group` to group runs by variant.
@@ -56,7 +84,7 @@ overwrite each other. Use `--seed` for repeats and `--wandb-group` to group runs
 ```bash
 cd nanochat
 uv sync --extra cpu --group dev
-.venv/bin/python -m pytest tests/test_rnope.py -v
+.venv/bin/python -m pytest tests/test_rnope.py tests/test_peri_ln.py -v
 ```
 
 The tests cover:
@@ -97,6 +125,9 @@ overwrite each other, and eval, SFT and chat load the right checkpoint.
 | `no-qknorm` | `--no-qk-norm` |
 | `rnope` | `--rope-pattern=RRRN` |
 | `rnope-swa` | `--rope-pattern=RRRN --no-qk-norm` |
+| `peri-ln` | `--peri-ln` |
+| `baseline-lr04` | `--matrix-lr=0.04` |
+| `peri-ln-lr04` | `--peri-ln --matrix-lr=0.04` |
 
 One-time setup:
 

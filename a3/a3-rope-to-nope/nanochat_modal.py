@@ -69,7 +69,10 @@ VARIANTS = {
     "no-qknorm": ["--no-qk-norm"],
     "rnope": ["--rope-pattern=RRRN"],
     "rnope-swa": ["--rope-pattern=RRRN", "--no-qk-norm"],
-    "peri-ln": ["--peri-ln"],  # needs --peri-ln in base_train.py and gpt.py first
+    "peri-ln": ["--peri-ln"],
+    # Stability check: 2x the default Muon LR (0.02). Peri-LN should tolerate it better than Pre-LN.
+    "baseline-lr04": ["--matrix-lr=0.04"],
+    "peri-ln-lr04": ["--peri-ln", "--matrix-lr=0.04"],
 }
 DEFAULT_VARIANT = "baseline"
 DEFAULT_SEED = 42  # matches base_train's default
@@ -417,6 +420,8 @@ def stage_pretrain(
         --fp8                       FP8 matmuls (H100+ only)
         --rope-pattern              R/N per layer (RRRN pairs NoPE with full-attn layers)
         --no-qk-norm                Disable QK-Norm
+        --peri-ln                   Also normalize each attention/MLP output (Peri-LN)
+        --matrix-lr                 Muon LR for weight matrices (default 0.02)
         --seed                      Weight-init seed (data order is unchanged)
         --model-tag                 Checkpoint directory name
         --run / --wandb-group       WandB run name ("dummy" to disable) and group

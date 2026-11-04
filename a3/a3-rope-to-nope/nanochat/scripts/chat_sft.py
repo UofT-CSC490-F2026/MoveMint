@@ -410,6 +410,7 @@ while True:
                     "window_pattern": model.config.window_pattern,
                     "rope_pattern": model.config.rope_pattern,
                     "qk_norm": model.config.qk_norm,
+                    "peri_ln": model.config.peri_ln,
                 },
                 "user_config": user_config, # inputs to the training script
             },

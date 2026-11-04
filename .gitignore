@@ -1,0 +1,17 @@
+# Python virtual environments (any name, any folder)
+.venv*/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Experiment tracking and local run output
+wandb/
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db

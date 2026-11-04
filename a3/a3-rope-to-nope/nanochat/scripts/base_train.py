@@ -56,6 +56,7 @@ parser.add_argument("--max-seq-len", type=int, default=2048, help="max context l
 parser.add_argument("--window-pattern", type=str, default="SSSL", help="sliding window pattern tiled across layers: L=full, S=half context (e.g. 'SSL')")
 parser.add_argument("--rope-pattern", type=str, default="R", help="positional encoding pattern tiled across layers: R=RoPE, N=NoPE (e.g. 'RRRN' to pair with 'SSSL'). Final layer is N if the pattern has any N")
 parser.add_argument("--no-qk-norm", action="store_true", help="disable QK norm in attention")
+parser.add_argument("--peri-ln", action="store_true", help="Peri-LN: also normalize each attention/MLP output (with a learnable gain) before adding it to the residual")
 # Training horizon (only one used, in order of precedence)
 parser.add_argument("--num-iterations", type=int, default=-1, help="explicit number of optimization steps (-1 = disable)")
 parser.add_argument("--target-flops", type=float, default=-1.0, help="calculate num_iterations to reach target_flops (-1 = disable)")
@@ -143,6 +144,7 @@ def build_model_meta(depth):
         window_pattern=args.window_pattern,
         rope_pattern=args.rope_pattern,
         qk_norm=not args.no_qk_norm,
+        peri_ln=args.peri_ln,
     )
     with torch.device("meta"):
         model_meta = GPT(config)
@@ -244,6 +246,19 @@ def disable_fp8(model):
         # Restore Float8Linear modules
         for parent, attr_name, fp8_module in fp8_locations:
             setattr(parent, attr_name, fp8_module)
+
+@torch.no_grad()
+def residual_rms_per_layer(m, idx):
+    """RMS of the residual stream after each block, from one forward pass of the uncompiled model.
+    Pre-LN residuals tend to grow with depth, and Peri-LN is meant to keep them in check, so this is logged for every variant."""
+    rms = []
+    hooks = [block.register_forward_hook(lambda mod, inp, out: rms.append(out.float().pow(2).mean().sqrt().item())) for block in m.transformer.h]
+    try:
+        m(idx)
+    finally:
+        for hook in hooks:
+            hook.remove()
+    return rms
 
 # -----------------------------------------------------------------------------
 # Compile the model
@@ -433,12 +448,20 @@ while True:
         print0(f"Step {step:05d} | Validation bpb: {val_bpb:.6f}")
         if val_bpb < min_val_bpb:
             min_val_bpb = val_bpb
-        wandb_run.log({
+        log_data = {
             "step": step,
             "total_training_flops": flops_so_far,
             "total_training_time": total_training_time,
             "val/bpb": val_bpb,
-        })
+        }
+        if master_process:
+            # 2 rows of the current train batch are enough for a stable RMS, and keep the fp32 logits small
+            with disable_fp8(orig_model):
+                resid_rms = residual_rms_per_layer(orig_model, x[:2])
+            print0(f"Step {step:05d} | Residual RMS per layer: " + " ".join(f"{r:.2f}" for r in resid_rms))
+            log_data.update({f"resid_rms/layer_{i:02d}": r for i, r in enumerate(resid_rms)})
+            log_data["resid_rms/max"] = max(resid_rms)
+        wandb_run.log(log_data)
         model.train()
 
     # once in a while: estimate the CORE metric (all ranks participate)
