@@ -45,12 +45,42 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary) / "nanochat"
             shutil.copytree(ROOT / "nanochat", work)
-            subprocess.run(["git", "apply", "--check", str(ROOT / "experiments/part4.patch")], cwd=work, check=True)
-            subprocess.run(["git", "apply", str(ROOT / "experiments/part4.patch")], cwd=work, check=True)
+            snapshot = Path(temporary) / "part4.patch"
+            shutil.copyfile(ROOT / "experiments/part4.patch", snapshot)
+            runner.apply_experiment_patch(work, snapshot)
             import ast
             for name in ("base_train", "part4", "context_eval"):
                 ast.parse((work / "scripts" / f"{name}.py").read_text(encoding="utf-8"))
             self.assertIn("schedule_iterations", (work / "scripts/base_train.py").read_text(encoding="utf-8"))
+        self.assertEqual(before, runner.source_digest(ROOT / "nanochat"))
+
+    def test_patch_handles_windows_and_linux_line_endings(self):
+        import ast
+        before = runner.source_digest(ROOT / "nanochat")
+        original_patch = (ROOT / "experiments/part4.patch").read_bytes()
+        for source_newline, patch_newline in ((b"\r\n", b"\n"), (b"\n", b"\r\n"), (b"\r\n", b"\r\n"), (b"\n", b"\n")):
+            with self.subTest(source=source_newline, patch=patch_newline), tempfile.TemporaryDirectory() as temporary:
+                work = Path(temporary) / "nanochat"
+                shutil.copytree(ROOT / "nanochat", work)
+                target = work / "scripts/base_train.py"
+                target.write_bytes(target.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", source_newline))
+                binary = work / "binary-fixture.bin"
+                binary.write_bytes(b"\0\r\n\xff")
+                snapshot = Path(temporary) / "part4.patch"
+                snapshot.write_bytes(original_patch.replace(b"\r\n", b"\n").replace(b"\n", patch_newline))
+                if source_newline != patch_newline:
+                    # Reproduce the Linux rejection that Windows autocrlf had hidden.
+                    result = subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--check", str(snapshot)],
+                                            cwd=work, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                result = runner.apply_experiment_patch(work, snapshot)
+                self.assertNotIn(b"\r\n", target.read_bytes())
+                self.assertNotIn(b"\r\n", snapshot.read_bytes())
+                self.assertEqual(binary.read_bytes(), b"\0\r\n\xff")
+                self.assertIn("patch_sha256", result)
+                for module in ("base_train", "part4", "context_eval"):
+                    ast.parse((work / "scripts" / f"{module}.py").read_text(encoding="utf-8"))
+        self.assertEqual((ROOT / "experiments/part4.patch").read_bytes(), original_patch)
         self.assertEqual(before, runner.source_digest(ROOT / "nanochat"))
 
     def test_baseline_and_failure_manifest(self):

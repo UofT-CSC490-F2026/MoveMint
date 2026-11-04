@@ -75,9 +75,7 @@ def execute(plan):
             if patch is not None:
                 snapshot = run_dir / patch.name
                 shutil.copyfile(patch, snapshot)
-                metadata["patch_sha256"] = hashlib.sha256(snapshot.read_bytes()).hexdigest()
-                for flags in (["--check"], []):
-                    subprocess.run(["git", "apply", *flags, str(snapshot)], cwd=source, check=True)
+                metadata.update(apply_experiment_patch(source, snapshot))
             command = [sys.executable, "-m", plan["module"], *plan["args"]]
             metadata["command"] = command
             manifest.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
@@ -105,6 +103,31 @@ def execute(plan):
         metadata["finished_at"] = datetime.now(timezone.utc).isoformat()
         manifest.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     return str(run_dir)
+
+
+def normalize_text_line_endings(path):
+    """Normalize UTF-8 text only; leave binary assets and the original tree alone."""
+    data = path.read_bytes()
+    if b"\r\n" not in data or b"\0" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    path.write_bytes(data.replace(b"\r\n", b"\n"))
+    return True
+
+
+def apply_experiment_patch(source, snapshot):
+    # Modal uploads Windows files verbatim. Canonicalize the disposable tree and
+    # patch snapshot so applying patches does not depend on the host Git config.
+    normalized = sum(normalize_text_line_endings(path) for path in source.rglob("*") if path.is_file())
+    normalize_text_line_endings(snapshot)
+    for flags in (["--check"], []):
+        subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false",
+                        "apply", *flags, str(snapshot)], cwd=source, check=True)
+    return dict(patch_sha256=hashlib.sha256(snapshot.read_bytes()).hexdigest(),
+                normalized_source_files=normalized)
 
 
 def source_digest(source):

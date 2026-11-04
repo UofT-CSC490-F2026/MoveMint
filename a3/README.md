@@ -44,6 +44,13 @@ Options before `--` configure the runner; options after it configure the experim
 ```powershell
 a3/.venv/Scripts/python.exe -m pip install modal
 a3/.venv/Scripts/python.exe -m modal setup
+a3/.venv/Scripts/python.exe -m modal token info
+a3/.venv/Scripts/python.exe a3/run.py --patch part4 --target modal --gpu L4 --timeout 1800 -- --smoke-test
+```
+
+After the smoke test succeeds, run with real data:
+
+```powershell
 a3/.venv/Scripts/python.exe a3/run.py --patch part4 --target modal --gpu L4 --timeout 7200 -- --prepare-data
 ```
 
