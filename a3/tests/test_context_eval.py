@@ -102,6 +102,76 @@ class ContextEvalTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Found only"):
                 self.evaluator.select_documents(Tokenizer(), 100, 3, seed=42)
 
+        duplicates = [["same long document"] * 20]
+        with patch.object(self.evaluator, "parquets_iter_batched", side_effect=lambda split: iter(duplicates)):
+            with self.assertRaisesRegex(ValueError, "Found only 1"):
+                self.evaluator.select_documents(Tokenizer(), 8, 2, seed=42)
+
+    def test_bootstrap_is_paired_seeded_and_handles_single_document(self):
+        stats = self.evaluator.paired_stats([-2.0, -1.0, -3.0], seed=12)
+        self.assertEqual(stats, self.evaluator.paired_stats([-2.0, -1.0, -3.0], seed=12))
+        self.assertEqual(stats["mean"], -2.0)
+        self.assertLess(stats["bootstrap_95pct_interval"][1], 0)
+        self.assertIsNone(self.evaluator.paired_stats([1.0])["bootstrap_95pct_interval"])
+
+    def test_distant_context_control_and_document_regressions(self):
+        import argparse
+        import torch
+
+        @dataclass
+        class Config:
+            sequence_len: int
+            n_embd: int = 32
+            n_head: int = 1
+
+        class Model:
+            def __init__(self, length):
+                self.config = Config(length)
+                self.rotary_seq_len = 100
+
+            def _compute_window_sizes(self, config):
+                return [(config.sequence_len, 0)]
+
+            def __call__(self, inputs, targets, loss_reduction):
+                # Checkpoint 2 improves one document and regresses on the other.
+                doc = targets[0, -1].item() // 100
+                loss = 2.0 if self.config.sequence_len == 4 else 1.0 + 2.0 * doc
+                # Unrelated distant text harms both documents, with targets fixed.
+                if inputs[0, 0].item() // 100 != doc:
+                    loss += 4.0
+                return torch.full_like(targets, loss, dtype=torch.float32).flatten()
+
+        docs = [dict(tokens=list(range(offset, offset + 9)), text_sha256=str(offset), row=index)
+                for index, offset in enumerate((0, 100))]
+        original = docs[0]["tokens"]
+        control = self.evaluator.swap_distant_prefix(original, docs[1]["tokens"], 4)
+        self.assertEqual(control[:4], docs[1]["tokens"][:4])
+        self.assertEqual(control[4:], original[4:])
+        with tempfile.TemporaryDirectory() as temporary:
+            args = argparse.Namespace(device_type="cpu", checkpoint_dirs=[Path("short"), Path("long")],
+                                      steps=[1, 2], lengths=[4, 8], num_docs=2, seed=42,
+                                      target_tokens=2, output=Path(temporary) / "eval.json")
+            with patch.object(self.evaluator, "compute_init", return_value=(False, 0, 0, 1, torch.device("cpu"))), \
+                 patch.object(self.evaluator, "compute_cleanup"), \
+                 patch.object(self.evaluator, "build_model", side_effect=[
+                     (Model(4), None, {"model_config": {"sequence_len": 4}}),
+                     (Model(8), None, {"model_config": {"sequence_len": 8}})]), \
+                 patch.object(self.evaluator, "select_documents", return_value=docs), \
+                 patch.object(self.evaluator, "list_parquet_files", return_value=["validation.parquet"]):
+                self.evaluator.evaluate(args)
+            result = json.loads(args.output.read_text(encoding="utf-8"))
+        for row in result["conditions"]:
+            if row["context_length"] == 4:
+                self.assertNotIn("distant_context_control", row)
+            else:
+                self.assertEqual(row["distant_context_control"]["mean"], 4.0)
+                self.assertEqual(row["distant_context_control"]["fraction_documents_hurt_by_swap"], 1.0)
+        for row in result["checkpoint_deltas"]:
+            self.assertEqual(row["mean"], 0.0)
+            self.assertEqual(row["fraction_documents_improved"], 0.5)
+            self.assertEqual(row["largest_regressions"][0]["text_sha256"], "100")
+            self.assertEqual(row["largest_regressions"][0]["nll_increase"], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
