@@ -199,6 +199,7 @@ image = (
     # Environment variables
     .env({
         "OMP_NUM_THREADS": "1",
+        "UV_NO_SYNC": "1",  # keep the +cu128 torch from uv sync --extra gpu; plain `uv run` would swap it
         "NANOCHAT_BASE_DIR": BASE_DIR,
         "HF_HOME": "/data/.cache/huggingface",  # cache for FA3 kernels fetched by `kernels`
     })
