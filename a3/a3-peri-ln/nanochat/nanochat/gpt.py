@@ -370,7 +370,7 @@ class GPT(nn.Module):
         matmul in this model goes through the Linear class, while non-matmul params
         (embeddings = lookups, per-layer scalars) are nn.Embedding or raw Parameters.
         """
-        matmul_params = sum(m.weight.numel() for m in self.modules() if isinstance(m, Linear))
+        matmul_params = sum(m.weight.numel() for m in self.modules() if isinstance(m, nn.Linear)) # nn.Linear, so Float8Linear (a sibling of Linear) counts too
         return matmul_params
 
     def estimate_decode_flops(self, context_len):
