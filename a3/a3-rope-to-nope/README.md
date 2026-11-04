@@ -88,12 +88,12 @@ script (Angela Sha). It copies the local `nanochat/` folder into the container, 
 `modal run`. The local `.venv` and caches are left out of the copy.
 
 Each run is named by `--variant` and `--seed`. The script adds that variant's flags to `base_train` and uses
-`{variant}-d{depth}-s{seed}` (e.g. `rnope-swa-d24-s42`) as the `--model-tag` for every stage. Runs therefore never
+`{variant}-d{depth}-s{seed}` (e.g. `rnope-swa-d12-s42`) as the `--model-tag` for every stage. Runs therefore never
 overwrite each other, and eval, SFT and chat load the right checkpoint.
 
 | `--variant` | `base_train` flags |
 |---|---|
-| `baseline` (default) | None |
+| `baseline` (default) | None. Run it from `../a3-peri-ln/` instead (see below) |
 | `no-qknorm` | `--no-qk-norm` |
 | `rnope` | `--rope-pattern=RRRN` |
 | `rnope-swa` | `--rope-pattern=RRRN --no-qk-norm` |
@@ -109,7 +109,7 @@ Run from `a3-rope-to-nope/`:
 
 ```bash
 modal run nanochat_modal.py::quick_test --variant rnope-swa   # d12 smoke test, 8 shards
-modal run nanochat_modal.py --variant baseline                # data, tokenizer, pretrain, eval, SFT, chat
+modal run nanochat_modal.py --variant rnope-swa               # data, tokenizer, pretrain, eval, SFT, chat
 modal run nanochat_modal.py --variant rnope-swa --seed 1
 modal run nanochat_modal.py --variant rnope --no-sft          # stop after base eval
 modal run nanochat_modal.py::stage_post_pretrain_eval --variant rnope   # re-run one stage
@@ -117,5 +117,13 @@ modal run nanochat_modal.py::stage_post_pretrain_eval --variant rnope   # re-run
 
 Data and the tokenizer are shared by all runs and live on the `nanochat-vol` volume. After the first run, later runs
 go almost straight to pretraining. Depth, GPU type, FP8 and WandB logging are set at the top of the script. With
-`WANDB = True`, runs are grouped by variant. A d24 pretraining run takes about 1.65 hours on 8×H100, and each
-variant × seed is a separate run at that cost.
+`WANDB = True`, runs are grouped by variant.
+
+The script is set to picochat: d12 (`DEPTH = 12`) on one H100 (`GPU_PRETRAIN = "H100:1"`), at a data:param ratio of
+12. Upstream measures a d12 pretraining run at about 5 minutes on 8×H100. One H100 reaches the same total batch with
+gradient accumulation, so expect roughly 8× that wall-clock time. Each variant × seed is a separate run at that cost.
+
+**Baseline:** `a3-peri-ln/` uses the same `nanochat-vol` volume and the same checkpoint name (`baseline-d12-s42`), and
+its `baseline` is bit-for-bit the same model. Run `baseline` only once, from `../a3-peri-ln/`, so it also logs
+residual norms. Running it from both folders would overwrite the checkpoint. See [`../README.md`](../README.md) for the
+full run order.
