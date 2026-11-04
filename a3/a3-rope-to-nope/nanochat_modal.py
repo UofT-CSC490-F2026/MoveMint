@@ -24,7 +24,10 @@ Individual stages (to re-run one step; same --variant/--seed/--depth flags):
     modal run nanochat_modal.py::stage_rl --variant rnope        # optional
     modal run nanochat_modal.py::stage_chat_sample --variant rnope
 
-Smoke test (d12, 8 shards) for one variant:
+Cheap smoke test (60 steps on 1 H100; needs stage_data and stage_tokenizer first):
+    modal run nanochat_modal.py::smoke_test --variant rnope-swa
+
+Full smoke test (full d12 pretrain + SFT on 4 H100s, much more expensive):
     modal run nanochat_modal.py::quick_test --variant rnope-swa
 
 Variants (see README.md)
@@ -33,7 +36,6 @@ Variants (see README.md)
     no-qknorm   --no-qk-norm
     rnope       --rope-pattern=RRRN
     rnope-swa   --rope-pattern=RRRN --no-qk-norm
-    peri-ln     --peri-ln (normalize attention and MLP outputs)
 
 Cost reference (8xH100 at ~$31/hr for the node)
 -----------------------------------------------
@@ -69,10 +71,6 @@ VARIANTS = {
     "no-qknorm": ["--no-qk-norm"],
     "rnope": ["--rope-pattern=RRRN"],
     "rnope-swa": ["--rope-pattern=RRRN", "--no-qk-norm"],
-    "peri-ln": ["--peri-ln"],
-    # Stability check: 2x the default Muon LR (0.02). Peri-LN should tolerate it better than Pre-LN.
-    "baseline-lr04": ["--matrix-lr=0.04"],
-    "peri-ln-lr04": ["--peri-ln", "--matrix-lr=0.04"],
 }
 DEFAULT_VARIANT = "baseline"
 DEFAULT_SEED = 42  # matches base_train's default
@@ -421,8 +419,6 @@ def stage_pretrain(
         --fp8                       FP8 matmuls (H100+ only)
         --rope-pattern              R/N per layer (RRRN pairs NoPE with full-attn layers)
         --no-qk-norm                Disable QK-Norm
-        --peri-ln                   Also normalize each attention/MLP output (Peri-LN)
-        --matrix-lr                 Muon LR for weight matrices (default 0.02)
         --seed                      Weight-init seed (data order is unchanged)
         --model-tag                 Checkpoint directory name
         --run / --wandb-group       WandB run name ("dummy" to disable) and group
@@ -712,6 +708,54 @@ def main(
     print("  Checkpoints are in the 'nanochat-vol' Modal Volume.")
     print(f"  Optional RL stage: modal run nanochat_modal.py::stage_rl --variant {variant} --seed {seed}")
     print("=" * w + "\n")
+
+
+# =============================================================================
+# SMOKE TEST (cheap, 1 GPU)
+# =============================================================================
+
+@app.function(
+    image=image,
+    secrets=[secret],
+    volumes={VOLUME_MOUNT: volume},
+    gpu="H100:1",
+    timeout=60 * 30,
+)
+def smoke_test(variant: str = DEFAULT_VARIANT, seed: int = DEFAULT_SEED, steps: int = 60) -> None:
+    """
+    Cheap check that a variant trains and logs to WandB before paying for a full run.
+
+    Runs `steps` optimizer steps of the d12 model on 1 H100 (a few minutes,
+    well under $1), with a val-bpb eval at step 0, the middle and the end. Logs to WandB as {variant}-d12-s{seed}-smoke in the
+    "smoke" group. Needs the data and tokenizer on the volume first:
+        modal run nanochat_modal.py::stage_data
+        modal run nanochat_modal.py::stage_tokenizer
+    """
+    _setup_cache()
+    tokenizer_path = os.path.join(NANOCHAT_CACHE, "tokenizer", "tokenizer.pkl")
+    if not os.path.exists(tokenizer_path):
+        raise RuntimeError("No tokenizer on the volume yet: run stage_data and then stage_tokenizer first.")
+    tag = _model_tag(variant, 12, seed) + "-smoke"
+    print(f"Smoke test: tag={tag}, flags={VARIANTS[variant] or '(none)'}, steps={steps}")
+    args = [
+        "--depth=12",
+        f"--device-batch-size={DEVICE_BATCH_SIZE}",
+        f"--seed={seed}",
+        f"--model-tag={tag}",
+        f"--run={_wandb_run(tag)}",
+        "--wandb-group=smoke",
+        f"--num-iterations={steps}",
+        f"--eval-every={max(steps // 2, 1)}",
+        f"--eval-tokens={4 * 524288}",   # small val set, just to see the number move
+        "--core-metric-every=-1",        # CORE is slow and meaningless this early
+        "--sample-every=-1",
+        "--save-every=-1",
+        *VARIANTS[variant],
+    ]
+    if FP8:
+        args.append("--fp8")
+    _torchrun("scripts.base_train", args, nproc=1)
+    print("\nSmoke test passed. Check WandB for val/bpb under the 'smoke' group.")
 
 
 # =============================================================================

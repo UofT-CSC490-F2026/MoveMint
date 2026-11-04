@@ -8,7 +8,7 @@ import pytest
 import torch
 
 import nanochat.gpt as gpt
-from nanochat.common import COMPUTE_DTYPE
+from nanochat.common import compute_init, COMPUTE_DTYPE
 from nanochat.engine import KVCache
 from nanochat.gpt import GPT, GPTConfig
 
@@ -17,8 +17,7 @@ T = 200
 N_EMBD = 64
 VARIANTS = [
     dict(peri_ln=True),
-    dict(peri_ln=True, rope_pattern="RRRN"),
-    dict(peri_ln=True, rope_pattern="RRRN", qk_norm=False),
+    dict(peri_ln=True, window_pattern="L"), # full attention on every layer
 ]
 
 
@@ -131,6 +130,13 @@ def test_kv_cache_matches_full_forward(variant):
         model(ids[:, :-1], kv_cache=cache)
         cached = model(ids[:, -1:], kv_cache=cache)[:, -1]
     assert torch.allclose(full, cached, atol=1e-3)
+
+
+def test_seed_is_configurable():
+    compute_init("cpu", seed=7)
+    assert torch.initial_seed() == 7
+    compute_init("cpu")
+    assert torch.initial_seed() == 42
 
 
 def test_state_dict_round_trip():

@@ -3,7 +3,6 @@ GPT model (rewrite, a lot simpler)
 Notable features:
 - rotary embeddings (and no positional embeddings), optionally NoPE on some layers via rope_pattern
 - QK norm (can be disabled via qk_norm)
-- optional Peri-LN: normalize each sublayer's output too, with a learnable per-channel gain (peri_ln)
 - untied weights for token embedding and lm_head
 - relu^2 activation in MLP
 - norm after token embedding
@@ -45,9 +44,6 @@ class GPTConfig:
     rope_pattern: str = "R"
     # Normalize queries and keys before attention. RNoPE-SWA in the paper above sets this to False.
     qk_norm: bool = True
-    # Peri-LN (https://arxiv.org/abs/2502.02732): also normalize each sublayer's output before it joins the residual,
-    # x = x + g * norm(F(norm(x))), with a learnable per-channel gain g. False = stock nanochat (Pre-LN only).
-    peri_ln: bool = False
 
 
 def norm(x):
@@ -170,15 +166,9 @@ class Block(nn.Module):
         self.attn = CausalSelfAttention(config, layer_idx)
         self.mlp = MLP(config)
 
-    def forward(self, x, ve, cos_sin, window_size, kv_cache, out_gains=None):
-        # out_gains: None for stock Pre-LN, or a (2, n_embd) tensor of Peri-LN output gains (attn, mlp).
-        # The gains live on GPT, not here, because every transformer.h parameter goes to Muon, which needs 2D matrices.
-        if out_gains is None:
-            x = x + self.attn(norm(x), ve, cos_sin, window_size, kv_cache)
-            x = x + self.mlp(norm(x))
-        else:
-            x = x + out_gains[0] * norm(self.attn(norm(x), ve, cos_sin, window_size, kv_cache))
-            x = x + out_gains[1] * norm(self.mlp(norm(x)))
+    def forward(self, x, ve, cos_sin, window_size, kv_cache):
+        x = x + self.attn(norm(x), ve, cos_sin, window_size, kv_cache)
+        x = x + self.mlp(norm(x))
         return x
 
 
@@ -215,13 +205,6 @@ class GPT(nn.Module):
         self.smear_lambda = nn.Parameter(torch.zeros(1))
         # Backout: subtract cached mid-layer residual before final norm to remove low-level features
         self.backout_lambda = nn.Parameter(0.2 * torch.ones(1))
-        # Peri-LN output gains, one per channel for each (layer, sublayer). Only created when enabled,
-        # so the stock model's parameters and state_dict are unchanged. Stored flat and viewed as (n_layer, 2, n_embd):
-        # multi-GPU AdamW shards params over shape[0], which must divide world_size (n_layer=12 on 8 GPUs would not).
-        if config.peri_ln:
-            self.peri_ln_gains = nn.Parameter(torch.ones(config.n_layer * 2 * config.n_embd)) # fake init, real init in init_weights()
-        else:
-            self.peri_ln_gains = None
         # Value embeddings (ResFormer-style): alternating layers, last layer always included
         head_dim = config.n_embd // config.n_head
         kv_dim = config.n_kv_head * head_dim
@@ -247,10 +230,9 @@ class GPT(nn.Module):
             attn.c_q:        uniform, std=1/sqrt(n_embd)
             attn.c_k:        uniform, std=1/sqrt(n_embd)
             attn.c_v:        uniform, std=1/sqrt(n_embd)
-            attn.c_proj:     zeros (Peri-LN: uniform like mlp.c_fc)
+            attn.c_proj:     zeros
             mlp.c_fc:        uniform, std=1/sqrt(n_embd)
-            mlp.c_proj:      zeros (Peri-LN: uniform like mlp.c_fc)
-        peri_ln_gains:       ones (only with Peri-LN)
+            mlp.c_proj:      zeros
         """
 
         # Embedding and unembedding
@@ -267,13 +249,6 @@ class GPT(nn.Module):
             torch.nn.init.zeros_(block.attn.c_proj.weight) # projections are zero
             torch.nn.init.uniform_(block.mlp.c_fc.weight, -s * 0.4, s * 0.4)  # 0.4x init scale for c_fc
             torch.nn.init.zeros_(block.mlp.c_proj.weight)
-            if self.config.peri_ln:
-                # norm() of an all-zero output has a huge gradient (~1/sqrt(eps)), so Peri-LN can't start from zero
-                # projections. The output norm makes the forward pass scale-free, so any small nonzero init works.
-                torch.nn.init.uniform_(block.attn.c_proj.weight, -s * 0.4, s * 0.4)
-                torch.nn.init.uniform_(block.mlp.c_proj.weight, -s * 0.4, s * 0.4)
-        if self.peri_ln_gains is not None:
-            torch.nn.init.ones_(self.peri_ln_gains)
 
         # Per-layer scalars
         # Per-layer resid init: stronger residual at early layers, weaker at deep layers
@@ -449,8 +424,6 @@ class GPT(nn.Module):
         lm_head = sum(p.numel() for p in self.lm_head.parameters())
         transformer_matrices = sum(p.numel() for p in self.transformer.h.parameters())
         scalars = self.resid_lambdas.numel() + self.x0_lambdas.numel() + self.smear_gate.weight.numel() + self.smear_lambda.numel() + self.backout_lambda.numel()
-        if self.peri_ln_gains is not None:
-            scalars += self.peri_ln_gains.numel()
         total = wte + value_embeds + lm_head + transformer_matrices + scalars
         assert total == sum(p.numel() for p in self.parameters()), "Parameter count mismatch"
         return {
@@ -473,8 +446,7 @@ class GPT(nn.Module):
         resid_params = [self.resid_lambdas]
         x0_params = [self.x0_lambdas]
         smear_params = [self.smear_gate.weight, self.smear_lambda, self.backout_lambda]
-        peri_ln_params = [self.peri_ln_gains] if self.peri_ln_gains is not None else []
-        assert len(list(self.parameters())) == len(matrix_params) + len(embedding_params) + len(lm_head_params) + len(value_embeds_params) + len(resid_params) + len(x0_params) + len(smear_params) + len(peri_ln_params)
+        assert len(list(self.parameters())) == len(matrix_params) + len(embedding_params) + len(lm_head_params) + len(value_embeds_params) + len(resid_params) + len(x0_params) + len(smear_params)
 
         # Scale the LR for the AdamW parameters by ∝1/√dmodel (tuned for 768 dim model)
         dmodel_lr_scale = (model_dim / 768) ** -0.5
@@ -490,10 +462,6 @@ class GPT(nn.Module):
             dict(kind='adamw', params=x0_params, lr=scalar_lr, betas=(0.96, 0.95), eps=1e-10, weight_decay=0.0),  # higher beta1 for x0
             dict(kind='adamw', params=smear_params, lr=0.2, betas=(0.8, 0.95), eps=1e-10, weight_decay=0.0),
         ]
-        if peri_ln_params:
-            # Same LR as resid_lambdas (scalar_lr * 0.01): both scale what each layer adds to the residual stream.
-            # No weight decay, since decay would pull the gains toward 0 rather than toward their init of 1.
-            param_groups.append(dict(kind='adamw', params=peri_ln_params, lr=scalar_lr * 0.01, betas=(0.8, 0.95), eps=1e-10, weight_decay=0.0))
         # Muon groups (matrix params, grouped by shape for stacking)
         for shape in sorted({p.shape for p in matrix_params}):
             group_params = [p for p in matrix_params if p.shape == shape]
@@ -544,15 +512,13 @@ class GPT(nn.Module):
 
         # Forward the trunk of the Transformer
         x0 = x  # save initial normalized embedding for x0 residual
-        peri_ln_gains = None if self.peri_ln_gains is None else self.peri_ln_gains.view(self.config.n_layer, 2, self.config.n_embd).to(x.dtype)
         n_layer = self.config.n_layer
         backout_layer = n_layer // 2  # cache at halfway point
         x_backout = None
         for i, block in enumerate(self.transformer.h):
             x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0
             ve = self.value_embeds[str(i)](idx).to(x.dtype) if str(i) in self.value_embeds else None
-            out_gains = peri_ln_gains[i] if peri_ln_gains is not None else None
-            x = block(x, ve, cos_sin, self.window_sizes[i], kv_cache, out_gains)
+            x = block(x, ve, cos_sin, self.window_sizes[i], kv_cache)
             if i == backout_layer:
                 x_backout = x
         # Subtract mid-layer residual to remove low-level features before logit projection
