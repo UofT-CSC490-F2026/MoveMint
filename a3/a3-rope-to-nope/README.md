@@ -20,6 +20,7 @@ It still used RoPE on every layer and QK-Norm everywhere, so we made both of tho
 | `nanochat/gpt.py` | Added `rope_pattern` and `qk_norm` to `GPTConfig`, added `uses_rope()`, and made RoPE and QK-Norm conditional in `CausalSelfAttention` |
 | `nanochat/common.py` | `compute_init()` takes a `seed` argument (default 42) |
 | `scripts/base_train.py` | Added `--rope-pattern`, `--no-qk-norm`, `--seed` and `--wandb-group` |
+| `scripts/base_eval.py` | Added `--run` and `--wandb-group`, logs final CORE and bpb to WandB, and puts the model tag in the results CSV name so variants do not overwrite each other |
 | `scripts/chat_sft.py` | Saves `rope_pattern` and `qk_norm` in checkpoint metadata |
 | `tests/test_rnope.py` | New tests for the options above |
 | `uv.lock` | Reformatted by a newer `uv`; no package changes |

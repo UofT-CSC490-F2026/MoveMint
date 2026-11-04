@@ -21,6 +21,7 @@ already normalizes the embedding and the final hidden state, so the output norm 
 | `nanochat/gpt.py` | Added `peri_ln` to `GPTConfig`, the gains `GPT.peri_ln_gains`, the output norm in `Block.forward`, and its init and optimizer group |
 | `nanochat/common.py` | `compute_init()` takes a `seed` argument (default 42) |
 | `scripts/base_train.py` | Added `--peri-ln`, `--seed` and `--wandb-group`, and logs the residual-stream RMS after each layer at every eval (all variants) |
+| `scripts/base_eval.py` | Added `--run` and `--wandb-group`, logs final CORE and bpb to WandB, and puts the model tag in the results CSV name so variants do not overwrite each other |
 | `scripts/chat_sft.py` | Saves `peri_ln` in checkpoint metadata |
 | `tests/test_peri_ln.py` | New tests for the option |
 

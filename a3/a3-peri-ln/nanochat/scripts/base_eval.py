@@ -27,8 +27,9 @@ import zipfile
 import tempfile
 import argparse
 import torch
+import wandb
 
-from nanochat.common import compute_init, compute_cleanup, print0, get_base_dir, autodetect_device_type, download_file_with_lock
+from nanochat.common import compute_init, compute_cleanup, print0, get_base_dir, autodetect_device_type, download_file_with_lock, DummyWandb
 from nanochat.tokenizer import get_token_bytes
 from nanochat.checkpoint_manager import load_model
 from nanochat.core_eval import evaluate_task
@@ -134,6 +135,8 @@ def main():
     parser.add_argument('--device-batch-size', type=int, default=32, help='Per-device batch size for BPB evaluation')
     parser.add_argument('--split-tokens', type=int, default=40*524288, help='Number of tokens to evaluate per split for BPB')
     parser.add_argument('--device-type', type=str, default='', help='cuda|cpu|mps (empty = autodetect)')
+    parser.add_argument('--run', type=str, default='dummy', help="wandb run name ('dummy' disables wandb logging)")
+    parser.add_argument('--wandb-group', type=str, default=None, help='wandb group, e.g. one per variant to match the training runs')
     args = parser.parse_args()
 
     # Parse evaluation modes
@@ -151,7 +154,8 @@ def main():
     sequence_len = meta["model_config"]["sequence_len"]
     token_bytes = get_token_bytes(device=device)
     model_name = f"base_model (step {meta['step']})"
-    model_slug = f"base_model_{meta['step']:06d}"
+    # Variants stop at the same step, so the tag keeps their results from overwriting each other
+    model_slug = f"{args.model_tag or 'base_model'}_{meta['step']:06d}"
 
     print0(f"Evaluating model: {model_name}")
     print0(f"Eval modes: {', '.join(sorted(eval_modes))}")
@@ -235,6 +239,17 @@ def main():
                 f.write(f"{'CORE':<35}, {'':<10}, {core_results['core_metric']:<10.6f}\n")
             print0(f"\nResults written to: {output_csv_path}")
             print0(f"CORE metric: {core_results['core_metric']:.4f}")
+
+    # Log the final numbers to wandb (master process only)
+    use_dummy_wandb = args.run == "dummy" or ddp_rank != 0
+    wandb_run = DummyWandb() if use_dummy_wandb else wandb.init(project="nanochat", name=args.run, group=args.wandb_group, job_type="eval", config=vars(args))
+    log_data = {"step": meta["step"]}
+    log_data.update({f"eval/{split_name}_bpb": bpb for split_name, bpb in bpb_results.items()})
+    if core_results is not None:
+        log_data["eval/core_metric"] = core_results["core_metric"]
+        log_data["eval/centered_results"] = core_results["centered_results"]
+    wandb_run.log(log_data)
+    wandb_run.finish()
 
     compute_cleanup()
 

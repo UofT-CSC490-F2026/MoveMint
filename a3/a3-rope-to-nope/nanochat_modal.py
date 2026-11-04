@@ -482,6 +482,10 @@ def stage_post_pretrain_eval(
         - bits-per-byte on train/val splits
         - a few text samples from the model
 
+    Final CORE and train/val bpb are logged to WandB as {tag}-eval, in the same
+    group as the training run. The per-task CORE table is saved on the volume as
+    base_eval/{tag}_{step}.csv.
+
     The eval bundle (benchmark data files) is downloaded by base_eval itself on
     first run and cached in the volume for subsequent runs.
     """
@@ -491,7 +495,12 @@ def stage_post_pretrain_eval(
     print(f"Running base model evaluation for {tag} (CORE + bpb + samples)...")
     _torchrun(
         "scripts.base_eval",
-        [f"--model-tag={tag}", f"--device-batch-size={device_batch_size}"],
+        [
+            f"--model-tag={tag}",
+            f"--device-batch-size={device_batch_size}",
+            f"--run={_wandb_run(tag, 'eval')}",
+            f"--wandb-group={variant}",
+        ],
         nproc=_N_PRETRAIN_GPUS,
     )
 

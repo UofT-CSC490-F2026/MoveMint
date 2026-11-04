@@ -14,8 +14,8 @@ neither change can leak into the other's runs.
 
 Both folders start from the same upstream nanochat commit
 ([`92d63d4`](https://github.com/karpathy/nanochat/commit/92d63d4)). With no flags, both are stock nanochat, which is
-the shared **baseline**. Besides each folder's own change, the only other addition is `--seed` and `--wandb-group`,
-which both folders have. Both lockfiles pin the same package versions.
+the shared **baseline**. Besides each folder's own change, the only other additions are `--seed`, `--wandb-group` and
+final-eval logging to W&B, which both folders have. Both lockfiles pin the same package versions.
 
 Each folder's `nanochat_modal.py` uses the same picochat settings: d12, data:param ratio 12, 75 shards, one H100 with
 FP8. Both write to the same Modal volume (`nanochat-vol`) and W&B project (`nanochat`), so data, the tokenizer and
