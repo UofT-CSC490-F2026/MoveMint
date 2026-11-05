@@ -27,6 +27,16 @@ a3/.venv/Scripts/python.exe -X utf8 -m modal run --detach a3/nanochat_modal.py::
 ```
 
 Launch/progress metadata: `/vol/nanochat_cache/part5/final-d20-s42/launch.json`.
+Launched app: [ap-ObRZkYvMQ8VuQ0S5VTQepO](https://modal.com/apps/alessiacodes/main/ap-ObRZkYvMQ8VuQ0S5VTQepO).
+W&B: [final-d20-s42](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat/runs/1cgg7pys).
+The runtime initialized world size 8 and reports NVIDIA H200 hardware. Modal
+automatically upgraded the H100 request; its
+[GPU documentation](https://modal.com/docs/guide/gpu) states this does not change
+the H100 price. Record H200 as actual hardware when reporting runtime/MFU.
+Resolved counts: 896,584,946 total / 435,160,240 scaling parameters;
+5,221,908,480 training tokens, 4,980 updates, 1,048,576 tokens/global batch,
+and two gradient-accumulation steps per GPU at microbatch 32.
+Source/launch snapshot: `a3/outputs/part5_d20/` (launch code commit `f135ba7`).
 The sections below retain the original steps 1–4 authorization and execution.
 
 The user's November 5 instruction selects steps 1–4 of the supplied
