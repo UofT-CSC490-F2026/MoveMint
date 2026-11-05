@@ -1,0 +1,26 @@
+\subsection{Observed pico--nano capability differences}\label{p5:questions}
+
+We compare the final combined-architecture picochat, \texttt{final-d12-s42} (checkpoint 2520), with nanochat \texttt{final-d20-s42} (checkpoint 4980). Both use Peri-LN, RRRN and QK normalization; neither received chat fine-tuning. They have 286.28M/896.58M total parameters and 1.321B/5.222B pretraining tokens, respectively. Thus model size and training exposure both change; this does not isolate an architecture effect.
+
+Before generating answers, we froze 80 questions and reference answers: 40 factual, 20 arithmetic, ten reasoning and ten reading questions. Each received the same three Q/A demonstrations, greedy decoding, a 64-token limit, and first-newline or special-token stopping. We manually graded the first answer against the fixed key, accepting harmless wording. For example, we conservatively accepted d12's `Delhi' as shorthand for New Delhi.
+
+Pico answered 36/80 correctly (45.00\%) and nano 43/80 (53.75\%). Thirty questions were correct for both; 13 only for nano, six only for pico, and 31 for neither. Table~\ref{p5:question-table} shows the first ten nano-only successes in the frozen order; answers are reproduced without rewriting.
+
+\begin{table}[H]\centering\small
+\caption{Ten observed questions answered correctly by d20 and incorrectly by d12 under the fixed completion prompt.}
+\label{p5:question-table}
+\begin{tabularx}{\linewidth}{@{}X p{0.23\linewidth} p{0.25\linewidth}@{}}
+\toprule Question & Pico (d12) & Nano (d20) \\ \midrule
+What is the capital of Canada? & Toronto & Ottawa \\
+What is the capital of Kenya? & Kisum & Nairobi \\
+What is the capital of Argentina? & Rio de Janeiro & Buenos Aires \\
+Which planet is known as the Red Planet? & Earth & Mars \\
+How many sides does a triangle have? & 4 & 3 \\
+Who wrote Romeo and Juliet? & Theologian & William Shakespeare \\
+Who wrote Pride and Prejudice? & Charles Darwin & Jane Austen \\
+Who was the first person to walk on the Moon? & John F. Kennedy & Neil Armstrong \\
+In what year did World War I begin? & 1918 & 1914 \\
+What is the currency of Japan? & The Japanese dollar & yen \\
+\bottomrule\end{tabularx}\end{table}
+
+The gains are concentrated in factual recall: pico/nano scored 24/40 versus 32/40 on facts, 0/20 versus 0/20 on arithmetic, 7/10 versus 6/10 on reasoning, and 5/10 versus 5/10 on reading. Both often echoed arithmetic expressions instead of calculating. Reverse cases matter: d12 correctly gave Cairo as Egypt's capital while d20 gave Luxor, and d12 gave George Washington as the first US president while d20 gave Abraham Lincoln. These selected examples illustrate capability differences for two checkpoints and one prompt format; they do not establish a sudden emergence threshold or universal inability of pico to answer those questions.

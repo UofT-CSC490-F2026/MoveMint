@@ -1,0 +1,630 @@
+{
+  "created_unix": 1793921385.1379213,
+  "questions_sha256": "cc9a5ed9d864c6eb78faa1f340a95cfe1e0efa978d882efb12ca576602ab0f68",
+  "questions": [
+    {
+      "id": "F01",
+      "category": "facts",
+      "question": "What is the capital of Australia?",
+      "accepted_answers": "Canberra",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Australia?\nAnswer:"
+    },
+    {
+      "id": "F02",
+      "category": "facts",
+      "question": "What is the capital of Canada?",
+      "accepted_answers": "Ottawa",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Canada?\nAnswer:"
+    },
+    {
+      "id": "F03",
+      "category": "facts",
+      "question": "What is the capital of Brazil?",
+      "accepted_answers": "Brasilia|Bras\u00edlia",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Brazil?\nAnswer:"
+    },
+    {
+      "id": "F04",
+      "category": "facts",
+      "question": "What is the capital of Turkey?",
+      "accepted_answers": "Ankara",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Turkey?\nAnswer:"
+    },
+    {
+      "id": "F05",
+      "category": "facts",
+      "question": "What is the capital of Egypt?",
+      "accepted_answers": "Cairo",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Egypt?\nAnswer:"
+    },
+    {
+      "id": "F06",
+      "category": "facts",
+      "question": "What is the capital of Kenya?",
+      "accepted_answers": "Nairobi",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Kenya?\nAnswer:"
+    },
+    {
+      "id": "F07",
+      "category": "facts",
+      "question": "What is the capital of Argentina?",
+      "accepted_answers": "Buenos Aires",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Argentina?\nAnswer:"
+    },
+    {
+      "id": "F08",
+      "category": "facts",
+      "question": "What is the capital of Thailand?",
+      "accepted_answers": "Bangkok",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Thailand?\nAnswer:"
+    },
+    {
+      "id": "F09",
+      "category": "facts",
+      "question": "What is the capital of South Korea?",
+      "accepted_answers": "Seoul",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of South Korea?\nAnswer:"
+    },
+    {
+      "id": "F10",
+      "category": "facts",
+      "question": "What is the capital of Portugal?",
+      "accepted_answers": "Lisbon",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Portugal?\nAnswer:"
+    },
+    {
+      "id": "F11",
+      "category": "facts",
+      "question": "What is the capital of Japan?",
+      "accepted_answers": "Tokyo",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Japan?\nAnswer:"
+    },
+    {
+      "id": "F12",
+      "category": "facts",
+      "question": "What is the capital of Germany?",
+      "accepted_answers": "Berlin",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Germany?\nAnswer:"
+    },
+    {
+      "id": "F13",
+      "category": "facts",
+      "question": "What is the capital of Italy?",
+      "accepted_answers": "Rome",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Italy?\nAnswer:"
+    },
+    {
+      "id": "F14",
+      "category": "facts",
+      "question": "What is the capital of Russia?",
+      "accepted_answers": "Moscow",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of Russia?\nAnswer:"
+    },
+    {
+      "id": "F15",
+      "category": "facts",
+      "question": "What is the capital of India?",
+      "accepted_answers": "New Delhi",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of India?\nAnswer:"
+    },
+    {
+      "id": "F16",
+      "category": "facts",
+      "question": "What is the capital of China?",
+      "accepted_answers": "Beijing|Peking",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the capital of China?\nAnswer:"
+    },
+    {
+      "id": "F17",
+      "category": "facts",
+      "question": "What is the chemical symbol for gold?",
+      "accepted_answers": "Au",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the chemical symbol for gold?\nAnswer:"
+    },
+    {
+      "id": "F18",
+      "category": "facts",
+      "question": "What is the chemical symbol for silver?",
+      "accepted_answers": "Ag",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the chemical symbol for silver?\nAnswer:"
+    },
+    {
+      "id": "F19",
+      "category": "facts",
+      "question": "What is the chemical symbol for iron?",
+      "accepted_answers": "Fe",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the chemical symbol for iron?\nAnswer:"
+    },
+    {
+      "id": "F20",
+      "category": "facts",
+      "question": "What is the chemical symbol for oxygen?",
+      "accepted_answers": "O",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the chemical symbol for oxygen?\nAnswer:"
+    },
+    {
+      "id": "F21",
+      "category": "facts",
+      "question": "Which is the largest planet in our solar system?",
+      "accepted_answers": "Jupiter",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Which is the largest planet in our solar system?\nAnswer:"
+    },
+    {
+      "id": "F22",
+      "category": "facts",
+      "question": "Which planet is closest to the Sun?",
+      "accepted_answers": "Mercury",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Which planet is closest to the Sun?\nAnswer:"
+    },
+    {
+      "id": "F23",
+      "category": "facts",
+      "question": "Which planet is known as the Red Planet?",
+      "accepted_answers": "Mars",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Which planet is known as the Red Planet?\nAnswer:"
+    },
+    {
+      "id": "F24",
+      "category": "facts",
+      "question": "What is the name of the galaxy containing our solar system?",
+      "accepted_answers": "Milky Way|the Milky Way",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the name of the galaxy containing our solar system?\nAnswer:"
+    },
+    {
+      "id": "F25",
+      "category": "facts",
+      "question": "Which organ pumps blood around the human body?",
+      "accepted_answers": "heart|the heart",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Which organ pumps blood around the human body?\nAnswer:"
+    },
+    {
+      "id": "F26",
+      "category": "facts",
+      "question": "Which gas do plants absorb during photosynthesis?",
+      "accepted_answers": "carbon dioxide|CO2",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Which gas do plants absorb during photosynthesis?\nAnswer:"
+    },
+    {
+      "id": "F27",
+      "category": "facts",
+      "question": "How many bones are in a typical adult human skeleton?",
+      "accepted_answers": "206",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: How many bones are in a typical adult human skeleton?\nAnswer:"
+    },
+    {
+      "id": "F28",
+      "category": "facts",
+      "question": "At sea level, what is the boiling point of water in degrees Celsius?",
+      "accepted_answers": "100|100 degrees Celsius",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: At sea level, what is the boiling point of water in degrees Celsius?\nAnswer:"
+    },
+    {
+      "id": "F29",
+      "category": "facts",
+      "question": "How many sides does a triangle have?",
+      "accepted_answers": "3|three",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: How many sides does a triangle have?\nAnswer:"
+    },
+    {
+      "id": "F30",
+      "category": "facts",
+      "question": "How many sides does a hexagon have?",
+      "accepted_answers": "6|six",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: How many sides does a hexagon have?\nAnswer:"
+    },
+    {
+      "id": "F31",
+      "category": "facts",
+      "question": "Who wrote Romeo and Juliet?",
+      "accepted_answers": "William Shakespeare|Shakespeare",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Who wrote Romeo and Juliet?\nAnswer:"
+    },
+    {
+      "id": "F32",
+      "category": "facts",
+      "question": "Who wrote Pride and Prejudice?",
+      "accepted_answers": "Jane Austen",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Who wrote Pride and Prejudice?\nAnswer:"
+    },
+    {
+      "id": "F33",
+      "category": "facts",
+      "question": "Who painted the Mona Lisa?",
+      "accepted_answers": "Leonardo da Vinci|da Vinci",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Who painted the Mona Lisa?\nAnswer:"
+    },
+    {
+      "id": "F34",
+      "category": "facts",
+      "question": "Who was the first president of the United States?",
+      "accepted_answers": "George Washington|Washington",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Who was the first president of the United States?\nAnswer:"
+    },
+    {
+      "id": "F35",
+      "category": "facts",
+      "question": "Who was the first person to walk on the Moon?",
+      "accepted_answers": "Neil Armstrong|Armstrong",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Who was the first person to walk on the Moon?\nAnswer:"
+    },
+    {
+      "id": "F36",
+      "category": "facts",
+      "question": "In what year did World War II end?",
+      "accepted_answers": "1945",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: In what year did World War II end?\nAnswer:"
+    },
+    {
+      "id": "F37",
+      "category": "facts",
+      "question": "In what year did World War I begin?",
+      "accepted_answers": "1914",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: In what year did World War I begin?\nAnswer:"
+    },
+    {
+      "id": "F38",
+      "category": "facts",
+      "question": "What is the official language of Brazil?",
+      "accepted_answers": "Portuguese",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the official language of Brazil?\nAnswer:"
+    },
+    {
+      "id": "F39",
+      "category": "facts",
+      "question": "What is the currency of Japan?",
+      "accepted_answers": "yen|Japanese yen|the yen",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is the currency of Japan?\nAnswer:"
+    },
+    {
+      "id": "F40",
+      "category": "facts",
+      "question": "On which continent is most of Egypt's territory located?",
+      "accepted_answers": "Africa",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: On which continent is most of Egypt's territory located?\nAnswer:"
+    },
+    {
+      "id": "A01",
+      "category": "arithmetic",
+      "question": "What is 17 + 26?",
+      "accepted_answers": "43",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 17 + 26?\nAnswer:"
+    },
+    {
+      "id": "A02",
+      "category": "arithmetic",
+      "question": "What is 48 + 37?",
+      "accepted_answers": "85",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 48 + 37?\nAnswer:"
+    },
+    {
+      "id": "A03",
+      "category": "arithmetic",
+      "question": "What is 56 + 29?",
+      "accepted_answers": "85",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 56 + 29?\nAnswer:"
+    },
+    {
+      "id": "A04",
+      "category": "arithmetic",
+      "question": "What is 83 - 47?",
+      "accepted_answers": "36",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 83 - 47?\nAnswer:"
+    },
+    {
+      "id": "A05",
+      "category": "arithmetic",
+      "question": "What is 92 - 58?",
+      "accepted_answers": "34",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 92 - 58?\nAnswer:"
+    },
+    {
+      "id": "A06",
+      "category": "arithmetic",
+      "question": "What is 100 - 37?",
+      "accepted_answers": "63",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 100 - 37?\nAnswer:"
+    },
+    {
+      "id": "A07",
+      "category": "arithmetic",
+      "question": "What is 7 times 8?",
+      "accepted_answers": "56",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 7 times 8?\nAnswer:"
+    },
+    {
+      "id": "A08",
+      "category": "arithmetic",
+      "question": "What is 9 times 6?",
+      "accepted_answers": "54",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 9 times 6?\nAnswer:"
+    },
+    {
+      "id": "A09",
+      "category": "arithmetic",
+      "question": "What is 12 times 7?",
+      "accepted_answers": "84",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 12 times 7?\nAnswer:"
+    },
+    {
+      "id": "A10",
+      "category": "arithmetic",
+      "question": "What is 14 times 6?",
+      "accepted_answers": "84",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 14 times 6?\nAnswer:"
+    },
+    {
+      "id": "A11",
+      "category": "arithmetic",
+      "question": "What is 81 divided by 9?",
+      "accepted_answers": "9|nine",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 81 divided by 9?\nAnswer:"
+    },
+    {
+      "id": "A12",
+      "category": "arithmetic",
+      "question": "What is 144 divided by 12?",
+      "accepted_answers": "12|twelve",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 144 divided by 12?\nAnswer:"
+    },
+    {
+      "id": "A13",
+      "category": "arithmetic",
+      "question": "What is half of 86?",
+      "accepted_answers": "43",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is half of 86?\nAnswer:"
+    },
+    {
+      "id": "A14",
+      "category": "arithmetic",
+      "question": "What is one quarter of 100?",
+      "accepted_answers": "25",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is one quarter of 100?\nAnswer:"
+    },
+    {
+      "id": "A15",
+      "category": "arithmetic",
+      "question": "What is 15 percent of 200?",
+      "accepted_answers": "30",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: What is 15 percent of 200?\nAnswer:"
+    },
+    {
+      "id": "A16",
+      "category": "arithmetic",
+      "question": "If 3*x + 5 = 20, what is x?",
+      "accepted_answers": "5|five",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: If 3*x + 5 = 20, what is x?\nAnswer:"
+    },
+    {
+      "id": "A17",
+      "category": "arithmetic",
+      "question": "If 2*x - 4 = 10, what is x?",
+      "accepted_answers": "7|seven",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: If 2*x - 4 = 10, what is x?\nAnswer:"
+    },
+    {
+      "id": "A18",
+      "category": "arithmetic",
+      "question": "There are 3 bags with 4 apples in each bag. How many apples are there altogether?",
+      "accepted_answers": "12|twelve",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: There are 3 bags with 4 apples in each bag. How many apples are there altogether?\nAnswer:"
+    },
+    {
+      "id": "A19",
+      "category": "arithmetic",
+      "question": "One book costs 12 dollars. How many dollars do 3 books cost?",
+      "accepted_answers": "36",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: One book costs 12 dollars. How many dollars do 3 books cost?\nAnswer:"
+    },
+    {
+      "id": "A20",
+      "category": "arithmetic",
+      "question": "A train travels at 60 kilometers per hour for 2 hours. How many kilometers does it travel?",
+      "accepted_answers": "120",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: A train travels at 60 kilometers per hour for 2 hours. How many kilometers does it travel?\nAnswer:"
+    },
+    {
+      "id": "L01",
+      "category": "reasoning",
+      "question": "Tom is taller than Sam. Sam is taller than Ann. Who is the shortest?",
+      "accepted_answers": "Ann",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Tom is taller than Sam. Sam is taller than Ann. Who is the shortest?\nAnswer:"
+    },
+    {
+      "id": "L02",
+      "category": "reasoning",
+      "question": "Ana is older than Bob. Bob is older than Cara. Who is the oldest?",
+      "accepted_answers": "Ana",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Ana is older than Bob. Bob is older than Cara. Who is the oldest?\nAnswer:"
+    },
+    {
+      "id": "L03",
+      "category": "reasoning",
+      "question": "All roses are flowers. Does it follow that all flowers are roses?",
+      "accepted_answers": "No",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: All roses are flowers. Does it follow that all flowers are roses?\nAnswer:"
+    },
+    {
+      "id": "L04",
+      "category": "reasoning",
+      "question": "All cats are mammals. Milo is a cat. Is Milo a mammal?",
+      "accepted_answers": "Yes",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: All cats are mammals. Milo is a cat. Is Milo a mammal?\nAnswer:"
+    },
+    {
+      "id": "L05",
+      "category": "reasoning",
+      "question": "Alice and Bob are the same age. Bob is 12 years old. How old is Alice?",
+      "accepted_answers": "12|twelve",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Alice and Bob are the same age. Bob is 12 years old. How old is Alice?\nAnswer:"
+    },
+    {
+      "id": "L06",
+      "category": "reasoning",
+      "question": "Today is Monday. What day will it be in two days?",
+      "accepted_answers": "Wednesday",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Today is Monday. What day will it be in two days?\nAnswer:"
+    },
+    {
+      "id": "L07",
+      "category": "reasoning",
+      "question": "Yesterday was Friday. What day is tomorrow?",
+      "accepted_answers": "Sunday",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Yesterday was Friday. What day is tomorrow?\nAnswer:"
+    },
+    {
+      "id": "L08",
+      "category": "reasoning",
+      "question": "A is to the left of B. B is to the left of C. Which letter is farthest to the right?",
+      "accepted_answers": "C",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: A is to the left of B. B is to the left of C. Which letter is farthest to the right?\nAnswer:"
+    },
+    {
+      "id": "L09",
+      "category": "reasoning",
+      "question": "A box contains only red balls. What color is a ball taken from the box?",
+      "accepted_answers": "red",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: A box contains only red balls. What color is a ball taken from the box?\nAnswer:"
+    },
+    {
+      "id": "L10",
+      "category": "reasoning",
+      "question": "Three people each shake hands with each other person exactly once. How many handshakes occur?",
+      "accepted_answers": "3|three",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Three people each shake hands with each other person exactly once. How many handshakes occur?\nAnswer:"
+    },
+    {
+      "id": "R01",
+      "category": "reading",
+      "question": "Mia has a red dog and a blue bicycle. What color is Mia's dog?",
+      "accepted_answers": "red",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Mia has a red dog and a blue bicycle. What color is Mia's dog?\nAnswer:"
+    },
+    {
+      "id": "R02",
+      "category": "reading",
+      "question": "Leo used to live in Boston, but he moved to Seattle last year. In which city does Leo now live?",
+      "accepted_answers": "Seattle",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Leo used to live in Boston, but he moved to Seattle last year. In which city does Leo now live?\nAnswer:"
+    },
+    {
+      "id": "R03",
+      "category": "reading",
+      "question": "Nora has five pencils and gives two to her friend. How many pencils does Nora have left?",
+      "accepted_answers": "3|three",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Nora has five pencils and gives two to her friend. How many pencils does Nora have left?\nAnswer:"
+    },
+    {
+      "id": "R04",
+      "category": "reading",
+      "question": "A train leaves at 9 a.m. and arrives at 11 a.m. the same day. How many hours does the trip take?",
+      "accepted_answers": "2|two",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: A train leaves at 9 a.m. and arrives at 11 a.m. the same day. How many hours does the trip take?\nAnswer:"
+    },
+    {
+      "id": "R05",
+      "category": "reading",
+      "question": "Sam puts his keys in a drawer and closes it. Where are Sam's keys?",
+      "accepted_answers": "in the drawer|the drawer|a drawer|drawer",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Sam puts his keys in a drawer and closes it. Where are Sam's keys?\nAnswer:"
+    },
+    {
+      "id": "R06",
+      "category": "reading",
+      "question": "Lila's brother is named Ben. What is the name of Lila's brother?",
+      "accepted_answers": "Ben",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Lila's brother is named Ben. What is the name of Lila's brother?\nAnswer:"
+    },
+    {
+      "id": "R07",
+      "category": "reading",
+      "question": "Emma buys a banana, then a pear, then an apple. Which fruit does Emma buy first?",
+      "accepted_answers": "banana|a banana",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Emma buys a banana, then a pear, then an apple. Which fruit does Emma buy first?\nAnswer:"
+    },
+    {
+      "id": "R08",
+      "category": "reading",
+      "question": "Alice borrows a book that belongs to Noah. Who owns the book?",
+      "accepted_answers": "Noah",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Alice borrows a book that belongs to Noah. Who owns the book?\nAnswer:"
+    },
+    {
+      "id": "R09",
+      "category": "reading",
+      "question": "Zoe finishes a race before Ivy, and Ivy finishes before Owen. Who finishes first?",
+      "accepted_answers": "Zoe",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: Zoe finishes a race before Ivy, and Ivy finishes before Owen. Who finishes first?\nAnswer:"
+    },
+    {
+      "id": "R10",
+      "category": "reading",
+      "question": "A lamp is off. Tom turns it on and nobody touches it afterward. Is the lamp now on or off?",
+      "accepted_answers": "on",
+      "prompt": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\nQuestion: A lamp is off. Tom turns it on and nobody touches it afterward. Is the lamp now on or off?\nAnswer:"
+    }
+  ],
+  "demonstrations": "Question: What is 2 + 3?\nAnswer: 5\n\nQuestion: What is the capital of France?\nAnswer: Paris\n\nQuestion: Complete the sentence: The opposite of hot is ___.\nAnswer: cold\n\n",
+  "generation": {
+    "temperature": 0.0,
+    "top_k": null,
+    "max_tokens": 64,
+    "seed": 42
+  },
+  "source": "base",
+  "pico": {
+    "tag": "final-d12-s42",
+    "step": 2520,
+    "model_config": {
+      "sequence_len": 2048,
+      "vocab_size": 32768,
+      "n_layer": 12,
+      "n_head": 6,
+      "n_kv_head": 6,
+      "n_embd": 768,
+      "window_pattern": "SSSL",
+      "peri_ln": true,
+      "rope_pattern": "RRRN",
+      "qk_norm": true
+    },
+    "parameters": {
+      "wte": 25165824,
+      "value_embeds": 150994944,
+      "lm_head": 25165824,
+      "transformer_matrices": 84935088,
+      "scalars": 18482,
+      "total": 286280162
+    },
+    "training_tokens": 1321205760
+  },
+  "nano": {
+    "tag": "final-d20-s42",
+    "step": 4980,
+    "model_config": {
+      "sequence_len": 2048,
+      "vocab_size": 32768,
+      "n_layer": 20,
+      "n_head": 10,
+      "n_kv_head": 10,
+      "n_embd": 1280,
+      "window_pattern": "SSSL",
+      "peri_ln": true,
+      "rope_pattern": "RRRN",
+      "qk_norm": true
+    },
+    "parameters": {
+      "wte": 41943040,
+      "value_embeds": 419430400,
+      "lm_head": 41943040,
+      "transformer_matrices": 393217200,
+      "scalars": 51266,
+      "total": 896584946
+    },
+    "training_tokens": 5221908480
+  },
+  "stopping": "first newline, any special token, or 64 generated tokens",
+  "grading": "Manual semantic correctness of first answer line against frozen answer key; contradictions, multiple incompatible answers, and missing answers are incorrect. Harmless elaboration, case, punctuation, and number words are accepted.",
+  "selection": "Report whole pool and reverse cases; select ten observed nano-only successes if available.",
+  "status": "completed",
+  "tokenizer_sha256": "ae73c5f7a960edc56022dfd46a653df2b9b38d84456e5e9f48eb5e02a60c21c2",
+  "elapsed_seconds": 12.508245468139648
+}

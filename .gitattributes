@@ -1,0 +1,3 @@
+# Preserve exact bytes for the hashed, executed question pool and raw outputs.
+a3/experiments/part5/questions.tsv -text
+a3/reports/part5/data/responses.jsonl -text

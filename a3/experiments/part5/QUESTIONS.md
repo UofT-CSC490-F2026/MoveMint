@@ -37,3 +37,23 @@ Outputs are under `/vol/nanochat_cache/part5/questions_base_v1/` on
 `nanochat-vol`. The one-H100 function has a 15-minute timeout (roughly $1
 compute allowance), within the approved $130 total budget. It does not alter
 the saved checkpoints or the running calibration sequence.
+
+## Completed comparison
+
+Pool/protocol commit: `ff671e1`, saved before generation. Inference app:
+`ap-VUMg7qBxHz5g9pCSys1laf`. All 160 responses were generated successfully.
+The paired inference script took 12.51 seconds including model loading; the
+remote function took 23.32 seconds (approximately $0.03 at the requested
+H100 + two CPU cores + 16 GiB rates, excluding startup/idle overhead and not
+provider billing readback).
+
+Manual review found pico 36/80 and nano 43/80 correct; 30 both-correct,
+13 nano-only, six pico-only, and 31 both-wrong. Delhi was conservatively
+accepted as shorthand for New Delhi, so it is not counted as a nano-only win.
+The first ten remaining nano-only successes are reproduced in the report.
+All 20 arithmetic answers were incorrect for both under this prompt format.
+
+See [the ten-question table](../../reports/part5/QUESTIONS_RESULTS.md),
+[all answers and grades](../../reports/part5/data/all_answers.csv), and
+[the grading decisions](../../reports/part5/data/grades.json).
+The combined PDF includes this subsection; the rest of Part 5 remains pending.
