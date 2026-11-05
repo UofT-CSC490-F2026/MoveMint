@@ -151,6 +151,7 @@ image = (
         ignore=[".venv", ".pytest_cache", "**/__pycache__", ".claude", "wandb"],
     )
     .add_local_file(Path(__file__).parent / "variants.py", "/root/nanochat/variants.py", copy=True)
+    .add_local_file(Path(__file__).parent / "experiments/part5/questions.tsv", "/root/part5_questions.tsv", copy=True)
     .workdir("/root/nanochat")
 
     # Install uv
@@ -883,6 +884,26 @@ def stage_rl(
 # =============================================================================
 # STAGE 6: CHAT SAMPLE
 # =============================================================================
+
+@app.function(image=image, volumes={VOLUME_MOUNT: volume}, gpu="H100:1",
+              cpu=(2, 2), memory=(16384, 16384), timeout=900, scaledown_window=2, retries=0)
+def stage_part5_questions() -> None:
+    """Run the frozen 80-question pool on final d12/d20 base checkpoints."""
+    _setup_cache()
+    destination = Path(NANOCHAT_CACHE) / "part5/questions_base_v1"
+    started = time.time()
+    try:
+        subprocess.run(["uv", "run", "python", "-m", "scripts.part5_questions",
+                        "--questions", "/root/part5_questions.tsv", "--output", str(destination)],
+                       cwd="/root/nanochat", check=True)
+    finally:
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / "runtime.json").write_text(json.dumps({
+            "elapsed_seconds": time.time() - started, "requested_gpu": "H100:1",
+            "timeout_seconds": 900,
+        }, indent=2), encoding="utf-8")
+        volume.commit()
+
 
 @app.function(
     image=image,
