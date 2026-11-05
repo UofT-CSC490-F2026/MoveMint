@@ -230,7 +230,8 @@ def _recorded_torchrun(module: str, args: list, *, tag: str, stage: str, nproc: 
         (log_dir / f"{stage}.json").write_text(json.dumps({
             "tag": tag, "stage": stage, "command": command,
             "started_unix": started, "elapsed_seconds": time.time() - started,
-            "returncode": returncode, "gpu": GPU_PRETRAIN, "num_gpus": nproc,
+            "returncode": returncode,
+            "gpu": f"{GPU_PRETRAIN.split(':')[0]}:{nproc}", "num_gpus": nproc,
         }, indent=2), encoding="utf-8")
         volume.commit()
 
@@ -426,6 +427,12 @@ def stage_pretrain(
     depth: int = DEPTH,
     device_batch_size: int = DEVICE_BATCH_SIZE,
 ) -> None:
+    """Pretrain one calibration model on the configured single-GPU allocation."""
+    _pretrain_run(variant, seed, depth, device_batch_size, _N_PRETRAIN_GPUS)
+
+
+def _pretrain_run(variant: str, seed: int, depth: int, device_batch_size: int,
+                  nproc: int, defer_validation: bool = False) -> None:
     """
     Pretrain the base GPT model on ClimbMix from random initialization.
 
@@ -467,7 +474,7 @@ def stage_pretrain(
 
     print(
         f"Starting pretraining: tag={tag}, variant flags={VARIANTS[variant]}, "
-        f"device_batch_size={device_batch_size}, nproc={_N_PRETRAIN_GPUS}"
+        f"device_batch_size={device_batch_size}, nproc={nproc}"
     )
 
     args = [
@@ -487,16 +494,89 @@ def stage_pretrain(
                      "--core-metric-every=-1", "--sample-every=-1"])
     if FP8:
         args.append("--fp8")
+    if defer_validation:
+        args.append("--eval-every=-1")
     if variant == "final":
         checkpoint_dir = Path(NANOCHAT_CACHE) / "base_checkpoints" / tag
         if checkpoint_dir.exists():
             raise FileExistsError(f"Refusing to overwrite checkpoint directory: {checkpoint_dir}")
-        _recorded_torchrun("scripts.base_train", args, tag=tag, stage="pretrain", nproc=_N_PRETRAIN_GPUS)
+        _recorded_torchrun("scripts.base_train", args, tag=tag, stage="pretrain", nproc=nproc)
     else:
-        _torchrun("scripts.base_train", args, nproc=_N_PRETRAIN_GPUS)
+        _torchrun("scripts.base_train", args, nproc=nproc)
 
     volume.commit()
     print(f"Pretraining complete: {tag}")
+
+
+# Separate allocation: calibration defaults remain on one H100. The user
+# authorized a $130 total ceiling and up to $80 for this training job.
+D20_GPU_RATE = 8*0.001097 + 8*0.0000131 + 64*0.00000222
+D20_TIMEOUT_SEC = int(77 / D20_GPU_RATE)  # reserve $3 of $80 for overhead
+
+
+@app.function(image=image, secrets=[secret], volumes={VOLUME_MOUNT: volume},
+              gpu="H100:8", cpu=(8, 8), memory=(65536, 65536),
+              timeout=D20_TIMEOUT_SEC, scaledown_window=2, retries=0)
+def stage_d20_pretrain() -> None:
+    """Train d20 now; no post-pretrain evaluation, scaling fit, or SFT is invoked."""
+    _setup_cache()
+    volume.reload()
+    cache = Path(NANOCHAT_CACHE)
+    tag = "final-d20-s42"
+    destination = cache / "part5" / tag
+    record = destination / "launch.json"
+    if record.exists() or (cache / "base_checkpoints" / tag).exists():
+        raise FileExistsError("Existing d20 launch/checkpoint must be reviewed before retrying")
+    manifest = json.loads((cache / "part5" / "preflight.json").read_text(encoding="utf-8"))
+    for name, expected in manifest["tokenizer_sha256"].items():
+        actual = hashlib.sha256((cache / "tokenizer" / name).read_bytes()).hexdigest()
+        if actual != expected:
+            raise ValueError(f"Tokenizer changed since calibration preflight: {name}")
+    data_dir = cache / "base_data_climbmix"
+    required = [data_dir / f"shard_{index:05d}.parquet" for index in range(150)]
+    required.append(data_dir / "shard_06542.parquet")
+    if any(not path.is_file() or path.stat().st_size == 0 for path in required):
+        raise FileNotFoundError("Required d20 training/validation data are incomplete")
+    if hashlib.sha256(required[-1].read_bytes()).hexdigest() != manifest["validation_sha256"]:
+        raise ValueError("Validation shard changed since calibration preflight")
+    destination.mkdir(parents=True, exist_ok=True)
+    state = {"status": "starting", "tag": tag, "gpu": "H100:8", "num_gpus": 8,
+             "device_batch_size": 32, "ratio": 12, "seed": 42, "flags": VARIANTS["final"],
+             "tokenizer_sha256": manifest["tokenizer_sha256"], "timeout_seconds": D20_TIMEOUT_SEC,
+             "started_unix": time.time(), "training_budget_usd": 80, "total_budget_usd": 130,
+             "prediction_timing": "Training started before prediction; freeze prediction before final evaluation",
+             "in_training_validation": "deferred to avoid seeing target scores before prediction",
+             "post_pretrain_evaluation": "separate; not launched by this function"}
+    def save():
+        record.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        volume.commit()
+    save()
+    try:
+        try:
+            _pretrain_run("final", 42, 20, 32, 8, defer_validation=True)
+        except subprocess.CalledProcessError:
+            output = (destination / "pretrain.log").read_text(encoding="utf-8")
+            if "out of memory" not in output.lower() or (cache / "base_checkpoints" / tag).exists():
+                raise
+            # Only retry an initial OOM, before any saved updates. Keep global
+            # batch/horizon unchanged; gradient accumulation adjusts itself.
+            history = destination / "attempt-batch32"
+            history.mkdir()
+            for name in ("pretrain.log", "pretrain.json"):
+                (destination / name).rename(history / name)
+            state["device_batch_size"] = 16
+            state["retry_reason"] = "initial CUDA out of memory at microbatch 32"
+            save()
+            _pretrain_run("final", 42, 20, 16, 8, defer_validation=True)
+        state["status"] = "pretraining-complete-awaiting-prediction-and-evaluation"
+    except BaseException as error:
+        state["status"] = "failed"
+        state["error"] = f"{type(error).__name__}: {error}"
+        raise
+    finally:
+        state["elapsed_seconds"] = time.time() - state["started_unix"]
+        state["estimated_compute_usd"] = state["elapsed_seconds"] * D20_GPU_RATE
+        save()
 
 
 def _part5_run_summary(depth: int) -> dict:

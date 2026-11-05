@@ -56,6 +56,25 @@ class ModalRunnerTests(unittest.TestCase):
         self.assertEqual(parsed.training_script, "scripts.base_train")
         self.assertEqual(parsed.training_script_args, ["--run=final-d8-s42", "--depth=8"])
 
+    def test_d20_uses_eight_workers_and_defers_validation(self):
+        spec = importlib.util.spec_from_file_location("a3_pipeline_d20", ROOT / "nanochat_modal.py")
+        pipeline = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pipeline)
+        with patch.object(pipeline, "_setup_cache"), \
+             patch.object(pipeline.Path, "exists", return_value=False), \
+             patch.object(pipeline, "_recorded_torchrun") as launch, \
+             patch.object(pipeline.volume, "commit"), redirect_stdout(io.StringIO()):
+            pipeline._pretrain_run("final", 42, 20, 32, 8, defer_validation=True)
+        args = launch.call_args.args[1]
+        self.assertEqual(launch.call_args.kwargs["nproc"], 8)
+        self.assertIn("--eval-every=-1", args)
+        self.assertIn("--core-metric-every=-1", args)
+        self.assertIn("--sample-every=-1", args)
+        self.assertIn("--peri-ln", args)
+        self.assertIn("--rope-pattern=RRRN", args)
+        self.assertNotIn("--no-qk-norm", args)
+        self.assertLess(pipeline.D20_TIMEOUT_SEC * pipeline.D20_GPU_RATE, 80)
+
     def test_final_preset_keeps_qk_norm_and_prevents_checkpoint_overwrite(self):
         spec = importlib.util.spec_from_file_location("a3_pipeline_final", ROOT / "nanochat_modal.py")
         pipeline = importlib.util.module_from_spec(spec)

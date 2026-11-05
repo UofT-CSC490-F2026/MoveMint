@@ -1,5 +1,34 @@
 # Part 5 execution through step 4
 
+## Later authorization: concurrent d20 training
+
+The user subsequently requested starting d20 before calibration finishes and
+explicitly raised the total ceiling to US$130. The existing calibration sequence
+continues on one H100. A separate `stage_d20_pretrain` allocates eight H100s,
+eight CPU cores and 64 GiB host RAM, with an approximately 2h22m timeout
+corresponding to $77 compute plus a $3 overhead reserve within its $80 allowance.
+These are runtime-based estimates, not provider billing caps.
+
+The model is `final-d20-s42`, with Peri-LN + RRRN, QK normalization on, 2048
+context, SSSL windows, FP8 and ratio 12. It uses the frozen calibration tokenizer
+and the same cached data. Start with microbatch 32; only an initial CUDA OOM
+before any checkpoint permits one retry at 16, preserving the first logs.
+Global batch size and token horizon remain determined by the existing recipe.
+
+In-training validation is disabled for this d20 run, alongside the already
+disabled in-training CORE/sampling. This preserves the opportunity to record
+the scaling prediction before seeing d20 evaluation scores even if training
+finishes first. It does not change training updates. The report must disclose
+that training began before the prediction was recorded. The function ends after
+saving the checkpoint; it does not run final evaluation or SFT.
+
+```powershell
+a3/.venv/Scripts/python.exe -X utf8 -m modal run --detach a3/nanochat_modal.py::stage_d20_pretrain
+```
+
+Launch/progress metadata: `/vol/nanochat_cache/part5/final-d20-s42/launch.json`.
+The sections below retain the original steps 1–4 authorization and execution.
+
 The user's November 5 instruction selects steps 1–4 of the supplied
 step-by-step guide. This supersedes the earlier d16 proposal for these runs.
 Use the existing combined `a3/nanochat` source tree, not another repo copy.
