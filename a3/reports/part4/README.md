@@ -6,6 +6,8 @@ Standalone figures are in `figures/`; raw result JSON and the complete extracted
 
 The reported run is `20261105T030113_549674Z_part4`: 60,000 short updates plus 15,000 continuation updates, 153.6M token exposures, one A10, 54.00 minutes, and estimated compute of US$1.28. It replaces the smaller pilot in the report. The pilot remains separately under `a3/outputs/20261104T235507_598465Z_part4` in the original workspace. `data/execution_summary.json` records observed epochs, training time, and pricing assumptions.
 
+The expanded evaluation includes `figures/eval_windows.tex` (a native TikZ diagram), generated context-gain and prefix-swap rows in `generated/context_diagnostics.tex`, and `data/regression_cases.json`. The case record identifies the two largest 512-token regressions and their saved NLL at each length. Their text was inspected locally using the original validation shard and tokenizer, with both hashes checked against the evaluation/preflight records. No new model evaluation or training was run for this revision.
+
 To regenerate tables from the archived data (no Modal calls), run from the repository root:
 
 ```powershell

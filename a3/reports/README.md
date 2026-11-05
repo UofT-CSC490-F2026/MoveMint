@@ -25,6 +25,6 @@ latexmk -pdf -interaction=nonstopmode -halt-on-error '-outdir=build' main.tex
 Copy-Item build/main.pdf report.pdf -Force
 ```
 
-The current draft is three pages, including references and placeholders. There is no separate cover or contents page. The detailed reproducibility appendix remains in the source tree but is excluded from the PDF. Adding the unfinished parts will require revisiting the page budget.
+The current draft is four pages, including references and placeholders. Part 4 includes the training-choice rationale, a matched-target evaluation diagram, all context-gain and prefix-swap comparisons, and inspection of two regression cases. There is no separate cover or contents page. The detailed reproducibility appendix remains in the source tree but is excluded from the PDF. Adding the unfinished parts will require revisiting the page budget.
 
 Compiled figure PDFs and all data are included, so ordinary document builds require no Python or Modal calls. See `part4/README.md` to regenerate its tables and figures. `report-source.zip` contains the complete source tree needed to compile `main.tex`, including its data and figures, without build intermediates.

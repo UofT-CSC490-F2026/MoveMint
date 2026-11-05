@@ -69,7 +69,19 @@ def main():
     short = {row["context_length"]: row for row in evaluation["conditions"] if row["step"] == config["short_steps"]}
     long = {row["context_length"]: row for row in evaluation["conditions"] if row["step"] == config["total_steps"]}
     comparisons = {row["context_length"]: row for row in evaluation["checkpoint_deltas"]}
-    metric_rows, score_rows, delta_rows, control_rows, combined_rows = [], [], [], [], []
+    case_path = data / "regression_cases.json"
+    if case_path.exists():
+        cases = json.loads(case_path.read_text(encoding="utf-8"))
+        assert cases["tokenizer_sha256"] == preflight["tokenizer_sha256"]
+        for case in cases["cases"]:
+            index = case["document_index"]
+            assert case["text_sha256"] == evaluation["documents"][index]["text_sha256"]
+            assert case["row"] == evaluation["documents"][index]["row"]
+            for score in case["scores"]:
+                length = score["input_length"]
+                assert math.isclose(score["c1_nll"], short[length]["per_document_nll"][index], abs_tol=1e-10)
+                assert math.isclose(score["c2_nll"], long[length]["per_document_nll"][index], abs_tol=1e-10)
+    metric_rows, score_rows, delta_rows, control_rows, combined_rows, diagnostic_rows = [], [], [], [], [], []
     for length in sorted(short):
         before, after, delta = short[length], long[length], comparisons[length]
         low, high = delta["bootstrap_95pct_interval"]
@@ -90,13 +102,23 @@ def main():
             low, high = control["bootstrap_95pct_interval"]
             stage = "C1 (short)" if row["step"] == config["short_steps"] else "C2 (continued)"
             control_rows.append(f"{stage} & {row['context_length']} & {control['mean']:.5f} & [{low:.5f}, {high:.5f}]" + r" \\")
+            gain = next(item for item in evaluation["context_gains"]
+                        if item["checkpoint"] == row["checkpoint"] and item["context_length"] == row["context_length"])
+            gain_low, gain_high = gain["bootstrap_95pct_interval"]
+            baseline = short[512] if row["step"] == config["short_steps"] else long[512]
+            assert math.isclose(gain["mean"], baseline["nll"] - row["nll"], abs_tol=1e-10)
+            assert math.isclose(control["mean"], control["nll"] - row["nll"], abs_tol=1e-10)
+            diagnostic_rows.append(f"{stage.split()[0]} & {row['context_length']} & {gain['mean']:.3f} & "
+                                   f"[{gain_low:.3f}, {gain_high:.3f}] & {control['mean']:.3f} & "
+                                   f"[{low:.3f}, {high:.3f}]" + r" \\")
     write_csv(generated / "evaluation.csv", metric_rows)
-    for filename, rows in (("scores.tex", score_rows), ("deltas.tex", delta_rows), ("controls.tex", control_rows)):
+    for filename, rows in (("scores.tex", score_rows), ("deltas.tex", delta_rows), ("controls.tex", control_rows),
+                           ("context_diagnostics.tex", diagnostic_rows)):
         (generated / filename).write_text("\n".join(rows) + "\n", encoding="utf-8")
     (generated / "tables.tex").write_text("\n".join(
         "\\newcommand{\\Pfour" + name + "}{%\n" + "\n".join(rows) + "\n}"
         for name, rows in (("ScoreRows", score_rows), ("DeltaRows", delta_rows), ("ControlRows", control_rows),
-                           ("CombinedRows", combined_rows))) + "\n", encoding="utf-8")
+                           ("CombinedRows", combined_rows), ("DiagnosticRows", diagnostic_rows))) + "\n", encoding="utf-8")
 
     by_stage = [rows for horizon in (config["short_steps"], config["total_steps"])
                 if (rows := [row for row in training if row["horizon"] == horizon])]
