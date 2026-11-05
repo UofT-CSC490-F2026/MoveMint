@@ -47,7 +47,14 @@ class ModalRunnerTests(unittest.TestCase):
         with patch.object(pipeline.subprocess, "run") as command, redirect_stdout(io.StringIO()):
             pipeline._torchrun("scripts.base_train", ["--peri-ln", "--rope-pattern=RRRN"], nproc=1)
         self.assertEqual(command.call_args.args[0], ["uv", "run", "torchrun", "--standalone",
-                         "--nproc_per_node=1", "-m", "scripts.base_train", "--peri-ln", "--rope-pattern=RRRN"])
+                         "--nproc_per_node=1", "-m", "--", "scripts.base_train", "--peri-ln", "--rope-pattern=RRRN"])
+
+    def test_torchrun_parser_preserves_model_run_flag(self):
+        from torch.distributed.run import parse_args
+        parsed = parse_args(["--standalone", "--nproc_per_node=1", "-m", "--",
+                             "scripts.base_train", "--run=final-d8-s42", "--depth=8"])
+        self.assertEqual(parsed.training_script, "scripts.base_train")
+        self.assertEqual(parsed.training_script_args, ["--run=final-d8-s42", "--depth=8"])
 
     def test_final_preset_keeps_qk_norm_and_prevents_checkpoint_overwrite(self):
         spec = importlib.util.spec_from_file_location("a3_pipeline_final", ROOT / "nanochat_modal.py")

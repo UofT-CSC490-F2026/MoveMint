@@ -195,9 +195,9 @@ def _python(module: str, args: list | None = None, *, cwd: str = "/root/nanochat
 
 
 def _torchrun(module: str, args: list | None = None, *, nproc: int) -> None:
-    """Pass module arguments directly to torchrun without a shell or extra delimiter."""
+    """End launcher options before the module so --run is not abbreviated by torchrun."""
     command = ["uv", "run", "torchrun", "--standalone", f"--nproc_per_node={nproc}",
-               "-m", module, *(args or [])]
+               "-m", "--", module, *(args or [])]
     print(f"\n>>> {command}\n")
     subprocess.run(command, cwd="/root/nanochat", check=True)
 
@@ -210,7 +210,7 @@ def _recorded_torchrun(module: str, args: list, *, tag: str, stage: str, nproc: 
     if log_path.exists():
         raise FileExistsError(f"Refusing to overwrite existing run log: {log_path}")
     command = ["uv", "run", "torchrun", "--standalone", f"--nproc_per_node={nproc}",
-               "-m", module, *args]
+               "-m", "--", module, *args]
     started = time.time()
     returncode = None
     try:
@@ -540,7 +540,7 @@ def _part5_run_summary(depth: int) -> dict:
 
 @app.function(image=image, volumes={VOLUME_MOUNT: volume}, cpu=0.125, memory=512,
               timeout=24*60*60, scaledown_window=2)
-def run_part5_small(budget_usd: float = 45.0) -> dict:
+def run_part5_small(budget_usd: float = 45.0, retry_smoke: bool = False) -> dict:
     """Detached, sequential smoke + d8/10/12/14 pretrain/eval; stops at step 4.
 
     Data/tokenizer preparation must finish first. Reserve $5 of the user's $50
@@ -555,9 +555,21 @@ def run_part5_small(budget_usd: float = 45.0) -> dict:
     destination = Path(NANOCHAT_CACHE) / "part5"
     destination.mkdir(exist_ok=True)
     state_path = destination / "execution.json"
+    previous_spend = 0.0
     if state_path.exists():
-        raise FileExistsError("Review the existing execution.json before restarting the sequence")
-    state = {"status": "preflight", "budget_usd": budget_usd, "spent_estimate_usd": 0.0,
+        previous = json.loads(state_path.read_text(encoding="utf-8"))
+        if (not retry_smoke or previous["status"] != "failed" or previous["runs"]
+                or any(stage["stage"] != "smoke" for stage in previous["stages"])):
+            raise FileExistsError("Review existing execution.json; only a failed initial smoke may be retried")
+        previous_spend = previous["spent_estimate_usd"]
+        history = destination / "history" / str(time.time_ns())
+        history.mkdir(parents=True)
+        state_path.rename(history / "execution.json")
+        smoke_dir = destination / "final-d12-s42-smoke"
+        if smoke_dir.exists():
+            smoke_dir.rename(history / smoke_dir.name)
+        volume.commit()
+    state = {"status": "preflight", "budget_usd": budget_usd, "spent_estimate_usd": previous_spend,
              "started_unix": time.time(), "stages": [], "runs": []}
     def save():
         state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
