@@ -1,0 +1,52 @@
+﻿\section{Extending the Context Window}\label{sec:part4}
+
+We trained picochat at 512 tokens, then continued from the resulting checkpoint (C1) at 2048 tokens to obtain C2. We compare their ability to predict the same held-out document suffixes with different amounts of context.
+
+\subsection{Training setup}
+
+Our model has \PfourModelParameters\ parameters: four layers, width 256, four attention heads of dimension 64, and full causal attention in every layer. A 4096-entry BPE tokenizer was trained on the training split with a ten-million-character budget. We used two ClimbMix shards (172,032 documents), reserving a separate shard for evaluation. This small configuration makes the experiment affordable while retaining the model's transformer structure.
+
+We allocated 80\% of training tokens to the short stage, following the curriculum explored by Xiong et al.~\cite{xiong}. The fourfold increase from 512 to 2048 provides a clear test of context extension. C1 receives \PfourShortSteps\ updates (\PfourShortTokensM M tokens); C2 receives \PfourLongSteps\ additional updates (\PfourLongTokensM M tokens). The total budget is \PfourTotalTokensM M tokens, or \PfourTokensPerParameter\ tokens per model parameter. This is close to the roughly 20 tokens per parameter reported by Hoffmann et al.~\cite{hoffmann}, although their findings do not establish an optimal budget for this model.
+
+Both stages used 2048 tokens per optimizer update, Muon/AdamW, a shared \PfourTotalSteps-update schedule, and a ten-update warmup. With one sequence per microbatch, gradient accumulation changes from four to one at the transition. C2 restored C1's weights and optimizer state; data loading resumed approximately at a row-group boundary. RoPE frequencies remain unchanged. C1's evaluations above 512 tokens therefore test positional extrapolation, which can degrade performance~\cite{chen}. Training used one NVIDIA A10, BF16, PyTorch SDPA, and no compilation.
+
+\subsection{Evaluation}
+
+We designed a held-out suffix-prediction task to measure the pretraining objective directly without requiring an instruction-tuned model. Using seed 42, reservoir sampling selects 128 unique documents with at least 2049 tokens from the first 10,000 validation rows. For each document, we retain its first 2049 tokens and score the same final 128 targets at input lengths 512, 1024, and 2048. Teacher forcing supplies earlier target tokens when predicting later ones. Thus, longer inputs add distant text while keeping the targets fixed.
+
+We report mean negative log-likelihood (NLL, in nats/token) and perplexity $\exp(\mathrm{NLL})$. Each condition scores 16,384 tokens. Following guidance on paired evaluation and Lecture 7~\cite{miller,lecture}, we compare checkpoints document by document and compute percentile 95\% intervals from 2000 document-bootstrap resamples. The primary comparison is C2 minus C1 at 2048; other comparisons are exploratory. We reused the pilot's sample and scoring protocol, and specified the primary comparison before this run's evaluation.
+
+For a context-ablation diagnostic inspired by Khandelwal et al.~\cite{khandelwal}, we replace the distant prefix at 1024 and 2048 with another sampled document's text. The recent 512-token window, targets, and total input length remain fixed. A positive swapped-minus-original NLL indicates that replacing distant text hurts prediction. This complements the length comparison, since accepting longer inputs alone does not demonstrate effective use of them~\cite{liu}.
+
+\subsection{Results and interpretation}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}rccrcr@{}}
+\toprule
+Input & C1 NLL / PPL & C2 NLL / PPL & $\Delta$NLL & 95\% interval & Improved \\
+\midrule
+\PfourCombinedRows
+\bottomrule
+\end{tabular}
+\caption{Matched suffix prediction. $\Delta$NLL is C2 minus C1; negative values favor C2. The last column counts documents with lower C2 loss. C1 extrapolates at 1024 and 2048.}
+\label{p4:tab:scores}
+\end{table}
+
+At 2048 tokens, perplexity falls from \PfourShortExtendedPpl\ to \PfourLongExtendedPpl, a \PfourPplReduction\% reduction. The paired NLL difference is \PfourPrimaryMean\ with interval $\PfourPrimaryInterval$ (Table~\ref{p4:tab:scores}). C1's perplexity increases with input length, whereas C2's decreases. Improvement is less consistent at 512: \PfourShortRegressed\ documents regress, with a maximum increase of \PfourWorstShortRegression\ nats/token (validation row \PfourWorstShortRow).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{part4/figures/training_curve.pdf}
+\caption{Logged training-loss EMA (decay 0.9). The dashed line marks restoration from C1 and extension to 2048 tokens. Training loss is diagnostic; held-out scores provide the checkpoint comparison.}
+\label{p4:fig:training}
+\end{figure}
+
+Within C2, increasing input length from 512 to 2048 reduces NLL by \PfourContextGainMean\ (95\% interval $\PfourContextGainInterval$). Replacing its distant prefix at 2048 increases NLL by \PfourPrefixPenaltyMean\ ($\PfourPrefixPenaltyInterval$). Together, these comparisons indicate that C2 benefits from distant context on this task. Prefix splicing also changes topic and text continuity, so it cannot establish factual retrieval or reasoning ability.
+
+The run took \PfourWallMinutes\ minutes from submission to completion. Median update times, excluding each stage's first ten updates, were \PfourShortUpdateMs\,ms at 512 and \PfourLongUpdateMs\,ms at 2048. Different accumulation counts make these configuration-specific timings. Applying Modal's listed A10, four-core CPU, and 16\,GiB memory rates to the full interval gives an estimated US\$\PfourCostEstimate~\cite{modal}; this is a compute estimate, excluding separate preparation and storage charges. MFU is unavailable because the upstream hardware lookup does not recognize the GPU.
+
+C2 also receives \PfourLongTokensM M extra training tokens, so its improvement cannot be attributed solely to longer-context training. A matched-token continuation at 512 would be needed for that comparison. We use one training seed and a sample restricted to long documents; bootstrap intervals measure document variation, assume independence, and exclude training-seed uncertainty. Training reached data-loader epoch \PfourMaxObservedEpoch\ on the small subset; budgets count token exposures, and packed sequences may contain several documents. The results support a checkpoint comparison on held-out continuation, rather than a general claim about long-context capability. Per-document losses, regressions, training metrics, and run settings are archived with the source.
+
+
+

@@ -20,7 +20,7 @@ from nanochat.common import compute_init, compute_cleanup
 from nanochat.dataset import list_parquet_files, parquets_iter_batched
 
 
-def select_documents(tokenizer, max_length, count, seed):
+def select_documents(tokenizer, max_length, count, seed, max_scanned=2000):
     # Reservoir sample eligible documents from a bounded held-out prefix, not the
     # shortest documents or a separate sample for each condition.
     rng = random.Random(seed)
@@ -43,9 +43,9 @@ def select_documents(tokenizer, max_length, count, seed):
                     index = rng.randrange(eligible)
                     if index < count:
                         documents[index] = record
-            if scanned >= 2000:
+            if scanned >= max_scanned:
                 break
-        if scanned >= 2000:
+        if scanned >= max_scanned:
             break
     if len(documents) < count:
         raise ValueError(f"Found only {len(documents)} held-out documents with >= {max_length + 1} tokens; requested {count}. Reduce --num-docs or supply longer validation documents.")
@@ -91,7 +91,8 @@ def evaluate(args):
         model, tokenizer, meta = build_model(checkpoint, step, device, "eval")
         trained_length = meta["model_config"]["sequence_len"]
         if documents is None:
-            documents = select_documents(tokenizer, max(args.lengths), args.num_docs, args.seed)
+            documents = select_documents(tokenizer, max(args.lengths), args.num_docs, args.seed,
+                                         max_scanned=getattr(args, "scan_docs", 2000))
         if max(args.lengths) > model.rotary_seq_len:
             model.rotary_seq_len = max(args.lengths)
             model.cos, model.sin = model._precompute_rotary_embeddings(model.rotary_seq_len, model.config.n_embd // model.config.n_head)
@@ -150,7 +151,7 @@ def evaluate(args):
                   conditions=conditions, checkpoint_deltas=comparisons, context_gains=context_gains,
                   protocol=dict(primary_metric="paired checkpoint NLL difference at each input length; lower is better",
                                 task="predict the same held-out document suffix with different amounts of preceding context",
-                                sampling="seeded reservoir over unique eligible documents in the first 2000 validation rows",
+                                sampling=f"seeded reservoir over unique eligible documents in the first {getattr(args, 'scan_docs', 2000)} validation rows",
                                 uncertainty="2000 document bootstrap resamples, percentile 95% intervals; paired deltas resampled as units",
                                 distant_context_control="positive loss increase after prefix replacement suggests useful distant context; skipped with one document",
                                 lecture_reference="Lecture 7, slides 24 (task-relevant metrics), 29 (error bars), 32 (failure scenarios and metric granularity)"),
@@ -166,14 +167,15 @@ def main():
     cli.add_argument("--steps", type=int, nargs=2, required=True)
     cli.add_argument("--lengths", type=int, nargs="+", default=[512, 1024, 2048])
     cli.add_argument("--num-docs", type=int, default=32)
+    cli.add_argument("--scan-docs", type=int, default=2000)
     cli.add_argument("--target-tokens", type=int, default=128)
     cli.add_argument("--seed", type=int, default=42)
     cli.add_argument("--device-type", choices=("cpu", "cuda", "mps"), default="cpu")
     cli.add_argument("--output", type=Path, required=True)
     args = cli.parse_args()
     args.lengths = sorted(set(args.lengths))
-    if args.num_docs < 1 or not 1 <= args.target_tokens < min(args.lengths):
-        cli.error("require num-docs > 0 and 1 <= target-tokens < every length")
+    if args.num_docs < 1 or args.scan_docs < args.num_docs or not 1 <= args.target_tokens < min(args.lengths):
+        cli.error("require scan-docs >= num-docs > 0 and 1 <= target-tokens < every length")
     evaluate(args)
 
 

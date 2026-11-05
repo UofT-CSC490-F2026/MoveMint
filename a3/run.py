@@ -22,7 +22,7 @@ def parser():
     cli.add_argument("--module", help="Python module to run; defaults to scripts.part4 for part4, scripts.base_train otherwise")
     cli.add_argument("--data-dir", type=Path, default=ROOT / "cache", help="shared local dataset/tokenizer/checkpoint cache")
     cli.add_argument("--output-dir", type=Path, default=ROOT / "outputs")
-    cli.add_argument("--gpu", default="L4", help="Modal GPU type")
+    cli.add_argument("--gpu", default="L4", help="Modal GPU type, or none for CPU preparation")
     cli.add_argument("--timeout", type=int, default=3600, help="Modal timeout in seconds")
     cli.add_argument("--dry-run", action="store_true", help="print the plan without creating files or launching compute")
     cli.add_argument("args", nargs=argparse.REMAINDER, help="module arguments after --")
@@ -41,7 +41,7 @@ def make_plan(args):
         raise ValueError("--module must be a dotted Python module name")
     module_args = args.args[1:] if args.args[:1] == ["--"] else args.args
     if args.target == "modal" and module == "scripts.part4" and not any(a.split("=")[0] == "--device-type" for a in module_args):
-        module_args = ["--device-type", "cuda", *module_args]
+        module_args = ["--device-type", "cpu" if args.gpu.lower() == "none" else "cuda", *module_args]
     run_id = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S_%fZ}_{name}"
     if module == "scripts.base_train" and not any(a.split("=")[0] == "--model-tag" for a in module_args):
         module_args = ["--model-tag", run_id, *module_args]

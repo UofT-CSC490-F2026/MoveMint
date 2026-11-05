@@ -29,7 +29,7 @@ Omit `--prepare-data` on later runs. Local CPU execution is the default.
 Customize the training budget:
 
 ```powershell
-a3/.venv/Scripts/python.exe a3/run.py --patch part4 -- --short-steps 1000 --long-steps 250
+a3/.venv/Scripts/python.exe a3/run.py --patch part4 -- --short-steps 10000 --long-steps 2500
 ```
 
 Options before `--` configure the runner; options after it configure the experiment.
@@ -38,6 +38,7 @@ Edit Part 4 scripts in `a3/experiments/part4/scripts/`; `a3/experiments/part4/pa
 
 - `--patch baseline`: run unmodified upstream training; pass training options after `--`.
 - `--dry-run`: preview the command without starting a run.
+- `--patch part4 -- --preflight-only`: validate prepared data, tokenizer, model and eval sample without training; add `--prepare-data` if needed. On Modal, use `--gpu none` for CPU preparation.
 - `--data-dir PATH` / `--output-dir PATH`: change local cache/output locations.
 - `--help`: show runner options; `--patch part4 -- --help` shows Part 4 options.
 
@@ -53,7 +54,7 @@ a3/.venv/Scripts/python.exe a3/run.py --patch part4 --target modal --gpu L4 --ti
 After the smoke test succeeds, run with real data:
 
 ```powershell
-a3/.venv/Scripts/python.exe a3/run.py --patch part4 --target modal --gpu L4 --timeout 7200 -- --prepare-data
+a3/.venv/Scripts/python.exe a3/run.py --patch part4 --target modal --gpu L4 --timeout 7200 -- --prepare-data --short-steps 10000 --long-steps 2500 --eval-docs 128 --eval-scan-docs 10000
 ```
 
 Local logs and results go to `a3/outputs/TIMESTAMP_PATCH/`; checkpoints go to

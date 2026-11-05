@@ -24,7 +24,7 @@ def launch(plan):
     volume = modal.Volume.from_name("movemint-a3", create_if_missing=True)
     app = modal.App("movemint-a3")
 
-    @app.function(image=image, gpu=plan["gpu"], cpu=4, memory=16384, serialized=True,
+    @app.function(image=image, gpu=None if plan["gpu"].lower() == "none" else plan["gpu"], cpu=4, memory=16384, serialized=True,
                   timeout=plan["timeout"], volumes={"/vol": volume})
     def remote_run(remote_plan):
         sys.path.insert(0, "/opt/a3")

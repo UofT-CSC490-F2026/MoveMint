@@ -39,6 +39,9 @@ class RunnerTests(unittest.TestCase):
         plan = runner.make_plan(runner.parser().parse_args(
             ["--patch", "part4", "--target", "modal", "--", "--device-type=cpu"]))
         self.assertEqual(plan["args"], ["--device-type=cpu"])
+        plan = runner.make_plan(runner.parser().parse_args(
+            ["--patch", "part4", "--target", "modal", "--gpu", "none", "--", "--preflight-only"]))
+        self.assertEqual(plan["args"], ["--device-type", "cpu", "--preflight-only"])
 
     def test_patch_applies_and_keeps_source_unchanged(self):
         before = runner.source_digest(ROOT / "nanochat")

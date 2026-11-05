@@ -101,6 +101,8 @@ class ContextEvalTests(unittest.TestCase):
             self.assertEqual(len({row["row"] for row in first}), 3)
             with self.assertRaisesRegex(ValueError, "Found only"):
                 self.evaluator.select_documents(Tokenizer(), 100, 3, seed=42)
+            with self.assertRaisesRegex(ValueError, "Found only 2"):
+                self.evaluator.select_documents(Tokenizer(), 8, 3, seed=42, max_scanned=2)
 
         duplicates = [["same long document"] * 20]
         with patch.object(self.evaluator, "parquets_iter_batched", side_effect=lambda split: iter(duplicates)):
@@ -113,6 +115,21 @@ class ContextEvalTests(unittest.TestCase):
         self.assertEqual(stats["mean"], -2.0)
         self.assertLess(stats["bootstrap_95pct_interval"][1], 0)
         self.assertIsNone(self.evaluator.paired_stats([1.0])["bootstrap_95pct_interval"])
+
+    def test_preflight_rejects_incompatible_cached_tokenizer(self):
+        import argparse
+        from unittest.mock import Mock
+        import nanochat.tokenizer
+
+        spec = importlib.util.spec_from_file_location("preflight_part4", self.work / "scripts/part4.py")
+        experiment = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(experiment)
+        tokenizer = Mock()
+        tokenizer.get_vocab_size.return_value = 32768
+        args = argparse.Namespace(smoke_test=False, vocab_size=4096)
+        with patch.object(nanochat.tokenizer, "get_tokenizer", return_value=tokenizer):
+            with self.assertRaisesRegex(ValueError, "Cached tokenizer has 32768"):
+                experiment.preflight(args, Path("unused"), Path("unused"))
 
     def test_distant_context_control_and_document_regressions(self):
         import argparse
