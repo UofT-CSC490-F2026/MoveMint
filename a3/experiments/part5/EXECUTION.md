@@ -58,11 +58,31 @@ Recreated-tokenizer results are not assumed identical to the historical runs.
 
 ## Current preparation record
 
-- Combined runner checks: 16 passed.
+- Combined runner checks: 17 passed, including the real torchrun parser.
 - CPU architecture checks: 52 passed; 10 GPU-only checks skipped.
   `TORCHDYNAMO_DISABLE=1` was used locally because Windows lacks `cl`;
   the H100 smoke test retains compilation and FP8.
 - W&B login verified; `nanochat-secrets` created without exposing the key.
-- Data preparation launched as `ap-PaHrhGMpdDdTjkNooy8js1`.
-- Training and evaluation results are pending; no scores are filled from
-  estimates. This document will be updated from measured artifacts.
+- Data preparation completed: 151/151 required files,
+  app `ap-PaHrhGMpdDdTjkNooy8js1`.
+- Tokenizer preparation completed: 99.82 seconds of BPE training plus
+  sanity/compression evaluation, app `ap-UpNjo4tqUDbkVtOWcF7XAJ`.
+  Tokenizer SHA256: `ae73c5f7a960edc56022dfd46a653df2b9b38d84456e5e9f48eb5e02a60c21c2`.
+- The first smoke attempt caught torchrun abbreviating `--run` as a launcher
+  option before model initialization. Fixed by placing `--` before the module
+  name; regression tested and committed as `b90df7a`. Failed logs are preserved
+  locally and under remote `part5/history`; estimated $0.049 is carried forward
+  into the same sequence budget.
+- Retried smoke passed: loss 10.396736 to 5.602991; validation BPB
+  3.157314 to 1.635844; approximately 510k tokens/second after warmup.
+  These are smoke results, not calibration endpoints.
+- Active detached sequence:
+  [Modal app](https://modal.com/apps/alessiacodes/main/ap-FbAfxJA91eW8EpP1BXvuZN).
+  Latest confirmed stage is `d8-pretrain`; the remaining stages follow
+  automatically and stop after d14 evaluation.
+- [W&B project](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat).
+- Local archives/manifests: `a3/outputs/part5_steps1_4/`, including source
+  archives before/after the launcher fix and downloaded smoke/preflight records.
+- Step 4 is running. Its endpoint BPB/CORE results remain pending; none are
+  filled from estimates. Remote `execution.json` and `run_log.csv` are the
+  current machine-readable record.
