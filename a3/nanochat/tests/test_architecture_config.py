@@ -17,6 +17,7 @@ def config(**options):
 
 @pytest.mark.parametrize("options", [
     {}, {"peri_ln": True}, {"rope_pattern": "RRRN", "qk_norm": False},
+    {"peri_ln": True, "rope_pattern": "RRRN", "qk_norm": True},
     {"peri_ln": True, "rope_pattern": "RRRN", "qk_norm": False},
 ])
 def test_training_optimizer_step_and_checkpoint_round_trip(tmp_path, options):

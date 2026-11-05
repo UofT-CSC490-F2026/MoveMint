@@ -5,6 +5,7 @@ Architecture flags remain available directly after run.py's -- separator.
 
 VARIANTS = {
     "baseline": [],
+    "final": ["--peri-ln", "--rope-pattern=RRRN"],
     "peri-ln": ["--peri-ln"],
     "baseline-lr04": ["--matrix-lr=0.04"],
     "peri-ln-lr04": ["--peri-ln", "--matrix-lr=0.04"],

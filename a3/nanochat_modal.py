@@ -12,7 +12,13 @@ Adapted from the CSC490 nanochat tutorial Modal script (Angela Sha).
 """
 
 import os
+import hashlib
+import json
+import csv
+import re
+import statistics
 import subprocess
+import time
 from pathlib import Path
 import modal
 from modal import App, Image as ModalImage, Volume, Secret
@@ -51,7 +57,7 @@ TARGET_PARAM_DATA_RATIO = 12  # picochat: 1.32B tokens at d12
 # 170 shards is enough for d24 at ratio 8. Rule of thumb:
 #   shards ~= ratio * scaling_params / 45M, plus ~10-20% padding
 #   e.g. d20 @ 12 -> ~130, d26 @ 12 -> ~260, d32 @ 12 -> ~460
-NUM_SHARDS = 75  # picochat: d12 needs ~35, d16 needs ~75
+NUM_SHARDS = 150  # Part 5 plan; shared cache still reuses existing shards
 
 # ── GPU configuration ─────────────────────────────────────────────────────────
 # "H100:8" = 8 H100s, the reference configuration for the speedrun leaderboard.
@@ -80,7 +86,7 @@ DEVICE_BATCH_SIZE = 32  # picochat: d12
 # ── WandB ─────────────────────────────────────────────────────────────────────
 # When True, each run is logged under its model tag and grouped by variant, so
 # seeds of the same variant aggregate. Needs WANDB_API_KEY in the secret.
-WANDB = True
+WANDB = os.environ.get("NANOCHAT_WANDB", "1") != "0"
 
 # ── Volume mount path ──────────────────────────────────────────────────────────
 # All cached data (shards, tokenizer, checkpoints, eval bundle) lives here
@@ -110,7 +116,7 @@ NANOCHAT_LOCAL_DIR = Path(__file__).parent / "nanochat"
 # MODAL PRIMITIVES — App, Volume, Secret, Image
 # =============================================================================
 
-app = modal.App("nanochat-experiments")
+app = modal.App("nanochat-final")
 
 # Persistent network volume: survives container shutdowns.
 # Stores downloaded shards (~16GB), tokenizer, checkpoints, eval bundle.
@@ -121,7 +127,7 @@ volume = Volume.from_name("nanochat-vol", create_if_missing=True)
 # Create once with:
 #   modal secret create nanochat-secrets WANDB_API_KEY=...
 # (nanochat no longer needs HF_TOKEN; all datasets it downloads are public.)
-secret = Secret.from_name("nanochat-secrets")
+secret = Secret.from_name("nanochat-secrets") if WANDB else Secret.from_dict({})
 
 # Container image -- built once, cached by Modal until you change it.
 # Mirrors the environment setup block at the top of speedrun.sh:
@@ -194,6 +200,87 @@ def _torchrun(module: str, args: list | None = None, *, nproc: int) -> None:
                "-m", module, *(args or [])]
     print(f"\n>>> {command}\n")
     subprocess.run(command, cwd="/root/nanochat", check=True)
+
+
+def _recorded_torchrun(module: str, args: list, *, tag: str, stage: str, nproc: int) -> None:
+    """Persist final-architecture logs and wall time independently of W&B."""
+    log_dir = Path(NANOCHAT_CACHE) / "part5" / tag
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / f"{stage}.log"
+    if log_path.exists():
+        raise FileExistsError(f"Refusing to overwrite existing run log: {log_path}")
+    command = ["uv", "run", "torchrun", "--standalone", f"--nproc_per_node={nproc}",
+               "-m", module, *args]
+    started = time.time()
+    returncode = None
+    try:
+        with log_path.open("w", encoding="utf-8") as output:
+            output.write(json.dumps({"command": command, "started_unix": started}) + "\n")
+            output.flush()
+            with subprocess.Popen(command, cwd="/root/nanochat", stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True, bufsize=1) as process:
+                for line in process.stdout:
+                    print(line, end="", flush=True)
+                    output.write(line)
+                    output.flush()
+                returncode = process.wait()
+        if returncode:
+            raise subprocess.CalledProcessError(returncode, command)
+    finally:
+        (log_dir / f"{stage}.json").write_text(json.dumps({
+            "tag": tag, "stage": stage, "command": command,
+            "started_unix": started, "elapsed_seconds": time.time() - started,
+            "returncode": returncode, "gpu": GPU_PRETRAIN, "num_gpus": nproc,
+        }, indent=2), encoding="utf-8")
+        volume.commit()
+
+
+@app.function(image=image, secrets=[secret], volumes={VOLUME_MOUNT: volume}, cpu=1, memory=2048, timeout=300)
+def stage_part5_preflight() -> dict:
+    """Verify the frozen 32768-token tokenizer and data before GPU allocation."""
+    _setup_cache()
+    cache = Path(NANOCHAT_CACHE)
+    files = [cache / "tokenizer" / name for name in ("tokenizer.pkl", "token_bytes.pt")]
+    missing = [str(path) for path in files if not path.is_file()]
+    if missing:
+        raise FileNotFoundError("Tokenizer preparation must finish first; missing: " + ", ".join(missing))
+    tokenizer_info = subprocess.check_output(
+        ["uv", "run", "python", "-c",
+         "from nanochat.tokenizer import get_tokenizer; print(get_tokenizer().get_vocab_size())"],
+        cwd="/root/nanochat", text=True,
+    ).strip()
+    if tokenizer_info.splitlines()[-1] != "32768":
+        raise ValueError(f"Expected the Part 2 32768-token vocabulary, got {tokenizer_info}")
+    shards = sorted((cache / "base_data_climbmix").glob("*.parquet"))
+    if not shards or shards[-1].name != "shard_06542.parquet":
+        raise ValueError("Missing pinned validation shard shard_06542.parquet")
+    collisions = [f"final-d{depth}-s42" for depth in (8, 10, 12, 14)
+                  if (cache / "base_checkpoints" / f"final-d{depth}-s42").exists()]
+    if collisions:
+        raise FileExistsError(f"Existing final checkpoints require review before reuse: {collisions}")
+    wandb_check = subprocess.check_output(
+        ["uv", "run", "python", "-c",
+         "import wandb; r=wandb.init(project='nanochat', name='part5-preflight', "
+         "group='final', job_type='preflight'); print(r.url); r.finish()"],
+        cwd="/root/nanochat", text=True,
+    ).strip()
+    manifest = {
+        "tokenizer_sha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files},
+        "vocab_size": 32768, "validation_shard": shards[-1].name,
+        "validation_sha256": hashlib.sha256(shards[-1].read_bytes()).hexdigest(),
+        "shards": [{"name": path.name, "bytes": path.stat().st_size} for path in shards],
+        "variant": "final", "flags": VARIANTS["final"], "qk_norm": True,
+        "depths": [8, 10, 12, 14], "ratio": TARGET_PARAM_DATA_RATIO,
+        "context": 2048, "window_pattern": "SSSL",
+        "gpu": GPU_PRETRAIN, "scope": "steps 1 through 4 only",
+        "wandb_preflight_url": wandb_check.splitlines()[-1],
+    }
+    destination = cache / "part5"
+    destination.mkdir(exist_ok=True)
+    (destination / "preflight.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    volume.commit()
+    print(json.dumps(manifest, indent=2))
+    return manifest
 
 
 def _run(cmd: str) -> None:
@@ -274,6 +361,12 @@ def stage_data(num_shards: int = NUM_SHARDS) -> None:
     _setup_cache()
     print(f"Downloading {num_shards} ClimbMix shards...")
     _python("nanochat.dataset", [f"-n {num_shards}"])
+    data_dir = Path(NANOCHAT_CACHE) / "base_data_climbmix"
+    required = [data_dir / f"shard_{index:05d}.parquet" for index in range(num_shards)]
+    required.append(data_dir / "shard_06542.parquet")
+    missing = [str(path) for path in required if not path.is_file() or path.stat().st_size == 0]
+    if missing:
+        raise RuntimeError(f"Dataset downloader did not supply every required shard: {missing}")
     volume.commit()
     print(f"Done: {num_shards} shards downloaded.")
 
@@ -286,8 +379,9 @@ def stage_data(num_shards: int = NUM_SHARDS) -> None:
     image=image,
     secrets=[secret],
     volumes={VOLUME_MOUNT: volume},
-    gpu="H100:1",
-    timeout=60 * 30,
+    cpu=8,
+    memory=32768,
+    timeout=60 * 60,
 )
 def stage_tokenizer() -> None:
     """
@@ -387,12 +481,139 @@ def stage_pretrain(
         "--save-every=1000",    # checkpoint every 1k steps for resilience
         *VARIANTS[variant],
     ]
+    if variant == "final":
+        # CORE and samples are measured in the separate post-pretrain stage.
+        args.extend(["--max-seq-len=2048", "--window-pattern=SSSL",
+                     "--core-metric-every=-1", "--sample-every=-1"])
     if FP8:
         args.append("--fp8")
-    _torchrun("scripts.base_train", args, nproc=_N_PRETRAIN_GPUS)
+    if variant == "final":
+        checkpoint_dir = Path(NANOCHAT_CACHE) / "base_checkpoints" / tag
+        if checkpoint_dir.exists():
+            raise FileExistsError(f"Refusing to overwrite checkpoint directory: {checkpoint_dir}")
+        _recorded_torchrun("scripts.base_train", args, tag=tag, stage="pretrain", nproc=_N_PRETRAIN_GPUS)
+    else:
+        _torchrun("scripts.base_train", args, nproc=_N_PRETRAIN_GPUS)
 
     volume.commit()
     print(f"Pretraining complete: {tag}")
+
+
+def _part5_run_summary(depth: int) -> dict:
+    """Read measured logs/checkpoint metadata; never fill results from estimates."""
+    tag = _model_tag("final", depth, 42)
+    cache = Path(NANOCHAT_CACHE)
+    log_dir = cache / "part5" / tag
+    train_log = (log_dir / "pretrain.log").read_text(encoding="utf-8")
+    eval_log = (log_dir / "eval.log").read_text(encoding="utf-8")
+    meta_path = sorted((cache / "base_checkpoints" / tag).glob("meta_*.json"))[-1]
+    metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+    train_runtime = json.loads((log_dir / "pretrain.json").read_text(encoding="utf-8"))
+    eval_runtime = json.loads((log_dir / "eval.json").read_text(encoding="utf-8"))
+    def integer(label):
+        return int(re.search(rf"^{label}\s*:\s*([\d,]+)", train_log, re.MULTILINE)[1].replace(",", ""))
+    speeds = [int(value.replace(",", "")) for value in re.findall(r"tok/sec:\s*([\d,]+)", train_log)]
+    eval_csv = cache / "base_eval" / f"{tag}_{metadata['step']:06d}.csv"
+    with eval_csv.open(encoding="utf-8") as source:
+        core = next(float(row[2]) for row in csv.reader(source) if row[0].strip() == "CORE")
+    elapsed = train_runtime["elapsed_seconds"] + eval_runtime["elapsed_seconds"]
+    urls = re.findall(r"https://[^\s\x1b]+", train_log + "\n" + eval_log)
+    result = {
+        "tag": tag, "depth": depth, "gpus": 1,
+        "scaling_params": integer("transformer_matrices") + integer("lm_head"),
+        "total_params": integer("total"),
+        "tokens": metadata["step"] * metadata["total_batch_size"],
+        "val_bpb": float(re.findall(r"val bpb:\s*([\d.]+)", eval_log)[-1]),
+        "training_final_val_bpb": metadata["val_bpb"], "core": core,
+        "pretrain_wall_seconds": train_runtime["elapsed_seconds"],
+        "eval_wall_seconds": eval_runtime["elapsed_seconds"],
+        "training_loop_seconds": metadata["loop_state"]["total_training_time"],
+        "median_tokens_per_second": statistics.median(speeds[10:] or speeds),
+        "estimated_compute_usd": elapsed * (0.001097 + 4*0.0000131 + 32*0.00000222),
+        "cost_basis": "Published H100 rate plus requested CPU/RAM; not billing readback",
+        "wandb_urls": sorted(set(url for url in urls if "/runs/" in url)),
+        "model_config": metadata["model_config"],
+    }
+    (log_dir / "summary.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    return result
+
+
+@app.function(image=image, volumes={VOLUME_MOUNT: volume}, cpu=0.125, memory=512,
+              timeout=24*60*60, scaledown_window=2)
+def run_part5_small(budget_usd: float = 45.0) -> dict:
+    """Detached, sequential smoke + d8/10/12/14 pretrain/eval; stops at step 4.
+
+    Data/tokenizer preparation must finish first. Reserve $5 of the user's $50
+    for that preparation and overhead. This is a runtime-based spending guard,
+    not a provider billing limit. No d20, fitting, or SFT is invoked here.
+    """
+    if not 0 < budget_usd <= 45:
+        raise ValueError("Small-run budget must be positive and at most $45")
+    if not WANDB or GPU_PRETRAIN != "H100:1":
+        raise ValueError("Step 4 requires W&B enabled and exactly one H100")
+    _setup_cache()
+    destination = Path(NANOCHAT_CACHE) / "part5"
+    destination.mkdir(exist_ok=True)
+    state_path = destination / "execution.json"
+    if state_path.exists():
+        raise FileExistsError("Review the existing execution.json before restarting the sequence")
+    state = {"status": "preflight", "budget_usd": budget_usd, "spent_estimate_usd": 0.0,
+             "started_unix": time.time(), "stages": [], "runs": []}
+    def save():
+        state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        volume.commit()
+    def gpu_stage(function, stage, **kwargs):
+        remaining = budget_usd - state["spent_estimate_usd"]
+        rate = 0.001097 + 4*0.0000131 + 32*0.00000222
+        timeout = min(PRETRAIN_TIMEOUT_SEC, int(remaining / rate) - 120)
+        if timeout < 300:
+            raise RuntimeError("Insufficient remaining budget for another stage")
+        state["status"] = stage
+        save()
+        started = time.time()
+        try:
+            function.with_options(cpu=(4, 4), memory=(32768, 32768),
+                                  scaledown_window=2, timeout=timeout).remote(**kwargs)
+        finally:
+            elapsed = time.time() - started
+            volume.reload()
+            cost = (elapsed + 30) * rate
+            state["spent_estimate_usd"] += cost
+            state["stages"].append({"stage": stage, "elapsed_seconds": elapsed,
+                                    "estimated_usd": cost})
+            save()
+    save()
+    try:
+        state["preflight"] = stage_part5_preflight.remote()
+        volume.reload()
+        save()
+        gpu_stage(smoke_test, "smoke", variant="final", seed=42)
+        smoke = (destination / "final-d12-s42-smoke" / "smoke.log").read_text(encoding="utf-8")
+        losses = [float(value) for value in re.findall(r"\| loss:\s*([\d.]+)", smoke)]
+        if len(losses) < 2 or losses[-1] >= losses[0]:
+            raise RuntimeError("Smoke test did not show falling training loss; inspect its log")
+        for depth in (8, 10, 12, 14):
+            gpu_stage(stage_pretrain, f"d{depth}-pretrain", variant="final", depth=depth)
+            gpu_stage(stage_post_pretrain_eval, f"d{depth}-eval", variant="final", depth=depth)
+            state["runs"].append(_part5_run_summary(depth))
+            save()
+            fields = ["tag", "depth", "gpus", "scaling_params", "total_params", "tokens",
+                      "val_bpb", "core", "pretrain_wall_seconds", "eval_wall_seconds",
+                      "median_tokens_per_second", "estimated_compute_usd", "wandb_urls"]
+            with (destination / "run_log.csv").open("w", newline="", encoding="utf-8") as output:
+                writer = csv.DictWriter(output, fieldnames=fields, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(state["runs"])
+            volume.commit()
+        state["status"] = "completed-through-step-4"
+    except BaseException as error:
+        state["status"] = "failed"
+        state["error"] = f"{type(error).__name__}: {error}"
+        raise
+    finally:
+        state["updated_unix"] = time.time()
+        save()
+    return state
 
 
 # =============================================================================
@@ -437,7 +658,12 @@ def stage_post_pretrain_eval(
     tag = _model_tag(variant, depth, seed)
 
     print(f"Running base model evaluation for {tag} (CORE + bpb + samples)...")
-    _torchrun(
+    runner = _torchrun
+    extra = {}
+    if variant == "final":
+        runner = _recorded_torchrun
+        extra = {"tag": tag, "stage": "eval"}
+    runner(
         "scripts.base_eval",
         [
             f"--model-tag={tag}",
@@ -446,6 +672,7 @@ def stage_post_pretrain_eval(
             f"--wandb-group={variant}",
         ],
         nproc=_N_PRETRAIN_GPUS,
+        **extra,
     )
 
     volume.commit()
@@ -708,7 +935,10 @@ def smoke_test(variant: str = DEFAULT_VARIANT, seed: int = DEFAULT_SEED, steps: 
     ]
     if FP8:
         args.append("--fp8")
-    _torchrun("scripts.base_train", args, nproc=1)
+    if variant == "final":
+        _recorded_torchrun("scripts.base_train", args, tag=tag, stage="smoke", nproc=1)
+    else:
+        _torchrun("scripts.base_train", args, nproc=1)
     print("\nSmoke test passed. Check WandB for val/bpb and resid_rms/* under the 'smoke' group.")
 
 
