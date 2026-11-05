@@ -18,6 +18,7 @@ N_EMBD = 64
 VARIANTS = [
     dict(peri_ln=True),
     dict(peri_ln=True, window_pattern="L"), # full attention on every layer
+    dict(peri_ln=True, rope_pattern="RRRN", qk_norm=False),
 ]
 
 

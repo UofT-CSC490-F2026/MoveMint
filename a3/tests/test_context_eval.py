@@ -20,10 +20,6 @@ class ContextEvalTests(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory()
         cls.work = Path(cls.temporary.name) / "source"
         shutil.copytree(ROOT / "nanochat", cls.work)
-        runner_spec = importlib.util.spec_from_file_location("context_test_runner", ROOT / "run.py")
-        runner = importlib.util.module_from_spec(runner_spec)
-        runner_spec.loader.exec_module(runner)
-        runner.prepare_experiment(cls.work, ROOT / "experiments/part4/part4.patch", Path(cls.temporary.name))
         sys.path.insert(0, str(cls.work))
         cls.environment = patch.dict(os.environ, {"NANOCHAT_BASE_DIR": str(Path(cls.temporary.name) / "cache")})
         cls.environment.start()

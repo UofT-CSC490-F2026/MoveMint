@@ -19,7 +19,7 @@ def launch(plan):
              .pip_install(*project["project"]["dependencies"], "requests", "pyyaml")
              .add_local_dir(root / "nanochat", remote_path="/opt/a3/nanochat",
                             ignore=[".venv", ".git", "__pycache__"])
-             .add_local_dir(root / "experiments", remote_path="/opt/a3/experiments")
+             .add_local_file(root / "variants.py", remote_path="/opt/a3/variants.py")
              .add_local_file(root / "run.py", remote_path="/opt/a3/run.py"))
     volume = modal.Volume.from_name("movemint-a3", create_if_missing=True)
     app = modal.App("movemint-a3")

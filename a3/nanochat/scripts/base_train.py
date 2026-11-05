@@ -13,6 +13,9 @@ python -m scripts.base_train --depth=4 --max-seq-len=512 --device-batch-size=1 -
 
 import os
 os.environ["PYTORCH_ALLOC_CONF"] = "expandable_segments:True"
+import sys
+if "--disable-compile" in sys.argv:
+    os.environ["TORCH_COMPILE_DISABLE"] = "1"
 import gc
 import json
 import time
@@ -29,7 +32,7 @@ from nanochat.gpt import GPT, GPTConfig, Linear
 from nanochat.dataloader import tokenizing_distributed_data_loader_bos_bestfit, tokenizing_distributed_data_loader_with_state_bos_bestfit
 from nanochat.common import compute_init, compute_cleanup, print0, DummyWandb, print_banner, get_base_dir, autodetect_device_type, get_peak_flops, COMPUTE_DTYPE, COMPUTE_DTYPE_REASON, is_ddp_initialized
 from nanochat.tokenizer import get_tokenizer, get_token_bytes
-from nanochat.checkpoint_manager import save_checkpoint, load_checkpoint
+from nanochat.checkpoint_manager import save_checkpoint, load_checkpoint, validate_resume_config
 from nanochat.loss_eval import evaluate_bpb
 from nanochat.engine import Engine
 from nanochat.flash_attention import HAS_FA3
@@ -41,8 +44,11 @@ print_banner()
 parser = argparse.ArgumentParser(description="Pretrain base model")
 # Logging
 parser.add_argument("--run", type=str, default="dummy", help="wandb run name ('dummy' disables wandb logging)")
+parser.add_argument("--wandb-group", type=str, default=None, help="W&B group for a variant across seeds")
 # Runtime
+parser.add_argument("--disable-compile", action="store_true", help="disable model and optimizer compilation for local portability")
 parser.add_argument("--device-type", type=str, default="", help="cuda|cpu|mps (empty = autodetect)")
+parser.add_argument("--seed", type=int, default=42, help="weight initialization seed; data order is unchanged")
 # FP8 training
 parser.add_argument("--fp8", action="store_true", help="enable FP8 training (requires H100+ GPU)")
 parser.add_argument("--fp8-recipe", type=str, default="tensorwise", choices=["rowwise", "tensorwise"], help="FP8 scaling recipe: tensorwise (faster, recommended) or rowwise (more accurate but slower)")
@@ -52,6 +58,9 @@ parser.add_argument("--aspect-ratio", type=int, default=64, help="model_dim = de
 parser.add_argument("--head-dim", type=int, default=128, help="target head dimension for attention")
 parser.add_argument("--max-seq-len", type=int, default=2048, help="max context length")
 parser.add_argument("--window-pattern", type=str, default="SSSL", help="sliding window pattern tiled across layers: L=full, S=half context (e.g. 'SSL')")
+parser.add_argument("--peri-ln", action="store_true", help="normalize attention and MLP outputs with learnable gains")
+parser.add_argument("--rope-pattern", type=str, default="R", help="R=RoPE, N=NoPE per layer; RRRN pairs with SSSL windows")
+parser.add_argument("--no-qk-norm", action="store_true", help="disable QK normalization and its 1.2 scaling")
 # Training horizon (only one used, in order of precedence)
 parser.add_argument("--num-iterations", type=int, default=-1, help="explicit number of optimization steps (-1 = disable)")
 parser.add_argument("--target-flops", type=float, default=-1.0, help="calculate num_iterations to reach target_flops (-1 = disable)")
@@ -67,6 +76,8 @@ parser.add_argument("--scalar-lr", type=float, default=0.5, help="learning rate 
 parser.add_argument("--warmup-steps", type=int, default=40, help="number of steps for LR warmup")
 parser.add_argument("--warmdown-ratio", type=float, default=0.65, help="ratio of iterations for LR warmdown")
 parser.add_argument("--final-lr-frac", type=float, default=0.05, help="final LR as fraction of initial LR")
+parser.add_argument("--resume-checkpoint-dir", type=str, default=None, help="load a checkpoint from a separate stage directory")
+parser.add_argument("--schedule-iterations", type=int, default=-1, help="shared schedule horizon across short/long stages; must be >= num-iterations")
 parser.add_argument("--resume-from-step", type=int, default=-1, help="resume training from this step (-1 = disable)")
 # Evaluation
 parser.add_argument("--eval-every", type=int, default=250, help="evaluate val bpb every N steps (-1 = disable)")
@@ -78,12 +89,18 @@ parser.add_argument("--save-every", type=int, default=-1, help="save checkpoints
 # Output
 parser.add_argument("--model-tag", type=str, default=None, help="override model tag for checkpoint directory name")
 args = parser.parse_args()
+if args.resume_checkpoint_dir and args.resume_from_step < 0:
+    parser.error("--resume-checkpoint-dir requires --resume-from-step")
+if args.resume_from_step >= 0 and args.num_iterations > 0 and args.resume_from_step >= args.num_iterations:
+    parser.error("--num-iterations must exceed --resume-from-step")
+if args.schedule_iterations != -1 and (args.num_iterations < 1 or args.schedule_iterations < args.num_iterations):
+    parser.error("--schedule-iterations requires explicit --num-iterations and must be >= it")
 user_config = vars(args).copy()  # for logging
 # -----------------------------------------------------------------------------
 # Compute init and wandb logging
 
 device_type = autodetect_device_type() if args.device_type == "" else args.device_type
-ddp, ddp_rank, ddp_local_rank, ddp_world_size, device = compute_init(device_type)
+ddp, ddp_rank, ddp_local_rank, ddp_world_size, device = compute_init(device_type, seed=args.seed)
 master_process = ddp_rank == 0 # this process will do logging, checkpointing etc.
 synchronize = torch.cuda.synchronize if device_type == "cuda" else lambda: None
 get_max_memory = torch.cuda.max_memory_allocated if device_type == "cuda" else lambda: 0
@@ -97,7 +114,7 @@ print0(f"COMPUTE_DTYPE: {COMPUTE_DTYPE} ({COMPUTE_DTYPE_REASON})")
 
 # wandb logging init
 use_dummy_wandb = args.run == "dummy" or not master_process
-wandb_run = DummyWandb() if use_dummy_wandb else wandb.init(project="nanochat", name=args.run, config=user_config)
+wandb_run = DummyWandb() if use_dummy_wandb else wandb.init(project="nanochat", name=args.run, group=args.wandb_group, config=user_config)
 
 # Flash Attention status
 from nanochat.flash_attention import USE_FA3
@@ -137,6 +154,9 @@ def build_model_meta(depth):
         sequence_len=args.max_seq_len, vocab_size=vocab_size,
         n_layer=depth, n_head=num_heads, n_kv_head=num_heads, n_embd=model_dim,
         window_pattern=args.window_pattern,
+        peri_ln=args.peri_ln,
+        rope_pattern=args.rope_pattern,
+        qk_norm=not args.no_qk_norm,
     )
     with torch.device("meta"):
         model_meta = GPT(config)
@@ -157,7 +177,11 @@ checkpoint_dir = os.path.join(base_dir, "base_checkpoints", output_dirname)
 resuming = args.resume_from_step != -1
 if resuming:
     print0(f"Resuming optimization from step {args.resume_from_step}")
-    model_data, optimizer_data, meta_data = load_checkpoint(checkpoint_dir, args.resume_from_step, device, load_optimizer=True, rank=ddp_rank)
+    resume_dir = args.resume_checkpoint_dir or checkpoint_dir
+    model_data, optimizer_data, meta_data = load_checkpoint(resume_dir, args.resume_from_step, device, load_optimizer=True, rank=ddp_rank)
+    resume_batch_size = meta_data["total_batch_size"] if args.total_batch_size == -1 else args.total_batch_size
+    validate_resume_config(model_config_kwargs, meta_data, resume_batch_size,
+                           ddp_world_size, args.schedule_iterations)
     model.load_state_dict(model_data, strict=True, assign=True)
     del model_data # free up this memory after the copy
 
@@ -242,8 +266,23 @@ def disable_fp8(model):
 # -----------------------------------------------------------------------------
 # Compile the model
 
+@torch.no_grad()
+def residual_rms_per_layer(m, idx):
+    """Measure each block's residual RMS for all architecture variants."""
+    rms = []
+    hooks = [block.register_forward_hook(
+        lambda mod, inp, out: rms.append(out.float().pow(2).mean().sqrt().item())
+    ) for block in m.transformer.h]
+    try:
+        m(idx)
+    finally:
+        for hook in hooks:
+            hook.remove()
+    return rms
+
+
 orig_model = model # original, uncompiled model, for saving raw model state_dict and for inference/evaluation (because the shapes may change shape)
-model = torch.compile(model, dynamic=False) # the inputs to model will never change shape so dynamic=False is safe
+model = model if args.disable_compile else torch.compile(model, dynamic=False) # the inputs to model will never change shape so dynamic=False is safe
 
 # -----------------------------------------------------------------------------
 # Scaling laws and muP extrapolations to determine the optimal training horizon, batch size, learning rates, weight decay.
@@ -277,6 +316,8 @@ B_REF = 2**19 # optimal batch size at d12 ~= 524,288 tokens (measured empiricall
 # We follow the Power Lines paper (Bopt ∝ D^0.383), ref: https://arxiv.org/abs/2505.13738
 # The optimal batch size grows as approximately D^0.383, so e.g. if D doubles from d12 to d24, B should grow by 2^0.383 ≈ 1.3x.
 total_batch_size = args.total_batch_size # user-provided override is possible
+if resuming and total_batch_size == -1:
+    total_batch_size = meta_data["total_batch_size"]
 if total_batch_size == -1:
     batch_size_ratio = target_tokens / D_REF
     predicted_batch_size = B_REF * batch_size_ratio ** 0.383
@@ -351,6 +392,9 @@ elif args.target_param_data_ratio > 0:
     print0(f"Calculated number of iterations from target data:param ratio: {num_iterations:,}")
 else:
     raise ValueError("No training horizon specified")
+if resuming and args.resume_from_step >= num_iterations:
+    raise ValueError("Training horizon must exceed the resume step")
+schedule_iterations = args.schedule_iterations if args.schedule_iterations > 0 else num_iterations
 total_tokens = total_batch_size * num_iterations # the actual number of tokens we will train for
 print0(f"Total number of training tokens: {total_tokens:,}")
 print0(f"Tokens : Scaling params ratio: {total_batch_size * num_iterations / num_scaling_params:.2f}") # e.g. Chinchilla was ~20
@@ -359,19 +403,19 @@ print0(f"Total training FLOPs estimate: {num_flops_per_token * total_tokens:e}")
 # Learning rate schedule (linear warmup, constant, linear warmdown)
 def get_lr_multiplier(it):
     warmup_iters = args.warmup_steps
-    warmdown_iters = round(args.warmdown_ratio * num_iterations)
+    warmdown_iters = round(args.warmdown_ratio * schedule_iterations)
     if it < warmup_iters:
         return (it + 1) / warmup_iters
-    elif it <= num_iterations - warmdown_iters:
+    elif it <= schedule_iterations - warmdown_iters:
         return 1.0
     else:
-        progress = (num_iterations - it) / warmdown_iters
+        progress = (schedule_iterations - it) / warmdown_iters
         return progress * 1.0 + (1 - progress) * args.final_lr_frac
 
 # Momentum scheduler for Muon optimizer (warms up to 0.97, warms down to 0.90 during LR warmdown)
 def get_muon_momentum(it):
-    warmdown_iters = round(args.warmdown_ratio * num_iterations)
-    warmdown_start = num_iterations - warmdown_iters
+    warmdown_iters = round(args.warmdown_ratio * schedule_iterations)
+    warmdown_start = schedule_iterations - warmdown_iters
     if it < 400:
         frac = it / 400
         return (1 - frac) * 0.85 + frac * 0.97
@@ -383,7 +427,7 @@ def get_muon_momentum(it):
 
 # Weight decay scheduler for Muon optimizer (cosine decay to zero over the course of training)
 def get_weight_decay(it):
-    return weight_decay_scaled * 0.5 * (1 + math.cos(math.pi * it / num_iterations))
+    return weight_decay_scaled * 0.5 * (1 + math.cos(math.pi * it / schedule_iterations))
 
 # -----------------------------------------------------------------------------
 # Training loop
@@ -427,12 +471,19 @@ while True:
         print0(f"Step {step:05d} | Validation bpb: {val_bpb:.6f}")
         if val_bpb < min_val_bpb:
             min_val_bpb = val_bpb
-        wandb_run.log({
+        log_data = {
             "step": step,
             "total_training_flops": flops_so_far,
             "total_training_time": total_training_time,
             "val/bpb": val_bpb,
-        })
+        }
+        if master_process:
+            with disable_fp8(orig_model):
+                resid_rms = residual_rms_per_layer(orig_model, x[:2])
+            print0(f"Step {step:05d} | Residual RMS per layer: " + " ".join(f"{r:.2f}" for r in resid_rms))
+            log_data.update({f"resid_rms/layer_{i:02d}": r for i, r in enumerate(resid_rms)})
+            log_data["resid_rms/max"] = max(resid_rms)
+        wandb_run.log(log_data)
         model.train()
 
     # once in a while: estimate the CORE metric (all ranks participate)
@@ -482,6 +533,8 @@ while True:
             optimizer.state_dict(), # optimizer state
             { # metadata saved as json
                 "step": step,
+                "world_size": ddp_world_size,
+                "resume_checkpoint_dir": args.resume_checkpoint_dir,
                 "val_bpb": val_bpb, # loss at last step
                 "model_config": model_config_kwargs,
                 "user_config": user_config, # inputs to the training script

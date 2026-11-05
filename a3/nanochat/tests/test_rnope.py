@@ -55,9 +55,10 @@ def test_default_config_is_all_rope_with_qk_norm():
     assert config.qk_norm
 
 
-def test_invalid_rope_pattern_is_rejected():
-    with pytest.raises(AssertionError):
-        uses_rope(0, GPTConfig(rope_pattern="RX"))
+@pytest.mark.parametrize("pattern", ["", "RX"])
+def test_invalid_rope_pattern_is_rejected(pattern):
+    with pytest.raises(ValueError):
+        GPTConfig(rope_pattern=pattern)
 
 
 def test_rotation_is_skipped_on_nope_layers(monkeypatch):

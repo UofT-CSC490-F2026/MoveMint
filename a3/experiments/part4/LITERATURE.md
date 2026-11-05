@@ -20,7 +20,7 @@ Press et al. demonstrate length extrapolation using ALiBi, a different positiona
 
 **Our choice.** Keep the vendored model's RoPE frequencies unchanged for the initial experiment. This isolates the basic context-training curriculum without introducing a second positional-method ablation. We do not implement positional interpolation, ALiBi, or Xiong et al.'s adjusted-base-frequency method in Part 4.
 
-Evaluating checkpoint 1 at 1024 or 2048 is explicitly labeled extrapolation. Checkpoint 2 has actually trained at 2048. If extrapolated scores degrade, that is a result to report, not a reason to silently change its positional representation. A RoPE-scaling experiment would need its own patch and comparison.
+Evaluating checkpoint 1 at 1024 or 2048 is explicitly labeled extrapolation. Checkpoint 2 has actually trained at 2048. If extrapolated scores degrade, that is a result to report, not a reason to silently change its positional representation. A RoPE-scaling experiment would need its own explicit configuration and comparison.
 
 ## 3. Picochat size and tokenizer
 

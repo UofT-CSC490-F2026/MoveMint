@@ -17,6 +17,11 @@ def parse_args():
     cli.add_argument("--depth", type=int, default=4)
     cli.add_argument("--aspect-ratio", type=int, default=64)
     cli.add_argument("--head-dim", type=int, default=64)
+    cli.add_argument("--window-pattern", default="L", help="attention windows; Part 4 defaults to full attention")
+    cli.add_argument("--rope-pattern", default="R")
+    cli.add_argument("--peri-ln", action="store_true")
+    cli.add_argument("--no-qk-norm", action="store_true")
+    cli.add_argument("--seed", type=int, default=42, help="weight initialization seed")
     cli.add_argument("--device-type", choices=("cpu", "cuda", "mps"), default="cpu")
     cli.add_argument("--device-batch-size", type=int, default=1)
     cli.add_argument("--total-batch-size", type=int, default=2048, help="tokens per optimizer step, held constant across stages")
@@ -115,7 +120,8 @@ def preflight(args, cache, output):
     width = ((args.depth * args.aspect_ratio + args.head_dim - 1) // args.head_dim) * args.head_dim
     config = GPTConfig(sequence_len=args.long_length, vocab_size=vocab_size, n_layer=args.depth,
                        n_head=width // args.head_dim, n_kv_head=width // args.head_dim,
-                       n_embd=width, window_pattern="L")
+                       n_embd=width, window_pattern=args.window_pattern,
+                       peri_ln=args.peri_ln, rope_pattern=args.rope_pattern, qk_norm=not args.no_qk_norm)
     with torch.device("meta"):
         model = GPT(config)
     documents = select_documents(tokenizer, args.long_length, args.eval_docs, seed=42, max_scanned=args.eval_scan_docs)
@@ -155,7 +161,8 @@ def main():
     checkpoint_root = cache / "base_checkpoints"
     short_dir, long_dir = checkpoint_root / short_tag, checkpoint_root / long_tag
     common = ["--depth", args.depth, "--aspect-ratio", args.aspect_ratio,
-              "--head-dim", args.head_dim, "--window-pattern", "L",
+              "--head-dim", args.head_dim, "--window-pattern", args.window_pattern,
+              "--rope-pattern", args.rope_pattern, "--seed", args.seed,
               "--device-type", args.device_type, "--device-batch-size", args.device_batch_size,
               "--total-batch-size", args.total_batch_size, "--schedule-iterations", total_steps,
               "--warmup-steps", min(10, max(1, args.short_steps // 10)),
@@ -163,6 +170,10 @@ def main():
               "--eval-every", -1, "--core-metric-every", -1, "--sample-every", -1]
     if not args.compile:
         common.append("--disable-compile")
+    if args.peri_ln:
+        common.append("--peri-ln")
+    if args.no_qk_norm:
+        common.append("--no-qk-norm")
     config = dict(vars(args), total_steps=total_steps,
                   short_tokens=args.short_steps * args.total_batch_size,
                   long_tokens=args.long_steps * args.total_batch_size,

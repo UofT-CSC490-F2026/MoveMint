@@ -5,6 +5,7 @@ import os
 import re
 import json
 import logging
+from dataclasses import asdict
 import torch
 
 from nanochat.common import get_base_dir
@@ -37,6 +38,28 @@ def _patch_missing_keys(model_data, model_config):
     if "x0_lambdas" not in model_data:
         model_data["x0_lambdas"] = torch.zeros(n_layer)
         log0(f"Patching missing x0_lambdas in model data to 0.0")
+
+
+def validate_resume_config(current, metadata, total_batch_size, world_size, schedule_iterations):
+    """Allow longer context, but preserve architecture and optimizer continuation conditions.
+
+    GPTConfig supplies the baseline defaults absent from checkpoints predating the flags.
+    """
+    previous = dict(metadata["model_config"])
+    _patch_missing_config_keys(previous)
+    previous = asdict(GPTConfig(**previous))
+    current = asdict(GPTConfig(**current))
+    for key, value in current.items():
+        if key != "sequence_len" and previous[key] != value:
+            raise ValueError(f"Resume architecture mismatch for {key}: {previous[key]} != {value}")
+    if current["sequence_len"] < previous["sequence_len"]:
+        raise ValueError("Context continuation cannot shorten the trained sequence length")
+    if total_batch_size != metadata["total_batch_size"]:
+        raise ValueError("Keep total-batch-size fixed when continuing context training")
+    if metadata.get("world_size", 1) != world_size:
+        raise ValueError("Optimizer continuation requires the same distributed world size")
+    if metadata.get("user_config", {}).get("schedule_iterations", -1) != schedule_iterations:
+        raise ValueError("Use the same schedule-iterations in both stages")
 
 def save_checkpoint(checkpoint_dir, step, model_data, optimizer_data, meta_data, rank=0):
     if rank == 0:

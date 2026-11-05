@@ -1,56 +1,14 @@
-"""
-Run the RoPE-to-NoPE experiments on Modal.
+"""Shared Modal pipeline for all architecture presets in variants.py.
 
-Adapted from the CSC490 nanochat tutorial's Modal script (Angela Sha). Every
-stage takes a --variant and --seed, which pick the base_train flags from
-VARIANTS and a checkpoint tag of the form {variant}-d{depth}-s{seed}, so runs
-never overwrite each other and later stages load the right checkpoint.
+Run from the repository root, for example:
+    modal run a3/nanochat_modal.py::stage_data
+    modal run a3/nanochat_modal.py::stage_tokenizer
+    modal run a3/nanochat_modal.py::smoke_test --variant peri-ln-rnope-swa
+    modal run --detach a3/nanochat_modal.py --variant peri-ln --no-sft
 
-Usage (run from a3-rope-to-nope/)
----------------------------------
-Full pipeline for one variant and seed (mirrors `bash runs/speedrun.sh`):
-    modal run nanochat_modal.py --variant baseline
-    modal run nanochat_modal.py --variant rnope-swa --seed 1
-
-Skip SFT/chat and stop after base eval (enough to compare pretraining):
-    modal run nanochat_modal.py --variant rnope --no-sft
-
-Individual stages (to re-run one step; same --variant/--seed/--depth flags):
-    modal run nanochat_modal.py::stage_data
-    modal run nanochat_modal.py::stage_tokenizer
-    modal run nanochat_modal.py::stage_pretrain --variant rnope
-    modal run nanochat_modal.py::stage_post_pretrain_eval --variant rnope
-    modal run nanochat_modal.py::stage_sft --variant rnope
-    modal run nanochat_modal.py::stage_rl --variant rnope        # optional
-    modal run nanochat_modal.py::stage_chat_sample --variant rnope
-
-Cheap smoke test (60 steps on 1 H100; needs stage_data and stage_tokenizer first):
-    modal run nanochat_modal.py::smoke_test --variant rnope-swa
-
-Full smoke test (full d12 pretrain + SFT on 4 H100s, much more expensive):
-    modal run nanochat_modal.py::quick_test --variant rnope-swa
-
-Variants (see README.md)
-------------------------
-    baseline    upstream nanochat (RoPE everywhere, QK-Norm, SSSL windows)
-    no-qknorm   --no-qk-norm
-    rnope       --rope-pattern=RRRN
-    rnope-swa   --rope-pattern=RRRN --no-qk-norm
-
-Cost reference (8xH100 at ~$31/hr for the node)
------------------------------------------------
-    quick_test  d12, 8 shards    : ~15-30 min on 4xH100
-    speedrun    d24, 170 shards  : ~1.65 hr pretraining (+ eval, SFT)
-Each variant x seed is a separate pretraining run at that cost.
-
-Notes
------
-- Modal Volumes persist data between runs, so downloaded shards, the
-  tokenizer and checkpoints survive container restarts. Stages skip work
-  already done where possible. Data and tokenizer are shared by all variants.
-- The local nanochat/ folder is copied into the image, so code changes there
-  are picked up on the next `modal run`.
-- Last synced against nanochat repo commit 92d63d4.
+Data, tokenizer, checkpoints and evals retain the existing nanochat-vol layout.
+Model tags retain {variant}-d{depth}-s{seed}; repeated tags overwrite checkpoints.
+Adapted from the CSC490 nanochat tutorial Modal script (Angela Sha).
 """
 
 import os
@@ -58,6 +16,7 @@ import subprocess
 from pathlib import Path
 import modal
 from modal import App, Image as ModalImage, Volume, Secret
+from variants import VARIANTS
 
 # =============================================================================
 # CONFIGURATION
@@ -66,12 +25,6 @@ from modal import App, Image as ModalImage, Volume, Secret
 # ── Experiment variants ──────────────────────────────────────────────────────
 # Extra scripts.base_train flags per variant. The flags are stored in the
 # checkpoint, so eval/SFT/chat only need the matching --model-tag.
-VARIANTS = {
-    "baseline": [],
-    "no-qknorm": ["--no-qk-norm"],
-    "rnope": ["--rope-pattern=RRRN"],
-    "rnope-swa": ["--rope-pattern=RRRN", "--no-qk-norm"],
-}
 DEFAULT_VARIANT = "baseline"
 DEFAULT_SEED = 42  # matches base_train's default
 
@@ -157,7 +110,7 @@ NANOCHAT_LOCAL_DIR = Path(__file__).parent / "nanochat"
 # MODAL PRIMITIVES — App, Volume, Secret, Image
 # =============================================================================
 
-app = modal.App("nanochat-rope-to-nope")
+app = modal.App("nanochat-experiments")
 
 # Persistent network volume: survives container shutdowns.
 # Stores downloaded shards (~16GB), tokenizer, checkpoints, eval bundle.
@@ -191,6 +144,7 @@ image = (
         copy=True,
         ignore=[".venv", ".pytest_cache", "**/__pycache__", ".claude", "wandb"],
     )
+    .add_local_file(Path(__file__).parent / "variants.py", "/root/nanochat/variants.py", copy=True)
     .workdir("/root/nanochat")
 
     # Install uv
@@ -204,6 +158,8 @@ image = (
     })
     .run_commands(
         "cd /root/nanochat && uv sync --extra gpu --no-install-project",
+        # Upstream dataset/base_eval import these without declaring them in pyproject.toml.
+        "cd /root/nanochat && uv pip install 'requests>=2.32' 'pyyaml>=6.0'",
     )
 )
 
@@ -212,7 +168,7 @@ image = (
 # =============================================================================
 
 def _model_tag(variant: str, depth: int, seed: int) -> str:
-    """Checkpoint directory name for one run, e.g. rnope-swa-d24-s42."""
+    """Checkpoint directory name for one run, e.g. peri-ln-d12-s42."""
     if variant not in VARIANTS:
         raise ValueError(f"Unknown variant {variant!r}; choose from {sorted(VARIANTS)}")
     return f"{variant}-d{depth}-s{seed}"
@@ -233,24 +189,11 @@ def _python(module: str, args: list | None = None, *, cwd: str = "/root/nanochat
 
 
 def _torchrun(module: str, args: list | None = None, *, nproc: int) -> None:
-    """
-    Run a nanochat training script under torchrun for multi-GPU distributed execution.
-
-    Mirrors the pattern used throughout speedrun.sh:
-        torchrun --standalone --nproc_per_node=$NPROC_PER_NODE -m {module} -- {args}
-
-    torchrun spawns `nproc` processes (one per GPU), assigns each a local rank,
-    and sets up NCCL for gradient synchronisation across GPUs.
-    --standalone means single-node (no multi-machine rendezvous server needed).
-    The -- separates torchrun's own flags from the script's argument parser.
-    """
-    args = args or []
-    args_str = (" -- " + " ".join(args)) if args else ""
-    cmd = (
-        f"cd /root/nanochat && "
-        f"uv run torchrun --standalone --nproc_per_node={nproc} -m {module}{args_str}"
-    )
-    _run(cmd)
+    """Pass module arguments directly to torchrun without a shell or extra delimiter."""
+    command = ["uv", "run", "torchrun", "--standalone", f"--nproc_per_node={nproc}",
+               "-m", module, *(args or [])]
+    print(f"\n>>> {command}\n")
+    subprocess.run(command, cwd="/root/nanochat", check=True)
 
 
 def _run(cmd: str) -> None:
@@ -418,8 +361,8 @@ def stage_pretrain(
         --target-param-data-ratio   Tokens:params ratio (default 12; speedrun uses 8)
         --device-batch-size         Sequences per GPU per step (reduce if OOM)
         --fp8                       FP8 matmuls (H100+ only)
-        --rope-pattern              R/N per layer (RRRN pairs NoPE with full-attn layers)
-        --no-qk-norm                Disable QK-Norm
+        --peri-ln                   Also normalize each attention/MLP output (Peri-LN)
+        --matrix-lr                 Muon LR for weight matrices (default 0.02)
         --seed                      Weight-init seed (data order is unchanged)
         --model-tag                 Checkpoint directory name
         --run / --wandb-group       WandB run name ("dummy" to disable) and group
@@ -544,7 +487,7 @@ def stage_sft(
         - GSM8K:     ~8K math word problems with calculator tool use, x4 epochs
 
     --model-tag loads base_checkpoints/{tag}/ and saves to
-    chatsft_checkpoints/{tag}/. The RoPE pattern and QK-Norm setting come
+    chatsft_checkpoints/{tag}/. All architecture settings come
     from the base checkpoint, as do max_seq_len, batch sizes and LRs.
 
     chat_eval -i sft runs task-specific evals (ARC-Easy/Challenge, MMLU, GSM8K,
@@ -599,7 +542,7 @@ def stage_rl(
 
     This stage is NOT part of the default pipeline. Run it separately after
     stage_sft:
-        modal run nanochat_modal.py::stage_rl --variant rnope
+        modal run nanochat_modal.py::stage_rl --variant peri-ln
     """
     _setup_cache()
     tag = _model_tag(variant, depth, seed)
@@ -679,14 +622,14 @@ def main(
 
     Each stage is a separate Modal function call with its own container, GPU
     allocation, and log stream. If a stage fails, re-run it individually:
-        modal run nanochat_modal.py::stage_pretrain --variant rnope
+        modal run nanochat_modal.py::stage_pretrain --variant peri-ln
     """
     tag = _model_tag(variant, depth, seed)  # validates variant before spending anything
     run = dict(variant=variant, seed=seed, depth=depth)
 
     w = 64
     print("\n" + "=" * w)
-    print("nanochat RoPE-to-NoPE -- Modal Edition")
+    print("nanochat experiments -- Modal Edition")
     print(f"  variant={variant}  flags={VARIANTS[variant] or '(none)'}  tag={tag}")
     print(f"  depth={depth}  ratio={TARGET_PARAM_DATA_RATIO}  shards={NUM_SHARDS}  "
           f"gpu={GPU_PRETRAIN}  fp8={FP8}  wandb={WANDB}")
@@ -736,7 +679,8 @@ def smoke_test(variant: str = DEFAULT_VARIANT, seed: int = DEFAULT_SEED, steps: 
     Cheap check that a variant trains and logs to WandB before paying for a full run.
 
     Runs `steps` optimizer steps of the d12 model on 1 H100 (a few minutes,
-    well under $1), with a val-bpb eval at step 0, the middle and the end. Logs to WandB as {variant}-d12-s{seed}-smoke in the
+    well under $1), with a val-bpb eval and residual-norm log at step 0, the
+    middle and the end. Logs to WandB as {variant}-d12-s{seed}-smoke in the
     "smoke" group. Needs the data and tokenizer on the volume first:
         modal run nanochat_modal.py::stage_data
         modal run nanochat_modal.py::stage_tokenizer
@@ -765,7 +709,7 @@ def smoke_test(variant: str = DEFAULT_VARIANT, seed: int = DEFAULT_SEED, steps: 
     if FP8:
         args.append("--fp8")
     _torchrun("scripts.base_train", args, nproc=1)
-    print("\nSmoke test passed. Check WandB for val/bpb under the 'smoke' group.")
+    print("\nSmoke test passed. Check WandB for val/bpb and resid_rms/* under the 'smoke' group.")
 
 
 # =============================================================================
