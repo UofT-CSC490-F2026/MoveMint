@@ -24,11 +24,25 @@ Validation BPB$^*$ & 0.741233 & 0.743390 \\
 
 Recorded training-loop time (min)$^\dagger$ & 54.61 & 56.06 \\
 
+Mean throughput (M tokens/s)$^\ddagger$ & 1.617 & 1.576 \\
+
+Mean MFU (\%)$^\ddagger$ & 59.0 & 57.5 \\
+
+Estimated pretraining cost (USD)$^\S$ & 34.59 & 33.67 \\
+
 \bottomrule\end{tabular}
 
-\par\smallskip\begin{minipage}{0.97\linewidth}\footnotesize $^*$Both BPB values come from the same post-training evaluation: \texttt{scripts.base\_eval} on 20.97M ClimbMix validation tokens, one H100, device batch 16. $^\dagger$The loop counter excludes the first 11 updates and separate evaluation/checkpoint work; it is not end-to-end runtime. Both checkpoints record eight training processes. The final manifest confirms an 8$\times$H100 request and H200 execution; the baseline artifacts do not identify its requested or actual training GPU model.\end{minipage}\end{table}
+\par\smallskip\begin{minipage}{0.97\linewidth}\footnotesize $^*$Both BPB values come from the same post-training evaluation: \texttt{scripts.base\_eval} on 20.97M ClimbMix validation tokens, one H100, device batch 16. $^\dagger$The loop counter excludes the first 11 updates and separate evaluation/checkpoint work; it is not end-to-end runtime. Both checkpoints record eight training processes. The final manifest confirms an 8$\times$H100 request and H200 execution; the baseline artifacts do not identify its requested or actual training GPU model. $^\ddagger$Averaged over W\&B training logs from step 100 onward; MFU is nanochat's figure against the H100 dense BF16 peak, not the actual H200 peak. $^\S$Recorded wall time multiplied by Modal's 8$\times$H100 rate (\$32.48/h). That rate is an assumption for the baseline, whose GPU request is unverified. Its wall time also includes in-training validation and CORE evaluation.\end{minipage}\end{table}
 
 The combined model improves CORE by 0.006009 (0.6009 points on a 0--100 scale; 2.52\% relative). CORE is the mean chance-centered task score, rather than pooled accuracy. It improves 11 task accuracies, worsens 10 and ties 1. On validation BPB, however, the combined model is slightly worse: 0.743390 versus 0.741233, a change of +0.002157 (+0.29\% relative). This matches the direction and size of the Peri-LN-only BPB penalty observed at d12 in Part~2 (+0.30\%). The combined changes therefore trade a small increase in next-token loss for a small downstream gain; neither difference is large, and the CORE gain does not establish a universal improvement. Both models share the tokenizer, training shards and validation shard, so the comparison isolates the architecture. The baseline is also above the frozen scaling prediction (0.733810) by +0.007423, so the prediction's optimism (Section~\ref{p5:scaling}) is not specific to the combined architecture.
+
+\begin{figure}[H]\centering\includegraphics[width=0.72\linewidth]{part5/figures/d20_training_loss.pdf}
+
+\caption{D20 training loss (W\&B smoothed loss, logged every 100 steps). Top: both runs; bottom: combined minus baseline.}
+
+\label{p5:d20-training-figure}\end{figure}
+
+The training curves (Figure~\ref{p5:d20-training-figure}) nearly overlap. The combined model starts slower (+0.138 loss at step 100, +0.015 at step 500), catches up by about step 2000, and finishes slightly behind (+0.0038 at step 4900), consistent with its higher validation BPB.
 
 \begin{table}[H]\centering\small
 
@@ -51,6 +65,12 @@ OpenBookQA & 38.80 & 37.20 & -1.60 \\
 Operators & 17.14 & 15.71 & -1.43 \\
 
 \bottomrule\end{tabular}\end{table}
+
+\begin{figure}[H]\centering\includegraphics[width=0.72\linewidth]{part5/figures/d20_task_deltas.pdf}
+
+\caption{Per-task CORE accuracy change at d20, combined architecture minus baseline. Reading-comprehension tasks (BoolQ, SQuAD, CoQA) and several symbolic BIG-bench tasks gain; most commonsense multiple-choice tasks lose slightly.}
+
+\label{p5:d20-task-figure}\end{figure}
 
 \paragraph{Impact of each change.}
 
