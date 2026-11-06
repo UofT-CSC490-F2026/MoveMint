@@ -949,6 +949,49 @@ def stage_chat_sample(
 
 
 # =============================================================================
+# NEEDLE-IN-A-HAYSTACK EVAL
+# =============================================================================
+
+@app.function(
+    image=image,
+    secrets=[secret],
+    volumes={VOLUME_MOUNT: volume},
+    gpu="H100:1",
+    timeout=60 * 30,
+)
+def stage_needle_eval(
+    variant: str = DEFAULT_VARIANT,
+    seed: int = DEFAULT_SEED,
+    depth: int = DEPTH,
+    num_trials: int = 200,
+    distractors: int = 0,
+    distances: str = "20,100,400,800,1200,1900",
+) -> None:
+    """
+    Test long-range recall on an existing checkpoint, with no retraining.
+
+    Every variant gets identical trials. Results are saved on the volume as
+    needle_eval/{tag}_{step}_k{distractors}.csv and logged to WandB as
+    {tag}-needle-k{distractors}.
+    """
+    _setup_cache()
+    tag = _model_tag(variant, depth, seed)
+    _python(
+        "scripts.needle_eval",
+        [
+            f"--model-tag={tag}",
+            f"--num-trials={num_trials}",
+            f"--distractors={distractors}",
+            f"--distances={distances}",
+            f"--run={_wandb_run(tag, f'needle-k{distractors}')}",
+            f"--wandb-group={variant}",
+        ],
+    )
+    volume.commit()
+    print("Needle eval complete.")
+
+
+# =============================================================================
 # FULL PIPELINE (main entrypoint)
 # =============================================================================
 
@@ -1142,3 +1185,71 @@ def quick_test(variant: str = DEFAULT_VARIANT, seed: int = DEFAULT_SEED) -> None
 
     volume.commit()
     print("\nQuick test passed! Ready for the full run.")
+
+
+# =============================================================================
+# PART 3: HARDWARE BENCHMARK
+# =============================================================================
+
+BENCHMARK_VARIANT = "peri-ln"
+BENCHMARK_SEED = 42
+
+
+def _hardware_benchmark(hardware: str, steps: int, device_batch_size: int, variant: str) -> None:
+    """Run a fixed-step benchmark without touching the original checkpoints."""
+    _setup_cache()
+    base_tag = _model_tag(variant, DEPTH, BENCHMARK_SEED)
+    tag = f"{base_tag}-bench-{hardware}-{steps}steps"
+    args = [
+        f"--depth={DEPTH}",
+        f"--device-batch-size={device_batch_size}",
+        f"--seed={BENCHMARK_SEED}",
+        f"--model-tag={tag}",
+        f"--run={_wandb_run(tag)}",
+        "--wandb-group=hardware-benchmark",
+        f"--num-iterations={steps}",
+        "--eval-every=-1",
+        "--core-metric-every=-1",
+        "--sample-every=-1",
+        "--save-every=-1",
+        *VARIANTS[variant],
+    ]
+    _torchrun("scripts.base_train", args, nproc=1)
+    volume.commit()
+    print(f"Benchmark complete: {tag}")
+
+
+@app.function(
+    image=image,
+    secrets=[secret],
+    volumes={VOLUME_MOUNT: volume},
+    gpu="L40S",
+    timeout=PRETRAIN_TIMEOUT_SEC,
+)
+def bench_l40s(steps: int, device_batch_size: int = DEVICE_BATCH_SIZE,
+               variant: str = BENCHMARK_VARIANT) -> None:
+    _hardware_benchmark("l40s", steps, device_batch_size, variant)
+
+
+@app.function(
+    image=image,
+    secrets=[secret],
+    volumes={VOLUME_MOUNT: volume},
+    gpu="A100-80GB",
+    timeout=PRETRAIN_TIMEOUT_SEC,
+)
+def bench_a100(steps: int, device_batch_size: int = DEVICE_BATCH_SIZE,
+               variant: str = BENCHMARK_VARIANT) -> None:
+    _hardware_benchmark("a100", steps, device_batch_size, variant)
+
+
+@app.function(
+    image=image,
+    secrets=[secret],
+    volumes={VOLUME_MOUNT: volume},
+    gpu="H100!",
+    timeout=PRETRAIN_TIMEOUT_SEC,
+)
+def bench_h100(steps: int, device_batch_size: int = DEVICE_BATCH_SIZE,
+               variant: str = BENCHMARK_VARIANT) -> None:
+    _hardware_benchmark("h100", steps, device_batch_size, variant)

@@ -38,3 +38,6 @@ Run the shared baseline once for both ablations. The LR stability presets apply 
 The combined preset is an additional experiment, separate from the individual Part 2 ablations.
 
 Tests live in `../nanochat/tests/test_peri_ln.py` and `test_architecture_config.py`.
+
+Peri-LN checkpoints can also be compared on the needle-in-a-haystack recall eval described in
+[`../a3-rope-to-nope/README.md`](../a3-rope-to-nope/README.md#needle-in-a-haystack-eval).

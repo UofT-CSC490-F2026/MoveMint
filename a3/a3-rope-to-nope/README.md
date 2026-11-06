@@ -38,3 +38,16 @@ Run the shared baseline once for both ablations. Seeds change initialization, no
 
 Tests live in `../nanochat/tests/test_rnope.py` and `test_architecture_config.py` and cover
 layer alignment, normalization, training, checkpoint loading, and KV-cache consistency.
+
+## Needle-in-a-haystack eval
+
+The paper tests long-context recall with Needles and Ruler up to 256k tokens. Picochat trains at a
+2,048-token context, so [`scripts/needle_eval.py`](../nanochat/scripts/needle_eval.py) runs a smaller
+needle test on base checkpoints, with no retraining. Each trial plants a fact ("The secret code for
+Alice is 4821."), follows it with 20 to 1,900 tokens of validation text, and asks the model to complete
+the fact. Every variant gets identical trials, and a control prompt with a different code shows how much
+the model is guessing. `--distractors K` adds facts about other people to make the task harder.
+
+Run it with `stage_needle_eval` in `../nanochat_modal.py` (see [`../README.md`](../README.md)).
+Results are saved on the volume as `needle_eval/{tag}_{step}_k{K}.csv` and logged to W&B as
+`{tag}-needle-k{K}`. Tests live in `../nanochat/tests/test_needle_eval.py`.
