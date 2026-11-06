@@ -1,6 +1,6 @@
 # A3 report
 
-[`report.pdf`](report.pdf) is the compiled report (28 pages). `main.tex` is the master document; it includes the five parts in order.
+[`report.pdf`](report.pdf) is the compiled report (29 pages). `main.tex` is the master document; it includes the five parts in order.
 
 ```text
 main.tex, preamble.tex, references.tex   Master document, shared packages/macros, bibliography

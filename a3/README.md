@@ -13,6 +13,7 @@ The compiled report is [`reports/report.pdf`](reports/report.pdf); see [`reports
 | [`run.py`](run.py), [`modal_runner.py`](modal_runner.py) | Local/Modal runner for Part 4 and direct local training |
 | [`experiments/`](experiments/) | Design notes per part: [Peri-LN](experiments/part2/PERI_LN.md), [RoPE/NoPE](experiments/part2/RNOPE.md), [Part 4 evals](experiments/part4/EVALS.md), [Part 5 runs](experiments/part5/README.md) |
 | [`reports/`](reports/) | LaTeX report, figures, result data and the scripts that build them |
+| [`run-data/`](run-data/) | Raw Part 2 and 3 run outputs downloaded from Modal: per-task CORE (`base_eval/`), checkpoint configs, needle evals, hardware logs |
 | [`tests/`](tests/) | Runner tests; model tests are in `nanochat/tests/` |
 
 ## Architecture flags
