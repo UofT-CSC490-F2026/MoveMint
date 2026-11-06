@@ -1,0 +1,49 @@
+{
+  "baseline_core": 0.238619,
+  "final_core": 0.244628,
+  "core_delta": 0.006009000000000014,
+  "core_relative_change_pct": 2.518240374823469,
+  "baseline_checkpoint_val_bpb": 0.7385455380472812,
+  "final_posttrain_val_bpb": 0.74339,
+  "bpb_protocol": "Baseline: checkpoint validation, configured 41943040 tokens; final: post-training, 20971520 tokens. Not matched BPB protocols.",
+  "baseline_training_loop_seconds": 3276.571586370468,
+  "final_training_loop_seconds": 3363.6164186000824,
+  "training_loop_change_pct": 2.656582648512673,
+  "tasks_improved": 11,
+  "tasks_worse": 10,
+  "tasks_tied": 1,
+  "matched_user_config_keys": [
+    "seed",
+    "fp8",
+    "fp8_recipe",
+    "depth",
+    "aspect_ratio",
+    "head_dim",
+    "max_seq_len",
+    "window_pattern",
+    "target_param_data_ratio",
+    "device_batch_size",
+    "embedding_lr",
+    "unembedding_lr",
+    "weight_decay",
+    "matrix_lr",
+    "scalar_lr",
+    "warmup_steps",
+    "warmdown_ratio",
+    "final_lr_frac"
+  ],
+  "limitations": [
+    "Both architecture changes toggle together; individual effects and interactions are not identified",
+    "One seed; no significance claim",
+    "Baseline tokenizer/data hashes and post-eval command not supplied",
+    "Baseline actual GPU model not recorded; runtime is descriptive"
+  ],
+  "source_sha256": {
+    "data/baseline-d20/meta_004980.json": "983234e19c79be141c5e750927515980fb1539971c2ead036da3611ad8bab670",
+    "data/final-d20/meta_004980.json": "6ccc29974d9d8cd96c8dc0cc55d09a701e26263a81b7130092162d31e739b0ba",
+    "data/baseline-d20/baseline-d20-s42_004980.csv": "2ece0993a94c0da3c60fe47b924967e8ad57f383251c99d84034bc35dd61f2e5",
+    "data/final-d20/final-d20-s42_004980.csv": "bdca5be042026a188f97b4f3124848e8b6b584e0ca48a318131665bbadcfb370",
+    "data/final-d20/eval.log": "b86a1b00e7abd31b8b5fa805f6e63514e0d05d42d6c2b955fc38fa908d5a8898",
+    "data/final-d20/eval.json": "fe779d155c987096f83751e899457b7b144d0af77533d56a94325c6b9954f1c3"
+  }
+}

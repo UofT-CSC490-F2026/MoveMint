@@ -2,6 +2,14 @@
 
 ## Four-point update and d20 evaluation
 
+D20 evaluation completed successfully (return code 0) in 1,805 seconds.
+Final validation BPB is **0.743390**, and CORE is **0.244628**.
+The four-point prediction error is +0.009580 BPB (1.29% absolute relative error).
+Raw final evaluation artifacts are saved in `reports/part5/data/final-d20/`.
+The supplied d20 baseline has CORE 0.238619, a combined-architecture gain of
+0.006009 (2.52% relative). Baseline checkpoint BPB and final post-training BPB
+use different evaluation protocols, as documented in `reports/part5/RESULTS.md`.
+
 All four calibration models have completed training and final evaluation.
 D14 validation BPB is 0.816631 and CORE is 0.161742.
 The separately frozen four-point fit uses d8/d10/d12/d14 and predicts d20

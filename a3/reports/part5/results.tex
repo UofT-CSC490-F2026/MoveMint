@@ -1,0 +1,55 @@
+\subsection{Final d20 results and impact of the architecture changes}\label{p5:results}
+
+We compare the supplied \texttt{baseline-d20-s42} checkpoint with \texttt{final-d20-s42}. Both finish at update 4980 after 5.222B tokens, with 20 layers, width 1,280, 2,048-token context, SSSL windows, QK normalization, seed 42, FP8 and matching optimizer and learning-rate settings. The baseline uses Pre-LN and RoPE throughout; the final model enables Peri-LN and the RRRN RoPE/NoPE pattern together.
+
+\begin{table}[H]\centering\small
+
+\caption{D20 baseline versus combined architecture. Higher CORE is better; lower BPB is better.}
+
+\label{p5:d20-results}
+
+\begin{tabular}{lrr}\toprule Measure & Baseline d20 & Peri-LN + RRRN d20 \\ \midrule
+
+Peri-LN & Off & On \\
+
+Positional pattern & R (all RoPE) & RRRN \\
+
+CORE (22 tasks) & 0.238619 & 0.244628 \\
+
+Available validation BPB$^*$ & 0.738546 & 0.743390 \\
+
+Recorded training-loop time (min)$^\dagger$ & 54.61 & 56.06 \\
+
+\bottomrule\end{tabular}
+
+\par\smallskip\begin{minipage}{0.97\linewidth}\footnotesize $^*$Baseline BPB is the checkpoint's in-training validation value (configured 41.94M tokens); final BPB is post-training evaluation on 20.97M tokens. These are different protocols. $^\dagger$The loop counter excludes the first 11 updates and separate evaluation/checkpoint work; it is not end-to-end runtime. Baseline actual GPU hardware is not supplied.\end{minipage}\end{table}
+
+The combined model improves CORE by 0.006009 (0.6009 points on a 0--100 scale; 2.52\% relative). CORE is the mean chance-centered task score, rather than pooled accuracy. It improves 11 task accuracies, worsens 10 and ties 1. Its available BPB is higher than the baseline checkpoint value, but the differing BPB protocols prevent treating this as a controlled loss regression. Thus the observed downstream gain is modest and does not establish a universal improvement. The supplied baseline artifacts omit tokenizer/data hashes and its final evaluation command; matching metadata supports comparability, but does not establish identical evaluation inputs.
+
+\begin{table}[H]\centering\small
+
+\caption{Largest task-accuracy gains and losses. Differences are percentage points, not relative percentages.}
+
+\label{p5:d20-task-changes}
+
+\begin{tabular}{lrrr}\toprule Task & Baseline (\%) & Combined (\%) & Change (pp) \\ \midrule
+
+BoolQ & 58.13 & 62.57 & +4.43 \\
+
+Dyck languages & 9.90 & 13.80 & +3.90 \\
+
+SQuAD & 38.79 & 41.32 & +2.53 \\
+
+Repeat-copy logic & 3.12 & 0.00 & -3.12 \\
+
+OpenBookQA & 38.80 & 37.20 & -1.60 \\
+
+Operators & 17.14 & 15.71 & -1.43 \\
+
+\bottomrule\end{tabular}\end{table}
+
+\paragraph{Impact of each change.}
+
+\textbf{Peri-LN} adds normalization of sublayer outputs before residual addition. Its intended benefit is more stable activation and gradient scaling~\cite{periln}; the completed combined run shows it is trainable at d20, but does not quantify its standalone quality gain. \textbf{RRRN} removes RoPE in every fourth, full-context layer while retaining positional local layers, motivated by the hybrid attention design~\cite{ropenope}. The mixed task changes show a trade-off rather than improvement on every benchmark; a 2,048-token evaluation does not establish a long-context advantage. \textbf{QK normalization and SSSL windows} remain enabled in both runs and cannot explain the difference as changed factors.
+
+The measured CORE increase belongs to \emph{Peri-LN and RRRN together}. Separate d20 Peri-LN-only and RRRN-only runs would be needed to distinguish their individual effects and interaction; those results are not present in the supplied artifacts. The recorded loop time rises by 2.66\%, but without verified identical hardware this is descriptive, not an isolated architecture overhead. With one seed per configuration, we make no statistical-significance claim.

@@ -1,0 +1,24 @@
+{
+  "tag": "final-d20-s42",
+  "stage": "eval",
+  "command": [
+    "uv",
+    "run",
+    "torchrun",
+    "--standalone",
+    "--nproc_per_node=1",
+    "-m",
+    "--",
+    "scripts.base_eval",
+    "--model-tag=final-d20-s42",
+    "--eval=core,bpb",
+    "--device-batch-size=16",
+    "--run=final-d20-s42-eval",
+    "--wandb-group=final"
+  ],
+  "started_unix": 1793932358.3818579,
+  "elapsed_seconds": 1805.1655008792877,
+  "returncode": 0,
+  "gpu": "H100:1",
+  "num_gpus": 1
+}

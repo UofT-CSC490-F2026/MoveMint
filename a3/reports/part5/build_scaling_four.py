@@ -1,4 +1,4 @@
-"""Render the default four-run scaling analysis without reading d20 scores."""
+"""Verify the frozen four-run fit, then display the held-out d20 results."""
 import csv
 import json
 from pathlib import Path
@@ -22,6 +22,10 @@ def main():
         assert fit([r for r in rows if r["depth"] != model["omitted_depth"]]) == {
             k: model[k] for k in ("a", "alpha")}
     a, alpha = coefficients["a"], coefficients["alpha"]
+    results = json.loads((DATA / "d20_comparison_summary.json").read_text())
+    actual_bpb = results["final_posttrain_val_bpb"]
+    error = actual_bpb - frozen["predicted_bpb"]
+    relative_error = 100*abs(error)/actual_bpb
     equation = rf"\widehat{{\mathrm{{BPB}}}}(N)={a:.6f}\left(\frac{{N}}{{10^8}}\right)^{{-{alpha:.6f}}}"
     tex = [
         r"\subsection{Scaling methodology: metric and literature rationale}\label{p5:scaling-methodology}",
@@ -66,10 +70,15 @@ def main():
             r"and curve-form uncertainty are absent from this range.",
             rf"This prediction was frozen at \texttt{{{frozen['frozen_at_utc'][:19].replace('T', ' ')}}} UTC, "
             r"before launching d20's BPB/CORE evaluation. D20 training had already completed; "
-            r"its validation and final evaluation were deferred until after prediction. "
-            r"Actual d20 BPB, CORE and prediction error remain to be added after evaluation.",
+            r"its validation and final evaluation were deferred until after prediction.",
+            rf"D20's measured validation BPB is \textbf{{{actual_bpb:.6f}}}, giving an "
+            rf"actual-minus-predicted error of $+{error:.6f}$ ({relative_error:.2f}\% absolute relative error). "
+            r"The fit is optimistic, consistent with the anticipated loss-floor risk. The observation "
+            r"also lies above the leave-one-out range, illustrating that this range omits curve-form "
+            r"uncertainty. D20 remains excluded from fitting; its CORE result is reported in "
+            r"Section~\ref{p5:results}.",
             r"\begin{figure}[H]\centering\includegraphics[width=0.76\linewidth]{part5/figures/scaling_four_point.pdf}",
-            r"\caption{Fit to all four calibration runs and d20 prediction. "
+            r"\caption{Fit to all four calibration runs, frozen d20 prediction and held-out d20 observation. "
             r"Dotted curves show leave-one-out sensitivity, not confidence bounds.}",
             r"\label{p5:scaling-figure}\end{figure}",
             r"\paragraph{Discussion: relation to Chinchilla.}",
@@ -93,7 +102,9 @@ def main():
           "N = transformer-block + output-head parameters; excludes input/value embeddings and the separate scalar/gating group. "
           "The four-point fit has two residual degrees of freedom and does not identify independent N and D effects.", "",
           "The default analysis includes every calibration size: d8, d10, d12 and d14. "
-          "The report uses scaling_four_point.tex; actual d20 results are pending."]
+          f"Actual d20 BPB: {actual_bpb:.6f}; actual-minus-predicted {error:+.6f}; "
+          f"absolute relative error {relative_error:.2f}%. D20 is excluded from fitting. "
+          "Its observation lies above the LOO sensitivity range. The report uses scaling_four_point.tex."]
     (BASE / "SCALING_FOUR_POINT.md").write_text("\n".join(md)+"\n", encoding="utf-8")
     plot = [r"\documentclass[tikz,border=4pt]{standalone}", r"\usepackage{pgfplots}",
             r"\pgfplotsset{compat=1.18}", r"\begin{document}\begin{tikzpicture}",
@@ -115,7 +126,9 @@ def main():
     plot += [r"\addplot[only marks,mark=*,blue] coordinates {"+coords+"};",
              r"\addlegendentry{d8/d10/d12/d14 observed}",
              rf"\addplot[only marks,mark=diamond*,red] coordinates {{({frozen['target']['scaling_params']/1e6},{frozen['predicted_bpb']})}};",
-             r"\addlegendentry{d20 prediction}", r"\end{axis}\end{tikzpicture}\end{document}"]
+             r"\addlegendentry{d20 prediction}",
+             rf"\addplot[only marks,mark=x,mark size=3pt,thick,black] coordinates {{({frozen['target']['scaling_params']/1e6},{actual_bpb})}};",
+             r"\addlegendentry{d20 observed}", r"\end{axis}\end{tikzpicture}\end{document}"]
     (BASE / "figures/scaling_four_point.tex").write_text("\n".join(plot)+"\n", encoding="utf-8")
     print(json.dumps({"coefficients": coefficients, "d20_prediction": frozen["predicted_bpb"]}, indent=2))
 

@@ -44,11 +44,13 @@ The fit is \[\widehat{\mathrm{BPB}}(N)=0.863050\left(\frac{N}{10^8}\right)^{-0.1
 
 For d20 ($N=435.160$M), it predicts \textbf{BPB 0.733810}. Four leave-one-out refits give 0.731099--0.735358; this is a sensitivity range, not a confidence interval. Four observations and two fitted parameters leave two residual degrees of freedom; seed, evaluation-sampling and curve-form uncertainty are absent from this range.
 
-This prediction was frozen at \texttt{2026-11-06 02:32:18} UTC, before launching d20's BPB/CORE evaluation. D20 training had already completed; its validation and final evaluation were deferred until after prediction. Actual d20 BPB, CORE and prediction error remain to be added after evaluation.
+This prediction was frozen at \texttt{2026-11-06 02:32:18} UTC, before launching d20's BPB/CORE evaluation. D20 training had already completed; its validation and final evaluation were deferred until after prediction.
+
+D20's measured validation BPB is \textbf{0.743390}, giving an actual-minus-predicted error of $+0.009580$ (1.29\% absolute relative error). The fit is optimistic, consistent with the anticipated loss-floor risk. The observation also lies above the leave-one-out range, illustrating that this range omits curve-form uncertainty. D20 remains excluded from fitting; its CORE result is reported in Section~\ref{p5:results}.
 
 \begin{figure}[H]\centering\includegraphics[width=0.76\linewidth]{part5/figures/scaling_four_point.pdf}
 
-\caption{Fit to all four calibration runs and d20 prediction. Dotted curves show leave-one-out sensitivity, not confidence bounds.}
+\caption{Fit to all four calibration runs, frozen d20 prediction and held-out d20 observation. Dotted curves show leave-one-out sensitivity, not confidence bounds.}
 
 \label{p5:scaling-figure}\end{figure}
 
