@@ -1,7 +1,7 @@
 \section{Hardware Efficiency Curves}\label{sec:part3}
 
 % =====================================================================
-\subsection{3.1\quad Hardware choices}
+\subsection{Hardware choices}
 
 We compare the NVIDIA L40S, A100 (80\,GB) and H100 on Modal because they cover three GPU architectures and a threefold spread in peak FLOPS. All three can use bf16 and have peak FLOPS values in nanochat, so MFU is comparable across them. We ruled out the T4 and A10 because nanochat has no peak FLOPS value for either, so MFU would show as 0\%. Each run peaked at about 31,100\,MiB of GPU memory, which rules out 24\,GB GPUs such as the L4 at this batch size.
 
@@ -21,7 +21,7 @@ H100        & Hopper & 80 & 3.95 & 989 & Our reference GPU from earlier parts; t
 \end{table}
 
 % =====================================================================
-\subsection{3.2\quad Experimental setup}
+\subsection{Experimental setup}
 
 We reran one ablation, \code{peri-ln} with seed 42, on each GPU for the same fixed number of steps. We chose Peri-LN because it is the main change under study. The learning-rate variants would add little, because changing the learning rate should not change the compute per step.
 
@@ -60,7 +60,7 @@ We measured three metrics for each run:
 \end{itemize}
 
 % =====================================================================
-\subsection{3.3\quad Results}
+\subsection{Results}
 
 The H100 was both the fastest and the cheapest for the full 2,520-step run, at 42.01 minutes and \$2.77. The A100 had the highest mean MFU, at 53.16\%. All three runs ended with a logged loss of about 2.78.
 
@@ -80,7 +80,7 @@ H100        & 2,520 & \textbf{42.01} & 3.95 & \textbf{2.77} & 40.11 \\
 \end{table}
 
 % =====================================================================
-\subsection{3.4\quad Analysis}
+\subsection{Analysis}
 
 \textbf{Speed:} The H100 finished 3.4 times faster than the L40S and 2.4 times faster than the A100. Its peak FLOPS advantage is 2.7 times over the L40S and 3.2 times over the A100, so the speed gaps did not match peak FLOPS alone. The A100 finished 1.4 times faster than the L40S despite having lower peak FLOPS, because it reached a much higher MFU.
 

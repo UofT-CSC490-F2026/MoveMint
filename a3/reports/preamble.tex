@@ -3,9 +3,11 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern,microtype}
 \usepackage{amsmath,booktabs,tabularx,graphicx,float}
-\usepackage{tikz}
 \usepackage[dvipsnames]{xcolor}
-\usepackage{caption,xurl,upquote}
+\usepackage{tikz}
+\usepackage{caption,subcaption,xurl,upquote}
+\usepackage{pgfplots,listings}
+\pgfplotsset{compat=1.17}
 \usepackage[colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
 \hypersetup{pdftitle={CSC490 Assignment 3: Pre-training Nanochat},pdfauthor={CSC490 project team}}
 \usepackage{fancyhdr}
@@ -24,6 +26,12 @@
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{4pt}
 \raggedbottom
+% Inline code, and red markers for values still to fill in before submission.
+% Left-aligned tabularx column, and code listings (Part 1).
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\lstset{basicstyle=\ttfamily\small,frame=single,columns=fullflexible,breaklines=true,keepspaces=true,language=Python,keywordstyle=\color{blue!60!black},commentstyle=\color{gray}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\fillin}[1]{\textcolor{red}{\textbf{[#1]}}}
 \captionsetup{font=small,labelfont=bf}
 \setlength{\textfloatsep}{8pt}
 \setlength{\intextsep}{8pt}

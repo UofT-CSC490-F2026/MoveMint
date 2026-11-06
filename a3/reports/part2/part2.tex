@@ -1,9 +1,9 @@
 \section{Ablations on a Picochat Model}\label{sec:part2}
 
-This part tests two of the architecture changes proposed in Part One on a small ``picochat'' model: Peri-LN \cite{kim2025periln}, which normalizes the output of each attention and MLP sublayer before it is added to the residual stream, and RNoPE-SWA \cite{yang2025rnope}, which removes rotary position embeddings from the full-attention layers and, in the paper's full design, also removes QK-Norm. All runs use nanochat \cite{nanochat} at commit \code{92d63d4} with only the flags listed in Table~\ref{tab:variants} changed.
+This part tests two of the architecture changes proposed in Part One on a small ``picochat'' model: Peri-LN \cite{periln}, which normalizes the output of each attention and MLP sublayer before it is added to the residual stream, and RNoPE-SWA \cite{ropenope}, which removes rotary position embeddings from the full-attention layers and, in the paper's full design, also removes QK-Norm. All runs use nanochat \cite{nanochat} at commit \code{92d63d4} with only the flags listed in Table~\ref{p2:tab:variants} changed.
 
 % =====================================================================
-\subsection{2.1\quad Picochat configuration}
+\subsection{Picochat configuration}
 
 We chose a 12-layer model (d12) as our picochat. It has 286M total parameters, of which 110M are scaling parameters, and it trains on 1.32B tokens in 2,520 steps.
 
@@ -16,9 +16,9 @@ We chose a 12-layer model (d12) as our picochat. It has 286M total parameters, o
 We kept the upstream data-to-parameter ratio of 12. One H100 reaches the same total batch of 524,288 tokens through 8 gradient accumulation steps. We trained with FP8 at a device batch size of 32.
 
 % =====================================================================
-\subsection{2.2\quad Experimental setup}
+\subsection{Experimental setup}
 
-We trained one baseline and three variants, changing only the flags in Table~\ref{tab:variants}. All four used the same data, tokenizer, seed (42), hardware and hyperparameters.
+We trained one baseline and three variants, changing only the flags in Table~\ref{p2:tab:variants}. All four used the same data, tokenizer, seed (42), hardware and hyperparameters.
 
 \begin{table}[H]
 \centering\small
@@ -33,7 +33,7 @@ We trained one baseline and three variants, changing only the flags in Table~\re
 \bottomrule
 \end{tabular}
 \caption{Variants. nanochat's \code{SSSL} pattern already interleaves three sliding-window layers with one full-attention layer, the 1:3 layout the RNoPE-SWA paper recommends.}
-\label{tab:variants}
+\label{p2:tab:variants}
 \end{table}
 
 We added \code{rnope} as an extra step between \code{baseline} and \code{rnope-swa}, so we could separate the effect of NoPE from the effect of removing QK-Norm.
@@ -41,7 +41,7 @@ We added \code{rnope} as an extra step between \code{baseline} and \code{rnope-s
 We report two final metrics. CORE is the mean centered score across 22 benchmarks, run on the full eval sets, and higher is better. Validation bits per byte (bpb) measures compression of held-out text, and lower is better.
 
 % =====================================================================
-\subsection{2.3\quad Results}
+\subsection{Results}
 
 No variant beat the baseline at d12. \code{rnope-swa} was clearly worst; \code{peri-ln} and \code{rnope} were slightly worse on val bpb.
 
@@ -58,8 +58,8 @@ No variant beat the baseline at d12. \code{rnope-swa} was clearly worst; \code{p
 \code{rnope-swa}          & 0.8574 & +0.0075 & 0.1322 & $-$0.0188 & 40.6 & 41.5 \\
 \bottomrule
 \end{tabular}
-\caption{Final metrics at step 2,520. $\Delta$ is the change from the seed-42 baseline. The seed-1 baseline is a noise reference: its val bpb matches seed 42 to within 0.00003, but its CORE is 0.0027 lower. MFU is relative to the H100's BF16 peak, using the corrected FLOP estimate (Section~2.6).}
-\label{tab:results}
+\caption{Final metrics at step 2,520. $\Delta$ is the change from the seed-42 baseline. The seed-1 baseline is a noise reference: its val bpb matches seed 42 to within 0.00003, but its CORE is 0.0027 lower. MFU is relative to the H100's BF16 peak, using the corrected FLOP estimate (Section~\ref{p2:cost}).}
+\label{p2:tab:results}
 \end{table}
 
 \begin{figure}[H]
@@ -92,27 +92,27 @@ No variant beat the baseline at d12. \code{rnope-swa} was clearly worst; \code{p
 };
 \end{axis}
 \end{tikzpicture}
-\caption{Change in final val bpb against the seed-42 baseline (data from Table~\ref{tab:results}). All three variants sit well above the seed-to-seed difference, so each is slightly worse; \code{rnope-swa} is worst by a wide margin.}
-\label{fig:bpb-gap}
+\caption{Change in final val bpb against the seed-42 baseline (data from Table~\ref{p2:tab:results}). All three variants sit well above the seed-to-seed difference, so each is slightly worse; \code{rnope-swa} is worst by a wide margin.}
+\label{p2:fig:bpb-gap}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.85\linewidth]{fig2-val-bpb.png}
+\includegraphics[width=0.85\linewidth]{part2/figures/fig2-val-bpb.png}
 \caption{Validation bpb over the last 1,000 training steps (seed 42). \code{rnope-swa} stays clearly above the others; the other three stay close together, and their order does not change.}
-\label{fig:val-bpb}
+\label{p2:fig:val-bpb}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.85\linewidth]{fig3-train-loss.png}
+\includegraphics[width=0.85\linewidth]{part2/figures/fig3-train-loss.png}
 \caption{Training loss over the full run (y axis capped at 4; logged every 100 steps). All four runs train smoothly with no loss spikes. \code{rnope-swa} sits slightly higher throughout and the other three nearly overlap.}
-\label{fig:train-loss}
+\label{p2:fig:train-loss}
 \end{figure}
 
 \textbf{Val bpb is the metric we trust most.} Changing the seed moved it by only 0.00003, far less than any variant's gap (0.0013 to 0.0075). It is also measured on a large held-out set and does not depend on the tokenizer.
 
-\textbf{CORE is too noisy to rank close variants at d12.} Its own variation is as large as Peri-LN's gap (Table~\ref{tab:core-noise}).
+\textbf{CORE is too noisy to rank close variants at d12.} Its own variation is as large as Peri-LN's gap (Table~\ref{p2:tab:core-noise}).
 
 \begin{table}[H]
 \centering\small
@@ -127,13 +127,13 @@ Eval sample (500 examples per task vs full set) & 0.0085 \\
 \bottomrule
 \end{tabular}
 \caption{CORE noise compared with the variant gaps.}
-\label{tab:core-noise}
+\label{p2:tab:core-noise}
 \end{table}
 
 So Peri-LN's CORE drop is within noise, while \code{rnope} and \code{rnope-swa} fall below both baselines. Two seeds give only a rough noise estimate, and our seed changes only weight initialization; the data order was the same in every run.
 
 % =====================================================================
-\subsection{2.4\quad Impact of each change}
+\subsection{Impact of each change}
 
 \subsubsection{Peri-LN}
 
@@ -141,21 +141,21 @@ Peri-LN did what it was designed to do to the residual stream, but that did not 
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.8\linewidth]{fig4-resid-by-layer.png}
+\includegraphics[width=0.8\linewidth]{part2/figures/fig4-resid-by-layer.png}
 \caption{Residual RMS after each layer at step 2,520, for the seed-42 baseline and Peri-LN.}
-\label{fig:resid-layer}
+\label{p2:fig:resid-layer}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.8\linewidth]{fig5-resid-max.png}
+\includegraphics[width=0.8\linewidth]{part2/figures/fig5-resid-max.png}
 \caption{Largest residual RMS across layers during training. The baseline's climbs to about 35 by step 1,000 and settles near 21, while Peri-LN's falls from 10 to about 5 and stays there.}
-\label{fig:resid-max}
+\label{p2:fig:resid-max}
 \end{figure}
 
-Residual RMS still grew with depth at a similar rate: the last layer was 2.3$\times$ the first in the baseline and 2.4$\times$ in Peri-LN (Figure~\ref{fig:resid-layer}). So Peri-LN lowered the level of the residuals rather than flattening their growth. The baseline's largest residual peaked near 35 at step 1,000, then settled near 21. Peri-LN started higher, at 10, but stayed near 5 from step 500 onward (Figure~\ref{fig:resid-max}). Even so, the lower residuals did not improve validation bpb or CORE at d12.
+Residual RMS still grew with depth at a similar rate: the last layer was 2.3$\times$ the first in the baseline and 2.4$\times$ in Peri-LN (Figure~\ref{p2:fig:resid-layer}). So Peri-LN lowered the level of the residuals rather than flattening their growth. The baseline's largest residual peaked near 35 at step 1,000, then settled near 21. Peri-LN started higher, at 10, but stayed near 5 from step 500 onward (Figure~\ref{p2:fig:resid-max}). Even so, the lower residuals did not improve validation bpb or CORE at d12.
 
-The effect on CORE was mixed, with 12 tasks up, 9 down and 1 unchanged. Two of its three largest moves match seed noise: changing only the baseline seed moved \code{boolq} by +0.077 and \code{winograd} by $-$0.073. So Peri-LN's +0.082 on \code{boolq} should not be read as a real gain. The change also has a cost: its training throughput was 5.2\% lower than the baseline's (Figure~\ref{fig:throughput}).
+The effect on CORE was mixed, with 12 tasks up, 9 down and 1 unchanged. Two of its three largest moves match seed noise: changing only the baseline seed moved \code{boolq} by +0.077 and \code{winograd} by $-$0.073. So Peri-LN's +0.082 on \code{boolq} should not be read as a real gain. The change also has a cost: its training throughput was 5.2\% lower than the baseline's (Figure~\ref{p2:fig:throughput}).
 
 \subsubsection{Peri-LN at twice the learning rate}
 
@@ -174,16 +174,16 @@ Peri-LN's main claim is stability rather than lower loss at default settings, so
 \bottomrule
 \end{tabular}
 \caption{Baseline and Peri-LN at the default and doubled matrix learning rate (seed 42).}
-\label{tab:lr04}
+\label{p2:tab:lr04}
 \end{table}
 
-The higher learning rate had a large effect on the baseline's residual stream and almost none on Peri-LN's. The baseline's last-layer residual RMS peaked near 83, against about 35 at the default rate, and finished near 38 instead of 21. Peri-LN's stayed near 5 at both rates (Figure~\ref{fig:resid-lr04}). This matches the paper's mechanism: Pre-LN residual growth depends on the learning rate, and Peri-LN's output norm removes that dependence.
+The higher learning rate had a large effect on the baseline's residual stream and almost none on Peri-LN's. The baseline's last-layer residual RMS peaked near 83, against about 35 at the default rate, and finished near 38 instead of 21. Peri-LN's stayed near 5 at both rates (Figure~\ref{p2:fig:resid-lr04}). This matches the paper's mechanism: Pre-LN residual growth depends on the learning rate, and Peri-LN's output norm removes that dependence.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.85\linewidth]{fig6-resid-lr04.png}
+\includegraphics[width=0.85\linewidth]{part2/figures/fig6-resid-lr04.png}
 \caption{Last-layer residual RMS during training at matrix LR 0.02 (``Run set 2'') and 0.04 (``Run set''). Doubling the rate makes the baseline's peak more than twice as high (about 83 near step 750, against 35 near step 1,000) and leaves it at about 38 at the end instead of 21. Peri-LN's two curves lie on top of each other at about 5 throughout.}
-\label{fig:resid-lr04}
+\label{p2:fig:resid-lr04}
 \end{figure}
 
 The larger residuals did not destabilize the baseline. Neither run showed a loss spike, and the baseline lost only 0.0030 bpb. Peri-LN lost slightly less, at 0.0022, which narrowed its gap to the baseline from 0.0025 to 0.0017. That is the direction the paper predicts, but the difference is small and comes from one seed. Both CORE changes are smaller than the 0.0085 shift we saw from the eval sample alone, so we do not read Peri-LN's higher CORE as a gain.
@@ -196,7 +196,7 @@ Removing QK-Norm looks like the more damaging part of RNoPE-SWA, at least on val
 
 \begin{itemize}
   \item \textbf{NoPE alone (\code{rnope}):} validation bpb barely moved, at +0.0013. CORE fell by 0.0101, but 47\% of that came from \code{boolq}, and 10 tasks rose while 11 fell.
-  \item \textbf{Removing QK-Norm as well (\code{rnope-swa}):} this added 0.0062 to validation bpb and took another 0.0087 from CORE. Now 15 tasks fell and only 6 rose. Training stayed stable all the same (Figure~\ref{fig:train-loss}).
+  \item \textbf{Removing QK-Norm as well (\code{rnope-swa}):} this added 0.0062 to validation bpb and took another 0.0087 from CORE. Now 15 tasks fell and only 6 rose. Training stayed stable all the same (Figure~\ref{p2:fig:train-loss}).
 \end{itemize}
 
 This result does not test the main claim for RNoPE-SWA. The paper targets long-context performance, while our context is 2,048 tokens and CORE tasks are short. We can only say the design has a cost at short context, not that it fails.
@@ -207,20 +207,20 @@ Single-task scores are noisy, and \code{boolq} is the clearest case. It ranged f
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.95\linewidth]{fig7-core-by-task.png}
+\includegraphics[width=0.95\linewidth]{part2/figures/fig7-core-by-task.png}
 \caption{Change in centered CORE score by task, compared with the seed-42 baseline. \code{boolq} moves the most for all three variants, but changing only the seed moved it by 0.077, so only \code{rnope-swa}'s $-$0.204 is clearly beyond noise. \code{bigbench\_repeat\_copy\_logic} is left out because every model scored 0 on it.}
-\label{fig:core-tasks}
+\label{p2:fig:core-tasks}
 \end{figure}
 
 % =====================================================================
-\subsection{2.5\quad Training tracking}
+\subsection{Training tracking}
 
-We tracked every run in Weights \& Biases (\fillin{ADD W\&B project link}), grouped by variant. Each training run logged loss, validation bpb, throughput and MFU, and final CORE and bpb were logged to a matching \code{-eval} run. Residual RMS per layer was logged only by the Peri-LN branch (\code{a3-peri-ln}), so \code{baseline}, \code{peri-ln} and the two lr04 runs have it, and \code{rnope} and \code{rnope-swa} do not. The lr04 runs and the seed-42 rerun were logged in W\&B as well. Figures~\ref{fig:val-bpb}--\ref{fig:speed} are taken from these logs, with the x axis set to the training step.
+We tracked every run in Weights \& Biases (\fillin{ADD W\&B project link}), grouped by variant. Each training run logged loss, validation bpb, throughput and MFU, and final CORE and bpb were logged to a matching \code{-eval} run. Residual RMS per layer was logged only by the Peri-LN branch (\code{a3-peri-ln}), so \code{baseline}, \code{peri-ln} and the two lr04 runs have it, and \code{rnope} and \code{rnope-swa} do not. The lr04 runs and the seed-42 rerun were logged in W\&B as well. Figures~\ref{p2:fig:val-bpb}--\ref{p2:fig:speed} are taken from these logs, with the x axis set to the training step.
 
 % =====================================================================
-\subsection{2.6\quad Cost}
+\subsection{Cost}\label{p2:cost}
 
-Part 2 cost \textbf{\$46.21} in actual Modal charges across two team accounts (\$29.00 and \$17.21). The per-run costs in Table~\ref{tab:cost} are estimates at Modal's listed H100 rate of \$3.95 per GPU-hour, from each run's train-stage and eval durations. Every run used one H100.
+Part 2 cost \textbf{\$46.21} in actual Modal charges across two team accounts (\$29.00 and \$17.21). The per-run costs in Table~\ref{p2:tab:cost} are estimates at Modal's listed H100 rate of \$3.95 per GPU-hour, from each run's train-stage and eval durations. Every run used one H100.
 
 \begin{table}[H]
 \centering\small
@@ -246,7 +246,7 @@ Part 2 cost \textbf{\$46.21} in actual Modal charges across two team accounts (\
 \bottomrule
 \end{tabular}
 \caption{Estimated GPU cost per run (1$\times$H100 at \$3.95/GPU-hour) and actual charges.}
-\label{tab:cost}
+\label{p2:tab:cost}
 \end{table}
 
 The actual charges are higher than the estimates because they also cover CPU and memory, container startup, data and tokenizer setup, and 60-step smoke tests. On the second account, the three runs' stages were billed \$16.52 against a \$15.61 estimate, plus \$0.69 for setup and smoke tests.
@@ -257,20 +257,20 @@ The actual charges are higher than the estimates because they also cover CPU and
 \centering
 \begin{subfigure}{\linewidth}
   \centering
-  \includegraphics[width=0.8\linewidth]{fig8-throughput.png}
+  \includegraphics[width=0.8\linewidth]{part2/figures/fig8-throughput.png}
   \caption{Training throughput (tokens/s) from step 100.}
-  \label{fig:throughput}
+  \label{p2:fig:throughput}
 \end{subfigure}
 
 \vspace{6pt}
 \begin{subfigure}{\linewidth}
   \centering
-  \includegraphics[width=0.8\linewidth]{fig9-mfu.png}
+  \includegraphics[width=0.8\linewidth]{part2/figures/fig9-mfu.png}
   \caption{BF16-referenced MFU (\%).}
-  \label{fig:mfu}
+  \label{p2:fig:mfu}
 \end{subfigure}
 \caption{Throughput and MFU during training (seed 42). Peri-LN runs about 5\% slower (about 515k against 543k tokens/s), and the short dips in \code{rnope} and \code{baseline} recover by the next logged point. MFU, computed from logged throughput and the corrected FLOP estimate, holds at about 42\% for the baseline and both NoPE variants and about 40\% for Peri-LN.}
-\label{fig:speed}
+\label{p2:fig:speed}
 \end{figure}
 
 \textbf{MFU fix.} \code{train/mfu} first showed about 5\%, far below upstream's reported 41\% at d12. The FLOP estimate ($9.91\times10^7$ per token) left out the 73 layers converted to \code{Float8Linear}. We fixed \code{num\_matmul\_params()} to count them, replotted existing runs as \code{tok\_per\_sec} $\times\,7.597\times10^8 / 989\times10^{12}$ (about 42\%), and labelled the metric BF16-referenced, since training used FP8. None of this needed a rerun.
@@ -285,7 +285,7 @@ The actual charges are higher than the estimates because they also cover CPU and
 \end{itemize}
 
 % =====================================================================
-\subsection{2.7\quad Translating to a larger run}
+\subsection{Translating to a larger run}
 
 These d12 results are weak evidence about a larger model, so we would not reject either change from them alone. Based on this run, we would test Peri-LN or NoPE at a larger scale before removing QK-Norm.
 
@@ -297,12 +297,6 @@ These d12 results are weak evidence about a larger model, so we would not reject
 
 Two limits apply to all of this. Every variant used hyperparameters tuned for stock nanochat, which may favor the baseline. Upstream's \code{dev/LOG.md} also reports that settings tuned at d12 can hurt at d20, so we cannot assume these rankings hold at a larger scale.
 
-% ---------- References (subset of Part 1; merge into the shared bibliography) ----------
-\begin{thebibliography}{9}\small
-\bibitem{kim2025periln} J.~Kim et al. Peri-LN: Revisiting normalization layer in the transformer architecture. ICML, 2025. arXiv:2502.02732.
-\bibitem{nanochat} A.~Karpathy. nanochat. \url{https://github.com/karpathy/nanochat}, 2025.
-\bibitem{yang2025rnope} B.~Yang, B.~Venkitesh, D.~Talupuru, H.~Lin, D.~Cairuz, P.~Blunsom, A.~Locatelli. Rope to Nope and back again: A new hybrid attention strategy. arXiv:2501.18795, 2025.
-\end{thebibliography}
 
 
 % Add the baseline, two architecture ablations, tracking, cost, and discussion.
