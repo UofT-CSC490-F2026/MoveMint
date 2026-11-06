@@ -20,6 +20,8 @@ def main():
     baseline_dir, final_dir = DATA / "baseline-d20", DATA / "final-d20"
     bm = json.loads((baseline_dir / "meta_004980.json").read_text())
     fm = json.loads((final_dir / "meta_004980.json").read_text())
+    final_manifest_path = DATA / "final_training_manifest.json"
+    final_manifest = json.loads(final_manifest_path.read_text())
     baseline_csv = baseline_dir / "baseline-d20-s42_004980.csv"
     final_csv = final_dir / "final-d20-s42_004980.csv"
     b, f = read_scores(baseline_csv), read_scores(final_csv)
@@ -63,6 +65,16 @@ def main():
     final_wall = json.loads((final_dir / "pretrain.json").read_text())["elapsed_seconds"]
     baseline_seconds = bm["loop_state"]["total_training_time"]
     final_seconds = fm["loop_state"]["total_training_time"]
+    # Checkpoint world_size establishes process count, not the requested or actual GPU model.
+    # Only the final run has a supplied training hardware manifest.
+    training_hardware = {
+        "baseline": {"num_processes": bm["world_size"], "requested_gpu": None,
+                     "reported_gpu_model": None, "evidence": "data/baseline-d20/meta_004980.json"},
+        "final": {"num_processes": fm["world_size"],
+                  "requested_gpu": final_manifest["requested_gpu"],
+                  "reported_gpu_model": final_manifest["reported_gpu_model"],
+                  "evidence": "data/final_training_manifest.json"},
+    }
     summary = {
         "baseline_core": b["CORE"]["centered"], "final_core": f["CORE"]["centered"],
         "core_delta": core_delta, "core_relative_change_pct": 100*core_delta/b["CORE"]["centered"],
@@ -71,20 +83,27 @@ def main():
         "bpb_protocol": "Both: post-training scripts.base_eval on 20971520 validation tokens, 1xH100, device batch 16.",
         "baseline_training_loop_seconds": baseline_seconds, "final_training_loop_seconds": final_seconds,
         "training_loop_change_pct": 100*(final_seconds/baseline_seconds-1),
+        "training_hardware": training_hardware,
+        "training_runtime_interpretation": "Observed times only; matching actual training hardware is unverified, so the difference is not an architectural-overhead estimate.",
         "baseline_mean_tok_per_sec": mean(hb, "train/tok_per_sec"), "final_mean_tok_per_sec": mean(hf, "train/tok_per_sec"),
         "baseline_mean_mfu_pct": mean(hb, "train/mfu"), "final_mean_mfu_pct": mean(hf, "train/mfu"),
         "baseline_wall_seconds": baseline_wall, "final_wall_seconds": final_wall,
         "baseline_est_cost_usd": baseline_wall*rate, "final_est_cost_usd": final_wall*rate,
+        "cost_basis": "Recorded wall time at the 8xH100 Modal rate, including requested CPU/RAM; this rate is an unverified assumption for the baseline, not a billing readback.",
+        "mfu_reference": "Logged MFU against the H100 dense BF16 peak, not the actual H200 peak.",
         "train_loss_gap_by_step": loss_gap,
         "tasks_improved": sum(r["accuracy_delta_pp"] > 0 for r in tasks),
         "tasks_worse": sum(r["accuracy_delta_pp"] < 0 for r in tasks),
         "tasks_tied": sum(r["accuracy_delta_pp"] == 0 for r in tasks),
         "matched_user_config_keys": matched,
         "limitations": ["Both architecture changes toggle together; individual effects and interactions are not identified",
+                        "Baseline requested and actual training GPU models are not recorded; final requested H100:8 and reported NVIDIA H200. Runtime is not a controlled hardware comparison.",
                         "One seed; no significance claim"],
         "source_sha256": {p.relative_to(BASE).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                           for p in [baseline_dir / "meta_004980.json", final_dir / "meta_004980.json",
-                                    baseline_csv, final_csv, final_dir / "eval.json", baseline_dir / "eval.json"] + ([log_path] if log_path.exists() else [])}}
+                                    baseline_csv, final_csv, final_dir / "eval.json", baseline_dir / "eval.json",
+                                    final_manifest_path, baseline_dir / "history.csv", final_dir / "history.csv",
+                                    final_dir / "pretrain.json"] + ([log_path] if log_path.exists() else [])}}
     (DATA / "d20_comparison_summary.json").write_text(json.dumps(summary, indent=2)+"\n", encoding="utf-8")
     with (DATA / "d20_task_comparison.csv").open("w", newline="", encoding="utf-8") as output:
         writer = csv.DictWriter(output, fieldnames=list(tasks[0]))
@@ -102,6 +121,8 @@ def main():
            r"\begin{tabular}{lrr}\toprule Measure & Baseline d20 & Peri-LN + RRRN d20 \\ \midrule",
            r"Peri-LN & Off & On \\",
            r"Positional pattern & R (all RoPE) & RRRN \\",
+           r"Requested training GPUs & Not recorded & 8$\times$H100 \\",
+           r"Actual training GPU model & Not recorded & NVIDIA H200 \\",
            rf"CORE (22 tasks) & {summary['baseline_core']:.6f} & {summary['final_core']:.6f} \\",
            rf"Validation BPB$^*$ & {baseline_bpb:.6f} & {final_bpb:.6f} \\",
            rf"Recorded training-loop time (min)$^\dagger$ & {baseline_seconds/60:.2f} & {final_seconds/60:.2f} \\",
@@ -113,7 +134,14 @@ def main():
            r"$^*$Both BPB values come from the same post-training evaluation: \texttt{scripts.base\_eval} "
            r"on 20.97M ClimbMix validation tokens, one H100, device batch 16. "
            r"$^\dagger$The loop counter excludes the first 11 updates and separate evaluation/checkpoint work; "
-           r"it is not end-to-end runtime. Both runs requested 8$\times$H100 on Modal and were provisioned 8$\times$H200. $^\ddagger$Averaged over W\&B training logs from step 100 onward; MFU is nanochat's figure against the H100 dense BF16 peak. $^\S$Pretraining container wall time multiplied by Modal's 8$\times$H100 rate (\$32.48/h); the baseline wall time also includes its in-training validation and CORE evaluation.\end{minipage}\end{table}",
+           r"it is not end-to-end runtime. Both checkpoints record eight training processes. "
+           r"The final manifest confirms an 8$\times$H100 request and H200 execution; the baseline artifacts "
+           r"do not identify its requested or actual training GPU model. "
+           r"$^\ddagger$Averaged over W\&B training logs from step 100 onward; MFU is nanochat's figure "
+           r"against the H100 dense BF16 peak, not the actual H200 peak. "
+           r"$^\S$Recorded wall time multiplied by Modal's 8$\times$H100 rate (\$32.48/h). "
+           r"That rate is an assumption for the baseline, whose GPU request is unverified. Its wall time "
+           r"also includes in-training validation and CORE evaluation.\end{minipage}\end{table}",
            rf"The combined model improves CORE by {core_delta:.6f} "
            rf"({100*core_delta:.4f} points on a 0--100 scale; {summary['core_relative_change_pct']:.2f}\% relative). "
            r"CORE is the mean chance-centered task score, rather than pooled accuracy. "
@@ -160,18 +188,25 @@ def main():
             r"The measured CORE increase belongs to \emph{Peri-LN and RRRN together}. Separate d20 "
             r"Peri-LN-only and RRRN-only runs would be needed to distinguish their individual effects "
             r"and interaction; those results are not present in the supplied artifacts. "
-            rf"On the same 8$\times$H200 hardware, the recorded loop time is {summary['training_loop_change_pct']:.2f}\% longer for the final model, "
-            r"consistent with the extra Peri-LN output normalizations; with one run each, this is a descriptive estimate. "
+            rf"The recorded loop times are {baseline_seconds/60:.2f} minutes for the baseline and "
+            rf"{final_seconds/60:.2f} minutes for the combined model, an observed increase of "
+            rf"{summary['training_loop_change_pct']:.2f}\%. Matching actual training hardware cannot be verified, "
+            r"so this difference is not an estimate of architectural overhead. "
             r"With one seed per configuration, we make no statistical-significance claim."]
     (BASE / "results.tex").write_text("\n\n".join(tex)+"\n", encoding="utf-8")
     md = ["# D20 baseline versus combined architecture", "",
           "| Measure | Baseline | Peri-LN + RRRN |", "|---|---:|---:|",
+          "| Requested training GPUs | Not recorded | 8xH100 |",
+          "| Actual training GPU model | Not recorded | NVIDIA H200 |",
           f"| CORE | {summary['baseline_core']:.6f} | {summary['final_core']:.6f} |",
           f"| Validation BPB (matched post-training eval) | {baseline_bpb:.6f} | {final_bpb:.6f} |",
           f"| Recorded loop minutes | {baseline_seconds/60:.2f} | {final_seconds/60:.2f} |", "",
           f"CORE gain {core_delta:.6f} ({summary['core_relative_change_pct']:.2f}% relative); "
           f"{summary['tasks_improved']} task gains, {summary['tasks_worse']} losses, {summary['tasks_tied']} tie.", "",
-          summary["bpb_protocol"], "", *summary["limitations"], "",
+          summary["bpb_protocol"], "",
+          "Both checkpoints record eight training processes. The final hardware is documented in "
+          "data/final_training_manifest.json; the supplied baseline artifacts do not identify its training GPU model.", "",
+          summary["training_runtime_interpretation"], "", *summary["limitations"], "",
           "Peri-LN and RRRN change together. QK normalization and SSSL windows are unchanged. "
           "The table establishes the combined observed difference; it cannot allocate credit to each architecture change. "
           "All 22 per-task differences are in data/d20_task_comparison.csv."]

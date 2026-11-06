@@ -11,6 +11,21 @@
   "baseline_training_loop_seconds": 3276.571586370468,
   "final_training_loop_seconds": 3363.6164186000824,
   "training_loop_change_pct": 2.656582648512673,
+  "training_hardware": {
+    "baseline": {
+      "num_processes": 8,
+      "requested_gpu": null,
+      "reported_gpu_model": null,
+      "evidence": "data/baseline-d20/meta_004980.json"
+    },
+    "final": {
+      "num_processes": 8,
+      "requested_gpu": "H100:8",
+      "reported_gpu_model": "NVIDIA H200",
+      "evidence": "data/final_training_manifest.json"
+    }
+  },
+  "training_runtime_interpretation": "Observed times only; matching actual training hardware is unverified, so the difference is not an architectural-overhead estimate.",
   "baseline_mean_tok_per_sec": 1617396.0408163266,
   "final_mean_tok_per_sec": 1575787.6734693877,
   "baseline_mean_mfu_pct": 59.000891844112445,
@@ -19,6 +34,8 @@
   "final_wall_seconds": 3731.6755695343018,
   "baseline_est_cost_usd": 34.58643858378188,
   "final_est_cost_usd": 33.67046086283966,
+  "cost_basis": "Recorded wall time at the 8xH100 Modal rate, including requested CPU/RAM; this rate is an unverified assumption for the baseline, not a billing readback.",
+  "mfu_reference": "Logged MFU against the H100 dense BF16 peak, not the actual H200 peak.",
   "train_loss_gap_by_step": {
     "100": 0.1379396287826049,
     "200": 0.039465459775354095,
@@ -95,14 +112,20 @@
   ],
   "limitations": [
     "Both architecture changes toggle together; individual effects and interactions are not identified",
+    "Baseline requested and actual training GPU models are not recorded; final requested H100:8 and reported NVIDIA H200. Runtime is not a controlled hardware comparison.",
     "One seed; no significance claim"
   ],
   "source_sha256": {
-    "data/baseline-d20/meta_004980.json": "1fa0694d2189e12d3f7d12b22977190ed146ce981c4c7b2fbc80a81e6e588e58",
-    "data/final-d20/meta_004980.json": "4379fc8b6cfcfcd6d2fc34b3d685a985face8d68c47f49be2cefe89ea236caf7",
-    "data/baseline-d20/baseline-d20-s42_004980.csv": "e4dce9abf240d48cef7db7e9dee2c669884239be1f050a15706b14afeb6353f5",
-    "data/final-d20/final-d20-s42_004980.csv": "ee4b7a3e80a423cc2fa4ffd4bf1f25a8434ea0a9474b415cf25732f6353302df",
-    "data/final-d20/eval.json": "2de7ea931795b55a155e8eeeeab20e28601e8167328e91fd569412577d541cf1",
-    "data/baseline-d20/eval.json": "288a80e1678a4841a24c54c09064ed258941fe24e58963d810555e70ee14f38a"
+    "data/baseline-d20/meta_004980.json": "983234e19c79be141c5e750927515980fb1539971c2ead036da3611ad8bab670",
+    "data/final-d20/meta_004980.json": "6ccc29974d9d8cd96c8dc0cc55d09a701e26263a81b7130092162d31e739b0ba",
+    "data/baseline-d20/baseline-d20-s42_004980.csv": "2ece0993a94c0da3c60fe47b924967e8ad57f383251c99d84034bc35dd61f2e5",
+    "data/final-d20/final-d20-s42_004980.csv": "bdca5be042026a188f97b4f3124848e8b6b584e0ca48a318131665bbadcfb370",
+    "data/final-d20/eval.json": "fe779d155c987096f83751e899457b7b144d0af77533d56a94325c6b9954f1c3",
+    "data/baseline-d20/eval.json": "b48c9c397ff5f3becd6c18f2d8cf8eb5eeb218aaf01bd4ff5501242c31a511ef",
+    "data/final_training_manifest.json": "b3d88250e691549ed4227322c9ded6bb610abc5bb3353f9413bedb24150b6e52",
+    "data/baseline-d20/history.csv": "f51d63ef37b6da10ca9405956cbf15a9a376179ef0f3fe317723efa40796dc01",
+    "data/final-d20/history.csv": "478a9e555d505240fb83f1d053de7dcccc2a4d2a47e124fdd9a8989d18dece5a",
+    "data/final-d20/pretrain.json": "5ee437d352ab5258efc8f24e3635d2a7a0ad83021ea3ec54d553f0de48ed740e",
+    "data/final-d20/eval.log": "b86a1b00e7abd31b8b5fa805f6e63514e0d05d42d6c2b955fc38fa908d5a8898"
   }
 }
