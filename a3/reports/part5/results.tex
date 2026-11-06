@@ -20,11 +20,25 @@ Validation BPB$^*$ & 0.741233 & 0.743390 \\
 
 Recorded training-loop time (min)$^\dagger$ & 54.61 & 56.06 \\
 
+Mean throughput (M tokens/s)$^\ddagger$ & 1.617 & 1.576 \\
+
+Mean MFU (\%)$^\ddagger$ & 59.0 & 57.5 \\
+
+Estimated pretraining cost (USD)$^\S$ & 34.59 & 33.67 \\
+
 \bottomrule\end{tabular}
 
-\par\smallskip\begin{minipage}{0.97\linewidth}\footnotesize $^*$Both BPB values come from the same post-training evaluation: \texttt{scripts.base\_eval} on 20.97M ClimbMix validation tokens, one H100, device batch 16. $^\dagger$The loop counter excludes the first 11 updates and separate evaluation/checkpoint work; it is not end-to-end runtime. Both runs trained on 8$\times$H100.\end{minipage}\end{table}
+\par\smallskip\begin{minipage}{0.97\linewidth}\footnotesize $^*$Both BPB values come from the same post-training evaluation: \texttt{scripts.base\_eval} on 20.97M ClimbMix validation tokens, one H100, device batch 16. $^\dagger$The loop counter excludes the first 11 updates and separate evaluation/checkpoint work; it is not end-to-end runtime. Both runs requested 8$\times$H100 on Modal and were provisioned 8$\times$H200. $^\ddagger$Averaged over W\&B training logs from step 100 onward; MFU is nanochat's figure against the H100 dense BF16 peak. $^\S$Pretraining container wall time multiplied by Modal's 8$\times$H100 rate (\$32.48/h); the baseline wall time also includes its in-training validation and CORE evaluation.\end{minipage}\end{table}
 
 The combined model improves CORE by 0.006009 (0.6009 points on a 0--100 scale; 2.52\% relative). CORE is the mean chance-centered task score, rather than pooled accuracy. It improves 11 task accuracies, worsens 10 and ties 1. On validation BPB, however, the combined model is slightly worse: 0.743390 versus 0.741233, a change of +0.002157 (+0.29\% relative). This matches the direction and size of the Peri-LN-only BPB penalty observed at d12 in Part~2 (+0.30\%). The combined changes therefore trade a small increase in next-token loss for a small downstream gain; neither difference is large, and the CORE gain does not establish a universal improvement. Both models share the tokenizer, training shards and validation shard, so the comparison isolates the architecture. The baseline is also above the frozen scaling prediction (0.733810) by +0.007423, so the prediction's optimism (Section~\ref{p5:scaling}) is not specific to the combined architecture.
+
+\begin{figure}[H]\centering\includegraphics[width=0.72\linewidth]{part5/figures/d20_training_loss.pdf}
+
+\caption{D20 training loss (W\&B smoothed loss, logged every 100 steps). Top: both runs; bottom: combined minus baseline.}
+
+\label{p5:d20-training-figure}\end{figure}
+
+The training curves (Figure~\ref{p5:d20-training-figure}) nearly overlap. The combined model starts slower (+0.138 loss at step 100, +0.015 at step 500), catches up by about step 2000, and finishes slightly behind (+0.0038 at step 4900), consistent with its higher validation BPB.
 
 \begin{table}[H]\centering\small
 
@@ -48,8 +62,14 @@ Operators & 17.14 & 15.71 & -1.43 \\
 
 \bottomrule\end{tabular}\end{table}
 
+\begin{figure}[H]\centering\includegraphics[width=0.72\linewidth]{part5/figures/d20_task_deltas.pdf}
+
+\caption{Per-task CORE accuracy change at d20, combined architecture minus baseline. Reading-comprehension tasks (BoolQ, SQuAD, CoQA) and several symbolic BIG-bench tasks gain; most commonsense multiple-choice tasks lose slightly.}
+
+\label{p5:d20-task-figure}\end{figure}
+
 \paragraph{Impact of each change.}
 
 \textbf{Peri-LN} adds normalization of sublayer outputs before residual addition. Its intended benefit is more stable activation and gradient scaling~\cite{periln}; the completed combined run shows it is trainable at d20, but does not quantify its standalone quality gain. \textbf{RRRN} removes RoPE in every fourth, full-context layer while retaining positional local layers, motivated by the hybrid attention design~\cite{ropenope}. The mixed task changes show a trade-off rather than improvement on every benchmark; a 2,048-token evaluation does not establish a long-context advantage. \textbf{QK normalization and SSSL windows} remain enabled in both runs and cannot explain the difference as changed factors.
 
-The measured CORE increase belongs to \emph{Peri-LN and RRRN together}. Separate d20 Peri-LN-only and RRRN-only runs would be needed to distinguish their individual effects and interaction; those results are not present in the supplied artifacts. The recorded loop time rises by 2.66\% on the same 8$\times$H100 configuration; with one run each, this is a descriptive overhead estimate. With one seed per configuration, we make no statistical-significance claim.
+The measured CORE increase belongs to \emph{Peri-LN and RRRN together}. Separate d20 Peri-LN-only and RRRN-only runs would be needed to distinguish their individual effects and interaction; those results are not present in the supplied artifacts. On the same 8$\times$H200 hardware, the recorded loop time is 2.66\% longer for the final model, consistent with the extra Peri-LN output normalizations; with one run each, this is a descriptive estimate. With one seed per configuration, we make no statistical-significance claim.
