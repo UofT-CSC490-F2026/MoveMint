@@ -1,12 +1,36 @@
 """Verify the frozen four-run fit, then display the held-out d20 results."""
 import csv
+import hashlib
 import json
+import math
 from pathlib import Path
 
-from fit_scaling import digest, fit, predict
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def fit(rows):
+    """Least-squares fit of log(BPB) = log(a) - alpha * log(N / 1e8)."""
+    x = [math.log(row["scaling_params"] / 1e8) for row in rows]
+    y = [math.log(row["val_bpb"]) for row in rows]
+    mx, my = sum(x)/len(x), sum(y)/len(y)
+    slope = sum((a-mx)*(b-my) for a, b in zip(x, y)) / sum((a-mx)**2 for a in x)
+    return {"a": math.exp(my-slope*mx), "alpha": -slope}
+
+
+def predict(coefficients, n):
+    return coefficients["a"] * (n/1e8)**(-coefficients["alpha"])
 
 BASE = Path(__file__).resolve().parent
 DATA = BASE / "data"
+
+
+def close(a, b):
+    """Exact up to last-digit libm differences between platforms."""
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(close(a[k], b[k]) for k in a)
+    return math.isclose(a, b, rel_tol=1e-12)
 
 
 def main():
@@ -16,11 +40,11 @@ def main():
     assert [r["depth"] for r in rows] == [8, 10, 12, 14]
     assert digest(calibration) == frozen["calibration_sha256"]
     coefficients = fit(rows)
-    assert coefficients == frozen["coefficients"]
-    assert predict(coefficients, frozen["target"]["scaling_params"]) == frozen["predicted_bpb"]
+    assert close(coefficients, frozen["coefficients"])
+    assert close(predict(coefficients, frozen["target"]["scaling_params"]), frozen["predicted_bpb"])
     for model in frozen["leave_one_out_fits"]:
-        assert fit([r for r in rows if r["depth"] != model["omitted_depth"]]) == {
-            k: model[k] for k in ("a", "alpha")}
+        assert close(fit([r for r in rows if r["depth"] != model["omitted_depth"]]), {
+            k: model[k] for k in ("a", "alpha")})
     a, alpha = coefficients["a"], coefficients["alpha"]
     results = json.loads((DATA / "d20_comparison_summary.json").read_text())
     actual_bpb = results["final_posttrain_val_bpb"]

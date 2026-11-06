@@ -1,8 +1,7 @@
-# A3: Peri-LN
+# Peri-LN
 
-The implementation is in the shared [`../nanochat/`](../nanochat/) tree, based on upstream
-nanochat commit `92d63d4`. This folder contains notes only. See [`../README.md`](../README.md)
-for setup, the common baseline, and the shared Modal pipeline.
+Design notes for the Part 2 ablation. The code is in [`nanochat/`](../../nanochat/); setup and run commands
+are in the [A3 README](../../README.md).
 
 Enable `--peri-ln` in `scripts.base_train` or `scripts.part4`, or select `--variant peri-ln`
 with `a3/run.py` or `a3/nanochat_modal.py`. It can be combined with the RoPE/NoPE and QK-Norm flags.
@@ -33,11 +32,12 @@ and MLP sublayer. Nanochat already normalizes its embedding and final hidden sta
 | `baseline-lr04` | `--matrix-lr=0.04` |
 | `peri-ln-lr04` | `--peri-ln --matrix-lr=0.04` |
 | `peri-ln-rnope-swa` | `--peri-ln --rope-pattern=RRRN --no-qk-norm` |
+| `final` (Part 5) | `--peri-ln --rope-pattern=RRRN` |
 
 Run the shared baseline once for both ablations. The LR stability presets apply to base training.
 The combined preset is an additional experiment, separate from the individual Part 2 ablations.
 
-Tests live in `../nanochat/tests/test_peri_ln.py` and `test_architecture_config.py`.
+Tests live in `nanochat/tests/test_peri_ln.py` and `test_architecture_config.py`.
 
 Peri-LN checkpoints can also be compared on the needle-in-a-haystack recall eval described in
-[`../a3-rope-to-nope/README.md`](../a3-rope-to-nope/README.md#needle-in-a-haystack-eval).
+[RNOPE.md](RNOPE.md#needle-in-a-haystack-eval).

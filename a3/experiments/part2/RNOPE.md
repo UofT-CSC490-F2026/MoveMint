@@ -1,8 +1,7 @@
-# A3: RoPE to NoPE
+# RoPE to NoPE
 
-The implementation is in the shared [`../nanochat/`](../nanochat/) tree, based on upstream
-nanochat commit `92d63d4`. This folder contains notes only. See [`../README.md`](../README.md)
-for setup, the common baseline, and the shared Modal pipeline.
+Design notes for the Part 2 ablation. The code is in [`nanochat/`](../../nanochat/); setup and run commands
+are in the [A3 README](../../README.md).
 
 [Rope to Nope and Back Again](https://arxiv.org/abs/2501.18795) (Yang et al.) motivates
 NoPE on full-attention layers while keeping RoPE on sliding-window layers. This implements
@@ -31,23 +30,24 @@ the architecture in picochat; it does not reproduce the paper's results.
 | `rnope` | `--rope-pattern=RRRN` |
 | `rnope-swa` | `--rope-pattern=RRRN --no-qk-norm` |
 | `peri-ln-rnope-swa` | `--peri-ln --rope-pattern=RRRN --no-qk-norm` |
+| `final` (Part 5) | `--peri-ln --rope-pattern=RRRN` |
 
 Base training defaults to `--window-pattern=SSSL`. Part 4 defaults to full attention (`L`),
 so pass `--window-pattern SSSL` explicitly to test the RNoPE-SWA window arrangement there.
 Run the shared baseline once for both ablations. Seeds change initialization, not data order.
 
-Tests live in `../nanochat/tests/test_rnope.py` and `test_architecture_config.py` and cover
+Tests live in `nanochat/tests/test_rnope.py` and `test_architecture_config.py` and cover
 layer alignment, normalization, training, checkpoint loading, and KV-cache consistency.
 
 ## Needle-in-a-haystack eval
 
 The paper tests long-context recall with Needles and Ruler up to 256k tokens. Picochat trains at a
-2,048-token context, so [`scripts/needle_eval.py`](../nanochat/scripts/needle_eval.py) runs a smaller
+2,048-token context, so [`scripts/needle_eval.py`](../../nanochat/scripts/needle_eval.py) runs a smaller
 needle test on base checkpoints, with no retraining. Each trial plants a fact ("The secret code for
 Alice is 4821."), follows it with 20 to 1,900 tokens of validation text, and asks the model to complete
 the fact. Every variant gets identical trials, and a control prompt with a different code shows how much
 the model is guessing. `--distractors K` adds facts about other people to make the task harder.
 
-Run it with `stage_needle_eval` in `../nanochat_modal.py` (see [`../README.md`](../README.md)).
+Run it with `stage_needle_eval` in `nanochat_modal.py` (see the [A3 README](../../README.md#part-2-ablations-d12-picochat)).
 Results are saved on the volume as `needle_eval/{tag}_{step}_k{K}.csv` and logged to W&B as
-`{tag}-needle-k{K}`. Tests live in `../nanochat/tests/test_needle_eval.py`.
+`{tag}-needle-k{K}`. Tests live in `nanochat/tests/test_needle_eval.py`.

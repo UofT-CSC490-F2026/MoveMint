@@ -1,47 +1,37 @@
-# Assignment 3 report
+# A3 report
 
-Open `report.pdf` for the compiled project report. **Edit `main.tex` as the master document.** It includes Parts 1 through 5 in assignment order. Part 1 still needs its architecture diagram at `part1/figures/nanochat_d20_architecture.png` (a red placeholder shows until it is added); Part 5 includes the scaling prediction using all four calibration runs and completed paired-question comparison, with the completed d20 scaling comparison and baseline-versus-combined architecture results.
+[`report.pdf`](report.pdf) is the compiled report (29 pages). `main.tex` is the master document; it includes the five parts in order.
 
 ```text
-main.tex                  Master document: title, parts in order, references
-preamble.tex              Shared packages, formatting and macros (\code, \fillin)
-references.tex            Shared bibliography for all parts
-report.pdf                Compiled report
-report-source.zip         Everything needed to compile main.tex
-part1/part1.tex           Architecture review
-part1/figures/            Part 1 architecture diagram
-part2/part2.tex           Picochat ablations
-part2/figures/            Part 2 W&B screenshots
-part3/part3.tex           Hardware efficiency
-part4/part4.tex           Context extension write-up
-part4/reproducibility.tex Reproducibility appendix (not in the PDF)
-part4/                    Data, generated tables, figures, data builder
-part5/part5.tex           Final nanochat; inputs the part5/*.tex fragments
-part5/                    Data, figures, build scripts, result notes
+main.tex, preamble.tex, references.tex   Master document, shared packages/macros, bibliography
+partN/partN.tex                          Write-up for Part N (Part 5 inputs part5/*.tex fragments)
+partN/figures/                           Figures for that part
+part4/, part5/                           Also hold result data and the scripts that generate tables and figures
 ```
 
-Each part lives in its own folder, `partN/`, with its write-up in `partN/partN.tex` and any figures or data beside it.
+Conventions: put each part's text in `partN/`, use `\subsection` and below, prefix labels with `pN:`, and cite from `references.tex`. Figures and tables are numbered by part (Figure 4.1).
 
-Add the remaining write-ups inside their part files. Each already has its top-level heading; use `\subsection` and `\subsubsection` within it. Keep document setup in `preamble.tex`, team names and IDs in `main.tex`, and citations in `references.tex`. Prefix labels with `p1:`, `p2:`, etc. Part 4's generated commands use `Pfour` to avoid collisions. Figures, tables, and equations are numbered by part, such as Figure 4.1.
+## Build
 
-Compile from `a3/reports` with TeX Live:
+From `a3/reports` with TeX Live:
 
 ```powershell
-New-Item -ItemType Directory -Force build | Out-Null
 latexmk -pdf -interaction=nonstopmode -halt-on-error '-outdir=build' main.tex
 Copy-Item build/main.pdf report.pdf -Force
 ```
 
-The current draft is 29 pages, including references. Part 3 records the loader-selected kernel repositories and marks historical resolved revisions as unrecorded; the hardware comparison does not rule out differences between kernel implementations. Part 4 includes the training-choice rationale, a matched-target evaluation diagram, all context-gain and prefix-swap comparisons, and inspection of two regression cases. Part 5 includes the final data/architecture/hardware configuration and rationale, completed training and dataset-scope statement, the four-point scaling equation/plot using d8/d10/d12/d14, the frozen d20 prediction versus measured BPB, the d20 baseline comparison and architecture commentary, ten observed d20-correct/d12-incorrect questions, full-pool scores and reverse cases. There is no separate cover or contents page. The detailed reproducibility appendix remains in the source tree but is excluded from the PDF. Adding the unfinished parts will require revisiting the page budget.
+All data and compiled figure PDFs are committed, so building needs no Python or Modal.
 
-`part5/QUESTIONS_RESULTS.md` is the readable question comparison. Its `data/` folder includes all 160 raw responses, the frozen prompts, manual grades and an 80-row CSV. Run `a3/.venv/Scripts/python.exe a3/reports/part5/build_questions.py` from the workspace root to regenerate the table from included data without compute.
+## Regenerating generated content
 
-`part5/SCALING_FOUR_POINT.md` describes the default d8/d10/d12/d14 analysis.
-Run `a3/.venv/Scripts/python.exe a3/reports/part5/build_scaling_four.py` to
-verify its frozen JSON and regenerate the current report section and plot source.
-Compile `part5/figures/scaling_four_point.tex` to regenerate its figure PDF.
-The four-point prediction was frozen before launching d20 evaluation.
+Only needed if the underlying data change. Run from the repository root:
 
-Compiled figure PDFs and all data are included, so ordinary document builds require no Python or Modal calls. See `part4/README.md` to regenerate its tables and figures. `report-source.zip` contains the complete source tree needed to compile `main.tex`, including its data and figures, without build intermediates.
+| Script | Regenerates |
+|---|---|
+| `part4/build_data.py` | Part 4 tables and plot data (see [part4/README.md](part4/README.md)) |
+| `part5/build_scaling_four.py` | Verifies the frozen four-point fit; writes `scaling_four_point.tex`, `SCALING_FOUR_POINT.md` and the plot source |
+| `part5/build_results.py` | d20 baseline-vs-final table and text (`results.tex`, `RESULTS.md`, `data/d20_*`) |
+| `part5/build_task_figure.py`, `part5/build_training_figure.py` | `figures/d20_task_deltas.pdf`, `figures/d20_training_loss.pdf` (need `pdflatex`) |
+| `part5/build_questions.py` | Question table (`emergent_abilities.tex`, `QUESTIONS_RESULTS.md`) |
 
-`part5/RESULTS.md` summarizes baseline d20 versus the combined architecture. Run `a3/.venv/Scripts/python.exe a3/reports/part5/build_results.py` before rebuilding the scaling section to regenerate its summary, tables and all 22 per-task differences. Raw baseline and final artifacts are included in `part5/data/baseline-d20/` and `part5/data/final-d20/`. Both reported BPB values use matched post-training evaluation. The final training manifest records an 8xH100 request and NVIDIA H200 execution; baseline requested and actual training GPU models are unrecorded. The observed loop times are retained without attributing their difference to architectural overhead.
+`part4/reproducibility.tex` is kept in the source but not included in the PDF.

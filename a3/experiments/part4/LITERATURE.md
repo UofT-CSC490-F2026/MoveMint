@@ -119,4 +119,4 @@ A single picochat result cannot identify a scaling law. Gather several controlle
 6. Liu, N. F., et al. (2024). [Lost in the Middle: How Language Models Use Long Contexts](https://aclanthology.org/2024.tacl-1.9/). TACL 12, 157–173; preprint first released in 2023.
 7. Hsieh, C.-P., et al. (2024). [RULER: What's the Real Context Size of Your Long-Context Language Models?](https://arxiv.org/abs/2404.06654). COLM 2024.
 8. Miller, E. (2024). [Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations](https://arxiv.org/abs/2411.00640). arXiv:2411.00640.
-9. Linkov, D. [CSC490 Lecture 7: Feature Stores and Evals](<../../Oct 21 - Lecture 7- Feature Stores and Evals.pdf>). Course slides, especially slides 24, 29, and 32. These motivate task relevance, error bars, and failure analysis rather than specific numeric hyperparameters.
+9. Linkov, D. CSC490 Lecture 7: Feature Stores and Evals. Course slides, especially slides 24, 29, and 32. These motivate task relevance, error bars, and failure analysis rather than specific numeric hyperparameters.
