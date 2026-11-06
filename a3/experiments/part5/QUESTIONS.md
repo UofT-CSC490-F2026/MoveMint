@@ -57,3 +57,22 @@ See [the ten-question table](../../reports/part5/QUESTIONS_RESULTS.md),
 [all answers and grades](../../reports/part5/data/all_answers.csv), and
 [the grading decisions](../../reports/part5/data/grades.json).
 The combined PDF includes this subsection; the rest of Part 5 remains pending.
+
+## Try your own questions
+
+From the workspace root in PowerShell, ask nanochat (d20):
+
+```powershell
+a3/.venv/Scripts/python.exe -X utf8 -m modal run a3/nanochat_modal.py::stage_base_prompt --depth 20 --prompt "What is the capital of Canada?"
+```
+
+For picochat, use the identical command with `--depth 12`. Replace the quoted
+question to try other prompts. The answer prints in the terminal. Each call
+loads the saved base checkpoint on one GPU; the first call may build the
+updated image. It does not train a model or change the saved comparison.
+The function has a five-minute timeout.
+
+The same three demonstrations and first-answer-line stopping rule are applied
+automatically. Defaults match the comparison: greedy decoding, seed 42 and
+64 generated tokens. Optional flags are `--temperature 0.7` and
+`--max-tokens 128`; keep them identical across models when comparing results.

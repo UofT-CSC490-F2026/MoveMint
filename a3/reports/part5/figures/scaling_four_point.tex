@@ -1,0 +1,23 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\begin{document}\begin{tikzpicture}
+\begin{axis}[width=12cm,height=6.5cm,xmode=log,ymode=log,
+xlabel={Scaling parameters (millions)},ylabel={Validation bits per byte},
+xmin=35,xmax=520,ymin=0.69,ymax=0.99,grid=both,
+xtick={41.943232,70.123820,110.100912,164.233804,435.160240},
+xticklabels={41.9,70.1,110.1,164.2,435.2},
+ytick={0.70,0.75,0.80,0.85,0.90,0.95},yticklabels={0.70,0.75,0.80,0.85,0.90,0.95},
+legend style={font=\small,at={(0.98,0.98)},anchor=north east},tick label style={font=\small}]
+\addplot[gray!65,dotted,domain=40:460,samples=100] {0.863572922640*(x/100)^(-0.113243547861)};
+\addlegendentry{Leave-one-out fits}
+\addplot[forget plot,gray!65,dotted,domain=40:460,samples=100] {0.862543486502*(x/100)^(-0.109806869542)};
+\addplot[forget plot,gray!65,dotted,domain=40:460,samples=100] {0.863132498626*(x/100)^(-0.110233871136)};
+\addplot[forget plot,gray!65,dotted,domain=40:460,samples=100] {0.863548127452*(x/100)^(-0.109274211434)};
+\addplot[blue,thick,domain=40:460,samples=100] {0.863050438221*(x/100)^(-0.110314595856)};
+\addlegendentry{Four-point fit}
+\addplot[only marks,mark=*,blue] coordinates {(41.943232,0.948802) (70.12382,0.89922) (110.100912,0.853744) (164.233804,0.816631)};
+\addlegendentry{d8/d10/d12/d14 observed}
+\addplot[only marks,mark=diamond*,red] coordinates {(435.16024,0.7338103757235314)};
+\addlegendentry{d20 prediction}
+\end{axis}\end{tikzpicture}\end{document}

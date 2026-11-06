@@ -1,5 +1,26 @@
 # Part 5 execution through step 4
 
+## Four-point update and d20 evaluation
+
+All four calibration models have completed training and final evaluation.
+D14 validation BPB is 0.816631 and CORE is 0.161742.
+The separately frozen four-point fit uses d8/d10/d12/d14 and predicts d20
+BPB **0.733810**. Its freeze timestamp is `2026-11-06T02:32:18.156272+00:00`,
+before launching d20 evaluation; the original three-point prediction is retained.
+See `reports/part5/SCALING_FOUR_POINT.md` and its data files.
+
+D20 BPB plus full CORE evaluation was launched on one H100, without sampling:
+
+```powershell
+a3/.venv/Scripts/python.exe -X utf8 -m modal run --detach a3/nanochat_modal.py::stage_post_pretrain_eval --variant final --depth 20 --device-batch-size 16 --eval-modes core,bpb
+```
+
+App: [ap-sp1W9UvSn2obzlsqwrxOK1](https://modal.com/apps/alessiacodes/main/ap-sp1W9UvSn2obzlsqwrxOK1).
+It loads checkpoint 4980 and retains the calibration evaluation defaults:
+20,971,520 tokens per BPB split and all CORE examples. Logs and runtime are
+saved under `part5/final-d20-s42/eval.log` and `eval.json` on the volume.
+The historical sections below describe the earlier state at each decision.
+
 ## Later authorization: predict before d14 finishes
 
 The user requested starting the scaling fit with completed d8/d10/d12 results.

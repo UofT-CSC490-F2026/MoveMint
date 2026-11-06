@@ -725,6 +725,7 @@ def stage_post_pretrain_eval(
     seed: int = DEFAULT_SEED,
     depth: int = DEPTH,
     device_batch_size: int = DEVICE_BATCH_SIZE,
+    eval_modes: str = "core,bpb,sample",
 ) -> None:
     """
     Evaluate the base model immediately after pretraining.
@@ -747,10 +748,12 @@ def stage_post_pretrain_eval(
     The eval bundle (benchmark data files) is downloaded by base_eval itself on
     first run and cached in the volume for subsequent runs.
     """
+    if not set(eval_modes.split(",")) <= {"core", "bpb", "sample"}:
+        raise ValueError(f"Invalid evaluation modes: {eval_modes}")
     _setup_cache()
     tag = _model_tag(variant, depth, seed)
 
-    print(f"Running base model evaluation for {tag} (CORE + bpb + samples)...")
+    print(f"Running base model evaluation for {tag} ({eval_modes})...")
     runner = _torchrun
     extra = {}
     if variant == "final":
@@ -760,6 +763,7 @@ def stage_post_pretrain_eval(
         "scripts.base_eval",
         [
             f"--model-tag={tag}",
+            f"--eval={eval_modes}",
             f"--device-batch-size={device_batch_size}",
             f"--run={_wandb_run(tag, 'eval')}",
             f"--wandb-group={variant}",
@@ -884,6 +888,18 @@ def stage_rl(
 # =============================================================================
 # STAGE 6: CHAT SAMPLE
 # =============================================================================
+
+@app.function(image=image, volumes={VOLUME_MOUNT: volume}, gpu="H100:1",
+              cpu=(2, 2), memory=(16384, 16384), timeout=300, scaledown_window=2, retries=0)
+def stage_base_prompt(prompt: str, depth: int = 20, temperature: float = 0.0, max_tokens: int = 64) -> None:
+    """Ask final d12 or d20 a question using the comparison's three-shot Q/A format."""
+    if depth not in (12, 20) or not prompt.strip() or not 1 <= max_tokens <= 256 or not 0 <= temperature <= 2:
+        raise ValueError("Use depth 12/20, a question, 1–256 max tokens, and temperature 0–2")
+    _setup_cache()
+    subprocess.run(["uv", "run", "python", "-m", "scripts.base_prompt", "--depth", str(depth),
+                    "--prompt", prompt, "--temperature", str(temperature), "--max-tokens", str(max_tokens)],
+                   cwd="/root/nanochat", check=True)
+
 
 @app.function(image=image, volumes={VOLUME_MOUNT: volume}, gpu="H100:1",
               cpu=(2, 2), memory=(16384, 16384), timeout=900, scaledown_window=2, retries=0)
