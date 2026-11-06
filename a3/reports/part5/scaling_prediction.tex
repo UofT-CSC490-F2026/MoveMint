@@ -1,0 +1,19 @@
+\subsection{Frozen scaling prediction from three small models}\label{p5:scaling}
+
+Before evaluating d20, we fit the completed d8, d10 and d12 validation BPB values (0.948802, 0.899220 and 0.853744). We define $N$ as transformer-matrix plus output-head parameters: 41.943M, 70.124M and 110.101M. These runs process 0.503B, 0.841B and 1.321B tokens, respectively, following $D\approx12N$ after batch rounding. This estimates scaling along that training recipe, rather than separate parameter and token effects.
+
+Regressing $\log(\mathrm{BPB})$ on $\log(N/10^8)$ gives
+
+\[\widehat{\mathrm{BPB}}(N)=0.863548\left(\frac{N}{10^8}\right)^{-0.109274}.\]
+
+\begin{table}[H]\centering\small
+\caption{Predictions frozen using d8/d10/d12 only, before d14 final evaluation and deferred d20 evaluation.}
+\label{p5:scaling-predictions}
+\begin{tabular}{lrrr}\toprule Target & Scaling parameters & Predicted BPB & LOO range \\ \midrule
+d14 & 164.234M & 0.817979 & 0.815360--0.822751 \\
+d20 & 435.160M & 0.735358 & 0.728900--0.743146 \\
+\bottomrule\end{tabular}\end{table}
+The range comes from three leave-one-out refits, each on two calibration points; it measures sensitivity and is not a confidence interval. Three points and two fitted parameters leave only one residual degree of freedom. The no-floor form, single training seed and long extrapolation add uncertainty absent from that range. We do not fit a three-parameter loss-floor model to only three observations. The original prediction will be retained if a separate four-point update is made after d14 finishes. D20 training began before this prediction, as requested, but validation and final evaluation were deferred; its actual BPB and prediction error remain to be measured.
+\begin{figure}[H]\centering\includegraphics[width=0.76\linewidth]{part5/figures/scaling_three_point.pdf}
+\caption{Three calibration points and frozen extrapolations. Dotted curves are leave-one-out sensitivity fits, not confidence bounds.}
+\label{p5:scaling-figure}\end{figure}

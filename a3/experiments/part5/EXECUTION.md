@@ -1,5 +1,21 @@
 # Part 5 execution through step 4
 
+## Later authorization: predict before d14 finishes
+
+The user requested starting the scaling fit with completed d8/d10/d12 results.
+Those three runs alone were frozen as calibration inputs. A two-parameter
+no-floor power law was fitted in log space, using scaling parameters and the
+same ratio-12 training recipe. Meta-device models verified target counts
+without loading weights or scoring validation data.
+
+Frozen prediction timestamp: `2026-11-06T00:04:03.209363+00:00` (UTC).
+Predicted d14 BPB: **0.817979**; predicted d20 BPB: **0.735358**.
+D20 leave-one-out sensitivity range: **0.728900–0.743146**, not a confidence
+interval. D14 final results were excluded and d20 evaluation remains deferred.
+The original prediction must be retained if a separate four-point update is
+made. See [prediction and caveats](../../reports/part5/SCALING_PREDICTION.md)
+and `reports/part5/data/scaling_prediction_three_point.json` for the full record.
+
 ## Later authorization: concurrent d20 training
 
 The user subsequently requested starting d20 before calibration finishes and

@@ -1,0 +1,61 @@
+{
+  "method": "OLS log(BPB) against log(N_scaling/100M); no loss floor",
+  "equation": "BPB = a * (N_scaling / 100000000)^(-alpha)",
+  "N_definition": "transformer_matrices + lm_head, not total parameter count",
+  "D_rule": "Approximately 12*N_scaling, rounded to whole global batches",
+  "calibration_sha256": "239ad9f46fb6144af5ae981c1a73776c75a55b9e7f829c1bae9a370a7f0da0f6",
+  "target_counts_sha256": "0e4478c7c30ea8a79dfe29c4bd739a23f34635a841471d6466aeb728a973f46c",
+  "coefficients": {
+    "a": 0.8635481274517501,
+    "alpha": 0.10927421143427193
+  },
+  "calibration_depths": [
+    8,
+    10,
+    12
+  ],
+  "predictions": [
+    {
+      "depth": 14,
+      "scaling_params": 164233804,
+      "total_params": 399139970,
+      "predicted_bpb": 0.8179787968328083,
+      "loo_min": 0.8153598643570976,
+      "loo_max": 0.8227505083945381
+    },
+    {
+      "depth": 20,
+      "scaling_params": 435160240,
+      "total_params": 896584946,
+      "predicted_bpb": 0.7353577235518407,
+      "loo_min": 0.728900097850455,
+      "loo_max": 0.743145543795033
+    }
+  ],
+  "leave_one_out_fits": [
+    {
+      "omitted_depth": 8,
+      "a": 0.8632470183559549,
+      "alpha": 0.11503510467340913
+    },
+    {
+      "omitted_depth": 10,
+      "a": 0.8627781010631221,
+      "alpha": 0.10938857570605506
+    },
+    {
+      "omitted_depth": 12,
+      "a": 0.8665016047407299,
+      "alpha": 0.10443212428799102
+    }
+  ],
+  "range_interpretation": "Leave-one-out sensitivity, not a statistical confidence interval",
+  "limitations": [
+    "Three points and two fitted parameters leave one residual degree of freedom",
+    "No seed replication, loss floor, or independent variation of N and D",
+    "LOO spread does not cover model-form, evaluation-sampling or seed uncertainty",
+    "d20 training has finished, but d20 validation/evaluation was deferred",
+    "d14 final evaluation was not used; it is a prospective check of this fit"
+  ],
+  "frozen_at_utc": "2026-11-06T00:04:03.209363+00:00"
+}

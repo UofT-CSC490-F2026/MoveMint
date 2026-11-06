@@ -1,0 +1,12 @@
+[
+  {
+    "depth": 14,
+    "scaling_params": 164233804,
+    "total_params": 399139970
+  },
+  {
+    "depth": 20,
+    "scaling_params": 435160240,
+    "total_params": 896584946
+  }
+]

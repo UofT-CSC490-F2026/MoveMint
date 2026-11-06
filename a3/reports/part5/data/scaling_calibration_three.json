@@ -1,0 +1,104 @@
+{
+  "selection": "Completed d8, d10, d12 only; d14 and d20 results excluded",
+  "runs": [
+    {
+      "tag": "final-d8-s42",
+      "depth": 8,
+      "gpus": 1,
+      "scaling_params": 41943232,
+      "total_params": 125837546,
+      "tokens": 503316480,
+      "val_bpb": 0.948802,
+      "training_final_val_bpb": 0.947916970249778,
+      "core": 0.104454,
+      "pretrain_wall_seconds": 918.1084582805634,
+      "eval_wall_seconds": 1060.6516156196594,
+      "training_loop_seconds": 512.1478638648987,
+      "median_tokens_per_second": 983448.5,
+      "estimated_compute_usd": 2.414957944590788,
+      "cost_basis": "Published H100 rate plus requested CPU/RAM; not billing readback",
+      "wandb_urls": [
+        "https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat/runs/2t6t7vox",
+        "https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat/runs/4u29hybq"
+      ],
+      "model_config": {
+        "sequence_len": 2048,
+        "vocab_size": 32768,
+        "n_layer": 8,
+        "n_head": 4,
+        "n_kv_head": 4,
+        "n_embd": 512,
+        "window_pattern": "SSSL",
+        "peri_ln": true,
+        "rope_pattern": "RRRN",
+        "qk_norm": true
+      }
+    },
+    {
+      "tag": "final-d10-s42",
+      "depth": 10,
+      "gpus": 1,
+      "scaling_params": 70123820,
+      "total_params": 195965786,
+      "tokens": 841482240,
+      "val_bpb": 0.89922,
+      "training_final_val_bpb": 0.8983489670911348,
+      "core": 0.118564,
+      "pretrain_wall_seconds": 1624.976663351059,
+      "eval_wall_seconds": 1050.5531232357025,
+      "training_loop_seconds": 1193.5516703128815,
+      "median_tokens_per_second": 701163,
+      "estimated_compute_usd": 3.2653235727419476,
+      "cost_basis": "Published H100 rate plus requested CPU/RAM; not billing readback",
+      "wandb_urls": [
+        "https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat/runs/2rv6hmi6",
+        "https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat/runs/n67kf0yu"
+      ],
+      "model_config": {
+        "sequence_len": 2048,
+        "vocab_size": 32768,
+        "n_layer": 10,
+        "n_head": 5,
+        "n_kv_head": 5,
+        "n_embd": 640,
+        "window_pattern": "SSSL",
+        "peri_ln": true,
+        "rope_pattern": "RRRN",
+        "qk_norm": true
+      }
+    },
+    {
+      "tag": "final-d12-s42",
+      "depth": 12,
+      "gpus": 1,
+      "scaling_params": 110100912,
+      "total_params": 286280162,
+      "tokens": 1321205760,
+      "val_bpb": 0.853744,
+      "training_final_val_bpb": 0.8526891894967014,
+      "core": 0.14023,
+      "pretrain_wall_seconds": 3204.9239389896393,
+      "eval_wall_seconds": 1166.988908290863,
+      "training_loop_seconds": 2560.093895673752,
+      "median_tokens_per_second": 514012.5,
+      "estimated_compute_usd": 5.335657315335017,
+      "cost_basis": "Published H100 rate plus requested CPU/RAM; not billing readback",
+      "wandb_urls": [
+        "https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat/runs/5skx22rq",
+        "https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat/runs/laiuj6ph"
+      ],
+      "model_config": {
+        "sequence_len": 2048,
+        "vocab_size": 32768,
+        "n_layer": 12,
+        "n_head": 6,
+        "n_kv_head": 6,
+        "n_embd": 768,
+        "window_pattern": "SSSL",
+        "peri_ln": true,
+        "rope_pattern": "RRRN",
+        "qk_norm": true
+      }
+    }
+  ]
+}
