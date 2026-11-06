@@ -1,0 +1,30 @@
+\subsection{Final data, architecture and hardware configuration}\label{p5:configuration}
+
+We trained \texttt{final-d20-s42} from random initialization using the combined Peri-LN and RoPE/NoPE architecture. D20 increases capacity beyond the d12 picochat while keeping the final run within our US\$130 overall experiment budget. The smaller d8/d10/d12/d14 runs use the same architecture, tokenizer and context length, enabling the scaling comparison below.
+
+\begin{table}[H]\centering\small
+\caption{Executed final nanochat configuration.}\label{p5:configuration-table}
+\begin{tabularx}{\linewidth}{lX}\toprule
+Component & Configuration \\ \midrule
+Model & 20 decoder blocks; width 1,280; 10 query and 10 KV heads; head dimension 128 \\
+Parameters & 896,584,946 total; 435,160,240 scaling parameters \\
+Architecture & Peri-LN; repeating RRRN positional pattern; SSSL attention windows; QK normalization enabled \\
+Context and tokenizer & 2,048 tokens; fresh 32,768-token BPE vocabulary \\
+Data & ClimbMix-400B shuffle; 150 cached training shards; separate validation shard 06542 \\
+Training exposure & 5,221,908,480 tokens over 4,980 optimizer updates; seed 42 \\
+Batch and optimization & 1,048,576 tokens per global batch; Muon for block matrices, AdamW for the output head, embeddings and scalar parameters; FP8 matrix multiplications \\
+Hardware & Requested 8$\times$H100 on Modal; executed on 8$\times$H200; 8 CPU cores and 64 GiB host RAM \\
+\bottomrule\end{tabularx}
+\end{table}
+
+\paragraph{Data choice.}
+We use the shuffled ClimbMix pretraining source supplied by the nanochat pipeline~\cite{climbmix}, preserving the data distribution across calibration and final training rather than introducing a domain change. We cache training shards 00000--00149 and reserve shard 06542 for validation. A fresh BPE tokenizer was trained on up to 2B training characters and then frozen across all five model sizes. The token horizon follows the existing recipe, $D\approx12N$, where $N$ is the scaling-parameter count defined below. This ties training exposure to model size while controlling cost. Documents are packed into BOS-aligned sequences using the existing BestFit-Crop loader.
+
+\paragraph{Architecture choice.}
+The \texttt{final} preset enables both implemented architecture changes: \texttt{--peri-ln} and \texttt{--rope-pattern=RRRN}. Peri-LN normalizes the attention and MLP outputs before residual addition, as well as their inputs, with learned output gains. We choose it to improve control of activation variance and gradient propagation as depth increases, motivated by Kim et al.~\cite{periln}. The RRRN pattern applies RoPE in three layers followed by one NoPE layer. Paired with SSSL windows, this assigns positional local attention to three layers and full-context NoPE attention to every fourth layer, following the hybrid local/global motivation of Yang et al.~\cite{ropenope}. We retain QK normalization and the upstream squared-ReLU MLP; our configuration is an adaptation of the hybrid idea, not a complete reproduction of that paper. Holding these choices fixed across sizes lets us study scaling of the combined architecture. Individual improvements must be assessed from the ablations, rather than attributed from this single final run.
+
+\paragraph{Hardware and completed training.}
+We requested eight H100s to use the existing FP8 training path and parallelize the larger model across one node. Calibration uses one requested H100 per run to limit expenditure on smaller models. Modal supplied H200s for the final run through its automatic H100 upgrade, which retains H100 GPU pricing~\cite{modalgpu}; runtime therefore describes H200 hardware. Each GPU processes 32 sequences per microbatch with two gradient-accumulation steps, giving $8\times32\times2\times2{,}048=1{,}048{,}576$ tokens per update. Training completed all 4,980 updates and saved checkpoint 4980 in approximately 62.4 minutes. Its runtime-based compute estimate is US\$33.78, excluding data preparation, calibration and evaluation; this is not a billing readback. Validation and CORE were deferred until after freezing the scaling prediction, and are evaluated separately.
+
+\paragraph{Pretraining dataset scope.}
+The completed run covers the full configured training horizon of 5.222B tokens sampled from ClimbMix-400B. It does not constitute a pass over the entire 400B-token source corpus or necessarily every cached document. The assignment's phrase ``full pre-training dataset'' has not been clarified: if it requires the entire source corpus, that requirement remains unmet by this budget-limited run.
