@@ -1,4 +1,99 @@
 \section{Hardware Efficiency Curves}\label{sec:part3}
-\textit{To be added.}
-% Add the three-hardware comparison of runtime, cost, and measured MFU.
-% Use subsections and p3: prefixes for labels.
+
+% =====================================================================
+\subsection{3.1\quad Hardware choices}
+
+We compare the NVIDIA L40S, A100 (80\,GB) and H100 on Modal because they cover three GPU architectures and a threefold spread in peak FLOPS. All three can use bf16 and have peak FLOPS values in nanochat, so MFU is comparable across them. We ruled out the T4 and A10 because nanochat has no peak FLOPS value for either, so MFU would show as 0\%. Each run peaked at about 31,100\,MiB of GPU memory, which rules out 24\,GB GPUs such as the L4 at this batch size.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l l c c c >{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+\textbf{GPU} & \textbf{Generation} & \shortstack{\textbf{Memory}\\\textbf{(GB)}} & \shortstack{\textbf{Price}\\\textbf{(\$/hr)}} & \shortstack{\textbf{Peak bf16}\\\textbf{(TFLOPS)}} & \textbf{Why we chose it} \\
+\midrule
+L40S        & Ada    & 48 & 1.95 & 362 & Lower-cost option with enough memory for a device batch size of 32 \\
+A100 80\,GB & Ampere & 80 & 2.50 & 312 & Older datacenter GPU; shows what a previous generation delivers \\
+H100        & Hopper & 80 & 3.95 & 989 & Our reference GPU from earlier parts; tests whether the higher price pays off \\
+\bottomrule
+\end{tabular}
+\caption{GPUs compared. Prices are Modal's on-demand GPU rates; peak bf16 FLOPS are the values nanochat uses to compute MFU.}
+\label{tab:p3-gpus}
+\end{table}
+
+% =====================================================================
+\subsection{3.2\quad Experimental setup}
+
+We reran one ablation, \code{peri-ln} with seed 42, on each GPU for the same fixed number of steps. We chose Peri-LN because it is the main change under study. The learning-rate variants would add little, because changing the learning rate should not change the compute per step.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l >{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
+\toprule
+\textbf{Setting} & \textbf{Value on all three GPUs} \\
+\midrule
+Model              & picochat, depth 12 \\
+Variant and seed   & \code{peri-ln}, seed 42 \\
+Device batch size  & 32 \\
+GPU count          & 1 \\
+Precision          & bf16, with FP8 off \\
+Context length     & 2,048 tokens \\
+Window pattern     & \code{SSSL}, the default: 512-token sliding windows, with layers 3, 7 and 11 at full context \\
+Attention kernel   & FlashAttention 3 \\
+Steps              & 2,520, the same length as our original full run \\
+Later stages       & SFT skipped \\
+\bottomrule
+\end{tabular}
+\caption{Settings shared by the three hardware runs.}
+\label{tab:p3-setup}
+\end{table}
+
+We turned FP8 off everywhere because our training script supports it only on H100 or newer GPUs. We requested the H100 with Modal's \code{H100!} option so that it could not be upgraded to an H200.
+
+The sliding windows need FlashAttention 3 (FA3). nanochat loads FA3 on Hopper GPUs and tries a separate FA3 build on Ampere and Ada GPUs. Without that build it falls back to PyTorch SDPA, which runs windowed attention slowly; the training script warns that GPU utilization will be ``terrible''. A log that used the fallback contains the line ``Flash Attention 3 not available, using PyTorch SDPA fallback''. None of our three logs contains it; each instead opens with ``Using Flash Attention 3'', so all three GPUs used FA3.
+
+We measured three metrics for each run:
+
+\begin{itemize}
+  \item \textbf{Training time:} the final \code{total time} value in the training log, which excludes the first 10 steps.
+  \item \textbf{Cost:} training hours multiplied by the GPU's hourly price, excluding CPU and memory charges.
+  \item \textbf{MFU:} the mean of \code{train/mfu} in WandB, which recorded it every 100 steps. We excluded step 0, leaving 25 values per run.
+\end{itemize}
+
+% =====================================================================
+\subsection{3.3\quad Results}
+
+The H100 was both the fastest and the cheapest for the full 2,520-step run, at 42.01 minutes and \$2.77. The A100 had the highest mean MFU, at 53.16\%. All three runs ended with a logged loss of about 2.78.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l c c c c c@{}}
+\toprule
+\textbf{GPU} & \textbf{Steps} & \shortstack{\textbf{Training}\\\textbf{time (min)}} & \shortstack{\textbf{Price}\\\textbf{(\$/hr)}} & \shortstack{\textbf{Cost}\\\textbf{(\$)}} & \shortstack{\textbf{Mean}\\\textbf{MFU (\%)}} \\
+\midrule
+L40S        & 2,520 & 144.74 & 1.95 & 4.70 & 31.81 \\
+A100 80\,GB & 2,520 & 100.34 & 2.50 & 4.18 & 53.16 \\
+H100        & 2,520 & \textbf{42.01} & 3.95 & \textbf{2.77} & 40.11 \\
+\bottomrule
+\end{tabular}
+\caption{Hardware results for \code{peri-ln} d12, seed 42. Cost is training time multiplied by the hourly price.}
+\label{tab:p3-results}
+\end{table}
+
+% =====================================================================
+\subsection{3.4\quad Analysis}
+
+\textbf{Speed:} The H100 finished 3.4 times faster than the L40S and 2.4 times faster than the A100. Its peak FLOPS advantage is 2.7 times over the L40S and 3.2 times over the A100, so the speed gaps did not match peak FLOPS alone. The A100 finished 1.4 times faster than the L40S despite having lower peak FLOPS, because it reached a much higher MFU.
+
+\textbf{Cost:} The H100 was the best value despite having the highest hourly price. It cost 41\% less than the L40S and 34\% less than the A100, because its speed more than offset its price. The L40S had the lowest hourly price of the three but was the most expensive overall, costing 13\% more than the A100.
+
+\textbf{MFU:} The A100 had the highest mean MFU, followed by the H100 and the L40S. Higher MFU did not mean faster training: the A100 used more of its peak FLOPS, but the H100 still finished 2.4 times faster. MFU stayed steady after warmup, within about 2.3 percentage points on the A100 and less on the other GPUs. All three runs used FlashAttention 3, so the attention kernel does not explain the gap; these runs do not show what does.
+
+Four limits apply to these results:
+
+\begin{itemize}
+  \item \textbf{One full run each:} we did not repeat the full runs. A separate 250-step A100 test averaged about 46\% MFU over its final steps, so A100 results may vary between runs.
+  \item \textbf{Cost:} our figures exclude CPU, memory and startup time, and training time excludes the first 10 steps.
+  \item \textbf{FP8 off:} the H100 might perform differently with FP8 on, so these results do not represent its best case.
+  \item \textbf{Modal Volume reads:} shards are read from the Volume, so slow data loading could lower measured MFU, especially on the H100.
+\end{itemize}
+
