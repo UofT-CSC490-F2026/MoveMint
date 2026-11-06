@@ -8,7 +8,7 @@ This part tests two of the architecture changes proposed in Part One on a small 
 We chose a 12-layer model (d12) as our picochat. It has 286M total parameters, of which 110M are scaling parameters, and it trains on 1.32B tokens in 2,520 steps.
 
 \begin{itemize}
-  \item \textbf{Fast enough to compare variants:} each pretraining loop took about 40 minutes on one H100, so we could afford four variants and three extra checks on our credits.
+  \item \textbf{Fast enough to compare variants:} each pretraining loop took about 40 minutes on one H100, so we could afford four variants and several extra checks on our credits.
   \item \textbf{Close to the tuned reference:} nanochat's batch size and learning rates are referenced to d12, so the stock settings needed no retuning.
   \item \textbf{Deep enough for these changes:} 12 layers include 3 full-attention layers under the \code{SSSL} window pattern, so RNoPE-SWA still has NoPE layers to act on. Residual norms can also build up across the depth, which is what Peri-LN targets.
 \end{itemize}
@@ -43,7 +43,7 @@ We report two final metrics. CORE is the mean centered score across 22 benchmark
 % =====================================================================
 \subsection{Results}
 
-No variant beat the baseline at d12. \code{rnope-swa} was clearly worst; \code{peri-ln} and \code{rnope} were slightly worse on val bpb.
+No variant beat the baseline on val bpb at d12. All three were slightly worse, and \code{rnope-swa} was worst on both of its seeds. CORE did not give a reliable ranking: \code{rnope-swa} was lowest on seed 42 but nearly matched the baseline on seed 1.
 
 \begin{table}[H]
 \centering\small
@@ -55,10 +55,11 @@ No variant beat the baseline at d12. \code{rnope-swa} was clearly worst; \code{p
 \code{baseline} (seed 1)  & 0.8499 & +0.00003 & 0.1484 & $-$0.0027 & n/a & n/a \\
 \code{peri-ln}            & 0.8524 & +0.0025 & 0.1464 & $-$0.0046 & 42.7 & 39.8 \\
 \code{rnope}              & 0.8512 & +0.0013 & 0.1409 & $-$0.0101 & 40.3 & 41.6 \\
-\code{rnope-swa}          & 0.8574 & +0.0075 & 0.1322 & $-$0.0188 & 40.6 & 41.5 \\
+\code{rnope-swa} (seed 42) & 0.8574 & +0.0075 & 0.1322 & $-$0.0188 & 40.6 & 41.5 \\
+\code{rnope-swa} (seed 1)  & 0.8570 & +0.0072 & 0.1507 & $-$0.0003 & n/a & n/a \\
 \bottomrule
 \end{tabular}
-\caption{Final metrics at step 2,520. $\Delta$ is the change from the seed-42 baseline. The seed-1 baseline is a noise reference: its val bpb matches seed 42 to within 0.00003, but its CORE is 0.0027 lower. MFU is relative to the H100's BF16 peak, using the corrected FLOP estimate (Section~\ref{p2:cost}).}
+\caption{Final metrics at step 2,520. $\Delta$ is the change from the seed-42 baseline. The seed-1 baseline is a noise reference: its val bpb matches seed 42 to within 0.00003, but its CORE is 0.0027 lower. The seed-1 \code{rnope-swa} run repeats its seed-42 bpb cost to within 0.0003, while its CORE is 0.0185 higher. MFU is relative to the H100's BF16 peak, using the corrected FLOP estimate (Section~\ref{p2:cost}).}
 \label{p2:tab:results}
 \end{table}
 
@@ -66,14 +67,14 @@ No variant beat the baseline at d12. \code{rnope-swa} was clearly worst; \code{p
 \centering
 \begin{tikzpicture}
 \begin{axis}[
-  xbar, bar shift=0pt, width=0.82\linewidth, height=4.6cm,
+  xbar, bar shift=0pt, width=0.82\linewidth, height=5.4cm,
   bar width=10pt,
   xmin=0, xmax=0.0095,
   xlabel={Increase in final val bpb over the seed-42 baseline},
-  ytick={1,2,3,4}, y dir=reverse,
-  yticklabels={baseline (seed 1),rnope,peri-ln,rnope-swa},
+  ytick={1,2,3,4,5}, y dir=reverse,
+  yticklabels={baseline (seed 1),rnope,peri-ln,rnope-swa (seed 1),rnope-swa (seed 42)},
   yticklabel style={font=\small\ttfamily},
-  ymin=0.5, ymax=4.5,
+  ymin=0.5, ymax=5.5,
   xticklabel style={font=\small, /pgf/number format/fixed, /pgf/number format/precision=3},
   scaled x ticks=false,
   nodes near coords,
@@ -88,11 +89,12 @@ No variant beat the baseline at d12. \code{rnope-swa} was clearly worst; \code{p
 \addplot[fill=blue!55!black, draw=none] coordinates {
   (0.0013,2) [+0.0013]
   (0.0025,3) [+0.0025]
-  (0.0075,4) [+0.0075]
+  (0.0072,4) [+0.0072]
+  (0.0075,5) [+0.0075]
 };
 \end{axis}
 \end{tikzpicture}
-\caption{Change in final val bpb against the seed-42 baseline (data from Table~\ref{p2:tab:results}). All three variants sit well above the seed-to-seed difference, so each is slightly worse; \code{rnope-swa} is worst by a wide margin.}
+\caption{Change in final val bpb against the seed-42 baseline (data from Table~\ref{p2:tab:results}). All three variants sit well above the seed-to-seed difference, so each is slightly worse; \code{rnope-swa} is worst by a wide margin on both seeds.}
 \label{p2:fig:bpb-gap}
 \end{figure}
 
@@ -124,13 +126,14 @@ Different seed (42 vs 1) & 0.0027 \\
 Eval sample (500 examples per task vs full set) & 0.0085 \\
 \code{peri-ln} vs the two baselines & 0.0020 to 0.0046 \\
 \code{rnope} vs the two baselines & 0.0075 to 0.0101 \\
+\code{rnope-swa}, seed 42 vs seed 1 & 0.0185 \\
 \bottomrule
 \end{tabular}
 \caption{CORE noise compared with the variant gaps.}
 \label{p2:tab:core-noise}
 \end{table}
 
-So Peri-LN's CORE drop is within noise, while \code{rnope} and \code{rnope-swa} fall below both baselines. Two seeds give only a rough noise estimate, and our seed changes only weight initialization; the data order was the same in every run.
+So Peri-LN's CORE drop is within noise. \code{rnope} falls below both baselines, but it has one seed, and the two \code{rnope-swa} seeds differ by 0.0185, about as much as seed 42's whole drop. We therefore do not treat any variant's CORE gap as firm. Two seeds give only a rough noise estimate, and our seed changes only weight initialization; the data order was the same in every run.
 
 % =====================================================================
 \subsection{Impact of each change}
@@ -196,31 +199,103 @@ Removing QK-Norm looks like the more damaging part of RNoPE-SWA, at least on val
 
 \begin{itemize}
   \item \textbf{NoPE alone (\code{rnope}):} validation bpb barely moved, at +0.0013. CORE fell by 0.0101, but 47\% of that came from \code{boolq}, and 10 tasks rose while 11 fell.
-  \item \textbf{Removing QK-Norm as well (\code{rnope-swa}):} this added 0.0062 to validation bpb and took another 0.0087 from CORE. Now 15 tasks fell and only 6 rose. Training stayed stable all the same (Figure~\ref{p2:fig:train-loss}).
+  \item \textbf{Removing QK-Norm as well (\code{rnope-swa}):} this added 0.0062 to validation bpb on seed 42, and the seed-1 run repeated the total cost to within 0.0003. It also took another 0.0087 from CORE on seed 42, where 15 tasks fell and only 6 rose, but that CORE drop did not repeat on seed 1. Training stayed stable all the same (Figure~\ref{p2:fig:train-loss}).
 \end{itemize}
 
-This result does not test the main claim for RNoPE-SWA. The paper targets long-context performance, while our context is 2,048 tokens and CORE tasks are short. We can only say the design has a cost at short context, not that it fails.
+CORE does not test the main claim for RNoPE-SWA, because the paper targets long-context performance and CORE tasks are short. So CORE and bpb show a small short-context cost, and the needle-in-a-haystack test in Section~\ref{sec:p2-needle} looks at longer distances.
 
 \subsubsection{The \texttt{boolq} effect}
 
-Single-task scores are noisy, and \code{boolq} is the clearest case. It ranged from $-$0.118 to $-$0.404 across variants, and every model scored below that task's reference accuracy. Changing only the baseline seed moved it from $-$0.200 to $-$0.123, and \code{rnope-swa}'s $-$0.204 change is the only one far beyond that. Removing \code{boolq} does not settle the ranking either, because the two baselines then differ by 0.0065, more than \code{rnope}'s 0.0057 gap on the same basis.
+Single-task scores are noisy, and \code{boolq} is the clearest case. It ranged from $-$0.118 to $-$0.404 across the runs, and every model scored below that task's reference accuracy. Changing only the seed moved it from $-$0.200 to $-$0.123 for the baseline and from $-$0.404 to $-$0.193 for \code{rnope-swa}, so even \code{rnope-swa}'s large seed-42 change was mostly seed noise. Removing \code{boolq} does not settle the ranking either, because the two baselines then differ by 0.0065, more than \code{rnope}'s 0.0057 gap on the same basis.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.95\linewidth]{part2/figures/fig7-core-by-task.png}
-\caption{Change in centered CORE score by task, compared with the seed-42 baseline. \code{boolq} moves the most for all three variants, but changing only the seed moved it by 0.077, so only \code{rnope-swa}'s $-$0.204 is clearly beyond noise. \code{bigbench\_repeat\_copy\_logic} is left out because every model scored 0 on it.}
+\caption{Change in centered CORE score by task, compared with the seed-42 baseline. \code{boolq} moves the most for all three variants, but changing only the seed moved it by 0.077 for the baseline and 0.211 for \code{rnope-swa}, so none of these changes is clearly beyond noise. \code{bigbench\_repeat\_copy\_logic} is left out because every model scored 0 on it.}
 \label{p2:fig:core-tasks}
 \end{figure}
+
+\subsubsection{Long-range recall: needle in a haystack}\label{sec:p2-needle}
+
+RoPE-to-NoPE clearly beat both baselines on long-range recall from 1,000 tokens onward, in all three NoPE runs. This is the strongest evidence for RNoPE-SWA in our results, and it held even for the seed-42 \code{rnope-swa} run, which had the weakest CORE and bpb.
+
+\textbf{Test design.} CORE tasks are short, so we added a needle-in-a-haystack recall test, \nolinkurl{scripts/needle_eval.py}, and ran it on the existing checkpoints, with no retraining. Each trial plants a fact such as ``The secret code for Alice is 4821.'', adds validation-set filler with 8 decoy facts about other people in the same format, and then asks the model to complete ``The secret code for Alice is''. We score exact recall of the four-digit code with greedy decoding, using 200 trials per distance. Every model sees identical trials. A control prompt that holds a different code scored 0\% for every model and distance, so the models were not guessing.
+
+We kept the test under the 2,048-token context, because no layer attends further than that. Past 512 tokens, only the three full-attention layers can attend to the needle directly, and those are the NoPE layers in \code{rnope} and \code{rnope-swa}. We set the difficulty on the seed-42 baseline alone, then fixed it before testing any other model: with no decoys, the baseline scored 100\% at every distance, so the test could not separate the variants.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.66\linewidth, height=6.2cm,
+  xmin=350, xmax=1950, ymin=0, ymax=100,
+  xtick={400,600,800,1000,1200,1400,1600,1900},
+  xticklabel style={font=\small, /pgf/number format/1000 sep={\mbox{,}}},
+  yticklabel style={font=\small}, yticklabel={\pgfmathprintnumber{\tick}\%},
+  xlabel={Tokens between the needle and the question}, ylabel={Exact recall},
+  legend style={font=\scriptsize, at={(1.02,0.5)}, anchor=west, draw=none},
+  axis x line*=bottom, axis y line*=left, ymajorgrids, grid style={gray!25},
+  every axis plot/.append style={thick, mark size=1.6pt},
+]
+\addplot[color=blue!70!black, mark=*] coordinates {(400,93.5)(600,96)(800,95.5)(1000,98)(1200,93.5)(1400,97)(1600,96.5)(1900,98)};
+\addlegendentry{rnope-swa (seed 1)}
+\addplot[color=blue!55, mark=*] coordinates {(400,61)(600,72.5)(800,84)(1000,88.5)(1200,90.5)(1400,91.5)(1600,97.5)(1900,94)};
+\addlegendentry{rnope-swa (seed 42)}
+\addplot[color=blue!30, mark=*] coordinates {(400,63)(600,68.5)(800,78.5)(1000,88)(1200,84.5)(1400,89)(1600,93)(1900,87.5)};
+\addlegendentry{rnope}
+\addplot[color=gray!70, mark=*] coordinates {(400,77)(600,84.5)(800,76.5)(1000,46.5)(1200,48.5)(1400,54)(1600,67.5)(1900,68)};
+\addlegendentry{baseline (seed 42)}
+\addplot[color=gray!45, mark=*] coordinates {(400,85)(600,71.5)(800,70.5)(1000,50.5)(1200,48.5)(1400,63.5)(1600,73)(1900,51.5)};
+\addlegendentry{baseline (seed 1)}
+\addplot[color=gray!60, dashed, mark=o] coordinates {(400,78.5)(600,48)(800,31.5)(1000,18.5)(1200,29)(1400,22)(1600,43)(1900,32.5)};
+\addlegendentry{peri-ln}
+\draw[gray, densely dotted] (axis cs:512,0) -- (axis cs:512,100);
+\node[font=\scriptsize, gray, anchor=south west] at (axis cs:512,2) {512: short windows end};
+\end{axis}
+\end{tikzpicture}
+\caption{Exact recall with 8 decoys, 200 trials per point. Each point's 95\% interval is about $\pm$7 points. All three NoPE runs stay above 84\% from 1,000 tokens, while both baselines fall to 46.5--73\%.}
+\label{p2:fig:needle}
+\end{figure}
+
+Before running the other models, we set a rule: RoPE-to-NoPE does well only if \code{rnope} or \code{rnope-swa} beats both baselines at 800, 1,200 and 1,900 tokens, with no overlap between 95\% Wilson intervals.
+
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l c c c c >{\raggedright\arraybackslash}p{0.2\linewidth}@{}}
+\toprule
+\textbf{Distance} & \shortstack{\textbf{Highest baseline}\\\textbf{upper bound}} & \shortstack{\code{rnope}\\\textbf{lower bound}} & \shortstack{\code{rnope-swa} s42\\\textbf{lower bound}} & \shortstack{\code{rnope-swa} s1\\\textbf{lower bound}} & \textbf{Result} \\
+\midrule
+800   & 81.8\% & 72.3\% & 78.3\% & 91.7\% & Clear only for \code{rnope-swa} seed 1 \\
+1,200 & 55.4\% & 78.8\% & 85.6\% & 89.2\% & Clear for all three \\
+1,900 & 74.1\% & 82.2\% & 89.8\% & 95.0\% & Clear for all three \\
+\bottomrule
+\end{tabular}
+\caption{The pre-set rule applied to the 95\% intervals of exact recall.}
+\label{p2:tab:needle-rule}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Rule:} \code{rnope-swa} seed 1 met it in full. The two seed-42 NoPE runs met it at 1,200 and 1,900 tokens but overlapped the baselines at 800.
+  \item \textbf{Long range:} from 1,000 to 1,900 tokens, \code{rnope} scored 84.5--93\% and \code{rnope-swa} 88.5--97.5\% on seed 42 and 93.5--98\% on seed 1, against 46.5--73\% for the baselines.
+  \item \textbf{Short range:} at 400 tokens, the seed-42 NoPE runs scored 61--63\% and the baselines 77--85\%, but \code{rnope-swa} seed 1 scored 93.5\%. So any short-range cost is not reliable.
+  \item \textbf{QK-Norm:} on seed 42, \code{rnope-swa} matched or beat \code{rnope} from 800 tokens onward, so removing QK-Norm did not hurt recall, even though it cost bpb.
+  \item \textbf{Peri-LN:} it fell below both baselines from 600 tokens onward, scoring 18.5--48\%.
+\end{itemize}
+
+The overall trade-off is that NoPE gave much better long-range recall for a small bpb cost, and CORE did not show a reliable difference. The NoPE layers are the long layers, which may explain the gain, but this test does not prove the cause.
+
+This result has clear limits. \code{rnope-swa} has two seeds, while \code{rnope} and Peri-LN have one each. Seed effects are large: the two \code{rnope-swa} runs differed by 32.5 points at 400 tokens, and the two baselines by up to 16.5 points. The log-probability margin over the control was less consistent than exact recall, with the two baselines 1.6 nats apart at 1,900 tokens. The test also uses one sentence pattern in a 2,048-token context, so it is not the paper's long-context evaluation.
 
 % =====================================================================
 \subsection{Training tracking}
 
-We tracked every run in Weights \& Biases (\fillin{ADD W\&B project link}), grouped by variant. Each training run logged loss, validation bpb, throughput and MFU, and final CORE and bpb were logged to a matching \code{-eval} run. Residual RMS per layer was logged only by the Peri-LN branch (\code{a3-peri-ln}), so \code{baseline}, \code{peri-ln} and the two lr04 runs have it, and \code{rnope} and \code{rnope-swa} do not. The lr04 runs and the seed-42 rerun were logged in W\&B as well. Figures~\ref{p2:fig:val-bpb}--\ref{p2:fig:speed} are taken from these logs, with the x axis set to the training step.
+We tracked every run in Weights \& Biases (\fillin{ADD W\&B project link}), grouped by variant. Each training run logged loss, validation bpb, throughput and MFU, and final CORE and bpb were logged to a matching \code{-eval} run. Residual RMS per layer was logged only by the Peri-LN branch (\code{a3-peri-ln}), so \code{baseline}, \code{peri-ln} and the two lr04 runs have it, and \code{rnope} and \code{rnope-swa} do not. The lr04 runs, the seed-42 rerun and the seed-1 runs were logged in W\&B as well. Each needle-in-a-haystack run was logged as a \code{\{tag\}-needle-k8} eval run. Figures~\ref{p2:fig:val-bpb}--\ref{p2:fig:speed} are taken from these logs, with the x axis set to the training step.
 
 % =====================================================================
 \subsection{Cost}\label{p2:cost}
 
-Part 2 cost \textbf{\$46.21} in actual Modal charges across two team accounts (\$29.00 and \$17.21). The per-run costs in Table~\ref{p2:tab:cost} are estimates at Modal's listed H100 rate of \$3.95 per GPU-hour, from each run's train-stage and eval durations. Every run used one H100.
+Part 2 cost \textbf{\$51.80} in actual Modal charges across two team accounts: \$34.59 on the first (\$29.00, plus \$5.59 for the seed-1 \code{rnope-swa} run and the needle-in-a-haystack tests) and \$17.21 on the second. The per-run costs in Table~\ref{p2:tab:cost} are estimates at Modal's listed H100 rate of \$3.95 per GPU-hour, from each run's train-stage and eval durations. Every run used one H100.
 
 \begin{table}[H]
 \centering\small
@@ -236,20 +311,21 @@ Part 2 cost \textbf{\$46.21} in actual Modal charges across two team accounts (\
 \textit{Subtotal} & & & \textit{5.31} & \textit{\$20.95} \\
 \midrule
 \multicolumn{5}{@{}l}{\textbf{Extra checks}} \\
-\code{baseline} seed 1        & \fillin{ADD} & \fillin{ADD} & \fillin{ADD} & \fillin{ADD} \\
+\code{baseline} seed 1        & 55.4 & $\approx$30$^{*}$ & 1.42 & \$5.62 \\
 \code{baseline} seed-42 rerun & 57.0 & 23.7 & 1.35 & \$5.31 \\
 \code{baseline-lr04}          & 55.0 & 19.1 & 1.24 & \$4.88 \\
 \code{peri-ln-lr04}           & 59.0 & 23.3 & 1.37 & \$5.42 \\
-\textit{Subtotal, excluding seed 1} & & & \textit{3.96} & \textit{\$15.61} \\
+\code{rnope-swa} seed 1       & 54.0 & 23.0 & 1.28 & \$5.07 \\
+\textit{Subtotal, excluding seed-1 runs} & & & \textit{3.96} & \textit{\$15.61} \\
 \midrule
-\textbf{Actual Modal charges} & & & & \textbf{\$46.21} \\
+\textbf{Actual Modal charges} & & & & \textbf{\$51.80} \\
 \bottomrule
 \end{tabular}
-\caption{Estimated GPU cost per run (1$\times$H100 at \$3.95/GPU-hour) and actual charges.}
+\caption{Estimated GPU cost per run (1$\times$H100 at \$3.95/GPU-hour) and actual charges. $^{*}$The seed-1 baseline's eval includes a 7-minute attempt that dropped when the connection was lost. Its rerun's start time was not recorded, so we used the usual 23-minute eval, the most it could have taken.}
 \label{p2:tab:cost}
 \end{table}
 
-The actual charges are higher than the estimates because they also cover CPU and memory, container startup, data and tokenizer setup, and 60-step smoke tests. On the second account, the three runs' stages were billed \$16.52 against a \$15.61 estimate, plus \$0.69 for setup and smoke tests.
+The actual charges are higher than the estimates because they also cover CPU and memory, container startup, data and tokenizer setup, and 60-step smoke tests. On the second account, the three runs' stages were billed \$16.52 against a \$15.61 estimate, plus \$0.69 for setup and smoke tests. The six needle-in-a-haystack runs took a few minutes of H100 time each, and their cost is part of the first account's \$5.59.
 
 \textbf{Nearly half of each run's cost was outside the training loop.} The training loop took about 40 minutes. The train stage adds about 15 minutes of startup and in-training evals, and the final CORE eval adds another 19 to 25 minutes.
 
@@ -282,17 +358,18 @@ The actual charges are higher than the estimates because they also cover CPU and
   \item Prepared data and the tokenizer once on a shared volume.
   \item Shared one baseline across both ablations, and skipped SFT, which Part 2 does not need.
   \item Spent extra runs on checks that test a claim (seed noise, Peri-LN at 2$\times$ LR) rather than repeating existing variants.
+  \item Ran the needle-in-a-haystack test on existing checkpoints, and tuned its difficulty with 40-trial baseline runs before the full runs.
 \end{itemize}
 
 % =====================================================================
 \subsection{Translating to a larger run}
 
-These d12 results are weak evidence about a larger model, so we would not reject either change from them alone. Based on this run, we would test Peri-LN or NoPE at a larger scale before removing QK-Norm.
+These d12 results are weak evidence about a larger model, so we would not reject either change from them alone. Based on these runs, NoPE is the strongest candidate to test at a larger scale.
 
 \begin{itemize}
-  \item \textbf{Peri-LN:} residual growth is a depth effect, so 12 layers may understate its value. Its benefit could appear at d24 or deeper, where residuals have more layers to build up. The lr04 runs support this: Peri-LN kept residuals flat when a higher learning rate made the baseline's grow, so it would add margin wherever growth is worse. A slowdown of about 5\% would also cost more there. On the speedrun's roughly \$50 d24 pretrain, that is about \$2.50 per run, using the script's estimates.
-  \item \textbf{NoPE:} the small bpb cost is encouraging, because the design is meant to help at long context. A fair test needs a long-context eval, which CORE does not provide. Part 4's longer-context work is a better place to measure this.
-  \item \textbf{Removing QK-Norm:} this was the clearest cost in our results, so it carries the most risk in a larger run.
+  \item \textbf{Peri-LN:} residual growth is a depth effect, so 12 layers may understate its value. Its benefit could appear at d24 or deeper, where residuals have more layers to build up. The lr04 runs support this: Peri-LN kept residuals flat when a higher learning rate made the baseline's grow, so it would add margin wherever growth is worse. Its weak recall past 512 tokens (Figure~\ref{p2:fig:needle}) would need checking first, and a slowdown of about 5\% would cost more there. On the speedrun's roughly \$50 d24 pretrain, that is about \$2.50 per run, using the script's estimates.
+  \item \textbf{NoPE:} its bpb cost was small, and it clearly improved recall from 1,000 tokens onward, which is what the design targets. A larger run should test it with a fuller long-context eval beyond 2,048 tokens.
+  \item \textbf{Removing QK-Norm:} its bpb cost repeated on both seeds, although its CORE drop did not, and it did not hurt recall in our test. It carries the most risk on short-context quality in a larger run.
 \end{itemize}
 
 Two limits apply to all of this. Every variant used hyperparameters tuned for stock nanochat, which may favor the baseline. Upstream's \code{dev/LOG.md} also reports that settings tuned at d12 can hurt at d20, so we cannot assume these rankings hold at a larger scale.

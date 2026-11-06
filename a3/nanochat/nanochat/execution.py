@@ -21,6 +21,7 @@ Overall this sandbox is good for evaluation of generated code and protects again
 accidental destructive behavior, but it is not safe against malicious adversarial code.
 """
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -47,8 +48,8 @@ class ExecutionResult:
 GUARD = r"""
 import faulthandler, builtins, os, shutil, subprocess, sys
 maximum_memory_bytes = {maximum_memory_bytes}
-if maximum_memory_bytes is not None and sys.platform != "darwin":
-    # (the resource limit calls seem to fail on macOS, skip them there)
+if maximum_memory_bytes is not None and sys.platform.startswith("linux"):
+    # rlimits only work on Linux: they seem to fail on macOS, and Windows has no resource module
     import resource
     resource.setrlimit(resource.RLIMIT_AS, (maximum_memory_bytes, maximum_memory_bytes))
     resource.setrlimit(resource.RLIMIT_DATA, (maximum_memory_bytes, maximum_memory_bytes))
@@ -69,6 +70,13 @@ subprocess.Popen = None
 for name in ("ipdb", "joblib", "resource", "psutil", "tkinter"):
     sys.modules[name] = None
 """
+
+
+def _scrubbed_env() -> dict:
+    """Minimal environment for the child. Python on Windows cannot start without SYSTEMROOT."""
+    if sys.platform == "win32":
+        return {"SYSTEMROOT": os.environ.get("SYSTEMROOT", r"C:\Windows")}
+    return {"PATH": "/usr/bin:/bin"}
 
 
 def execute_code(
@@ -103,7 +111,7 @@ def execute_code(
             process = subprocess.run(
                 [sys.executable, "-c", program],
                 cwd=tmpdir, # writes land in the tempdir, deleted afterwards
-                env={"PATH": "/usr/bin:/bin"}, # scrub the environment
+                env=_scrubbed_env(), # scrub the environment
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,

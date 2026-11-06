@@ -67,17 +67,61 @@ change weight initialization.
 
 **Run `baseline` only once** for both ablations. All variants log residual norms and final eval metrics.
 
+### Needle-in-a-haystack eval
+
+After a variant's base checkpoint exists, test its long-range recall with no retraining:
+
+```bash
+modal run a3/nanochat_modal.py::stage_needle_eval --variant rnope-swa
+modal run a3/nanochat_modal.py::stage_needle_eval --variant rnope-swa --distractors 5
+```
+
+Run it for `baseline` and every variant you compare, with the same `--distractors`, so they all get
+identical trials. Distances too short to hold the distractors (such as 20 with `--distractors 5`) are
+skipped. Results go to `needle_eval/{tag}_{step}_k{distractors}.csv` on the volume and to W&B
+as `{tag}-needle-k{distractors}`. See [`a3-rope-to-nope/`](a3-rope-to-nope/README.md#needle-in-a-haystack-eval)
+for how the eval works.
+
+### Part 3: Hardware benchmark
+
+`bench_l40s`, `bench_a100` and `bench_h100` train d12 for a fixed number of steps on one GPU, with
+evals, samples and checkpoints off, to compare throughput and MFU. The variant defaults to `peri-ln`.
+Each run gets its own tag, `{variant}-d12-s42-bench-{gpu}-{steps}steps`, so it never overwrites the real
+checkpoints. W&B groups them under `hardware-benchmark`.
+
+```bash
+modal run a3/nanochat_modal.py::bench_l40s --steps 250
+modal run a3/nanochat_modal.py::bench_a100 --steps 250
+modal run a3/nanochat_modal.py::bench_h100 --steps 250
+```
+
+Add `--device-batch-size N` if a GPU runs out of memory, or `--variant NAME` to benchmark another preset.
+FP8 is not enabled, so all three GPUs run the same bf16 matmuls.
+
 Upstream measures d12 pretraining at about 5 minutes on 8×H100. One H100 gives the same total batch through gradient
 accumulation, so expect roughly 8× that per run. Each variant × seed is a separate run.
 
 ### Tests
 
+No environment variables are needed: [nanochat/conftest.py](nanochat/conftest.py) sets the import path and
+turns off `torch.compile`. Install pytest once, plus `modal` to run the Modal runner tests instead of skipping them.
+
+Windows (PowerShell):
+
 ```powershell
-a3/.venv/Scripts/python.exe -m pip install pytest
-$env:PYTHONPATH = "$PWD/a3/nanochat;$PWD/a3"
-$env:TORCH_COMPILE_DISABLE = "1"
-a3/.venv/Scripts/python.exe -m pytest a3/tests a3/nanochat/tests/test_peri_ln.py a3/nanochat/tests/test_rnope.py a3/nanochat/tests/test_architecture_config.py
+a3/.venv/Scripts/python.exe -m pip install pytest modal
+a3/.venv/Scripts/python.exe -m pytest a3/tests a3/nanochat/tests/test_peri_ln.py a3/nanochat/tests/test_rnope.py a3/nanochat/tests/test_architecture_config.py a3/nanochat/tests/test_needle_eval.py
 ```
+
+macOS/Linux:
+
+```bash
+a3/.venv/bin/python -m pip install pytest modal
+a3/.venv/bin/python -m pytest a3/tests a3/nanochat/tests/test_peri_ln.py a3/nanochat/tests/test_rnope.py a3/nanochat/tests/test_architecture_config.py a3/nanochat/tests/test_needle_eval.py
+```
+
+Add `-k peri` or `-k rnope` to run one group, or pass `a3/tests a3/nanochat/tests` to run everything. Tests that
+need CUDA or FlashAttention 3 skip on CPU, and the sandbox memory-limit test runs on Linux only.
 
 Set up the local environment below first. For direct local base training, presets and individual flags work with
 the same runner, for example `a3/.venv/Scripts/python.exe a3/run.py --variant peri-ln -- --depth 4 --disable-compile`.
@@ -94,6 +138,9 @@ python -m venv a3/.venv
 a3/.venv/Scripts/python.exe -m pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
 a3/.venv/Scripts/python.exe -m pip install -r a3/requirements-local.txt
 ```
+
+On macOS/Linux, use `python3.11 -m venv a3/.venv` and `a3/.venv/bin/python` in place of
+`a3/.venv/Scripts/python.exe`. The default macOS torch wheel already runs on CPU, so drop `--index-url`.
 
 ### Run locally
 
