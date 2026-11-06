@@ -1,6 +1,6 @@
 # Part 4 report assets
 
-The write-up is `../sections/part4.tex`, included by the project-wide `../main.tex`. It has no separate title, abstract, preamble, or bibliography. The project PDF is `../report.pdf`.
+The write-up is `part4.tex`, included by `../main.tex`; the compiled PDF is `../report.pdf`.
 
 Standalone figures are in `figures/`; raw result JSON and the complete extracted training-update sequence are in `data/`. `data/run.json` identifies the reported run. Generated commands use the `Pfour` prefix and document labels use `p4:`. The training plot's horizon and transition are generated from the run settings; the evaluation plot uses automatic vertical limits.
 
@@ -28,4 +28,4 @@ Copy-Item build/training_curve.pdf part4/figures/training_curve.pdf -Force
 Copy-Item build/evaluation.pdf part4/figures/evaluation.pdf -Force
 ```
 
-Then compile `main.tex` using `../README.md`. Archived data support regeneration even when the original ignored `a3/outputs/` folder is unavailable. A new training run is not required.
+Then rebuild the report as described in `../README.md`.

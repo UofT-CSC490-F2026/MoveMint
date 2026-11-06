@@ -4,7 +4,7 @@ The task is held-out document continuation: does the model assign higher probabi
 
 See [the literature rationale](LITERATURE.md) for primary research supporting the training curriculum, context ablations, paired comparisons, and proposed training budgets.
 
-This design applies [Lecture 7](<../../Oct 21 - Lecture 7- Feature Stores and Evals.pdf>), particularly slides 24 (connect metrics to the use case), 29 (error bars), and 32 (failure scenarios and metric granularity). The specific continuation task, prefix intervention, and bootstrap implementation are our choices, rather than procedures prescribed by the slides.
+This design applies Lecture 7 (Feature Stores and Evals), particularly slides 24 (connect metrics to the use case), 29 (error bars), and 32 (failure scenarios and metric granularity). The specific continuation task, prefix intervention, and bootstrap implementation are our choices, rather than procedures prescribed by the slides.
 
 ## Comparison and metrics
 

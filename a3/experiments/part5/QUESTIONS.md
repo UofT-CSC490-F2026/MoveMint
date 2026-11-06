@@ -35,8 +35,7 @@ a3/.venv/Scripts/python.exe -X utf8 -m modal run --detach a3/nanochat_modal.py::
 
 Outputs are under `/vol/nanochat_cache/part5/questions_base_v1/` on
 `nanochat-vol`. The one-H100 function has a 15-minute timeout (roughly $1
-compute allowance), within the approved $130 total budget. It does not alter
-the saved checkpoints or the running calibration sequence.
+compute allowance), and does not alter the saved checkpoints.
 
 ## Completed comparison
 
@@ -56,7 +55,6 @@ All 20 arithmetic answers were incorrect for both under this prompt format.
 See [the ten-question table](../../reports/part5/QUESTIONS_RESULTS.md),
 [all answers and grades](../../reports/part5/data/all_answers.csv), and
 [the grading decisions](../../reports/part5/data/grades.json).
-The combined PDF includes this subsection; the rest of Part 5 remains pending.
 
 ## Try your own questions
 
