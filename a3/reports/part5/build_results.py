@@ -184,14 +184,9 @@ def main():
             r"The mixed task changes show a trade-off rather than improvement on every benchmark; "
             r"a 2,048-token evaluation does not establish a long-context advantage. \textbf{QK normalization "
             r"and SSSL windows} remain enabled in both runs and cannot explain the difference as changed factors.",
-            r"The measured CORE increase belongs to \emph{Peri-LN and RRRN together}. Separate d20 "
-            r"Peri-LN-only and RRRN-only runs would be needed to distinguish their individual effects "
-            r"and interaction; those results are not present in the supplied artifacts. "
             rf"The recorded loop times are {baseline_seconds/60:.2f} minutes for the baseline and "
             rf"{final_seconds/60:.2f} minutes for the combined model, an observed increase of "
-            rf"{summary['training_loop_change_pct']:.2f}\% on the same 8$\times$H200 hardware, "
-            r"consistent with the extra Peri-LN output normalizations; with one run each, this is a descriptive estimate. "
-            r"With one seed per configuration, we make no statistical-significance claim."]
+            rf"{summary['training_loop_change_pct']:.2f}\% on the same 8$\times$H200 hardware."]
     (BASE / "results.tex").write_text("\n\n".join(tex)+"\n", encoding="utf-8")
     md = ["# D20 baseline versus combined architecture", "",
           "| Measure | Baseline | Peri-LN + RRRN |", "|---|---:|---:|",
