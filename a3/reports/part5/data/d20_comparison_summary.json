@@ -3,9 +3,11 @@
   "final_core": 0.244628,
   "core_delta": 0.006009000000000014,
   "core_relative_change_pct": 2.518240374823469,
-  "baseline_checkpoint_val_bpb": 0.7385455380472812,
+  "baseline_posttrain_val_bpb": 0.741233,
   "final_posttrain_val_bpb": 0.74339,
-  "bpb_protocol": "Baseline: checkpoint validation, configured 41943040 tokens; final: post-training, 20971520 tokens. Not matched BPB protocols.",
+  "bpb_delta": 0.0021569999999999645,
+  "bpb_relative_change_pct": 0.2910016148768288,
+  "bpb_protocol": "Both: post-training scripts.base_eval on 20971520 validation tokens, 1xH100, device batch 16.",
   "baseline_training_loop_seconds": 3276.571586370468,
   "final_training_loop_seconds": 3363.6164186000824,
   "training_loop_change_pct": 2.656582648512673,
@@ -34,16 +36,14 @@
   ],
   "limitations": [
     "Both architecture changes toggle together; individual effects and interactions are not identified",
-    "One seed; no significance claim",
-    "Baseline tokenizer/data hashes and post-eval command not supplied",
-    "Baseline actual GPU model not recorded; runtime is descriptive"
+    "One seed; no significance claim"
   ],
   "source_sha256": {
-    "data/baseline-d20/meta_004980.json": "983234e19c79be141c5e750927515980fb1539971c2ead036da3611ad8bab670",
-    "data/final-d20/meta_004980.json": "6ccc29974d9d8cd96c8dc0cc55d09a701e26263a81b7130092162d31e739b0ba",
-    "data/baseline-d20/baseline-d20-s42_004980.csv": "2ece0993a94c0da3c60fe47b924967e8ad57f383251c99d84034bc35dd61f2e5",
-    "data/final-d20/final-d20-s42_004980.csv": "bdca5be042026a188f97b4f3124848e8b6b584e0ca48a318131665bbadcfb370",
-    "data/final-d20/eval.log": "b86a1b00e7abd31b8b5fa805f6e63514e0d05d42d6c2b955fc38fa908d5a8898",
-    "data/final-d20/eval.json": "fe779d155c987096f83751e899457b7b144d0af77533d56a94325c6b9954f1c3"
+    "data/baseline-d20/meta_004980.json": "1fa0694d2189e12d3f7d12b22977190ed146ce981c4c7b2fbc80a81e6e588e58",
+    "data/final-d20/meta_004980.json": "4379fc8b6cfcfcd6d2fc34b3d685a985face8d68c47f49be2cefe89ea236caf7",
+    "data/baseline-d20/baseline-d20-s42_004980.csv": "e4dce9abf240d48cef7db7e9dee2c669884239be1f050a15706b14afeb6353f5",
+    "data/final-d20/final-d20-s42_004980.csv": "ee4b7a3e80a423cc2fa4ffd4bf1f25a8434ea0a9474b415cf25732f6353302df",
+    "data/final-d20/eval.json": "2de7ea931795b55a155e8eeeeab20e28601e8167328e91fd569412577d541cf1",
+    "data/baseline-d20/eval.json": "288a80e1678a4841a24c54c09064ed258941fe24e58963d810555e70ee14f38a"
   }
 }

@@ -33,8 +33,16 @@ def main():
     assert (bm["step"], bm["total_batch_size"], bm["world_size"]) == (fm["step"], fm["total_batch_size"], fm["world_size"])
     assert bm["model_config"]["peri_ln"] is False and fm["model_config"]["peri_ln"] is True
     assert bm["model_config"]["rope_pattern"] == "R" and fm["model_config"]["rope_pattern"] == "RRRN"
-    log = (final_dir / "eval.log").read_text(encoding="utf-8")
-    final_bpb = float(re.findall(r"^val bpb:\s*([\d.]+)", log, re.MULTILINE)[-1])
+    log_path = final_dir / "eval.log"  # *.log is gitignored; fall back to the recorded summary value
+    if log_path.exists():
+        final_bpb = float(re.findall(r"^val bpb:\s*([\d.]+)", log_path.read_text(encoding="utf-8"), re.MULTILINE)[-1])
+    else:
+        final_bpb = json.loads((DATA / "d20_comparison_summary.json").read_text())["final_posttrain_val_bpb"]
+    be = json.loads((baseline_dir / "eval.json").read_text())
+    fe = json.loads((final_dir / "eval.json").read_text())
+    assert be["num_gpus"] == fe["num_gpus"] == 1 and "--device-batch-size=16" in be["command"] and "--device-batch-size=16" in fe["command"]
+    baseline_bpb = be["val_bpb"]
+    bpb_delta = final_bpb - baseline_bpb
     tasks = [{"task": task, "baseline_accuracy": b[task]["accuracy"], "final_accuracy": f[task]["accuracy"],
               "accuracy_delta_pp": 100*(f[task]["accuracy"]-b[task]["accuracy"]),
               "baseline_centered": b[task]["centered"], "final_centered": f[task]["centered"],
@@ -48,8 +56,9 @@ def main():
     summary = {
         "baseline_core": b["CORE"]["centered"], "final_core": f["CORE"]["centered"],
         "core_delta": core_delta, "core_relative_change_pct": 100*core_delta/b["CORE"]["centered"],
-        "baseline_checkpoint_val_bpb": bm["val_bpb"], "final_posttrain_val_bpb": final_bpb,
-        "bpb_protocol": "Baseline: checkpoint validation, configured 41943040 tokens; final: post-training, 20971520 tokens. Not matched BPB protocols.",
+        "baseline_posttrain_val_bpb": baseline_bpb, "final_posttrain_val_bpb": final_bpb,
+        "bpb_delta": bpb_delta, "bpb_relative_change_pct": 100*bpb_delta/baseline_bpb,
+        "bpb_protocol": "Both: post-training scripts.base_eval on 20971520 validation tokens, 1xH100, device batch 16.",
         "baseline_training_loop_seconds": baseline_seconds, "final_training_loop_seconds": final_seconds,
         "training_loop_change_pct": 100*(final_seconds/baseline_seconds-1),
         "tasks_improved": sum(r["accuracy_delta_pp"] > 0 for r in tasks),
@@ -57,11 +66,10 @@ def main():
         "tasks_tied": sum(r["accuracy_delta_pp"] == 0 for r in tasks),
         "matched_user_config_keys": matched,
         "limitations": ["Both architecture changes toggle together; individual effects and interactions are not identified",
-                        "One seed; no significance claim", "Baseline tokenizer/data hashes and post-eval command not supplied",
-                        "Baseline actual GPU model not recorded; runtime is descriptive"],
+                        "One seed; no significance claim"],
         "source_sha256": {p.relative_to(BASE).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                           for p in [baseline_dir / "meta_004980.json", final_dir / "meta_004980.json",
-                                    baseline_csv, final_csv, final_dir / "eval.log", final_dir / "eval.json"]}}
+                                    baseline_csv, final_csv, final_dir / "eval.json", baseline_dir / "eval.json"] + ([log_path] if log_path.exists() else [])}}
     (DATA / "d20_comparison_summary.json").write_text(json.dumps(summary, indent=2)+"\n", encoding="utf-8")
     with (DATA / "d20_task_comparison.csv").open("w", newline="", encoding="utf-8") as output:
         writer = csv.DictWriter(output, fieldnames=list(tasks[0]))
@@ -80,23 +88,27 @@ def main():
            r"Peri-LN & Off & On \\",
            r"Positional pattern & R (all RoPE) & RRRN \\",
            rf"CORE (22 tasks) & {summary['baseline_core']:.6f} & {summary['final_core']:.6f} \\",
-           rf"Available validation BPB$^*$ & {bm['val_bpb']:.6f} & {final_bpb:.6f} \\",
+           rf"Validation BPB$^*$ & {baseline_bpb:.6f} & {final_bpb:.6f} \\",
            rf"Recorded training-loop time (min)$^\dagger$ & {baseline_seconds/60:.2f} & {final_seconds/60:.2f} \\",
            r"\bottomrule\end{tabular}",
            r"\par\smallskip\begin{minipage}{0.97\linewidth}\footnotesize "
-           r"$^*$Baseline BPB is the checkpoint's in-training validation value (configured 41.94M tokens); "
-           r"final BPB is post-training evaluation on 20.97M tokens. These are different protocols. "
+           r"$^*$Both BPB values come from the same post-training evaluation: \texttt{scripts.base\_eval} "
+           r"on 20.97M ClimbMix validation tokens, one H100, device batch 16. "
            r"$^\dagger$The loop counter excludes the first 11 updates and separate evaluation/checkpoint work; "
-           r"it is not end-to-end runtime. Baseline actual GPU hardware is not supplied.\end{minipage}\end{table}",
+           r"it is not end-to-end runtime. Both runs trained on 8$\times$H100.\end{minipage}\end{table}",
            rf"The combined model improves CORE by {core_delta:.6f} "
            rf"({100*core_delta:.4f} points on a 0--100 scale; {summary['core_relative_change_pct']:.2f}\% relative). "
            r"CORE is the mean chance-centered task score, rather than pooled accuracy. "
            rf"It improves {summary['tasks_improved']} task accuracies, worsens {summary['tasks_worse']} and ties "
-           rf"{summary['tasks_tied']}. Its available BPB is higher than the baseline checkpoint value, "
-           r"but the differing BPB protocols prevent treating this as a controlled loss regression. "
-           r"Thus the observed downstream gain is modest and does not establish a universal improvement. "
-           r"The supplied baseline artifacts omit tokenizer/data hashes and its final evaluation command; "
-           r"matching metadata supports comparability, but does not establish identical evaluation inputs.",
+           rf"{summary['tasks_tied']}. On validation BPB, however, the combined model is slightly worse: "
+           rf"{final_bpb:.6f} versus {baseline_bpb:.6f}, a change of {bpb_delta:+.6f} "
+           rf"({summary['bpb_relative_change_pct']:+.2f}\% relative). This matches the direction and size of the "
+           r"Peri-LN-only BPB penalty observed at d12 in Part~2 (+0.30\%). The combined changes therefore trade a small "
+           r"increase in next-token loss for a small downstream gain; neither difference is large, and the CORE gain "
+           r"does not establish a universal improvement. Both models share the tokenizer, training shards and "
+           r"validation shard, so the comparison isolates the architecture. The baseline is also above the frozen "
+           rf"scaling prediction (0.733810) by {baseline_bpb-0.733810:+.6f}, so the prediction's optimism "
+           r"(Section~\ref{p5:scaling}) is not specific to the combined architecture.",
            r"\begin{table}[H]\centering\small",
            r"\caption{Largest task-accuracy gains and losses. Differences are percentage points, not relative percentages.}",
            r"\label{p5:d20-task-changes}",
@@ -120,14 +132,14 @@ def main():
             r"The measured CORE increase belongs to \emph{Peri-LN and RRRN together}. Separate d20 "
             r"Peri-LN-only and RRRN-only runs would be needed to distinguish their individual effects "
             r"and interaction; those results are not present in the supplied artifacts. "
-            rf"The recorded loop time rises by {summary['training_loop_change_pct']:.2f}\%, "
-            r"but without verified identical hardware this is descriptive, not an isolated architecture overhead. "
+            rf"The recorded loop time rises by {summary['training_loop_change_pct']:.2f}\% on the same 8$\times$H100 "
+            r"configuration; with one run each, this is a descriptive overhead estimate. "
             r"With one seed per configuration, we make no statistical-significance claim."]
     (BASE / "results.tex").write_text("\n\n".join(tex)+"\n", encoding="utf-8")
     md = ["# D20 baseline versus combined architecture", "",
           "| Measure | Baseline | Peri-LN + RRRN |", "|---|---:|---:|",
           f"| CORE | {summary['baseline_core']:.6f} | {summary['final_core']:.6f} |",
-          f"| Available validation BPB (different protocols) | {bm['val_bpb']:.6f} | {final_bpb:.6f} |",
+          f"| Validation BPB (matched post-training eval) | {baseline_bpb:.6f} | {final_bpb:.6f} |",
           f"| Recorded loop minutes | {baseline_seconds/60:.2f} | {final_seconds/60:.2f} |", "",
           f"CORE gain {core_delta:.6f} ({summary['core_relative_change_pct']:.2f}% relative); "
           f"{summary['tasks_improved']} task gains, {summary['tasks_worse']} losses, {summary['tasks_tied']} tie.", "",

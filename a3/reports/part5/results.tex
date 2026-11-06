@@ -16,15 +16,15 @@ Positional pattern & R (all RoPE) & RRRN \\
 
 CORE (22 tasks) & 0.238619 & 0.244628 \\
 
-Available validation BPB$^*$ & 0.738546 & 0.743390 \\
+Validation BPB$^*$ & 0.741233 & 0.743390 \\
 
 Recorded training-loop time (min)$^\dagger$ & 54.61 & 56.06 \\
 
 \bottomrule\end{tabular}
 
-\par\smallskip\begin{minipage}{0.97\linewidth}\footnotesize $^*$Baseline BPB is the checkpoint's in-training validation value (configured 41.94M tokens); final BPB is post-training evaluation on 20.97M tokens. These are different protocols. $^\dagger$The loop counter excludes the first 11 updates and separate evaluation/checkpoint work; it is not end-to-end runtime. Baseline actual GPU hardware is not supplied.\end{minipage}\end{table}
+\par\smallskip\begin{minipage}{0.97\linewidth}\footnotesize $^*$Both BPB values come from the same post-training evaluation: \texttt{scripts.base\_eval} on 20.97M ClimbMix validation tokens, one H100, device batch 16. $^\dagger$The loop counter excludes the first 11 updates and separate evaluation/checkpoint work; it is not end-to-end runtime. Both runs trained on 8$\times$H100.\end{minipage}\end{table}
 
-The combined model improves CORE by 0.006009 (0.6009 points on a 0--100 scale; 2.52\% relative). CORE is the mean chance-centered task score, rather than pooled accuracy. It improves 11 task accuracies, worsens 10 and ties 1. Its available BPB is higher than the baseline checkpoint value, but the differing BPB protocols prevent treating this as a controlled loss regression. Thus the observed downstream gain is modest and does not establish a universal improvement. The supplied baseline artifacts omit tokenizer/data hashes and its final evaluation command; matching metadata supports comparability, but does not establish identical evaluation inputs.
+The combined model improves CORE by 0.006009 (0.6009 points on a 0--100 scale; 2.52\% relative). CORE is the mean chance-centered task score, rather than pooled accuracy. It improves 11 task accuracies, worsens 10 and ties 1. On validation BPB, however, the combined model is slightly worse: 0.743390 versus 0.741233, a change of +0.002157 (+0.29\% relative). This matches the direction and size of the Peri-LN-only BPB penalty observed at d12 in Part~2 (+0.30\%). The combined changes therefore trade a small increase in next-token loss for a small downstream gain; neither difference is large, and the CORE gain does not establish a universal improvement. Both models share the tokenizer, training shards and validation shard, so the comparison isolates the architecture. The baseline is also above the frozen scaling prediction (0.733810) by +0.007423, so the prediction's optimism (Section~\ref{p5:scaling}) is not specific to the combined architecture.
 
 \begin{table}[H]\centering\small
 
@@ -52,4 +52,4 @@ Operators & 17.14 & 15.71 & -1.43 \\
 
 \textbf{Peri-LN} adds normalization of sublayer outputs before residual addition. Its intended benefit is more stable activation and gradient scaling~\cite{periln}; the completed combined run shows it is trainable at d20, but does not quantify its standalone quality gain. \textbf{RRRN} removes RoPE in every fourth, full-context layer while retaining positional local layers, motivated by the hybrid attention design~\cite{ropenope}. The mixed task changes show a trade-off rather than improvement on every benchmark; a 2,048-token evaluation does not establish a long-context advantage. \textbf{QK normalization and SSSL windows} remain enabled in both runs and cannot explain the difference as changed factors.
 
-The measured CORE increase belongs to \emph{Peri-LN and RRRN together}. Separate d20 Peri-LN-only and RRRN-only runs would be needed to distinguish their individual effects and interaction; those results are not present in the supplied artifacts. The recorded loop time rises by 2.66\%, but without verified identical hardware this is descriptive, not an isolated architecture overhead. With one seed per configuration, we make no statistical-significance claim.
+The measured CORE increase belongs to \emph{Peri-LN and RRRN together}. Separate d20 Peri-LN-only and RRRN-only runs would be needed to distinguish their individual effects and interaction; those results are not present in the supplied artifacts. The recorded loop time rises by 2.66\% on the same 8$\times$H100 configuration; with one run each, this is a descriptive overhead estimate. With one seed per configuration, we make no statistical-significance claim.
