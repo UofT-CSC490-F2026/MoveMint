@@ -14,7 +14,7 @@ The original nanochat \cite{nanochat} (initial commit \code{3a5e0bc}, Oct 13, 20
 \midrule
 Positions & Learned table of 1,024 absolute positions & Rotary embeddings (RoPE) on Q and K, base 10,000 & Encodes relative distance; no fixed-length table \\
 Normalization & LayerNorm with gain and bias, Pre-LN plus a final norm & Parameter-free RMSNorm before each sub-layer, after the embedding and before the head & Cheaper; Pre-LN leaves a clean residual path through deep stacks \\
-QK-Norm & None & RMSNorm on each head's Q and K & Bounds attention scores so softmax can't saturate \\
+QK-Norm & None & RMSNorm on each head's Q and K & Bounds attention scores, which limits softmax saturation but does not rule it out \\
 Attention & Multi-head attention, no fused kernel or KV sharing & Full causal multi-head attention via a fused kernel; grouped-query attention supported but off & Fused kernel is faster; KV sharing left available for inference \\
 MLP & $4\times$ width, GELU & $4\times$ width, ReLU$^2$, no gate & Cheap and sparse; matched or beat GELU in architecture search \\
 Biases & In every linear layer and norm & None & No quality loss at this scale; simpler \\
@@ -48,7 +48,7 @@ The residual stream (left-hand skips) is changed only at the two additions in ea
 %======================================================================
 \subsection{Suggested nanochat changes}\label{p1:changes}
 
-We propose three changes to the July 2026 nanochat (commit \code{92d63d4}, Jul 3, 2026), following the approach ModernBERT \cite{warner} took with BERT: modernize an older architecture one component at a time. By July, Karpathy had added sliding-window attention, value embeddings and learnable per-layer residual scalars. He kept Pre-LN, RoPE in every layer and input-independent residual sums, and each change below targets one of those. We plan to ablate Peri-LN and RNoPE-SWA in Part 2 on a 12-layer picochat (d12); DeepCrossAttention is proposed only. None of the three appears among the experiments logged in nanochat's \code{dev/LOG.md}.
+We propose three changes to the July 2026 nanochat (commit \code{92d63d4}, Jul 3, 2026), following the approach ModernBERT \cite{warner} took with BERT: modernize an older architecture one component at a time. By July, Karpathy had added sliding-window attention, value embeddings and learnable per-layer residual scalars. He kept Pre-LN, RoPE in every layer and input-independent residual sums, and each change below targets one of those. We plan to ablate Peri-LN and RNoPE-SWA on a 12-layer picochat (d12); DeepCrossAttention is proposed only. None of the three appears among the experiments logged in nanochat's \code{dev/LOG.md}.
 
 \begin{table}[H]
 \centering
@@ -67,7 +67,7 @@ Paper: +1.9 to +2.8 benchmark points over Pre-LN, half the seed variance. We exp
 RoPE layers favor nearby tokens; full-attention layers without positions (NoPE) find distant ones. Giving each a role helps long context. &
 Has the sliding-window half (\code{SSSL}) but applies RoPE and QK-Norm in every layer. &
 Variant 1 drops RoPE in the full-context layers (5 of 20 at d20, 3 of 12 at d12); variant 2 also removes QK-Norm in every layer. No new parameters. &
-Paper: RULER retrieval at 256k of 74.8 vs 57.1, short-context scores on par. We expect little effect at 2,048 tokens; the real test is Part 4's context extension. \\
+Paper: RULER retrieval at 256k of 74.8 vs 57.1, short-context scores on par. We expect little effect at 2,048 tokens; the paper's advantage appears at much longer contexts. \\
 \midrule
 \textbf{DeepCross\-Attention} \cite{heddes} (Google, ICML 2025: learned residual mixing on LM1B and C4) &
 Plain residual sums dilute information from earlier layers. &
@@ -96,7 +96,7 @@ x = x + self.g_mlp * norm(self.mlp(norm(x)))
 
 Three nanochat-specific choices:
 \begin{itemize}
-  \item \textbf{Gain $\gamma$ starts at 1, as in the paper.} We plan $\gamma$ as one learnable width-sized vector per sub-layer ($1{,}280 \times 40 = 51{,}200$ parameters at d20; $768 \times 24 = 18{,}432$ at d12), to be trained by AdamW without weight decay, like nanochat's other scalar parameters. nanochat's zero-initialized output projections already make step 0 an identity, because the norm of a zero output is zero. A smaller starting $\gamma$ was considered because after the first update every sub-layer's output is rescaled to full size at once. We do not plan to sweep $\gamma$'s starting value; instead we plan to test Peri-LN at twice the matrix learning rate. Kim et al.\ report fewer gradient spikes for Peri-LN at both large and small learning rates, but trained it at Pre-LN's best rate, so whether it prefers a higher rate is untested. A $2\times$ run would check that robustness claim under Muon.
+  \item \textbf{Gain $\gamma$ starts at 1, as in the paper.} We plan $\gamma$ as one learnable width-sized vector per sub-layer ($1{,}280 \times 40 = 51{,}200$ parameters at d20; $768 \times 24 = 18{,}432$ at d12), to be trained by AdamW without weight decay, like nanochat's other scalar parameters. nanochat's zero-initialized projections cannot carry over, because the norm of an all-zero output has a very large gradient. We therefore propose a small non-zero uniform initialization for these projections under Peri-LN, at the same scale as \code{mlp.c\_fc}, while the baseline keeps zero initialization. A Peri-LN block would therefore not start as an identity. We do not plan to sweep $\gamma$'s starting value; instead we plan to test Peri-LN at twice the matrix learning rate. Kim et al.\ report fewer gradient spikes for Peri-LN at both large and small learning rates, but trained it at Pre-LN's best rate, so whether it prefers a higher rate is untested. A $2\times$ run would check that robustness claim under Muon.
   \item \textbf{Keep QK-Norm.} The paper found Peri-LN plus QK-Norm slightly better than Peri-LN alone (1.5B training loss 2.711 vs 2.722). Our Peri-LN run will keep it.
   \item \textbf{Keep July's residual scalars}, but watch the stream: their initial values were tuned for Pre-LN magnitudes, so we plan to log residual RMS per layer.
 \end{itemize}
@@ -115,7 +115,7 @@ Yang et al.\ \cite{ropenope} (Cohere, 2025) compared attention patterns in 8B mo
 
 Their RNoPE-SWA design uses three RoPE sliding-window layers per NoPE full-attention layer, and no QK-Norm.
 
-\textbf{Change to nanochat.} July's \code{SSSL} pattern already provides that 3:1 window structure: short windows of a quarter of the context (512 tokens at 2,048), with every 4th layer and the last one at full context. We propose to stop applying RoPE in those full-context layers (3, 7, 11, 15 and 19 at d20; 3, 7 and 11 at d12). We plan to control this with its own per-layer RoPE on/off pattern that repeats every 4 layers, like the window pattern, rather than inferring it from each layer's window size. That way, a run with every layer at full context (the setting used when nanochat falls back from FlashAttention 3 to the slower SDPA kernel) would still drop RoPE only in those layers. At depths that are a multiple of 4, as at d12 and d20, the two patterns line up exactly; at other depths the forced full-context last layer would keep RoPE.
+\textbf{Change to nanochat.} July's \code{SSSL} pattern already provides that 3:1 window structure: short windows of a quarter of the context (512 tokens at 2,048), with every 4th layer and the last one at full context. We propose to stop applying RoPE in those full-context layers (3, 7, 11, 15 and 19 at d20; 3, 7 and 11 at d12). We plan to control this with its own per-layer RoPE on/off pattern that repeats every 4 layers, like the window pattern, rather than inferring it from each layer's window size. That way, a run with every layer at full context (the setting used when nanochat falls back from FlashAttention 3 to the slower SDPA kernel) would still drop RoPE only in those layers. The final layer is forced to full context, so it would also be forced to NoPE. With \code{SSSL} and \code{RRRN}, the full-context and NoPE layers therefore coincide at any depth, including depths that are not a multiple of 4.
 
 \textbf{Decision: QK-Norm.} nanochat has no other cap on attention scores, so removing QK-Norm risks instability. We will test it in two steps, so the effect of NoPE is separated from the effect of removing QK-Norm. Of the three options in Table~\ref{p1:tab:qknorm}, we choose A and C: A changes only the positional encoding, and C adds the paper's QK-Norm removal, so comparing them isolates each effect. B sits between them; it would mix the two effects and cost a third run.
 
@@ -137,7 +137,7 @@ C. Remove QK-Norm everywhere (full replication) & Highest; comparing with A sepa
 
 \textbf{Decision: RoPE base.} We keep July's 100,000 in all planned runs, so the base is not another variable. The paper keeps 10,000, and raising it to 4M in the hybrid cut its needle score from 8.04 to 6.20, so 10,000 is a possible follow-up.
 
-\textbf{Evidence and caveats.} After 5T tokens and extension to 128k context, the paper's hybrid held RULER retrieval at 74.8 at 256k (96.1 at 8k), vs 57.1 for the RoPE baseline. Short-context scores were on par (MMLU 59.5 vs 57.5). That evidence is at 8B and 64k--256k contexts, so at 2,048 tokens we expect little change in loss. The useful test is Part 4: our hypothesis is that NoPE layers carry over better from short to long training contexts.
+\textbf{Evidence and caveats.} After 5T tokens and extension to 128k context, the paper's hybrid held RULER retrieval at 74.8 at 256k (96.1 at 8k), vs 57.1 for the RoPE baseline. Short-context scores were on par (MMLU 59.5 vs 57.5). That evidence is at 8B and 64k--256k contexts, so at 2,048 tokens we expect little change in loss. The paper's evidence does not establish an effect at this length.
 
 %----------------------------------------------------------------------
 \subsubsection{DeepCrossAttention: learned residual mixing}\label{p1:dca}

@@ -38,6 +38,8 @@ We trained one baseline and three variants, changing only the flags in Table~\re
 
 We added \code{rnope} as an extra step between \code{baseline} and \code{rnope-swa}, so we could separate the effect of NoPE from the effect of removing QK-Norm.
 
+The \code{peri-ln} variant uses non-zero output-projection initialization, while the baseline keeps zero initialization, so the comparison measures Peri-LN with this adaptation.
+
 We report two final metrics. CORE is the mean centered score across 22 benchmarks, run on the full eval sets, and higher is better. Validation bits per byte (bpb) measures compression of held-out text, and lower is better.
 
 % =====================================================================
@@ -94,7 +96,7 @@ No variant beat the baseline on val bpb at d12. All three were slightly worse, a
 };
 \end{axis}
 \end{tikzpicture}
-\caption{Change in final val bpb against the seed-42 baseline (data from Table~\ref{p2:tab:results}). All three variants sit well above the seed-to-seed difference, so each is slightly worse; \code{rnope-swa} is worst by a wide margin on both seeds.}
+\caption{Change in final val bpb against the seed-42 baseline (data from Table~\ref{p2:tab:results}). All three variants sit above the one baseline seed difference we measured, which is limited evidence that each is worse; \code{rnope-swa} is worst by a wide margin on both seeds.}
 \label{p2:fig:bpb-gap}
 \end{figure}
 
@@ -112,7 +114,7 @@ No variant beat the baseline on val bpb at d12. All three were slightly worse, a
 \label{p2:fig:train-loss}
 \end{figure}
 
-\textbf{Val bpb is the metric we trust most.} Changing the seed moved it by only 0.00003, far less than any variant's gap (0.0013 to 0.0075). It is also measured on a large held-out set and does not depend on the tokenizer.
+\textbf{Val bpb is the metric we trust most.} The one seed change we measured moved it by 0.00003, against variant gaps of 0.0013 to 0.0075. Two baseline seeds give only a rough estimate, and only \code{rnope-swa}'s gap was repeated on a second seed. It is also measured on a large held-out set and does not depend on the tokenizer.
 
 \textbf{CORE is too noisy to rank close variants at d12.} Its own variation is as large as Peri-LN's gap (Table~\ref{p2:tab:core-noise}).
 
