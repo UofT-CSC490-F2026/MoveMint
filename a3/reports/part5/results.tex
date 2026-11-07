@@ -75,3 +75,5 @@ Operators & 17.14 & 15.71 & -1.43 \\
 \textbf{Peri-LN} adds normalization of sublayer outputs before residual addition. Its intended benefit is more stable activation and gradient scaling~\cite{periln}; the completed combined run shows it is trainable at d20, but does not quantify its standalone quality gain. \textbf{RRRN} removes RoPE in every fourth, full-context layer while retaining positional local layers, motivated by the hybrid attention design~\cite{ropenope}. The mixed task changes show a trade-off rather than improvement on every benchmark; a 2,048-token evaluation does not establish a long-context advantage. \textbf{QK normalization and SSSL windows} remain enabled in both runs and cannot explain the difference as changed factors.
 
 The recorded loop times are 54.61 minutes for the baseline and 56.06 minutes for the combined model, an observed increase of 2.66\% on the same 8$\times$H200 hardware.
+
+Both changes were trained together and each model only once (seed 42), so the +0.0060 CORE gain cannot be split between Peri-LN and RRRN or ruled out as seed noise; their separate effects are measured by the Part~2 ablations (Table~\ref{p2:tab:results}).

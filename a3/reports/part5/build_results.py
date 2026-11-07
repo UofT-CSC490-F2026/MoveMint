@@ -186,7 +186,10 @@ def main():
             r"and SSSL windows} remain enabled in both runs and cannot explain the difference as changed factors.",
             rf"The recorded loop times are {baseline_seconds/60:.2f} minutes for the baseline and "
             rf"{final_seconds/60:.2f} minutes for the combined model, an observed increase of "
-            rf"{summary['training_loop_change_pct']:.2f}\% on the same 8$\times$H200 hardware."]
+            rf"{summary['training_loop_change_pct']:.2f}\% on the same 8$\times$H200 hardware.",
+            rf"Both changes were trained together and each model only once (seed 42), so the {core_delta:+.4f} CORE gain "
+            r"cannot be split between Peri-LN and RRRN or ruled out as seed noise; their separate effects are measured "
+            r"by the Part~2 ablations (Table~\ref{p2:tab:results})."]
     (BASE / "results.tex").write_text("\n\n".join(tex)+"\n", encoding="utf-8")
     md = ["# D20 baseline versus combined architecture", "",
           "| Measure | Baseline | Peri-LN + RRRN |", "|---|---:|---:|",
