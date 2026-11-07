@@ -87,7 +87,7 @@ def main():
                  "The selected wins mainly concern factual recall; reading accuracy tied, and nano "
                  "scored one fewer reasoning item. Different prompts could produce different answers."]
     (BASE / "QUESTIONS_RESULTS.md").write_text("\n".join(markdown) + "\n", encoding="utf-8")
-    lines = [r"\subsection{Observed pico--nano capability differences}\label{p5:questions}",
+    lines = [r"\subsection{Emergent abilities: observed pico--nano capability differences}\label{p5:questions}",
              r"We compare the final combined-architecture picochat, \texttt{final-d12-s42} "
              r"(checkpoint 2520), with nanochat \texttt{final-d20-s42} (checkpoint 4980). "
              r"Both use Peri-LN, RRRN and QK normalization; neither received chat fine-tuning. "
@@ -116,7 +116,8 @@ def main():
               r"while d20 gave Luxor, and d12 gave George Washington as the first US president "
               r"while d20 gave Abraham Lincoln. These selected examples illustrate capability "
               r"differences for two checkpoints and one prompt format; they do not establish a sudden "
-              r"emergence threshold or universal inability of pico to answer those questions."]
+              r"emergence threshold or universal inability of pico to answer those questions."
+              r" Wei et al.~\cite{wei} call an ability emergent if it is not present in smaller models but is present in larger models. Our results show no clear emergent ability in this sense: the gains are recall of facts in a category d12 already partly answers (24/40), rather than new capabilities, and arithmetic stayed at 0/20 for both models."]
     rendered = "\n\n".join(lines[:4]) + "\n\n" + "\n".join(lines[4:-1]) + "\n\n" + lines[-1] + "\n"
     (BASE / "emergent_abilities.tex").write_text(rendered, encoding="utf-8")
     print(json.dumps({k:summary[k] for k in ("total", "pico_correct", "nano_correct", "nano_only", "pico_only", "both_correct", "both_wrong")}, indent=2))

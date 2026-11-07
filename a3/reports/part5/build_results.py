@@ -141,16 +141,14 @@ def main():
            r"against the H100 dense BF16 peak, not the actual H200 peak. "
            r"$^\S$Recorded wall time multiplied by Modal's 8$\times$H100 rate (\$32.48/h). "
            r"The baseline wall time also includes in-training validation and CORE evaluation.\end{minipage}\end{table}",
-           rf"The combined model improves CORE by {core_delta:.6f} "
+           rf"The combined model's CORE is {core_delta:.6f} higher "
            rf"({100*core_delta:.4f} points on a 0--100 scale; {summary['core_relative_change_pct']:.2f}\% relative). "
            r"CORE is the mean chance-centered task score, rather than pooled accuracy. "
            rf"It improves {summary['tasks_improved']} task accuracies, worsens {summary['tasks_worse']} and ties "
            rf"{summary['tasks_tied']}. On validation BPB, however, the combined model is slightly worse: "
            rf"{final_bpb:.6f} versus {baseline_bpb:.6f}, a change of {bpb_delta:+.6f} "
-           rf"({summary['bpb_relative_change_pct']:+.2f}\% relative). This matches the direction and size of the "
-           r"Peri-LN-only BPB penalty observed at d12 in Part~2 (+0.30\%). The combined changes therefore trade a small "
-           r"increase in next-token loss for a small downstream gain; neither difference is large, and the CORE gain "
-           r"does not establish a universal improvement. Both models share the tokenizer, training shards and "
+           rf"({summary['bpb_relative_change_pct']:+.2f}\% relative). "
+           r"At d12, the same combined architecture (\texttt{final-d12-s42}, 0.853744) sits +0.0038 (+0.45\%) above Part~2's seed-42 baseline (0.8499), about the sum of Part~2's separate Peri-LN (+0.0025) and \texttt{rnope} (+0.0013) costs; Part~5 recreated the tokenizer with the same code, so this d12 comparison crosses separately prepared runs. The combined changes therefore add a small next-token loss without a demonstrated CORE difference: +0.0060 lies between the two seed differences measured in Part~2 (0.0027 for the baseline and 0.0185 for \texttt{rnope-swa}). Both models share the tokenizer, training shards and "
            r"validation shard, so the comparison isolates the architecture. The baseline is also above the frozen "
            rf"scaling prediction (0.733810) by {baseline_bpb-0.733810:+.6f}, so the prediction's optimism "
            r"(Section~\ref{p5:scaling}) is not specific to the combined architecture.",
@@ -173,7 +171,7 @@ def main():
     tex += [r"\bottomrule\end{tabular}\end{table}",
             r"\begin{figure}[H]\centering\includegraphics[width=0.72\linewidth]{part5/figures/d20_task_deltas.pdf}",
             r"\caption{Per-task CORE accuracy change at d20, combined architecture minus baseline. "
-            r"Reading-comprehension tasks (BoolQ, SQuAD, CoQA) and several symbolic BIG-bench tasks gain; most commonsense multiple-choice tasks lose slightly.}",
+            r"Reading-comprehension tasks (BoolQ, SQuAD, CoQA) and several symbolic BIG-bench tasks gain; most commonsense multiple-choice tasks lose slightly. BoolQ, the largest gain, varied strongly with seed in Part~2, so it should not be read as an architecture effect.}",
             r"\label{p5:d20-task-figure}\end{figure}",
             r"\paragraph{Impact of each change.}",
             r"\textbf{Peri-LN} adds normalization of sublayer outputs before residual addition. "
@@ -183,11 +181,20 @@ def main():
             r"while retaining positional local layers, motivated by the hybrid attention design~\cite{ropenope}. "
             r"The mixed task changes show a trade-off rather than improvement on every benchmark; "
             r"a 2,048-token evaluation does not establish a long-context advantage. \textbf{QK normalization "
-            r"and SSSL windows} remain enabled in both runs and cannot explain the difference as changed factors.",
+            r"and SSSL windows} remain enabled in both runs and cannot explain the difference as changed factors. We did not run the Part~2 needle test on the final-architecture checkpoints, so it is unknown whether NoPE's recall gain survives alongside Peri-LN, which had the lowest recall at d12.",
+            r"""\begin{table}[H]\centering\small
+\caption{Evidence for each change. Part~2 measures each change alone at d12; d20 measures only the combination.}\label{p5:change-evidence}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.11\linewidth}YYY@{}}\toprule
+Change & d12 evidence & d20 evidence & Not separable \\ \midrule
+Peri-LN & BPB +0.0025. Final largest residual RMS about 5 vs 21, and insensitive to 2$\times$ LR. Lowest recall (18.5--48\% from 600 tokens). CORE gap within noise. & Trained to completion; no standalone run. & Its BPB, CORE and recall effects at d20 \\
+RRRN & BPB +0.0013. Recall 84.5--93\% vs 46.5--73\% for the baselines from 1,000 tokens (\texttt{rnope}, one seed). CORE gap not firm. & Trained to completion; no standalone run; recall not tested. & Its BPB, CORE and recall effects at d20 \\
+Combined & BPB +0.0038 (+0.45\%). CORE 0.1402 vs baselines 0.1510 and 0.1484. & BPB +0.0022 (+0.29\%). CORE +0.0060. & The split between the two changes, and any interaction \\
+\bottomrule\end{tabularx}\end{table}""",
+            r"Our hypothesis was that Peri-LN may perform better on a larger model (Section~\ref{p5:configuration}). The combined BPB gap is smaller at d20 (+0.29\%) than at d12 (+0.45\%), and CORE moves from below both d12 baselines to slightly above the d20 baseline. That direction fits the hypothesis, but it covers both changes, each d20 configuration has one seed, and the CORE moves are within the largest seed difference measured in Part~2 (0.0185), so it does not establish it.",
             rf"The recorded loop times are {baseline_seconds/60:.2f} minutes for the baseline and "
             rf"{final_seconds/60:.2f} minutes for the combined model, an observed increase of "
             rf"{summary['training_loop_change_pct']:.2f}\% on the same 8$\times$H200 hardware.",
-            rf"Both changes were trained together and each model only once (seed 42), so the {core_delta:+.4f} CORE gain "
+            rf"Both changes were trained together and each model only once (seed 42), so the {core_delta:+.4f} CORE difference "
             r"cannot be split between Peri-LN and RRRN or ruled out as seed noise; their separate effects are measured "
             r"by the Part~2 ablations (Table~\ref{p2:tab:results})."]
     (BASE / "results.tex").write_text("\n\n".join(tex)+"\n", encoding="utf-8")
