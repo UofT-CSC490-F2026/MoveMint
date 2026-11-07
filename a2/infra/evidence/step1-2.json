@@ -1,0 +1,64 @@
+{
+  "recorded_date": "2026-10-23",
+  "account": "755610386764",
+  "region": "us-east-2",
+  "dev": {
+    "deployed": true,
+    "original_buckets_preserved": true,
+    "terraform_plan": "No changes",
+    "clinical": {
+      "run_id": "clinical-20261023T232155Z-2496c53a",
+      "region": "us-east-2",
+      "execution": "fargate",
+      "task_arn": "arn:aws:ecs:us-east-2:755610386764:task/movemint-dev/ca9b2f3ceadb4acea82a8c4f6a679916",
+      "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:80573bd0ac62ffb7fbf6e6dcac7a21bed43990efd5f5a3d1aaab279f41328f37",
+      "log_group": "/movemint/dev/clinical",
+      "raw_uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/uploads/clinical-20261023T232155Z-2496c53a/UI-PRMD/Segmented",
+      "cleaned_uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/clinical-20261023T232155Z-2496c53a/ui_prmd/",
+      "uploaded_files_verified_sha256": 400,
+      "uploaded_bytes": 24174166,
+      "rows": {
+        "recordings": 200,
+        "pose_frames": 18808,
+        "rep_annotations": 200
+      },
+      "participants": 10,
+      "verified": "source SHA-256, Arrow schemas/metadata, canonical integrity, exact local-table equality"
+    }
+  },
+  "prod": {
+    "deployed": false,
+    "terraform_plan": {
+      "add": 30,
+      "change": 0,
+      "destroy": 0
+    },
+    "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:80573bd0ac62ffb7fbf6e6dcac7a21bed43990efd5f5a3d1aaab279f41328f37",
+    "state_key": "environments/prod/terraform.tfstate"
+  },
+  "foundation": {
+    "state_bucket": "movemint-state-c2d3898c4d5ad7fb7a245697ac",
+    "recovery_bucket": "movemint-recovery-b1df2883cd50973f1191463fcc",
+    "repository": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines",
+    "dev_state_key": "environments/dev/terraform.tfstate",
+    "bootstrap_state_copy": "bootstrap/foundation.tfstate",
+    "native_state_locking": true
+  },
+  "recovery_snapshot": {
+    "uri": "s3://movemint-recovery-b1df2883cd50973f1191463fcc/snapshots/dev/20261023T230846Z-2c60b2c3",
+    "objects_verified_sha256": 413,
+    "bytes_verified": 100034289,
+    "scope": "Current dev raw/cleaned objects before the Fargate runs; historical versions excluded",
+    "restore_tested": false
+  },
+  "validation": {
+    "terraform_roots_validated": [
+      "foundation",
+      "dev",
+      "prod"
+    ],
+    "regression_tests_passed": 71,
+    "local_container_smoke_test": "Passed with no network, 1 CPU, 2 GiB memory and read-only root",
+    "running_ecs_tasks_after_verification": 0
+  }
+}

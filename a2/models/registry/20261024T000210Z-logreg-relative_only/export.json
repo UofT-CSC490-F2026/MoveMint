@@ -1,0 +1,66 @@
+{
+  "format": "movemint-rep-classifier/1",
+  "model_id": "20261024T000210Z-logreg-relative_only",
+  "model_name": "logreg",
+  "positive_class": "correct",
+  "decision": "a rep is correct when proba_correct >= threshold; otherwise it is flagged",
+  "threshold": 0.5,
+  "reference": {
+    "method": "correct_loo",
+    "n_reference_reps": 3,
+    "relative_features": [
+      "knee_rom_ratio_to_baseline",
+      "rep_duration_ratio_to_baseline",
+      "knee_rom_pct_of_person_max",
+      "trunk_lean_delta_deg",
+      "knee_asymmetry_delta_deg"
+    ],
+    "note": "relative features compare a rep with the median of the person's reference (calibration) reps; see a2/models/reference.py"
+  },
+  "features": [
+    {
+      "name": "knee_rom_ratio_to_baseline",
+      "impute": 1.0040026556324797,
+      "mean": 1.002121928312219,
+      "scale": 0.06134680596754514,
+      "coefficient": 0.22613418936145163
+    },
+    {
+      "name": "rep_duration_ratio_to_baseline",
+      "impute": 1.0932,
+      "mean": 1.139204378835038,
+      "scale": 0.16415181790207015,
+      "coefficient": -1.9637109634200878
+    },
+    {
+      "name": "knee_peak_velocity_norm",
+      "impute": 8.573702335357666,
+      "mean": 8.692601290345191,
+      "scale": 2.299456774661576,
+      "coefficient": -0.28146171547263676
+    },
+    {
+      "name": "knee_rom_pct_of_person_max",
+      "impute": 98.71290346692705,
+      "mean": 98.47883227954314,
+      "scale": 6.113619581918787,
+      "coefficient": -0.5065445781703948
+    },
+    {
+      "name": "trunk_lean_delta_deg",
+      "impute": 2.7363643646240234,
+      "mean": 9.237281322479248,
+      "scale": 13.078431566548906,
+      "coefficient": -2.09452646419318
+    },
+    {
+      "name": "knee_asymmetry_delta_deg",
+      "impute": 0.994408130645752,
+      "mean": 3.6495608136057855,
+      "scale": 8.162265993223143,
+      "coefficient": -1.8047502854325341
+    }
+  ],
+  "intercept": -1.406274203929596,
+  "ignored_inputs": []
+}

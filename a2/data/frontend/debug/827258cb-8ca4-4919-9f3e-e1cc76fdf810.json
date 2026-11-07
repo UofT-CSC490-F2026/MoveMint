@@ -1,0 +1,50 @@
+{
+  "session_id": "827258cb-8ca4-4919-9f3e-e1cc76fdf810",
+  "recording_id": "frontend:demo-user:20261024T003829Z:827258cb-8ca4-4919-9f3e-e1cc76fdf810",
+  "participant_id": "frontend:demo-user",
+  "timings_s": {
+    "land": 0.041,
+    "silver": 0.42,
+    "gold": 0.032
+  },
+  "silver": {
+    "frames_received": 265,
+    "frames_kept": 265,
+    "frames_detected": 265,
+    "detection_rate": 1.0,
+    "frames_dropped_duplicate_time": 0,
+    "frames_multi_or_no_pose": 0,
+    "frames_incomplete_landmarks": 0,
+    "duration_ms": 8837,
+    "median_fps": 30.3,
+    "max_frame_gap_ms": 43,
+    "pose_model_version": "tasks_vision_1.1.1|pose_landmarker_full"
+  },
+  "calibration": {
+    "calibration_version": "cal_v1",
+    "calibration_start_ms": 0,
+    "calibration_end_ms": 3000,
+    "n_frames": 90,
+    "visible_frac": 1.0,
+    "in_frame_frac": 1.0,
+    "motion_std_m": 0.012,
+    "calibration_status": "ok",
+    "camera_tilt_deg": 15.027,
+    "up_x": -0.025,
+    "up_y": -0.966,
+    "up_z": -0.258,
+    "thigh_length_m": 0.397,
+    "shank_length_m": 0.371,
+    "torso_length_m": 0.483,
+    "knee_stand_ref_deg": 164.098
+  },
+  "reps": [],
+  "baseline": null,
+  "paths": {
+    "landed": "/Users/karynal/csc490/a2-models/MoveMint/a2/data/frontend/landing/demo-user/827258cb-8ca4-4919-9f3e-e1cc76fdf810.json",
+    "silver_run": "/Users/karynal/csc490/a2-models/MoveMint/a2/data/frontend/silver/silver-20261024T003838Z-41e89967",
+    "session_calibrations": "/Users/karynal/csc490/a2-models/MoveMint/a2/data/frontend/gold/frontend-gold-20261024T003839Z-f0171a2e/session_calibrations.parquet",
+    "session_rep_features": "/Users/karynal/csc490/a2-models/MoveMint/a2/data/frontend/gold/frontend-gold-20261024T003839Z-f0171a2e/session_rep_features.parquet",
+    "rep_baselines": "/Users/karynal/csc490/a2-models/MoveMint/a2/data/frontend/gold/frontend-gold-20261024T003839Z-f0171a2e/rep_baselines.parquet"
+  }
+}
