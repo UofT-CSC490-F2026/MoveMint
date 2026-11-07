@@ -107,7 +107,7 @@ def main():
             r"\label{p5:scaling-figure}\end{figure}",
             r"\paragraph{Discussion: relation to Chinchilla.}",
             r"Chinchilla, discussed in lecture, seeks a compute-optimal allocation between model "
-            r"parameters and training tokens~\cite{hoffmann}. Our US\$130 budget supported four "
+            r"parameters and training tokens~\cite{hoffmann}. Our budget of roughly US\$100 per run, with credits reserved for future reruns, supported four "
             r"calibration sizes and d20, rather than a broad grid varying $N$ and $D$ independently. "
             r"Four points cannot determine "
             r"Chinchilla's five loss constants. Our simpler fit predicts loss along the chosen "
