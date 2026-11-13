@@ -5,6 +5,33 @@ Peri-LN or NoPE changes: d20, seed 42, 2,048-token context, SSSL attention,
 tokens-to-scaling-parameters ratio 12, FP8, one H100, device batch size 16.
 W&B project: `nanochat-a4`.
 
+## Directory layout
+
+```text
+a4/
+  part1/
+    modal_pretrain.py       # Baseline pretraining (Part One)
+  part2/
+    modal_sft.py            # Original, OpenMath-only, and combined SFT
+    openmath_data.py        # OpenMath formatting and dataset preparation
+  tests/
+    test_openmath_data.py
+    test_sft_adapter.py
+  outputs/                 # Local generated files (Git-ignored)
+  a4.pdf
+  README.md
+```
+
+Run commands from the repository root. To run all local tests:
+
+```powershell
+a4/.venv/Scripts/python.exe -m unittest discover -s a4/tests -t . -v
+```
+
+The runners copy their files into the existing flat `/root/a4/` directory inside
+Modal containers. Persistent volume paths and archived checkpoint files retain
+their existing names.
+
 ## Original SFT versus original SFT + OpenMath
 
 Two fresh runs start from the same pretrained D20 step 4,980, with the same
@@ -30,7 +57,7 @@ The earlier OpenMath-only run used a different loss-validation set; compare its
 GSM8K accuracy, rather than its validation bpb, with these two runs.
 
 ```powershell
-a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/modal_sft.py --comparison --tag a4-d20-sft-compare-s42
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part2/modal_sft.py --comparison --tag a4-d20-sft-compare-s42
 ```
 
 [Modal application](https://modal.com/apps/alessiacodes/main/ap-4zg0uO8008zYzVOij96JNC).
@@ -42,7 +69,7 @@ own W&B record and directory under `nanochat_cache/a4/RUN_TAG/`. Check
 
 ## OpenMath SFT (Part Two additional-data experiment)
 
-`openmath_data.py` formats NVIDIA OpenMathInstruct-2 as user problem / assistant
+`part2/openmath_data.py` formats NVIDIA OpenMathInstruct-2 as user problem / assistant
 `generated_solution\n#### expected_answer`. The selected split is the official
 `train_1M` subset. Answers retain mathematical expressions; this is a format
 conversion, not a conversion of every MATH answer to a GSM8K numeric answer.
@@ -74,8 +101,8 @@ Prepared counts: **988,862 train / 9,684 validation**, with 750 invalid rows and
 `469216e3f46f4dacf476b382e192485ea51a143e`.
 
 ```powershell
-a4/.venv/Scripts/python.exe -m unittest discover -s a4 -p test_openmath_data.py -v
-a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/modal_sft.py --tag a4-d20-openmath1m-sft-s42-r2
+a4/.venv/Scripts/python.exe -m unittest discover -s a4/tests -t . -p test_openmath_data.py -v
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part2/modal_sft.py --tag a4-d20-openmath1m-sft-s42-r2
 ```
 
 The detached pipeline prepares data on CPU, passes a four-optimizer-step H100
@@ -133,7 +160,7 @@ Run from the repository root, using the existing Modal profile and
 `nanochat-secrets` secret (containing `WANDB_API_KEY`):
 
 ```powershell
-a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/modal_pretrain.py --tag a4-baseline-d20-s42-r2
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part1/modal_pretrain.py --tag a4-baseline-d20-s42-r2
 ```
 
 The remote pipeline checks the cached A3 dataset and tokenizer, runs a four-step
@@ -183,7 +210,7 @@ Generated `outputs/` files are ignored by Git; do not commit model binaries.
 Resume interrupted pretraining from a **complete** checkpoint, for example:
 
 ```powershell
-a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/modal_pretrain.py --tag a4-baseline-d20-s42-r2 --resume-step 250
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part1/modal_pretrain.py --tag a4-baseline-d20-s42-r2 --resume-step 250
 ```
 
 This retains the original training horizon and resumes W&B using the same run ID.

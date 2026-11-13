@@ -3,11 +3,11 @@ import ast
 from pathlib import Path
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def adapter():
-    module = ast.parse((ROOT / "a4/modal_sft.py").read_text())
+    module = ast.parse((ROOT / "a4/part2/modal_sft.py").read_text())
     function = next(node for node in module.body
                     if isinstance(node, ast.FunctionDef) and node.name == "adapted_sft")
     namespace = {}

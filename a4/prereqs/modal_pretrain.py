@@ -11,7 +11,7 @@ import zipfile
 
 import modal
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 app = modal.App("movemint-a4-pretrain")
 volume = modal.Volume.from_name("nanochat-vol")
 secret = modal.Secret.from_name("nanochat-secrets")

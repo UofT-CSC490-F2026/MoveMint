@@ -2,7 +2,7 @@ import unittest
 import hashlib
 from pathlib import Path
 import tempfile
-from openmath_data import conversation, file_sha256, format_example, split_for_problem
+from a4.part2.openmath_data import conversation, file_sha256, format_example, split_for_problem
 
 
 class FormattingTests(unittest.TestCase):

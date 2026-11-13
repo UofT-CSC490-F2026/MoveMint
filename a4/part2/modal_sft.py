@@ -9,7 +9,7 @@ import zipfile
 
 import modal
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 BASE_TAG = "a4-baseline-d20-s42-r2"
 BASE_STEP = 4980
 CACHE = Path("/vol/nanochat_cache/a4")
@@ -24,7 +24,7 @@ if modal.is_local() and "--worker" not in sys.argv:
     import nanochat_modal as a3
     image = (a3.image.run_commands("cd /root/nanochat && uv pip install modal")
              .add_local_file(__file__, "/root/a4/modal_sft.py", copy=True)
-             .add_local_file(ROOT / "a4/openmath_data.py", "/root/a4/openmath_data.py", copy=True))
+             .add_local_file(ROOT / "a4/part2/openmath_data.py", "/root/a4/openmath_data.py", copy=True))
 
 
 def restored_source():
