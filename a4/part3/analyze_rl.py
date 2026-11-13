@@ -34,7 +34,9 @@ import matplotlib.pyplot as plt
 NUM_RE = re.compile(r"-?\d[\d,]*\.?\d*")
 CALC_RE = re.compile(r"<<([^>]+)>>")
 # "12 * 3 = 36" written in the response text (outside the calculator), to check the model's own arithmetic
-TEXT_ARITH_RE = re.compile(r"(-?\d[\d,]*\.?\d*)\s*([-+*/x×])\s*(-?\d[\d,]*\.?\d*)\s*=\s*\$?(-?\d[\d,]*\.?\d*)")
+# The whole left-hand chain is captured so a chain is never checked from its middle.
+_NUM = r"\$?\d[\d,]*(?:\.\d+)?"
+TEXT_ARITH_RE = re.compile(rf"(?<![\d.,$])({_NUM}(?:\s*[-+*/x×]\s*{_NUM})+)\s*=\s*({_NUM})")
 TOOL_BLOCK_RE = re.compile(r"<\|python_start\|>.*?<\|output_end\|>", re.S)
 
 # ----------------------------------------------------------------------------
@@ -130,13 +132,16 @@ def _num(s):
 def text_arithmetic_error(response):
     """True if the response writes 'a op b = c' outside the calculator and c is wrong."""
     text = TOOL_BLOCK_RE.sub(" ", response)
-    for a, op, b, c in TEXT_ARITH_RE.findall(text):
-        a, b, c = _num(a), _num(b), _num(c)
-        if None in (a, b, c):
+    for lhs, rhs in TEXT_ARITH_RE.findall(text):
+        expr = lhs.replace("$", "").replace(",", "").replace("x", "*").replace("×", "*")
+        c = _num(rhs.replace("$", ""))
+        if c is None or not re.fullmatch(r"[\d.\s+\-*/]+", expr):
             continue
-        val = {"+": a + b, "-": a - b, "*": a * b, "x": a * b, "×": a * b,
-               "/": a / b if b else None}[op]
-        if val is not None and abs(val - c) > 1e-6 * max(1, abs(val)) + 0.01:
+        try:
+            val = eval(expr, {"__builtins__": {}})  # digits and + - * / only (checked above)
+        except (ZeroDivisionError, SyntaxError):
+            continue
+        if abs(val - c) > 1e-6 * max(1, abs(val)) + 0.01:
             return True
     return False
 
