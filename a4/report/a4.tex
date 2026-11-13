@@ -1,0 +1,41 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+
+\begin{document}
+
+\section{Part One: GRPO and RL Review}
+
+The RL stage in nanochat (\texttt{scripts/chat\_rl.py}) \cite{karpathy2025} starts with the model after supervised
+fine-tuning (SFT). For each GSM8K question, it generates 16 possible answers and assigns each a reward: $1$ if the answer
+is correct and $0$ otherwise. The model is then updated based on how each answer compares to the average reward across
+the 16 attempts. In other words, answers that perform better than average are encouraged, while those that perform worse
+are discouraged.
+
+Karpathy refers to this approach as ``GRPO'' in quotes because it is more similar to REINFORCE with a group-average
+baseline than to the standard GRPO method \cite{shao2024}. The main changes, and the likely reasons behind them, are:
+
+\begin{itemize}
+  \item \textbf{No KL penalty to a reference model.} The run is short (one epoch) and the reward is a hard-to-game
+  correctness check, so drift is limited; dropping the reference model saves memory and an extra forward pass.
+  \item \textbf{No PPO ratio or clipping.} Each batch of rollouts is used for exactly one gradient step, so the policy
+  that sampled the data is the one being updated. The ratio is always $1$, the clip never activates, and the
+  gradient reduces to plain REINFORCE.
+  \item \textbf{Token-level instead of sequence-level normalization.} GRPO divides each answer's loss by its own length,
+  which gives tokens in long wrong answers a smaller penalty and can make responses grow longer. Dividing by the total
+  token count weights every token equally.
+  \item \textbf{Mean-centered advantage $r_i - \bar{r}$ instead of a z-score.} Dividing by the group's standard
+  deviation inflates updates on questions that are almost always right or almost always wrong. Subtracting only the mean keeps updates proportional to the actual reward
+  gap and avoids dividing by a near-zero value.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{shao2024} Z.~Shao, P.~Wang, Q.~Zhu, et al.
+\newblock DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models.
+\newblock \emph{arXiv:2402.03300}, 2024.
+
+\bibitem{karpathy2025} A.~Karpathy.
+\newblock nanochat. \url{https://github.com/karpathy/nanochat}, 2025.\end{thebibliography}
+
+\end{document}
