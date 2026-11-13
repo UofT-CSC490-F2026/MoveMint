@@ -44,7 +44,7 @@ app = modal.App("movemint-a4-rl")
 volume = modal.Volume.from_name("nanochat-vol")
 secret = modal.Secret.from_name("nanochat-secrets")
 CACHE = Path("/vol/nanochat_cache")
-DEFAULT_BASE = "a4-baseline-d20-s42-r2"
+DEFAULT_BASE = "a4-d20-sft-compare-s42-original"  # Part 2 stock SFT run directory (holds the SFT checkpoint + tokenizer)
 image = None
 if modal.is_local():
     sys.path.insert(0, str(ROOT / "a3"))
@@ -78,7 +78,8 @@ def _rl(base, sft_tag, sft_step, run, reward, smoke, extra, gpus, opts, eval_sft
     log_dir.mkdir(parents=True)
 
     args = [f"--model-tag={sft_tag}", f"--output-tag={run}", f"--log-tag={run}", f"--run={run}",
-            "--wandb-project=nanochat-a4", f"--wandb-group={opts['group']}", f"--reward={reward}"]
+            "--wandb-project=nanochat-a4", f"--wandb-group={opts['group']}", f"--reward={reward}",
+            f"--wandb-tags=reward:{reward},sft:{sft_tag}@{sft_step},base:{base}"]
     if opts["stop_step"] >= 0:  # keeps the full-run LR schedule, unlike --num-steps
         args.append(f"--stop-step={opts['stop_step']}")
     if sft_step >= 0:
@@ -88,7 +89,7 @@ def _rl(base, sft_tag, sft_step, run, reward, smoke, extra, gpus, opts, eval_sft
         args += ["--num-steps=4", "--eval-every=2", "--eval-examples=16", "--save-every=1000"]
     args += extra
     env = dict(os.environ, NANOCHAT_BASE_DIR=str(base_dir), WANDB_DIR=str(log_dir), PYTHONUNBUFFERED="1",
-               A4_GIT_COMMIT=opts["commit"])
+               A4_GIT_COMMIT=opts["commit"], A4_GIT_DIRTY=opts.get("dirty", ""))
     status = {"run": run, "base": base, "sft_tag": sft_tag, "sft_step": sft_step, "reward": reward, "smoke": smoke,
               "gpus": gpus, "args": args, **opts, "started_unix": time.time(), "status": "running"}
     (log_dir / "status.json").write_text(json.dumps(status, indent=2))
@@ -172,11 +173,12 @@ def wandb_check():
 def _git_commit(smoke):
     """Commit hash for W&B/status.json. Full runs refuse uncommitted code changes."""
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    dirty = subprocess.check_output(["git", "status", "--porcelain", "--", "a3/nanochat", "a4/part3/modal_rl.py"],
-                                    cwd=ROOT, text=True).strip()
+    # autocrlf=input: CRLF-only differences in a Windows checkout do not count as changes
+    dirty = subprocess.check_output(["git", "-c", "core.autocrlf=input", "status", "--porcelain", "--untracked-files=no",
+                                     "--", "a3/nanochat", "a4/part3/modal_rl.py"], cwd=ROOT, text=True).strip()
     if dirty and not smoke:
         raise RuntimeError("Commit code changes before a full run:\n" + dirty)
-    return commit + ("-dirty" if dirty else "")
+    return commit + ("-dirty" if dirty else ""), dirty
 
 
 @app.local_entrypoint()
@@ -198,9 +200,12 @@ def main(sft_tag: str = "", run: str = "", base: str = DEFAULT_BASE, sft_step: i
         return
     if not sft_tag:
         raise ValueError("--sft-tag is required")
+    if sft_step < 0:
+        raise ValueError("Pin --sft-step (e.g. 467) so every RL run starts from the same SFT weights")
     if not run or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in run):
         raise ValueError("--run must contain only letters, digits, hyphens and underscores")
-    opts = {"commit": _git_commit(smoke), "stop_step": stop_step,
+    commit, dirty = _git_commit(smoke)
+    opts = {"commit": commit, "dirty": dirty, "stop_step": stop_step,
             "group": group or ("part3-smoke" if smoke else "part3")}
     if smoke:
         call = rl_smoke.spawn(base, sft_tag, sft_step, run, reward, extra.split(), opts)

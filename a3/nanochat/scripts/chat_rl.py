@@ -36,6 +36,7 @@ parser = argparse.ArgumentParser(description="Reinforcement learning on GSM8K")
 parser.add_argument("--run", type=str, default="dummy", help="wandb run name ('dummy' disables wandb logging)")
 parser.add_argument("--wandb-project", type=str, default="nanochat-rl", help="wandb project")
 parser.add_argument("--wandb-group", type=str, default=None, help="wandb group (e.g. part3, part4, part3-smoke)")
+parser.add_argument("--wandb-tags", type=str, default="", help="comma-separated wandb tags")
 # Runtime
 parser.add_argument("--device-type", type=str, default="", help="cuda|cpu|mps (empty = autodetect)")
 # Model loading
@@ -73,6 +74,7 @@ parser.add_argument("--save-every", type=int, default=60, help="save checkpoint 
 args = parser.parse_args()
 user_config = vars(args).copy()
 user_config["git_commit"] = os.environ.get("A4_GIT_COMMIT", "unknown") # set by a4/part3/modal_rl.py
+user_config["git_dirty"] = os.environ.get("A4_GIT_DIRTY", "unknown") # uncommitted files at launch, if any
 # -----------------------------------------------------------------------------
 
 # Init compute/precision
@@ -82,7 +84,8 @@ master_process = ddp_rank == 0 # this process will do logging, checkpointing etc
 
 # wandb logging init
 use_dummy_wandb = args.run == "dummy" or not master_process
-wandb_run = DummyWandb() if use_dummy_wandb else wandb.init(project=args.wandb_project, name=args.run, group=args.wandb_group, config=user_config)
+wandb_run = DummyWandb() if use_dummy_wandb else wandb.init(project=args.wandb_project, name=args.run, group=args.wandb_group, config=user_config,
+                                                                tags=[t for t in args.wandb_tags.split(",") if t])
 if not use_dummy_wandb: # plot everything against the RL step, not wandb's internal log counter
     wandb_run.define_metric("step")
     wandb_run.define_metric("*", step_metric="step")
