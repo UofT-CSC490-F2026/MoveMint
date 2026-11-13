@@ -1,0 +1,37 @@
+{
+  "mixture": "original-plus-ultrachat",
+  "original_counts": {
+    "smoltalk_train": 460341,
+    "smoltalk_val": 24229,
+    "mmlu_train": 99842,
+    "mmlu_val": 5200,
+    "gsm8k_train": 7473,
+    "gsm8k_val": 420
+  },
+  "original_repetitions": {
+    "smoltalk": 1,
+    "mmlu": 3,
+    "gsm8k": 4
+  },
+  "original_train_rows": 789759,
+  "ultrachat": {
+    "dataset": "HuggingFaceH4/ultrachat_200k",
+    "revision": "8049631c405ae6576f93f445c6b8166f76f5505a",
+    "split": "train_sft",
+    "max_tokens": 2048,
+    "seed": 42,
+    "counts": {
+      "seen": 207865,
+      "train": 190447,
+      "over_context": 17387,
+      "invalid_empty_content": 31
+    },
+    "kept_fraction": 0.9162052293555913,
+    "tokens": 204595894,
+    "median_tokens": 1040,
+    "sha256": {
+      "train": "3a48d5ed84ce0d0f7d826190b98babc9c899b92acbf8558cc7c6921e6df86ca9"
+    },
+    "filter": "rendered conversation <= 2048 tokens; longer ones skipped, not truncated"
+  }
+}
