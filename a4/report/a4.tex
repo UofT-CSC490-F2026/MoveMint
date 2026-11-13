@@ -1,6 +1,9 @@
 \documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{placeins}
 \usepackage{hyperref}
 
 \begin{document}
@@ -30,12 +33,24 @@ baseline than to the standard GRPO method \cite{shao2024}. The main changes, and
   gap and avoids dividing by a near-zero value.
 \end{itemize}
 
+\input{part2}
+\FloatBarrier
+
 \begin{thebibliography}{9}
 \bibitem{shao2024} Z.~Shao, P.~Wang, Q.~Zhu, et al.
 \newblock DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models.
 \newblock \emph{arXiv:2402.03300}, 2024.
 
 \bibitem{karpathy2025} A.~Karpathy.
-\newblock nanochat. \url{https://github.com/karpathy/nanochat}, 2025.\end{thebibliography}
+\newblock nanochat. \url{https://github.com/karpathy/nanochat}, 2025.
+
+\bibitem{openmath} NVIDIA.
+\newblock OpenMathInstruct-2 dataset card.
+\newblock \url{https://huggingface.co/datasets/nvidia/OpenMathInstruct-2}.
+
+\bibitem{ultrachat} Hugging Face H4.
+\newblock UltraChat 200K dataset card.
+\newblock \url{https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k}.
+\end{thebibliography}
 
 \end{document}
