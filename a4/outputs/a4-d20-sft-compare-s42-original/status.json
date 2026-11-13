@@ -1,0 +1,24 @@
+{
+  "status": "completed",
+  "tag": "a4-d20-sft-compare-s42-original",
+  "smoke": false,
+  "command": [
+    "/root/nanochat/.venv/bin/python",
+    "/root/a4/modal_sft.py",
+    "--worker",
+    "train",
+    "--model-tag=a4-baseline-d20-s42-r2",
+    "--model-step=4980",
+    "--run=a4-d20-sft-compare-s42-original",
+    "--eval-every=200",
+    "--eval-tokens=524288",
+    "--chatcore-every=-1"
+  ],
+  "mixture": "original",
+  "base_tag": "a4-baseline-d20-s42-r2",
+  "base_step": 4980,
+  "started_unix": 1794518033.6153193,
+  "final_step": 467,
+  "checkpoint": "/vol/nanochat_cache/a4/a4-d20-sft-compare-s42-original/chatsft_checkpoints/a4-d20-sft-compare-s42-original",
+  "ended_unix": 1794522026.1590104
+}

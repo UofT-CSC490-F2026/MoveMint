@@ -1,4 +1,4 @@
-"""Detached original, OpenMath, and combined SFT from the completed D20 checkpoint."""
+"""Detached original, OpenMath, UltraChat, and combined SFT from the completed D20 checkpoint."""
 import json
 import os
 from pathlib import Path
@@ -9,12 +9,17 @@ import zipfile
 
 import modal
 
-ROOT = Path(__file__).resolve().parents[2]
+# Repository root, used only locally to build the image. Inside Modal containers this
+# file is copied to /root/<name>.py, which has no grandparent directory.
+_HERE = Path(__file__).resolve()
+ROOT = _HERE.parents[2] if len(_HERE.parents) > 2 else _HERE.parent
 BASE_TAG = "a4-baseline-d20-s42-r2"
 BASE_STEP = 4980
 CACHE = Path("/vol/nanochat_cache/a4")
 DATA = CACHE / "openmath-train_1M-gsm8k-v1"
-MIXTURES = ("openmath", "original", "original-plus-openmath")
+ULTRACHAT_DATA = CACHE / "ultrachat_200k-train_sft-ctx2048-v1"
+MIXTURES = ("openmath", "original", "original-plus-openmath", "original-plus-ultrachat",
+            "original-plus-openmath-plus-ultrachat")
 app = modal.App("movemint-a4-sft")
 volume = modal.Volume.from_name("nanochat-vol")
 secret = modal.Secret.from_name("nanochat-secrets")
@@ -24,7 +29,8 @@ if modal.is_local() and "--worker" not in sys.argv:
     import nanochat_modal as a3
     image = (a3.image.run_commands("cd /root/nanochat && uv pip install modal")
              .add_local_file(__file__, "/root/a4/modal_sft.py", copy=True)
-             .add_local_file(ROOT / "a4/part2/openmath_data.py", "/root/a4/openmath_data.py", copy=True))
+             .add_local_file(ROOT / "a4/part2/openmath_data.py", "/root/a4/openmath_data.py", copy=True)
+             .add_local_file(ROOT / "a4/part2/ultrachat_data.py", "/root/a4/ultrachat_data.py", copy=True))
 
 
 def restored_source():
@@ -39,6 +45,7 @@ def restored_source():
 def execute(command, destination, stage, source, extra_env=None):
     env = dict(os.environ, NANOCHAT_BASE_DIR=str(destination), PYTHONUNBUFFERED="1",
                A4_SOURCE=str(source), A4_TAG=destination.name, A4_DATA=str(DATA),
+               A4_ULTRACHAT_DATA=str(ULTRACHAT_DATA),
                WANDB_DIR=str(destination), **(extra_env or {}))
     with (destination / f"{stage}.log").open("w", encoding="utf-8") as output:
         with subprocess.Popen(command, cwd=source, env=env, stdout=subprocess.PIPE,
@@ -88,11 +95,13 @@ def prepare(tag: str, mixture: str = "openmath"):
                         validation_data="OpenMath held-out 1%" if mixture == "openmath" else "Unchanged original nanochat validation mixture",
                         deviations=["Data mixture: " + mixture,
                                     "OpenMath uses grouped 1% validation and removes over-context examples",
+                                    "UltraChat (train_sft) skips conversations over 2048 tokens instead of truncating them",
                                     "Smaller validation budget; ChatCORE replaced by paired GSM8K evaluation",
                                     "Periodic checkpoints every 250 optimizer steps"])
         (destination / "manifest.json").write_text(json.dumps(manifest, indent=2))
         shutil.copy("/root/a4/modal_sft.py", destination / "modal_sft.py")
         shutil.copy("/root/a4/openmath_data.py", destination / "openmath_data.py")
+        shutil.copy("/root/a4/ultrachat_data.py", destination / "ultrachat_data.py")
         shutil.copy(base / "source.zip", destination / "pretrain_source.zip")
         status["status"] = "prepared"
     except BaseException as error:
@@ -152,10 +161,10 @@ def train(tag: str, smoke: bool = False, mixture: str = "openmath"):
 
 
 @app.function(image=image, cpu=0.25, memory=512, timeout=57600, retries=0)
-def pipeline(tag: str):
-    prepare.remote(tag)
-    train.remote(tag + "-smoke-" + str(time.time_ns()), smoke=True)
-    train.remote(tag)
+def pipeline(tag: str, mixture: str = "openmath"):
+    prepare.remote(tag, mixture)
+    train.remote(tag + "-smoke-" + str(time.time_ns()), smoke=True, mixture=mixture)
+    train.remote(tag, mixture=mixture)
 
 
 @app.function(image=image, cpu=0.25, memory=512, timeout=57600, retries=0)
@@ -175,10 +184,12 @@ def comparison_pipeline(prefix: str):
 
 
 @app.local_entrypoint()
-def main(tag: str = "a4-d20-openmath1m-sft-s42-r2", comparison: bool = False):
+def main(tag: str = "a4-d20-openmath1m-sft-s42-r2", comparison: bool = False, mixture: str = "openmath"):
     if not tag or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in tag):
         raise ValueError("Tag must contain only letters, digits, hyphens and underscores")
-    call = comparison_pipeline.spawn(tag) if comparison else pipeline.spawn(tag)
+    if mixture not in MIXTURES:
+        raise ValueError(f"mixture must be one of {MIXTURES}")
+    call = comparison_pipeline.spawn(tag) if comparison else pipeline.spawn(tag, mixture)
     print(f"Submitted {tag}: {call.object_id}")
 
 
@@ -193,12 +204,18 @@ train_dataset = OpenMathTask(os.environ["A4_DATA"], "train")
 val_dataset = OpenMathTask(os.environ["A4_DATA"], "val")
 print0(f"OpenMath: {len(train_dataset):,} train / {len(val_dataset):,} validation rows")
 '''
-    elif mixture in ("original", "original-plus-openmath"):
+    elif mixture in ("original", "original-plus-openmath", "original-plus-ultrachat",
+                     "original-plus-openmath-plus-ultrachat"):
         block = text[start:end]
-        if mixture == "original-plus-openmath":
+        if "plus-openmath" in mixture:
             block = block.replace("train_dataset = TaskMixture(train_tasks)",
                                   'from openmath_data import OpenMathTask\n'
                                   'train_tasks.append(OpenMathTask(os.environ["A4_DATA"], "train"))\n'
+                                  'train_dataset = TaskMixture(train_tasks)')
+        if "plus-ultrachat" in mixture:
+            block = block.replace("train_dataset = TaskMixture(train_tasks)",
+                                  'from ultrachat_data import UltraChatTask\n'
+                                  'train_tasks.append(UltraChatTask(os.environ["A4_ULTRACHAT_DATA"]))\n'
                                   'train_dataset = TaskMixture(train_tasks)')
     else:
         raise ValueError(mixture)
@@ -245,10 +262,14 @@ def worker():
             manifest["original_counts"] = counts
             manifest["original_repetitions"] = {"smoltalk": 1, "mmlu": 3, "gsm8k": 4}
             manifest["original_train_rows"] = counts["smoltalk_train"] + 3 * counts["mmlu_train"] + 4 * counts["gsm8k_train"]
-        if mixture != "original":
+        if "openmath" in mixture:
             from nanochat.tokenizer import get_tokenizer
             from openmath_data import prepare_dataset
             manifest["openmath"] = prepare_dataset(DATA, get_tokenizer())
+        if "ultrachat" in mixture:
+            from nanochat.tokenizer import get_tokenizer
+            from ultrachat_data import prepare_dataset as prepare_ultrachat
+            manifest["ultrachat"] = prepare_ultrachat(ULTRACHAT_DATA, get_tokenizer())
         (Path(os.environ["NANOCHAT_BASE_DIR"]) / "dataset_manifest.json").write_text(json.dumps(manifest, indent=2))
         print(json.dumps(manifest, indent=2))
         return

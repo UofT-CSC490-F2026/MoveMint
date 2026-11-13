@@ -1,0 +1,47 @@
+{
+  "mixture": "original-plus-openmath",
+  "original_counts": {
+    "smoltalk_train": 460341,
+    "smoltalk_val": 24229,
+    "mmlu_train": 99842,
+    "mmlu_val": 5200,
+    "gsm8k_train": 7473,
+    "gsm8k_val": 420
+  },
+  "original_repetitions": {
+    "smoltalk": 1,
+    "mmlu": 3,
+    "gsm8k": 4
+  },
+  "original_train_rows": 789759,
+  "openmath": {
+    "dataset": "nvidia/OpenMathInstruct-2",
+    "revision": "469216e3f46f4dacf476b382e192485ea51a143e",
+    "split": "train_1M",
+    "max_tokens": 2048,
+    "seed": 42,
+    "counts": {
+      "seen": 1000000,
+      "train": 988862,
+      "val": 9684,
+      "invalid": 750,
+      "over_context": 704
+    },
+    "tokens": {
+      "train": 470896024,
+      "val": 4646051
+    },
+    "sources": {
+      "augmented_math": 830573,
+      "augmented_gsm8k": 138508,
+      "gsm8k": 14764,
+      "math": 14701
+    },
+    "sha256": {
+      "train": "1132a8d05505653b87dc2751c7625dc8e6f97e6d56bb8caf3bb717002ea7a59c",
+      "val": "ebc90871e6c58bcf672dfead2f03ee1b7447e6bd770616d7a2174c131c3bf3e6"
+    },
+    "format": "generated_solution + newline + #### + expected_answer",
+    "validation": "sha256(seed:normalized_problem) modulo 100 == 0"
+  }
+}
