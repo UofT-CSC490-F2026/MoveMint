@@ -11,7 +11,9 @@ import zipfile
 
 import modal
 
-HERE = Path(__file__).resolve().parent
+# Modal imports the entrypoint as /root/modal_sdpo.py; companion files live at
+# the explicit image path, rather than next to that automatically mounted file.
+HERE = Path(__file__).resolve().parent if modal.is_local() else Path("/root/a4/part5")
 sys.path.insert(0, str(HERE))
 from sdpo import parser, resolve_checkpoint, resolve_sft_tag, validate_args, validate_tag
 

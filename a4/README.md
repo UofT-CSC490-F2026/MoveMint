@@ -37,6 +37,18 @@ a4/.venv/Scripts/python.exe -m unittest discover -s a4/tests -t . -v
 
 ## Successful-peer SDPO (Part Five)
 
+Submitted run: `a4-d20-sdpo-original-openmath-ultrachat-s42-r2`, starting from
+original + OpenMath + UltraChat SFT step **1,123**, with SDPO weight 1 and RL
+weight 0. [Modal application](https://modal.com/apps/alessiacodes/main/ap-aQl0YOxNuI581pRGxArdJD)
+and [W&B run](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/jlmszcwj).
+The two-step H100 smoke test passed: one actual optimizer update, one correctly
+skipped no-peer batch, and model/optimizer checkpoints plus final evaluation.
+The full job then started independently from SFT, with its initial evaluation;
+full training results are not yet available. The hypothesis was verified on
+GitHub before launch. Two startup issues were fixed before this run: the Modal
+companion-module import path and the tokenizer's required assistant placeholder
+in teacher prompts. Regression tests cover both fixes.
+
 `part5/sdpo.py` implements an adaptation of
 [SDPO](https://arxiv.org/abs/2601.20802): sample a group of student attempts on
 each GSM8K train question, check final answers with nanochat's existing verifier,

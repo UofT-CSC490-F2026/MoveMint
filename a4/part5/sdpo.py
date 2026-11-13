@@ -79,7 +79,10 @@ def teacher_prompt(tokenizer, question, peer_text, feedback="solution"):
         hint = "A previous attempt at this problem had an incorrect final answer. Solve it carefully."
     else:
         raise ValueError(feedback)
-    conversation = {"messages": [{"role": "user", "content": question + "\n\n" + hint}]}
+    # render_for_completion removes the final assistant message before priming
+    # the completion; its contract requires this placeholder even with no answer.
+    conversation = {"messages": [{"role": "user", "content": question + "\n\n" + hint},
+                                 {"role": "assistant", "content": ""}]}
     return tokenizer.render_for_completion(conversation)
 
 

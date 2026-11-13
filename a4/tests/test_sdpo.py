@@ -1,5 +1,6 @@
 """Check peer eligibility, causal alignment, loss gradients, and checkpoint isolation."""
 import ast
+import copy
 import json
 from pathlib import Path
 import tempfile
@@ -8,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from a4.part5.sdpo import (Attempt, assign_peers, main, parser, resolve_checkpoint,
-                          resolve_sft_tag, response_logits, reverse_kl_sum, validate_args)
+                          resolve_sft_tag, response_logits, reverse_kl_sum, teacher_prompt, validate_args)
 
 try:
     import torch
@@ -38,6 +39,28 @@ def checkpoint_fixture(root, tag="sft", step=7):
 
 
 class PeerTests(unittest.TestCase):
+    def test_teacher_prompt_obeys_upstream_completion_contract(self):
+        source = Path(__file__).resolve().parents[2] / "a3/nanochat/nanochat/tokenizer.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        tokenizer_class = next(node for node in tree.body if isinstance(node, ast.ClassDef)
+                               and node.name == "RustBPETokenizer")
+        method = next(node for node in tokenizer_class.body if isinstance(node, ast.FunctionDef)
+                      and node.name == "render_for_completion")
+        namespace = {"copy": copy}
+        exec(compile(ast.Module(body=[method], type_ignores=[]), str(source), "exec"), namespace)
+        class ContractTokenizer(TextTokenizer):
+            render_for_completion = namespace["render_for_completion"]
+            def render_conversation(self, conversation):
+                self.messages = conversation["messages"]
+                return [1, 2], [0, 0]
+            def encode_special(self, token):
+                return 3
+        tokenizer = ContractTokenizer()
+        self.assertEqual(teacher_prompt(tokenizer, "QUESTION", "PEER"), [1, 2, 3])
+        self.assertEqual(len(tokenizer.messages), 1)
+        self.assertEqual(tokenizer.messages[0]["role"], "user")
+        self.assertIn("PEER", tokenizer.messages[0]["content"])
+
     def test_presets_and_custom_checkpoint(self):
         self.assertEqual(resolve_sft_tag("openmath"), "a4-d20-openmath1m-sft-s42-r2")
         self.assertIn("original-plus-openmath", resolve_sft_tag())
@@ -102,6 +125,16 @@ class PeerTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.TestCase):
+    def test_remote_companions_use_explicit_image_path(self):
+        path = Path(__file__).resolve().parents[1] / "part5/modal_sdpo.py"
+        tree = ast.parse(path.read_text())
+        assignment = next(node for node in tree.body if isinstance(node, ast.Assign)
+                          and any(isinstance(target, ast.Name) and target.id == "HERE" for target in node.targets))
+        namespace = {"Path": Path, "__file__": "/root/modal_sdpo.py",
+                     "modal": types.SimpleNamespace(is_local=lambda: False)}
+        exec(compile(ast.Module(body=[assignment], type_ignores=[]), str(path), "exec"), namespace)
+        self.assertEqual(namespace["HERE"], Path("/root/a4/part5"))
+
     def pipeline(self, smoke_fails=False):
         path = Path(__file__).resolve().parents[1] / "part5/modal_sdpo.py"
         tree = ast.parse(path.read_text())
