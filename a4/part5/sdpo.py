@@ -128,6 +128,59 @@ def reverse_kl_sum(student_logits, teacher_logits, mask):
     return (per_token * mask).sum()
 
 
+def question_offsets(examples_per_step, rank, world_size):
+    """Shard complete question/peer groups, preserving global order and seeds."""
+    if world_size < 1 or not 0 <= rank < world_size or examples_per_step % world_size:
+        raise ValueError("examples_per_step must be divisible by world_size, with a valid rank")
+    return range(rank, examples_per_step, world_size)
+
+
+def training_command(python, script, worker_args, gpus):
+    launcher = [python]
+    if gpus > 1:
+        # Stop torchrun's argparse from treating our --run as --run-path.
+        launcher += ["-m", "torch.distributed.run", "--standalone", f"--nproc-per-node={gpus}", "--"]
+    return [*launcher, script, *worker_args]
+
+
+def sum_across_ranks(values, device, world_size):
+    import torch
+    result = torch.tensor(values, dtype=torch.float64, device=device)
+    if world_size > 1:
+        torch.distributed.all_reduce(result, op=torch.distributed.ReduceOp.SUM)
+    return result.tolist()
+
+
+def prepare_gradients(model, world_size, active):
+    """All ranks must enter nanochat's collective optimizer, including idle ranks.
+
+    The optimizer averages gradients internally. Losses are therefore multiplied
+    by world_size before backward to recover the globally token-normalized sum.
+    """
+    import torch
+    device = next(model.parameters()).device
+    global_active = sum_across_ranks([int(active)], device, world_size)[0] > 0
+    if global_active:
+        for parameter in model.parameters():
+            if parameter.requires_grad and parameter.grad is None:
+                parameter.grad = torch.zeros_like(parameter)
+    return global_active
+
+
+def verify_replicas(model, device, world_size):
+    """Smoke-test exact agreement of deterministic parameter samples on all GPUs."""
+    import torch
+    if world_size == 1:
+        return
+    values = torch.cat([p.detach().reshape(-1)[::max(1, p.numel() // 16)][:16].float()
+                        for p in model.parameters()])
+    reference = values.clone()
+    torch.distributed.broadcast(reference, src=0)
+    mismatches = sum_across_ranks([int(not torch.equal(values, reference))], device, world_size)[0]
+    if mismatches:
+        raise RuntimeError("Model replicas disagree after distributed optimizer updates")
+
+
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--sft-root", required=True)
@@ -187,8 +240,10 @@ def validate_args(args):
 def main(argv=None):
     args = parser().parse_args(argv)
     validate_args(args)
-    if int(os.environ.get("WORLD_SIZE", "1")) != 1:
-        raise ValueError("This runner supports one process/GPU only")
+    requested_world_size = int(os.environ.get("WORLD_SIZE", "1"))
+    if requested_world_size > 1 and args.device_type != "cuda":
+        raise ValueError("Multi-process training requires CUDA/NCCL")
+    question_offsets(args.examples_per_step, 0, requested_world_size)
     checkpoint, resolved_step = resolve_checkpoint(args.sft_root, args.sft_tag, args.sft_step)
     output = Path(args.output)
     sft_root = Path(args.sft_root).resolve()
@@ -204,7 +259,12 @@ def main(argv=None):
     from nanochat.checkpoint_manager import build_model, save_checkpoint
     from nanochat.engine import Engine
     from tasks.gsm8k import GSM8K
-    _, _, _, _, device = compute_init(args.device_type, seed=args.seed)
+    _, rank, _, world_size, device = compute_init(args.device_type, seed=args.seed)
+    master = rank == 0
+    import torch.distributed as dist
+    if world_size != requested_world_size:
+        raise RuntimeError("Distributed initialization did not match WORLD_SIZE")
+    offsets = question_offsets(args.examples_per_step, rank, world_size)
     model, tokenizer, _ = build_model(str(checkpoint), resolved_step, device, phase="eval")
     engine = Engine(model, tokenizer)
     optimizer = model.setup_optimizer(embedding_lr=args.embedding_lr, unembedding_lr=args.unembedding_lr,
@@ -220,10 +280,12 @@ def main(argv=None):
         raise ValueError("Training set is smaller than examples_per_step")
     config = dict(vars(args), resolved_sft_step=resolved_step, steps=steps,
                   objective="full-vocabulary reverse KL; failed attempts only; current stop-gradient teacher",
-                  training_microbatch=1, teacher_regularization="none")
-    (output / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+                  training_microbatch=1, teacher_regularization="none", world_size=world_size,
+                  questions_per_rank=args.examples_per_step // world_size)
+    if master:
+        (output / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     run = None
-    if args.wandb:
+    if args.wandb and master:
         import wandb
         run = wandb.init(project=args.project, name=args.run, config=config, dir=str(output))
         (output / "wandb.json").write_text(json.dumps({"id": run.id, "url": run.url}), encoding="utf-8")
@@ -232,6 +294,8 @@ def main(argv=None):
     updates = 0
 
     def log(record):
+        if not master:
+            return
         with (output / "metrics.jsonl").open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(record) + "\n")
         print(json.dumps(record), flush=True)
@@ -258,19 +322,26 @@ def main(argv=None):
         model.eval()
         records = []
         with torch.no_grad():
-            for index in range(min(args.eval_examples, len(test))):
+            for index in range(rank, min(args.eval_examples, len(test)), world_size):
                 attempt = sample(test[index], 1, args.seed + index, greedy=True)[0]
                 records.append({"index": index, "correct": attempt.reward,
                                 "response": tokenizer.decode(attempt.response)})
-        (output / f"gsm8k_{step:06d}.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
-        log({"step": step, "eval/greedy_accuracy": sum(r["correct"] for r in records) / len(records)})
+        if world_size > 1:
+            gathered = [None] * world_size
+            dist.all_gather_object(gathered, records)
+            records = sorted((record for group in gathered for record in group), key=lambda r: r["index"])
+        if master:
+            (output / f"gsm8k_{step:06d}.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
+            log({"step": step, "eval/greedy_accuracy": sum(r["correct"] for r in records) / len(records)})
 
     def save(step):
         directory = output / "chatrl_checkpoints" / args.run
         save_checkpoint(str(directory), step, model.state_dict(), optimizer.state_dict(),
                         {"model_config": model.config.__dict__, "user_config": config,
-                         "updates": updates, "generated_tokens": generated_total})
-        if os.environ.get("A4_MODAL_COMMIT") == "1":
+                         "updates": updates, "generated_tokens": generated_total}, rank=rank)
+        if world_size > 1:
+            dist.barrier()  # every optimizer shard must be closed before the volume commit
+        if master and os.environ.get("A4_MODAL_COMMIT") == "1":
             import modal
             modal.Volume.from_name("nanochat-vol").commit()
 
@@ -280,7 +351,7 @@ def main(argv=None):
             model.eval()
             groups = []
             counts = {"no_peer": 0, "over_context": 0, "eligible": 0}
-            for offset in range(args.examples_per_step):
+            for offset in offsets:
                 index = (step * args.examples_per_step + offset) % len(train)
                 conversation = train[index]
                 attempts = sample(conversation, args.num_samples,
@@ -293,9 +364,14 @@ def main(argv=None):
             # All rollouts precede this update. Teacher uses exactly the same policy
             # parameters and no_grad; gradients accumulate without any intermediate step.
             flat = [a for group in groups for a in group]
-            sdpo_tokens = sum(a.valid_tokens for a in flat if a.teacher_prefix is not None)
-            rl_tokens = sum(a.valid_tokens for a in flat)
-            generated_total += sum(len(a.response) for a in flat)
+            totals = sum_across_ranks([
+                sum(a.valid_tokens for a in flat if a.teacher_prefix is not None),
+                sum(a.valid_tokens for a in flat), sum(len(a.response) for a in flat),
+                sum(a.reward for a in flat), len(flat),
+                sum(any(a.reward == 1 for a in g) for g in groups), len(groups),
+                counts["eligible"], counts["no_peer"], counts["over_context"]], device, world_size)
+            sdpo_tokens, rl_tokens, generated = (int(value) for value in totals[:3])
+            generated_total += generated
             optimizer.zero_grad(set_to_none=True)
             kl_total = 0.0
             rl_total = 0.0
@@ -318,13 +394,13 @@ def main(argv=None):
                     if use_sdpo:
                         kl = reverse_kl_sum(student, teacher, mask)
                         kl_total += kl.detach().item()
-                        loss = loss + args.sdpo_weight * kl / sdpo_tokens
+                        loss = loss + world_size * args.sdpo_weight * kl / sdpo_tokens
                     if use_rl:
                         targets = torch.tensor(attempt.response, dtype=torch.long, device=device)
                         logp = torch.log_softmax(student.float(), dim=-1).gather(-1, targets[:, None]).squeeze(-1)
                         rl_loss = -(logp * mask).sum() * advantage
                         rl_total += rl_loss.detach().item()
-                        loss = loss + args.rl_weight * rl_loss / max(rl_tokens, 1)
+                        loss = loss + world_size * args.rl_weight * rl_loss / max(rl_tokens, 1)
                     if not torch.isfinite(loss).item():
                         raise FloatingPointError(f"Non-finite loss at rollout step {step + 1}")
                     loss.backward()
@@ -333,20 +409,25 @@ def main(argv=None):
             lrm = 1 - step / steps
             for group in optimizer.param_groups:
                 group["lr"] = group["initial_lr"] * lrm
+            active = prepare_gradients(model, world_size, active)
             if active:
                 optimizer.step()
                 updates += 1
             optimizer.zero_grad(set_to_none=True)
-            log({"step": step + 1, "train/reward": sum(a.reward for a in flat) / len(flat),
+            kl_total, rl_total = sum_across_ranks([kl_total, rl_total], device, world_size)
+            log({"step": step + 1, "train/reward": totals[3] / totals[4],
                  "train/reverse_kl": kl_total / max(sdpo_tokens, 1),
                  "train/rl_loss": rl_total / max(rl_tokens, 1),
-                 "train/peer_group_fraction": sum(any(a.reward == 1 for a in g) for g in groups) / len(groups),
-                 "train/eligible_fraction": counts["eligible"] / len(flat),
-                 "train/no_peer": counts["no_peer"], "train/over_context": counts["over_context"],
+                 "train/peer_group_fraction": totals[5] / totals[6],
+                 "train/eligible_fraction": totals[7] / totals[4],
+                 "train/no_peer": int(totals[8]), "train/over_context": int(totals[9]),
                  "train/sdpo_tokens": sdpo_tokens, "train/generated_tokens": generated_total,
                  "train/updates": updates, "train/skipped_update": int(not active),
+                 "train/world_size": world_size,
                  "train/lr_multiplier": lrm, "train/seconds": time.monotonic() - started})
-            with (output / "attempts.jsonl").open("a", encoding="utf-8") as stream:
+            # Keep per-rank traces to avoid concurrent appends to one shared file.
+            trace = "attempts.jsonl" if world_size == 1 else f"attempts_rank{rank}.jsonl"
+            with (output / trace).open("a", encoding="utf-8") as stream:
                 for attempt in flat[:args.log_attempts]:
                     stream.write(json.dumps({"step": step + 1, "question": tokenizer.decode(attempt.prefix),
                                              "response": tokenizer.decode(attempt.response), "reward": attempt.reward,
@@ -356,8 +437,12 @@ def main(argv=None):
                 save(step + 1)
             if (step + 1) % args.eval_every == 0 or step + 1 == steps:
                 evaluate(step + 1)
-        (output / "result.json").write_text(json.dumps({"final_step": steps, "updates": updates,
-                                                       "generated_tokens": generated_total}), encoding="utf-8")
+        if args.require_update:
+            verify_replicas(model, device, world_size)
+        if master:
+            (output / "result.json").write_text(json.dumps({"final_step": steps, "updates": updates,
+                                                           "world_size": world_size,
+                                                           "generated_tokens": generated_total}), encoding="utf-8")
         if args.require_update and updates == 0:
             raise RuntimeError("No optimizer update was exercised: inspect peer coverage/context skips before full training")
     finally:

@@ -143,6 +143,7 @@ class PipelineTests(unittest.TestCase):
         calls = []
         prepare = Mock()
         train = Mock()
+        train.with_options.return_value = train
         prepare.remote.side_effect = lambda *args: calls.append(("prepare", args)) or 457
         def train_remote(*args):
             calls.append(("train", args))
@@ -259,7 +260,7 @@ class TrainingTests(unittest.TestCase):
         model = ToyModel()
         initial = model.embedding.weight.detach().clone()
         saves = []
-        def fake_save(directory, step, weights, optim, meta):
+        def fake_save(directory, step, weights, optim, meta, rank=0):
             saves.append((directory, step, weights, optim, meta))
 
         modules = {}

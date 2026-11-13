@@ -1,4 +1,4 @@
-"""Detached single-H100 SDPO with CPU preflight and a separate GPU smoke run."""
+"""Detached multi-H100 SDPO with CPU preflight and a separate GPU smoke run."""
 import hashlib
 import json
 import os
@@ -15,7 +15,7 @@ import modal
 # the explicit image path, rather than next to that automatically mounted file.
 HERE = Path(__file__).resolve().parent if modal.is_local() else Path("/root/a4/part5")
 sys.path.insert(0, str(HERE))
-from sdpo import parser, resolve_checkpoint, resolve_sft_tag, validate_args, validate_tag
+from sdpo import parser, resolve_checkpoint, resolve_sft_tag, training_command, validate_args, validate_tag
 
 ROOT = HERE.parents[1]
 CACHE = Path("/vol/nanochat_cache/a4")
@@ -68,17 +68,20 @@ def execute(command, destination, source, stage, sft_root):
 
 
 @app.function(image=image, volumes={"/vol": volume}, cpu=4, memory=8192, timeout=1800)
-def prepare(tag: str, sft_tag: str, sft_step: int, options: list):
+def prepare(tag: str, sft_tag: str, sft_step: int, options: list, gpus: int = 4):
     volume.reload()
     validate_tag(tag)
     validate_tag(sft_tag)
     parent = CACHE / sft_tag
     checkpoint, step = resolve_checkpoint(parent, sft_tag, sft_step)
     destination = CACHE / tag
-    command = ["/root/nanochat/.venv/bin/python", "/root/a4/part5/sdpo.py",
-               "--sft-root", str(parent), "--sft-tag", sft_tag, "--sft-step", str(step),
-               "--output", str(destination), "--run", tag, *options]
-    validate_args(parser().parse_args(command[2:]))
+    worker_args = ["--sft-root", str(parent), "--sft-tag", sft_tag, "--sft-step", str(step),
+                   "--output", str(destination), "--run", tag, *options]
+    resolved = parser().parse_args(worker_args)
+    validate_args(resolved)
+    if gpus not in (1, 2, 4, 8) or resolved.examples_per_step % gpus:
+        raise ValueError("Choose 1, 2, 4 or 8 GPUs and a divisible global examples-per-step")
+    command = training_command("/root/nanochat/.venv/bin/python", "/root/a4/part5/sdpo.py", worker_args, gpus)
     # Source provenance belongs to the selected SFT run, not a hard-coded base tag.
     archive = parent / "pretrain_source.zip"
     if not archive.is_file():
@@ -96,7 +99,7 @@ def prepare(tag: str, sft_tag: str, sft_step: int, options: list):
         shutil.copy(archive, destination / "pretrain_source.zip")
         for name in ("sdpo.py", "modal_sdpo.py", "hypothesis.md"):
             shutil.copy(HERE / name, destination / name)
-        manifest = {"tag": tag, "sft_tag": sft_tag, "sft_step": step,
+        manifest = {"tag": tag, "sft_tag": sft_tag, "sft_step": step, "gpus": gpus,
                     "sft_checkpoint": str(checkpoint), "command": command,
                     "tokenizer_sha256": {name: digest(parent / "tokenizer" / name)
                                          for name in ("tokenizer.pkl", "token_bytes.pt")},
@@ -121,7 +124,7 @@ def prepare(tag: str, sft_tag: str, sft_step: int, options: list):
 
 
 @app.function(image=image, secrets=[secret], volumes={"/vol": volume},
-              gpu="H100:1", cpu=8, memory=32768, timeout=43200, retries=0,
+              gpu="H100:4", cpu=16, memory=65536, timeout=43200, retries=0,
               scaledown_window=2)
 def train(tag: str):
     volume.reload()
@@ -140,7 +143,9 @@ def train(tag: str):
         result = json.loads((destination / "result.json").read_text())
         directory = destination / "chatrl_checkpoints" / tag
         step = result["final_step"]
-        for name in (f"model_{step:06d}.pt", f"meta_{step:06d}.json", f"optim_{step:06d}_rank0.pt"):
+        names = [f"model_{step:06d}.pt", f"meta_{step:06d}.json"]
+        names += [f"optim_{step:06d}_rank{rank}.pt" for rank in range(manifest["gpus"])]
+        for name in names:
             if not (directory / name).is_file():
                 raise FileNotFoundError(directory / name)
         status.update(status="completed", **result)
@@ -155,17 +160,18 @@ def train(tag: str):
 
 
 @app.function(image=image, cpu=0.25, memory=512, timeout=57600, retries=0)
-def pipeline(tag: str, sft_tag: str, sft_step: int, options: list, smoke_only: bool):
-    step = prepare.remote(tag, sft_tag, sft_step, options)
+def pipeline(tag: str, sft_tag: str, sft_step: int, options: list, smoke_only: bool, gpus: int = 4):
+    step = prepare.remote(tag, sft_tag, sft_step, options, gpus)
     smoke_tag = tag + "-smoke-" + str(time.time_ns())
     # Preserve the actual peer count/rollout length to exercise production memory.
-    smoke_options = [*options, "--max-steps", "2", "--examples-per-step", "1",
-                     "--eval-examples", "2", "--save-every", "1", "--eval-every", "1", "--no-wandb",
+    smoke_options = [*options, "--max-steps", "2", "--examples-per-step", str(gpus),
+                     "--eval-examples", str(max(2, gpus)), "--save-every", "1", "--eval-every", "1", "--no-wandb",
                      "--require-update"]
-    prepare.remote(smoke_tag, sft_tag, step, smoke_options)
-    train.remote(smoke_tag)
+    prepare.remote(smoke_tag, sft_tag, step, smoke_options, gpus)
+    trainer = train.with_options(gpu=f"H100:{gpus}")
+    trainer.remote(smoke_tag)
     if not smoke_only:
-        return train.remote(tag)
+        return trainer.remote(tag)
     return {"status": "smoke_completed", "smoke_tag": smoke_tag, "prepared_tag": tag}
 
 
@@ -174,11 +180,13 @@ def main(tag: str, sft: str = "original-plus-openmath", sft_tag: str = "", sft_s
          smoke_only: bool = True, max_steps: int = -1, num_samples: int = 16,
          examples_per_step: int = 16, device_batch_size: int = 8, max_new_tokens: int = 256,
          sdpo_weight: float = 1.0, rl_weight: float = 0.0, feedback: str = "solution",
-         eval_examples: int = 128):
+         eval_examples: int = 128, gpus: int = 4):
     validate_tag(tag)
     selected = resolve_sft_tag(sft, sft_tag)
     if tag == selected:
         raise ValueError("Output tag must differ from the SFT tag")
+    if gpus not in (1, 2, 4, 8) or examples_per_step % gpus:
+        raise ValueError("Choose 1, 2, 4 or 8 GPUs and a divisible global examples-per-step")
     options = []
     for key, value in dict(max_steps=max_steps, num_samples=num_samples, examples_per_step=examples_per_step,
                            device_batch_size=device_batch_size, max_new_tokens=max_new_tokens,
@@ -189,5 +197,5 @@ def main(tag: str, sft: str = "original-plus-openmath", sft_tag: str = "", sft_s
     validate_args(parser().parse_args(["--sft-root", str(CACHE / selected), "--sft-tag", selected,
                                        "--sft-step", str(sft_step), "--output", str(CACHE / tag),
                                        "--run", tag, *options]))
-    call = pipeline.spawn(tag, selected, sft_step, options, smoke_only)
-    print(f"Submitted {tag}: {call.object_id}; SFT={selected}, step={sft_step}; smoke_only={smoke_only}")
+    call = pipeline.spawn(tag, selected, sft_step, options, smoke_only, gpus)
+    print(f"Submitted {tag}: {call.object_id}; SFT={selected}, step={sft_step}; GPUs={gpus}; smoke_only={smoke_only}")

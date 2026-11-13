@@ -20,9 +20,10 @@ a4/
     test_openmath_data.py
     test_sft_adapter.py
     test_sdpo.py
+    test_sdpo_distributed.py
   part5/
     sdpo.py                # Successful-peer SDPO trainer
-    modal_sdpo.py          # SFT selection, preflight, smoke and detached training
+    modal_sdpo.py          # SFT selection, preflight, multi-GPU smoke and training
     hypothesis.md          # Commit to GitHub before experiments
   outputs/                 # Local generated files (Git-ignored)
   a4.pdf
@@ -37,14 +38,29 @@ a4/.venv/Scripts/python.exe -m unittest discover -s a4/tests -t . -v
 
 ## Successful-peer SDPO (Part Five)
 
+Current four-H100 run: `a4-d20-sdpo-original-openmath-ultrachat-s42-4gpu-r2`,
+starting fresh from original + OpenMath + UltraChat SFT step **1,123**.
+[Modal application](https://modal.com/apps/alessiacodes/main/ap-ohQnjyPotUL8Z8wpveDfBC)
+and [W&B run](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/9z1yurh2).
+The distributed smoke test passed two updates, including a batch with three
+idle ranks, checked replica parameter samples, and saved all four optimizer
+shards. The full run then started with global batch 16, 16 peers per question,
+SDPO weight 1, and RL weight 0. Its full results are pending.
+Initial full-run accuracy was 31.25%. The first full-size batch reproduced the
+single-GPU run's reward, KL, and token counts. Subsequent steps initially took
+about 26–29 seconds each, suggesting roughly 4–5 hours including evaluation
+and checkpoint overhead; this is an early estimate, not a completion guarantee.
+
 Submitted run: `a4-d20-sdpo-original-openmath-ultrachat-s42-r2`, starting from
 original + OpenMath + UltraChat SFT step **1,123**, with SDPO weight 1 and RL
 weight 0. [Modal application](https://modal.com/apps/alessiacodes/main/ap-aQl0YOxNuI581pRGxArdJD)
 and [W&B run](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/jlmszcwj).
 The two-step H100 smoke test passed: one actual optimizer update, one correctly
 skipped no-peer batch, and model/optimizer checkpoints plus final evaluation.
-The full job then started independently from SFT, with its initial evaluation;
-full training results are not yet available. The hypothesis was verified on
+The full job then started independently from SFT. It was **cancelled at the
+user's request** after early timing indicated roughly 14–16 hours for the full
+epoch, exceeding its 12-hour job timeout. Initial 128-question greedy accuracy
+was 31.25%; no completed full-run result is available. The hypothesis was verified on
 GitHub before launch. Two startup issues were fixed before this run: the Modal
 companion-module import path and the tokenizer's required assistant placeholder
 in teacher prompts. Regression tests cover both fixes.
@@ -69,6 +85,17 @@ without truncating the peer's final answer. An entirely inactive step skips the
 optimizer, preventing momentum or weight decay from changing weights without
 supervision. Only failed attempts are distilled; all-success groups have no SDPO
 update either.
+
+Multi-GPU support uses one `torchrun` process per GPU and nanochat's native
+distributed Muon/AdamW optimizer, without an additional DDP gradient reduction.
+Whole question groups are sharded across ranks, so all 16 peers for a question
+remain together. The default **4 H100s** each process four of the **16 global
+questions per step**; this preserves the original batch size, step count, and
+per-question sampling seeds. Global token counts normalize each loss, with a
+world-size factor compensating for the optimizer's gradient averaging. Idle
+ranks contribute zero gradients and still join the update; globally inactive
+batches skip on every rank. Evaluation is also sharded and gathered into the
+original question order. Only rank zero writes shared metrics and logs to W&B.
 
 Choose the SFT initialization independently of the SDPO output tag:
 
@@ -112,11 +139,24 @@ final checkpoint (step 1,123):
 a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_sdpo.py --tag a4-d20-sdpo-openmath-ultrachat-check --sft original-plus-openmath-plus-ultrachat --sft-step 1123
 ```
 
+Request four H100s and automatically start the full run after its distributed
+smoke test passes:
+
+```powershell
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_sdpo.py --tag a4-d20-sdpo-original-openmath-ultrachat-s42-4gpu --sft original-plus-openmath-plus-ultrachat --sft-step 1123 --gpus 4 --no-smoke-only
+```
+
+`--gpus` supports 1, 2, 4, or 8 (default 4). The global `--examples-per-step`
+must be divisible by the GPU count. Actual GPU allocation depends on account
+quota and capacity.
+
 `--smoke-only` defaults to true. CPU preflight validates the checkpoint and
 prepares GSM8K, then a separate two-step H100 smoke run exercises generation,
 loss, optimizer, checkpoint save, and before/after evaluation. It uses the chosen
-peer count and generation budget, one question per step, two eval questions,
-and no W&B. If no optimizer update is possible (e.g. no successful peers), the
+peer count and generation budget, one question per rank per step, at least one
+eval question per rank, and no W&B. It also checks sampled parameters agree
+exactly across replicas after training and verifies every optimizer shard exists.
+If no optimizer update is possible (e.g. no successful peers), the
 smoke run fails instead of claiming backward was tested. Full training remains
 unlaunched. The original output tag remains `prepared`; use a fresh tag for a
 subsequent launch.
@@ -130,7 +170,7 @@ a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_sdpo.py
 This performs CPU preflight and a separate smoke run before starting full
 training. Both smoke and full training load the same resolved SFT checkpoint;
 full training never starts from smoke weights. Existing output directories are
-refused. Single H100 only; the GPU timeout is twelve hours, not a spending cap.
+refused. The GPU timeout is twelve hours, not a spending cap.
 Automatic retry/resume is not implemented. Optimizer states are saved for
 inspection, but exact interrupted-run continuation is not supported.
 
@@ -163,7 +203,8 @@ W&B project: `nanochat-a4`. The run logs training reward, reverse KL, successful
 peer group fraction, eligible attempt fraction, context skips, generated tokens,
 actual updates, and elapsed training/evaluation time. `metrics.jsonl` records
 the same scalar metrics locally; `attempts.jsonl` records up to two attempts and
-their teacher prompts per step. Greedy GSM8K accuracy on the fixed first 128
+their teacher prompts per step per rank (`attempts_rankN.jsonl` for multi-GPU).
+Greedy GSM8K accuracy on the fixed first 128
 test questions is measured before, every 60 steps, and after training, always
 without peer feedback. JSON files preserve individual eval responses. This is
 preliminary test monitoring, not a clean validation split for hyperparameter
@@ -179,10 +220,11 @@ prepare.log, sdpo.log, metrics.jsonl, attempts.jsonl, gsm8k_NNNNNN.json
 tokenizer/, pretrain_source.zip, sdpo.py, modal_sdpo.py, hypothesis.md
 chatrl_checkpoints/SDPO_TAG/model_NNNNNN.pt
 chatrl_checkpoints/SDPO_TAG/meta_NNNNNN.json
-chatrl_checkpoints/SDPO_TAG/optim_NNNNNN_rank0.pt
+chatrl_checkpoints/SDPO_TAG/optim_NNNNNN_rankN.pt  # one optimizer shard per rank
 ```
 
-Checkpoints are saved every 60 steps and at the end, with explicit volume commits.
+Checkpoints are saved every 60 steps and at the end, with a barrier after saving
+every optimizer shard and an explicit rank-zero volume commit.
 Checkpoint numbers count completed rollout/update batches; skipped batches are
 counted there, while `updates` records actual optimizer calls. `completed` means
 final checkpoint verification and final evaluation both succeeded. SFT inputs
@@ -194,7 +236,11 @@ training-loop tests require CPU PyTorch and otherwise report skips:
 
 ```powershell
 a4/.venv/Scripts/python.exe -m unittest a4.tests.test_sdpo -v
+a4/.venv/Scripts/python.exe -m unittest a4.tests.test_sdpo_distributed -v
 ```
+
+The distributed CPU test uses two real Gloo processes to check that an idle
+rank and unequal token counts produce the same update as one global batch.
 
 The runners copy their files into the existing flat `/root/a4/` directory inside
 Modal containers. Persistent volume paths and archived checkpoint files retain
