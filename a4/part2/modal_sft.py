@@ -9,7 +9,10 @@ import zipfile
 
 import modal
 
-ROOT = Path(__file__).resolve().parents[2]
+# Repository root, used only locally to build the image. Inside Modal containers this
+# file is copied to /root/<name>.py, which has no grandparent directory.
+_HERE = Path(__file__).resolve()
+ROOT = _HERE.parents[2] if len(_HERE.parents) > 2 else _HERE.parent
 BASE_TAG = "a4-baseline-d20-s42-r2"
 BASE_STEP = 4980
 CACHE = Path("/vol/nanochat_cache/a4")
