@@ -17,6 +17,11 @@ a4/
   tests/
     test_openmath_data.py
     test_sft_adapter.py
+    test_sdpo.py
+  part5/
+    sdpo.py                # Successful-peer SDPO trainer
+    modal_sdpo.py          # SFT selection, preflight, smoke and detached training
+    hypothesis.md          # Commit to GitHub before experiments
   outputs/                 # Local generated files (Git-ignored)
   a4.pdf
   README.md
@@ -26,6 +31,146 @@ Run commands from the repository root. To run all local tests:
 
 ```powershell
 a4/.venv/Scripts/python.exe -m unittest discover -s a4/tests -t . -v
+```
+
+## Successful-peer SDPO (Part Five)
+
+`part5/sdpo.py` implements an adaptation of
+[SDPO](https://arxiv.org/abs/2601.20802): sample a group of student attempts on
+each GSM8K train question, check final answers with nanochat's existing verifier,
+and condition the current model on the shortest successful peer. For each failed
+attempt, minimize the full-vocabulary reverse KL between the ordinary student
+and the feedback-conditioned teacher at the original attempt's prefixes. Teacher
+predictions have no gradients. This trains on the failed student's trajectory;
+it does not SFT on the successful peer's tokens. Final-answer verification does
+not prove that a peer's intermediate reasoning is correct.
+
+The teacher and student share current parameters, which remain fixed throughout
+each rollout/update batch. There is no EMA teacher or JSD stabilization: this is
+the simple reverse-KL SDPO variant. Prompt and calculator-forced tokens are
+excluded from loss. Like upstream `Engine.generate_batch`, terminal tokens are
+omitted from training trajectories. Failed attempts without a successful peer
+are skipped; complete teacher prompts/attempts exceeding context are also skipped,
+without truncating the peer's final answer. An entirely inactive step skips the
+optimizer, preventing momentum or weight decay from changing weights without
+supervision. Only failed attempts are distilled; all-success groups have no SDPO
+update either.
+
+Choose the SFT initialization independently of the SDPO output tag:
+
+| `--sft` preset | SFT run tag | SFT data |
+| --- | --- | --- |
+| `original` | `a4-d20-sft-compare-s42-original` | SmolTalk conversation + MMLU + GSM8K |
+| `openmath` | `a4-d20-openmath1m-sft-s42-r2` | OpenMath math-only |
+| `original-plus-openmath` (default) | `a4-d20-sft-compare-s42-original-plus-openmath1m` | Original mixture + OpenMath |
+
+Alternatively, pass `--sft-tag YOUR_CUSTOM_SFT_TAG` to override the preset. The
+Modal runner expects its run root at `/vol/nanochat_cache/a4/SFT_TAG`, with
+`chatsft_checkpoints/SFT_TAG`, `tokenizer`, `task_data`, and
+`pretrain_source.zip`, following the Part Two runner. The standalone trainer
+accepts `--sft-root` separately for other layouts. Each choice uses its own
+tokenizer and frozen nanochat source; it does not silently use a different model
+or the current local nanochat checkout.
+
+By default, the runner reads `final_step` only from a **completed** SFT run's
+`status.json`. Pass `--sft-step N` to pin a particular checkpoint, including an
+intermediate checkpoint from an unfinished run. Model and metadata must both
+exist; missing steps fail CPU preflight rather than falling back to another run.
+The resolved step, tokenizer hashes, frozen-source hash, script hashes, and
+command are archived in `manifest.json`.
+
+**Before experiments:** review and commit `part5/hypothesis.md` to GitHub, as
+required by the handout. No experiment has been run merely by adding these files.
+Importing the runner does not commit or launch jobs.
+
+Smoke-only launch, using math-only SFT:
+
+```powershell
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_sdpo.py --tag a4-d20-sdpo-openmath-check --sft openmath --sft-step 457
+```
+
+`--smoke-only` defaults to true. CPU preflight validates the checkpoint and
+prepares GSM8K, then a separate two-step H100 smoke run exercises generation,
+loss, optimizer, checkpoint save, and before/after evaluation. It uses the chosen
+peer count and generation budget, one question per step, two eval questions,
+and no W&B. If no optimizer update is possible (e.g. no successful peers), the
+smoke run fails instead of claiming backward was tested. Full training remains
+unlaunched. The original output tag remains `prepared`; use a fresh tag for a
+subsequent launch.
+
+Full run from the combined math/conversation SFT:
+
+```powershell
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_sdpo.py --tag a4-d20-sdpo-combined-s42 --sft original-plus-openmath --no-smoke-only
+```
+
+This performs CPU preflight and a separate smoke run before starting full
+training. Both smoke and full training load the same resolved SFT checkpoint;
+full training never starts from smoke weights. Existing output directories are
+refused. Single H100 only; the GPU timeout is twelve hours, not a spending cap.
+Automatic retry/resume is not implemented. Optimizer states are saved for
+inspection, but exact interrupted-run continuation is not supported.
+
+Defaults: one epoch, 16 questions per optimizer step, 16 attempts per question,
+generation batch 8, 256 generated tokens, temperature 1, full-policy sampling
+without top-k, and training microbatch 1 to limit full-logit memory. Learning
+rates and linear decay follow `chat_rl.py` defaults, with a fresh optimizer.
+Sampling without top-k differs from upstream RL's default top-k=50. For a
+controlled RL comparison, use the same sampler in both runs. The standalone
+trainer exposes `--top-k`, `--temperature`, learning rates, seed, and save/eval
+cadence; the Modal CLI exposes common experiment options and `--max-steps`.
+
+Ablation options (use a fresh output tag and the same pinned SFT step):
+
+| Options | Experiment |
+| --- | --- |
+| Defaults: `--sdpo-weight 1 --rl-weight 0` | Peer-solution SDPO |
+| `--feedback outcome` | Same peer eligibility, but outcome-only teacher context |
+| `--rl-weight 1` | SDPO plus mean-centered final-answer policy gradient |
+| `--sdpo-weight 0 --rl-weight 1` | RL-only control in the same runner |
+
+The two loss terms are independently normalized over their eligible sampled
+tokens across the whole optimizer batch; weights are coefficients, not mixing
+probabilities. RL covers all attempts, including groups without a peer, although
+uniform-reward groups have zero mean-centered advantage. This control shares
+upstream's policy-gradient idea, but does not claim to reproduce every detail of
+upstream's per-microbatch normalization or pass@k evaluation.
+
+W&B project: `nanochat-a4`. The run logs training reward, reverse KL, successful
+peer group fraction, eligible attempt fraction, context skips, generated tokens,
+actual updates, and elapsed training/evaluation time. `metrics.jsonl` records
+the same scalar metrics locally; `attempts.jsonl` records up to two attempts and
+their teacher prompts per step. Greedy GSM8K accuracy on the fixed first 128
+test questions is measured before, every 60 steps, and after training, always
+without peer feedback. JSON files preserve individual eval responses. This is
+preliminary test monitoring, not a clean validation split for hyperparameter
+selection; the original SFT validation mixture already includes GSM8K test
+examples as noted below. Use a train-held-out validation protocol for extensive
+tuning and report this limitation in final comparisons.
+
+Persistent output under `nanochat_cache/a4/SDPO_TAG/`:
+
+```text
+manifest.json, config.json, status.json, result.json, wandb.json
+prepare.log, sdpo.log, metrics.jsonl, attempts.jsonl, gsm8k_NNNNNN.json
+tokenizer/, pretrain_source.zip, sdpo.py, modal_sdpo.py, hypothesis.md
+chatrl_checkpoints/SDPO_TAG/model_NNNNNN.pt
+chatrl_checkpoints/SDPO_TAG/meta_NNNNNN.json
+chatrl_checkpoints/SDPO_TAG/optim_NNNNNN_rank0.pt
+```
+
+Checkpoints are saved every 60 steps and at the end, with explicit volume commits.
+Checkpoint numbers count completed rollout/update batches; skipped batches are
+counted there, while `updates` records actual optimizer calls. `completed` means
+final checkpoint verification and final evaluation both succeeded. SFT inputs
+are not overwritten. For later nanochat loading, point `NANOCHAT_BASE_DIR` to the
+SDPO run root and use source `rl`, the SDPO tag, and its explicit final step.
+
+Local peer-selection tests run without PyTorch. Numerical loss/gradient and toy
+training-loop tests require CPU PyTorch and otherwise report skips:
+
+```powershell
+a4/.venv/Scripts/python.exe -m unittest a4.tests.test_sdpo -v
 ```
 
 The runners copy their files into the existing flat `/root/a4/` directory inside

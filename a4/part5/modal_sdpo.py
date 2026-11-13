@@ -1,0 +1,191 @@
+"""Detached single-H100 SDPO with CPU preflight and a separate GPU smoke run."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+import zipfile
+
+import modal
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from sdpo import parser, resolve_checkpoint, resolve_sft_tag, validate_args, validate_tag
+
+ROOT = HERE.parents[1]
+CACHE = Path("/vol/nanochat_cache/a4")
+app = modal.App("movemint-a4-sdpo")
+volume = modal.Volume.from_name("nanochat-vol")
+secret = modal.Secret.from_name("nanochat-secrets")
+image = None
+if modal.is_local():
+    sys.path.insert(0, str(ROOT / "a3"))
+    import nanochat_modal as a3
+    image = a3.image.run_commands("cd /root/nanochat && uv pip install modal")
+    for name in ("modal_sdpo.py", "sdpo.py", "hypothesis.md"):
+        image = image.add_local_file(HERE / name, "/root/a4/part5/" + name, copy=True)
+
+
+def digest(path):
+    value = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            value.update(chunk)
+    return value.hexdigest()
+
+
+def restore_source(destination):
+    target = Path("/tmp/a4-sdpo-source") / destination.name
+    with zipfile.ZipFile(destination / "pretrain_source.zip") as archive:
+        # Archives are created by our pretraining runner; still reject path escapes.
+        for member in archive.infolist():
+            resolved = (target / member.filename).resolve()
+            if not resolved.is_relative_to(target.resolve()):
+                raise ValueError("Unsafe path in source archive")
+        archive.extractall(target)
+    return target / "nanochat"
+
+
+def execute(command, destination, source, stage, sft_root):
+    env = dict(os.environ, NANOCHAT_BASE_DIR=str(sft_root), PYTHONUNBUFFERED="1",
+               WANDB_DIR=str(destination), A4_MODAL_COMMIT="1",
+               PYTHONPATH=str(source))
+    with (destination / f"{stage}.log").open("w", encoding="utf-8") as stream:
+        with subprocess.Popen(command, cwd=source, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, bufsize=1) as process:
+            for line in process.stdout:
+                print(line, end="", flush=True)
+                stream.write(line)
+                stream.flush()
+            code = process.wait()
+    if code:
+        raise subprocess.CalledProcessError(code, command)
+
+
+@app.function(image=image, volumes={"/vol": volume}, cpu=4, memory=8192, timeout=1800)
+def prepare(tag: str, sft_tag: str, sft_step: int, options: list):
+    volume.reload()
+    validate_tag(tag)
+    validate_tag(sft_tag)
+    parent = CACHE / sft_tag
+    checkpoint, step = resolve_checkpoint(parent, sft_tag, sft_step)
+    destination = CACHE / tag
+    command = ["/root/nanochat/.venv/bin/python", "/root/a4/part5/sdpo.py",
+               "--sft-root", str(parent), "--sft-tag", sft_tag, "--sft-step", str(step),
+               "--output", str(destination), "--run", tag, *options]
+    validate_args(parser().parse_args(command[2:]))
+    # Source provenance belongs to the selected SFT run, not a hard-coded base tag.
+    archive = parent / "pretrain_source.zip"
+    if not archive.is_file():
+        raise FileNotFoundError(f"Selected SFT needs its frozen pretrain_source.zip: {archive}")
+    destination.mkdir(parents=True, exist_ok=False)
+    status = {"status": "preparing", "tag": tag, "sft_tag": sft_tag, "sft_step": step}
+    try:
+        shutil.copytree(parent / "tokenizer", destination / "tokenizer")
+        shared_tasks = CACHE.parent / "task_data"
+        shared_tasks.mkdir(exist_ok=True)
+        task_link = parent / "task_data"
+        if not task_link.exists():
+            raise FileNotFoundError(f"Selected SFT has no task_data directory: {task_link}")
+        (destination / "task_data").symlink_to(task_link.resolve(), target_is_directory=True)
+        shutil.copy(archive, destination / "pretrain_source.zip")
+        for name in ("sdpo.py", "modal_sdpo.py", "hypothesis.md"):
+            shutil.copy(HERE / name, destination / name)
+        manifest = {"tag": tag, "sft_tag": sft_tag, "sft_step": step,
+                    "sft_checkpoint": str(checkpoint), "command": command,
+                    "tokenizer_sha256": {name: digest(parent / "tokenizer" / name)
+                                         for name in ("tokenizer.pkl", "token_bytes.pt")},
+                    "source_sha256": digest(archive),
+                    "implementation_sha256": {name: digest(HERE / name)
+                                              for name in ("sdpo.py", "modal_sdpo.py", "hypothesis.md")},
+                    "created_unix": time.time()}
+        (destination / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        source = restore_source(destination)
+        execute([command[0], "-c", "from tasks.gsm8k import GSM8K; "
+                 "print(len(GSM8K(subset='main', split='train'))); "
+                 "print(len(GSM8K(subset='main', split='test')))"],
+                destination, source, "prepare", parent)
+        status["status"] = "prepared"
+    except BaseException as error:
+        status.update(status="failed", error=str(error))
+        raise
+    finally:
+        (destination / "status.json").write_text(json.dumps(status, indent=2), encoding="utf-8")
+        volume.commit()
+    return step
+
+
+@app.function(image=image, secrets=[secret], volumes={"/vol": volume},
+              gpu="H100:1", cpu=8, memory=32768, timeout=43200, retries=0,
+              scaledown_window=2)
+def train(tag: str):
+    volume.reload()
+    destination = CACHE / tag
+    status_path = destination / "status.json"
+    status = json.loads(status_path.read_text())
+    if status["status"] != "prepared":
+        raise ValueError(f"Run must be prepared, got {status['status']}")
+    manifest = json.loads((destination / "manifest.json").read_text())
+    status.update(status="running", started_unix=time.time())
+    status_path.write_text(json.dumps(status, indent=2), encoding="utf-8")
+    volume.commit()
+    try:
+        source = restore_source(destination)
+        execute(manifest["command"], destination, source, "sdpo", CACHE / manifest["sft_tag"])
+        result = json.loads((destination / "result.json").read_text())
+        directory = destination / "chatrl_checkpoints" / tag
+        step = result["final_step"]
+        for name in (f"model_{step:06d}.pt", f"meta_{step:06d}.json", f"optim_{step:06d}_rank0.pt"):
+            if not (directory / name).is_file():
+                raise FileNotFoundError(directory / name)
+        status.update(status="completed", **result)
+    except BaseException as error:
+        status.update(status="failed", error=str(error))
+        raise
+    finally:
+        status["ended_unix"] = time.time()
+        status_path.write_text(json.dumps(status, indent=2), encoding="utf-8")
+        volume.commit()
+    return status
+
+
+@app.function(image=image, cpu=0.25, memory=512, timeout=57600, retries=0)
+def pipeline(tag: str, sft_tag: str, sft_step: int, options: list, smoke_only: bool):
+    step = prepare.remote(tag, sft_tag, sft_step, options)
+    smoke_tag = tag + "-smoke-" + str(time.time_ns())
+    # Preserve the actual peer count/rollout length to exercise production memory.
+    smoke_options = [*options, "--max-steps", "2", "--examples-per-step", "1",
+                     "--eval-examples", "2", "--save-every", "1", "--eval-every", "1", "--no-wandb",
+                     "--require-update"]
+    prepare.remote(smoke_tag, sft_tag, step, smoke_options)
+    train.remote(smoke_tag)
+    if not smoke_only:
+        return train.remote(tag)
+    return {"status": "smoke_completed", "smoke_tag": smoke_tag, "prepared_tag": tag}
+
+
+@app.local_entrypoint()
+def main(tag: str, sft: str = "original-plus-openmath", sft_tag: str = "", sft_step: int = -1,
+         smoke_only: bool = True, max_steps: int = -1, num_samples: int = 16,
+         examples_per_step: int = 16, device_batch_size: int = 8, max_new_tokens: int = 256,
+         sdpo_weight: float = 1.0, rl_weight: float = 0.0, feedback: str = "solution",
+         eval_examples: int = 128):
+    validate_tag(tag)
+    selected = resolve_sft_tag(sft, sft_tag)
+    if tag == selected:
+        raise ValueError("Output tag must differ from the SFT tag")
+    options = []
+    for key, value in dict(max_steps=max_steps, num_samples=num_samples, examples_per_step=examples_per_step,
+                           device_batch_size=device_batch_size, max_new_tokens=max_new_tokens,
+                           sdpo_weight=sdpo_weight, rl_weight=rl_weight, feedback=feedback,
+                           eval_examples=eval_examples).items():
+        options.extend(["--" + key.replace("_", "-"), str(value)])
+    # Fail locally for invalid settings before submitting any remote work.
+    validate_args(parser().parse_args(["--sft-root", str(CACHE / selected), "--sft-tag", selected,
+                                       "--sft-step", str(sft_step), "--output", str(CACHE / tag),
+                                       "--run", tag, *options]))
+    call = pipeline.spawn(tag, selected, sft_step, options, smoke_only)
+    print(f"Submitted {tag}: {call.object_id}; SFT={selected}, step={sft_step}; smoke_only={smoke_only}")
