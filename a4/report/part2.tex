@@ -90,6 +90,31 @@ Likewise, 0/128 under chat prompting measures the pretrained model's
 performance in this interface, rather than proving that it has no mathematical
 knowledge.
 
+Figure~\ref{fig:part2-baseline} isolates the original SFT run against its
+pretrained starting point. The first evaluation at update~0 is the pretrained
+checkpoint itself (0.4647 bpb). Most of the improvement arrives early: by
+update~200 (about $6\times10^{17}$ FLOPs) validation bpb has already fallen to
+roughly 0.318, after which it declines more slowly to 0.2855. Training loss
+falls from about 1.36 to about 0.93 over the 467 updates. It plateaus near
+1.0--1.05 between updates 120 and 280, then drops again once the linear
+warmdown begins in the second half of the run.
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}{0.49\linewidth}
+\centering
+\includegraphics[width=\linewidth]{wandb_part2/baseline-val-bpb.png}
+\end{minipage}\hfill
+\begin{minipage}{0.49\linewidth}
+\centering
+\includegraphics[width=\linewidth]{wandb_part2/baseline-train-loss.png}
+\end{minipage}
+\caption{Original-data SFT compared with the pretrained checkpoint. Left:
+shared validation bpb against estimated training FLOPs; the point at zero
+FLOPs is the pretrained model. Right: training loss against SFT update count.}
+\label{fig:part2-baseline}
+\end{figure}
+
 \begin{table}[htbp]
 \centering
 \small
@@ -164,8 +189,21 @@ explicit: the original run ends around $1.41\times10^{18}$ estimated training
 FLOPs, whereas the largest mixture extends to roughly
 $3.4\times10^{18}$. Schedules share the same epoch-relative warmdown rule,
 but their decay begins at different absolute update counts as dataset size
-changes. These curves therefore combine data composition, training duration,
-and the position within each run's schedule.
+changes (Figure~\ref{fig:part2-lr}): about update 233 for the original
+mixture, 333 with UltraChat, 463 with OpenMath, and 562 with both. At update
+400, the original run is already deep into its decay, while the augmented
+runs are still at the full learning rate. This explains much of the
+step-matched gap. These curves therefore combine data composition, training
+duration, and the position within each run's schedule.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{wandb_part2/train-lrm.png}
+\caption{Learning-rate multiplier against update count. Each run holds the
+multiplier constant for the first half of its epoch and then decays it
+linearly to zero, so larger mixtures begin warmdown later.}
+\label{fig:part2-lr}
+\end{figure}
 
 \begin{figure}[htbp]
 \centering
@@ -178,10 +216,25 @@ SFT improvement, while augmented mixtures require substantially more compute.}
 \label{fig:part2-validation}
 \end{figure}
 
-The supplied throughput and utilization plots show approximately
-160,000--168,000 tokens/s and 47--49\% model FLOP utilization across runs.
-Thus, their longer training-loop times primarily accompany additional
-updates rather than a large throughput collapse. Relative to the original
+The throughput and utilization plots (Figure~\ref{fig:part2-throughput})
+show approximately 160,000--168,000 tokens/s and 47--49\% model FLOP
+utilization across runs. The original mixture is consistently fastest
+(about 167,500 tokens/s, 48.9\% MFU). The OpenMath-only run is slowest,
+dipping to about 161,000 tokens/s during its first 400 updates. The combined
+run shows one transient drop near update 440. These are differences of a few
+percent at most. Thus, the longer training-loop times primarily accompany
+additional updates rather than a large throughput collapse.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{wandb_part2/train-tok-per-sec.png}
+\par\smallskip
+\includegraphics[width=0.85\linewidth]{wandb_part2/train-mfu.png}
+\caption{Training throughput (top, tokens/s) and model FLOP utilization
+(bottom, \%) on one H100 for each mixture. All runs stay within a narrow band,
+so wall-clock differences come mainly from update count.}
+\label{fig:part2-throughput}
+\end{figure} Relative to the original
 467 updates, OpenMath requires about $1.98\times$ as many updates, UltraChat
 $1.42\times$, and both $2.40\times$.
 
