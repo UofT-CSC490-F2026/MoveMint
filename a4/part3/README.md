@@ -15,14 +15,14 @@ reward and pass@1/pass@8 curves and no public W&B run.
 
 | File | Change |
 |---|---|
-| `a3/nanochat/scripts/chat_rl.py` | Per-sample JSONL logs of every rollout and eval sample; extra W&B metrics (`train_accuracy`, `frac_zero_signal_groups`, `frac_truncated`, `frac_no_answer`, `tool_calls_per_sample`); `--reward`, `--num-steps`, `--log-tag`, `--output-tag`, `--wandb-project` |
+| `a3/nanochat/scripts/chat_rl.py` | Per-sample JSONL logs of every rollout and eval sample; extra W&B metrics (`train_accuracy`, `frac_zero_signal_groups`, `frac_truncated`, `frac_no_answer`, `tool_calls_per_sample`); `--reward`, `--num-steps`, `--log-tag`, `--output-tag`, `--seed`, `--wandb-project/group/tags`; W&B charts keyed on `step` (`define_metric`); git commit and dirty flag in the run config |
 | `a3/nanochat/tasks/gsm8k_rewards.py` | Reward registry. `correct` is upstream's reward, unchanged. Part 4 adds entries here |
 | `a3/nanochat/tests/test_gsm8k_rewards.py` | Tests that `correct` matches upstream |
-| `a4/part3/modal_rl.py` | Modal runner: smoke test on one L4, full run on 8xH100, then greedy GSM8K eval of the RL and SFT models |
+| `a4/part3/modal_rl.py` | Modal runner: smoke test on one L4, full run on 8xH100, then greedy GSM8K eval of the RL and SFT models. `--sft-step` is required; full runs refuse uncommitted changes in `a3/nanochat` or `a4/` (`--allow-dirty` overrides) |
 | `a4/part3/analyze_rl.py` | Curves, error categories, problem clusters and EDA from the JSONL logs |
 
-With the default flags, training is identical to upstream: the same reward, advantages, loss and
-evaluation. The logging only reads values that the loop already computes.
+With the default flags (no `--seed`), training is identical to upstream: the same reward, advantages,
+loss, rollout seeds and evaluation. The logging only reads values that the loop already computes.
 
 ### Per-sample logs
 
@@ -39,19 +39,20 @@ One epoch is 7,473 problems × 16 samples, so about 120k rows.
 ## Running
 
 ```powershell
+# Starting point: Part 2's stock SFT (run dir and tag a4-d20-sft-compare-s42-original, final step 467)
 # 1. Smoke test on one L4 (4 steps, tiny eval). Waits and shows errors.
-a4/.venv/Scripts/python.exe -X utf8 -m modal run a4/part3/modal_rl.py --sft-tag <SFT_TAG> --run a4-rl-smoke-1 --smoke
+python -X utf8 -m modal run a4/part3/modal_rl.py --base a4-d20-sft-compare-s42-original --sft-tag a4-d20-sft-compare-s42-original --sft-step 467 --run a4-rl-smoke-1 --smoke
 
-# 2. Full replication on 8xH100 (detached; about 1.5 to 2 hours)
-a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part3/modal_rl.py --sft-tag <SFT_TAG> --run a4-rl-baseline
+# 2. Full replication on 8xH100 (detached; about 1.5 to 2 hours). Commit first.
+python -X utf8 -m modal run --detach a4/part3/modal_rl.py --base a4-d20-sft-compare-s42-original --sft-tag a4-d20-sft-compare-s42-original --sft-step 467 --run a4-rl-baseline
 
-# 3. Copy logs and analyse
-a4/.venv/Scripts/python.exe -X utf8 -m modal volume get nanochat-vol nanochat_cache/a4/a4-baseline-d20-s42-r2/chatrl_logs/a4-rl-baseline ./a4/outputs/chatrl_logs/a4-rl-baseline
+# 3. Copy logs and analyse (mkdir first: on Windows `modal volume get` writes a missing destination as a file)
+mkdir -p a4/outputs/chatrl_logs/a4-rl-baseline
+for f in config.json status.json rl.log eval_rl.log eval_sft.log rollouts_rank{0..7}.jsonl eval_rank{0..7}.jsonl; do python -X utf8 -m modal volume get nanochat-vol nanochat_cache/a4/a4-d20-sft-compare-s42-original/chatrl_logs/a4-rl-baseline/$f a4/outputs/chatrl_logs/a4-rl-baseline/; done
 python a4/part3/analyze_rl.py --log-dir a4/outputs/chatrl_logs/a4-rl-baseline --name ours --out a4/part3/figures
 ```
 
-`--base` selects the pretraining run directory (default `a4-baseline-d20-s42-r2`). `--sft-step` pins
-the SFT step. `--extra "..."` passes more `chat_rl` flags. The run refuses to reuse an existing `--run` name.
+`--base` selects the run directory under `nanochat_cache/a4/` that holds the SFT checkpoint and tokenizer. `--extra "..."` passes more `chat_rl` flags. The run refuses to reuse an existing `--run` name.
 
 ## Analysis
 
@@ -59,9 +60,11 @@ the SFT step. `--extra "..."` passes more `chat_rl` flags. The run refuses to re
 
 - Reward curve, eval pass@1 and pass@8 over steps, and rollout statistics (length, truncation, and
   groups where all 16 samples got the same reward, which therefore give no gradient).
-- Rule-based error categories for every wrong rollout: no `####` answer, truncated, sign error,
-  unit or scale error (×10, ×100, ×60), stopped at an intermediate result of the reference solution,
-  copied a number from the question, close (within 10%), and other. It also shows how the mix shifts
+- Rule-based error categories for every wrong rollout, checked in this order: truncated, no `####`
+  answer, format mismatch (numerically equal, e.g. `10.00` vs `10`), sign error, unit or scale error
+  (×10, ×100, ×60), stopped at an intermediate result of the reference solution, arithmetic error written
+  in the text (not the calculator), no calculator use, copied a number from the question, close (within 10%),
+  and other wrong reasoning. It also shows how the mix shifts
   from early to late training.
 - Problem clusters: keyword topics (percent, fractions, time/rate, money, units, age) and TF-IDF +
   k-means clusters of the question text. Also accuracy by number of reference steps, by division, and

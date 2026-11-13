@@ -35,6 +35,9 @@ parser = argparse.ArgumentParser(description="Reinforcement learning on GSM8K")
 # Logging
 parser.add_argument("--run", type=str, default="dummy", help="wandb run name ('dummy' disables wandb logging)")
 parser.add_argument("--wandb-project", type=str, default="nanochat-rl", help="wandb project")
+parser.add_argument("--wandb-group", type=str, default=None, help="wandb group (e.g. a4-part3)")
+parser.add_argument("--wandb-tags", type=str, default="", help="comma-separated wandb tags")
+parser.add_argument("--seed", type=int, default=None, help="mixed into the rollout sampling seeds; None = upstream seeding exactly")
 # Runtime
 parser.add_argument("--device-type", type=str, default="", help="cuda|cpu|mps (empty = autodetect)")
 # Model loading
@@ -69,6 +72,9 @@ parser.add_argument("--eval-examples", type=int, default=400, help="number of ex
 parser.add_argument("--save-every", type=int, default=60, help="save checkpoint every N steps")
 args = parser.parse_args()
 user_config = vars(args).copy()
+# Provenance, set by a4/part3/modal_rl.py: source commit and whether the tree had uncommitted changes.
+user_config["git_commit"] = os.environ.get("A4_GIT_COMMIT", "unknown")
+user_config["git_dirty"] = os.environ.get("A4_GIT_DIRTY", "unknown")
 # -----------------------------------------------------------------------------
 
 # Init compute/precision
@@ -78,7 +84,14 @@ master_process = ddp_rank == 0 # this process will do logging, checkpointing etc
 
 # wandb logging init
 use_dummy_wandb = args.run == "dummy" or not master_process
-wandb_run = DummyWandb() if use_dummy_wandb else wandb.init(project=args.wandb_project, name=args.run, config=user_config)
+if use_dummy_wandb:
+    wandb_run = DummyWandb()
+else:
+    wandb_run = wandb.init(project=args.wandb_project, name=args.run, config=user_config, group=args.wandb_group,
+                           tags=[t for t in args.wandb_tags.split(",") if t])
+    # Several wandb_run.log calls happen per step; plot everything against our "step", not wandb's call counter.
+    wandb_run.define_metric("step")
+    wandb_run.define_metric("*", step_metric="step")
 
 # Init model and tokenizer
 model, tokenizer, meta = load_model("sft", device, phase="eval", model_tag=args.model_tag, step=args.model_step)
@@ -136,7 +149,8 @@ def get_batch():
         masks = []
         num_sampling_steps = args.num_samples // args.device_batch_size # go sequentially to prevent OOMs
         for sampling_step in range(num_sampling_steps):
-            seed = hash((step, example_idx, sampling_step)) & 0x7FFFFFFF # positive half of int32
+            seed_key = (step, example_idx, sampling_step) if args.seed is None else (args.seed, step, example_idx, sampling_step)
+            seed = hash(seed_key) & 0x7FFFFFFF # positive half of int32 (int tuples hash deterministically)
             generated_token_sequences_batch, masks_batch = engine.generate_batch(
                 tokens,
                 num_samples=args.device_batch_size,

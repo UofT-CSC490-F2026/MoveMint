@@ -33,6 +33,9 @@ import matplotlib.pyplot as plt
 
 NUM_RE = re.compile(r"-?\d[\d,]*\.?\d*")
 CALC_RE = re.compile(r"<<([^>]+)>>")
+# "12 * 3 = 36" written in the response text (outside the calculator), to check the model's own arithmetic
+TEXT_ARITH_RE = re.compile(r"(-?\d[\d,]*\.?\d*)\s*([-+*/x×])\s*(-?\d[\d,]*\.?\d*)\s*=\s*\$?(-?\d[\d,]*\.?\d*)")
+TOOL_BLOCK_RE = re.compile(r"<\|python_start\|>.*?<\|output_end\|>", re.S)
 
 # ----------------------------------------------------------------------------
 # Loading
@@ -124,6 +127,20 @@ def _num(s):
         return None
 
 
+def text_arithmetic_error(response):
+    """True if the response writes 'a op b = c' outside the calculator and c is wrong."""
+    text = TOOL_BLOCK_RE.sub(" ", response)
+    for a, op, b, c in TEXT_ARITH_RE.findall(text):
+        a, b, c = _num(a), _num(b), _num(c)
+        if None in (a, b, c):
+            continue
+        val = {"+": a + b, "-": a - b, "*": a * b, "x": a * b, "×": a * b,
+               "/": a / b if b else None}[op]
+        if val is not None and abs(val - c) > 1e-6 * max(1, abs(val)) + 0.01:
+            return True
+    return False
+
+
 def error_category(row, problem):
     """Rule-based categories, checked in order. Only called for incorrect samples."""
     if row["truncated"] and not row["has_marker"]:
@@ -133,7 +150,9 @@ def error_category(row, problem):
     pred, ref = _num(row["pred"]), _num(row["ref"])
     if pred is None or ref is None:
         return "unparseable answer"
-    if abs(pred) == abs(ref):
+    if pred == ref:  # e.g. "10.00" vs "10": the reward's string match fails though the number is right
+        return "format mismatch (numerically equal)"
+    if pred == -ref:
         return "sign error"
     if ref != 0 and pred != 0:
         ratio = pred / ref
@@ -142,11 +161,15 @@ def error_category(row, problem):
                 return "unit/scale error (x10, x100, x60...)"
     if row["pred"] in problem["intermediates"]:
         return "stopped at an intermediate step"
+    if text_arithmetic_error(row["response"]):
+        return "arithmetic error (wrong sum in text, not calculator)"
+    if row["num_tool_calls"] == 0 and problem["ref_steps"] > 0:
+        return "no calculator use (wrong reasoning)"
     q_nums = {n.replace(",", "") for n in NUM_RE.findall(problem["question"])}
     if row["pred"] in q_nums:
         return "copied a number from the question"
     if ref != 0 and abs(pred - ref) / abs(ref) <= 0.1:
-        return "close (within 10%): arithmetic slip"
+        return "close (within 10%)"
     return "wrong reasoning (other)"
 
 # ----------------------------------------------------------------------------
