@@ -95,15 +95,29 @@ def _rl(base, sft_tag, sft_step, run, reward, smoke, extra, gpus, opts, eval_sft
     (log_dir / "status.json").write_text(json.dumps(status, indent=2))
     volume.commit()
 
-    # Commit the volume every 10 minutes so partial logs survive a crash or timeout.
+    # Commit the volume every 3 minutes so partial logs survive a crash, preemption or timeout.
     stop = threading.Event()
     def committer():
-        while not stop.wait(600):
+        while not stop.wait(180):
             try:
                 volume.commit()
             except Exception as e:  # never kill the run over a commit
                 print(f"volume.commit failed: {e}")
     threading.Thread(target=committer, daemon=True).start()
+
+    # Modal sends SIGTERM on preemption/stop. Python's default handler exits without running `finally`,
+    # so record the kill and commit before exiting (status.json would otherwise stay "running").
+    import signal
+    def on_sigterm(signum, frame):
+        status.update(status="killed", error=f"signal {signum} (preempted or stopped)", ended_unix=time.time())
+        status["elapsed_seconds"] = status["ended_unix"] - status["started_unix"]
+        (log_dir / "status.json").write_text(json.dumps(status, indent=2))
+        volume.commit()
+        raise SystemExit(128 + signum)
+    try:
+        signal.signal(signal.SIGTERM, on_sigterm)
+    except ValueError:  # only allowed in the main thread; never fail the run over bookkeeping
+        print("SIGTERM handler not installed (not on the main thread)")
 
     torchrun = ["uv", "run", "torchrun", "--standalone", f"--nproc_per_node={gpus}", "-m", "--"]
     try:
@@ -117,7 +131,8 @@ def _rl(base, sft_tag, sft_step, run, reward, smoke, extra, gpus, opts, eval_sft
                  env, log_dir / "eval_sft.log")
         status["status"] = "completed"
     except BaseException as error:
-        status.update(status="failed", error=str(error))
+        if status["status"] != "killed":  # keep the SIGTERM handler's record
+            status.update(status="failed", error=str(error))
         raise
     finally:
         stop.set()
@@ -140,6 +155,13 @@ def rl_smoke(base: str, sft_tag: str, sft_step: int, run: str, reward: str, extr
 @app.function(gpu="H100:8", cpu=32, memory=131072, timeout=6 * 3600, **COMMON)
 def rl_full(base: str, sft_tag: str, sft_step: int, run: str, reward: str, extra: list, opts: dict, eval_sft: bool):
     _rl(base, sft_tag, sft_step, run, reward, False, extra, gpus=8, opts=opts, eval_sft=eval_sft)
+
+
+# Same algorithm and total batch (16 problems x 16 samples per step, 4 problems per GPU instead of 2),
+# about 2x slower. 4xH100 is much easier to schedule on Modal than a full 8xH100 node.
+@app.function(gpu="H100:4", cpu=16, memory=98304, timeout=8 * 3600, **COMMON)
+def rl_full_4gpu(base: str, sft_tag: str, sft_step: int, run: str, reward: str, extra: list, opts: dict, eval_sft: bool):
+    _rl(base, sft_tag, sft_step, run, reward, False, extra, gpus=4, opts=opts, eval_sft=eval_sft)
 
 
 @app.function(gpu="H100", cpu=8, memory=65536, timeout=2 * 3600, **COMMON)
@@ -185,7 +207,7 @@ def _git_commit(smoke):
 def main(sft_tag: str = "", run: str = "", base: str = DEFAULT_BASE, sft_step: int = -1,
          reward: str = "correct", smoke: bool = False, extra: str = "", eval_sft: bool = True,
          stop_step: int = -1, group: str = "", check_wandb: bool = False,
-         eval_only: str = "", eval_step: int = -1):
+         eval_only: str = "", eval_step: int = -1, gpus: int = 8):
     """--extra passes further chat_rl flags, e.g. --extra "--num-epochs=2 --temperature=0.8".
     --check-wandb: CPU-only W&B check. --eval-only rl|sft --eval-step N: eval one checkpoint
     (rl: --run names the RL run; sft: --sft-tag)."""
@@ -210,7 +232,10 @@ def main(sft_tag: str = "", run: str = "", base: str = DEFAULT_BASE, sft_step: i
     if smoke:
         call = rl_smoke.spawn(base, sft_tag, sft_step, run, reward, extra.split(), opts)
     else:
-        call = rl_full.spawn(base, sft_tag, sft_step, run, reward, extra.split(), opts, eval_sft)
+        if gpus not in (4, 8):
+            raise ValueError("--gpus must be 4 or 8")
+        fn = rl_full if gpus == 8 else rl_full_4gpu
+        call = fn.spawn(base, sft_tag, sft_step, run, reward, extra.split(), opts, eval_sft)
     print(f"Submitted {run} ({'smoke' if smoke else 'full'}): {call.object_id}")
     if smoke:
         call.get()  # smoke tests are short: wait so errors show up here
