@@ -50,6 +50,19 @@ a4/.venv/Scripts/python.exe -X utf8 -m modal volume get nanochat-vol nanochat_ca
 python a4/part3/analyze_rl.py --log-dir a4/outputs/chatrl_logs/a4-rl-baseline --name ours --out a4/part3/figures
 ```
 
+Other runner flags (added on `a4-p3`):
+
+- `--check-wandb`: CPU-only check that the W&B key in `nanochat-secrets` works.
+- `--stop-step 240 --group part4`: stop at a matched step while keeping the 467-step LR schedule.
+  `--num-steps` shrinks the schedule, so use it for smoke tests only.
+- `--eval-only rl --run <run> --eval-step 240`: greedy GSM8K eval of one checkpoint.
+  Use `--eval-only sft --sft-tag <tag>` for an SFT checkpoint.
+- Full runs refuse uncommitted `a3/nanochat` changes. The git commit goes into W&B and `status.json`.
+- `chat_rl.py` also has `--seed` (0 = upstream seeds), `--stop-step` and `--wandb-group`.
+
+The Part 3 SFT start point is `--base a4-d20-sft-compare-s42-original --sft-tag a4-d20-sft-compare-s42-original --sft-step 467`.
+See `CLAUDE.md` §10 for the full commands and the smoke-test checklist.
+
 `--base` selects the pretraining run directory (default `a4-baseline-d20-s42-r2`). `--sft-step` pins
 the SFT step. `--extra "..."` passes more `chat_rl` flags. The run refuses to reuse an existing `--run` name.
 

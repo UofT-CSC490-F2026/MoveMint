@@ -133,6 +133,8 @@ def error_category(row, problem):
     pred, ref = _num(row["pred"]), _num(row["ref"])
     if pred is None or ref is None:
         return "unparseable answer"
+    if pred == ref:  # e.g. "10.00" vs "10": right number, but the grader compares strings
+        return "format mismatch (numerically equal)"
     if abs(pred) == abs(ref):
         return "sign error"
     if ref != 0 and pred != 0:

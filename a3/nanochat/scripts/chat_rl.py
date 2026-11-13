@@ -35,6 +35,7 @@ parser = argparse.ArgumentParser(description="Reinforcement learning on GSM8K")
 # Logging
 parser.add_argument("--run", type=str, default="dummy", help="wandb run name ('dummy' disables wandb logging)")
 parser.add_argument("--wandb-project", type=str, default="nanochat-rl", help="wandb project")
+parser.add_argument("--wandb-group", type=str, default=None, help="wandb group (e.g. part3, part4, part3-smoke)")
 # Runtime
 parser.add_argument("--device-type", type=str, default="", help="cuda|cpu|mps (empty = autodetect)")
 # Model loading
@@ -43,7 +44,9 @@ parser.add_argument("--model-step", type=int, default=None, help="model step to 
 parser.add_argument("--output-tag", type=str, default=None, help="chatrl_checkpoints/ subdirectory to save to (default: --model-tag); set it so several RL runs from one SFT model do not overwrite each other")
 # Training horizon
 parser.add_argument("--num-epochs", type=int, default=1, help="number of epochs over GSM8K")
-parser.add_argument("--num-steps", type=int, default=-1, help="override the number of steps (-1 = one pass per epoch); for smoke tests")
+parser.add_argument("--num-steps", type=int, default=-1, help="override the number of steps (-1 = one pass per epoch); for smoke tests. NOTE: changes the LR schedule")
+parser.add_argument("--stop-step", type=int, default=-1, help="save a checkpoint at this step and exit, keeping the full-run LR schedule (-1 = run to the end); for matched-step comparisons")
+parser.add_argument("--seed", type=int, default=0, help="rollout sampling seed (0 = upstream's seeds exactly)")
 # Reward (A4 Part 4 adds entries to tasks/gsm8k_rewards.REWARDS)
 parser.add_argument("--reward", type=str, default="correct", help=f"reward function: one of {sorted(REWARDS)}")
 # Per-sample logging (A4 Part 3): every rollout and eval sample goes to JSONL
@@ -69,6 +72,7 @@ parser.add_argument("--eval-examples", type=int, default=400, help="number of ex
 parser.add_argument("--save-every", type=int, default=60, help="save checkpoint every N steps")
 args = parser.parse_args()
 user_config = vars(args).copy()
+user_config["git_commit"] = os.environ.get("A4_GIT_COMMIT", "unknown") # set by a4/part3/modal_rl.py
 # -----------------------------------------------------------------------------
 
 # Init compute/precision
@@ -78,7 +82,10 @@ master_process = ddp_rank == 0 # this process will do logging, checkpointing etc
 
 # wandb logging init
 use_dummy_wandb = args.run == "dummy" or not master_process
-wandb_run = DummyWandb() if use_dummy_wandb else wandb.init(project=args.wandb_project, name=args.run, config=user_config)
+wandb_run = DummyWandb() if use_dummy_wandb else wandb.init(project=args.wandb_project, name=args.run, group=args.wandb_group, config=user_config)
+if not use_dummy_wandb: # plot everything against the RL step, not wandb's internal log counter
+    wandb_run.define_metric("step")
+    wandb_run.define_metric("*", step_metric="step")
 
 # Init model and tokenizer
 model, tokenizer, meta = load_model("sft", device, phase="eval", model_tag=args.model_tag, step=args.model_step)
@@ -93,6 +100,7 @@ num_steps = (len(train_task) // args.examples_per_step) * args.num_epochs
 if args.num_steps > 0:
     num_steps = args.num_steps
 print0(f"Calculated number of steps: {num_steps}")
+assert args.stop_step < num_steps, f"--stop-step={args.stop_step} must be < num_steps={num_steps}"
 
 # Per-sample JSONL logs, one file per rank so ranks never contend for a file.
 # rollouts_rank{r}.jsonl: one row per sampled training completion
@@ -136,7 +144,8 @@ def get_batch():
         masks = []
         num_sampling_steps = args.num_samples // args.device_batch_size # go sequentially to prevent OOMs
         for sampling_step in range(num_sampling_steps):
-            seed = hash((step, example_idx, sampling_step)) & 0x7FFFFFFF # positive half of int32
+            seed_key = (step, example_idx, sampling_step) if args.seed == 0 else (args.seed, step, example_idx, sampling_step)
+            seed = hash(seed_key) & 0x7FFFFFFF # positive half of int32 (int tuples hash deterministically)
             generated_token_sequences_batch, masks_batch = engine.generate_batch(
                 tokens,
                 num_samples=args.device_batch_size,
@@ -385,7 +394,8 @@ for step in range(num_steps):
     })
 
     # Master process saves the model once in a while. Skip first step. Save last step.
-    if master_process and ((step > 0 and step % args.save_every == 0) or step == num_steps - 1):
+    stopping = step == args.stop_step
+    if master_process and ((step > 0 and step % args.save_every == 0) or step == num_steps - 1 or stopping):
         base_dir = get_base_dir()
         depth = model.config.n_layer
         output_dirname = args.output_tag or args.model_tag or f"d{depth}" # base the model tag on the depth of the base model
@@ -401,6 +411,9 @@ for step in range(num_steps):
             }
         )
         print(f"✅ Saved model checkpoint to {checkpoint_dir}")
+    if stopping: # every rank sees the same step, so all ranks leave the loop together
+        print0(f"Stopping at --stop-step={step} (LR schedule of the full {num_steps}-step run)")
+        break
 
 for fh in (rollout_log, eval_log):
     if fh is not None:

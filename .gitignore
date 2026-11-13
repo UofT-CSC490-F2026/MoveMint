@@ -43,3 +43,8 @@ wandb/
 # OS / editor clutter
 .DS_Store
 Thumbs.db
+
+# A4 local copies of Modal checkpoints (multi-GB)
+a4/part3/transfer/
+a4/outputs/
+a4/part3/transfer.zip
