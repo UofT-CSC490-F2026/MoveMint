@@ -41,6 +41,8 @@ class PeerTests(unittest.TestCase):
     def test_presets_and_custom_checkpoint(self):
         self.assertEqual(resolve_sft_tag("openmath"), "a4-d20-openmath1m-sft-s42-r2")
         self.assertIn("original-plus-openmath", resolve_sft_tag())
+        for preset in ("original-plus-ultrachat", "original-plus-openmath-plus-ultrachat"):
+            self.assertEqual(resolve_sft_tag(preset), "a4-d20-sft-compare-s42-" + preset)
         self.assertEqual(resolve_sft_tag("original", "custom-math-sft"), "custom-math-sft")
         with self.assertRaises(ValueError):
             resolve_sft_tag(sft_tag="../unsafe")

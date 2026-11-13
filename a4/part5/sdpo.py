@@ -17,6 +17,8 @@ SFT_PRESETS = {
     "original": "a4-d20-sft-compare-s42-original",
     "openmath": "a4-d20-openmath1m-sft-s42-r2",
     "original-plus-openmath": "a4-d20-sft-compare-s42-original-plus-openmath1m",
+    "original-plus-ultrachat": "a4-d20-sft-compare-s42-original-plus-ultrachat",
+    "original-plus-openmath-plus-ultrachat": "a4-d20-sft-compare-s42-original-plus-openmath-plus-ultrachat",
 }
 
 

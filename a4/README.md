@@ -65,6 +65,8 @@ Choose the SFT initialization independently of the SDPO output tag:
 | `original` | `a4-d20-sft-compare-s42-original` | SmolTalk conversation + MMLU + GSM8K |
 | `openmath` | `a4-d20-openmath1m-sft-s42-r2` | OpenMath math-only |
 | `original-plus-openmath` (default) | `a4-d20-sft-compare-s42-original-plus-openmath1m` | Original mixture + OpenMath |
+| `original-plus-ultrachat` | `a4-d20-sft-compare-s42-original-plus-ultrachat` | Original mixture + UltraChat |
+| `original-plus-openmath-plus-ultrachat` | `a4-d20-sft-compare-s42-original-plus-openmath-plus-ultrachat` | Original mixture + OpenMath + UltraChat |
 
 Alternatively, pass `--sft-tag YOUR_CUSTOM_SFT_TAG` to override the preset. The
 Modal runner expects its run root at `/vol/nanochat_cache/a4/SFT_TAG`, with
@@ -89,6 +91,13 @@ Smoke-only launch, using math-only SFT:
 
 ```powershell
 a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_sdpo.py --tag a4-d20-sdpo-openmath-check --sft openmath --sft-step 457
+```
+
+For original SFT + UltraChat + OpenMath, use its named preset and the documented
+final checkpoint (step 1,123):
+
+```powershell
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_sdpo.py --tag a4-d20-sdpo-openmath-ultrachat-check --sft original-plus-openmath-plus-ultrachat --sft-step 1123
 ```
 
 `--smoke-only` defaults to true. CPU preflight validates the checkpoint and
