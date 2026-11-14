@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from a4.part5.sdpo import (Attempt, assign_peers, main, parser, resolve_checkpoint,
-                          resolve_sft_tag, response_logits, reverse_kl_sum, teacher_prompt, validate_args)
+                          resolve_sft_tag, response_logits, reverse_kl_sum, teacher_prompt, validate_args,
+                          configure_learning_rates, data_indices, pilot_options, update_ema)
 
 try:
     import torch
@@ -105,6 +106,32 @@ class PeerTests(unittest.TestCase):
         self.assertIn("incorrect final answer", prompt)
         self.assertNotIn("Z", prompt)
 
+    def test_successes_use_their_own_solution(self):
+        attempts = [Attempt([1], [ord("A")], [1], 1), Attempt([1], [ord("B")], [1], 1)]
+        stats = assign_peers(attempts, TextTokenizer(), "q", 4096, include_successes=True, prompt_style="positive")
+        self.assertEqual(stats["eligible"], 2)
+        for attempt, text in zip(attempts, ("A", "B")):
+            prompt = TextTokenizer().decode(attempt.teacher_prefix)
+            self.assertIn("Correct solution:\n" + text, prompt)
+            self.assertNotIn("may still contain errors", prompt)
+
+    def test_holdout_does_not_overlap_training(self):
+        training, heldout = data_indices(7473, 64)
+        self.assertEqual(len(training), 7409)
+        self.assertEqual(heldout, list(range(7409, 7473)))
+        self.assertFalse(set(training) & set(heldout))
+
+    def test_all_pilots_use_only_distillation_and_validation_holdout(self):
+        for name, options in pilot_options().items():
+            args = parser().parse_args(["--sft-root", "x", "--sft-tag", "sft", "--sft-step", "7",
+                                       "--output", "y", "--run", name, *options])
+            validate_args(args)
+            self.assertEqual(args.rl_weight, 0)
+            self.assertEqual(args.sdpo_weight, 1)
+            self.assertEqual(args.eval_split, "train-holdout")
+            self.assertEqual(args.max_steps, 15)
+            self.assertEqual(args.schedule_steps, 467)
+
     def test_pin_completed_step_and_reject_incomplete_latest(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = checkpoint_fixture(temp)
@@ -178,6 +205,30 @@ class PipelineTests(unittest.TestCase):
 
 @unittest.skipIf(torch is None, "Install CPU PyTorch for numerical SDPO tests")
 class LossTests(unittest.TestCase):
+    def test_auxiliary_rates_receive_the_extra_reduction(self):
+        class Gates(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.x0_lambdas = torch.nn.Parameter(torch.ones(2))
+                self.core = torch.nn.Linear(2, 2)
+        model = Gates()
+        optimizer = types.SimpleNamespace(param_groups=[
+            {"params": [model.x0_lambdas], "lr": .5},
+            {"params": list(model.core.parameters()), "lr": .02}])
+        configure_learning_rates(optimizer, model, .005, .1)
+        self.assertAlmostEqual(optimizer.param_groups[0]["initial_lr"], .00025)
+        self.assertAlmostEqual(optimizer.param_groups[1]["initial_lr"], .0001)
+
+    def test_ema_is_slow_and_keeps_teacher_gradient_free(self):
+        student = torch.nn.Linear(1, 1, bias=False)
+        teacher = torch.nn.Linear(1, 1, bias=False).requires_grad_(False)
+        with torch.no_grad():
+            student.weight.fill_(10)
+            teacher.weight.fill_(2)
+        update_ema(teacher, student, .95)
+        self.assertAlmostEqual(teacher.weight.item(), 2.4, places=5)
+        self.assertIsNone(teacher.weight.grad)
+        self.assertFalse(teacher.weight.requires_grad)
     def test_exact_kl_value_mask_and_teacher_stop_gradient(self):
         student = torch.tensor([[0.0, 0.0], [0.0, 0.0]], requires_grad=True)
         teacher = torch.tensor([[2.0, -1.0], [-3.0, 5.0]], requires_grad=True)
@@ -217,7 +268,8 @@ class TrainingTests(unittest.TestCase):
         # sys.modules; otherwise lazy optimizer imports are removed and registered twice.
         import torch._dynamo
 
-    def run_toy(self, temp, all_failed=False, rl_weight=0, sdpo_weight=1, feedback="solution"):
+    def run_toy(self, temp, all_failed=False, rl_weight=0, sdpo_weight=1, feedback="solution",
+                extra=(), eval_degrades=False):
         root = Path(temp) / "sft"
         checkpoint_fixture(root)
         output = Path(temp) / "output"
@@ -241,9 +293,12 @@ class TrainingTests(unittest.TestCase):
 
         class ToyEngine:
             def __init__(self, *args):
-                pass
+                self.greedy_calls = 0
             def generate_batch(self, prefix, num_samples, **kwargs):
                 responses = [[4, 4] if all_failed or i == 0 else [3, 4] for i in range(num_samples)]
+                if eval_degrades and kwargs["temperature"] == 0:
+                    responses = [[3, 4] if self.greedy_calls == 0 else [4, 4]]
+                    self.greedy_calls += 1
                 return ([prefix + r for r in responses], [[0] * len(prefix) + [1, 0] for _ in responses])
 
         class ToyTask:
@@ -256,11 +311,13 @@ class TrainingTests(unittest.TestCase):
                                      {"role": "assistant", "content": "SECRET REFERENCE"}]}
             def reward(self, conversation, text):
                 return float(text == "correct")
+            evaluate = reward
 
         model = ToyModel()
         initial = model.embedding.weight.detach().clone()
         saves = []
         def fake_save(directory, step, weights, optim, meta, rank=0):
+            Path(directory).mkdir(parents=True, exist_ok=True)
             saves.append((directory, step, weights, optim, meta))
 
         modules = {}
@@ -276,7 +333,7 @@ class TrainingTests(unittest.TestCase):
                 "--run", "toy", "--no-wandb", "--device-type", "cpu", "--max-steps", "1",
                 "--examples-per-step", "2", "--num-samples", "3", "--device-batch-size", "2",
                 "--eval-examples", "1", "--rl-weight", str(rl_weight), "--sdpo-weight", str(sdpo_weight),
-                "--feedback", feedback]
+                "--feedback", feedback, *extra]
         with patch.dict("sys.modules", modules), patch.dict("os.environ", {"WORLD_SIZE": "1"}), patch("builtins.print"):
             main(args)
         result = json.loads((output / "result.json").read_text())
@@ -308,6 +365,26 @@ class TrainingTests(unittest.TestCase):
                 before, after, _, result, _ = self.run_toy(temp, sdpo_weight=weight, rl_weight=1)
                 self.assertFalse(torch.equal(before, after))
                 self.assertEqual(result["updates"], 1)
+
+    def test_pure_sdpo_stabilized_path_and_teacher_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            _, _, _, result, metrics = self.run_toy(temp, extra=["--teacher-ema-decay", ".95",
+                "--distill-successes", "--prompt-style", "positive", "--max-grad-norm", "1"])
+            self.assertEqual(result["updates"], 1)
+            self.assertEqual(metrics[1]["train/rl_loss"], 0)
+            self.assertEqual(metrics[1]["train/sdpo_tokens"], 6)
+            self.assertIn("train/gradient_norm", metrics[1])
+            self.assertTrue((Path(temp) / "output/chatrl_checkpoints/toy/teacher_000001.pt").is_file())
+
+    def test_early_stop_saves_and_reports_actual_final_step(self):
+        with tempfile.TemporaryDirectory() as temp:
+            _, _, saves, result, _ = self.run_toy(temp, eval_degrades=True,
+                extra=["--max-steps", "2", "--eval-every", "1", "--save-every", "2", "--early-stop-drop", ".5"])
+            self.assertTrue(result["early_stopped"])
+            self.assertEqual(result["final_step"], 1)
+            self.assertEqual(saves[0][1], 1)
+            self.assertEqual(result["initial_accuracy"], 1)
+            self.assertEqual(result["final_accuracy"], 0)
 
 
 if __name__ == "__main__":

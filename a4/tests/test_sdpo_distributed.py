@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from a4.part5.sdpo import (prepare_gradients, question_offsets, reverse_kl_sum,
-                          sum_across_ranks, training_command, verify_replicas)
+                          clip_global_gradients, sum_across_ranks, training_command, verify_replicas)
 
 try:
     import torch
@@ -12,7 +12,7 @@ except ImportError:
     torch = None
 
 
-def gradient_worker(rank, rendezvous, output):
+def gradient_worker(rank, rendezvous, output, max_norm=0):
     import torch.distributed as dist
     dist.init_process_group("gloo", init_method=rendezvous, rank=rank, world_size=2)
     try:
@@ -30,6 +30,7 @@ def gradient_worker(rank, rendezvous, output):
             loss.backward()
         active = prepare_gradients(model, 2, rank == 1)
         assert active
+        clip_global_gradients(model, max_norm, 2)
         # Match nanochat's optimizer-internal AVG without its CUDA-only fused ops.
         dist.all_reduce(model.weight.grad)
         model.weight.grad.div_(2)
@@ -67,6 +68,11 @@ class DistributedGradientTests(unittest.TestCase):
         self.assertEqual(parsed.nproc_per_node, "4")
 
     def test_idle_rank_and_global_normalization_match_single_batch(self):
+        for norm in (0, .05):
+            with self.subTest(max_norm=norm):
+                self.check_normalization(norm)
+
+    def check_normalization(self, max_norm):
         model = torch.nn.Linear(2, 2, bias=False)
         with torch.no_grad():
             model.weight.copy_(torch.tensor([[0.2, -0.1], [0.3, 0.4]]))
@@ -74,11 +80,13 @@ class DistributedGradientTests(unittest.TestCase):
         target = torch.tensor([[1., -1.], [0., 1.], [-1., 2.]])
         loss = reverse_kl_sum(model(inputs), target, torch.tensor([1., 0., 1.])) / 2
         loss.backward()
+        if max_norm:
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm)
         expected = model.weight.detach() - 0.1 * model.weight.grad
         with tempfile.TemporaryDirectory() as temp:
             output = str(Path(temp) / "weights.pt")
             rendezvous = (Path(temp) / "rendezvous").as_uri()
-            torch.multiprocessing.spawn(gradient_worker, args=(rendezvous, output), nprocs=2, join=True)
+            torch.multiprocessing.spawn(gradient_worker, args=(rendezvous, output, max_norm), nprocs=2, join=True)
             actual = torch.load(output, weights_only=True)
         torch.testing.assert_close(actual, expected)
 

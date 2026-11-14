@@ -38,14 +38,69 @@ a4/.venv/Scripts/python.exe -m unittest discover -s a4/tests -t . -v
 
 ## Successful-peer SDPO (Part Five)
 
-Current four-H100 run: `a4-d20-sdpo-original-openmath-ultrachat-s42-4gpu-r2`,
+### Pure-SDPO stability pilots
+
+The initial failure is followed by four bounded, **pure-distillation** pilots
+(`rl_weight=0` in every variant). Correctness selects successful peer solutions;
+it is not an additional reward-gradient objective. The
+[pilot plan](part5/pilot_plan.md) was committed as
+[`bb6cca2`](https://github.com/UofT-CSC490-F2026/MoveMint/commit/bb6cca2)
+and pushed before launch. [Pilot Modal application](https://modal.com/apps/alessiacodes/main/ap-q7zUPdnk9ZhsRmPsdDS1VD).
+
+The four variants compare current versus EMA teachers and failed-only versus
+successful-and-failed attempt distillation. All use positive peer wording,
+10x lower learning rates, a further 10x reduction for auxiliary parameters,
+gradient clipping at norm 1, and the original 467-step learning-rate horizon.
+Each starts fresh from combined SFT step 1,123, uses one H100, and stops after
+at most 15 batches. Up to four pilots run concurrently after a shared smoke test.
+No full training run starts automatically.
+
+Evaluation occurs initially and every five batches on the same last 64
+seed-42-shuffled GSM8K train questions, excluded from all SDPO rollouts. These
+may have been seen during SFT; this is a holdout from SDPO training. The GSM8K
+test set is not evaluated during the pilots. A drop of at least 8/64 correct
+answers (12.5 percentage points) from the initial held-out score stops a pilot.
+Final/stopped checkpoints include optimizer state and, when used, EMA teacher
+weights (`teacher_NNNNNN.pt`).
+
+```powershell
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_sdpo.py::pilots --prefix a4-d20-sdpo-pilot-v1 --max-steps 15
+```
+
+Pilot tags are the prefix plus `-conservative`, `-ema`, `-successes`, and
+`-ema-successes`. Scalar logs and `gsm8k_train_holdout_NNNNNN.json` are saved in
+each run root. The suite's final summary is written to
+`nanochat_cache/a4/sdpo-pilots/PREFIX/results.json`.
+
+| Pilot | W&B |
+| --- | --- |
+| Conservative optimization | [sgbpatpu](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/sgbpatpu) |
+| EMA teacher | [mugk5tya](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/mugk5tya) |
+| Include successful attempts | [47710j5c](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/47710j5c) |
+| EMA + successful attempts | [yaa79j2j](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/yaa79j2j) |
+
+Fetch and compare small pilot metadata files without downloading weights:
+
+```powershell
+a4/.venv/Scripts/python.exe -X utf8 a4/part5/summarize_pilots.py --fetch
+```
+
+### Earlier stopped runs and trainer conventions
+
+Stopped four-H100 run: `a4-d20-sdpo-original-openmath-ultrachat-s42-4gpu-r2`,
 starting fresh from original + OpenMath + UltraChat SFT step **1,123**.
 [Modal application](https://modal.com/apps/alessiacodes/main/ap-ohQnjyPotUL8Z8wpveDfBC)
 and [W&B run](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/9z1yurh2).
 The distributed smoke test passed two updates, including a batch with three
 idle ranks, checked replica parameter samples, and saved all four optimizer
 shards. The full run then started with global batch 16, 16 peers per question,
-SDPO weight 1, and RL weight 0. Its full results are pending.
+SDPO weight 1, and RL weight 0. It was stopped at the user's request after
+accuracy fell from **40/128 (31.25%) to 2/128 (1.56%)** at batch 60.
+The last downloaded training record is batch 81 (66 optimizer updates).
+The preserved batch-60 checkpoint has 47 optimizer updates and all four shards.
+See [the investigation](part5/investigation.md) for output analysis, exact
+optimizer settings, and inference-only diagnostics. No replacement training
+was launched; the original SFT checkpoint is unchanged.
 Initial full-run accuracy was 31.25%. The first full-size batch reproduced the
 single-GPU run's reward, KL, and token counts. Subsequent steps initially took
 about 26–29 seconds each, suggesting roughly 4–5 hours including evaluation

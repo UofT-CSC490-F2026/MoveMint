@@ -5,6 +5,7 @@ current-policy teacher conditioned on a successful peer. This is the simple
 SDPO objective, not the paper's stabilized EMA/JSD configuration.
 """
 import argparse
+import copy
 from dataclasses import dataclass
 import json
 import math
@@ -70,11 +71,16 @@ class Attempt:
         return sum(self.mask)
 
 
-def teacher_prompt(tokenizer, question, peer_text, feedback="solution"):
+def teacher_prompt(tokenizer, question, peer_text, feedback="solution", style="cautious"):
     if feedback == "solution":
-        hint = ("A different attempt at this problem passed the final-answer checker. "
-                "Its reasoning may still contain errors. Use it to help solve the problem:\n"
-                f"<peer_solution>\n{peer_text}\n</peer_solution>")
+        if style == "positive":
+            hint = "Correct solution:\n" + peer_text + "\n\nCorrectly solve the original question."
+        elif style == "cautious":
+            hint = ("A different attempt at this problem passed the final-answer checker. "
+                    "Its reasoning may still contain errors. Use it to help solve the problem:\n"
+                    f"<peer_solution>\n{peer_text}\n</peer_solution>")
+        else:
+            raise ValueError(style)
     elif feedback == "outcome":
         hint = "A previous attempt at this problem had an incorrect final answer. Solve it carefully."
     else:
@@ -86,8 +92,9 @@ def teacher_prompt(tokenizer, question, peer_text, feedback="solution"):
     return tokenizer.render_for_completion(conversation)
 
 
-def assign_peers(attempts, tokenizer, question, context, feedback="solution"):
-    """Distill failures only; use shortest nonempty successful peer that fits.
+def assign_peers(attempts, tokenizer, question, context, feedback="solution",
+                 include_successes=False, prompt_style="cautious"):
+    """Use the shortest successful peer for failures; optionally self-condition successes.
 
     Never truncate the failed trajectory or the peer's final answer to fit context.
     Ground-truth solutions are never included in the teacher prompt.
@@ -96,18 +103,25 @@ def assign_peers(attempts, tokenizer, question, context, feedback="solution"):
                    key=lambda a: len(a.response))
     prefix = None
     if peers:
-        prefix = teacher_prompt(tokenizer, question, tokenizer.decode(peers[0].response), feedback)
+        prefix = teacher_prompt(tokenizer, question, tokenizer.decode(peers[0].response), feedback, prompt_style)
     counts = {"no_peer": 0, "over_context": 0, "eligible": 0}
     for attempt in attempts:
         attempt.teacher_prefix = None
-        if attempt.reward == 1 or not attempt.valid_tokens:
+        if not attempt.valid_tokens:
             continue
-        if prefix is None:
+        if attempt.reward == 1:
+            if not include_successes:
+                continue
+            selected_prefix = teacher_prompt(tokenizer, question, tokenizer.decode(attempt.response),
+                                             "solution", prompt_style)
+        else:
+            selected_prefix = prefix
+        if selected_prefix is None:
             counts["no_peer"] += 1
-        elif len(prefix) + len(attempt.response) > context:
+        elif len(selected_prefix) + len(attempt.response) > context:
             counts["over_context"] += 1
         else:
-            attempt.teacher_prefix = prefix
+            attempt.teacher_prefix = selected_prefix
             counts["eligible"] += 1
     return counts
 
@@ -167,6 +181,71 @@ def prepare_gradients(model, world_size, active):
     return global_active
 
 
+def clip_global_gradients(model, max_norm, world_size):
+    """Clip the globally averaged gradient, never a different norm on each rank."""
+    import torch
+    if max_norm <= 0:
+        return None
+    parameters = [p for p in model.parameters() if p.grad is not None]
+    if world_size > 1:
+        # The native optimizer averages again, which leaves identical global
+        # gradients unchanged. This costs an extra reduction but is exact.
+        for parameter in parameters:
+            torch.distributed.all_reduce(parameter.grad, op=torch.distributed.ReduceOp.SUM)
+            parameter.grad.div_(world_size)
+    return torch.nn.utils.clip_grad_norm_(parameters, max_norm, error_if_nonfinite=True).item()
+
+
+def update_ema(teacher, student, decay):
+    import torch
+    with torch.no_grad():
+        for target, source in zip(teacher.parameters(), student.parameters()):
+            target.lerp_(source.detach(), 1 - decay)
+
+
+def configure_learning_rates(optimizer, model, fraction, auxiliary_multiplier):
+    names = {id(p): name for name, p in model.named_parameters()}
+    def auxiliary(name):
+        return name in {"resid_lambdas", "x0_lambdas", "smear_lambda", "backout_lambda"} or name.startswith("smear_gate.")
+    summary = []
+    for group in optimizer.param_groups:
+        labels = [names[id(p)] for p in group["params"]]
+        flags = [auxiliary(name) for name in labels]
+        if any(flags) and not all(flags):
+            raise ValueError("Cannot scale a mixed auxiliary/non-auxiliary optimizer group")
+        multiplier = auxiliary_multiplier if any(flags) else 1.0
+        group["initial_lr"] = group["lr"] * fraction * multiplier
+        summary.append({"parameters": labels, "initial_lr": group["initial_lr"]})
+    return summary
+
+
+def data_indices(length, holdout):
+    if not 0 <= holdout < length:
+        raise ValueError("Train holdout must leave at least one training question")
+    return list(range(length - holdout)), list(range(length - holdout, length))
+
+
+def pilot_options(max_steps=15):
+    """A pure-SDPO 2x2 study; no variant can enable an RL loss."""
+    if max_steps < 5 or max_steps > 20:
+        raise ValueError("Short pilots must use 5–20 steps")
+    common = ["--max-steps", str(max_steps), "--schedule-steps", "467",
+              "--examples-per-step", "16", "--num-samples", "16", "--device-batch-size", "8",
+              "--max-new-tokens", "256", "--init-lr-frac", "0.005",
+              "--auxiliary-lr-multiplier", "0.1", "--max-grad-norm", "1",
+              "--prompt-style", "positive", "--eval-split", "train-holdout", "--train-holdout", "64",
+              "--eval-examples", "64", "--eval-every", "5", "--save-every", str(max_steps),
+              "--early-stop-drop", "0.125", "--sdpo-weight", "1", "--rl-weight", "0"]
+    variants = {}
+    for name, ema, successes in (("conservative", 0, False), ("ema", .95, False),
+                                  ("successes", 0, True), ("ema-successes", .95, True)):
+        options = common + ["--teacher-ema-decay", str(ema)]
+        if successes:
+            options += ["--distill-successes"]
+        variants[name] = options
+    return variants
+
+
 def verify_replicas(model, device, world_size):
     """Smoke-test exact agreement of deterministic parameter samples on all GPUs."""
     import torch
@@ -194,6 +273,7 @@ def parser():
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--num-epochs", type=int, default=1)
     p.add_argument("--max-steps", type=int, default=-1)
+    p.add_argument("--schedule-steps", type=int, default=-1, help="LR horizon independent of a short pilot's step cap")
     p.add_argument("--examples-per-step", type=int, default=16)
     p.add_argument("--num-samples", type=int, default=16)
     p.add_argument("--device-batch-size", type=int, default=8, help="Generation batch; training microbatch is one")
@@ -201,6 +281,9 @@ def parser():
     p.add_argument("--temperature", type=float, default=1.0)
     p.add_argument("--top-k", type=int, default=0, help="0 samples from the full policy")
     p.add_argument("--feedback", choices=("solution", "outcome"), default="solution")
+    p.add_argument("--prompt-style", choices=("cautious", "positive"), default="cautious")
+    p.add_argument("--distill-successes", action="store_true")
+    p.add_argument("--teacher-ema-decay", type=float, default=0.0, help="0 uses current policy; e.g. .95 enables EMA")
     p.add_argument("--sdpo-weight", type=float, default=1.0)
     p.add_argument("--rl-weight", type=float, default=0.0)
     p.add_argument("--embedding-lr", type=float, default=0.2)
@@ -208,8 +291,13 @@ def parser():
     p.add_argument("--matrix-lr", type=float, default=0.02)
     p.add_argument("--weight-decay", type=float, default=0.0)
     p.add_argument("--init-lr-frac", type=float, default=0.05)
+    p.add_argument("--auxiliary-lr-multiplier", type=float, default=1.0)
+    p.add_argument("--max-grad-norm", type=float, default=0.0)
     p.add_argument("--eval-every", type=int, default=60)
     p.add_argument("--eval-examples", type=int, default=128)
+    p.add_argument("--eval-split", choices=("test", "train-holdout"), default="test")
+    p.add_argument("--train-holdout", type=int, default=0)
+    p.add_argument("--early-stop-drop", type=float, default=-1.0, help="Absolute accuracy drop from initial held-out score")
     p.add_argument("--save-every", type=int, default=60)
     p.add_argument("--log-attempts", type=int, default=2, help="Examples of attempts recorded per step")
     p.add_argument("--require-update", action="store_true", help="Fail smoke tests that never exercise backward/update")
@@ -223,12 +311,20 @@ def validate_args(args):
             raise ValueError(f"{name} must be positive")
     if args.max_steps != -1 and args.max_steps < 1:
         raise ValueError("max_steps must be -1 or positive")
+    if args.schedule_steps != -1 and args.schedule_steps < 1:
+        raise ValueError("schedule_steps must be -1 or positive")
+    if not 0 <= args.teacher_ema_decay < 1:
+        raise ValueError("teacher_ema_decay must be in [0,1)")
+    if args.train_holdout < 0 or (args.eval_split == "train-holdout" and args.train_holdout < args.eval_examples):
+        raise ValueError("Train-holdout evaluation needs at least eval_examples excluded training questions")
+    if not math.isfinite(args.early_stop_drop) or (args.early_stop_drop != -1 and not 0 < args.early_stop_drop <= 1):
+        raise ValueError("early_stop_drop must be -1 or in (0,1]")
     if args.sdpo_weight < 0 or args.rl_weight < 0 or args.sdpo_weight + args.rl_weight <= 0:
         raise ValueError("Loss weights must be nonnegative with at least one positive")
     if args.temperature <= 0 or args.top_k < 0 or args.log_attempts < 0:
         raise ValueError("Invalid sampling/logging settings")
     for name in ("temperature", "sdpo_weight", "rl_weight", "embedding_lr", "unembedding_lr",
-                 "matrix_lr", "weight_decay", "init_lr_frac"):
+                 "matrix_lr", "weight_decay", "init_lr_frac", "auxiliary_lr_multiplier", "max_grad_norm"):
         if not math.isfinite(getattr(args, name)) or getattr(args, name) < 0:
             raise ValueError(f"Invalid {name}")
     validate_tag(args.run)
@@ -266,21 +362,30 @@ def main(argv=None):
         raise RuntimeError("Distributed initialization did not match WORLD_SIZE")
     offsets = question_offsets(args.examples_per_step, rank, world_size)
     model, tokenizer, _ = build_model(str(checkpoint), resolved_step, device, phase="eval")
+    teacher_model = model
+    if args.teacher_ema_decay > 0:
+        teacher_model = copy.deepcopy(model).eval().requires_grad_(False)
     engine = Engine(model, tokenizer)
     optimizer = model.setup_optimizer(embedding_lr=args.embedding_lr, unembedding_lr=args.unembedding_lr,
                                       matrix_lr=args.matrix_lr, weight_decay=args.weight_decay)
-    for group in optimizer.param_groups:
-        group["initial_lr"] = group["lr"] * args.init_lr_frac
+    learning_rates = configure_learning_rates(optimizer, model, args.init_lr_frac, args.auxiliary_lr_multiplier)
     train = GSM8K(subset="main", split="train")
-    test = GSM8K(subset="main", split="test")
-    steps = (len(train) // args.examples_per_step) * args.num_epochs
+    train_indices, heldout_indices = data_indices(len(train), args.train_holdout)
+    test = GSM8K(subset="main", split="test") if args.eval_split == "test" else train
+    eval_indices = list(range(min(args.eval_examples, len(test)))) if args.eval_split == "test" else heldout_indices[:args.eval_examples]
+    steps = (len(train_indices) // args.examples_per_step) * args.num_epochs
     if args.max_steps > 0:
         steps = min(steps, args.max_steps)
     if steps < 1:
         raise ValueError("Training set is smaller than examples_per_step")
+    schedule_steps = args.schedule_steps if args.schedule_steps > 0 else steps
+    if schedule_steps < steps:
+        raise ValueError("LR schedule horizon cannot be shorter than the requested run")
     config = dict(vars(args), resolved_sft_step=resolved_step, steps=steps,
-                  objective="full-vocabulary reverse KL; failed attempts only; current stop-gradient teacher",
-                  training_microbatch=1, teacher_regularization="none", world_size=world_size,
+                  objective="full-vocabulary reverse KL; stop-gradient teacher",
+                  training_microbatch=1, teacher_regularization="EMA" if args.teacher_ema_decay else "none", world_size=world_size,
+                  learning_rates=learning_rates, resolved_schedule_steps=schedule_steps,
+                  evaluation_indices=eval_indices, excluded_training_indices=heldout_indices,
                   questions_per_rank=args.examples_per_step // world_size)
     if master:
         (output / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
@@ -292,6 +397,8 @@ def main(argv=None):
     started = time.monotonic()
     generated_total = 0
     updates = 0
+    final_step = 0
+    early_stopped = False
 
     def log(record):
         if not master:
@@ -315,14 +422,14 @@ def main(argv=None):
             for sequence, mask in zip(sequences, masks):
                 response = sequence[len(prefix):]
                 attempts.append(Attempt(prefix, response, mask[len(prefix):],
-                                        (test if greedy else train).reward(conversation, tokenizer.decode(response))))
+                                        (test if greedy else train).evaluate(conversation, tokenizer.decode(response))))
         return attempts
 
     def evaluate(step):
         model.eval()
         records = []
         with torch.no_grad():
-            for index in range(rank, min(args.eval_examples, len(test)), world_size):
+            for index in eval_indices[rank::world_size]:
                 attempt = sample(test[index], 1, args.seed + index, greedy=True)[0]
                 records.append({"index": index, "correct": attempt.reward,
                                 "response": tokenizer.decode(attempt.response)})
@@ -330,15 +437,20 @@ def main(argv=None):
             gathered = [None] * world_size
             dist.all_gather_object(gathered, records)
             records = sorted((record for group in gathered for record in group), key=lambda r: r["index"])
+        accuracy = sum(r["correct"] for r in records) / len(records)
         if master:
-            (output / f"gsm8k_{step:06d}.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
-            log({"step": step, "eval/greedy_accuracy": sum(r["correct"] for r in records) / len(records)})
+            stem = "gsm8k" if args.eval_split == "test" else "gsm8k_train_holdout"
+            (output / f"{stem}_{step:06d}.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
+            log({"step": step, "eval/greedy_accuracy": accuracy})
+        return accuracy
 
     def save(step):
         directory = output / "chatrl_checkpoints" / args.run
         save_checkpoint(str(directory), step, model.state_dict(), optimizer.state_dict(),
                         {"model_config": model.config.__dict__, "user_config": config,
                          "updates": updates, "generated_tokens": generated_total}, rank=rank)
+        if master and teacher_model is not model:
+            torch.save(teacher_model.state_dict(), directory / f"teacher_{step:06d}.pt")
         if world_size > 1:
             dist.barrier()  # every optimizer shard must be closed before the volume commit
         if master and os.environ.get("A4_MODAL_COMMIT") == "1":
@@ -346,18 +458,18 @@ def main(argv=None):
             modal.Volume.from_name("nanochat-vol").commit()
 
     try:
-        evaluate(0)
+        initial_accuracy = evaluate(0)
         for step in range(steps):
             model.eval()
             groups = []
             counts = {"no_peer": 0, "over_context": 0, "eligible": 0}
             for offset in offsets:
-                index = (step * args.examples_per_step + offset) % len(train)
+                index = train_indices[(step * args.examples_per_step + offset) % len(train_indices)]
                 conversation = train[index]
                 attempts = sample(conversation, args.num_samples,
                                   args.seed + step * args.examples_per_step * args.num_samples + offset * args.num_samples)
                 stats = assign_peers(attempts, tokenizer, conversation["messages"][0]["content"],
-                                     model.config.sequence_len, args.feedback)
+                                     model.config.sequence_len, args.feedback, args.distill_successes, args.prompt_style)
                 for key, value in stats.items():
                     counts[key] += value
                 groups.append(attempts)
@@ -388,7 +500,7 @@ def main(argv=None):
                     teacher = None
                     if use_sdpo:
                         with torch.no_grad():
-                            teacher = response_logits(model, attempt.teacher_prefix, attempt.response, device).detach()
+                            teacher = response_logits(teacher_model, attempt.teacher_prefix, attempt.response, device).detach()
                     student = response_logits(model, attempt.prefix, attempt.response, device)
                     loss = student.sum() * 0
                     if use_sdpo:
@@ -406,16 +518,21 @@ def main(argv=None):
                     loss.backward()
                     active = True
                     del student, teacher, loss
-            lrm = 1 - step / steps
+            lrm = 1 - step / schedule_steps
             for group in optimizer.param_groups:
                 group["lr"] = group["initial_lr"] * lrm
             active = prepare_gradients(model, world_size, active)
+            gradient_norm = None
             if active:
+                gradient_norm = clip_global_gradients(model, args.max_grad_norm, world_size)
                 optimizer.step()
                 updates += 1
+                if args.teacher_ema_decay > 0:
+                    update_ema(teacher_model, model, args.teacher_ema_decay)
             optimizer.zero_grad(set_to_none=True)
             kl_total, rl_total = sum_across_ranks([kl_total, rl_total], device, world_size)
             log({"step": step + 1, "train/reward": totals[3] / totals[4],
+                 "train/correctness": totals[3] / totals[4],
                  "train/reverse_kl": kl_total / max(sdpo_tokens, 1),
                  "train/rl_loss": rl_total / max(rl_tokens, 1),
                  "train/peer_group_fraction": totals[5] / totals[6],
@@ -424,6 +541,7 @@ def main(argv=None):
                  "train/sdpo_tokens": sdpo_tokens, "train/generated_tokens": generated_total,
                  "train/updates": updates, "train/skipped_update": int(not active),
                  "train/world_size": world_size,
+                 **({"train/gradient_norm": gradient_norm} if gradient_norm is not None else {}),
                  "train/lr_multiplier": lrm, "train/seconds": time.monotonic() - started})
             # Keep per-rank traces to avoid concurrent appends to one shared file.
             trace = "attempts.jsonl" if world_size == 1 else f"attempts_rank{rank}.jsonl"
@@ -436,11 +554,21 @@ def main(argv=None):
             if (step + 1) % args.save_every == 0 or step + 1 == steps:
                 save(step + 1)
             if (step + 1) % args.eval_every == 0 or step + 1 == steps:
-                evaluate(step + 1)
+                accuracy = evaluate(step + 1)
+                if args.early_stop_drop > 0 and initial_accuracy - accuracy >= args.early_stop_drop:
+                    if (step + 1) % args.save_every != 0 and step + 1 != steps:
+                        save(step + 1)
+                    early_stopped = True
+            final_step = step + 1
+            if early_stopped:
+                break
         if args.require_update:
             verify_replicas(model, device, world_size)
         if master:
-            (output / "result.json").write_text(json.dumps({"final_step": steps, "updates": updates,
+            (output / "result.json").write_text(json.dumps({"final_step": final_step, "updates": updates,
+                                                           "initial_accuracy": initial_accuracy,
+                                                           "final_accuracy": accuracy,
+                                                           "early_stopped": early_stopped,
                                                            "world_size": world_size,
                                                            "generated_tokens": generated_total}), encoding="utf-8")
         if args.require_update and updates == 0:

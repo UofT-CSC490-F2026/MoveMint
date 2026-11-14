@@ -1,0 +1,38 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{karpathy2025}
+\citation{shao2024}
+\citation{karpathy2025}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Part One: GRPO and RL Review}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Part Two: SFT \& Midtraining}{1}{section.2}\protected@file@percent }
+\newlabel{sec:part2}{{2}{1}{Part Two: SFT \& Midtraining}{section.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Starting checkpoint and original SFT}{1}{subsection.2.1}\protected@file@percent }
+\citation{openmath}
+\citation{ultrachat}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Additional datasets and preparation}{2}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{OpenMathInstruct-2.}{2}{section*.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{UltraChat.}{2}{section*.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Evaluation and results}{2}{subsection.2.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Original-data SFT compared with the pretrained checkpoint. Left: shared validation bpb against estimated training FLOPs; the point at zero FLOPs is the pretrained model. Right: training loss against SFT update count.}}{3}{figure.1}\protected@file@percent }
+\newlabel{fig:part2-baseline}{{1}{3}{Original-data SFT compared with the pretrained checkpoint. Left: shared validation bpb against estimated training FLOPs; the point at zero FLOPs is the pretrained model. Right: training loss against SFT update count}{figure.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Part Two comparison from the same pretrained checkpoint. Examples include repetitions. Validation uses the same mixture in every row. Training minutes are the training-loop times reported by nanochat, not total Modal job or billing durations. GSM8K results cover 128 questions, not the full test set.}}{3}{table.1}\protected@file@percent }
+\newlabel{tab:part2-results}{{1}{3}{Part Two comparison from the same pretrained checkpoint. Examples include repetitions. Validation uses the same mixture in every row. Training minutes are the training-loop times reported by nanochat, not total Modal job or billing durations. GSM8K results cover 128 questions, not the full test set}{table.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces W\&B final GSM8K accuracy for the four SFT mixtures. The horizontal axis is an accuracy fraction. All models start at 0/128; exact final counts appear in Table~\ref {tab:part2-results}.}}{4}{figure.2}\protected@file@percent }
+\newlabel{fig:part2-accuracy}{{2}{4}{W\&B final GSM8K accuracy for the four SFT mixtures. The horizontal axis is an accuracy fraction. All models start at 0/128; exact final counts appear in Table~\ref {tab:part2-results}}{figure.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Learning curves and compute tradeoffs}{4}{subsection.2.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Training loss against SFT update count. Each curve uses its own training mixture; lower training loss across curves does not necessarily mean better generalization.}}{5}{figure.3}\protected@file@percent }
+\newlabel{fig:part2-training}{{3}{5}{Training loss against SFT update count. Each curve uses its own training mixture; lower training loss across curves does not necessarily mean better generalization}{figure.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Learning-rate multiplier against update count. Each run holds the multiplier constant for the first half of its epoch and then decays it linearly to zero, so larger mixtures begin warmdown later.}}{5}{figure.4}\protected@file@percent }
+\newlabel{fig:part2-lr}{{4}{5}{Learning-rate multiplier against update count. Each run holds the multiplier constant for the first half of its epoch and then decays it linearly to zero, so larger mixtures begin warmdown later}{figure.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Shared validation bpb against updates (top) and estimated training FLOPs (bottom). Final loss differences are small relative to the initial SFT improvement, while augmented mixtures require substantially more compute.}}{6}{figure.5}\protected@file@percent }
+\newlabel{fig:part2-validation}{{5}{6}{Shared validation bpb against updates (top) and estimated training FLOPs (bottom). Final loss differences are small relative to the initial SFT improvement, while augmented mixtures require substantially more compute}{figure.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Training throughput (top, tokens/s) and model FLOP utilization (bottom, \%) on one H100 for each mixture. All runs stay within a narrow band, so wall-clock differences come mainly from update count.}}{7}{figure.6}\protected@file@percent }
+\newlabel{fig:part2-throughput}{{6}{7}{Training throughput (top, tokens/s) and model FLOP utilization (bottom, \%) on one H100 for each mixture. All runs stay within a narrow band, so wall-clock differences come mainly from update count}{figure.6}{}}
+\bibcite{shao2024}{1}
+\bibcite{karpathy2025}{2}
+\bibcite{openmath}{3}
+\bibcite{ultrachat}{4}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}Limitations and midtraining status}{8}{subsection.2.5}\protected@file@percent }
+\gdef \@abspage@last{8}
