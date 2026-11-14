@@ -128,12 +128,19 @@ split by whether any calculator result was a non-integer.}
 
 \begin{itemize}
   \item \textbf{Steps 0--60 teach the format.} P(\ans{}) jumps from 0.42 to 0.88. Samples that hit the token limit drop
-  from 21\% to 0.2\%, and mean length falls from 183 to 78 tokens.
-  \item \textbf{After step 60, correctness keeps improving.} P(correct\,$|$\,\ans{}) almost doubles, from 0.11 to
-  0.20--0.23.
+  from 21\% to 0.2\%, and mean length falls from 183 to 78 tokens. At step 0 another 37\% of samples end on their own
+  without \ans{}: these are complete prose answers (median 175 tokens, almost no calculator calls) that never write an
+  answer line. By step 60 they are gone.
+  \item \textbf{After step 60, correctness keeps improving.} Accuracy over all eight samples per problem rises from
+  0.098 at step 60 to 0.138--0.152 at steps 240--420. P(correct\,$|$\,\ans{}) rises from 0.11 to 0.20--0.23, but part
+  of that rise is selection: the model increasingly declines to answer where it would be wrong (next item), and the
+  highest value (0.23, step 360) coincides with the lowest P(\ans{}) (0.62). The all-sample accuracy is the cleaner
+  measure.
   \item \textbf{A new failure appears: aborted answers.} P(\ans{}) falls back to 0.62--0.76. The model now stops
   mid-sentence, e.g. ``\ldots Lee will need 1000/''. These samples are not truncated: they end at about 50 tokens,
-  where the model samples its end-of-turn token. Early-stopped samples rise from 12\% at step 60 to 17--38\% at later evals.
+  where the model samples its end-of-turn token. Early-stopped samples rise from 12\% at step 60 to 17--38\% at later
+  evals. This is a different failure from step 0's: there the model finished a prose answer, here it stops in the middle
+  of a calculation. It explains the U-shape of the early-stop curve in Figure~\ref{fig:p3-format}.
   \item \textbf{Aborts follow non-integer intermediate results.} GSM8K answers are integers, and answers reached
   through a non-integer intermediate are right only 3--5\% of the time. After such a result, the share of samples
   that still write \ans{} fell from 0.91 early in training to 0.52 late. When every result is an integer, it fell
@@ -145,11 +152,12 @@ completed wrong answer earn the same reward, so the reward itself does not favou
 generator drops the sampled end token, and the training batch pads with masked tokens. As a result, \emph{the decision to
 stop never receives a gradient}. About 80\% of samples are wrong, and their tokens receive negative advantages.
 This lowers the probability of the sampled continuations and so raises the alternatives, including the end token,
-which is never penalized. That effect should be strongest in contexts that are usually wrong. A second, complementary
-effect comes from how the loss is normalized: it sums log-probability $\times$ advantage over every valid token in the
+which is never penalized. That effect should be strongest in contexts that are usually wrong. A second, weaker
+point concerns how the loss is normalized: it sums log-probability $\times$ advantage over every valid token in the
 batch and divides by the total token count, so every token carries the same weight. A wrong sample therefore receives
 a total push-down proportional to its length, and a short, aborted wrong answer is penalized less than a long,
-completed one. Both are hypotheses; we did not test them. The first is in the spirit of Ren and Sutherland's analysis of negative gradients
+completed one. This does not by itself make stopping more likely; it only means that the prefixes which lead to aborts
+are discouraged less than those which lead to completed wrong answers. Both are hypotheses; we did not test them. The first is in the spirit of Ren and Sutherland's analysis of negative gradients
 in fine-tuning~\cite{ren2025}, but it is not a claim they make. A direct test would include the end token in the loss.
 Part~4's format reward is an indirect test.
 
@@ -161,7 +169,8 @@ applied in the order of Table~\ref{tab:p3-errors}, and the first match wins. The
 for example, ``the answer equals one of the reference solution's intermediate results''. The calculator tool helps,
 because every computed value appears in the response and can be compared exactly. A rule matching does not prove that
 it names the cause of the error, so we read six random samples from each category and recorded how many the label
-actually describes (last column).
+actually describes (last column). Six samples give only a rough check: 0/6 or 2/6 shows that a label is unreliable, but
+cannot pin down its precision. For ``close'' and ``wrong setup'' the label restates the rule, so 6/6 is expected.
 
 Our categories line up with earlier manual analyses of GSM8K errors. Wei et al.~\cite{wei2022} split LaMDA's wrong
 chains of thought into near-misses (calculator error, symbol mapping error, one step missing) and major errors in
@@ -198,15 +207,17 @@ training. \textbf{Fits}: of six random samples, how many the label describes (th
 together). $^{\dagger}$Every sample has a false equation, but in four of six the text and the calculator disagree
 (the text says \code{200+300+170+440 =} and the model sends \code{200+300+170}); only two are mental-arithmetic slips.
 $^{\ddagger}$Describes the answer, not the cause: these answers were computed by wrong reasoning and happen to equal a
-number in the question, or to land near the reference. \code{error\_category} in \code{a4/part3/analyze\_rl.py}
+number in the question, or to land near the reference. The ``no \ans{}'' rows also hold the 132 samples (0.1\%)
+that write \ans{} with no number after it. \code{error\_category} in \code{a4/part3/analyze\_rl.py}
 implements the rules.}
 \label{tab:p3-errors}
 \end{table}
 
 \begin{itemize}
-  \item \textbf{Two families dominate.} \emph{Setup} errors (wrong setup, stopping at an intermediate step, answers that
-  equal a question number) make up about 55\% of wrong samples. \emph{Aborts} make up about 30\%, and they grow from
-  20\% to 37\% of wrong samples during training.
+  \item \textbf{Two families dominate.} \emph{Setup and reasoning} errors (wrong setup, stopping at an intermediate
+  step, answers that equal a question number, and other wrong reasoning) make up about 63\% of wrong samples; wrong setup
+  alone is 42\%. \emph{Aborts} (no \ans{}, not truncated) make up about 30\%, and they grow from 20\% to 37\% of wrong
+  samples during training.
   \item \textbf{Arithmetic is rarely the problem.} The calculator does it. False equations in the text fall from 3.8\% to
   0.9\% of wrong samples, and most of them are the model sending a different expression to the calculator than the one
   it wrote, not a mental-arithmetic slip.
@@ -223,8 +234,8 @@ implements the rules.}
 Each training problem is seen once, by one group of 16 samples. Over all 7,472 groups:
 \begin{itemize}
   \item 49\% of problems are never solved (0/16);
-  \item 35\% are solved by fewer than half the samples;
-  \item 14\% by at least half;
+  \item 35\% are solved by at most half the samples (1--8 of 16);
+  \item 14\% by more than half (9--15 of 16);
   \item 2.4\% by all 16.
 \end{itemize}
 We group problems in three ways (Figure~\ref{fig:p3-eda}):
@@ -256,7 +267,8 @@ middle and late thirds of training.}
     \item Age problems improve (0.13 to 0.18); fraction and ratio problems do not (0.19 to 0.17).
   \end{itemize}
   \item \textbf{TF-IDF clusters} do find recognisable themes: shopping (cost, buy, pay), time and rate (hours, miles),
-  ages, school, and books and pages. But they barely separate accuracy (0.15 to 0.26 late). The structure of the solution
+  ages, school, and books and pages. But one generic cluster holds 59\% of the problems, and the clusters barely
+separate accuracy (0.15 to 0.26 late). The structure of the solution
   predicts difficulty better than the topic of the question.
   \item \textbf{Tool use and length:} correct and wrong samples make about the same number of calculator calls (2.5
   against 2.4).
@@ -315,7 +327,7 @@ compare runs with the paired 8-sample metric, and call smaller differences ``not
   original's 4.55\% to 7.58\%. Much of our extra gain comes from fixing an answer format our weaker SFT model had not learned.
   \item After the format is learned, RL keeps improving correctness but teaches the model to abort, particularly after
   non-integer intermediates. Aborts reach 37\% of wrong samples late in training.
-  \item Most remaining errors are setup errors: the arithmetic is right but the expression is wrong. Difficulty is
+  \item Most remaining errors are setup and reasoning errors: typically the arithmetic is right but the expression is wrong. Difficulty is
   driven by the number of steps and by division, not by topic.
   \item Half of all groups give no gradient. Part~4 targets aborts (a format reward), setup errors
   and the groups with no gradient (a process reward on intermediate values).

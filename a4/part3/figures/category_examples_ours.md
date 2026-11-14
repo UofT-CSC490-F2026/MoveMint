@@ -2,19 +2,19 @@
 
 Rules are checked in the order of `error_category`; the first match wins.
 
-## arithmetic error (wrong sum in text, not calculator) (2037 samples, 2.1%)
+## arithmetic error (wrong sum in text, not calculator) (2032 samples, 2.1%)
 
-- step 243, problem 3893, ref **49**, pred **13**
-  - Q: Heather is going to sew 150 aprons that are to be used for a kiddie crew program. She already was able to sew  13 aprons, and today, she sewed three times as many aprons. How many aprons should she sew tomorrow if she wants to sew half of the remaining number of aprons needed?
-  - A: `Heather currently has 13 + 3 * 150 = <|python_start|>13+150<|python_end|><|output_start|>163<|output_end|>163 aprons. So, Heather needs 150 - 163 = <|python_start|>150-163<|python_end|><|output_start|>-13<|output_end|>-13 more aprons. #### 13`
+- step 283, problem 4543, ref **11**, pred **5**
+  - Q: 10 people attended class on Monday, 15 on Tuesday, and 10 on each day from Wednesday through Friday. What was the average number of people who attended class each day?
+  - A: `On Monday there were 10 people, Tuesday there were 15, Wednesday there were 10 + 10 = <|python_start|>10+15+10<|python_end|><|output_start|>35<|output_end|>35 people. To find the total number of people who attended class over the course of the week, we divide the number of people attended each day by 7, giving us 35 / 7 = <|python_start|>35/7<|python_end|><|output_start|>5.0<|output_end|>5.0. #### 5`
 
-- step 73, problem 1168, ref **21**, pred **65**
-  - Q: There is a massive rainstorm lasting 4 days.  There is an area that collects water to prevent flooding in the area.  It ends up overflowing on the 4th day.  The area can hold the equivalent of 6 feet of rain.  It can also drain out the equivalent of 3 inches of rain per day to the nearby river without causing problems.  The first day it rained 10 inches.  The second day it rained twice that much.  On the third day, it rained 50% more than the second day.  It flooded the fourth day before getting a chance to do any of the draining.  What is the minimum amount it rained on the fourth day?
-  - A: `The second day it rained twice the amount as the third day's 50/100*2=<|python_start|>50/100*2<|python_end|><|output_start|>1.0<|output_end|>1.0 On the third day it rained 50% more than the second day's 1+1=<|python_start|>1+50<|python_end|><|output_start|>51<|output_end|>51 inches The total amount of rain that overflowed the 4th day is 10+6+1+51=<|python_start|>10+6+1+51<|python_end|><|output_start|>68<|output_end|>68 inches The minimum amount of rain it rained on the fourth day is 68-3=<|python_start|>68-3<|python_end|><|output_start|>65<|output_end|>65 inches #### 65`
+- step 93, problem 1496, ref **26**, pred **19**
+  - Q: A jar on the family's counter contains change they've been saving a trip to the ice cream shop. There are 123 pennies, 85 nickels, 35 dimes, and a number of quarters. All five family members get a double scoop, which costs $3 each. After the trip, they have 48 cents left over. How many quarters were in the jar?
+  - A: `The family spent 48 cents + 3 + 5 + 48 = <|python_start|>48+3+5+48<|python_end|><|output_start|>104<|output_end|>104 cents on pennies, nickels, dimes and quarters. There are 123 - 104 = <|python_start|>123-104<|python_end|><|output_start|>19<|output_end|>19 quarters in the jar. #### 19`
 
-- step 162, problem 2606, ref **184**, pred **75**
-  - Q: When doing her exercises, Mairead runs for 40 miles, walks for 3/5 times as many miles as she ran, and walks for five times the number of miles she jogged. Calculate the total distance Mairead has covered while doing her exercises.
-  - A: `When doing her exercises, Mairead runs for 40 miles. If she jogged 3/5 times as many miles as she ran, she jogged 3/5 * 40 = 12 miles. The total distance Mairead has covered is 40 + 12 + 5 = 62 miles. So, Mairead has covered a total of 62 + 5 = 75 miles while doing her exercises. #### 75`
+- step 224, problem 3586, ref **11**, pred **16**
+  - Q: It takes 7 years for an apple tree to bear fruit. If Lydia planted a tree when she was 4 years old and is now 9 years old, how old would she be when she gets to eat an apple from her tree for the first time?
+  - A: `In 9 - 4 = <|python_start|>9-4<|python_end|><|output_start|>5<|output_end|>5 years, Lydia will be left with a apple tree. After 7 years, when Lydia is 9 years old, she will have 5 + 7 = <|python_start|>9+7<|python_end|><|output_start|>16<|output_end|>16 years old. #### 16`
 
 ## close (within 10%) (2195 samples, 2.3%)
 
@@ -68,35 +68,35 @@ Rules are checked in the order of `error_category`; the first match wins.
   - Q: A single train car can carry 60 passengers. A 747 airplane can carry 366 passengers. How many more passengers can a train with 16 cars carry than 2 airplanes?
   - A: `To find the difference, we first need to calculate the total number of passengers each type of train car can carry.   The single train car can carry 60 passengers in 60 cars. The 747 airplane can carry 366 passengers. The train car with 16 cars can carry a total of 60 (car-car) + 366 (airplane car-car-car) = 1216 passengers.   Now, let's compare these numbers to determine which car-car-car-car scenario is more desirable. A single car-car-car-car scenario could carry 16 more passengers than 2 airplanes, making the single car-car-car-car scenario more desirable, but we also need to consider other factors like costs, available seating, and fuel efficiency if fuel has not been factored into the comparison.`
 
-## no #### (stopped at a calculator call/result) (7259 samples, 7.5%)
+## no #### (stopped at a calculator call/result) (7350 samples, 7.6%)
 
-- step 388, problem 6222, ref **10**, pred **nan**
-  - Q: There are 55 people at the track meet. 30 of them are boys, and the rest are girls. Three fifths of the girls have long hair, and the rest have short hair. How many girls have short hair?
-  - A: `There are 55 - 30 = <|python_start|>55-30<|python_end|><|output_start|>25<|output_end|>25 girls at the track meet. There are (25 / 3) x 100% = <|python_start|>25/3*100<|python_end|><|output_start|>833.3333333333334<|output_end|>83`
+- step 357, problem 5717, ref **24**, pred **nan**
+  - Q: James collects all the fruits from his 2 trees.  Each tree has 20 plants.  Each plant has 1 seed and he plants 60% of those.  How many trees did he plant?
+  - A: `The trees have 20 x 2 = <|python_start|>20*2<|python_end|><|output_start|>40<|output_end|>40 plants. Each tree has 40 x 1/60 = <|python_start|>40*1/60<|python_end|><|output_start|>0.6666666666666666<|output_end|>0.`
 
-- step 117, problem 1881, ref **21**, pred **nan**
-  - Q: Mr. John jogs for 1 hour 30 minutes in the morning every day. How much time (in hours) will he have spent jogging after two weeks?
-  - A: `In a week, Mr. John jogs for 1 hour 30 minutes/day x 7 days = <|python_start|><|python_start|>`
+- step 319, problem 5110, ref **10**, pred **nan**
+  - Q: There is a road stretching 3 miles from the base camp to the chain challenge. Every 20 minutes, a car comes down the road from the base camp towards the chain challenge. How many hours have passed once 30 cars have come down the road?
+  - A: `There will be 3 miles / 20 minutes = <|python_start|>3/20<|python_end|><|output_start|>0.15<|output_end|>0.15`
 
-- step 268, problem 4290, ref **28980**, pred **nan**
-  - Q: This morning, farmer Rita's workers collected 30,000 gallons of milk and chilled it in a storage tank. They then spent the next 4 hours pumping milk at a rate of 2,880 gallons/hour from the storage tank into a milk tanker. For the next 7 hours, the workers added more milk into the storage tank, at a rate of 1,500 gallons per hour. How many gallons of milk were left in the storage tank?
-  - A: `After 4 hours pumping milk, there were 30,000/4=<|python_start|>30000/4<|python_end|><|output_start|>7500.0<|output_end|>7500.0 gallons of milk left. After 7 hours, the workers added 7500/1,500=<|python_start|>7500/`
+- step 209, problem 3358, ref **15**, pred **nan**
+  - Q: As Dan is learning to screen-print t-shirts to sell at the craft fair, he makes t-shirts, over the first hour, at the rate of one every 12 minutes. Then, in the second hour, he makes one at the rate of every 6 minutes. How many t-shirts does he make over the course of those two hours?
+  - A: `Dan makes 12/60= <|python_start|>12/60<|python_end|><|output_start|>0.2<|output_end|>0.2 or 20 shirts in the first hour. He makes 20/6= <|python_start|>20/6<|python_end|><|output_start|>3.3333333333333335<|output_end|>3.33`
 
-## no #### (stopped mid-sentence) (21018 samples, 21.8%)
+## no #### (stopped mid-sentence) (21059 samples, 21.9%)
 
-- step 390, problem 6247, ref **5**, pred **nan**
-  - Q: Tina made a large pan of brownies and cut it into 24 pieces.  She had one with lunch and dinner every day for 5 days.  Her husband snagged one per day for 5 days to take to work.  They shared 4 with dinner guests.  How many brownies were left?
-  - A: `Tina made 24 x 5 days = <|python_start|>24*5<|python_end|><|output_start|>120<|output_end|>120 brownies. Her husband snagged 1 x 5 days = <|python_start|>1*5<|python_end|><|output_start|>5<|output_end|>5 brownies per day. They shared 4 x 4 = <|python_start|>4*4<|python_end|><|output_start|>16<|output_end|>16 brownies. After her husband took away some, there were 120 - 16 - `
+- step 51, problem 820, ref **2**, pred **nan**
+  - Q: Tamara, Nora, and Lulu have been saving to pay off a $40 debt. So far, Nora has saved five times what Lulu has, but three times Tamara’s savings.  Lulu has saved $6. If they pay off the debt and divide the remaining money equally, how many dollars will each girl get?
+  - A: `Nora has five times what Lulu has, which is 5*6 =<|python_start|>5*6<|python_end|><|output_start|>30<|output_end|>30 dollars. Therefore, Tamara has 30/3*Tamara's savings = <|python_start|>30/3*Tamara's<|python_end|><|python_end|>`
 
-- step 245, problem 3927, ref **128**, pred **nan**
-  - Q: A store offers a $2 discount for every $10 purchase on any item in the store. Kataleya went to the store and bought 400 peaches sold at forty cents each. Calculate the total amount of money she paid at the store for the fruits.
-  - A: `The total cost for the peaches is 400*$0.40 = $<|python_start|>400*0.4<|python_end|><|output_start|>160.0<|output_end|>160.0. The total amount of money Kataleya paid at the store for the fruits is $160`
+- step 268, problem 4298, ref **10**, pred **nan**
+  - Q: Jack says he has 13 more notebooks in his bag than Gerald. Jack gives 5 notebooks to Paula and 6 notebooks to Mike. If Gerald has 8 notebooks, how many notebooks does Jack have left?
+  - A: `Jack has 13 + 5 = <|python_start|>13+5<|python_end|><|output_start|>18<|output_end|>18 notebooks. Jack has 18 - 6`
 
-- step 276, problem 4419, ref **277**, pred **nan**
-  - Q: Mr. Curtis has 325 chickens on his farm where 28 are roosters and the rest are hens. Twenty hens do not lay eggs while the rest of the hens do. How many egg-laying hens does Mr. Curtis have on his farm?
-  - A: `Mr. Curtis has 325 - 28 = <|python_start|>325-28<|python_end|><|output_start|>297<|output_end|>297 hens. Out of the 297 hens, only 297 - `
+- step 356, problem 5701, ref **130**, pred **nan**
+  - Q: Mark is a lawyer who works at the county courthouse every day. It takes him 5 minutes to find parking and 3 minutes to walk into the courthouse. 2 days of the week it takes him 30 minutes to get through the metal detector and the other 3 days are less crowded so he gets through in 10 minutes. How long does he spend on all these activities in a week with 5 work days?
+  - A: `First find the total time spent on the metal detector: 2 days * 30 minutes = <|python_start|>2*30<|python_end|><|output_start|>60<|output_end|>60 minutes. Then add the walking and parking minutes: 60 minutes + 5 minutes = <|python_start|>60+5<|python_end|><|output_start|>65<|output_end|>65 minutes. Finally, add the other activities: 65 minutes`
 
-## no calculator use (wrong reasoning) (329 samples, 0.3%)
+## no calculator use (wrong reasoning) (328 samples, 0.3%)
 
 - step 69, problem 1105, ref **45**, pred **5**
   - Q: The total number of years in a century is the same as the number of marbles Gideon has. If he gives 3/4 of the marbles to his sister and multiples the number of remaining marbles by 2, he gets his age five years from now. How old is Gideon now?
@@ -166,19 +166,19 @@ Rules are checked in the order of `error_category`; the first match wins.
   - Q: George wants to borrow $100 from a loan shark. The finance fee starts at 5% and doubles every week. If George plans to borrow for 2 weeks, how much in fees will he have to pay?
   - A: `After the first week, George will be charged 5% * $100 = $<|python_start|>5*100<|python_end|><|output_start|>500<|output_end|>500. After the second week, he will be charged $500 * 2 = $<|python_start|>500*2<|python_end|><|output_start|>1000<|output_end|>1000. In total, George will have to pay $500 + $1000 = $<|python_start|>500+1000<|python_end|><|output_start|>1500<|output_end|>1500 in fees. #### 1500`
 
-## wrong reasoning (other) (8187 samples, 8.5%)
+## wrong reasoning (other) (8061 samples, 8.4%)
 
-- step 136, problem 2188, ref **50**, pred **141**
-  - Q: A car manufacturing company that produces 100 cars per month wants to increase its production to reach 1800 cars per year. How many cars should the company add to the monthly production rate to reach that target?
-  - A: `The target car production is 1800 cars per year. The car manufacturing company wants to increase its production to 1800 - 100 = <|python_start|>1800-100<|python_end|><|output_start|>1700<|output_end|>1700 cars per month. So, the company should add 1700/12 = <|python_start|>1700/12<|python_end|><|output_start|>141.66666666666666<|output_end|>141.666666666666667 cars per month to its current monthly production rate. #### 141`
+- step 328, problem 5256, ref **2**, pred **1**
+  - Q: Eric has 20 marbles. He has 12 white marbles, 6 blue marbles, and the rest are green marbles. How many green marbles does Eric have?
+  - A: `Eric has 12 + 6 + 12 = <|python_start|>12+6+12<|python_end|><|output_start|>30<|output_end|>30 marbles. So, Eric has 30/20= <|python_start|>30/20<|python_end|><|output_start|>1.5<|output_end|>1.5 green marbles. #### 1`
 
-- step 124, problem 1994, ref **16**, pred **48**
-  - Q: Oliver has 4 friends that he is inviting to a party at the arcade. Game tokens cost 30 for $1. Each game costs 2 tokens. If he wants all his friends to get to play 60 games each, how much will it cost?
-  - A: `Each friend gets 60 games, so Oliver needs 4*60=$<|python_start|>4*60<|python_end|><|output_start|>240<|output_end|>240 worth of tokens. The cost of the tokens is 240*2=$<|python_start|>240*2<|python_end|><|output_start|>480<|output_end|>480. #### 48`
+- step 259, problem 4158, ref **90**, pred **2**
+  - Q: Joe sells ham and cheese sandwiches for $1.50. If a slice of bread costs $0.15, a slice of ham costs $0.25 and a slice of cheese costs $0.35, how many cents does a sandwich with one slice of each protein cost Joe to make?
+  - A: `Joe spent 1.50 + 0.25 + 0.35 = <|python_start|>1.50+0.25+0.35<|python_end|><|output_start|>2.1<|output_end|>2.1 dollars on a sandwich. Since a dollar equals 100 cents, Joe's sandwich costs 2.1 / 100 = <|python_start|>2.1/100<|python_end|><|output_start|>0.021<|output_end|>0.021 or 2 cents. #### 2`
 
-- step 185, problem 2968, ref **26**, pred **9**
-  - Q: Mitzel spent 35% of her allowance. If she spent $14, how much money is left in her allowance?
-  - A: `There are a total of $14 x 35/100 = $<|python_start|>14*35/100<|python_end|><|output_start|>4.9<|output_end|>4.9 left. So, $14 - $4.9 = <|python_start|>14-4.9<|python_end|><|output_start|>9.1<|output_end|>9.1 is left. #### 9`
+- step 63, problem 1020, ref **50**, pred **400**
+  - Q: John buys 10 packs of magic cards.  Each pack has 20 cards and 1/4 of those cards are uncommon.  How many uncommon cards did he get?
+  - A: `The packs have 10*20=<|python_start|>10*20<|python_end|><|output_start|>200<|output_end|>200 cards Uncommon\* 200\% = 400 cards #### 400`
 
 ## wrong setup (right arithmetic on the wrong expression) (40359 samples, 41.9%)
 

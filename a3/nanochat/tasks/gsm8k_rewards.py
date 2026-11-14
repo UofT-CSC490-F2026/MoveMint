@@ -20,6 +20,7 @@ Part 4 shaped rewards (motivation and hypotheses in a4/part3/HYPOTHESES.md, H4.x
 Correctness always dominates: the best wrong answer gets at most FORMAT_W + PROCESS_W < 1.
 """
 
+import math
 import re
 
 from tasks.gsm8k import extract_answer
@@ -62,7 +63,11 @@ def _canon(value):
         v = float(str(value).replace(",", "").replace("$", "").strip())
     except ValueError:
         return None
-    return f"{round(v, 4):g}"
+    if not math.isfinite(v):
+        return None
+    v = round(v, 4)
+    # Not f"{v:g}": that keeps 6 significant digits, so 2500000 and 2500000.5 would match.
+    return str(int(v)) if v == int(v) else repr(v)
 
 
 def reward_correct(conversation, text, parsed=None):

@@ -81,6 +81,17 @@ with P(correct | ####) flat or falling. Show 2–3 such outputs if seen.
 Falsified if P(####) at steps 180 and 240 is not ≥ 5 points above the baseline's, or if pass@1 at step 240 is
 below the baseline's.
 Runs: a4-rl-format (vs a4-rl-baseline-r2 @240)
+Amendment (2026-11-13, before any Part 4 run; the text above is unchanged):
+- Correction: the baseline's 8-sample accuracy at step 240 is **0.138** (= 0.743 × 0.186). The "0.145" above is the
+  logged 1-sample pass@1. The +2-point threshold applies to the 8-sample metric, against 0.138.
+- The +2.6 estimate assumes P(correct | ####) stays fixed. Part 3 found the opposite: aborts happen where the model is
+  usually wrong (after a non-integer result, answers are right 5–6% of the time). If the recovered answers are right
+  5–15% of the time, 14 points of P(####) are worth only +0.7 to +2.1 points, at or below the 2-point minimum
+  detectable effect. We keep the prediction, but a "not distinguishable" result on accuracy is likely, and then the
+  P(####) prediction is the test of the mechanism.
+- Expect P(correct | ####) to *fall* under this reward even if nothing gets worse, because fewer wrong answers are
+  hidden by aborts. Do not read that fall as worse reasoning.
+- "pass@1" in "Falsified if" means the 8-sample accuracy, tested with the paired bootstrap.
 
 ## H4.2 — Process (intermediate-value) reward improves reasoning on hard problems   (written 2026-11-13, by karkabbage)
 Reward: `--reward process` = correct + 0.2 × F1(model's calculator results, reference `<<expr=result>>` results).
@@ -109,6 +120,13 @@ Risks:
 - Calculator spam is limited by F1's precision term (unit test `test_process_resists_calculator_spam`).
 Falsified if P(correct | ####) at step 240 is not above the baseline's, or if the setup/intermediate error shares do not fall.
 Runs: a4-rl-process
+Amendment (2026-11-13, before any Part 4 run; the text above is unchanged):
+- P(correct | ####) can rise through selection alone: if this reward increases aborts (the hacking risk above), the
+  remaining answers are the easier ones. So the **primary test is the 8-sample accuracy over all samples** at step 240
+  (baseline 0.138), with the same accuracy on eval problems with ≥ 3 reference steps as the targeted check.
+  P(correct | ####) is reported next to P(####) and counts as support only if P(####) does not fall below the baseline's.
+- "Stopped at an intermediate step" samples earn high F1 by construction (their calculator results match the
+  reference's), so this reward may not reduce that category. The ≥ 5-point prediction stands for the two shares together.
 
 ## H4.3 — Combined reward is at least as good as the best single reward   (written 2026-11-13, by karkabbage)
 Reward: `--reward combined` = correct + format (0.1) + process (0.2). The best wrong answer earns 0.3 < 1.
@@ -122,5 +140,16 @@ Caveat: with r − mean advantages and no std normalisation, a larger reward spr
 Note it; there is no budget for an LR-matched control.
 Falsified if combined is more than 1 SE below the best single reward on in-training pass@1 at step 240.
 Runs: a4-rl-combined
+Amendment (2026-11-13, before any Part 4 run; the text above is unchanged):
+- Metric: "pass@1" here means the 8-sample accuracy, as in the analysis plan. Falsified if combined is below the best
+  single reward and the 95% paired-bootstrap CI of the difference excludes 0 (this replaces "more than 1 SE on
+  in-training pass@1"). A difference inside the CI is "not distinguishable", which neither supports nor falsifies H4.3.
+- The numbers quoted in H4.1–H4.3 (zero-signal 9% / 12% / 4%, 81% of all-wrong groups, mean |advantage| 0.188) come
+  from `REWARDS` in `gsm8k_rewards.py` at commit b20b8b9 (`format`, `process`, `combined`). `figures/summary.md` was
+  regenerated from that code on 2026-11-13. If the reward code changes before launch, re-run `analyze_rl.py` and
+  add a dated note here with the new numbers.
+- 2026-11-14, before any Part 4 run: fixed number matching in `process` (`_canon` rounded to 6 significant digits, so
+  e.g. 2500000 matched 2500000.5). Re-scoring all 119,552 baseline rollouts changes 0 rewards, so every number quoted
+  in H4.1–H4.3 is unchanged.
 
 ## H5.1 — (Part 5, to write before launch)

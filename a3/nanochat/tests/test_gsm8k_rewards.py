@@ -91,3 +91,43 @@ def test_process_ignores_missing_reference_steps():
     no_steps = {"messages": [{"role": "user", "content": "q"},
                              {"role": "assistant", "content": [{"type": "text", "text": "#### 3"}]}]}
     assert compute_reward("process", no_steps, resp(("1+2", "3"), answer="4"))[1]["process"] == 0.0
+
+
+def test_process_number_matching_is_exact_for_large_numbers():
+    from tasks.gsm8k_rewards import _canon
+    assert _canon("16.0") == _canon("16") == "16"
+    assert _canon("1,600") == _canon("1600.0") == "1600"
+    assert _canon("0.33333333") == _canon("0.3333")          # calculator floats: 4 decimals
+    assert _canon("2500000") != _canon("2500000.5")           # no 6-significant-digit rounding
+    assert _canon("3999998.8") != _canon("4000000")
+    assert _canon("abc") is None and _canon("inf") is None and _canon("nan") is None
+
+
+def test_combined_is_format_plus_process():
+    text = resp(("2*12", "24"), answer="5")
+    combined = compute_reward("combined", gsm_conv(), text)[1]
+    assert combined["format"] == compute_reward("format", gsm_conv(), text)[1]["format"] == FORMAT_W
+    assert combined["process"] == compute_reward("process", gsm_conv(), text)[1]["process"]
+    assert set(combined) == {"correct", "format", "process"}
+
+
+def test_stopping_without_an_answer_never_beats_answering():
+    """Hacking: do the calculator work, then stop. Under `process` alone this costs nothing (a known
+    risk, H4.2); under `format` and `combined` the same work with an answer line always earns more."""
+    work = resp(("2*12", "24"), ("24*2", "48"))
+    for name in ("format", "combined"):
+        assert compute_reward(name, gsm_conv(), work + "\n#### 99")[0] > compute_reward(name, gsm_conv(), work)[0]
+    assert compute_reward("process", gsm_conv(), work + "\n#### 99")[0] == compute_reward("process", gsm_conv(), work)[0]
+
+
+def test_a_bare_guess_earns_only_the_format_bonus():
+    for name, expected in (("format", FORMAT_W), ("process", 0.0), ("combined", FORMAT_W)):
+        assert compute_reward(name, gsm_conv(), "#### 7")[0] == expected
+
+
+def test_shaped_rewards_never_change_what_counts_as_correct():
+    for text in ("#### 16", "x\n#### 16.0", "#### 16\nmore text", resp(("48/3", "16.0")), ""):
+        base = compute_reward("correct", gsm_conv(), text)[3]
+        for name in ("format", "process", "combined"):
+            assert compute_reward(name, gsm_conv(), text)[3] == base
+

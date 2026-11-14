@@ -347,7 +347,7 @@ def analyse_run(name, ro, ev, problems, out, nanochat_dir=DEFAULT_NANOCHAT):
     per_problem = ro.groupby("example_idx").agg(solve_rate=("correct", "mean"), step=("step", "first"),
                                                  mean_tokens=("num_tokens", "mean"))
     per_problem["outcome"] = pd.cut(per_problem.solve_rate, [-0.01, 0, 0.5, 0.99, 1],
-                                    labels=["never (0/16)", "rarely (<50%)", "mostly (>=50%)", "always (16/16)"])
+                                    labels=["never (0/16)", "at most half (1-8 of 16)", "more than half (9-15 of 16)", "always (16/16)"])
     lines += ["Problem outcomes over all rollouts:", "", per_problem.outcome.value_counts().sort_index().to_markdown(), ""]
     early_late = ro[ro.phase != "middle"].groupby(["phase", "example_idx"], observed=True).correct.mean()
     lines += ["Group outcomes by phase (16 samples of one problem; all-wrong and all-right groups give no gradient):", "",

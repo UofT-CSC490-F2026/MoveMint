@@ -1,0 +1,12 @@
+# Local analysis environment for a4/part3 (analyze_rl.py, compare_original.py). CPU only.
+#   python -m venv .venv && .venv/bin/pip install -r a4/part3/requirements.txt
+# Versions are pinned because the TF-IDF k-means clusters in figures/summary.md differ between
+# scikit-learn versions even with the same seed. The committed figures were made with these.
+scikit-learn==1.9.1
+numpy==2.5.4
+scipy==1.18.1
+pandas==3.1.1
+matplotlib==3.11.2
+tabulate==0.10.0
+datasets==5.2.0
+filelock==4.2.10

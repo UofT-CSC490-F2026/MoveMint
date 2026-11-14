@@ -28,6 +28,11 @@ pass@1 = P(####) × P(correct | ####), on the fixed eval set:
 - After step 60, P(correct | ####) almost doubles (0.11 → 0.20–0.23), but P(####) *falls* (0.88 → 0.62–0.76). A new
   failure appears: the model **stops mid-sentence**, e.g. `…Lee will need 1000/`. These are not truncations: they
   end at ~50 tokens, when the model samples its end token.
+- Part of the rise in P(correct | ####) is selection (the model stops answering where it would be wrong; the 0.23 peak at
+  step 360 coincides with the lowest P(####), 0.62). The all-sample accuracy (the pass@1 column: 0.098 → 0.138–0.152)
+  is the cleaner measure of improvement.
+- Step 0's 37% "stopped early" are complete prose answers with no answer line (median 175 tokens, no calculator), a
+  different failure from the later mid-calculation aborts.
 - Aborts follow non-integer calculator results. With a non-integer intermediate, P(####) fell from 0.91 (early) to
   0.52 (late); with only integer results, from 0.82 to 0.73 (`nonint_abort_ours.png`). Answers after a non-integer
   intermediate are right only 3–5% of the time, so the model learned to "give up" in exactly the contexts that are
@@ -37,25 +42,31 @@ pass@1 = P(####) × P(correct | ####), on the fixed eval set:
 | category | all | early | late |
 |---|---|---|---|
 | wrong setup (calculator right, expression wrong) | 0.419 | 0.458 | 0.396 |
-| no #### — stopped mid-sentence | 0.218 | 0.152 | 0.254 |
+| no #### — stopped mid-sentence | 0.219 | 0.153 | 0.255 |
 | stopped at an intermediate step (answer = a reference intermediate) | 0.090 | 0.102 | 0.084 |
-| wrong reasoning (other) | 0.085 | 0.100 | 0.071 |
-| no #### — stopped at a calculator call/result | 0.075 | 0.029 | 0.107 |
-| copied a number from the question | 0.039 | 0.045 | 0.036 |
-| close (within 10%) / arithmetic in text / unit-scale | 0.023 / 0.021 / 0.014 | | |
+| wrong reasoning (other) | 0.084 | 0.097 | 0.071 |
+| no #### — stopped at a calculator call/result | 0.076 | 0.032 | 0.107 |
+| answer is a question number (rule: pred appears in the question) | 0.039 | 0.045 | 0.036 |
+| close (within 10%) / text–calculator mismatch (false equation in text) / unit-scale | 0.023 / 0.021 / 0.014 | | |
 | no #### finished text / truncated / no calculator use | 0.009 / 0.003 / 0.003 | 0.019 / 0.009 / 0.008 | |
 | sign error, format mismatch (`10.0` vs `10`) | 0.000 | | |
 
-- Two families dominate: **setup errors** (wrong expression, early stop at an intermediate, copied numbers; ~55%)
-  and **aborts** (~30%, rising from 20% to 37%).
-- Arithmetic is rarely the problem, because the calculator does it; arithmetic written in text dropped from 3.8% to 0.9%.
-- The grader's string match never costs us: 0 numerically-equal mismatches.
+- Two families dominate: **setup and reasoning errors** (wrong setup, early stop at an intermediate, question-number
+  answers, other wrong reasoning; ~63%, wrong setup alone 42%) and **aborts** (~30%, rising from 20% to 37%).
+- Arithmetic is rarely the problem, because the calculator does it. False equations in text dropped from 3.8% to 0.9%,
+  and in 4 of 6 checked cases the text and the calculator expression disagree (not a mental-arithmetic slip).
+- The grader's string match never rejects a correct number for its format: 0 numerically-equal mismatches. GSM8K has
+  some label noise (one training solution computes 120 but its answer line says `#### 140`).
+- Hand check, 6 random samples per category (rough: n = 6): no-#### 6/6, intermediate step 5/6, no calculator 6/6,
+  wrong setup 6/6, text/calculator mismatch 6/6, unit/scale 2/6, question number 0/6. "Unit/scale", "question number"
+  and "close" describe the answer, not the cause.
+- 132 samples with `####` but no number are counted in the no-#### rows (analyze_rl fix, 2026-11-13).
 - Three random examples per category: `figures/category_examples_ours.md`.
 
 ### Why these categories (for the report)
 The categories are *operational definitions*: each is a deterministic check on the logged response, applied in
-order with the first match winning. Most are true by construction. The open question is only whether the
-*name* fits the *cause*. The examples file and the literature mapping below are the justification. No hand labeling is required.
+order with the first match winning. The rule is true by construction; whether the *name* fits the *cause* is not
+(see the hand check above). The examples file and the literature mapping below are the justification. No hand labeling is required.
 
 | category | rule (all checks are on wrong samples) | by construction? | related category in the literature |
 |---|---|---|---|
@@ -64,7 +75,7 @@ order with the first match winning. Most are true by construction. The open ques
 | sign / unit-scale | pred = −ref, or ref × 10ⁿ or × 60 | yes | calculation / unit errors |
 | stopped at an intermediate step | pred is one of the reference's `<<…=x>>` results | yes, as a fact; "stopped early" is the reading | "one step missing" (Wei et al. 2022, CoT error analysis); "missing-step errors" (Wang et al. 2023, Plan-and-Solve) |
 | arithmetic error in text | an `a op b = c` written in the text is false | yes | "calculator error" (Wei et al. 2022); "calculation errors" (Wang et al. 2023) |
-| copied a number from the question | pred appears in the question | yes, as a fact | "symbol mapping" (Wei et al. 2022) |
+| answer is a question number | pred appears in the question | yes, as a fact; "copied" did not hold on inspection (0/6) | — |
 | close (within 10%) | relative error ≤ 10% | yes | — |
 | wrong setup | pred equals one of the model's own (correct) calculator results | **partly**: the arithmetic is verified correct, so the error is in *what* was computed. It cannot separate a misread question from a wrong plan | "semantic misunderstanding" (Wang et al. 2023), "semantic understanding" (Wei et al. 2022) |
 | wrong reasoning (other) | none of the above | residual | "incoherent chain of thought" (Wei et al. 2022) |
@@ -111,7 +122,7 @@ never wrote `####`. H3.1's outcome is in HYPOTHESES.md.
 Source: Karpathy's walkthrough, nanochat discussion #1 (Oct 13, 2025). Its RL section gives only a chart ("the default settings
 run for about 1.5 hours", 8 GPUs via `--nproc_per_node=8`) and the report card (GSM8K MID 0.0250 → SFT 0.0455 → RL 0.0758).
 It gives no curve values, and the W&B run is not public, so we digitised the chart (`figures/karpathy_rl.png`, same image as
-Lecture 8 slide 38) into `reference/karpathy_d20speed_digitized.csv`. The values were read off a screenshot (±0.001). His pass@8 x-axis is minutes; its 8 points are mapped in order to the 8 evals.
+Lecture 8 slide 38) into `reference/karpathy_d20speed_digitized.csv`. The values were read off a screenshot (about ±0.003). His pass@8 x-axis is minutes; its 8 points are mapped in order to the 8 evals.
 
 | | step 0 | step 240 | step 420 | gain |
 |---|---|---|---|---|

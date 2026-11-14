@@ -2,14 +2,14 @@
 
 TF-IDF clusters (top terms):
 
-- 0: number, total, does, times, did, half (n=4241)
-- 1: day, hours, week, days, hour, does (n=763)
-- 2: cost, money, costs, buy, bought, pay (n=1252)
-- 3: miles, hour, speed, hours, run, drives (n=225)
-- 4: students, class, school, girls, boys, student (n=206)
-- 5: minutes, cards, takes, long, time, hours (n=399)
-- 6: books, pages, read, book, reads, library (n=181)
-- 7: years, old, age, older, ages, younger (n=206)
+- 0: minutes, long, takes, time, hours, spend (n=359)
+- 1: books, pages, read, book, reads, library (n=181)
+- 2: number, does, total, day, times, did (n=4395)
+- 3: cost, money, costs, buy, bought, pay (n=1227)
+- 4: apples, pounds, oranges, weight, pound, weighs (n=334)
+- 5: hours, miles, hour, day, week, days (n=563)
+- 6: students, class, school, girls, boys, student (n=206)
+- 7: years, old, age, older, twice, ages (n=208)
 
 Topic counts:
 
@@ -27,12 +27,12 @@ Topic counts:
 
 Problem outcomes over all rollouts:
 
-| outcome        |   count |
-|:---------------|--------:|
-| never (0/16)   |    3657 |
-| rarely (<50%)  |    2628 |
-| mostly (>=50%) |    1010 |
-| always (16/16) |     177 |
+| outcome                     |   count |
+|:----------------------------|--------:|
+| never (0/16)                |    3657 |
+| at most half (1-8 of 16)    |    2628 |
+| more than half (9-15 of 16) |    1010 |
+| always (16/16)              |     177 |
 
 Group outcomes by phase (16 samples of one problem; all-wrong and all-right groups give no gradient):
 
@@ -74,12 +74,12 @@ Eval problems by solve rate, step 0 -> step 420 (pass@8: 0.117 -> 0.335):
 
 Counterfactual: the baseline's rollouts re-scored with each reward in gsm8k_rewards.REWARDS
 
-|                 |   groups with zero signal |   all-wrong groups that get signal |   mean |advantage| |   mean reward of wrong samples |
-|:----------------|--------------------------:|-----------------------------------:|-------------------:|-------------------------------:|
-| correct         |                     0.513 |                              0.000 |              0.144 |                          0.000 |
-| format          |                     0.094 |                              0.857 |              0.163 |                          0.069 |
-| progress        |                     0.145 |                              0.752 |              0.168 |                          0.066 |
-| format_progress |                     0.041 |                              0.963 |              0.183 |                          0.136 |
+|          |   groups with zero signal |   all-wrong groups that get signal |   mean |advantage| |   mean reward of wrong samples |
+|:---------|--------------------------:|-----------------------------------:|-------------------:|-------------------------------:|
+| correct  |                     0.513 |                              0.000 |              0.144 |                          0.000 |
+| format   |                     0.093 |                              0.859 |              0.163 |                          0.069 |
+| process  |                     0.115 |                              0.812 |              0.174 |                          0.054 |
+| combined |                     0.038 |                              0.971 |              0.188 |                          0.123 |
 
 Error categories:
 
@@ -139,14 +139,14 @@ Accuracy by TF-IDF cluster:
 
 |   cluster |   early |   middle |   late |
 |----------:|--------:|---------:|-------:|
-|         0 |   0.193 |    0.204 |  0.221 |
-|         1 |   0.158 |    0.162 |  0.162 |
-|         2 |   0.166 |    0.206 |  0.193 |
-|         3 |   0.200 |    0.178 |  0.126 |
-|         4 |   0.192 |    0.174 |  0.242 |
-|         5 |   0.184 |    0.143 |  0.200 |
-|         6 |   0.214 |    0.149 |  0.264 |
-|         7 |   0.135 |    0.109 |  0.139 |
+|         0 |   0.183 |    0.153 |  0.185 |
+|         1 |   0.211 |    0.152 |  0.262 |
+|         2 |   0.189 |    0.198 |  0.219 |
+|         3 |   0.165 |    0.206 |  0.192 |
+|         4 |   0.203 |    0.226 |  0.184 |
+|         5 |   0.174 |    0.160 |  0.147 |
+|         6 |   0.191 |    0.174 |  0.245 |
+|         7 |   0.139 |    0.109 |  0.151 |
 
 Accuracy by solution uses division:
 
