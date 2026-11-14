@@ -145,7 +145,7 @@ def _rl(base, sft_tag, sft_step, run, reward, smoke, extra, gpus, opts, eval_sft
 COMMON = dict(image=image, secrets=[secret], volumes={"/vol": volume}, retries=0, scaledown_window=2)
 
 
-@app.function(gpu="L4", cpu=4, memory=32768, timeout=3600, **COMMON)
+@app.function(gpu=["L4", "A10G", "L40S"], cpu=4, memory=32768, timeout=3600, **COMMON)
 def rl_smoke(base: str, sft_tag: str, sft_step: int, run: str, reward: str, extra: list, opts: dict):
     # One small GPU: device batch 4 keeps a d20 rollout batch inside 24 GB.
     _rl(base, sft_tag, sft_step, run, reward, True,
