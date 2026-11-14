@@ -112,6 +112,23 @@ Amendment (2026-11-13, before any Part 4 run; the text above is unchanged):
   hidden by aborts. Do not read that fall as worse reasoning.
 - "pass@1" in "Falsified if" means the 8-sample accuracy, tested with the paired bootstrap.
 
+Outcome (2026-11-14, a4-rl-format vs a4-rl-baseline-r2, 400 eval problems x 8 samples, paired bootstrap over
+problems, 95% CI; `figures/part4/compare_runs.md`): **mechanism supported, accuracy gain not distinguishable; not falsified.**
+- P(####) at steps 60-420: 0.880, 0.936, 0.848, 0.900, 0.859, 0.847, 0.844 (baseline 0.883, 0.828, 0.688, 0.743,
+  0.745, 0.616, 0.762). The ">= 0.85 at every eval" prediction is missed by under 1 point at steps 180, 360 and 420.
+  Paired difference: +15.6 [+13.2, +18.2] at step 240, +8.1 [+5.5, +10.8] at step 420, so the falsification
+  condition (not >= 5 points above the baseline) is not met.
+- 8-sample accuracy at step 420: 0.169 vs 0.152, +1.7 [-0.2, +3.6]. Below the +2-point prediction and inside the CI:
+  not distinguishable (at step 240: +0.5 [-1.5, +2.6]). It is not below the baseline, so not falsified.
+- P(correct | ####) at step 420: 0.200 vs 0.200 (lower than the baseline at steps 180-360, as the amendment expected).
+- Greedy full test: 16.91% (223/1319) vs 15.01% (198/1319), +1.9 points unpaired. The paired test waits for the
+  baseline's per-problem re-evaluation.
+- Zero-signal groups: 11% in steps 0-59, then about 18% (baseline 45-54%). The "<= 0.15 throughout" prediction is
+  missed; the re-scored estimate of 9% was too low.
+- Hacking signature not seen: mean tokens 82 (baseline 77), calculator calls 2.59 per sample (baseline 2.33).
+- Aborts after a non-integer calculator result (H3.2): P(####) given such a result is 0.84 late in training, against
+  0.52 in the baseline.
+
 ## H4.2 — Process (intermediate-value) reward improves reasoning on hard problems   (written 2026-11-13, by karkabbage)
 Reward: `--reward process` = correct + 0.2 × F1(model's calculator results, reference `<<expr=result>>` results).
 A correct answer always gets the full 0.2, so a correct answer by another route is never paid less.
@@ -146,6 +163,22 @@ Amendment (2026-11-13, before any Part 4 run; the text above is unchanged):
   P(correct | ####) is reported next to P(####) and counts as support only if P(####) does not fall below the baseline's.
 - "Stopped at an intermediate step" samples earn high F1 by construction (their calculator results match the
   reference's), so this reward may not reduce that category. The ≥ 5-point prediction stands for the two shares together.
+
+Outcome (2026-11-14, a4-rl-process vs a4-rl-baseline-r2, same method as the H4.1 outcome): **falsified.**
+- Primary test, 8-sample accuracy at step 420: 0.157 vs 0.152, +0.5 [-1.3, +2.4], not distinguishable
+  (step 240: +0.8 [-1.2, +2.9]).
+- Problems with >= 3 reference steps (265): 0.091 vs 0.095, -0.5 [-2.4, +1.4], not distinguishable.
+- P(correct | ####) at step 420: 0.210 vs 0.200, +1.0, below the +2-point prediction. P(####) 0.748 vs 0.762
+  (-1.4 [-4.1, +1.2]), so no selection effect to discount.
+- "Wrong setup" + "stopped at an intermediate step", late phase: 0.407 + 0.105 = 0.512 vs the baseline's
+  0.396 + 0.084 = 0.480. The share rose by 3 points instead of falling by 5, which meets the falsification condition.
+  (Shares are of wrong samples, so part of the rise is the smaller abort share: 0.31 vs 0.37.)
+- Greedy full test: 15.01% (198/1319), the same total as the baseline.
+- Hacking risk (stop without `####`): not seen as a rise. Late-phase abort share is 0.31 against the baseline's 0.37,
+  and P(####) drifts down as in the baseline (0.877 at step 60 to 0.748 at step 420).
+- Zero-signal groups fell as predicted (6-14% vs 45-54%), so the extra gradient did not turn into accuracy.
+- Process vs format, 8-sample accuracy at step 420: -1.2 [-3.2, +0.9]; greedy -1.9 [-3.9, +0.0] (paired, McNemar
+  exact p = 0.063). Not distinguishable.
 
 ## H4.3 — Combined reward is at least as good as the best single reward   (written 2026-11-13, by karkabbage)
 Reward: `--reward combined` = correct + format (0.1) + process (0.2). The best wrong answer earns 0.3 < 1.
