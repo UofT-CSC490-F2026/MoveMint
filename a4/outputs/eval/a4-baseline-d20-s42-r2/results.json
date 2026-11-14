@@ -1,0 +1,103 @@
+{
+  "tag": "a4-baseline-d20-s42-r2",
+  "step": 4980,
+  "smoke": false,
+  "chat_eval": {
+    "ARC-Easy": 0.2487,
+    "ARC-Challenge": 0.2329,
+    "MMLU": 0.2299
+  },
+  "core": {
+    "CORE": 0.236474,
+    "tasks": {
+      "hellaswag_zeroshot": {
+        "accuracy": 0.512049,
+        "centered": 0.349399
+      },
+      "jeopardy": {
+        "accuracy": 0.070855,
+        "centered": 0.070855
+      },
+      "bigbench_qa_wikidata": {
+        "accuracy": 0.425422,
+        "centered": 0.425422
+      },
+      "arc_easy": {
+        "accuracy": 0.673401,
+        "centered": 0.564534
+      },
+      "arc_challenge": {
+        "accuracy": 0.379693,
+        "centered": 0.172924
+      },
+      "copa": {
+        "accuracy": 0.61,
+        "centered": 0.22
+      },
+      "commonsense_qa": {
+        "accuracy": 0.395577,
+        "centered": 0.244472
+      },
+      "piqa": {
+        "accuracy": 0.723069,
+        "centered": 0.446137
+      },
+      "openbook_qa": {
+        "accuracy": 0.37,
+        "centered": 0.16
+      },
+      "lambada_openai": {
+        "accuracy": 0.407724,
+        "centered": 0.407724
+      },
+      "hellaswag": {
+        "accuracy": 0.513344,
+        "centered": 0.351125
+      },
+      "winograd": {
+        "accuracy": 0.641026,
+        "centered": 0.282051
+      },
+      "winogrande": {
+        "accuracy": 0.555643,
+        "centered": 0.111287
+      },
+      "bigbench_dyck_languages": {
+        "accuracy": 0.096,
+        "centered": 0.096
+      },
+      "agi_eval_lsat_ar": {
+        "accuracy": 0.26087,
+        "centered": 0.076087
+      },
+      "bigbench_cs_algorithms": {
+        "accuracy": 0.4,
+        "centered": 0.4
+      },
+      "bigbench_operators": {
+        "accuracy": 0.152381,
+        "centered": 0.152381
+      },
+      "bigbench_repeat_copy_logic": {
+        "accuracy": 0.03125,
+        "centered": 0.03125
+      },
+      "squad": {
+        "accuracy": 0.383917,
+        "centered": 0.383917
+      },
+      "coqa": {
+        "accuracy": 0.273331,
+        "centered": 0.273331
+      },
+      "boolq": {
+        "accuracy": 0.549235,
+        "centered": -0.186222
+      },
+      "bigbench_language_identification": {
+        "accuracy": 0.2453,
+        "centered": 0.169747
+      }
+    }
+  }
+}
