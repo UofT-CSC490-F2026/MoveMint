@@ -1,0 +1,13 @@
+{
+  "tag": "a4-d20-sft-compare-s42-original",
+  "step": 467,
+  "smoke": false,
+  "chat_eval": {
+    "ARC-Easy": 0.5581,
+    "ARC-Challenge": 0.43520000000000003,
+    "MMLU": 0.3504,
+    "GSM8K": 0.0212,
+    "HumanEval": 0.0793,
+    "ChatCORE": 0.1784
+  }
+}

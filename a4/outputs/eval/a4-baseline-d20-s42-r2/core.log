@@ -1,0 +1,35 @@
+Autodetected device type: cuda
+2026-11-13 21:19:16,743 - nanochat.common - [32m[1mINFO[0m - Distributed world size: 1
+2026-11-13 21:19:16,743 - nanochat.checkpoint_manager - [32m[1mINFO[0m - Loading model from /vol/nanochat_cache/a4/eval/a4-baseline-d20-s42-r2/base_checkpoints/a4-baseline-d20-s42-r2 with step 4980
+2026-11-13 21:19:17,788 - nanochat.checkpoint_manager - [32m[1mINFO[0m - Building model with config: {'sequence_len': 2048, 'vocab_size': 32768, 'n_layer': 20, 'n_head': 10, 'n_kv_head': 10, 'n_embd': 1280, 'window_pattern': 'SSSL', 'peri_ln': False, 'rope_pattern': 'R', 'qk_norm': True}
+Evaluating model: base_model (step 4980)
+Eval modes: core
+
+================================================================================
+CORE Evaluation
+================================================================================
+Evaluating: hellaswag_zeroshot (0-shot, type: multiple_choice)... accuracy: 0.5120 | centered: 0.3494 | time: 144.24s
+Evaluating: jeopardy (10-shot, type: language_modeling)... accuracy: 0.0709 | centered: 0.0709 | time: 30.46s
+Evaluating: bigbench_qa_wikidata (10-shot, type: language_modeling)... accuracy: 0.4254 | centered: 0.4254 | time: 288.91s
+Evaluating: arc_easy (10-shot, type: multiple_choice)... accuracy: 0.6734 | centered: 0.5645 | time: 36.90s
+Evaluating: arc_challenge (10-shot, type: multiple_choice)... accuracy: 0.3797 | centered: 0.1729 | time: 18.34s
+Evaluating: copa (0-shot, type: multiple_choice)... accuracy: 0.6100 | centered: 0.2200 | time: 1.46s
+Evaluating: commonsense_qa (10-shot, type: multiple_choice)... accuracy: 0.3956 | centered: 0.2445 | time: 18.96s
+Evaluating: piqa (10-shot, type: multiple_choice)... accuracy: 0.7231 | centered: 0.4461 | time: 27.93s
+Evaluating: openbook_qa (0-shot, type: multiple_choice)... accuracy: 0.3700 | centered: 0.1600 | time: 7.04s
+Evaluating: lambada_openai (0-shot, type: language_modeling)... accuracy: 0.4077 | centered: 0.4077 | time: 71.89s
+Evaluating: hellaswag (10-shot, type: multiple_choice)... accuracy: 0.5133 | centered: 0.3511 | time: 199.08s
+Evaluating: winograd (0-shot, type: schema)... accuracy: 0.6410 | centered: 0.2821 | time: 3.62s
+Evaluating: winogrande (0-shot, type: schema)... accuracy: 0.5556 | centered: 0.1113 | time: 17.67s
+Evaluating: bigbench_dyck_languages (10-shot, type: language_modeling)... accuracy: 0.0960 | centered: 0.0960 | time: 15.26s
+Evaluating: agi_eval_lsat_ar (3-shot, type: multiple_choice)... accuracy: 0.2609 | centered: 0.0761 | time: 4.40s
+Evaluating: bigbench_cs_algorithms (10-shot, type: language_modeling)... accuracy: 0.4000 | centered: 0.4000 | time: 19.13s
+Evaluating: bigbench_operators (10-shot, type: language_modeling)... accuracy: 0.1524 | centered: 0.1524 | time: 2.99s
+Evaluating: bigbench_repeat_copy_logic (10-shot, type: language_modeling)... accuracy: 0.0312 | centered: 0.0312 | time: 0.45s
+Evaluating: squad (10-shot, type: language_modeling)... accuracy: 0.3839 | centered: 0.3839 | time: 186.56s
+Evaluating: coqa (0-shot, type: language_modeling)... accuracy: 0.2733 | centered: 0.2733 | time: 120.53s
+Evaluating: boolq (10-shot, type: multiple_choice)... accuracy: 0.5492 | centered: -0.1862 | time: 61.88s
+Evaluating: bigbench_language_identification (10-shot, type: multiple_choice)... accuracy: 0.2453 | centered: 0.1697 | time: 320.70s
+
+Results written to: /vol/nanochat_cache/a4/eval/a4-baseline-d20-s42-r2/base_eval/a4-baseline-d20-s42-r2_004980.csv
+CORE metric: 0.2365
