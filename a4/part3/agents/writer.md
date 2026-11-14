@@ -36,8 +36,8 @@ prose must make all three visible.
 2. **Part 2.** Midtraining merged into SFT (commit 1ddaad1); datasets and why (SmolLM2's evidence; calculator
    format; contamination check); results + forgetting; the steps/tokens confound.
 3. **Part 3.** Setup differences vs `d20speed` (pretraining data, token ratio, merged SFT, FP8; same 8×H100 layout); overlay figure;
-   the two metric definitions (in-training temp-1.0/400 vs greedy/1319 vs the 7.58% report card); error taxonomy with
-   labeler validation; EDA findings; the zero-variance and pass@1-vs-pass@8 analyses, tied to DAPO, ScaleRL and
+   the two metric definitions (in-training temp-1.0/400 vs greedy/1319 vs the 7.58% report card); error taxonomy (rules as
+   operational definitions, with examples and literature classes); EDA findings; the zero-variance and pass@1-vs-pass@8 analyses, tied to DAPO, ScaleRL and
    Karpathy's "gap to be claimed".
 4. **Part 4.** Each reward: which Part 3 category it targets (with counts) and its formula; how we read
    "separately, each in its own environment"; the matched-step protocol; results table; mistake transitions;

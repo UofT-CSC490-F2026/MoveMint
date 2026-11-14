@@ -355,17 +355,21 @@ for step in range(num_steps):
     # how many groups gave no signal (all samples got the same reward), formatting/truncation.
     step_rows = [row for group in rollout_stats for row in group]
     n = max(len(step_rows), 1)
+    # Mean of each reward component (same keys on every rank for a given --reward)
+    component_names = sorted(step_rows[0]["components"]) if step_rows else []
     extra = torch.tensor([
         sum(r["correct"] for r in step_rows) / n,
         sum(len({r["reward"] for r in g}) == 1 for g in rollout_stats) / max(len(rollout_stats), 1),
         sum(r["truncated"] for r in step_rows) / n,
         sum(not r["has_marker"] for r in step_rows) / n,
         sum(r["num_tool_calls"] for r in step_rows) / n,
+        *[sum(r["components"][c] for r in step_rows) / n for c in component_names],
     ], dtype=torch.float, device=device)
     rollout_stats.clear()
     if ddp:
         dist.all_reduce(extra, op=dist.ReduceOp.AVG)
-    extra_log = dict(zip(["train_accuracy", "frac_zero_signal_groups", "frac_truncated", "frac_no_answer", "tool_calls_per_sample"], extra.tolist()))
+    extra_log = dict(zip(["train_accuracy", "frac_zero_signal_groups", "frac_truncated", "frac_no_answer", "tool_calls_per_sample",
+                          *[f"reward_{c}" for c in component_names]], extra.tolist()))
 
     # A bunch of logging for how the rollouts went this step
     mean_reward = sum(rewards_list) / len(rewards_list)

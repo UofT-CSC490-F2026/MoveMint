@@ -8,6 +8,16 @@ show up in the per-sample logs and in wandb without touching the training loop.
 
 The "correct" reward is upstream nanochat's: 1 if the number after "####"
 matches the reference, else 0. Part 4 rewards go in REWARDS below.
+
+Part 4 shaped rewards (motivation and hypotheses in a4/part3/HYPOTHESES.md, H4.x):
+  format    correct + FORMAT_W if the response ends in a parseable "#### <number>".
+            Targets the "stopped without an answer" failure, which grew from 17% to 29% of
+            training samples during the baseline run.
+  process   correct + PROCESS_W * F1 between the model's calculator outputs and the
+            reference's <<expr=result>> intermediate values (full PROCESS_W when correct).
+            Partial credit gives gradient in groups where all 16 samples are wrong.
+  combined  correct + format + process.
+Correctness always dominates: the best wrong answer gets at most FORMAT_W + PROCESS_W < 1.
 """
 
 import re
@@ -18,6 +28,10 @@ from tasks.gsm8k import extract_answer
 PYTHON_START = "<|python_start|>"
 OUTPUT_START = "<|output_start|>"
 ANSWER_RE = re.compile(r"####")
+TOOL_OUTPUT_RE = re.compile(r"<\|output_start\|>(.*?)<\|output_end\|>", re.S)
+
+FORMAT_W = 0.1   # bonus for a parseable "#### <number>" answer
+PROCESS_W = 0.2  # max bonus for matching the reference's intermediate values
 
 
 def reference_answer(conversation):
@@ -36,6 +50,21 @@ def parse_response(text):
     }
 
 
+def reference_intermediates(conversation):
+    """Results of the reference solution's <<expr=result>> calculator steps (python_output parts)."""
+    parts = conversation["messages"][-1]["content"]
+    return [p["text"] for p in parts if isinstance(p, dict) and p.get("type") == "python_output"]
+
+
+def _canon(value):
+    """'16.0', '16', '1,600' -> canonical number strings, so 16.0 matches 16. None if not a number."""
+    try:
+        v = float(str(value).replace(",", "").replace("$", "").strip())
+    except ValueError:
+        return None
+    return f"{round(v, 4):g}"
+
+
 def reward_correct(conversation, text, parsed=None):
     """Upstream nanochat reward: exact match of the final number."""
     parsed = parsed or parse_response(text)
@@ -43,9 +72,52 @@ def reward_correct(conversation, text, parsed=None):
     return {"correct": float(parsed["pred"] is not None and parsed["pred"] == ref)}
 
 
+def reward_format(conversation, text, parsed=None):
+    """correct + FORMAT_W for a parseable final answer. The marker must be in the last line,
+    so text after the answer (rambling, a second answer) does not earn the bonus."""
+    parsed = parsed or parse_response(text)
+    out = reward_correct(conversation, text, parsed)
+    last_line = text.strip().rsplit("\n", 1)[-1]
+    out["format"] = FORMAT_W * float(parsed["pred"] is not None and "####" in last_line)
+    return out
+
+
+def process_f1(conversation, text):
+    """F1 between the sets of (canonical) calculator outputs in the response and the reference's
+    intermediate results. Precision penalises spamming the calculator with extra numbers."""
+    ref = {c for c in map(_canon, reference_intermediates(conversation)) if c is not None}
+    got = {c for c in map(_canon, TOOL_OUTPUT_RE.findall(text)) if c is not None}
+    if not ref or not got:
+        return 0.0
+    hit = len(ref & got)
+    if hit == 0:
+        return 0.0
+    precision, recall = hit / len(got), hit / len(ref)
+    return 2 * precision * recall / (precision + recall)
+
+
+def reward_process(conversation, text, parsed=None):
+    """correct + PROCESS_W * F1 of intermediate values; full PROCESS_W when correct, so a correct
+    answer by a different route than the reference is never paid less."""
+    parsed = parsed or parse_response(text)
+    out = reward_correct(conversation, text, parsed)
+    out["process"] = PROCESS_W * (1.0 if out["correct"] else process_f1(conversation, text))
+    return out
+
+
+def reward_combined(conversation, text, parsed=None):
+    parsed = parsed or parse_response(text)
+    out = reward_format(conversation, text, parsed)
+    out["process"] = reward_process(conversation, text, parsed)["process"]
+    return out
+
+
 # name -> function(conversation, text, parsed) -> {component: float}
 REWARDS = {
     "correct": reward_correct,
+    "format": reward_format,
+    "process": reward_process,
+    "combined": reward_combined,
 }
 
 

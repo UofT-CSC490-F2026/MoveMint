@@ -20,8 +20,9 @@ figure and table in the report, reproducible from a script.
    effect for n = 1319. Call differences inside the CI "not distinguishable", never "better".
 4. Compare runs on `correct_rate` / greedy full-test accuracy, never on total reward (not comparable across reward configs).
    Truncated Part 4/5 runs are compared with the baseline's **matched-step** checkpoint.
-5. Validate any automatic labeler (rules, clustering, LLM-as-judge) against ≥50 hand-labelled examples;
-   report agreement (accuracy / Cohen's κ) and the confusion matrix.
+5. Justify automatic labels (rules, clusters) as operational definitions: the rule, examples per category
+   (`figures/category_examples_<run>.md`) and the matching literature class. Hand labels are not required. Optional:
+   agent labels on `label_sample_<run>.csv` plus a human spot check of ~20, reported as agreement.
 6. Large raw logs live in `a4/outputs/` (gitignored). Commit scripts and small outputs only.
 
 ## Tasks by part

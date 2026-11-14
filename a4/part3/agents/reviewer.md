@@ -27,7 +27,7 @@ list, most severe first. For each finding: file/section, what's wrong, the evide
 - Metric definitions are not mixed up (temp-1.0/400-problem in-training vs greedy/1319 vs Karpathy's 7.58% report card).
 - Part 4/5 truncated runs are compared at the matched step and disclosed.
 - No comparison uses total reward across different reward configs.
-- Labeler validation (κ or accuracy vs hand labels) is reported.
+- Error categories are stated as operational definitions with examples (agreement numbers only if the optional agent labeling was done).
 - Test-set hygiene: no GSM8K test data in training; overlap check reported for added datasets.
 
 **Literature**

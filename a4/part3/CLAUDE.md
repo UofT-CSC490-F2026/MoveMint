@@ -180,7 +180,10 @@ Statistics (Anthropic, "A statistical approach to model evals"; Miller 2024):
 - Compare models with **paired** tests on the same problems (paired bootstrap or McNemar), reporting
   the mean difference, CI and correlation.
 - State the minimum detectable effect for n = 1319 (roughly 2–3 points at our accuracy). Smaller differences are "not distinguishable".
-- In-training pass@k on 400 problems has SE ≈ ±1.3 points at ~7%. Don't over-read wiggles.
+- In-training eval noise, measured on our baseline (FINDINGS.md §7): the logged pass@1 (1 sample, 400 problems) has a paired SE of
+  ~1.7 points between two checkpoints (95% CI ±3.3, minimum detectable effect ~4.7). Per-problem accuracy over all 8 samples, paired,
+  has SE ~0.7 (CI ±1.4, MDE ~2). **Compare Part 4/5 runs with the 8-sample paired metric.** One seed per run, so seed variance is
+  not included in these numbers. Say so. Don't over-read wiggles.
 - The grader compares strings after removing commas, so `10.00` ≠ `10`. Measure how many verdicts it gets wrong in each direction (Zhu et al. 2025: grader flaws can skew scores by up to 100% relative).
 
 ## 7. Part-by-part plan (steps · outputs · skills · keep in mind)
@@ -263,13 +266,13 @@ Analyst steps:
    - seed;
    - eval noise.
 3. Error taxonomy with the rule-based categorizer (`error_category` in `a4/part3/analyze_rl.py`; it already has
-   sign / scale / stopped-at-intermediate / copied-a-number / close categories), validated on ~50 hand labels. Must cover:
+   sign / scale / stopped-at-intermediate / copied-a-number / close categories). Category labels are justified as **operational definitions** (rule + examples + related literature classes, `FINDINGS.md` §2). Hand labeling is **not required**. Optional extra evidence: an agent labels `figures/label_sample_<run>.csv`, a person spot-checks ~20, and the report gives agreement. Must cover:
    - format failure (no `####`);
    - truncated (hit 256 tokens);
    - string mismatch (numerically equal);
    - arithmetic / tool misuse;
    - wrong setup / reasoning.
-4. Clustering: embed wrong answers or questions (e5-small / EmbeddingGemma, from the course's contrastive-learning lecture) → k-means + UMAP → label the clusters by hand. Optional LLM-as-judge labels, validated against hand labels with Cohen's κ (Zheng et al. 2023).
+4. Clustering: embed wrong answers or questions (e5-small / EmbeddingGemma, from the course's contrastive-learning lecture) → k-means + UMAP → name the clusters from their top terms/examples. Optional: LLM-as-judge labels with a human spot check (Zheng et al. 2023).
 5. EDA:
    - accuracy vs difficulty (number of `<<…>>` steps in the reference, question length);
    - per-problem solve-rate histogram (0/16, mixed, 16/16) early vs late;
@@ -288,6 +291,10 @@ Readings: Cobbe 2021, DAPO, Dr. GRPO, ScaleRL (zero-variance filtering), Pipelin
 
 ### Part 4 — Complex rewards / environments (engineer implements, analyst compares; ~$70)
 Steps:
+**Chosen 2026-11-13** (evidence in `FINDINGS.md`, predictions in `HYPOTHESES.md` H4.1–H4.3):
+`format` (aborts without `####` grew from 20% to 37% of wrong samples), `process` (49% of groups are all-wrong;
+"wrong setup" is 42% of errors) and `combined`, in `gsm8k_rewards.py`. Runs: `a4-rl-{format,process,combined}`,
+`--stop-step 240 --group part4`, vs `a4-rl-baseline-r2` at step 240.
 1. Choose ≥2 rewards, each tied to a Part 3 category with counts. Candidates:
    - **format**: small bonus for a well-formed `#### <number>`;
    - **process**: fraction of the reference's intermediate `<<expr=result>>` values found in the model's calculator outputs;
@@ -411,7 +418,7 @@ Part 4 reward choice and the Part 5 distillation code. Three choices keep Saturd
 | Fri 13 afternoon | reward entries + hacking tests; smoke each; launch the **3 Part 4 runs** with `--stop-step 240` (in parallel if the workspace's GPU limit allows) + baseline step-240 eval | overlay vs Karpathy's curves; zero-variance and pass@1-vs-pass@8 analyses |
 | Fri 13 night–Sat 14 | watch runs; kill clearly broken ones at the step-60 eval | Part 4 comparisons as runs finish: transition matrix, stacked bars, summary table |
 | **Sat 14 evening** | **all Part 3–4 runs and evals finished** | first full set of Part 3–4 figures |
-| Sun 15–Wed 18 | slack: reruns, stretch runs (§4), guardrail/OOD evals | stats (CIs, paired tests), labeler validation, figure polish |
+| Sun 15–Wed 18 | slack: reruns, stretch runs (§4), guardrail/OOD evals | stats (CIs, paired tests), figure polish (optional: agent labels + spot check) |
 | **Thu 19** | **last day for any run** | final numbers frozen in `RUNS.md` / `a4/analysis/out/` |
 
 **Parts 2 and 5 (other teammates)**, for coordination: Part 2 extra-data SFT (data conversion + overlap check,

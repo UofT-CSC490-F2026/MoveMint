@@ -14,6 +14,9 @@ Outputs (in --out):
     solve_rate_by_steps.png, solve_rate_by_topic.png, ...            EDA on problem features
     problems.csv     one row per training problem: features, cluster, solve rate early/late
     errors.csv       one row per incorrect rollout: error category
+    format_vs_reasoning.png, eval_transitions.png      eval set: P(####) vs P(correct | ####); per-problem moves
+    nonint_abort.png                                  aborts after a non-integer calculator result
+    label_sample_<run>.csv                            50 wrong samples for optional agent labeling + human spot check
     summary.md       tables that go straight into the report
 """
 
@@ -38,6 +41,35 @@ CALC_RE = re.compile(r"<<([^>]+)>>")
 _NUM = r"\$?\d[\d,]*(?:\.\d+)?"
 TEXT_ARITH_RE = re.compile(rf"(?<![\d.,$])({_NUM}(?:\s*[-+*/x×]\s*{_NUM})+)\s*=\s*({_NUM})")
 TOOL_BLOCK_RE = re.compile(r"<\|python_start\|>.*?<\|output_end\|>", re.S)
+TOOL_OUTPUT_RE = re.compile(r"<\|output_start\|>(.*?)<\|output_end\|>", re.S)
+INT_RE = re.compile(r"-?\d+(\.0+)?")
+
+
+def tool_outputs(response):
+    return [o.strip() for o in TOOL_OUTPUT_RE.findall(response)]
+
+
+def has_nonint_output(response):
+    """Any calculator result that is not a whole number (GSM8K answers are integers, so this is
+    often a sign the solution has gone wrong)."""
+    return any(INT_RE.fullmatch(o) is None for o in tool_outputs(response))
+
+
+def ending(response, has_marker, truncated):
+    """How a response ends: the model samples <|assistant_end|> (or <|bos|>) itself, which is never
+    in the RL loss, so 'stopped' responses end wherever that token was sampled."""
+    if has_marker:
+        return "has ####"
+    if truncated:
+        return "truncated (256 tokens)"
+    t = response.rstrip()
+    if re.search(r"<\|output_end\|>[^<]{0,12}$", t):
+        return "stopped right after a calculator result"
+    if re.search(r"<\|python_start\|>[^<]*$", t):
+        return "stopped inside a calculator call"
+    if t.endswith((".", "!", "?")):
+        return "stopped at a sentence end, no ####"
+    return "stopped mid-sentence"
 
 # ----------------------------------------------------------------------------
 # Loading
@@ -151,7 +183,12 @@ def error_category(row, problem):
     if row["truncated"] and not row["has_marker"]:
         return "truncated (ran out of tokens)"
     if not row["has_marker"] or row["pred"] is None:
-        return "no final answer (####)"
+        end = ending(row["response"], False, False)
+        if end == "stopped at a sentence end, no ####":
+            return "no #### (finished text without an answer line)"
+        if end in ("stopped right after a calculator result", "stopped inside a calculator call"):
+            return "no #### (stopped at a calculator call/result)"
+        return "no #### (stopped mid-sentence)"
     pred, ref = _num(row["pred"]), _num(row["ref"])
     if pred is None or ref is None:
         return "unparseable answer"
@@ -175,6 +212,8 @@ def error_category(row, problem):
         return "copied a number from the question"
     if ref != 0 and abs(pred - ref) / abs(ref) <= 0.1:
         return "close (within 10%)"
+    if _num(row["pred"]) in {_num(o) for o in tool_outputs(row["response"])}:
+        return "wrong setup (right arithmetic on the wrong expression)"
     return "wrong reasoning (other)"
 
 # ----------------------------------------------------------------------------
@@ -228,7 +267,76 @@ def bar(series, title, ylabel, path, rot=30):
 
 # ----------------------------------------------------------------------------
 
-def analyse_run(name, ro, ev, problems, out):
+def analyse_eval(name, ev, out):
+    """Fixed 400-problem eval set (temp 1.0, 8 samples each) at every eval step: separates learning the
+    answer format from getting the answer right, and follows each problem from the first to the last eval."""
+    lines = []
+    ev = ev.copy()
+    ev["ending"] = [ending(r, m, t) for r, m, t in zip(ev.response, ev.has_marker, ev.truncated)]
+    g = ev.groupby("step")
+    t = pd.DataFrame({
+        "pass@1 (temp 1)": g.is_correct.mean(),
+        "P(####)": g.has_marker.mean(),
+        "P(correct | ####)": ev[ev.has_marker].groupby("step").is_correct.mean(),
+        "mean tokens": g.num_tokens.mean(),
+    })
+    t = t.join(g.ending.value_counts(normalize=True).unstack(fill_value=0).drop(columns="has ####", errors="ignore"))
+    lines += ["Eval set (400 problems x 8 samples, temp 1.0): format vs correctness by step.",
+              "pass@1 = P(####) x P(correct | ####).", "", t.to_markdown(floatfmt=".3f"), ""]
+
+    fig, ax = plt.subplots(figsize=(7, 4))
+    for col in ["pass@1 (temp 1)", "P(####)", "P(correct | ####)"]:
+        ax.plot(t.index, t[col], marker="o", label=col)
+    stop_cols = [c for c in t.columns if c.startswith("stopped")]
+    ax.plot(t.index, t[stop_cols].sum(axis=1), marker="x", ls="--", label="stopped early, no ####")
+    ax.set(xlabel="step", ylabel="fraction of samples", title=f"{name}: answer format vs correctness (eval set)")
+    ax.legend(fontsize=8); fig.tight_layout(); fig.savefig(os.path.join(out, f"format_vs_reasoning_{name}.png"), dpi=150); plt.close(fig)
+
+    # Per-problem transitions between the first and last eval
+    k = ev.groupby(["example_idx", "step"]).size().max()
+    pp = ev.groupby(["example_idx", "step"]).is_correct.mean().unstack()
+    first, last = pp.columns.min(), pp.columns.max()
+    def bucket(x):
+        return pd.Series(np.select([x == 0, x < 0.5, x < 1], [f"0/{k}", "<50%", ">=50%"], f"{k}/{k}"), index=x.index)
+    order = [f"0/{k}", "<50%", ">=50%", f"{k}/{k}"]
+    ct = pd.crosstab(bucket(pp[first]), bucket(pp[last]), rownames=[f"step {first}"], colnames=[f"step {last}"])
+    ct = ct.reindex(index=order, columns=order, fill_value=0)
+    lines += [f"Eval problems by solve rate, step {first} -> step {last} (pass@{k}: "
+              f"{(pp[first] > 0).mean():.3f} -> {(pp[last] > 0).mean():.3f}):", "", ct.to_markdown(), ""]
+    fig, ax = plt.subplots(figsize=(5, 4))
+    im = ax.imshow(ct.values, cmap="Blues")
+    ax.set(xticks=range(4), yticks=range(4), xticklabels=order, yticklabels=order,
+           xlabel=f"solve rate at step {last}", ylabel=f"solve rate at step {first}", title=f"{name}: eval problems")
+    for i in range(4):
+        for j in range(4):
+            ax.text(j, i, int(ct.values[i, j]), ha="center", va="center",
+                    color="white" if ct.values[i, j] > ct.values.max() / 2 else "black")
+    fig.colorbar(im); fig.tight_layout(); fig.savefig(os.path.join(out, f"eval_transitions_{name}.png"), dpi=150); plt.close(fig)
+    return lines
+
+
+def reward_signal(ro, nanochat_dir):
+    """Re-score the logged rollouts with every reward in REWARDS: how many groups would carry gradient?
+    (A group of 16 samples with identical rewards has zero advantage everywhere.)"""
+    sys.path.insert(0, os.path.abspath(nanochat_dir))
+    from tasks.gsm8k import GSM8K  # noqa: E402
+    from tasks.gsm8k_rewards import REWARDS, compute_reward  # noqa: E402
+    task = GSM8K("main", "train")
+    convs = {i: task.get_example(i) for i in ro.example_idx.unique()}
+    keys = ["step", "rank", "example_idx"]
+    rows, all_wrong = {}, ro.groupby(keys).correct.max().eq(0)
+    for name in REWARDS:
+        r = pd.Series([compute_reward(name, convs[e], t)[0] for e, t in zip(ro.example_idx, ro.response)], index=ro.index)
+        grp = r.groupby([ro[k] for k in keys])
+        zero = grp.std(ddof=0).lt(1e-9)
+        rows[name] = {"groups with zero signal": zero.mean(),
+                      "all-wrong groups that get signal": (~zero[all_wrong]).mean(),
+                      "mean |advantage|": (r - grp.transform("mean")).abs().mean(),
+                      "mean reward of wrong samples": r[ro.correct == 0].mean()}
+    return pd.DataFrame(rows).T
+
+
+def analyse_run(name, ro, ev, problems, out, nanochat_dir=DEFAULT_NANOCHAT):
     lines = [f"## {name}", ""]
     n_steps = ro.step.max() + 1
     ro = ro.merge(problems[["example_idx", "topic", "cluster", "ref_steps", "has_division", "q_words"]], on="example_idx")
@@ -241,12 +349,38 @@ def analyse_run(name, ro, ev, problems, out):
     per_problem["outcome"] = pd.cut(per_problem.solve_rate, [-0.01, 0, 0.5, 0.99, 1],
                                     labels=["never (0/16)", "rarely (<50%)", "mostly (>=50%)", "always (16/16)"])
     lines += ["Problem outcomes over all rollouts:", "", per_problem.outcome.value_counts().sort_index().to_markdown(), ""]
+    early_late = ro[ro.phase != "middle"].groupby(["phase", "example_idx"], observed=True).correct.mean()
+    lines += ["Group outcomes by phase (16 samples of one problem; all-wrong and all-right groups give no gradient):", "",
+              early_late.groupby("phase", observed=True).agg(**{"all wrong": lambda x: (x == 0).mean(), "mixed": lambda x: ((x > 0) & (x < 1)).mean(),
+                                                  "all right": lambda x: (x == 1).mean()}).to_markdown(floatfmt=".3f"), ""]
+
+    # Answer format over training, and aborts after non-integer calculator results
+    ro["nonint"] = ro.response.map(has_nonint_output)
+    t = ro.groupby(["phase", "nonint"], observed=True).has_marker.mean().unstack()
+    t.columns = ["P(#### | all calculator results integer)", "P(#### | some result non-integer)"]
+    t["share with a non-integer result"] = ro.groupby("phase", observed=True).nonint.mean()
+    t["accuracy | non-integer result"] = ro[ro.nonint].groupby("phase", observed=True).correct.mean()
+    lines += ["Answer format vs non-integer calculator results (rollouts):", "", t.to_markdown(floatfmt=".3f"), ""]
+    fig, ax = plt.subplots(figsize=(6, 4))
+    t.iloc[:, :2].plot.bar(ax=ax, rot=0)
+    ax.set(ylabel="fraction of samples with ####", title=f"{name}: answers given after non-integer calculator results")
+    ax.legend(fontsize=8); fig.tight_layout(); fig.savefig(os.path.join(out, f"nonint_abort_{name}.png"), dpi=150); plt.close(fig)
+
+    if not ev.empty:
+        lines += analyse_eval(name, ev, out)
+    lines += ["Counterfactual: the baseline's rollouts re-scored with each reward in gsm8k_rewards.REWARDS", "",
+              reward_signal(ro, nanochat_dir).to_markdown(floatfmt=".3f"), ""]
 
     # Error categories
     pmap = problems.set_index("example_idx").to_dict("index")
     wrong = ro[ro.correct == 0].copy()
     wrong["error"] = [error_category(r, pmap[r["example_idx"]]) for r in wrong.to_dict("records")]
     wrong.drop(columns=["response"]).to_csv(os.path.join(out, f"errors_{name}.csv"), index=False)
+    # Optional extra evidence: 50 random wrong samples for an agent to label and a person to spot-check
+    sample = wrong.sample(min(50, len(wrong)), random_state=0)
+    sample.assign(question=sample.example_idx.map(lambda i: pmap[i]["question"]), agent_label="", human_spot_check="")[
+        ["step", "example_idx", "question", "ref", "pred", "response", "error", "agent_label", "human_spot_check"]
+    ].to_csv(os.path.join(out, f"label_sample_{name}.csv"), index=False)
     counts = wrong.error.value_counts(normalize=True).rename("share of wrong samples")
     lines += ["Error categories:", "", counts.to_frame().to_markdown(floatfmt=".3f"), ""]
 
@@ -282,8 +416,18 @@ def analyse_run(name, ro, ev, problems, out):
     # A few examples per error category for the report
     lines += ["Example wrong answers (one per category):", ""]
     raw = ro[ro.correct == 0].assign(error=wrong.error.values)
+    ex = [f"# {name}: 3 random wrong samples per error category", "",
+          "Rules are checked in the order of `error_category`; the first match wins.", ""]
     for cat, g in raw.groupby("error"):
-        r = g.iloc[0]
+        ex += [f"## {cat} ({len(g)} samples, {len(g) / len(raw):.1%})", ""]
+        for r in g.sample(min(3, len(g)), random_state=0).itertuples():
+            ex += [f"- step {r.step}, problem {r.example_idx}, ref **{r.ref}**, pred **{r.pred}**",
+                   f"  - Q: {pmap[r.example_idx]['question']}".replace("\n", " "),
+                   "  - A: `" + r.response.replace("\n", " ").replace("`", "'") + "`", ""]
+    with open(os.path.join(out, f"category_examples_{name}.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(ex))
+    for cat, g in raw.groupby("error"):
+        r = g.sample(1, random_state=0).iloc[0]
         q = pmap[r.example_idx]["question"].replace("\n", " ")
         resp = r.response.replace("\n", " ")[:400]
         lines += [f"- **{cat}** (ref {r.ref}, pred {r.pred}): {q[:250]} → `{resp}`"]
@@ -314,7 +458,7 @@ def main():
     lines += ["", "Topic counts:", "", problems.topic.value_counts().to_frame().to_markdown(), ""]
     for n, (ro, ev, _) in runs.items():
         if not ro.empty:
-            lines += analyse_run(n, ro, ev, problems, args.out)
+            lines += analyse_run(n, ro, ev, problems, args.out, args.nanochat_dir)
     with open(os.path.join(args.out, "summary.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print(f"Wrote {args.out}/summary.md")

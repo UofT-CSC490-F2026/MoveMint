@@ -23,5 +23,104 @@ Prediction: in-training pass@1 rises by ≥2 points by step 467 while pass@8 ris
 % zero-variance groups stays above 50%.
 Falsified if: pass@8 rises as much as pass@1 in relative terms, or zero-variance groups < 30% throughout.
 Runs: rl-baseline
+Outcome (2026-11-13, a4-rl-baseline-r2, 400 eval problems × 8 samples, temp 1.0): pass@1 0.0125 → 0.140 at step 420
+(+12.8 points, ×11), pass@8 0.1175 → 0.335 (×2.9), so pass@1 rose far more in relative terms. Zero-signal groups:
+51% of all groups (49% all-wrong, 2% all-right). **Supported, with a caveat**: pass@8 also nearly tripled, which is
+not pure sharpening. Most of the step 0 → 60 jump is format, not reasoning. The SFT model wrote `####` in only 42% of
+eval samples, and 21% hit the 256-token limit. At step 60, 88% wrote `####`. So pass@8 at step 0 understates
+what the SFT model could already solve (see H3.2 and FINDINGS.md §1).
+
+## H3.2 — RL teaches the model to abort, because the stop token is never in the loss   (written 2026-11-13, post hoc)
+Status: **post hoc**. Found in the baseline's logs, not pre-registered. Report it as an exploratory finding.
+Observation: after step 60, eval samples that stop early without `####` (mid-sentence or right after a calculator
+result, not truncated) rise from 11% to 17–38% (step 360: 38%). P(####) falls from 0.88 to 0.62–0.76, while
+P(correct | ####) keeps rising from 0.11 to 0.20–0.23. In training rollouts, aborts concentrate after non-integer
+calculator results: P(#### | some non-integer result) fell from 0.91 (early) to 0.52 (late); with all-integer
+results it fell only from 0.82 to 0.73.
+Mechanism (our hypothesis): `Engine.generate_batch` drops the sampled `<|assistant_end|>`/`<|bos|>`, and
+`chat_rl.py` pads with mask 0, so the decision to stop never receives gradient. About 80% of samples are wrong.
+Their tokens get negative advantage, which lowers the probability of the sampled continuation and raises every
+other token, including the never-penalised stop tokens. This is most likely in contexts that are usually wrong,
+such as after a non-integer intermediate. Under 0/1 reward, an aborted wrong answer and a completed wrong answer
+earn the same reward, so nothing pushes back. Related: Ren & Sutherland, "Learning Dynamics of LLM
+Finetuning", ICLR 2025, arXiv:2407.10490. They show negative gradients reshape probability mass in non-obvious ways (the
+"squeezing effect"). Our stop-token story is a related claim, not one they make.
+Test (optional run, needs a code flag): include the terminal token in the loss for non-truncated samples.
+Predicted: the abort rate stays near its step-60 level (≤ 12%). Indirect test: H4.1.
+
+## Part 4 analysis plan (applies to H4.1–H4.3; written 2026-11-13, before any Part 4 run)
+- Comparisons: each run vs `a4-rl-baseline-r2` at step 240, on the same 400 eval problems.
+- Primary metric: per-problem accuracy over 8 samples, paired bootstrap over problems (SE ≈ 0.7 points, MDE ≈ 2 points;
+  FINDINGS.md §7). The logged pass@1 (SE ≈ 1.7) is reported but not used for decisions.
+- Secondary: greedy full-test accuracy, paired if per-problem output is available.
+- One seed per run, so seed variance is unmeasured. Differences inside the CI are "not distinguishable".
+
+## H4.1 — Format reward stops the abort drift and recovers the lost pass@1   (written 2026-11-13, by karkabbage)
+Reward: `--reward format` = correct + 0.1 × [last line has a parseable `#### <number>`] (`gsm8k_rewards.reward_format`).
+Claim: a small bonus for finishing with an answer line keeps P(####) high. Correctness given `####` keeps
+improving as in the baseline, so pass@1 = P(####) × P(correct | ####) is higher at a matched step.
+Mechanism:
+- Aborted samples now earn less than completed wrong ones, so they get a negative advantage relative to their
+  completed siblings (they are no longer neutral, H3.2).
+- Gradient returns to 86% of the all-wrong groups. Re-scoring the baseline's rollouts, zero-signal groups fall from
+  51% to 9% (FINDINGS.md §4). DAPO (Yu et al. 2025) handles zero-variance groups by filtering prompts out
+  ("dynamic sampling"). We instead add variance with a secondary, verifiable signal.
+- Rule-based format rewards next to an accuracy reward are standard: DeepSeek-R1 (DeepSeek-AI 2025) used
+  accuracy + format rewards, and avoided neural reward models because of reward hacking.
+- Format rewards are known to saturate quickly, so the effect should show by the step-60 eval.
+Prediction (vs `a4-rl-baseline-r2`, both at step 240, same SFT step 467, same seed):
+- in-training eval P(####) ≥ 0.85 at every eval from step 60 to 240 (baseline: 0.88, 0.83, 0.69, 0.74);
+- in-training accuracy (8-sample paired metric) at step 240 ≥ baseline + 2 points (baseline 0.145; P(####) 0.74 → 0.88 at a fixed
+  P(correct | ####) = 0.186 gives +2.6);
+- greedy full-test accuracy: higher, but probably within the ~2-point minimum detectable effect. Report the paired
+  difference and its CI;
+- frac_zero_signal_groups (W&B) ≤ 0.15 throughout.
+Hacking risk (Ng et al. 1999: shaping that is not potential-based can change the optimal policy): guessing
+`#### <n>` early earns the bonus cheaply. Signature: mean tokens < 40 or tool calls per sample down by > 50%,
+with P(correct | ####) flat or falling. Show 2–3 such outputs if seen.
+Falsified if P(####) at steps 180 and 240 is not ≥ 5 points above the baseline's, or if pass@1 at step 240 is
+below the baseline's.
+Runs: a4-rl-format (vs a4-rl-baseline-r2 @240)
+
+## H4.2 — Process (intermediate-value) reward improves reasoning on hard problems   (written 2026-11-13, by karkabbage)
+Reward: `--reward process` = correct + 0.2 × F1(model's calculator results, reference `<<expr=result>>` results).
+A correct answer always gets the full 0.2, so a correct answer by another route is never paid less.
+Claim: partial credit for correct intermediate values improves P(correct | ####), mostly on problems with
+≥ 3 reference steps, where the baseline gets < 20% and has almost no mixed groups.
+Mechanism:
+- 49% of groups are all-wrong (zero gradient). Process F1 gives signal in 81% of them.
+- Among wrong samples, F1 tracks how solvable the problem is: the correlation between a problem's mean wrong-sample F1
+  and its solve rate is r = 0.26. So the signal mostly points the right way.
+- The largest error class is "wrong setup", 42% of wrong samples: the calculator is right but the expression is wrong.
+  Step-level credit targets exactly that.
+- Literature: outcome vs process feedback on GSM8K (Uesato et al. 2022) and process supervision (Lightman et al. 2023)
+  find step-level signal reduces reasoning errors. GSM8K's `<<…>>` calculator annotations (Cobbe et al. 2021) give
+  us free, rule-based step labels with no learned reward model. DeepSeekMath (Shao et al. 2024, arXiv:2402.03300) runs GRPO with
+  process supervision.
+Prediction (vs baseline @240):
+- P(correct | ####) at step 240 ≥ baseline + 2 points (baseline 0.186);
+- "wrong setup" + "stopped at an intermediate step" share of wrong samples (late phase) down by ≥ 5 points
+  (baseline late: 0.396 + 0.084);
+- rollout accuracy on problems with ref_steps ≥ 4 higher than the baseline over the same steps.
+Risks:
+- It rewards the reference's route. Valid alternative routes get no partial credit when wrong.
+- Hacking: compute plausible intermediates, then stop without `####`. The process credit does not need an answer
+  line, so the abort rate may *rise*. Watch frac_no_answer.
+- Calculator spam is limited by F1's precision term (unit test `test_process_resists_calculator_spam`).
+Falsified if P(correct | ####) at step 240 is not above the baseline's, or if the setup/intermediate error shares do not fall.
+Runs: a4-rl-process
+
+## H4.3 — Combined reward is at least as good as the best single reward   (written 2026-11-13, by karkabbage)
+Reward: `--reward combined` = correct + format (0.1) + process (0.2). The best wrong answer earns 0.3 < 1.
+Claim: format fixes P(####) (H4.1) and process improves P(correct | ####) (H4.2). They act on different factors of
+pass@1, so the effects should roughly add. Format also blocks process's stop-without-answer hack.
+Zero-signal groups in the re-scored baseline rollouts: 4% (vs 51%).
+Prediction: pass@1 at step 240 ≥ the better of a4-rl-format / a4-rl-process; P(####) as in H4.1;
+P(correct | ####) as in H4.2.
+Caveat: with r − mean advantages and no std normalisation, a larger reward spread scales the update, like a higher LR
+(mean |advantage| 0.144 → 0.188 on the re-scored rollouts). A gain could partly be an effective-LR effect.
+Note it; there is no budget for an LR-matched control.
+Falsified if combined is more than 1 SE below the best single reward on in-training pass@1 at step 240.
+Runs: a4-rl-combined
 
 ## H5.1 — (Part 5, to write before launch)

@@ -48,3 +48,7 @@ Thumbs.db
 a4/part3/transfer/
 a4/outputs/
 a4/part3/transfer.zip
+
+# analyze_rl.py bulk outputs (regenerate with analyze_rl.py)
+a4/part3/figures/errors_*.csv
+a4/part3/figures/problems.csv

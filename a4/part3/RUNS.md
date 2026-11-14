@@ -20,10 +20,11 @@ Costs come from Modal's usage page (not estimates) once a run ends.
 | a4-baseline-d20-s42-r2 | pretrain | baseline pretraining | | — | 4980 | completed (used by SFT) | | | | | — |
 | a4-d20-sft-compare-s42-original | 2 | SFT, default mix; **Part 3 start point** | | 467 | 467 | completed | | | | team CoreWeave W&B | GSM8K first-128: 0.0% → 2.3% (full eval todo) |
 | a4-rl-smoke-* | 3 | L4 smoke (4 steps, `--num-steps`) | | 467 | 4 | planned | | | | | — |
-| a4-rl-baseline | 3 | replicate d20speed (8×H100) | | 467 | 467 | planned | | | | | |
-| rl-combined | 4 | all new rewards | | 467 | 240 | planned | | | | | |
-| rl-<reward-a> | 4 | reward A alone | | 467 | 240 | planned | | | | | |
-| rl-<reward-b> | 4 | reward B alone | | 467 | 240 | planned | | | | | |
+| a4-rl-baseline-r2 | 3 | replicate d20speed; **ran on 4×H100** (8×H100 attempt was killed at ~50 min, then unavailable). Same global batch: 4 problems/rank × 4 ranks | e12fd90 | 467 | 467 | completed | 2026-11-13 | 15.2 (3.81 h × 4, incl. evals) | ? (Modal usage page) | group `part3` | SFT 2.58% (34/1319) ± 0.86 → RL **15.01%** (198/1319) ± 1.93 |
+| a4-rl-baseline-r2 @240 | 4 | matched-step baseline: `--eval-only rl --run a4-rl-baseline-r2 --eval-step 240` | e12fd90 | 467 | 240 | planned (eval only) | | | | | |
+| a4-rl-format | 4 | H4.1, `--reward format` | | 467 | 240 | planned | | | | group `part4` | |
+| a4-rl-process | 4 | H4.2, `--reward process` | | 467 | 240 | planned | | | | group `part4` | |
+| a4-rl-combined | 4 | H4.3, `--reward combined` | | 467 | 240 | planned | | | | group `part4` | |
 | opd-<teacher> | 5 | H5.1 | | 467 | 240 | planned | | | | | |
 
 ## Cost ledger
@@ -32,4 +33,5 @@ Costs come from Modal's usage page (not estimates) once a run ends.
 | | pretraining so far | | | |
 
 ## Hand-off notes (newest first)
+- 2026-11-13 analyst → engineer: Part 3 analysis in `figures/summary.md` and `FINDINGS.md`; Part 4 rewards `format`, `process`, `combined` are in `gsm8k_rewards.py` with tests; hypotheses H4.1–H4.3 in `HYPOTHESES.md` (commit and push before launching). Runs need the user's OK.
 - YYYY-MM-DD role → role: what's ready, where (volume path / `modal volume get …`), what's blocked.

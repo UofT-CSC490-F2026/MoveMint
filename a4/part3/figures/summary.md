@@ -2,14 +2,14 @@
 
 TF-IDF clusters (top terms):
 
-- 0: number, total, does, times, did, half (n=4241)
-- 1: day, hours, week, days, hour, does (n=763)
-- 2: cost, money, costs, buy, bought, pay (n=1252)
-- 3: miles, hour, speed, hours, run, drives (n=225)
-- 4: students, class, school, girls, boys, student (n=206)
-- 5: minutes, cards, takes, long, time, hours (n=399)
-- 6: books, pages, read, book, reads, library (n=181)
-- 7: years, old, age, older, ages, younger (n=206)
+- 0: minutes, long, takes, time, hours, spend (n=359)
+- 1: books, pages, read, book, reads, library (n=181)
+- 2: number, does, total, day, times, did (n=4395)
+- 3: cost, money, costs, buy, bought, pay (n=1227)
+- 4: apples, pounds, oranges, weight, pound, weighs (n=334)
+- 5: hours, miles, hour, day, week, days (n=563)
+- 6: students, class, school, girls, boys, student (n=206)
+- 7: years, old, age, older, twice, ages (n=208)
 
 Topic counts:
 
@@ -34,29 +34,79 @@ Problem outcomes over all rollouts:
 | mostly (>=50%) |    1010 |
 | always (16/16) |     177 |
 
+Group outcomes by phase (16 samples of one problem; all-wrong and all-right groups give no gradient):
+
+| phase   |   all wrong |   mixed |   all right |
+|:--------|------------:|--------:|------------:|
+| early   |       0.450 |   0.532 |       0.018 |
+| late    |       0.507 |   0.462 |       0.031 |
+
+Answer format vs non-integer calculator results (rollouts):
+
+| phase   |   P(#### | all calculator results integer) |   P(#### | some result non-integer) |   share with a non-integer result |   accuracy | non-integer result |
+|:--------|-------------------------------------------:|------------------------------------:|----------------------------------:|--------------------------------:|
+| early   |                                      0.817 |                               0.913 |                             0.121 |                           0.045 |
+| middle  |                                      0.736 |                               0.615 |                             0.118 |                           0.039 |
+| late    |                                      0.733 |                               0.515 |                             0.106 |                           0.032 |
+
+Eval set (400 problems x 8 samples, temp 1.0): format vs correctness by step.
+pass@1 = P(####) x P(correct | ####).
+
+|   step |   pass@1 (temp 1) |   P(####) |   P(correct | ####) |   mean tokens |   stopped at a sentence end, no #### |   stopped inside a calculator call |   stopped mid-sentence |   stopped right after a calculator result |   truncated (256 tokens) |
+|-------:|------------------:|----------:|--------------------:|--------------:|-------------------------------------:|-----------------------------------:|-----------------------:|------------------------------------------:|-------------------------:|
+|      0 |             0.019 |     0.420 |               0.046 |       183.035 |                                0.360 |                              0.000 |                  0.006 |                                     0.001 |                    0.214 |
+|     60 |             0.098 |     0.883 |               0.111 |        77.807 |                                0.003 |                              0.004 |                  0.098 |                                     0.010 |                    0.002 |
+|    120 |             0.117 |     0.828 |               0.141 |        88.874 |                                0.002 |                              0.011 |                  0.147 |                                     0.009 |                    0.002 |
+|    180 |             0.119 |     0.688 |               0.173 |        78.271 |                                0.003 |                              0.011 |                  0.267 |                                     0.030 |                    0.000 |
+|    240 |             0.138 |     0.743 |               0.186 |        78.043 |                                0.005 |                              0.030 |                  0.175 |                                     0.047 |                    0.000 |
+|    300 |             0.144 |     0.745 |               0.193 |        75.893 |                                0.005 |                              0.040 |                  0.142 |                                     0.067 |                    0.000 |
+|    360 |             0.142 |     0.616 |               0.230 |        73.436 |                                0.006 |                              0.026 |                  0.277 |                                     0.075 |                    0.001 |
+|    420 |             0.152 |     0.762 |               0.200 |        76.683 |                                0.003 |                              0.016 |                  0.169 |                                     0.048 |                    0.000 |
+
+Eval problems by solve rate, step 0 -> step 420 (pass@8: 0.117 -> 0.335):
+
+| step 0   |   0/8 |   <50% |   >=50% |   8/8 |
+|:---------|------:|-------:|--------:|------:|
+| 0/8      |   253 |     67 |      25 |     8 |
+| <50%     |    13 |     11 |      13 |    10 |
+| >=50%    |     0 |      0 |       0 |     0 |
+| 8/8      |     0 |      0 |       0 |     0 |
+
+Counterfactual: the baseline's rollouts re-scored with each reward in gsm8k_rewards.REWARDS
+
+|          |   groups with zero signal |   all-wrong groups that get signal |   mean |advantage| |   mean reward of wrong samples |
+|:---------|--------------------------:|-----------------------------------:|-------------------:|-------------------------------:|
+| correct  |                     0.513 |                              0.000 |              0.144 |                          0.000 |
+| format   |                     0.093 |                              0.859 |              0.163 |                          0.069 |
+| process  |                     0.115 |                              0.812 |              0.174 |                          0.054 |
+| combined |                     0.038 |                              0.971 |              0.188 |                          0.123 |
+
 Error categories:
 
-| error                                                |   share of wrong samples |
-|:-----------------------------------------------------|-------------------------:|
-| wrong reasoning (other)                              |                    0.504 |
-| no final answer (####)                               |                    0.302 |
-| stopped at an intermediate step                      |                    0.090 |
-| copied a number from the question                    |                    0.039 |
-| close (within 10%)                                   |                    0.023 |
-| arithmetic error (wrong sum in text, not calculator) |                    0.021 |
-| unit/scale error (x10, x100, x60...)                 |                    0.014 |
-| no calculator use (wrong reasoning)                  |                    0.003 |
-| truncated (ran out of tokens)                        |                    0.003 |
-| sign error                                           |                    0.000 |
-| format mismatch (numerically equal)                  |                    0.000 |
+| error                                                  |   share of wrong samples |
+|:-------------------------------------------------------|-------------------------:|
+| wrong setup (right arithmetic on the wrong expression) |                    0.419 |
+| no #### (stopped mid-sentence)                         |                    0.218 |
+| stopped at an intermediate step                        |                    0.090 |
+| wrong reasoning (other)                                |                    0.085 |
+| no #### (stopped at a calculator call/result)          |                    0.075 |
+| copied a number from the question                      |                    0.039 |
+| close (within 10%)                                     |                    0.023 |
+| arithmetic error (wrong sum in text, not calculator)   |                    0.021 |
+| unit/scale error (x10, x100, x60...)                   |                    0.014 |
+| no #### (finished text without an answer line)         |                    0.009 |
+| no calculator use (wrong reasoning)                    |                    0.003 |
+| truncated (ran out of tokens)                          |                    0.003 |
+| sign error                                             |                    0.000 |
+| format mismatch (numerically equal)                    |                    0.000 |
 
 Error categories by phase:
 
-| phase   |   arithmetic error (wrong sum in text, not calculator) |   close (within 10%) |   copied a number from the question |   format mismatch (numerically equal) |   no calculator use (wrong reasoning) |   no final answer (####) |   sign error |   stopped at an intermediate step |   truncated (ran out of tokens) |   unit/scale error (x10, x100, x60...) |   wrong reasoning (other) |
-|:--------|-------------------------------------------------------:|---------------------:|------------------------------------:|--------------------------------------:|--------------------------------------:|-------------------------:|-------------:|----------------------------------:|--------------------------------:|---------------------------------------:|--------------------------:|
-| early   |                                                  0.038 |                0.024 |                               0.045 |                                 0.000 |                                 0.008 |                    0.200 |        0.000 |                             0.102 |                           0.009 |                                  0.015 |                     0.558 |
-| middle  |                                                  0.015 |                0.022 |                               0.036 |                                 0.000 |                                 0.001 |                    0.344 |        0.000 |                             0.083 |                           0.000 |                                  0.013 |                     0.485 |
-| late    |                                                  0.009 |                0.023 |                               0.036 |                                 0.000 |                                 0.002 |                    0.366 |        0.000 |                             0.084 |                           0.000 |                                  0.014 |                     0.467 |
+| phase   |   arithmetic error (wrong sum in text, not calculator) |   close (within 10%) |   copied a number from the question |   format mismatch (numerically equal) |   no #### (finished text without an answer line) |   no #### (stopped at a calculator call/result) |   no #### (stopped mid-sentence) |   no calculator use (wrong reasoning) |   sign error |   stopped at an intermediate step |   truncated (ran out of tokens) |   unit/scale error (x10, x100, x60...) |   wrong reasoning (other) |   wrong setup (right arithmetic on the wrong expression) |
+|:--------|-------------------------------------------------------:|---------------------:|------------------------------------:|--------------------------------------:|-------------------------------------------------:|------------------------------------------------:|---------------------------------:|--------------------------------------:|-------------:|----------------------------------:|--------------------------------:|---------------------------------------:|--------------------------:|---------------------------------------------------------:|
+| early   |                                                  0.038 |                0.024 |                               0.045 |                                 0.000 |                                            0.019 |                                           0.029 |                            0.152 |                                 0.008 |        0.000 |                             0.102 |                           0.009 |                                  0.015 |                     0.100 |                                                    0.458 |
+| middle  |                                                  0.015 |                0.022 |                               0.036 |                                 0.000 |                                            0.003 |                                           0.092 |                            0.249 |                                 0.001 |        0.000 |                             0.083 |                           0.000 |                                  0.013 |                     0.083 |                                                    0.402 |
+| late    |                                                  0.009 |                0.023 |                               0.036 |                                 0.000 |                                            0.005 |                                           0.107 |                            0.254 |                                 0.002 |        0.000 |                             0.084 |                           0.000 |                                  0.014 |                     0.071 |                                                    0.396 |
 
 Accuracy by reference calculation steps:
 
@@ -89,14 +139,14 @@ Accuracy by TF-IDF cluster:
 
 |   cluster |   early |   middle |   late |
 |----------:|--------:|---------:|-------:|
-|         0 |   0.193 |    0.204 |  0.221 |
-|         1 |   0.158 |    0.162 |  0.162 |
-|         2 |   0.166 |    0.206 |  0.193 |
-|         3 |   0.200 |    0.178 |  0.126 |
-|         4 |   0.192 |    0.174 |  0.242 |
-|         5 |   0.184 |    0.143 |  0.200 |
-|         6 |   0.214 |    0.149 |  0.264 |
-|         7 |   0.135 |    0.109 |  0.139 |
+|         0 |   0.183 |    0.153 |  0.185 |
+|         1 |   0.211 |    0.152 |  0.262 |
+|         2 |   0.189 |    0.198 |  0.219 |
+|         3 |   0.165 |    0.206 |  0.192 |
+|         4 |   0.203 |    0.226 |  0.184 |
+|         5 |   0.174 |    0.160 |  0.147 |
+|         6 |   0.191 |    0.174 |  0.245 |
+|         7 |   0.139 |    0.109 |  0.151 |
 
 Accuracy by solution uses division:
 
@@ -114,14 +164,17 @@ Calculator calls per sample:
 
 Example wrong answers (one per category):
 
-- **arithmetic error (wrong sum in text, not calculator)** (ref 16, pred 1): Mimi picked up 2 dozen seashells on the beach.  Kyle found twice as many shells as Mimi and put them in his pocket. Leigh grabbed one-third of the shells that Kyle found.  How many seashells did Leigh have? → `Mimi has 2 dozen seashells. Kyle has twice as many shells as Mimi, so she has 2 x 2 = 4 shells. Leigh found one-third of the shells that Kyle found, so she has 4 / 3 = 1/3 of a shell. The total number of seashells Leigh has is 1/3 x 2 dozen = 1/3 of a dozen. To find the number of seashells Leigh has, we multiply the number of shells she has by 12: 1/3 x 1/3 = 1/9 of a dozen. Therefore, Leigh has 1`
-- **close (within 10%)** (ref 16, pred 17): Mimi picked up 2 dozen seashells on the beach.  Kyle found twice as many shells as Mimi and put them in his pocket. Leigh grabbed one-third of the shells that Kyle found.  How many seashells did Leigh have? → `Mimi has 2 x 12 = <|python_start|>2*12<|python_end|><|output_start|>24<|output_end|>24 sea shells. Kyle has 24 x 2 = <|python_start|>24*2<|python_end|><|output_start|>48<|output_end|>48 sea shells. Leigh has 48/3 = <|python_start|>48/3<|python_end|><|output_start|>16.0<|output_end|>16.0 sea shells. So Leigh has 16 + 1 = <|python_start|>16+1<|python_end|><|output_start|>17<|output_end|>17 sea shell`
-- **copied a number from the question** (ref 36, pred 5): Eric sorted 150 colored pencils into 5 containers for his art class. Before class, another teacher brought him 30 more pencils. How many can he evenly distribute between the five containers now? → `Before Eric had a chance to pick up any more pencils, he was sorted into 150/5=<|python_start|>150/5<|python_end|><|output_start|>30.0<|output_end|>30 containers Then he added 30 more, bringing the total to 150+30=<|python_start|>150+30<|python_end|><|output_start|>180<|output_end|>180 However, this was not done by placing 180/5=<|python_start|>180/5<|python_end|><|output_start|>36.0<|output_end|>`
-- **format mismatch (numerically equal)** (ref 2, pred 2.0): Trace has five shopping bags that weigh the same amount as Gordon’s two shopping bags. One of Gordon’s shopping bags weighs three pounds and the other weighs seven. Trace’s shopping bags all weigh the same amount. How many pounds does one of Trace’s  → `Gordon’s bags weigh 3 + 7 = <|python_start|>3+7<|python_end|><|output_start|>10<|output_end|>10 pounds. Trace’s five bags all weigh the same amount so each bag weighs 10 / 5 = <|python_start|>10/5<|python_end|><|output_start|>2.0<|output_end|>2.0 pounds. #### 2.0`
-- **no calculator use (wrong reasoning)** (ref 16, pred 64): Mimi picked up 2 dozen seashells on the beach.  Kyle found twice as many shells as Mimi and put them in his pocket. Leigh grabbed one-third of the shells that Kyle found.  How many seashells did Leigh have? → `Mimi picked up 2 dozen seashells, which is equal to 2 x 12 = 24 seashells. Kyle found twice as many shells as Mimi, so Kyle found 2 x 24 = 48 shells. Leigh found one-third of the shells that Kyle found, which is equal to 48/3 = 16 shells. Leigh found 2 x 16 = 32 seashells. The total number of seashells that Leigh found is 32. Leigh found 2 x 32 = 64 seashells. So, Leigh has 64 seashells. #### 64 T`
-- **no final answer (####)** (ref 16, pred nan): Mimi picked up 2 dozen seashells on the beach.  Kyle found twice as many shells as Mimi and put them in his pocket. Leigh grabbed one-third of the shells that Kyle found.  How many seashells did Leigh have? → `To find the total number of seashells Mimi, Kyle, and Leigh have, we need to add their number of shells. Mimi picked up 2 dozen shells and the other three, so the total number for all of them is 2 + 3 + 1 + 0 = 6. Adding the number of Kyle's shells, we get 6 + 2 + 1 = 10 seashells. Adding the number of Leigh's shells, we get 10 + 1 = 11 seashells.  The total number of seashells for all of them is `
-- **sign error** (ref 300, pred -300): John bought a tennis racket. He also bought sneakers that cost $200 and a sports outfit that cost $250. He spent a total of $750 for all those items. What was the price of the racket? → `Total spent on athletic shoes is $200 + $250 = $<|python_start|>200+250<|python_end|><|output_start|>450<|output_end|>450. The price of the racket is $450 - $750 = $<|python_start|>450-750<|python_end|><|output_start|>-300<|output_end|>-300. #### -300`
-- **stopped at an intermediate step** (ref 16, pred 48): Mimi picked up 2 dozen seashells on the beach.  Kyle found twice as many shells as Mimi and put them in his pocket. Leigh grabbed one-third of the shells that Kyle found.  How many seashells did Leigh have? → `Mimi has 2 x 12 = <|python_start|>2*12<|python_end|><|output_start|>24<|output_end|>24 seashells Kyle found 24 x 2 = <|python_start|>24*2<|python_end|><|output_start|>48<|output_end|>48 seashells Leigh found 48 / 3 = <<48/3=5>>5 shells Leigh has <|python_start|>48<|python_end|><|output_start|>48<|output_end|>48 seashells #### 48`
-- **truncated (ran out of tokens)** (ref 15, pred nan): Ezekiel hikes as a hobby. This past summer, he did a challenging three-day hike across 50 kilometers of wilderness. The first day, he covered 10 kilometers of steep mountainside. The second day was flatter and he was able to cover half the full hike  → `To determine how many kilometers Ezekiel needs to hike on the third day to finish the hike, we can use a similar approach to his first day. On the first day, Ezekiel covered 10 kilometers of steep terrain. Since the full hike on the first day was 50 kilometers, and we know the total number of kilometers needs to be covered on the third day, we can set up an equation.  Let's denote the distance cov`
-- **unit/scale error (x10, x100, x60...)** (ref 100, pred 10): James takes 5 oranges and breaks each orange into 8 pieces.  He splits the pieces between 4 people.  If an orange has 80 calories how many calories does each person get? → `He makes 5*8=<|python_start|>5*8<|python_end|><|output_start|>40<|output_end|>40 pieces So each person gets 40/4=<|python_start|>40/4<|python_end|><|output_start|>10.0<|output_end|>10.0 calories #### 10`
-- **wrong reasoning (other)** (ref 16, pred 64): Mimi picked up 2 dozen seashells on the beach.  Kyle found twice as many shells as Mimi and put them in his pocket. Leigh grabbed one-third of the shells that Kyle found.  How many seashells did Leigh have? → `Mimi has 2 dozens of seashells, since 1 dozen is equal to 12, and 2 dozens are 2 x 12 = <|python_start|>2*12<|python_end|><|output_start|>24<|output_end|>24 seashells. Kyle has twice as many shells as Mimi, since Mimi has 24 seashells and Kyle has 2 * 24 = <|python_start|>2*24<|python_end|><|output_start|>48<|output_end|>48 shells. Leigh has one-third of the seashells that Kyle found, which is 48/`
+- **arithmetic error (wrong sum in text, not calculator)** (ref 49, pred 13): Heather is going to sew 150 aprons that are to be used for a kiddie crew program. She already was able to sew  13 aprons, and today, she sewed three times as many aprons. How many aprons should she sew tomorrow if she wants to sew half of the remaini → `Heather currently has 13 + 3 * 150 = <|python_start|>13+150<|python_end|><|output_start|>163<|output_end|>163 aprons. So, Heather needs 150 - 163 = <|python_start|>150-163<|python_end|><|output_start|>-13<|output_end|>-13 more aprons. #### 13`
+- **close (within 10%)** (ref 98, pred 105): Cowboy Mickey and cowgirl Minnie train horses for a living.  On average, Mickey mounts six less than twice as many horses per day as does Minnie,  while Minnie mounts three more horses per day than there are days in a week.  How many horses does Mick → `Twice as many horses as Minnie mounts per day is 6 x 2 = <|python_start|>6*2<|python_end|><|output_start|>12<|output_end|>12 horses. So, Mickey mounts 12 + 3 = <|python_start|>12+3<|python_end|><|output_start|>15<|output_end|>15 horses per day. In a week, there are 7 days, so Mickey mounts 15 x 7 = <|python_start|>15*7<|python_end|><|output_start|>105<|output_end|>105 horses. #### 105`
+- **copied a number from the question** (ref 18, pred 3): A truck driver’s heavy semi truck can go 3 miles per gallon of gas. The truck driver needs to put gas in his truck at one gas station, but wants to put the minimum amount he needs to get him to a much cheaper gas station 90 miles away. He already has → `The truck driver will need 12 - 3 = <|python_start|>12-3<|python_end|><|output_start|>9<|output_end|>9 gallons of gas to go 90 miles. The truck driver already has 12 / 2 = <|python_start|>12/2<|python_end|><|output_start|>6.0<|output_end|>6.0 gallons of gas in his tank. The truck driver will need 9 - 6 = <|python_start|>9-6<|python_end|><|output_start|>3<|output_end|>3 more gallons of gas. #### 3`
+- **format mismatch (numerically equal)** (ref 3, pred 3.0): Niko has bought 9 pairs of socks that cost $2 each and plans to resell them. He wants to gain 25% profit from four of the pairs of socks and $0.2 profit each for the other 5 pairs of socks. How much will his total profit be? → `Niko will earn $2 x 25/100 = $<|python_start|>2*25/100<|python_end|><|output_start|>0.5<|output_end|>0.5 profit for each of the first four pairs of socks. So, the earnings for each pair of socks is $0.5 x 4 = $<|python_start|>0.5*4<|python_end|><|output_start|>2.0<|output_end|>2.0. His earnings for the fifth pair of socks are $0.2 x 5 = $<|python_start|>0.2*5<|python_end|><|output_start|>1.0<|outp`
+- **no #### (finished text without an answer line)** (ref 3, pred nan): When Harriett vacuumed the sofa and chair she found 10 quarters, 3 dimes, 3 nickels, and 5 pennies.  How much money did Harriett find? → `She found 10 quarters, 3 dimes, 3 nickels, and 5 pennies so she found 10+3+3+5 = <|python_start|>10+3+3+5<|python_end|><|output_start|>21<|output_end|>21 items All her items cost $21, so Harriett found $21 total cost.`
+- **no #### (stopped at a calculator call/result)** (ref 10, pred nan): There are 55 people at the track meet. 30 of them are boys, and the rest are girls. Three fifths of the girls have long hair, and the rest have short hair. How many girls have short hair? → `There are 55 - 30 = <|python_start|>55-30<|python_end|><|output_start|>25<|output_end|>25 girls at the track meet. There are (25 / 3) x 100% = <|python_start|>25/3*100<|python_end|><|output_start|>833.3333333333334<|output_end|>83`
+- **no #### (stopped mid-sentence)** (ref 5, pred nan): Tina made a large pan of brownies and cut it into 24 pieces.  She had one with lunch and dinner every day for 5 days.  Her husband snagged one per day for 5 days to take to work.  They shared 4 with dinner guests.  How many brownies were left? → `Tina made 24 x 5 days = <|python_start|>24*5<|python_end|><|output_start|>120<|output_end|>120 brownies. Her husband snagged 1 x 5 days = <|python_start|>1*5<|python_end|><|output_start|>5<|output_end|>5 brownies per day. They shared 4 x 4 = <|python_start|>4*4<|python_end|><|output_start|>16<|output_end|>16 brownies. After her husband took away some, there were 120 - 16 - `
+- **no calculator use (wrong reasoning)** (ref 45, pred 5): The total number of years in a century is the same as the number of marbles Gideon has. If he gives 3/4 of the marbles to his sister and multiples the number of remaining marbles by 2, he gets his age five years from now. How old is Gideon now? → `Gideon has 3/4* the number of marbles as of his age, which is 3/4* the total number of marbles in a century, or 9 marbles. Gideon gives his sister 3/4* the number of marbles he has, which is 9 marbles. After giving his sister his age, Gideon is 5 years old. #### 5`
+- **sign error** (ref 25, pred -25): Leila went to the supermarket to buy food for the Christmas party. She bought apples for 5€, sugar for 3€ and carrots for 17€. She paid with a 50€ bill. How much money does the saleswoman return to her? → `In total, Leila spent 5 + 3 + 17 = <|python_start|>5+3+17<|python_end|><|output_start|>25<|output_end|>25€ on food. The saleswoman should return 25 - 50 = <|python_start|>25-50<|python_end|><|output_start|>-25<|output_end|>-25€ to her. #### -25`
+- **stopped at an intermediate step** (ref 12, pred 6): Last night, Olive charged her phone for 10 hours. Assuming each hour of charge lasts the phone 2 hours of use, calculate the total time Olive would be able to use her phone before it goes off if she charges it for 3/5 of the time she charged the phon → `If Olive charged her phone for 10 hours, the phone would have lasted 10*2= <|python_start|>10*2<|python_end|><|output_start|>20<|output_end|>20 hours. If she charges it for 3/5 of the time she charged the phone last night, she would have used 3/5*20= <|python_start|>3/5*20<|python_end|><|output_start|>12.0<|output_end|>12.0 hours. Since the phone goes off at 2 hours from a full charge, Olive would`
+- **truncated (ran out of tokens)** (ref 14, pred nan): Pat’s computer password is made up of several kinds of alphanumeric and symbol characters for security. He uses a string of eight random lowercase letters, a string half that length of alternating upper case letters and numbers, and one symbol on eac → `The lowercase letters are 8 / 2 = <|python_start|>8/2<|python_end|><|output_start|>4.0<|output_end|>4.0 characters long. The alternating uppercase letters are A A B A C T A C L A L E C R A R E T A E R S C T C T A The numbers are 1  2  3  4  5  6  7  8  9  10 11 12 13 14 15 16 20 25 30 35 50 60 70 75 80 90 100 125 150 211 311 551 600 855 1100 171 237 318 529 641 915 1234 1880 1380 1530 1750 2000 31`
+- **unit/scale error (x10, x100, x60...)** (ref 12, pred 1200): Every ten minutes during sunset, the sky changes to a new color. How many colors did the sky turn over the two hours of a long summer sunset if each hour is sixty minutes long? → `At 60 minutes per hour, the sky changes color every 2 * 60 = <|python_start|>60*2<|python_end|><|output_start|>120<|output_end|>120 minutes. During the two hours of sunset, the sky turned 120 * 10 = <|python_start|>120*10<|python_end|><|output_start|>1200<|output_end|>1200 colors. #### 1200`
+- **wrong reasoning (other)** (ref 50, pred 141): A car manufacturing company that produces 100 cars per month wants to increase its production to reach 1800 cars per year. How many cars should the company add to the monthly production rate to reach that target? → `The target car production is 1800 cars per year. The car manufacturing company wants to increase its production to 1800 - 100 = <|python_start|>1800-100<|python_end|><|output_start|>1700<|output_end|>1700 cars per month. So, the company should add 1700/12 = <|python_start|>1700/12<|python_end|><|output_start|>141.66666666666666<|output_end|>141.666666666666667 cars per month to its current monthly`
+- **wrong setup (right arithmetic on the wrong expression)** (ref 30, pred 38): Marianne was 20 years old when Bella was 8 years old. How old will Marianne be when Bella turns 18? → `Since Bella was 8 years old when Marianne was 20, that means she was 20 - 8 = <|python_start|>20-8<|python_end|><|output_start|>12<|output_end|>12 years old when Marianne was 8 years old. So, Marianne is 20 + 12 = <|python_start|>20+12<|python_end|><|output_start|>32<|output_end|>32 years old now. Bella turns 18 in 18 - 12 = <|python_start|>18-12<|python_end|><|output_start|>6<|output_end|>6 years`
