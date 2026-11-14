@@ -54,3 +54,6 @@ a4/part3/figures/errors_*.csv
 a4/part3/figures/problems.csv
 a4/part3/figures/part4/errors_*.csv
 a4/part3/figures/part4/problems.csv
+
+# local copies of SFT weights/tokenizer for uploading to personal Modal volumes
+sft_copy/

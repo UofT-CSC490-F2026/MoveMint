@@ -204,4 +204,21 @@ Amendment (2026-11-13, before any Part 4 run; the text above is unchanged):
   e.g. 2500000 matched 2500000.5). Re-scoring all 119,552 baseline rollouts changes 0 rewards, so every number quoted
   in H4.1–H4.3 is unchanged.
 
+Outcome (2026-11-14, a4-rl-combined vs a4-rl-baseline-r2, same method as the H4.1 outcome): **not distinguishable
+from the best single reward; not falsified, not supported.**
+- 8-sample accuracy at step 420: 0.164 vs baseline 0.152, +1.2 [-0.8, +3.2] (step 240: +1.7 [-0.3, +3.8]). Against
+  the best single reward (format, 0.169) it is 0.5 points lower, unpaired. The paired combined - format test needs
+  Karyna's `a4-rl-format` eval logs in one `compare_runs.py` call; a -0.5 gap cannot exclude 0 at SE ~0.7.
+- P(####) at steps 60-420: 0.797, 0.886, 0.788, 0.844, 0.828, 0.879, 0.816; paired vs baseline +10.1 [+7.4, +12.8]
+  at step 240 and +5.3 [+2.6, +8.1] at step 420. H4.1's ">= 0.85 at every eval" is missed at 5 of 7 evals, and the
+  gain at 420 is smaller than format alone (+8.1).
+- P(correct | ####) at step 420: 0.201 vs 0.200, below H4.2's +2 points, as in the process run.
+- Problems with >= 3 reference steps: 0.103 vs 0.095, +0.8 [-1.4, +3.0], not distinguishable.
+- Greedy full test: 16.22% (214/1319) vs 15.01% (baseline) and 16.91% (format), unpaired. Per-problem greedy output
+  is on the volume (`greedy_rl/`) but not yet downloaded.
+- Zero-signal groups: 1% in steps 0-59, rising to 8% late (baseline 45-54%). Mean |advantage| 0.190 vs the
+  baseline's 0.144, as predicted (0.188), so the effective-LR caveat applies to any gain.
+- Wrong samples earn 0.08 format and 0.057 process on average; 58% of wrong samples get some process credit.
+- Hacking signature not seen: late-phase mean tokens 79.5 (baseline 76.6), calculator calls 2.50 (baseline 2.32).
+
 ## H5.1 — (Part 5, to write before launch)
