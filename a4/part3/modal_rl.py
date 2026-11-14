@@ -124,11 +124,12 @@ def _rl(base, sft_tag, sft_step, run, reward, smoke, extra, gpus, opts, eval_sft
         _run([*torchrun, "scripts.chat_rl", *args], env, log_dir / "rl.log")
         # Greedy GSM8K on the full test set, the same eval as Karpathy's report card (SFT 0.0455, RL 0.0758).
         limit = ["-x", "32"] if smoke else []
-        _run([*torchrun, "scripts.chat_eval", "-i", "rl", "-a", "GSM8K", "-g", run, *limit],
-             env, log_dir / "eval_rl.log")
+        # --save-outputs: per-problem results (greedy_rl/GSM8K_rank*.jsonl) for paired tests between runs
+        _run([*torchrun, "scripts.chat_eval", "-i", "rl", "-a", "GSM8K", "-g", run, *limit,
+              "--save-outputs", str(log_dir / "greedy_rl")], env, log_dir / "eval_rl.log")
         if eval_sft:  # the same eval on the starting SFT checkpoint, for the before/after comparison
-            _run([*torchrun, "scripts.chat_eval", "-i", "sft", "-a", "GSM8K", "-g", sft_tag],
-                 env, log_dir / "eval_sft.log")
+            _run([*torchrun, "scripts.chat_eval", "-i", "sft", "-a", "GSM8K", "-g", sft_tag,
+                  "--save-outputs", str(log_dir / "greedy_sft")], env, log_dir / "eval_sft.log")
         status["status"] = "completed"
     except BaseException as error:
         if status["status"] != "killed":  # keep the SIGTERM handler's record
@@ -177,7 +178,7 @@ def evaluate(base: str, source: str, tag: str, step: int, log_name: str):
     env = dict(os.environ, NANOCHAT_BASE_DIR=str(base_dir), PYTHONUNBUFFERED="1")
     try:
         _run(["uv", "run", "python", "-m", "scripts.chat_eval", "-i", source, "-a", "GSM8K",
-              "-g", tag, "-s", str(step)], env, log_path)
+              "-g", tag, "-s", str(step), "--save-outputs", str(log_dir / f"greedy_{source}_step{step}")], env, log_path)
     finally:
         volume.commit()
 

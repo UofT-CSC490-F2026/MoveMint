@@ -67,6 +67,12 @@ Amendment (2026-11-14, before any Part 4 run; the text above and H4.1-H4.3 are u
   values, with the same margins (e.g. H4.1: 8-sample accuracy >= 0.152 + 2 points; H4.2: P(correct | ####) >= 0.200 +
   2 points). H4.1's P(####) >= 0.85 applies at every eval from step 60 to 420.
 - The baseline step-240 eval-only run is no longer needed: the step-466 greedy eval is already in `eval_rl.log`.
+- Note (2026-11-14, karkabbage, before any Part 4 run): "dan" above is Erin (erinkim16).
+- Greedy comparison, made paired (2026-11-14, before any Part 4 run): `chat_eval --save-outputs` now writes per-problem
+  results, and `modal_rl.py` passes it for every final eval. The baseline's step-466 checkpoint is re-evaluated once
+  with `--eval-only rl --run a4-rl-baseline-r2 --eval-step 466` to get its per-problem results. Each Part 4 run's
+  greedy accuracy is then compared with the baseline's by a paired bootstrap over the 1,319 problems (McNemar as a
+  check). If the re-evaluated baseline total differs from 198/1319, report both and use the re-evaluated one for pairing.
 
 ## H4.1 — Format reward stops the abort drift and recovers the lost pass@1   (written 2026-11-13, by karkabbage)
 Reward: `--reward format` = correct + 0.1 × [last line has a parseable `#### <number>`] (`gsm8k_rewards.reward_format`).
