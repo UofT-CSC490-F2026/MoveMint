@@ -182,7 +182,7 @@ def error_category(row, problem):
     """Rule-based categories, checked in order. Only called for incorrect samples."""
     if row["truncated"] and not row["has_marker"]:
         return "truncated (ran out of tokens)"
-    if not row["has_marker"] or row["pred"] is None:
+    if not row["has_marker"] or pd.isna(row["pred"]):  # JSON null loads as NaN, not None
         end = ending(row["response"], False, False)
         if end == "stopped at a sentence end, no ####":
             return "no #### (finished text without an answer line)"

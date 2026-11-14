@@ -20,7 +20,7 @@ Table~\ref{tab:p3-setup} lists what we kept and what differs.
 \toprule
 & \textbf{Ours} (\code{a4-rl-baseline-r2}) & \textbf{Original} (Karpathy, \code{d20speed}) \\
 \midrule
-Starting model & d20, ClimbMix, 12:1 tokens:params; SFT with midtraining merged in & d20, FineWeb-EDU, $\sim$20:1; separate midtraining, then SFT \\
+Starting model & d20, ClimbMix, 12:1 tokens:params; one SFT stage (current nanochat has no separate midtraining) with GSM8K train mixed in 4 times & d20, FineWeb-EDU, $\sim$20:1; separate midtraining, then SFT \\
 RL settings & defaults: 467 steps (1 epoch of GSM8K train), 16 problems $\times$ 16 samples per step, temperature 1.0, top-$k$ 50, $\le$256 new tokens, reward 1 if the \ans{} answer matches & same \\
 In-training eval & every 60 steps: 400 test problems, 8 samples each, temperature 1.0 (pass@1, pass@8) & same \\
 Hardware & 4$\times$H100, same global batch; 3.8\,h including evals & 8$\times$H100; ``about 1.5 hours'' \\
@@ -32,14 +32,25 @@ but every step sees the same 16 problems with the same sampling seeds.}
 \label{tab:p3-setup}
 \end{table}
 
-We had planned to use 8 GPUs. Our 8$\times$H100 attempt was stopped after about 50 minutes and could not be
-rescheduled, so we reran on 4$\times$H100.
+We had planned to use 8 GPUs. Modal preempted our 8$\times$H100 attempt (\code{a4-rl-baseline}) at step 300, after about
+50 minutes, and no 8-GPU node became available again, so we reran on 4$\times$H100. The preempted run doubles as a
+reproducibility check (Section~\ref{sec:p3-noise}). Both runs log to W\&B (project \code{nanochat-a4}) and are launched with
+\code{a4/part3/modal\_rl.py}; per-sample logs are in \code{chatrl\_logs/<run>/}.
 
 \subsection{Comparison with the original run}
 
-Karpathy publishes the curves only as a chart, so we read the values off it. The values are accurate to about $\pm$0.001.
-His pass@8 panel uses wall-clock minutes on the x-axis; its eight points are the eight evals, so we map them to steps
-in order. Figure~\ref{fig:p3-compare} overlays the two runs, and Table~\ref{tab:p3-compare} gives the numbers.
+Karpathy publishes the curves only as a chart (Figure~\ref{fig:p3-karpathy}), so we read the values off it by hand;
+they are accurate to about $\pm$0.003. His pass@8 panel uses wall-clock minutes on the x-axis; its eight points are the
+eight evals, so we map them to steps in order. Figure~\ref{fig:p3-compare} overlays the two runs, and
+Table~\ref{tab:p3-compare} gives the numbers.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/part3/karpathy_rl.png}
+\caption{The original run's training reward, pass@1 and pass@8, as published in Karpathy's
+walkthrough~\cite{karpathy-walkthrough}. The pass@8 panel's x-axis is wall-clock time in minutes, not steps.}
+\label{fig:p3-karpathy}
+\end{figure}
 
 \begin{figure}[h]
 \centering
@@ -55,9 +66,9 @@ in order. Figure~\ref{fig:p3-compare} overlays the two runs, and Table~\ref{tab:
 \toprule
 & \textbf{Step 0} & \textbf{Step 60} & \textbf{Step 240} & \textbf{Step 420} & \textbf{Gain} \\
 \midrule
-pass@1, ours     & 0.013 & 0.095 & 0.145 & 0.140 & +0.127 \\
+pass@1, ours     & 0.013 & 0.095 & 0.145 & 0.140 & +0.128 \\
 pass@1, original & 0.023 & 0.030 & 0.050 & 0.062 & +0.040 \\
-pass@8, ours     & 0.117 & 0.297 & 0.328 & 0.335 & +0.218 \\
+pass@8, ours     & 0.118 & 0.298 & 0.328 & 0.335 & +0.218 \\
 pass@8, original & 0.148 & 0.165 & 0.202 & 0.210 & +0.062 \\
 \midrule
 \multicolumn{6}{@{}l}{\textbf{Greedy GSM8K, full test set (1,319 problems)}} \\
@@ -87,7 +98,7 @@ On the same 400 problems, per-problem accuracy (8 samples per problem) rises by
   RL repairs this within 60 steps. That is cheap accuracy, and the original run had less of it to gain, because its SFT model
   already scored 4.55\%.
   \item \textbf{Pretraining data and scale.} Our model was pretrained on ClimbMix at 12:1 tokens:params, against
-  the original's FineWeb-EDU at about 20:1. Our SFT also merges midtraining into one stage. Both change the starting
+  the original's FineWeb-EDU at about 20:1. Current nanochat also has no separate midtraining stage; its single SFT stage covers that data. Both change the starting
   point, so we compare gains rather than absolute numbers.
   \item \textbf{Training reward is not a test metric.} Our training reward (0.15 to 0.23) is far above our eval
   accuracy. In the first 5 steps, accuracy is 5.9\% on training problems against 1.9\% on test problems. Among answers
@@ -134,8 +145,11 @@ completed wrong answer earn the same reward, so the reward itself does not favou
 generator drops the sampled end token, and the training batch pads with masked tokens. As a result, \emph{the decision to
 stop never receives a gradient}. About 80\% of samples are wrong, and their tokens receive negative advantages.
 This lowers the probability of the sampled continuations and so raises the alternatives, including the end token,
-which is never penalized. That effect should be strongest in contexts that are usually wrong. This is our
-hypothesis; we did not test it. It is in the spirit of Ren and Sutherland's analysis of negative gradients
+which is never penalized. That effect should be strongest in contexts that are usually wrong. A second, complementary
+effect comes from how the loss is normalized: it sums log-probability $\times$ advantage over every valid token in the
+batch and divides by the total token count, so every token carries the same weight. A wrong sample therefore receives
+a total push-down proportional to its length, and a short, aborted wrong answer is penalized less than a long,
+completed one. Both are hypotheses; we did not test them. The first is in the spirit of Ren and Sutherland's analysis of negative gradients
 in fine-tuning~\cite{ren2025}, but it is not a claim they make. A direct test would include the end token in the loss.
 Part~4's format reward is an indirect test.
 
@@ -143,42 +157,65 @@ Part~4's format reward is an indirect test.
 \label{sec:p3-errors}
 
 We sort every incorrect training rollout (96,354 samples) into categories with rule-based checks. The checks are
-applied in the order of Table~\ref{tab:p3-errors}, and the first match wins. Most categories are operational
-definitions that hold by construction: for example, ``the answer equals one of the reference solution's intermediate
-results'' is a fact about the text. The calculator tool makes this possible, because every computed value appears in
-the response and can be checked exactly. Our classes correspond to those used in manual GSM8K error analyses: calculation
-errors, missing steps, symbol mapping and semantic misunderstanding~\cite{wei2022,wang2023}.
-\todo{check the exact category names in Wei et al.\ and Wang et al.}
+applied in the order of Table~\ref{tab:p3-errors}, and the first match wins. The rules are exact checks on the text:
+for example, ``the answer equals one of the reference solution's intermediate results''. The calculator tool helps,
+because every computed value appears in the response and can be compared exactly. A rule matching does not prove that
+it names the cause of the error, so we read six random samples from each category and recorded how many the label
+actually describes (last column).
+
+Our categories line up with earlier manual analyses of GSM8K errors. Wei et al.~\cite{wei2022} split LaMDA's wrong
+chains of thought into near-misses (calculator error, symbol mapping error, one step missing) and major errors in
+semantic understanding or coherence. Wang et al.~\cite{wang2023} use calculation errors, missing-step errors and semantic
+misunderstanding errors. In our setting the calculator removes most calculation errors, so most remaining errors are
+missing steps and semantic (setup) errors.
 
 \begin{table}[h]
 \centering\small
-\begin{tabular}{@{}p{0.30\linewidth} p{0.40\linewidth} ccc@{}}
+\begin{tabular}{@{}p{0.27\linewidth} p{0.37\linewidth} cccc@{}}
 \toprule
-\textbf{Category} & \textbf{Rule (wrong samples only)} & \textbf{All} & \textbf{Early} & \textbf{Late} \\
+\textbf{Category (check order)} & \textbf{Rule (wrong samples only)} & \textbf{All} & \textbf{Early} & \textbf{Late} & \textbf{Fits} \\
 \midrule
-Wrong setup & answer equals one of the model's own (correct) calculator results: right arithmetic, wrong expression & 0.419 & 0.458 & 0.396 \\
-No \ans{}: stopped mid-sentence & no answer line; text ends mid-sentence, not at the token limit & 0.218 & 0.152 & 0.254 \\
-Stopped at an intermediate step & answer is one of the reference's \code{<<\ldots=x>>} results & 0.090 & 0.102 & 0.084 \\
-No \ans{}: stopped at a calculator call & ends inside or just after a tool call & 0.075 & 0.029 & 0.107 \\
-Copied a number from the question & answer appears in the question & 0.039 & 0.045 & 0.036 \\
-Close / text arithmetic / unit-scale & within 10\%; a false \code{a op b = c} in text; off by $\times$10$^n$ or $\times$60 & 0.058 & 0.077 & 0.046 \\
-No \ans{}: finished or truncated; no calculator & & 0.015 & 0.036 & 0.007 \\
-Format mismatch, sign error & numerically equal but different string; $-$ref & 0.000 & 0.000 & 0.000 \\
-Wrong reasoning (other) & none of the above & 0.085 & 0.100 & 0.071 \\
+\multicolumn{6}{@{}l}{\emph{No final answer (aborts)}} \\
+Truncated & hit the 256-token limit without \ans{} & 0.003 & 0.009 & 0.000 & -- \\
+No \ans{}: finished text & ends at a sentence end, no answer line & 0.009 & 0.019 & 0.005 & \\
+No \ans{}: at a calculator call & ends inside or just after a tool call & 0.076 & 0.032 & 0.107 & \\
+No \ans{}: mid-sentence & ends mid-sentence, not at the token limit & 0.219 & 0.153 & 0.255 & 6/6 \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{Answer given}} \\
+Format mismatch, sign error & numerically equal but a different string; $-$ref & 0.000 & 0.000 & 0.000 & -- \\
+Unit/scale & off by $\times$10$^{n}$ or $\times$60 & 0.014 & 0.015 & 0.014 & 2/6 \\
+Stopped at an intermediate step & answer is one of the reference's \code{<<\ldots=x>>} results & 0.090 & 0.102 & 0.084 & 5/6 \\
+Text/calculator mismatch & a false \code{a op b = c} written in the text & 0.021 & 0.038 & 0.009 & 6/6$^{\dagger}$ \\
+No calculator use & no tool call on a multi-step problem & 0.003 & 0.008 & 0.002 & 6/6 \\
+Answer is a question number & answer appears in the question & 0.039 & 0.045 & 0.036 & 0/6$^{\ddagger}$ \\
+Close & within 10\% of the reference & 0.023 & 0.024 & 0.023 & 6/6$^{\ddagger}$ \\
+Wrong setup & answer equals one of the model's own calculator results: right arithmetic, wrong expression & 0.419 & 0.458 & 0.396 & 6/6 \\
+Wrong reasoning (other) & none of the above & 0.084 & 0.097 & 0.071 & -- \\
 \bottomrule
 \end{tabular}
-\caption{Error categories as a share of wrong training rollouts, over all steps and in the first and last thirds of training.
-\code{error\_category} in \code{a4/part3/analyze\_rl.py} implements the rules; three random examples per category are in
-\code{a4/part3/figures/category\_examples\_ours.md}.}
+\caption{Error categories as a share of wrong training rollouts, over all steps and in the first and last thirds of
+training. \textbf{Fits}: of six random samples, how many the label describes (the three ``no \ans{}'' rows were checked
+together). $^{\dagger}$Every sample has a false equation, but in four of six the text and the calculator disagree
+(the text says \code{200+300+170+440 =} and the model sends \code{200+300+170}); only two are mental-arithmetic slips.
+$^{\ddagger}$Describes the answer, not the cause: these answers were computed by wrong reasoning and happen to equal a
+number in the question, or to land near the reference. \code{error\_category} in \code{a4/part3/analyze\_rl.py}
+implements the rules.}
 \label{tab:p3-errors}
 \end{table}
 
 \begin{itemize}
-  \item \textbf{Two families dominate.} \emph{Setup} errors (wrong setup, stopping at an intermediate step, copied numbers)
-  make up about 55\%. \emph{Aborts} make up about 30\%, and they grow from 20\% to 37\% of wrong samples during training.
-  \item \textbf{Arithmetic is rarely the problem.} The calculator does it, and arithmetic errors written in text fall
-  from 3.8\% to 0.9\%.
-  \item \textbf{The grader never costs us a correct answer.} No wrong sample is numerically equal to the reference.
+  \item \textbf{Two families dominate.} \emph{Setup} errors (wrong setup, stopping at an intermediate step, answers that
+  equal a question number) make up about 55\% of wrong samples. \emph{Aborts} make up about 30\%, and they grow from
+  20\% to 37\% of wrong samples during training.
+  \item \textbf{Arithmetic is rarely the problem.} The calculator does it. False equations in the text fall from 3.8\% to
+  0.9\% of wrong samples, and most of them are the model sending a different expression to the calculator than the one
+  it wrote, not a mental-arithmetic slip.
+  \item \textbf{Low-precision categories.} ``Unit/scale'', ``answer is a question number'' and ``close'' are patterns in
+  the answer rather than causes: on inspection they are mostly wrong reasoning that lands 10$\times$ off, on a small
+  number that also appears in the question, or one term short of the reference.
+  \item \textbf{Answer formatting costs nothing, but labels are noisy.} No wrong sample is numerically equal to the
+  reference, so the exact-match grader never rejects a correct number because of its format. GSM8K itself has some label
+  noise: in one training problem the reference solution computes $100+20=120$ but its answer line reads \ans{}~140.
 \end{itemize}
 
 \subsection{Which problems are hard: clusters and exploratory analysis}
@@ -232,8 +269,7 @@ problems but never wrote \ans{}.
 
 \paragraph{Where the gradient goes.} With rewards $r_i - \bar r$ over 16 samples, a group where every sample gets the
 same reward contributes no gradient. Overall, \textbf{51\%} of groups are like this: 49\% all wrong and 2\% all right.
-The share of all-wrong groups grows from 45\% to 51\% as the policy becomes more polarized. DAPO calls these
-zero-variance groups and filters them out~\cite{yu2025dapo}. Together with the abort and setup categories above,
+The share of all-wrong groups grows from 45\% to 51\% as the policy becomes more polarized. DAPO's dynamic sampling filters out prompts whose accuracy is exactly 0 or 1 for this reason~\cite{yu2025dapo}. Together with the abort and setup categories above,
 this is the main motivation for the rewards in Part~4.
 
 \subsection{Noise and statistical power}
@@ -247,7 +283,29 @@ checkpoints on the same 400 problems:
   \item per-problem accuracy over all 8 samples has a paired SE of about 0.7 points (smallest detectable gain
   about 2 points).
 \end{itemize}
-The step-to-step changes after step 240 (0.145, 0.152, 0.140, 0.140) are within noise. Each run has one seed, so
+The step-to-step changes after step 240 (0.145, 0.152, 0.140, 0.140) are within noise.
+
+\paragraph{A free reproducibility check.} The preempted 8-GPU run (\code{a4-rl-baseline}) used the same SFT checkpoint,
+problem order and sampling seeds, and reached step 240. Its step-0 eval is identical to ours on all eight pass@$k$
+values, so 4 and 8 GPUs sample exactly the same completions before any update. After that the runs diverge, because
+the gradient reductions differ in floating-point order:
+
+\begin{center}\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Step & 0 & 60 & 120 & 180 & 240 \\
+\midrule
+pass@1, 8 GPUs (preempted) & 0.013 & 0.095 & 0.080 & 0.103 & 0.150 \\
+pass@1, 4 GPUs (ours)      & 0.013 & 0.095 & 0.118 & 0.113 & 0.145 \\
+pass@8, 8 GPUs (preempted) & 0.118 & 0.323 & 0.270 & 0.295 & 0.338 \\
+pass@8, 4 GPUs (ours)      & 0.118 & 0.298 & 0.333 & 0.293 & 0.328 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The largest gaps (3.8 points of pass@1 and 6.3 of pass@8, both at step 120) are of the same size as the noise
+estimates above, and by step 240 the two runs agree within a point. Numerical differences alone therefore move
+individual evals by a few points but not the overall trajectory. Each run has one seed, so
 these figures leave out seed variance, and the true uncertainty is larger~\cite{miller2024}. In Part~4 we therefore
 compare runs with the paired 8-sample metric, and call smaller differences ``not distinguishable''.
 
