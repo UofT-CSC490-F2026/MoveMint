@@ -21,10 +21,10 @@ Costs come from Modal's usage page (not estimates) once a run ends.
 | a4-d20-sft-compare-s42-original | 2 | SFT, default mix; **Part 3 start point** | | 467 | 467 | completed | | | | team CoreWeave W&B | GSM8K first-128: 0.0% → 2.3% (full eval todo) |
 | a4-rl-smoke-* | 3 | L4 smoke (4 steps, `--num-steps`) | | 467 | 4 | planned | | | | | — |
 | a4-rl-baseline-r2 | 3 | replicate d20speed; **ran on 4×H100** (8×H100 attempt was killed at ~50 min, then unavailable). Same global batch: 4 problems/rank × 4 ranks | e12fd90 | 467 | 467 | completed | 2026-11-13 | 15.2 (3.81 h × 4, incl. evals) | ? (Modal usage page) | group `part3` | SFT 2.58% (34/1319) ± 0.86 → RL **15.01%** (198/1319) ± 1.93 |
-| a4-rl-baseline-r2 @240 | 4 | matched-step baseline: `--eval-only rl --run a4-rl-baseline-r2 --eval-step 240` | e12fd90 | 467 | 240 | planned (eval only) | | | | | |
-| a4-rl-format | 4 | H4.1, `--reward format` | | 467 | 240 | planned | | | | group `part4` | |
-| a4-rl-process | 4 | H4.2, `--reward process` | | 467 | 240 | planned | | | | group `part4` | |
-| a4-rl-combined | 4 | H4.3, `--reward combined` | | 467 | 240 | planned | | | | group `part4` | |
+| a4-rl-baseline-r2 @240 | 4 | not needed after the 2026-11-14 amendment (Part 4 runs are full length; compare at step 420 + final greedy) | e12fd90 | 467 | 240 | dropped | | | | | |
+| a4-rl-format | 4 | H4.1, `--reward format`, 4xH100, full run (own Modal account) | | 467 | 467 | planned | | | | group `part4` | |
+| a4-rl-process | 4 | H4.2, `--reward process`, 4xH100, full run (own Modal account) | | 467 | 467 | planned | | | | group `part4` | |
+| a4-rl-combined | 4 | H4.3, `--reward combined`, 4xH100, full run (own Modal account) | | 467 | 467 | planned | | | | group `part4` | |
 | opd-<teacher> | 5 | H5.1 | | 467 | 240 | planned | | | | | |
 
 ## Cost ledger

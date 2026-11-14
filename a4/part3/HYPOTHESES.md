@@ -54,6 +54,19 @@ Predicted: the abort rate stays near its step-60 level (≤ 12%). Indirect test:
   FINDINGS.md §7). The logged pass@1 (SE ≈ 1.7) is reported but not used for decisions.
 - Secondary: greedy full-test accuracy, paired if per-problem output is available.
 - One seed per run, so seed variance is unmeasured. Differences inside the CI are "not distinguishable".
+Amendment (2026-11-14, before any Part 4 run; the text above and H4.1-H4.3 are unchanged):
+- Part 4 runs go the **full 467 steps** (no `--stop-step`), the same configuration as the Part 3 baseline, as the
+  handout asks ("same configuration as the original RL script"). They run on 4xH100 like `a4-rl-baseline-r2`, from the
+  same SFT step 467, at the same commit, on dan's and Karyna's own Modal accounts (same image, weights and flags).
+- Matched step for every comparison: **step 420** (last in-training eval) instead of 240, plus the final greedy
+  full-test eval (1,319 problems) of the step-466 checkpoint. Step-240 numbers are still reported as a mid-run check.
+- Baseline values at step 420 (`a4-rl-baseline-r2`, 400 eval problems x 8 samples): 8-sample accuracy **0.152**,
+  P(####) **0.762**, P(correct | ####) **0.200**, accuracy on the 265 eval problems with >= 3 reference steps **0.095**.
+  Greedy full test: **15.01%** (198/1319). (At step 240: 0.138, 0.743, 0.186, 0.081.)
+- Every threshold in H4.1-H4.3 that names step 240 or a step-240 baseline value applies at step 420 against these
+  values, with the same margins (e.g. H4.1: 8-sample accuracy >= 0.152 + 2 points; H4.2: P(correct | ####) >= 0.200 +
+  2 points). H4.1's P(####) >= 0.85 applies at every eval from step 60 to 420.
+- The baseline step-240 eval-only run is no longer needed: the step-466 greedy eval is already in `eval_rl.log`.
 
 ## H4.1 — Format reward stops the abort drift and recovers the lost pass@1   (written 2026-11-13, by karkabbage)
 Reward: `--reward format` = correct + 0.1 × [last line has a parseable `#### <number>`] (`gsm8k_rewards.reward_format`).
