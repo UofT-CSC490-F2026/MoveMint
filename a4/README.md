@@ -38,6 +38,44 @@ a4/.venv/Scripts/python.exe -m unittest discover -s a4/tests -t . -v
 
 ## Successful-peer SDPO (Part Five)
 
+### Stabilized full runs and full GSM8K evaluation
+
+The successful-attempts full run `a4-d20-sdpo-successes-full-v1` started
+from combined SFT step 1123 and early-stopped at batch 200. Its 64-question
+SDPO-held-out validation score was 43.75% initially, peaked at 50.00% at
+batch 20, and ended at 29.69%. These are validation scores, not full-test scores.
+It completed 200 updates, generated 10,275,282 tokens, and took 91.60 minutes
+on four H100s. [W&B](https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/1zfubgg6).
+
+The `::full` entrypoint retains the successful-attempts pilot settings,
+including `rl_weight=0`, positive feedback, conservative learning rates,
+gradient clipping, 64-question validation holdout, and early stopping. It
+targets one epoch, saving/evaluating every 20 batches. It runs a fresh
+distributed smoke test before starting from the selected SFT weights.
+Unlike the older `::main` defaults, this uses the stabilized configuration.
+
+```powershell
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_sdpo.py::full --tag a4-d20-sdpo-original-successes-full-v1 --sft original --sft-step 467 --gpus 4
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_gsm8k.py
+```
+
+The original-SFT run uses completed checkpoint 467 (SmolTalk + MMLU + GSM8K).
+[Training application](https://modal.com/apps/alessiacodes/main/ap-htfpgnDNqpNLyVL5ueJR6u).
+The inference-only evaluator uses one H100, sequentially evaluates combined
+SFT 1123, SDPO 20 (chosen by validation), and SDPO 200 on all 1,319 GSM8K
+test questions, and preserves individual responses. Decoding is greedy with
+256 new tokens, one attempt, and no peer feedback. Results live under
+`nanochat_cache/a4/sdpo-eval/combined-sdpo-full-test-v1/` as `results.json`,
+`status.json`, and `sft.json`, `sdpo_best.json`, `sdpo_final.json`.
+[Evaluation application](https://modal.com/apps/alessiacodes/main/ap-tguIwKyXTp1r4HAfd3SdJL).
+Use a fresh `--tag` to rerun evaluation; existing folders are refused.
+
+The Part Five draft is [report/part5.tex](report/part5.tex), included by
+[report/a4.tex](report/a4.tex). Build with
+`latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=build a4.tex`
+from `a4/report`. Pending test scores and the separate RL comparison are
+explicitly identified in the draft.
+
 ### Pure-SDPO stability pilots
 
 The initial failure is followed by four bounded, **pure-distillation** pilots

@@ -1,0 +1,132 @@
+\section{Part Five: On-Policy Distillation}
+
+\subsection{Hypothesis and method}
+Our preregistered hypothesis predicted a 1--5 percentage-point increase in
+GSM8K greedy accuracy over the starting SFT model, and performance within two
+points of the separate RL baseline. Since nanochat is relatively weak, we
+expected limited successful-peer availability and modest gains; feedback from
+a stronger external model is a possible follow-up. The original hypothesis
+was committed before the initial experiment. The subsequent stability-pilot
+plan was committed separately before those pilots
+(\href{https://github.com/UofT-CSC490-F2026/MoveMint/commit/bb6cca2}{\texttt{bb6cca2}}).
+
+We implement successful-peer self-distillation. For each training question,
+the current student samples 16 attempts. The existing GSM8K final-answer
+checker identifies successful attempts, and the shortest successful peer is
+added to the teacher's context. The teacher uses the same model parameters,
+with gradients stopped. On the student's sampled response prefixes, training
+minimizes the full-vocabulary reverse KL
+\[
+ \mathcal L = \frac{1}{\sum_{i,t}m_{it}}
+ \sum_{i,t}m_{it}\,D_{\mathrm{KL}}\!\left(
+ p_\theta(\cdot\mid q_i,y_{i,<t})\,\Vert\,
+ \operatorname{sg}[p_\theta(\cdot\mid q_i,f_i,y_{i,<t})]\right).
+\]
+Here $f_i$ contains a successful peer and $m_{it}$ selects eligible generated
+tokens. Questions without successful peers and attempts exceeding context
+are skipped. Prompt and calculator-forced tokens are excluded. This is
+on-policy because response trajectories come from the current student.
+It does not directly train on the peer's tokens as SFT targets.
+The successful-attempts variant also distills correct attempts, using each
+attempt's own solution as feedback. All reported Part Five experiments start
+from SFT, with \textbf{no added correctness-reward policy-gradient loss}.
+Correctness only selects feedback and measures performance.
+
+\subsection{Protocol and stability ablations}
+The combined-data initialization is original nanochat SFT plus OpenMath and
+UltraChat, checkpoint 1,123. We use seed 42, 16 questions per global batch,
+16 attempts per question, temperature 1, unrestricted sampling, and a
+256-token generation limit. Validation uses the same 64 seed-42-shuffled
+GSM8K training questions, excluded from SDPO rollouts. They may have appeared
+in SFT, so this is a holdout from SDPO training rather than an unseen benchmark.
+
+An initial aggressive configuration collapsed from 40/128 to 2/128 on its
+monitored test subset by batch 60 and was stopped. Those test questions were
+therefore exposed during development. We then reduced initial learning rates
+tenfold, reduced auxiliary-parameter rates by a further factor of ten, clipped
+global gradient norm at 1, and used positive ``Correct solution'' feedback.
+The four subsequent pilots form a $2\times2$ comparison of current versus
+EMA teacher (decay 0.95), and failed-only versus successful-and-failed attempt
+distillation. Each uses one H100 for 15 batches and the same 467-batch linear
+learning-rate horizon. These pilots isolate EMA and successful-attempt
+inclusion under the common conservative settings; they do not isolate each
+change from the aggressive configuration.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Pilot & Initial & Batch 15 & Change (pp)\\
+\midrule
+Current teacher, failures only & 43.75\% & 43.75\% & 0.00\\
+EMA teacher, failures only & 43.75\% & 42.19\% & $-1.56$\\
+Current teacher, include successes & 43.75\% & 46.88\% & $+3.13$\\
+EMA teacher, include successes & 43.75\% & 46.88\% & $+3.13$\\
+\bottomrule
+\end{tabular}
+\caption{Short stability ablations on 64 validation questions. A 3.13-point
+gain represents only two additional correct answers; these single-seed
+pilot differences are preliminary.}
+\end{table}
+
+\subsection{Longer run: early gain followed by degradation}
+We selected successful-attempt distillation without EMA, which tied for the
+best pilot result without maintaining a separate teacher. A four-H100 run
+started fresh from the combined SFT checkpoint using the same global batch
+and conservative settings. It targeted one epoch (463 complete batches),
+evaluated and saved every 20 batches, and stopped if validation fell by at
+least 12.5 percentage points from its initial score.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=.88\linewidth,height=5.5cm,xlabel={Training batch},
+ylabel={Validation accuracy (\%)},ymin=20,ymax=55,grid=major]
+\addplot[thick,mark=*] coordinates {(0,43.75) (20,50) (40,48.4375)
+(60,39.0625) (80,35.9375) (100,40.625) (120,45.3125)
+(140,40.625) (160,34.375) (180,34.375) (200,29.6875)};
+\addplot[dashed] coordinates {(0,43.75) (200,43.75)};
+\end{axis}
+\end{tikzpicture}
+\caption{Combined-SFT SDPO run. Dashed line: starting SFT accuracy.
+All points use the same 64 validation questions, without peer feedback.}
+\end{figure}
+
+Accuracy rose from 28/64 (43.75\%) to 32/64 (50.00\%) at batch 20,
+then deteriorated to 19/64 (29.69\%) at batch 200, triggering the early stop.
+The job completed 200 actual optimizer updates, generated 10,275,282 tokens,
+and took 91.60 minutes including in-job evaluation/checkpoint overhead
+(approximately 6.11 allocated H100-hours). The best checkpoint improved
+validation accuracy by 6.25 points; the stopped checkpoint lost 14.06 points.
+The short pilots avoided immediate collapse but did not establish long-run
+stability. This trajectory does not establish the cause of degradation.
+Because the teacher shares the student's evolving parameters, compounding
+self-distillation errors are one possibility, requiring further testing.
+\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/1zfubgg6}{W\&B training and validation logs} preserve the full run.
+
+\subsection{Full-test evaluation and original-SFT comparison (in progress)}
+We launched paired evaluation of the starting combined SFT model, the
+validation-selected batch-20 SDPO checkpoint, and the stopped batch-200
+checkpoint on all 1,319 GSM8K test questions. All use greedy decoding,
+one attempt, 256 new tokens, the same tokenizer and verifier, and no peer
+feedback. Test scores are pending; the validation scores above must not be
+interpreted as full-test performance. Earlier test monitoring and GSM8K test
+examples in the inherited SFT validation mixture limit claims of a pristine
+unseen evaluation.
+
+We also launched the same four-H100 SDPO configuration from original
+nanochat SFT checkpoint 467 (SmolTalk, MMLU, and GSM8K), keeping rollout,
+optimization, validation, checkpoint cadence, and stopping criteria fixed.
+It starts from SFT rather than from the combined-data SDPO model.
+This comparison measures sensitivity to SFT initialization; the initial SFT
+datasets and their training compute differ. Results are pending.
+
+\paragraph{Remaining comparisons.}
+The assignment also requires comparison with the separate RL baseline.
+That comparison needs matching initialization, verifier, decoding budget,
+and evaluation questions; no numerical SDPO-versus-RL claim is made here
+before those results are available. The original hypothesis also proposed
+outcome-only feedback and 8-versus-16 attempts. These ablations have not yet
+been run; the completed EMA/success-inclusion pilots answer different
+stability questions. All pending results will be distinguished from measured
+outcomes in the final report.

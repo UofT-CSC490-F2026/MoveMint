@@ -218,19 +218,20 @@ def pilots(prefix: str = "a4-d20-sdpo-pilot-v1", sft: str = "original-plus-openm
 
 
 @app.local_entrypoint()
-def full(tag: str = "a4-d20-sdpo-successes-full-v1", gpus: int = 4):
+def full(tag: str = "a4-d20-sdpo-successes-full-v1", gpus: int = 4,
+         sft: str = "original-plus-openmath-plus-ultrachat", sft_step: int = 1123):
     """One fresh SFT-to-SDPO epoch using the successful-attempts pilot settings."""
     validate_tag(tag)
     if gpus not in (1, 2, 4, 8):
         raise ValueError("Choose 1, 2, 4 or 8 GPUs")
-    selected = resolve_sft_tag("original-plus-openmath-plus-ultrachat", "")
+    selected = resolve_sft_tag(sft, "")
     options = [*pilot_options()["successes"], "--max-steps", "-1",
                "--eval-every", "20", "--save-every", "20"]
     validate_args(parser().parse_args(["--sft-root", str(CACHE / selected), "--sft-tag", selected,
-                                       "--sft-step", "1123", "--output", str(CACHE / tag),
+                                       "--sft-step", str(sft_step), "--output", str(CACHE / tag),
                                        "--run", tag, *options]))
-    call = pipeline.spawn(tag, selected, 1123, options, False, gpus)
-    print(f"Submitted full pure-SDPO run {tag}: {call.object_id}; SFT={selected}:1123; GPUs={gpus}")
+    call = pipeline.spawn(tag, selected, sft_step, options, False, gpus)
+    print(f"Submitted full pure-SDPO run {tag}: {call.object_id}; SFT={selected}:{sft_step}; GPUs={gpus}")
 
 
 @app.local_entrypoint()
