@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.3.11)  14 NOV 2026 12:35
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.3.11)  15 NOV 2026 11:50
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -581,73 +581,79 @@ File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 ) (./part2.tex [1
 
 {c:/texlive/2026/texmf-var/fonts/map/pdftex/updmap/pdftex.map}{c:/texlive/2026/texmf-dist/fonts/enc/dvips/cm-super/cm-super-ts1.enc}] [2]
-<wandb_part2/baseline-val-bpb.png, id=84, 5074.96pt x 2665.96pt>
+<wandb_part2/baseline-val-bpb.png, id=88, 5074.96pt x 2665.96pt>
 File: wandb_part2/baseline-val-bpb.png Graphic file (type png)
 <use wandb_part2/baseline-val-bpb.png>
 Package pdftex.def Info: wandb_part2/baseline-val-bpb.png  used on input line 106.
 (pdftex.def)             Requested size: 230.18253pt x 120.89864pt.
-<wandb_part2/baseline-train-loss.png, id=86, 5074.96pt x 2665.96pt>
+<wandb_part2/baseline-train-loss.png, id=90, 5074.96pt x 2665.96pt>
 File: wandb_part2/baseline-train-loss.png Graphic file (type png)
 <use wandb_part2/baseline-train-loss.png>
 Package pdftex.def Info: wandb_part2/baseline-train-loss.png  used on input line 110.
 (pdftex.def)             Requested size: 230.18253pt x 120.89864pt.
-<wandb_part2/sft-accuracy.png, id=88, 5074.96pt x 2665.96pt>
+<wandb_part2/sft-accuracy.png, id=93, 5074.96pt x 2665.96pt>
 File: wandb_part2/sft-accuracy.png Graphic file (type png)
 <use wandb_part2/sft-accuracy.png>
-Package pdftex.def Info: wandb_part2/sft-accuracy.png  used on input line 158.
+Package pdftex.def Info: wandb_part2/sft-accuracy.png  used on input line 161.
 (pdftex.def)             Requested size: 469.75502pt x 246.76016pt.
  [3 <./wandb_part2/baseline-val-bpb.png> <./wandb_part2/baseline-train-loss.png>]
-<wandb_part2/train-loss.png, id=102, 5074.96pt x 2665.96pt>
+<wandb_part2/train-loss.png, id=107, 5074.96pt x 2665.96pt>
 File: wandb_part2/train-loss.png Graphic file (type png)
 <use wandb_part2/train-loss.png>
-Package pdftex.def Info: wandb_part2/train-loss.png  used on input line 176.
+Package pdftex.def Info: wandb_part2/train-loss.png  used on input line 179.
 (pdftex.def)             Requested size: 469.75502pt x 246.76016pt.
-<wandb_part2/train-lrm.png, id=105, 5074.96pt x 2665.96pt>
+<wandb_part2/train-lrm.png, id=110, 5074.96pt x 2665.96pt>
 File: wandb_part2/train-lrm.png Graphic file (type png)
 <use wandb_part2/train-lrm.png>
-Package pdftex.def Info: wandb_part2/train-lrm.png  used on input line 201.
+Package pdftex.def Info: wandb_part2/train-lrm.png  used on input line 204.
 (pdftex.def)             Requested size: 375.80544pt x 197.41626pt.
-<wandb_part2/val-bpb-step.png, id=106, 5074.96pt x 2665.96pt>
+<wandb_part2/val-bpb-step.png, id=111, 5074.96pt x 2665.96pt>
 File: wandb_part2/val-bpb-step.png Graphic file (type png)
 <use wandb_part2/val-bpb-step.png>
-Package pdftex.def Info: wandb_part2/val-bpb-step.png  used on input line 210.
+Package pdftex.def Info: wandb_part2/val-bpb-step.png  used on input line 213.
 (pdftex.def)             Requested size: 441.57086pt x 231.95291pt.
-<wandb_part2/val-bpb-flops.png, id=107, 5074.96pt x 2665.96pt>
+<wandb_part2/val-bpb-flops.png, id=112, 5074.96pt x 2665.96pt>
 File: wandb_part2/val-bpb-flops.png Graphic file (type png)
 <use wandb_part2/val-bpb-flops.png>
-Package pdftex.def Info: wandb_part2/val-bpb-flops.png  used on input line 212.
+Package pdftex.def Info: wandb_part2/val-bpb-flops.png  used on input line 215.
 (pdftex.def)             Requested size: 441.57086pt x 231.95291pt.
-<wandb_part2/train-tok-per-sec.png, id=109, 5074.96pt x 2665.96pt>
+<wandb_part2/train-tok-per-sec.png, id=114, 5074.96pt x 2665.96pt>
 File: wandb_part2/train-tok-per-sec.png Graphic file (type png)
 <use wandb_part2/train-tok-per-sec.png>
-Package pdftex.def Info: wandb_part2/train-tok-per-sec.png  used on input line 230.
+Package pdftex.def Info: wandb_part2/train-tok-per-sec.png  used on input line 233.
 (pdftex.def)             Requested size: 399.29463pt x 209.74207pt.
-<wandb_part2/train-mfu.png, id=110, 5074.96pt x 2665.96pt>
+<wandb_part2/train-mfu.png, id=115, 5074.96pt x 2665.96pt>
 File: wandb_part2/train-mfu.png Graphic file (type png)
 <use wandb_part2/train-mfu.png>
-Package pdftex.def Info: wandb_part2/train-mfu.png  used on input line 232.
+Package pdftex.def Info: wandb_part2/train-mfu.png  used on input line 235.
 (pdftex.def)             Requested size: 399.29463pt x 209.74207pt.
- [4 <./wandb_part2/sft-accuracy.png>] [5 <./wandb_part2/train-loss.png> <./wandb_part2/train-lrm.png>] [6 <./wandb_part2/val-bpb-step.png> <./wandb_part2/val-bpb-flops.png>] [7 <./wandb_part2/train-tok-per-sec.png> <./wandb_part2/train-mfu.png>]) (./part5.tex [8] [9]) [10] (./a4.aux)
+ [4 <./wandb_part2/sft-accuracy.png>] [5 <./wandb_part2/train-loss.png> <./wandb_part2/train-lrm.png>] [6 <./wandb_part2/val-bpb-step.png> <./wandb_part2/val-bpb-flops.png>] [7 <./wandb_part2/train-tok-per-sec.png> <./wandb_part2/train-mfu.png>]
+<eval_part2/benchmarks.pdf, id=146, 520.34402pt x 231.26399pt>
+File: eval_part2/benchmarks.pdf Graphic file (type pdf)
+<use eval_part2/benchmarks.pdf>
+Package pdftex.def Info: eval_part2/benchmarks.pdf  used on input line 287.
+(pdftex.def)             Requested size: 469.75502pt x 208.792pt.
+ [8 <./eval_part2/benchmarks.pdf>]) [9] (./part5.tex [10] [11]) [12] [13] (./a4.aux)
  ***********
 LaTeX2e <2025-11-01>
 L3 programming layer <2026-01-19>
  ***********
 Package rerunfilecheck Info: File `a4.out' has not changed.
-(rerunfilecheck)             Checksum: 6F6C4AED39E8903BF7077677786030C6;2854.
+(rerunfilecheck)             Checksum: C86C4A049DF8ACDA610D870D08431C44;2961.
  ) 
 Here is how much of TeX's memory you used:
- 31179 strings out of 467525
- 732217 string characters out of 5423209
+ 31203 strings out of 467525
+ 732712 string characters out of 5423209
  1276214 words of memory out of 5000000
- 59579 multiletter control sequences out of 15000+600000
- 636441 words of font info for 74 fonts, out of 8000000 for 9000
+ 59594 multiletter control sequences out of 15000+600000
+ 636749 words of font info for 75 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
  99i,11n,118p,801b,1975s stack positions out of 10000i,1000n,20000p,200000b,200000s
 <c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx12.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmti10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmtt10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/cm-super/sfrm1095.pfb>
-Output written on a4.pdf (10 pages, 5804797 bytes).
+Output written on a4.pdf (13 pages, 5835141 bytes).
 PDF statistics:
- 226 PDF objects out of 1000 (max. 8388607)
- 171 compressed objects within 2 object streams
- 40 named destinations out of 1000 (max. 500000)
- 154 words of extra memory for PDF output out of 10000 (max. 10000000)
+ 316 PDF objects out of 1000 (max. 8388607)
+ 203 compressed objects within 3 object streams
+ 49 named destinations out of 1000 (max. 500000)
+ 167 words of extra memory for PDF output out of 10000 (max. 10000000)
 

@@ -372,6 +372,12 @@ INPUT ./wandb_part2/train-mfu.png
 INPUT ./wandb_part2/train-mfu.png
 INPUT ./wandb_part2/train-mfu.png
 INPUT ./wandb_part2/train-mfu.png
+INPUT c:/texlive/2026/texmf-dist/fonts/tfm/public/cm/cmbx10.tfm
+INPUT ./eval_part2/benchmarks.pdf
+INPUT ./eval_part2/benchmarks.pdf
+INPUT ./eval_part2/benchmarks.pdf
+INPUT ./eval_part2/benchmarks.pdf
+INPUT ./eval_part2/benchmarks.pdf
 INPUT c:/texlive/2026/texmf-dist/fonts/tfm/public/cm/cmti10.tfm
 INPUT ./part5.tex
 INPUT ./part5.tex

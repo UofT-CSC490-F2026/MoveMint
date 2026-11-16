@@ -1,7 +1,7 @@
 # Fdb version 4
-["pdflatex"] 1794677744.56677 "c:/Users/allyr/OneDrive/Documents/UofT/Year 4/movemint 2/MoveMint/a4/report/a4.tex" "a4.pdf" "a4" 1794677758.85004 0
-  "a4.aux" 1794677757 7013 8d8c5e1f8d66ea496354f98723b5ee3c "pdflatex"
-  "a4.out" 1794677757 2854 6f6c4aed39e8903bf7077677786030c6 "pdflatex"
+["pdflatex"] 1794761401.44169 "c:/Users/allyr/OneDrive/Documents/UofT/Year 4/movemint 2/MoveMint/a4/report/a4.tex" "a4.pdf" "a4" 1794761421.75023 0
+  "a4.aux" 1794761421 9655 583a32a632fcdb0f68fce13e8404fe18 "pdflatex"
+  "a4.out" 1794761421 2961 c86c4a049df8acda610d870d08431c44 "pdflatex"
   "a4.tex" 1794677726 2931 b36a924fdfd9b053bc7758049be9e886 ""
   "c:/Users/allyr/OneDrive/Documents/UofT/Year 4/movemint 2/MoveMint/a4/report/a4.tex" 1794677726 2931 b36a924fdfd9b053bc7758049be9e886 ""
   "c:/texlive/2026/texmf-dist/fonts/enc/dvips/cm-super/cm-super-ts1.enc" 1772930401 2900 1537cc8184ad1792082cd229ecc269f4 ""
@@ -202,8 +202,9 @@
   "c:/texlive/2026/texmf-var/fonts/map/pdftex/updmap/pdftex.map" 1773286547 5618266 85c272d09f6df628d158699e137c8ff6 ""
   "c:/texlive/2026/texmf-var/web2c/pdftex/pdflatex.fmt" 1773286859 3636400 aafe86ff08203afa78d15cd5ddee464b ""
   "c:/texlive/2026/texmf.cnf" 1773286471 713 e69b156964470283e0530f5060668171 ""
-  "part2.tex" 1794613486 14191 1f84aef41a2c4e41f07aff220c2c56a5 ""
-  "part5.tex" 1794677728 7427 0e1bb2ad24dea793ac54785d54258fb0 ""
+  "eval_part2/benchmarks.pdf" 1794761298 21544 0f2c3ee2504ca36bcebfdaeb571f87cc ""
+  "part2.tex" 1794761298 19935 dc25fd129a7499204fb112b6d33d5cce ""
+  "part5.tex" 1794761379 10377 30a29eae4a31fd8025e3801bc86570cc ""
   "wandb_part2/baseline-train-loss.png" 1794610933 653461 6388e032d9e657e84445c5203db56428 ""
   "wandb_part2/baseline-val-bpb.png" 1794610933 675344 c6e8f7fdb6aed6c4f7d2e3a35c3518e4 ""
   "wandb_part2/sft-accuracy.png" 1794610933 490943 87574e959bfad72c2ef52568e99a96b3 ""

@@ -30,17 +30,27 @@
 \newlabel{fig:part2-validation}{{5}{6}{Shared validation bpb against updates (top) and estimated training FLOPs (bottom). Final loss differences are small relative to the initial SFT improvement, while augmented mixtures require substantially more compute}{figure.5}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Training throughput (top, tokens/s) and model FLOP utilization (bottom, \%) on one H100 for each mixture. All runs stay within a narrow band, so wall-clock differences come mainly from update count.}}{7}{figure.6}\protected@file@percent }
 \newlabel{fig:part2-throughput}{{6}{7}{Training throughput (top, tokens/s) and model FLOP utilization (bottom, \%) on one H100 for each mixture. All runs stay within a narrow band, so wall-clock differences come mainly from update count}{figure.6}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}Limitations and midtraining status}{8}{subsection.2.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3}Part Five: On-Policy Distillation}{8}{section.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Hypothesis and method}{8}{subsection.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Protocol and stability ablations}{8}{subsection.3.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Short stability ablations on 64 validation questions. A 3.13-point gain represents only two additional correct answers; these single-seed pilot differences are preliminary.}}{9}{table.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Longer run: early gain followed by degradation}{9}{subsection.3.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Combined-SFT SDPO run. Dashed line: starting SFT accuracy. All points use the same 64 validation questions, without peer feedback.}}{9}{figure.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}Full benchmark evaluation}{8}{subsection.2.5}\protected@file@percent }
+\newlabel{sec:part2-full-eval}{{2.5}{8}{Full benchmark evaluation}{subsection.2.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Full-test accuracy (\%) of each final checkpoint; correct counts for GSM8K and HumanEval in parentheses. Approximate 95\% binomial intervals are at most $\pm $2.0, $\pm $2.9, $\pm $0.8, $\pm $2.5 and $\pm $5.1 points for the five tasks respectively. The multiple-choice random baseline is 25\%. The pretrained checkpoint's CORE score is 0.2365.}}{8}{table.2}\protected@file@percent }
+\newlabel{tab:part2-benchmarks}{{2}{8}{Full-test accuracy (\%) of each final checkpoint; correct counts for GSM8K and HumanEval in parentheses. Approximate 95\% binomial intervals are at most $\pm $2.0, $\pm $2.9, $\pm $0.8, $\pm $2.5 and $\pm $5.1 points for the five tasks respectively. The multiple-choice random baseline is 25\%. The pretrained checkpoint's CORE score is 0.2365}{table.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Full-test accuracy with approximate 95\% binomial intervals. Dashed lines mark the 25\% random baseline of the multiple-choice tasks. The pretrained checkpoint is not scored on the generative tasks.}}{8}{figure.7}\protected@file@percent }
+\newlabel{fig:part2-benchmarks}{{7}{8}{Full-test accuracy with approximate 95\% binomial intervals. Dashed lines mark the 25\% random baseline of the multiple-choice tasks. The pretrained checkpoint is not scored on the generative tasks}{figure.7}{}}
+\@writefile{toc}{\contentsline {paragraph}{Pretrained versus SFT.}{8}{section*.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Effect of each added dataset.}{9}{section*.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.6}Limitations and midtraining status}{9}{subsection.2.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Part Five: On-Policy Distillation}{10}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Hypothesis and method}{10}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Protocol and stability ablations}{10}{subsection.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Short stability ablations on 64 validation questions. A 3.13-point gain represents only two additional correct answers; these single-seed pilot differences are preliminary.}}{11}{table.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Longer run: early gain followed by degradation}{11}{subsection.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Combined-SFT SDPO run. Dashed line: starting SFT accuracy. All points use the same 64 validation questions, without peer feedback.}}{11}{figure.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Full-test evaluation and original-SFT comparison}{11}{subsection.3.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Completed full GSM8K test evaluations. Combined data means original SFT plus OpenMath and UltraChat. Changes are percentage points relative to the corresponding starting SFT checkpoint, calculated from unrounded accuracies. Every row uses the same 1,319 test questions, greedy decoding, and a 256-token generation limit.}}{12}{table.4}\protected@file@percent }
+\newlabel{tab:part5-full-test}{{4}{12}{Completed full GSM8K test evaluations. Combined data means original SFT plus OpenMath and UltraChat. Changes are percentage points relative to the corresponding starting SFT checkpoint, calculated from unrounded accuracies. Every row uses the same 1,319 test questions, greedy decoding, and a 256-token generation limit}{table.4}{}}
+\@writefile{toc}{\contentsline {paragraph}{Remaining comparisons.}{12}{section*.5}\protected@file@percent }
 \bibcite{shao2024}{1}
 \bibcite{karpathy2025}{2}
 \bibcite{openmath}{3}
 \bibcite{ultrachat}{4}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Full-test evaluation and original-SFT comparison (in progress)}{10}{subsection.3.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Remaining comparisons.}{10}{section*.3}\protected@file@percent }
-\gdef \@abspage@last{10}
+\gdef \@abspage@last{13}
