@@ -190,3 +190,74 @@ been run; the completed EMA/success-inclusion pilots answer different
 stability questions. The full-test scores and original-SFT comparison above
 are complete; the matched RL comparison and these proposed ablations remain
 outstanding.
+
+\subsection{External D32 teacher and preservation ablation}
+The poor self-distillation results motivate a change in the source of
+supervision: a separate, frozen larger teacher may provide information that
+our same-model, feedback-conditioned teacher cannot reliably supply. We
+implement a controlled comparison of verified D32 guidance with and without
+an anchor to the starting D20 model. Both variants start fresh from the
+\emph{combined-data SFT checkpoint 1,123}, whose full-test accuracy is
+27.75\%, rather than from degraded SDPO weights. We hypothesize that an
+anchor will reduce forgetting and may permit a modest 0--2-point gain.
+These are predictions; external-teacher training results are not yet available.
+
+The official downloadable \texttt{karpathy/nanochat-d32} is an SFT checkpoint
+at step 650, with 32 layers and 65,536 vocabulary entries
+\cite{nanochatd32}. We pin revision
+\texttt{016dba0} (full hash recorded in the experiment plan), restore the historical
+architecture, strictly load its weights, and freeze them. No D32 pretraining
+is performed. Its published SFT GSM8K result is 12.74\% under a different
+protocol, so size alone does not establish that it is a better teacher for
+our 27.75\% student. This experiment tests complementary knowledge, not an
+assumed performance advantage.
+
+Following GKD's use of student-generated trajectories with teacher feedback
+\cite{gkd} and the frozen-teacher reverse-KL approach of Thinking Machines
+\cite{onpolicy}, D20 generates every training attempt and D32 scores that
+attempt's prefixes. For each training question, D32 first generates one
+greedy answer. Only questions whose teacher answer passes the GSM8K verifier
+receive external guidance. Neither the teacher solution nor the gold solution
+is added to the scoring prompt. This gate checks the final answer, not the
+validity of every reasoning step.
+
+Our student uses 32,768 vocabulary entries, so direct logit comparison is
+invalid. Motivated by GOLD's text alignment and shared-vocabulary matching
+\cite{gold}, we implement a simpler, explicit approximation: align identical
+response-byte prefixes, match next-token categories by byte string (special
+tokens by name), and aggregate all unmatched probability mass into an
+\texttt{OTHER} category. The external loss is reverse KL between those
+coarsened distributions at aligned generated positions. Unaligned positions,
+invalid UTF-8, context overflow and trajectories below 50\% alignment are
+excluded and logged. This is not GOLD's span-merging/ULD loss or exact
+full-text KL: \texttt{OTHER} has different contents in each vocabulary and
+some positions are omitted. Both variants use the same approximation.
+
+The controlled objective is
+\[
+ \mathcal L = 0.1\,\mathcal L_{\mathrm{D32}}
+ + \beta\,\mathbb E_{h\sim\pi_\theta}
+   D_{\mathrm{KL}}\!\left(\pi_\theta(\cdot\mid h)
+      \,\Vert\,\operatorname{sg}[\pi_{\mathrm{SFT}}(\cdot\mid h)]\right),
+ \qquad \beta\in\{0,1\}.
+\]
+The anchor is a separate frozen copy of starting D20 SFT, not EMA.
+Its full-vocabulary KL uses all generated student positions, including
+questions D32 failed. Each loss is normalized by its own eligible-position
+count; prompts and calculator-forced tokens are masked. There is no
+correctness-based policy-gradient loss. The gate, anchor and their weights
+are experimental controls rather than safeguards guaranteed by the cited work.
+
+The implementation supports two 20-batch pilots, two H100s each, using the
+same global batch, sampler, conservative learning rates and clipping as the
+preceding stabilized run. Validation uses 256 held-out training questions,
+evaluated every five batches; stop after two consecutive evaluations at least
+four correct answers below starting SFT. Checkpoint zero is eligible and ties
+retain the earlier checkpoint. Teacher and student are evaluated on the same
+validation questions before training. W\&B records gate availability, loss,
+alignment coverage and compute; frozen-model checks reject gradient flow or
+parameter changes. A separate two-batch distributed smoke run precedes any
+pilot. The normal entrypoint is smoke-only; no full epoch is automatically
+promoted. The larger validation set differs from the earlier 64-question
+protocol. The pair isolates the anchor, while comparison against earlier
+SDPO also changes teacher identity, eligibility and loss alignment.

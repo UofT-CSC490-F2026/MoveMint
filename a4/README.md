@@ -38,6 +38,55 @@ a4/.venv/Scripts/python.exe -m unittest discover -s a4/tests -t . -v
 
 ## Successful-peer SDPO (Part Five)
 
+### Verified external D32 guidance and the frozen-D20 anchor
+
+`part5/opd.py` implements a controlled pair from **combined SFT step 1123**:
+verified frozen-D32 guidance with anchor weight 0 versus 1. Both use teacher
+weight .1, current-student rollouts, conservative optimization, and **no
+correctness-based RL loss**. The D32 answer is checked on each training
+question; external guidance is applied only when that answer passes. Its
+solution is not inserted into the scoring prompt. The anchor is an immutable
+copy of starting combined SFT, applied to all generated student positions.
+
+The official teacher is `karpathy/nanochat-d32`, **SFT step 650**, pinned at
+`016dba034c9c0ca9033ad1bc721bceff54680600`. The runner downloads it rather than
+pretraining D32. It restores the historical architecture, strictly loads
+weights, hashes artifacts, and checks teacher/anchor received no gradients
+and did not change. The 65536-versus-32768 tokenizer mismatch is handled by
+an explicitly approximate byte-prefix-aligned, shared-token-plus-OTHER KL.
+This retains unmatched probability mass but skips unaligned positions; it is
+not exact full-text KL or a reproduction of GOLD. See
+[the experiment plan and literature](part5/external_plan.md).
+
+```powershell
+# Download + two-batch, two-H100 technical smoke only (default).
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_opd.py --prefix a4-d20-d32-opd-v1
+# After the hypothesis is committed to GitHub: fresh smoke + both 20-batch pilots.
+a4/.venv/Scripts/python.exe -X utf8 -m modal run --detach a4/part5/modal_opd.py --prefix a4-d20-d32-opd-pair-v1 --no-smoke-only
+a4/.venv/Scripts/python.exe -m unittest a4.tests.test_opd a4.tests.test_sdpo a4.tests.test_sdpo_distributed -v
+```
+
+Both pilots use two H100s (four total if concurrent), global 16 questions,
+16 samples/question, and the same held-out 256 train questions. Evaluate every
+five batches; stop after two evaluations at least four answers below SFT.
+Checkpoint zero remains eligible, and validation ties retain the earlier
+checkpoint. No full epoch starts automatically. Run roots are
+`nanochat_cache/a4/PREFIX-{guidance,anchored}`, with teacher artifacts under
+`nanochat_cache/a4/teachers/`. Selected/final steps are separate in
+`result.json`; `teacher_checks_rankN.jsonl` records per-question verification.
+
+Implementation validation: **39 relevant local tests passed**. The
+[two-H100 smoke run](https://modal.com/apps/alessiacodes/main/ap-bNekghuUehSOsKYoEhn8FE)
+`a4-d20-d32-opd-check-v1-smoke` completed two actual optimizer updates,
+exercised both the D32 loss and anchor loss, verified student replicas,
+verified frozen teacher/anchor parameters and gradients, and saved both
+optimizer shards. It generated 100,398 student tokens and 4,158 teacher
+gate-check tokens. Its four-question technical validation scored 0/4 for
+both initial models; this is not a performance pilot or full-test result.
+The experiment plan was committed and pushed before the smoke run as
+[`cdea064`](https://github.com/UofT-CSC490-F2026/MoveMint/commit/cdea064).
+The two 20-batch pilots have not been launched.
+
 ### Stabilized full runs and full GSM8K evaluation
 
 The successful-attempts full run `a4-d20-sdpo-successes-full-v1` started
