@@ -47,12 +47,14 @@ def evaluate(tag: str, original: bool = False):
         volume.commit()
 
 
-def worker(destination, original=False):
+def worker(destination, original=False, selected_checkpoints=None):
     sft_tag = 'a4-d20-sft-compare-s42-original' if original else SFT
     sdpo_tag = 'a4-d20-sdpo-original-successes-full-v1' if original else SDPO
     checkpoints = [('sft', sft_tag, 'chatsft_checkpoints', 467 if original else 1123),
                    ('sdpo20' if original else 'sdpo_best', sdpo_tag, 'chatrl_checkpoints', 20),
                    ('sdpo_final', sdpo_tag, 'chatrl_checkpoints', 40 if original else 200)]
+    if selected_checkpoints is not None:
+        checkpoints = selected_checkpoints
     source = Path('/tmp/a4-gsm8k-source')
     with zipfile.ZipFile(CACHE / sft_tag / 'pretrain_source.zip') as archive:
         for member in archive.infolist():
@@ -110,4 +112,5 @@ def main(tag: str = 'combined-sdpo-full-test-v1', original: bool = False):
 
 
 if __name__ == '__main__' and '--worker' in sys.argv:
-    worker(Path(sys.argv[2]), len(sys.argv) > 3 and sys.argv[3] == 'original')
+    selected = json.loads(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[3] == 'selected' else None
+    worker(Path(sys.argv[2]), len(sys.argv) > 3 and sys.argv[3] == 'original', selected)

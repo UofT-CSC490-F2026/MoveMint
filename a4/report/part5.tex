@@ -200,7 +200,8 @@ an anchor to the starting D20 model. Both variants start fresh from the
 \emph{combined-data SFT checkpoint 1,123}, whose full-test accuracy is
 27.75\%, rather than from degraded SDPO weights. We hypothesize that an
 anchor will reduce forgetting and may permit a modest 0--2-point gain.
-These are predictions; external-teacher training results are not yet available.
+These are predictions; measured external-teacher results are reported separately
+below when available.
 
 The official downloadable \texttt{karpathy/nanochat-d32} is an SFT checkpoint
 at step 650, with 32 layers and 65,536 vocabulary entries
@@ -261,3 +262,9 @@ pilot. The normal entrypoint is smoke-only; no full epoch is automatically
 promoted. The larger validation set differs from the earlier 64-question
 protocol. The pair isolates the anchor, while comparison against earlier
 SDPO also changes teacher identity, eligibility and loss alignment.
+
+\IfFileExists{opd_results.tex}{\input{opd_results}}{%
+\paragraph{Pilot execution status.}
+The two 20-batch pilots and subsequent full GSM8K evaluations have been
+submitted. Their measured-results table will be inserted after the automated
+evaluation and report collection finish. No performance gain is claimed yet.}

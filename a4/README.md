@@ -85,7 +85,25 @@ gate-check tokens. Its four-question technical validation scored 0/4 for
 both initial models; this is not a performance pilot or full-test result.
 The experiment plan was committed and pushed before the smoke run as
 [`cdea064`](https://github.com/UofT-CSC490-F2026/MoveMint/commit/cdea064).
-The two 20-batch pilots have not been launched.
+The two 20-batch pilots were submitted under prefix
+`a4-d20-d32-opd-pair-v1`.
+[Pilot/evaluation workflow](https://modal.com/apps/alessiacodes/main/ap-cXBfcwdBUBx0euo77zL8jp).
+After the repeated smoke check, they run concurrently on two H100s each.
+The pipeline then evaluates each validation-selected checkpoint on all 1,319
+GSM8K test questions (one H100 per evaluation) and writes `summary.json` and
+`opd_results.tex` under `nanochat_cache/a4/opd-suites/PREFIX/`.
+Test selection is checked against the saved validation result; checkpoint
+zero is evaluated when SFT remains best. No full epoch starts automatically.
+
+An active hidden local collector polls the suite once per minute, fetches
+finished metadata to `a4/outputs/opd-suites/PREFIX/`, installs only the generated
+`a4/report/opd_results.tex` fragment, and rebuilds `a4/report/build/a4.pdf`.
+Its logs and completion status are in that output directory. To collect or
+restart watching manually:
+
+```powershell
+a4/.venv/Scripts/python.exe -X utf8 a4/part5/collect_opd.py --prefix a4-d20-d32-opd-pair-v1 --watch --build-report
+```
 
 ### Stabilized full runs and full GSM8K evaluation
 

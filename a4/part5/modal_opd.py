@@ -17,11 +17,13 @@ sys.path.insert(0, str(HERE))
 from sdpo import resolve_checkpoint, training_command, validate_tag
 from opd import parser, validate
 from external_teacher import TEACHER_REPO, TEACHER_REVISION, LEGACY_URL, sha256
+from opd_results import summarize, latex
 
 CACHE = Path('/vol/nanochat_cache/a4')
 SFT = 'a4-d20-sft-compare-s42-original-plus-openmath-plus-ultrachat'
 TEACHER = CACHE/'teachers'/('nanochat-d32-'+TEACHER_REVISION)
-FILES = ('opd.py', 'external_teacher.py', 'sdpo.py', 'modal_opd.py', 'external_plan.md')
+FILES = ('opd.py', 'external_teacher.py', 'sdpo.py', 'modal_opd.py', 'external_plan.md',
+         'modal_gsm8k.py', 'opd_results.py')
 app = modal.App('movemint-a4-d32-opd')
 volume = modal.Volume.from_name('nanochat-vol')
 secret = modal.Secret.from_name('nanochat-secrets')
@@ -148,32 +150,103 @@ def train(tag):
     return status
 
 
-@app.function(image=image, volumes={'/vol': volume}, cpu=.25, memory=512, timeout=28800)
+@app.function(image=image, volumes={'/vol': volume}, gpu='H100:1', cpu=8,
+              memory=32768, timeout=21600, retries=0, scaledown_window=2)
+def evaluate_selected(tag, step):
+    volume.reload()
+    validate_tag(tag)
+    result = json.loads((CACHE/tag/'result.json').read_text())
+    if result['best_step'] != step:
+        raise ValueError('Only the validation-selected checkpoint may be evaluated')
+    destination = CACHE/'sdpo-eval'/(tag+'-selected')
+    destination.mkdir(parents=True, exist_ok=False)
+    status = {'status': 'running', 'tag': tag, 'step': step, 'started_unix': time.time()}
+    (destination/'status.json').write_text(json.dumps(status))
+    volume.commit()
+    try:
+        selected = json.dumps([['selected', tag, 'chatrl_checkpoints', step]])
+        with (destination/'evaluation.log').open('w') as stream:
+            with subprocess.Popen(['/root/nanochat/.venv/bin/python', str(HERE/'modal_gsm8k.py'),
+                                   '--worker', str(destination), 'selected', selected],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, bufsize=1, env=dict(os.environ, PYTHONUNBUFFERED='1')) as process:
+                for line in process.stdout:
+                    print(line, end='', flush=True)
+                    stream.write(line)
+                    stream.flush()
+                code = process.wait()
+            if code:
+                raise subprocess.CalledProcessError(code, 'selected GSM8K evaluation')
+        evaluation = json.loads((destination/'results.json').read_text())
+        if evaluation['questions'] != 1319 or len(evaluation['models']) != 1:
+            raise ValueError('Incomplete selected-checkpoint evaluation')
+        shutil.copy(destination/'results.json', CACHE/tag/'selected_test_results.json')
+        status['status'] = 'completed'
+    except BaseException as error:
+        status.update(status='failed', error=str(error))
+        raise
+    finally:
+        status['ended_unix'] = time.time()
+        (destination/'status.json').write_text(json.dumps(status, indent=2))
+        volume.commit()
+    return evaluation
+
+
+@app.function(image=image, volumes={'/vol': volume}, cpu=.25, memory=1024, timeout=57600)
 def pipeline(prefix, smoke_only):
-    prepare_teacher.remote()
-    smoke = prefix+'-smoke'
-    smoke_options = options(1, 2)+['--examples-per-step', '16', '--eval-examples', '4',
-        '--eval-every', '1', '--save-every', '2', '--no-wandb', '--early-stop-drop', '-1', '--require-update']
-    prepare.remote(smoke, smoke_options, 2)
-    train.remote(smoke)
+    volume.reload()
+    destination = CACHE/'opd-suites'/prefix
+    destination.mkdir(parents=True, exist_ok=False)
+    def stage(name, **extra):
+        volume.reload()
+        (destination/'status.json').write_text(json.dumps({'status': name, **extra}, indent=2))
+        volume.commit()
+    volume.commit()
+    stage('smoke')
+    try:
+        prepare_teacher.remote()
+        smoke = prefix+'-smoke'
+        smoke_options = options(1, 2)+['--examples-per-step', '16', '--eval-examples', '4',
+            '--eval-every', '1', '--save-every', '2', '--no-wandb', '--early-stop-drop', '-1', '--require-update']
+        prepare.remote(smoke, smoke_options, 2)
+        train.remote(smoke)
+    except Exception as error:
+        stage('failed', error=str(error))
+        raise
     if smoke_only:
+        stage('smoke_completed')
         return {'status': 'smoke_completed', 'tag': smoke}
-    calls = []
-    for name, weight in [('guidance', 0), ('anchored', 1)]:
-        tag = prefix+'-'+name
-        prepare.remote(tag, options(weight), 2)
-        calls.append((tag, train.spawn(tag)))
+    stage('training')
+    runs = [(prefix+'-'+name, weight) for name,weight in [('guidance',0),('anchored',1)]]
+    try:
+        for tag, weight in runs:
+            prepare.remote(tag, options(weight), 2)
+    except Exception as error:
+        stage('failed', error=str(error))
+        raise
+    calls = [(tag, train.spawn(tag)) for tag,_ in runs]
     results = {}
     for tag, call in calls:
         try:
             results[tag] = call.get()
         except Exception as error:
             results[tag] = {'status': 'failed', 'error': str(error)}
+    stage('evaluating')
+    evaluations = [(tag, evaluate_selected.spawn(tag, result['best_step']))
+                   for tag, result in results.items() if result.get('status') == 'completed']
+    for tag, call in evaluations:
+        try:
+            results[tag]['evaluation'] = call.get()
+        except Exception as error:
+            results[tag]['evaluation'] = {'status': 'failed', 'error': str(error)}
     volume.reload()
-    destination = CACHE/'opd-suites'/prefix
-    destination.mkdir(parents=True, exist_ok=False)
     (destination/'results.json').write_text(json.dumps(results, indent=2))
+    rows = summarize(prefix, CACHE)
+    (destination/'summary.json').write_text(json.dumps(rows, indent=2))
+    (destination/'opd_results.tex').write_text(latex(rows))
     volume.commit()
+    stage('completed' if all(row['test'] for row in rows) else 'failed',
+          message='Training, selected-checkpoint test evaluation, and report artifact generation finished')
     return results
 
 
