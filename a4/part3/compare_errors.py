@@ -4,11 +4,14 @@ Complements compare_runs.py (accuracy, paired tests). Uses the same rule-based c
 (`error_category`), grouped into a few coarse classes so the runs can be compared side by side.
 
   python compare_errors.py --baseline outputs/a4-rl-baseline-r2 --run outputs/a4-rl-format \
-      --run outputs/a4-rl-process --run outputs/a4-rl-combined --out figures/part4
+      --run outputs/a4-rl-process --run outputs/a4-rl-combined --rerun outputs/a4-rl-baseline --out figures/part4
 
 Outputs (in --out):
-  curves_by_run.png            eval set by step: accuracy, answer-line rate, accuracy given an answer line
+  curves_by_run.png            eval set by step: accuracy, answer-line rate, accuracy given an answer line (95% bands,
+                               bootstrap over problems)
   errors_by_run.png            eval set (400 problems x 8 samples): share of all samples per outcome class, steps 240 and 420
+  mistakes_forest.png          change in each outcome class vs the baseline (95% CI), with the gap between two identical
+                               baseline runs shaded (needs --rerun)
   error_transitions.png        per problem: dominant outcome in the baseline vs in each run (step 420)
   solve_transitions.png        per problem: solved k/8 in the baseline vs in each run (step 420)
   nonint_by_run.png            training rollouts: answer-line rate after integer vs non-integer calculator results
@@ -93,15 +96,48 @@ def legend_below(fig, ax, ncol):
 
 
 def heatmap(ax, m, cmap, xlabels, ylabels):
+    """Counts in each cell, coloured by the share of the row, so off-diagonal moves stay visible next to a large
+    diagonal (rows are baseline classes of very different sizes)."""
     a = m.to_numpy()
-    ax.imshow(a, cmap=cmap, vmin=0, vmax=max(a.max(), 1))
+    share = a / np.maximum(a.sum(axis=1, keepdims=True), 1)
+    ax.imshow(share, cmap=cmap, vmin=0, vmax=1)
     for (i, j), v in np.ndenumerate(a):
-        ax.text(j, i, v, ha="center", va="center", fontsize=7, color="white" if v > a.max() / 2 else "black")
+        ax.text(j, i, v, ha="center", va="center", fontsize=7, color="white" if share[i, j] > 0.5 else "black")
     ax.set_xticks(range(a.shape[1]), xlabels, fontsize=7)
     ax.set_yticks(range(a.shape[0]), ylabels, fontsize=7)
     ax.tick_params(length=0)
     for s in ax.spines.values():
         s.set_visible(False)
+
+
+def bootstrap_band(ev, col, given=None, n=1000, seed=0):
+    """Per step: mean of `col` (over samples where `given` is true, if set) and a 95% interval from resampling
+    problems, since the 8 samples of one problem are not independent."""
+    rng = np.random.default_rng(seed)
+    out = {}
+    for s, e in ev.groupby("step"):
+        mask = e[given].astype(float) if given else pd.Series(1.0, index=e.index)
+        num = (e[col].astype(float) * mask).groupby(e.example_idx).sum().to_numpy()
+        den = mask.groupby(e.example_idx).sum().to_numpy()
+        idx = rng.integers(0, len(num), (n, len(num)))
+        boots = num[idx].sum(axis=1) / np.maximum(den[idx].sum(axis=1), 1)
+        out[s] = (num.sum() / den.sum(), *np.percentile(boots, [2.5, 97.5]))
+    return pd.DataFrame(out, index=["mean", "lo", "hi"]).T
+
+
+def run_gap(base_ev, rerun_ev, steps, classes):
+    """Largest |paired difference| between two runs with identical settings, per outcome class, over `steps`:
+    the run-to-run variation that a bootstrap over problems does not capture."""
+    gaps = {}
+    for c in classes:
+        d = []
+        for s in steps:
+            b = base_ev[base_ev.step == s].assign(x=lambda e: e.outcome == c).groupby("example_idx").x.mean()
+            r = rerun_ev[rerun_ev.step == s].assign(x=lambda e: e.outcome == c).groupby("example_idx").x.mean()
+            b, r = b.align(r, join="inner")
+            d.append(abs((r - b).mean()))
+        gaps[c] = max(d)
+    return gaps
 
 
 def load_rollouts(path):
@@ -136,7 +172,10 @@ def main():
     ap.add_argument("--run", action="append", required=True)
     ap.add_argument("--steps", type=int, nargs="+", default=[240, 420])
     ap.add_argument("--late-from", type=int, default=240, help="first step of the 'late' rollout phase")
-    ap.add_argument("--usd-per-h100-hour", type=float, default=4.10, help="estimate until Modal's usage page is read")
+    ap.add_argument("--usd-per-h100-hour", type=float, default=4.10,
+                    help="rough estimate only; the report uses metered costs from costs/modal_costs.md")
+    ap.add_argument("--rerun", default="", help="a run with the baseline's settings (e.g. outputs/a4-rl-baseline), "
+                    "used for the run-to-run band in mistakes_forest.png and the rollout check")
     ap.add_argument("--out", default="figures/part4")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
@@ -163,11 +202,19 @@ def main():
               ("Accuracy given an answer line", r"$P(\mathrm{correct}\mid\mathrm{ans})$")]
     for n, p in zip(names, paths):
         ev = read_jsonl(os.path.join(p, "eval_rank*.jsonl"))
-        ys = [ev.groupby("step").is_correct.mean(), ev.groupby("step").has_marker.mean(),
-              ev[ev.has_marker].groupby("step").is_correct.mean()]
+        ys = [bootstrap_band(ev, "is_correct"), bootstrap_band(ev, "has_marker"),
+              bootstrap_band(ev, "is_correct", given="has_marker")]
         for ax, y in zip(axes, ys):
-            ax.plot(y.index, y.values, marker="o", ms=4, lw=1.6, color=color(n), label=short(n))
+            ax.fill_between(y.index, y.lo, y.hi, color=color(n), alpha=0.12, lw=0)
+            ax.plot(y.index, y["mean"], marker="o", ms=3.5, lw=1.5, color=color(n), label=short(n))
         evals[n] = categorise(ev[ev.step.isin(args.steps + [0])], pmap_test, "is_correct")
+    rerun_ev = None
+    if args.rerun:
+        rev = read_jsonl(os.path.join(args.rerun, "eval_rank*.jsonl"))
+        bev_all = read_jsonl(os.path.join(args.baseline, "eval_rank*.jsonl"))
+        common = sorted((set(rev.step) & set(bev_all.step)) - {0})  # step 0 is before any update
+        rerun_ev = categorise(rev[rev.step.isin(common)], pmap_test, "is_correct")
+        base_common = categorise(bev_all[bev_all.step.isin(common)], pmap_test, "is_correct")
     for ax, (title, ylab) in zip(axes, panels):
         ax.set(title=title, xlabel="RL step", ylabel=ylab, xticks=range(0, 421, 120))
         ax.grid(alpha=0.3)
@@ -192,6 +239,7 @@ def main():
     fig.tight_layout(rect=(0, 0.07, 1, 1))
     fig.savefig(os.path.join(args.out, "errors_by_run.png"), dpi=250); plt.close(fig)
 
+    deltas = {}  # (step, run, class) -> (mean, lo, hi)
     for s in args.steps:
         rows = []
         bev = evals[base][evals[base].step == s]
@@ -200,10 +248,37 @@ def main():
             for c in COARSE_ORDER:
                 b = bev.assign(x=bev.outcome == c).groupby("example_idx").x.mean()
                 r = rev.assign(x=rev.outcome == c).groupby("example_idx").x.mean().reindex(b.index)
-                rows.append({"run": short(n), "class": c, "d (points)": fmt_ci(*paired_bootstrap(b, r))})
+                deltas[s, n, c] = paired_bootstrap(b, r)
+                rows.append({"run": short(n), "class": c, "d (points)": fmt_ci(*deltas[s, n, c])})
         t = pd.DataFrame(rows).pivot(index="class", columns="run", values="d (points)").reindex(COARSE_ORDER)
         lines += [f"Paired change vs baseline at step {s} (run - baseline, points of all samples, bootstrap over "
                   "problems, 95% CI):", "", t.to_markdown(), ""]
+
+    # Forest plot: change in each outcome class vs the baseline at the last step, with the run-to-run band
+    classes = [c for c in COARSE_ORDER if c != "truncated"]
+    gaps = run_gap(base_common, rerun_ev, common, classes) if rerun_ev is not None else {}
+    if gaps:
+        lines += [f"Run-to-run gap (largest |difference| between {base} and {os.path.basename(args.rerun.rstrip('/'))}"
+                  f" over steps {common}, points of all samples): "
+                  + "; ".join(f"{c} {100 * g:.1f}" for c, g in gaps.items()), ""]
+    fig, ax = plt.subplots(figsize=(6.5, 3.3))
+    offs = np.linspace(-0.22, 0.22, len(names) - 1)
+    for i, c in enumerate(classes):
+        if c in gaps:
+            ax.add_patch(plt.Rectangle((-100 * gaps[c], i - 0.38), 200 * gaps[c], 0.76, color="#dee2e6", lw=0,
+                                       label="gap between two identical baseline runs" if i == 0 else None))
+        for o, n in zip(offs, names[1:]):
+            m, lo, hi = deltas[step, n, c]
+            ax.errorbar(100 * m, i + o, xerr=[[100 * (m - lo)], [100 * (hi - m)]], fmt="o", ms=4, capsize=2,
+                        color=color(n), label=short(n) if i == 0 else None)
+    ax.axvline(0, color="black", lw=0.8)
+    ax.set_yticks(range(len(classes)), [SHORT[c].replace("\n", " ") for c in classes])
+    ax.invert_yaxis()
+    ax.set_xlabel(f"change vs baseline at step {step} (points of all eval samples, 95% interval)")
+    ax.grid(axis="x", alpha=0.3)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.45, -0.42), ncol=len(names), fontsize=7.5)
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "mistakes_forest.png"), dpi=250); plt.close(fig)
 
     fine = pd.DataFrame({short(n): evals[n][(evals[n].step == step) & (evals[n].fine != "correct")]
                         .fine.value_counts(normalize=True) for n in names}).fillna(0)
@@ -246,7 +321,7 @@ def main():
         lines += [f"### {short(n)}: solved k of 8", "", k.to_markdown(), "",
                   f"Problems that moved up a bucket: {up}; down a bucket: {down}; same bucket: {len(b_k) - up - down}.", ""]
     for f, fname in [(fig_e, "error_transitions.png"), (fig_s, "solve_transitions.png")]:
-        f.tight_layout(); f.savefig(os.path.join(args.out, fname), dpi=250); plt.close(f)
+        f.tight_layout(); f.savefig(os.path.join(args.out, fname), dpi=250, bbox_inches="tight"); plt.close(f)
 
     # Same problem across runs: problems the baseline never solves at step 420 but every other run solves >= 3/8
     ks = {n: per_problem(n)[1] for n in names}
@@ -338,6 +413,29 @@ def main():
               "(format) or calculator spam / intermediates without an answer line (process). Rates are of wrong "
               "samples except accuracy, calculator spam and zero-signal groups.", "",
               pd.DataFrame(rows).to_markdown(index=False, floatfmt=".3f"), ""]
+    # H4.2's original rollout prediction: accuracy on training problems with many reference steps. Runs share the
+    # problem order and seeds, so each training problem is paired across runs (one group of 16 per run).
+    rows = []
+    stepcount = train.set_index("example_idx").ref_steps
+    pairs = [(n, ros[n], None) for n in names[1:]]
+    if args.rerun:
+        rr = load_rollouts(args.rerun)
+        pairs.append(("rerun (" + os.path.basename(args.rerun.rstrip("/")) + ")", rr, int(rr.step.max())))
+    for k in (3, 4):
+        for n, r, upto in pairs:
+            b, x = ros[base], r
+            if upto is not None:
+                b, x = b[b.step <= upto], x[x.step <= upto]
+            sel = lambda d: d[d.example_idx.map(stepcount) >= k].groupby("example_idx").correct.mean()
+            bb, xx = sel(b).align(sel(x), join="inner")
+            rows.append({"run": short(n), f"steps": f"0-{upto if upto is not None else int(r.step.max())}",
+                         "min ref steps": k, "problems": len(bb), "baseline acc": bb.mean(), "run acc": xx.mean(),
+                         "d (points)": fmt_ci(*paired_bootstrap(bb, xx))})
+    lines += ["## Training-rollout accuracy on problems with many reference steps (paired by training problem)", "",
+              "H4.2 originally predicted higher rollout accuracy for the process run on problems with >= 4 reference "
+              "steps. The rerun row is a run with the baseline's settings, over the steps it covers: its gap is "
+              "run-to-run variation.", "", pd.DataFrame(rows).to_markdown(index=False, floatfmt=".3f"), ""]
+
     lines += ["Wrong late-phase samples with the largest shaped bonus per token (the cheapest reward; "
               "check whether they look like gaming):", ""]
     for n in names[1:]:
@@ -372,12 +470,13 @@ def main():
             "% truncated": f"{100 * e.truncated.mean():.1f}",
             f"% zero-signal groups (steps {args.late_from}+)":
                 f"{100 * (late_r.groupby(['step', 'rank', 'example_idx']).reward.nunique() == 1).mean():.0f}",
-            "H100-h": f"{h100:.1f}", "est. $": f"{h100 * args.usd_per_h100_hour:.0f}",
+            "GPU-h (wall clock x GPUs)": f"{h100:.1f}", "rough $": f"{h100 * args.usd_per_h100_hour:.0f}",
         })
     lines += ["## Part 4 summary table", "",
               f"In-training metrics are on the 400-problem eval set at step {step} (temp 1.0, 8 samples); the paired "
               "difference is a bootstrap over problems. Greedy is the step-466 checkpoint on the full test set, binomial "
-              f"CI. Cost is H100-hours x ${args.usd_per_h100_hour:.2f} (an estimate; replace with Modal's usage page). "
+              f"CI. GPU-h is wall clock x GPUs from status.json; 'rough $' is GPU-h x ${args.usd_per_h100_hour:.2f}. "
+              "Both are rough: the report uses Modal's metered costs from `costs/modal_costs.md`. "
               "One seed per run.", "", pd.DataFrame(rows).to_markdown(index=False), ""]
 
     path = os.path.join(args.out, "compare_errors.md")

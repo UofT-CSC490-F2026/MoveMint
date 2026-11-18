@@ -50,6 +50,8 @@ Paired change vs baseline at step 420 (run - baseline, points of all samples, bo
 | other wrong reasoning                         | -0.4 [-2.4, +1.5] | +0.8 [-1.2, +2.8]  | -1.6 [-3.6, +0.5] |
 | small slips (arithmetic, sign, scale, format) | +4.3 [+2.8, +6.0] | +4.5 [+3.1, +6.0]  | +2.1 [+0.9, +3.3] |
 
+Run-to-run gap (largest |difference| between a4-rl-baseline-r2 and a4-rl-baseline over steps [60, 120, 180, 240], points of all samples): correct 2.6; no answer line (abort) 7.0; stopped at an intermediate step 3.1; wrong setup 3.1; other wrong reasoning 5.8; small slips (arithmetic, sign, scale, format) 7.6
+
 Fine categories at step 420, share of wrong samples:
 
 | fine                                                   |   baseline |   format |   process |   combined |
@@ -202,6 +204,21 @@ Hacking would show as the shaped bonus rising while accuracy is flat, with short
 | combined | 60-239  |       0.213 |                  0.139 |                           0.570 |                                    0.008 |                                     0.002 |                     0.073 |                0.050 |              0.192 |
 | combined | 240-466 |       0.227 |                  0.134 |                           0.582 |                                    0.004 |                                     0.001 |                     0.106 |                0.072 |              0.182 |
 
+## Training-rollout accuracy on problems with many reference steps (paired by training problem)
+
+H4.2 originally predicted higher rollout accuracy for the process run on problems with >= 4 reference steps. The rerun row is a run with the baseline's settings, over the steps it covers: its gap is run-to-run variation.
+
+| run              | steps   |   min ref steps |   problems |   baseline acc |   run acc | d (points)        |
+|:-----------------|:--------|----------------:|-----------:|---------------:|----------:|:------------------|
+| format           | 0-466   |               3 |       4798 |          0.123 |     0.141 | +1.8 [+1.3, +2.3] |
+| process          | 0-466   |               3 |       4798 |          0.123 |     0.143 | +2.0 [+1.5, +2.5] |
+| combined         | 0-466   |               3 |       4798 |          0.123 |     0.143 | +2.1 [+1.6, +2.6] |
+| rerun (baseline) | 0-252   |               3 |       2600 |          0.118 |     0.137 | +1.8 [+1.2, +2.4] |
+| format           | 0-466   |               4 |       2662 |          0.071 |     0.086 | +1.5 [+1.0, +2.1] |
+| process          | 0-466   |               4 |       2662 |          0.071 |     0.088 | +1.7 [+1.2, +2.2] |
+| combined         | 0-466   |               4 |       2662 |          0.071 |     0.084 | +1.3 [+0.7, +1.9] |
+| rerun (baseline) | 0-252   |               4 |       1456 |          0.071 |     0.086 | +1.5 [+0.8, +2.2] |
+
 Wrong late-phase samples with the largest shaped bonus per token (the cheapest reward; check whether they look like gaming):
 
 - format, step 242, problem 3872 (ref 93, pred 82, bonus 0.100, 17 tokens): `The horror movie sold 25+3(18)=82 tickets. #### 82`
@@ -213,11 +230,11 @@ Wrong late-phase samples with the largest shaped bonus per token (the cheapest r
 
 ## Part 4 summary table
 
-In-training metrics are on the 400-problem eval set at step 420 (temp 1.0, 8 samples); the paired difference is a bootstrap over problems. Greedy is the step-466 checkpoint on the full test set, binomial CI. Cost is H100-hours x $4.10 (an estimate; replace with Modal's usage page). One seed per run.
+In-training metrics are on the 400-problem eval set at step 420 (temp 1.0, 8 samples); the paired difference is a bootstrap over problems. Greedy is the step-466 checkpoint on the full test set, binomial CI. GPU-h is wall clock x GPUs from status.json; 'rough $' is GPU-h x $4.10. Both are rough: the report uses Modal's metered costs from `costs/modal_costs.md`. One seed per run.
 
-| run      | reward   |   steps | greedy GSM8K (1319) ± 95% CI   |   8-sample acc @420 | paired d vs baseline (pts)   |   pass@8 @420 |   P(####) @420 |   mean tokens |   % truncated |   % zero-signal groups (steps 240+) |   H100-h |   est. $ |
-|:---------|:---------|--------:|:-------------------------------|--------------------:|:-----------------------------|--------------:|---------------:|--------------:|--------------:|------------------------------------:|---------:|---------:|
-| baseline | correct  |     467 | 15.01 ± 1.93                   |               0.152 | -                            |         0.335 |          0.762 |            77 |           0   |                                  54 |     15.2 |       62 |
-| format   | format   |     467 | 16.91 ± 2.02                   |               0.169 | +1.7 [-0.2, +3.6]            |         0.357 |          0.844 |            82 |           0   |                                  18 |      9.5 |       39 |
-| process  | process  |     467 | 15.01 ± 1.93                   |               0.157 | +0.5 [-1.3, +2.4]            |         0.335 |          0.748 |            82 |           0.2 |                                  12 |      9.9 |       41 |
-| combined | combined |     467 | 16.22 ± 1.99                   |               0.164 | +1.2 [-0.8, +3.2]            |         0.347 |          0.816 |            79 |           0.1 |                                   7 |      9.5 |       39 |
+| run      | reward   |   steps | greedy GSM8K (1319) ± 95% CI   |   8-sample acc @420 | paired d vs baseline (pts)   |   pass@8 @420 |   P(####) @420 |   mean tokens |   % truncated |   % zero-signal groups (steps 240+) |   GPU-h (wall clock x GPUs) |   rough $ |
+|:---------|:---------|--------:|:-------------------------------|--------------------:|:-----------------------------|--------------:|---------------:|--------------:|--------------:|------------------------------------:|----------------------------:|----------:|
+| baseline | correct  |     467 | 15.01 ± 1.93                   |               0.152 | -                            |         0.335 |          0.762 |            77 |           0   |                                  54 |                        15.2 |        62 |
+| format   | format   |     467 | 16.91 ± 2.02                   |               0.169 | +1.7 [-0.2, +3.6]            |         0.357 |          0.844 |            82 |           0   |                                  18 |                         9.5 |        39 |
+| process  | process  |     467 | 15.01 ± 1.93                   |               0.157 | +0.5 [-1.3, +2.4]            |         0.335 |          0.748 |            82 |           0.2 |                                  12 |                         9.9 |        41 |
+| combined | combined |     467 | 16.22 ± 1.99                   |               0.164 | +1.2 [-0.8, +3.2]            |         0.347 |          0.816 |            79 |           0.1 |                                   7 |                         9.5 |        39 |

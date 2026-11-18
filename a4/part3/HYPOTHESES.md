@@ -185,6 +185,14 @@ Outcome (2026-11-14, a4-rl-process vs a4-rl-baseline-r2, same method as the H4.1
 - Zero-signal groups fell as predicted (6-14% vs 45-54%), so the extra gradient did not turn into accuracy.
 - Process vs format, 8-sample accuracy at step 420: -1.2 [-3.2, +0.9]; greedy -1.9 [-3.9, +0.0] (paired, McNemar
   exact p = 0.063). Not distinguishable.
+Outcome addendum (2026-11-18, karkabbage; the prediction and outcome above are unchanged):
+- The verdict holds on the pre-registered measure (share of wrong samples, late phase). On shares of *all* eval samples
+  at step 420, wrong setup + stopped at an intermediate step fall 2.4 points (0.449 vs 0.473), less than the predicted 5,
+  with neither class's CI excluding 0: "not supported" on that measure, not "falsified".
+- The third prediction (rollout accuracy on problems with ref_steps >= 4, same steps) was not reported before. Paired by
+  training problem over all steps: +1.7 [+1.2, +2.2] points (0.088 vs 0.071), so it holds nominally. But format gains
+  +1.5 [+1.0, +2.1] on the same problems, and the 8-GPU rerun of the baseline is +1.5 [+0.8, +2.2] above r2 through
+  step 252, so the gain is within run-to-run variation (`figures/part4/compare_errors.md`).
 
 ## H4.3 — Combined reward is at least as good as the best single reward   (written 2026-11-13, by karkabbage)
 Reward: `--reward combined` = correct + format (0.1) + process (0.2). The best wrong answer earns 0.3 < 1.
@@ -282,5 +290,28 @@ Amendment (2026-11-18, after the noise check, before any H3.1 run; the text abov
   - Falsified: abort share not lower than r2 (difference >= 0, or CI includes 0) at two or more of steps 180, 240, 300.
 - Expected size if the mechanism is right: aborts stay near the step-60 level (about 11%) instead of rising to 25-31%,
   a 14-20 point reduction; the format reward reduced the answer-line gap by 15.6 points at step 240.
+
+Outcome (2026-11-18, a4-rl-stoptoken vs a4-rl-baseline-r2 and a4-rl-baseline; `figures/h31_compare.md`,
+`h31_compare.py`): **inconclusive under the pre-registered rule. The predicted effect appears from step 60 to 240 and
+then reverses.**
+- Eval abort share, run minus r2 (paired bootstrap, 95% CI): -10.2 [-11.9, -8.6] at step 60, -15.7 [-17.7, -13.8] at
+  120, -30.1 [-32.8, -27.5] at 180, -21.2 [-23.8, -18.8] at 240, **+22.2 [+19.3, +25.2] at 300** (0.477 vs 0.254).
+  Against the 8-GPU baseline: -26.4 [-28.9, -24.0] at 180 and -14.2 [-16.3, -12.2] at 240.
+  Supported needs >= 14 points below r2 at 180, 240 and 300: met at 180 and 240, failed at 300. Falsified needs "not
+  lower" at >= 2 of the three steps: only step 300. So inconclusive.
+- Mechanism (W&B `p_stop_at_abort`, 20-step means): the probability of the stop token where the model aborted falls
+  from 0.65 (steps 0-19) to 0.26 (40-59), 0.08 (200-219) and 0.005 (300), as predicted. `p_stop_after_answer`
+  stays 0.99-1.00 until step 240, then falls to 0.94.
+- Late collapse (training rollouts, 20-step windows): aborts 1-2% from step 40 to 239, then 7.3% (240-259), 22.6%
+  (260-279), 39.4% (280-299); "stopped inside a calculator call" 0.2% -> 14.6%; training accuracy 0.25 -> 0.14.
+  Post hoc reading, not tested: by then the stop token has low probability (~1%) at many positions instead of high
+  probability at a few, so over ~90 tokens a sample still stops somewhere by chance; and the end of an answer becomes
+  less certain too (0.94). Pushing the stop token down where the model aborts does not by itself teach it where to stop.
+- Truncation (secondary risk): 0.3% at step 60, 3.0% at 120, 2.2-2.4% from 180 to 300 (baseline ~0%), above the 2% flag.
+  The truncated samples repeat the digits of a non-integer calculator result (e.g. 6.666...) until the token limit.
+- Accuracy: 8-sample accuracy not distinguishable from r2 at steps 60-240 (-0.7 to +1.2 points); -4.3 [-6.3, -2.4]
+  at step 300. Greedy, full test set, step 300: 13.12% (173/1319); r2's final checkpoint (step 466) is 15.01%.
+- Step-0 eval samples differ from r2's (pass@8 0.110 vs 0.118), as they did for every Part 4 run; the noise check
+  that set T used two runs whose step-0 samples were identical.
 
 ## H5.1 — (Part 5, to write before launch)

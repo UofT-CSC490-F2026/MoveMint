@@ -11,8 +11,8 @@ matches the reference, else 0. Part 4 rewards go in REWARDS below.
 
 Part 4 shaped rewards (motivation and hypotheses in a4/part3/HYPOTHESES.md, H4.x):
   format    correct + FORMAT_W if the response ends in a parseable "#### <number>".
-            Targets the "stopped without an answer" failure, which grew from 17% to 29% of
-            training samples during the baseline run.
+            Targets the "stopped without an answer" failure (aborts), which grew from 20% to 37%
+            of wrong training rollouts (first vs last third) during the baseline run.
   process   correct + PROCESS_W * F1 between the model's calculator outputs and the
             reference's <<expr=result>> intermediate values (full PROCESS_W when correct).
             Partial credit gives gradient in groups where all 16 samples are wrong.

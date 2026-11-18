@@ -5,7 +5,8 @@ those scripts still write the full per-run diagnostic set.
   python report_figures_p3.py --log-dir outputs/a4-rl-baseline-r2 --out ../report/figures/part3
 
 Outputs: compare_original.png, format_vs_reasoning.png (eval-set factorisation + non-integer aborts), solve_rate.png
-(accuracy by number of reference steps and by topic).
+(accuracy by number of reference steps and by topic, with problems per bin), error_mix.png (outcome classes of
+training rollouts over training, as in Part 4, and eval problems by samples correct at the first and last eval).
 """
 import argparse
 import os
@@ -17,6 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from analyze_rl import ending, has_nonint_output, load_gsm8k, problem_features, read_jsonl, smooth
+from compare_errors import COARSE_ORDER, COLORS as COARSE_COLORS, SHORT, categorise
 from compare_original import pass_at_k
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -107,7 +109,10 @@ def main():
         x = np.arange(len(order)); w = 0.27
         for i, ph in enumerate(PHASES):
             ax.bar(x + (i - 1) * w, acc[ph].values, w, color=PHASES[ph], label=ph)
-        ax.set_xticks(x, [o.replace("geometry/units", "geom./units").replace("/", "/\n") for o in order], fontsize=7.5)
+        # Problems per bin (each training problem is seen once, so each third holds different problems)
+        n = r.groupby(col).example_idx.nunique().reindex(order)
+        ax.set_xticks(x, [o.replace("geometry/units", "geom./units").replace("/", "/\n") + f"\nn={n[o]}"
+                          for o in order], fontsize=6.5)
         ax.set(title=title, ylabel="rollout accuracy" if col == "steps" else "")
         ax.grid(axis="y", alpha=0.3)
     axes[0].set_xlabel("steps in the reference solution")
@@ -117,6 +122,37 @@ def main():
     fig.savefig(os.path.join(args.out, "solve_rate.png"), dpi=250); plt.close(fig)
     print("by reference steps:\n", r.groupby(["steps", "phase"], observed=True).correct.mean().unstack().round(3))
     print("by topic:\n", r.groupby(["topic", "phase"], observed=True).correct.mean().unstack().round(3))
+
+    # 4. Outcome mix of training rollouts over training (Part 4's coarse classes), and per-problem solve counts on the
+    #    eval set at the first and last eval (sharpening vs expansion)
+    pmap = problems.set_index("example_idx").to_dict("index")
+    cat = categorise(ro.drop(columns=[c for c in ("components",) if c in ro]).assign(
+        correct=ro["correct"] if "correct" in ro else ro["reward"]), pmap, "correct")
+    window = (cat.step // 20) * 20
+    mix = pd.crosstab(window, cat.outcome, normalize="index").reindex(columns=COARSE_ORDER).fillna(0)
+    fig, axes = plt.subplots(1, 2, figsize=(8, 3.1), gridspec_kw={"width_ratios": [1.35, 1]})
+    axes[0].stackplot(mix.index + 10, mix.T.to_numpy(), colors=COARSE_COLORS,
+                      labels=[SHORT[c].replace("\n", " ") for c in COARSE_ORDER], alpha=0.95)
+    axes[0].set(title="Training rollouts: outcome of every sample", xlabel="RL step (20-step windows)",
+                ylabel="share of all samples", xlim=(0, mix.index.max() + 20), ylim=(0, 1), xticks=range(0, 421, 120))
+    first, last = ev.step.min(), ev[ev.step > 0].step.max()
+    k = ev[ev.step.isin([first, last])].groupby(["step", "example_idx"]).is_correct.sum().unstack(0)
+    counts = pd.DataFrame({s: k[s].value_counts().reindex(range(9), fill_value=0) for s in (first, last)})
+    x = np.arange(9)
+    for i, (s, c) in enumerate([(first, "#c6dbef"), (last, "#08519c")]):
+        axes[1].bar(x + (i - 0.5) * 0.4, counts[s].values, 0.4, color=c, label=f"step {s}")
+        for xi, v in zip(x, counts[s].values):
+            axes[1].text(xi + (i - 0.5) * 0.4, v + 4, str(v), ha="center", fontsize=6)
+    axes[1].set(title="Eval set: problems by samples correct", xlabel="correct samples out of 8",
+                ylabel="problems (of 400)", xticks=x)
+    axes[1].grid(axis="y", alpha=0.3)
+    axes[1].legend(loc="upper right")
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=4, bbox_to_anchor=(0.32, 0.0), fontsize=7, handlelength=1.0)
+    fig.tight_layout(rect=(0, 0.13, 1, 1))
+    fig.savefig(os.path.join(args.out, "error_mix.png"), dpi=250); plt.close(fig)
+    print("outcome mix, first and last windows:\n", mix.iloc[[0, -1]].round(3).T)
+    print("eval problems by correct-of-8:\n", counts.T)
     print(f"wrote {args.out}")
 
 
