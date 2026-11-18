@@ -1,0 +1,23 @@
+% Standalone build of the Part 3 draft (same preamble as the team's a4.tex, plus xcolor/subcaption).
+% Build: latexmk -pdf -outdir=build part3_draft.tex   (from a4/report)
+% To merge into a4.tex: add \usepackage{array,xcolor,subcaption}, \input{part3} after part2, \input{part3_bib} in the bibliography.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\IfFileExists{placeins.sty}{\usepackage{placeins}}{\newcommand{\FloatBarrier}{\clearpage}}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{subcaption}
+\usepackage{hyperref}
+\setcounter{section}{2}
+\begin{document}
+\input{part3}
+\FloatBarrier
+\begin{thebibliography}{9}
+\bibitem{karpathy2025} A.~Karpathy.
+\newblock nanochat. \url{https://github.com/karpathy/nanochat}, 2025.
+\input{part3_bib}
+\end{thebibliography}
+\end{document}

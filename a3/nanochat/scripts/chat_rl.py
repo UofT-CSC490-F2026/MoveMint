@@ -17,6 +17,7 @@ torchrun --standalone --nproc_per_node=8 -m scripts.chat_rl -- --run=default
 """
 
 import argparse
+import json
 import os
 import itertools
 import wandb
@@ -26,19 +27,32 @@ from nanochat.common import compute_init, compute_cleanup, print0, get_base_dir,
 from nanochat.checkpoint_manager import save_checkpoint, load_model
 from nanochat.engine import Engine
 from tasks.gsm8k import GSM8K
+from tasks.gsm8k_rewards import REWARDS, compute_reward, reference_answer, parse_response
 
 # -----------------------------------------------------------------------------
 # CLI arguments
 parser = argparse.ArgumentParser(description="Reinforcement learning on GSM8K")
 # Logging
 parser.add_argument("--run", type=str, default="dummy", help="wandb run name ('dummy' disables wandb logging)")
+parser.add_argument("--wandb-project", type=str, default="nanochat-rl", help="wandb project")
+parser.add_argument("--wandb-group", type=str, default=None, help="wandb group (e.g. part3, part4, part3-smoke)")
+parser.add_argument("--wandb-tags", type=str, default="", help="comma-separated wandb tags")
 # Runtime
 parser.add_argument("--device-type", type=str, default="", help="cuda|cpu|mps (empty = autodetect)")
 # Model loading
 parser.add_argument("--model-tag", type=str, default=None, help="model tag to load from")
 parser.add_argument("--model-step", type=int, default=None, help="model step to load from")
+parser.add_argument("--output-tag", type=str, default=None, help="chatrl_checkpoints/ subdirectory to save to (default: --model-tag); set it so several RL runs from one SFT model do not overwrite each other")
 # Training horizon
 parser.add_argument("--num-epochs", type=int, default=1, help="number of epochs over GSM8K")
+parser.add_argument("--num-steps", type=int, default=-1, help="override the number of steps (-1 = one pass per epoch); for smoke tests. NOTE: changes the LR schedule")
+parser.add_argument("--stop-step", type=int, default=-1, help="save a checkpoint at this step and exit, keeping the full-run LR schedule (-1 = run to the end); for matched-step comparisons")
+parser.add_argument("--seed", type=int, default=0, help="rollout sampling seed (0 = upstream's seeds exactly)")
+# Reward (A4 Part 4 adds entries to tasks/gsm8k_rewards.REWARDS)
+parser.add_argument("--reward", type=str, default="correct", help=f"reward function: one of {sorted(REWARDS)}")
+# Per-sample logging (A4 Part 3): every rollout and eval sample goes to JSONL
+parser.add_argument("--log-tag", type=str, default=None, help="subdirectory of chatrl_logs/ for per-sample logs (default: --run, or the model tag)")
+parser.add_argument("--no-sample-log", action="store_true", help="disable the per-sample JSONL logs")
 # Batch sizes / sampling
 parser.add_argument("--device-batch-size", type=int, default=8, help="max batch size per forward pass")
 parser.add_argument("--examples-per-step", type=int, default=16, help="total examples per optimization step across all ranks")
@@ -59,6 +73,8 @@ parser.add_argument("--eval-examples", type=int, default=400, help="number of ex
 parser.add_argument("--save-every", type=int, default=60, help="save checkpoint every N steps")
 args = parser.parse_args()
 user_config = vars(args).copy()
+user_config["git_commit"] = os.environ.get("A4_GIT_COMMIT", "unknown") # set by a4/part3/modal_rl.py
+user_config["git_dirty"] = os.environ.get("A4_GIT_DIRTY", "unknown") # uncommitted files at launch, if any
 # -----------------------------------------------------------------------------
 
 # Init compute/precision
@@ -68,7 +84,11 @@ master_process = ddp_rank == 0 # this process will do logging, checkpointing etc
 
 # wandb logging init
 use_dummy_wandb = args.run == "dummy" or not master_process
-wandb_run = DummyWandb() if use_dummy_wandb else wandb.init(project="nanochat-rl", name=args.run, config=user_config)
+wandb_run = DummyWandb() if use_dummy_wandb else wandb.init(project=args.wandb_project, name=args.run, group=args.wandb_group, config=user_config,
+                                                                tags=[t for t in args.wandb_tags.split(",") if t])
+if not use_dummy_wandb: # plot everything against the RL step, not wandb's internal log counter
+    wandb_run.define_metric("step")
+    wandb_run.define_metric("*", step_metric="step")
 
 # Init model and tokenizer
 model, tokenizer, meta = load_model("sft", device, phase="eval", model_tag=args.model_tag, step=args.model_step)
@@ -80,7 +100,32 @@ engine = Engine(model, tokenizer) # for sampling rollouts
 train_task = GSM8K(subset="main", split="train")
 val_task = GSM8K(subset="main", split="test")
 num_steps = (len(train_task) // args.examples_per_step) * args.num_epochs
+if args.num_steps > 0:
+    num_steps = args.num_steps
 print0(f"Calculated number of steps: {num_steps}")
+assert args.stop_step < num_steps, f"--stop-step={args.stop_step} must be < num_steps={num_steps}"
+
+# Per-sample JSONL logs, one file per rank so ranks never contend for a file.
+# rollouts_rank{r}.jsonl: one row per sampled training completion
+# eval_rank{r}.jsonl:     one row per sampled eval completion
+log_tag = args.log_tag or (args.run if args.run != "dummy" else (args.model_tag or "default"))
+log_dir = os.path.join(get_base_dir(), "chatrl_logs", log_tag)
+rollout_log = eval_log = None
+if not args.no_sample_log:
+    os.makedirs(log_dir, exist_ok=True)
+    rollout_log = open(os.path.join(log_dir, f"rollouts_rank{ddp_rank}.jsonl"), "a", encoding="utf-8")
+    eval_log = open(os.path.join(log_dir, f"eval_rank{ddp_rank}.jsonl"), "a", encoding="utf-8")
+    if master_process:
+        with open(os.path.join(log_dir, "config.json"), "w", encoding="utf-8") as f:
+            json.dump({**user_config, "num_steps": num_steps, "world_size": ddp_world_size}, f, indent=2)
+    print0(f"Per-sample logs: {log_dir}")
+
+def write_rows(fh, rows):
+    if fh is None:
+        return
+    for row in rows:
+        fh.write(json.dumps(row) + "\n")
+    fh.flush()
 
 @torch.no_grad()
 def get_batch():
@@ -102,7 +147,8 @@ def get_batch():
         masks = []
         num_sampling_steps = args.num_samples // args.device_batch_size # go sequentially to prevent OOMs
         for sampling_step in range(num_sampling_steps):
-            seed = hash((step, example_idx, sampling_step)) & 0x7FFFFFFF # positive half of int32
+            seed_key = (step, example_idx, sampling_step) if args.seed == 0 else (args.seed, step, example_idx, sampling_step)
+            seed = hash(seed_key) & 0x7FFFFFFF # positive half of int32 (int tuples hash deterministically)
             generated_token_sequences_batch, masks_batch = engine.generate_batch(
                 tokens,
                 num_samples=args.device_batch_size,
@@ -116,14 +162,30 @@ def get_batch():
 
         # Calculate the rewards for each sample
         rewards = []
-        for sample_tokens in generated_token_sequences:
+        rows = []
+        ref = reference_answer(conversation)
+        for sample_idx, sample_tokens in enumerate(generated_token_sequences):
             # Get just the generated tokens (after the prompt)
             generated_tokens = sample_tokens[prefix_length:]
             # Decode the generated response
             generated_text = tokenizer.decode(generated_tokens)
-            # Calculate the reward
-            reward = train_task.reward(conversation, generated_text)
+            # Calculate the reward (args.reward="correct" is identical to train_task.reward)
+            reward, components, parsed, correct = compute_reward(args.reward, conversation, generated_text)
             rewards.append(reward)
+            rows.append({
+                "step": step, "rank": ddp_rank, "example_idx": example_idx, "sample_idx": sample_idx,
+                "reward": reward, "components": components, "correct": correct,
+                "pred": parsed["pred"], "ref": ref, "has_marker": parsed["has_marker"],
+                "num_tool_calls": parsed["num_tool_calls"],
+                "num_tokens": len(generated_tokens),
+                "truncated": len(generated_tokens) >= args.max_new_tokens,
+                "response": generated_text,
+            })
+        group_mean = sum(rewards) / len(rewards)
+        for row in rows:
+            row["advantage"] = row["reward"] - group_mean
+        write_rows(rollout_log, rows)
+        rollout_stats.append(rows)
 
         # Pad the sequences so that their lengths (in time) match
         max_length = max(len(seq) for seq in generated_token_sequences)
@@ -180,12 +242,20 @@ def run_gsm8k_eval(task, tokenizer, engine,
             generated_tokens = sample_tokens[prefix_length:]
             generated_text = tokenizer.decode(generated_tokens)
             is_correct = task.evaluate(conversation, generated_text)
+            parsed = parse_response(generated_text)
             outcomes.append({
-                "is_correct": is_correct
+                "is_correct": is_correct,
+                "pred": parsed["pred"],
+                "has_marker": parsed["has_marker"],
+                "num_tool_calls": parsed["num_tool_calls"],
+                "num_tokens": len(generated_tokens),
+                "truncated": len(generated_tokens) >= max_completion_tokens,
+                "response": generated_text,
             })
         # A bit bloated because I wanted to do more complex logging at one point.
         record = {
             "idx": idx,
+            "ref": reference_answer(conversation),
             "outcomes": outcomes,
         }
         yield record
@@ -218,6 +288,7 @@ examples_per_rank = args.examples_per_step // ddp_world_size # per GPU
 print0(f"Calculated examples per rank: {examples_per_rank}")
 
 # Kick off the training loop
+rollout_stats = [] # per-example rollout rows from get_batch, consumed for logging each step
 batch_iterator = get_batch()
 for step in range(num_steps):
 
@@ -227,6 +298,10 @@ for step in range(num_steps):
         passk = torch.zeros(args.device_batch_size, device=device) # pass@k for k=1..device_batch_size
         records_iter = run_gsm8k_eval(val_task, tokenizer, engine, num_samples=args.device_batch_size, max_examples=args.eval_examples, temperature=1.0)
         records = list(records_iter) # collect all records
+        write_rows(eval_log, [
+            {"step": step, "rank": ddp_rank, "example_idx": r["idx"], "sample_idx": i, "ref": r["ref"], **o}
+            for r in records for i, o in enumerate(r["outcomes"])
+        ])
         for k in range(1, args.device_batch_size + 1):
             passk[k - 1] = sum(any(o["is_correct"] for o in r["outcomes"][:k]) for r in records)
         num_records = torch.tensor(len(records), dtype=torch.long, device=device)
@@ -276,6 +351,26 @@ for step in range(num_steps):
         rewards_list.append(rewards_all.mean().item())
         sequence_lengths.extend(len(seq) for seq in sequences_all)
 
+    # Extra rollout stats (A4): accuracy (separate from reward once Part 4 changes it),
+    # how many groups gave no signal (all samples got the same reward), formatting/truncation.
+    step_rows = [row for group in rollout_stats for row in group]
+    n = max(len(step_rows), 1)
+    # Mean of each reward component (same keys on every rank for a given --reward)
+    component_names = sorted(step_rows[0]["components"]) if step_rows else []
+    extra = torch.tensor([
+        sum(r["correct"] for r in step_rows) / n,
+        sum(len({r["reward"] for r in g}) == 1 for g in rollout_stats) / max(len(rollout_stats), 1),
+        sum(r["truncated"] for r in step_rows) / n,
+        sum(not r["has_marker"] for r in step_rows) / n,
+        sum(r["num_tool_calls"] for r in step_rows) / n,
+        *[sum(r["components"][c] for r in step_rows) / n for c in component_names],
+    ], dtype=torch.float, device=device)
+    rollout_stats.clear()
+    if ddp:
+        dist.all_reduce(extra, op=dist.ReduceOp.AVG)
+    extra_log = dict(zip(["train_accuracy", "frac_zero_signal_groups", "frac_truncated", "frac_no_answer", "tool_calls_per_sample",
+                          *[f"reward_{c}" for c in component_names]], extra.tolist()))
+
     # A bunch of logging for how the rollouts went this step
     mean_reward = sum(rewards_list) / len(rewards_list)
     mean_sequence_length = sum(sequence_lengths) / len(sequence_lengths)
@@ -291,6 +386,7 @@ for step in range(num_steps):
         "step": step,
         "reward": mean_reward,
         "sequence_length": mean_sequence_length,
+        **extra_log,
     })
 
     # Update the model parameters
@@ -305,10 +401,11 @@ for step in range(num_steps):
     })
 
     # Master process saves the model once in a while. Skip first step. Save last step.
-    if master_process and ((step > 0 and step % args.save_every == 0) or step == num_steps - 1):
+    stopping = step == args.stop_step
+    if master_process and ((step > 0 and step % args.save_every == 0) or step == num_steps - 1 or stopping):
         base_dir = get_base_dir()
         depth = model.config.n_layer
-        output_dirname = args.model_tag if args.model_tag else f"d{depth}" # base the model tag on the depth of the base model
+        output_dirname = args.output_tag or args.model_tag or f"d{depth}" # base the model tag on the depth of the base model
         checkpoint_dir = os.path.join(base_dir, "chatrl_checkpoints", output_dirname)
         model_config_kwargs = model.config.__dict__ # slightly naughty, abusing the simplicity of GPTConfig, TODO nicer
         save_checkpoint(
@@ -321,6 +418,12 @@ for step in range(num_steps):
             }
         )
         print(f"✅ Saved model checkpoint to {checkpoint_dir}")
+    if stopping: # every rank sees the same step, so all ranks leave the loop together
+        print0(f"Stopping at --stop-step={step} (LR schedule of the full {num_steps}-step run)")
+        break
 
+for fh in (rollout_log, eval_log):
+    if fh is not None:
+        fh.close()
 wandb_run.finish() # wandb run finish
 compute_cleanup()

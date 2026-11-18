@@ -1,0 +1,41 @@
+# RUNS.md — A4 run registry + Modal cost ledger
+
+Single source of truth for runs and money. The engineer updates it at launch, stop, finish and kill.
+Costs come from Modal's usage page (not estimates) once a run ends.
+**Budget: target ≤ $250 total, hard cap $300** (of $500 credits). See CLAUDE.md §4.
+
+## Calibration (fill after the H100 smoke test)
+| Quantity | Value | Source |
+|---|---|---|
+| RL sec/step (steady state, default config, 8×H100) | ? | first full run `rl.log` (L4 smoke ≠ H100 timing) |
+| In-training eval (400 problems × 8 samples), minutes | ? | smoke |
+| Full 467-step RL run, est. H100-h / $ | ? / ? | formula in CLAUDE.md §4 |
+| Step-240 run, est. H100-h / $ | ? / ? | |
+| SFT run, H100-h / $ | ? / ? | |
+| Greedy GSM8K full-test eval, minutes | ? | |
+
+## Runs
+| Run | Part | Purpose / hypothesis ID | Commit | SFT step | Stop step | Status | Started | H100-h | $ | W&B | Final eval (greedy, 1319) ± CI |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| a4-baseline-d20-s42-r2 | pretrain | baseline pretraining | | — | 4980 | completed (used by SFT) | | | | | — |
+| a4-d20-sft-compare-s42-original | 2 | SFT, default mix; **Part 3 start point** | | 467 | 467 | completed | | | | team CoreWeave W&B | GSM8K first-128: 0.0% → 2.3% (full eval todo) |
+| a4-rl-smoke-* | 3 | L4 smoke (4 steps, `--num-steps`) | | 467 | 4 | planned | | | | | — |
+| a4-rl-baseline-r2 | 3 | replicate d20speed; **ran on 4×H100** (8×H100 attempt was killed at ~50 min, then unavailable). Same global batch: 4 problems/rank × 4 ranks | e12fd90 | 467 | 467 | completed | 2026-11-13 | 15.2 (3.81 h × 4, incl. evals) | ? (Modal usage page) | group `part3` | SFT 2.58% (34/1319) ± 0.86 → RL **15.01%** (198/1319) ± 1.93 |
+| a4-rl-baseline-r2 eval @466 | 4 | per-problem greedy for paired Part 4 tests (`--eval-only rl --eval-step 466`, 1xH100); first attempt cancelled when the local client disconnected | aa8b979 | — | 466 | completed | 2026-11-17 | ~1 | ? (Modal usage page) | — | 15.01% (198/1319), same as the run's own final eval |
+| a4-rl-baseline-r2 @240 | 4 | not needed after the 2026-11-14 amendment (Part 4 runs are full length; compare at step 420 + final greedy) | e12fd90 | 467 | 240 | dropped | | | | | |
+| a4-rl-format | 4 | H4.1, `--reward format`, 4xH100, full run (Modal workspace `karkabbage`) | 3bea282 | 467 | 467 | completed (launched 2026-11-14 03:20 EST, detached) | 2026-11-14 | 9.54 billed (2.38 h × 4, incl. evals) | 41.31 (metered, covered by credits; `costs/modal_costs.md`) | group `part4` | **16.91%** (223/1319) ± 2.02 |
+| a4-rl-process | 4 | H4.2, `--reward process`, 4xH100, full run (Modal workspace `karkabbage`) | 3bea282 | 467 | 467 | completed (launched 2026-11-14 03:20 EST, detached) | 2026-11-14 | 9.94 billed (2.48 h × 4, incl. evals) | 43.04 (metered, covered by credits; `costs/modal_costs.md`) | group `part4` | **15.01%** (198/1319) ± 1.93 |
+| a4-rl-combined | 4 | H4.3, `--reward combined`, 4xH100, full run (Modal workspace `erinkim16`) | 3bea282 | 467 | 467 | completed (launched 2026-11-14 03:26 EST, detached) | 2026-11-14 | 9.5 (2.36 h × 4, incl. evals) | $41.18 (erinkim16, all of Nov 14 UTC; includes the L4/A10G smoke tests, ~$0.10) | group `part4` | **16.22%** (214/1319) ± 1.99 |
+| opd-<teacher> | 5 | H5.1 | | 467 | 240 | planned | | | | | |
+
+## Cost ledger
+| Date | Item | $ (actual) | Cumulative $ | Logged by |
+|---|---|---|---|---|
+| | pretraining so far | | | |
+| 2026-11-14 | `karkabbage` workspace: a4-rl-format 41.31, a4-rl-process 43.04, A10G smoke 0.12 (`modal_costs.py`) | 84.47 | | karkabbage |
+| 2026-11-14 | `erinkim16` workspace: a4-rl-combined (reported by Erin) | 41.18 | | erinkim16 |
+| | still to log: a4-rl-baseline-r2 and its preempted 8×H100 attempt (`erinkim16`); baseline re-eval @466 (team workspace `alessiacodes`). Run `python modal_costs.py` from each profile | | | |
+
+## Hand-off notes (newest first)
+- 2026-11-13 analyst → engineer: Part 3 analysis in `figures/summary.md` and `FINDINGS.md`; Part 4 rewards `format`, `process`, `combined` are in `gsm8k_rewards.py` with tests; hypotheses H4.1–H4.3 in `HYPOTHESES.md` (commit and push before launching). Runs need the user's OK.
+- YYYY-MM-DD role → role: what's ready, where (volume path / `modal volume get …`), what's blocked.

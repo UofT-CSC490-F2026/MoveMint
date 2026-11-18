@@ -9,6 +9,8 @@ torchrun --nproc_per_node=8 -m scripts.chat_eval -- -i sft -a ARC-Easy
 """
 
 import argparse
+import json
+import os
 from functools import partial
 import torch
 import torch.distributed as dist
@@ -25,7 +27,9 @@ from tasks.gsm8k import GSM8K
 # -----------------------------------------------------------------------------
 # Generative evaluation loop (we go one problem at a time, sample, evaluate)
 
-def run_generative_eval(task_object, tokenizer, model, engine, num_samples, max_new_tokens, temperature, top_k, max_problems=None):
+def run_generative_eval(task_object, tokenizer, model, engine, num_samples, max_new_tokens, temperature, top_k, max_problems=None, save_path=None):
+    # save_path (A4): if set, also write one JSON line per problem to {save_path}_rank{r}.jsonl, so two
+    # checkpoints can be compared with a paired test on the same problems. None = upstream behaviour.
 
     ddp, ddp_rank, ddp_local_rank, ddp_world_size = get_dist_info()
     device = model.get_device()
@@ -34,6 +38,7 @@ def run_generative_eval(task_object, tokenizer, model, engine, num_samples, max_
 
     # Run the evaluation
     num_passed, total = 0, 0
+    save_file = open(f"{save_path}_rank{ddp_rank}.jsonl", "w", encoding="utf-8") if save_path else None
     for i in range(ddp_rank, num_problems, ddp_world_size):
         conversation = task_object[i]
 
@@ -57,12 +62,17 @@ def run_generative_eval(task_object, tokenizer, model, engine, num_samples, max_
         # Keep stats
         total += 1
         num_passed += int(passed)
+        if save_file:
+            save_file.write(json.dumps({"index": i, "passed": int(passed), "outcomes": [int(o) for o in outcomes],
+                                        "completions": completions}) + "\n")
 
         # Logging (overwrite the same line in the console)
         print(f"\r\033[KRank {ddp_rank} | {num_passed}/{total} ({100*num_passed/total:.2f}%)", end='', flush=True)
 
     # Finish the in-place progress line with a newline before final summary
     print()
+    if save_file:
+        save_file.close()
 
     # Aggregate results across all ranks
     if ddp:
@@ -155,7 +165,7 @@ def run_categorical_eval(task_object, tokenizer, model, batch_size, max_problems
 
 def run_chat_eval(task_name, model, tokenizer, engine,
                    batch_size=1, num_samples=1, max_new_tokens=512, temperature=0.0, top_k=50,
-                   max_problems=None):
+                   max_problems=None, save_dir=None):
     # Create the evaluation object
     task_module = {
         'HumanEval': HumanEval,
@@ -167,7 +177,8 @@ def run_chat_eval(task_name, model, tokenizer, engine,
     task_object = task_module()
     # Run the evaluation
     if task_object.eval_type == 'generative':
-        acc = run_generative_eval(task_object, tokenizer, model, engine, num_samples, max_new_tokens, temperature, top_k, max_problems=max_problems)
+        save_path = os.path.join(save_dir, task_name) if save_dir else None
+        acc = run_generative_eval(task_object, tokenizer, model, engine, num_samples, max_new_tokens, temperature, top_k, max_problems=max_problems, save_path=save_path)
     elif task_object.eval_type == 'categorical':
         acc = run_categorical_eval(task_object, tokenizer, model, batch_size, max_problems=max_problems)
     else:
@@ -190,7 +201,10 @@ if __name__ == "__main__":
     parser.add_argument('-s', '--step', type=int, default=None, help='Step to load')
     parser.add_argument('-x', '--max-problems', type=int, default=None, help='Max problems to evaluate')
     parser.add_argument('--device-type', type=str, default='', choices=['cuda', 'cpu', 'mps'], help='Device type for evaluation: cuda|cpu|mps. empty => autodetect')
+    parser.add_argument('--save-outputs', type=str, default='', help='A4: directory for per-problem results of generative tasks ({task}_rank{r}.jsonl). empty => off (upstream behaviour)')
     args = parser.parse_args()
+    if args.save_outputs:
+        os.makedirs(args.save_outputs, exist_ok=True)
 
     device_type = autodetect_device_type() if args.device_type == "" else args.device_type
     ddp, ddp_rank, ddp_local_rank, ddp_world_size, device = compute_init(device_type)
@@ -221,6 +235,7 @@ if __name__ == "__main__":
             temperature=args.temperature,
             top_k=args.top_k,
             max_problems=args.max_problems,
+            save_dir=args.save_outputs or None,
         )
         results[task_name] = acc
         print0(f"{task_name} accuracy: {100 * acc:.2f}%")

@@ -1,0 +1,30 @@
+% Standalone build of the Part 3 + Part 4 drafts (same preamble as the team's a4.tex, plus xcolor/subcaption).
+% Part 3 is included because Part 4 refers to its tables, figures and sections.
+% Build: latexmk -pdf -outdir=build part4_draft.tex   (from a4/report)
+% To merge into a4.tex: \input{part4} after \input{part3}, and \input{part4_bib} after \input{part3_bib}.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\IfFileExists{placeins.sty}{\usepackage{placeins}}{\newcommand{\FloatBarrier}{\clearpage}}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{subcaption}
+\usepackage{hyperref}
+\setcounter{section}{2}
+\begin{document}
+\input{part3}
+\FloatBarrier
+\input{part4}
+\FloatBarrier
+\begin{thebibliography}{99}
+\bibitem{karpathy2025} A.~Karpathy.
+\newblock nanochat. \url{https://github.com/karpathy/nanochat}, 2025.
+\bibitem{shao2024} Z.~Shao, P.~Wang, Q.~Zhu, et al.
+\newblock DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models.
+\newblock \emph{arXiv:2402.03300}, 2024.
+\input{part3_bib}
+\input{part4_bib}
+\end{thebibliography}
+\end{document}

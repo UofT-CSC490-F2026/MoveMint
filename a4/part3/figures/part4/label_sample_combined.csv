@@ -1,0 +1,183 @@
+step,example_idx,question,ref,pred,response,error,agent_label,human_spot_check
+139,2229,"John is very unfit and decides to work up to doing a push-up.  He trains 5 days a week for them and starts with wall push-ups.  He adds 1 rep a day and once he gets to 15 reps he will start training high elevation push-ups. and then low elevation push-ups, and finally floor push-ups.  How many weeks will it take him to get to floor push-ups?",9,11,"He trains 5*4=<|python_start|>5*4<|python_end|><|output_start|>20<|output_end|>20 reps per set
+So he can do 20+15=<|python_start|>20+15<|python_end|><|output_start|>35<|output_end|>35 push-ups
+So he will need to do 35/3=<|python_start|>35/3<|python_end|><|output_start|>11.666666666666666<|output_end|>11 weeks
+#### 11","arithmetic error (wrong sum in text, not calculator)",,
+13,218,"For a project, a builder purchased 7 boxes of bolts with each box containing 11 bolts.  He purchased 3 boxes of nuts with each box containing 15 nuts. He ended up finishing the project 6 days early and with 3 bolts and 6 nuts left over. How many bolts and nuts did he use for the project?",113,51,"He used 3*15=<|python_start|>3*15<|python_end|><|output_start|>45<|output_end|>45 nuts for the project.
+The total number of used nuts and bolts is 45+6=<|python_start|>45+6<|python_end|><|output_start|>51<|output_end|>51
+#### 51",wrong setup (right arithmetic on the wrong expression),,
+188,3020,"Jenny signs up for dinner theater with 5 of her friends. Each person pays $50 for the ticket and $10 for their entrée, and half the people also buy unlimited drink tickets for $30/person. Then the dinner theater is canceled due to COVID, and each person gets a 90% refund. How much money did the group of six friends lose?",45,32,"First find the cost of the entrée: $10 / 2 = $<|python_start|>10/2<|python_end|><|output_start|>5.0<|output_end|>5
+Then add the cost of the evening's drink: $30/person * 0.9 = $<|python_start|>30*0.9<|python_end|><|output_start|>27.0<|output_end|>27
+Then add the cost of the evening's drink again: $5 + $27 = $<|python_start|>5+27<|python_end|><|output_start|>32<|output_end|>32
+#### 32",wrong setup (right arithmetic on the wrong expression),,
+431,6898,The basketball team sold 50 cupcakes for $2 each and 40 cookies for $0.5 each. Then the money from their sales was used to buy two basketballs that cost $40 each. The rest of the money was used to buy 20 bottles of energy drinks. How much does a bottle of energy drink cost?,2,400,"The basketball team earned 50 x $2 = $<|python_start|>50*2<|python_end|><|output_start|>100<|output_end|>100 cupcakes.
+The cookies earned 40 x $0.5 = $<|python_start|>40*0.5<|python_end|><|output_start|>20.0<|output_end|>20.
+The energy drinks earned 20 x $2 = $<|python_start|>20*2<|python_end|><|output_start|>40<|output_end|>40.
+So, the total cost of the energy drinks is $100 - $40 - $40 - $40 = $<|python_start|>100-40-40<|python_end|><|output_start|>20<|output_end|>20.
+The bottle of energy drinks cost $20 x 20 = $<|python_start|>20*20<|python_end|><|output_start|>400<|output_end|>400.
+#### 400",wrong setup (right arithmetic on the wrong expression),,
+193,3100,Trevor's older brother was twice his age 20 years ago. How old was Trevor a decade ago if his brother is now 32 years old?,16,14,"Trevor's brother was 32 - 20 = <|python_start|>32-20<|python_end|><|output_start|>12<|output_end|>12 years old 20 years ago.
+So, Trevor was 12 x 2 = <|python_start|>12*2<|python_end|><|output_start|>24<|output_end|>24 years old then.
+A decade ago, Trevor was 24 - 10 = <|python_start|>24-10<|python_end|><|output_start|>14<|output_end|>14 years old.
+#### 14",wrong setup (right arithmetic on the wrong expression),,
+296,4746,James binges on Cheezits and eats 3 bags that are 2 ounces each.  There are 150 calories in an ounce of Cheezits.  He then goes for a 40-minute run and burns 12 calories per minute.  How many excess calories did he eat?,420,876,"He ate 2*3=<|python_start|>2*3<|python_end|><|output_start|>6<|output_end|>6 ounces
+So he ate 6*150=<|python_start|>6*150<|python_end|><|output_start|>900<|output_end|>900 calories
+He burned 12*2=<|python_start|>12*2<|python_end|><|output_start|>24<|output_end|>24 calories
+So he ate 900-24=<|python_start|>900-24<|python_end|><|output_start|>876<|output_end|>876 excess calories
+#### 876",wrong setup (right arithmetic on the wrong expression),,
+150,2414,"Jessica has one hour to take an exam. She has answered 16 out of 80 questions. She has used 12 minutes of her time. If she keeps up this same pace, how many minutes will be left when she finishes the exam?",0,4,"Jessica has answered 80 x 16 = <|python_start|>80*16<|python_end|><|output_start|>1280<|output_end|>120 questions.
+She takes 1280 / 80 = <|python_start|>1280/80<|python_end|><|output_start|>16.0<|output_end|>16 minutes.
+After using 12 minutes, she will have 16 - 12 = <|python_start|>16-12<|python_end|><|output_start|>4<|output_end|>4 minutes left.
+#### 4","arithmetic error (wrong sum in text, not calculator)",,
+435,6965,"A carton of ice cream contains 10 scoops each.  Mary has 3 cartons of ice cream, one chocolate, one strawberry and one vanilla.  Ethan wants one scoop of vanilla and one of chocolate.  Lucas, Danny and Connor all want 2 scoops of chocolate.  Olivia would like a scoop of vanilla and one of strawberry.  Shannon wants twice as much as Olivia.  How many scoops of ice cream will be left?",16,38,"Mary has 3 cartons * 10 scoops = <|python_start|>3*10<|python_end|><|output_start|>30<|output_end|>30 scoops of ice cream.
+Lucas, Danny and Connor have 2 scoops * 3 = <|python_start|>2*3<|python_end|><|output_start|>6<|output_end|>6 scoops.
+Shannon wants 2 * 1 = <|python_start|>2*1<|python_end|><|output_start|>2<|output_end|>2 scoops.
+Combined, there are 30 + 6 + 2 = <|python_start|>30+6+2<|python_end|><|output_start|>38<|output_end|>38 scoops left.
+#### 38",wrong setup (right arithmetic on the wrong expression),,
+34,553,"3 people run for president.  John manages to capture 150 votes. James captures 70% of the remaining vote.  If there were 1150 people voting, how many more votes did the third guy get than John?",150,37,"John captured 150 * .15 = <|python_start|>150*.15<|python_end|><|output_start|>22.5<|output_end|>22.5 votes
+There were 1150 - 22 = <|python_start|>1150-22<|python_end|><|output_start|>1128<|output_end|>1128 people voting
+The third guy got 1128 / 3 = <|python_start|>1128/3<|python_end|><|output_start|>376.0<|output_end|>376. votes
+#### 37",wrong reasoning (other),,
+31,504,"Freddy is calling his family on New Year's Eve. He calls his dad, who lives in the same city as him, and they talk for 45 minutes. Then he calls his brother, who lives on the other side of the world, and they talk for 31 minutes. Local calls cost 5 cents a minute, while international calls cost 25 cents a minute. How many dollars did Freddy spend calling his family on New Year's Eve?",10,6,"Freddy spent 45 minutes + 31 minutes = <|python_start|>45+31<|python_end|><|output_start|>76<|output_end|>76 minutes calling his family on New Year's Eve.
+He had to call his brother and his brother's brother, so he spent 76 minutes x 2 = <|python_start|>76*2<|python_end|><|output_start|>152<|output_end|>152 minutes calling his family on New Year's Eve.
+At 5 cents a minute, Freddy spent 152 minutes / 25 cents = $<|python_start|>152/25<|python_end|><|output_start|>6.08<|output_end|>6.08 in calling his family on New Year's Eve.
+#### 6",wrong reasoning (other),,
+156,2499,"James does chores around the class.  There are 3 bedrooms, 1 living room, and 2 bathrooms to clean.  The bedrooms each take 20 minutes to clean.  The living room takes as long as the 3 bedrooms combined.  The bathroom takes twice as long as the living room.  He also cleans the outside which takes twice as long as cleaning the house.  He splits the chores with his 2 siblings who are just as fast as him.  How long, in hours, does he work?",4,78,"The living room takes 3*20=<|python_start|>3*20<|python_end|><|output_start|>60<|output_end|>60 minutes
+The bathroom takes 3*2=<|python_start|>3*2<|python_end|><|output_start|>6<|output_end|>6
+The outside takes 6*2=<|python_start|>6*2<|python_end|><|output_start|>12<|output_end|>12
+So the chores take 60+12+6=<|python_start|>60+12+6<|python_end|><|output_start|>78<|output_end|>78
+#### 78",wrong setup (right arithmetic on the wrong expression),,
+393,6295,"At a university there are 1800 students. 30% of all the students are from other countries. Starting next semester, 200 new foreign students will begin studying at this University. How many foreign students will then study at the University if all other students continue to study?",740,109800,"In the beginning there are 30/100 * 1800 = <|python_start|>30/100*1800<|python_end|><|output_start|>540.0<|output_end|>540 foreign students.
+In the next semester, there will be 540 * 200 = <|python_start|>540*200<|python_end|><|output_start|>108000<|output_end|>108000 foreign students.
+In total there will be 1800 + 108000 = <|python_start|>1800+108000<|python_end|><|output_start|>109800<|output_end|>109800 foreign students in the University.
+#### 109800",wrong setup (right arithmetic on the wrong expression),,
+164,2628,There were 250 balloons in one package. Dante evenly shared the balloons among his 5 friends. Dante changed his mind and asked each of his friends to give him 11 balloons. How many balloons does each friend have now?,39,,Dante received 250 * 5 = <|python_start|>250*5<|python_end|><|output_start|>1250<|output_end|>1250,no #### (stopped at a calculator call/result),,
+356,5702,"Taylor and his friends decide to bring their pets together for a walk. 3 of his friends come first, each having twice as many pets as Taylor has. Another two of his friends have 2 pets each. If Taylor has 4 pets, what's the total number of pets they have together?",32,16,"When Taylor has 4 pets, he has 4*2 = <|python_start|>4*2<|python_end|><|output_start|>8<|output_end|>8 pets.
+The total number of pets Taylor has is 4+8 = <|python_start|>4+8<|python_end|><|output_start|>12<|output_end|>12
+The other two friends have 2 pets each, which means they have 2*2 = <|python_start|>2*2<|python_end|><|output_start|>4<|output_end|>4 pets.
+In total, they have 12+4 = <|python_start|>12+4<|python_end|><|output_start|>16<|output_end|>16 pets together.
+#### 16",wrong setup (right arithmetic on the wrong expression),,
+236,3780,"Andy started out the year weighing 156 pounds. He then grew 3 inches and gained 36 pounds. Andy wasn't happy with his weight and decided to exercise. Over the next 3 months, he lost an eighth of his weight every month. How much less does Andy weigh now than at the beginning of the year?",36,203,"Andy weighed 156 + 36 + 36 = <|python_start|>156+36+36<|python_end|><|output_start|>228<|output_end|>228 pounds after growing taller.
+An eighth of his weight is 228 x 1/8 = <|python_start|>228*1/8<|python_end|><|output_start|>28.5<|output_end|>28 pounds.
+Over the next 3 months, Andy lost 28 - 3 = <|python_start|>28-3<|python_end|><|output_start|>25<|output_end|>25 pounds.
+So, Andy weighs 228 - 25 = <|python_start|>228-25<|python_end|><|output_start|>203<|output_end|>203 pounds less than at the beginning of the year.
+#### 203","arithmetic error (wrong sum in text, not calculator)",,
+400,6404,"Leila spent 3/4 of her savings on make-up and the rest on a sweater. If the sweater cost her $20, what were her original savings?",80,,"Leila spent 3/4 * 20 = <|python_start|>3/4*20<|python_end|><|output_start|>15.0<|output_end|>15 dollars on make-up.
+Thus, she has 20 - 15 = <|python_start|>20-15<|python_end|><|output_start|>5<|output_end|>5 dollars left over.
+Therefore, her original savings were = 5 * ",no #### (stopped mid-sentence),,
+126,2024,"Ms. Cole teaches math in three levels of classes in her school. There are four times as many students in Ms. Cole's fourth-level math class as in her sixth-level math class. The number of students in her seventh-level math class is twice that in the fourth-level math class.  If Ms. Cole's sixth-level class has 40 students, how many math students does Ms. Cole teach?",520,360,"Since the number of students in Ms. Cole's fourth-level math class is twice that in the fourth-level math class, there are 2*40 = <|python_start|>2*40<|python_end|><|output_start|>80<|output_end|>80 students in her fourth-level math class.
+The number of students in her seventh-level math class is four times that in the fourth-level math class, which is 4*80 = <|python_start|>4*80<|python_end|><|output_start|>320<|output_end|>320 students.
+In total, Ms. Cole teaches 320+40 = <|python_start|>320+40<|python_end|><|output_start|>360<|output_end|>360 math students.
+#### 360",wrong setup (right arithmetic on the wrong expression),,
+59,958,"Socorro is preparing for a math contest. She needs to train for a total of 5 hours. Each day, she answers problems about multiplication for 10 minutes and then division problems for 20 minutes. How many days will it take for her to complete her training?",10,150,"Socorro trains for a total of 10 + 20 = <|python_start|>10+20<|python_end|><|output_start|>30<|output_end|>30 minutes each day.
+It will take her 5 x 30 = <|python_start|>5*30<|python_end|><|output_start|>150<|output_end|>150 minutes to complete her training.
+#### 150",wrong setup (right arithmetic on the wrong expression),,
+420,6724,A wildlife team is monitoring the number of birds in a park. There are 3 blackbirds in each of the park’s 7 trees. There are also 13 magpies roaming around the park. How many birds are in the park in total?,34,,"In the park there are 3 blackbirds per tree, which totals 3 * 7 = <|python_start|>3*7<|python_end|><|output_start|>21<|output_end|>21 blackbirds.
+In addition to the magpies, there are 13 magpies roaming the park, which totals 13 * ",no #### (stopped mid-sentence),,
+250,4002,"In a graveyard, there are 20 skeletons.  Half of these skeletons are adult women, and the remaining number are split evenly between adult men and children.  If an adult woman has 20 bones in their body, and a male has 5 more than this, and a child has half as many as an adult woman, how many bones are in the graveyard?",375,15,"There are 20/2=<|python_start|>20/2<|python_end|><|output_start|>10.0<|output_end|>10 adult women skeletons
+There are 20-10=<|python_start|>20-10<|python_end|><|output_start|>10<|output_end|>10 adult men skeletons
+The remaining skeletons are split evenly between 10/2=<|python_start|>10/2<|python_end|><|output_start|>5.0<|output_end|>5 adult men skeletons
+So there are 10+5=<|python_start|>10+5<|python_end|><|output_start|>15<|output_end|>15 bones in the graveyard
+#### 15",wrong setup (right arithmetic on the wrong expression),,
+189,3029,"A quantity surveyor is figuring the construction costs for a couple that wishes to build a house. The costs are as follows: land costs $50 per square meter, bricks cost $100 per 1000 bricks and roof tiles cost $10 per roof tile. If the house they wish to build requires 2000 square meters, 10000 bricks, and 500 roof tiles, how much construction costs are required for this project?",106000,7000,"The land cost is $50/sq m * 2000 sq m = $<|python_start|>50*2000<|python_end|><|output_start|>100000<|output_end|>100000
+The bricks cost is $100/1000 bricks * 10000 bricks = $<|python_start|>100/1000*10000<|python_end|><|output_start|>1000.0<|output_end|>1000
+The roof tiles cost is $10/tile * 500 tiles = $<|python_start|>10*500<|python_end|><|output_start|>5000<|output_end|>5000
+In total construction costs are $1000 + $1000 + $5000 = $<|python_start|>1000+1000+5000<|python_end|><|output_start|>7000<|output_end|>7000
+#### 7000",wrong setup (right arithmetic on the wrong expression),,
+272,4354,"Rob and Mark plan to meet at the national park. It takes 1 hour for Rob to get to the national park and it takes three times as much time for Mark to get to the national park. If Rob leaves his home at 11 a.m., at what time should Mark leave his home so that they both arrive at the same time?",9,14,"It takes 1*3=<|python_start|>1*3<|python_end|><|output_start|>3<|output_end|>3 hours for Mark to get to the national park.
+So, Mark needs to leave his home at 11+3=<|python_start|>11+3<|python_end|><|output_start|>14<|output_end|>14 a.m.
+#### 14",wrong setup (right arithmetic on the wrong expression),,
+256,4097,"The price of buying a wooden toy at the new Craftee And Best store is $20, and the cost of buying a hat is $10. If Kendra went to the shop with a $100 bill and bought two wooden toys and three hats, calculate the change she received.",30,,"When Kendra bought two wooden toys, she paid 20+10=$<|python_start|>20+10<|python_end|><|output_start|>30<|output_end|>30
+After buying three hats, she paid 100-30",no #### (stopped mid-sentence),,
+203,3252,"There are 6 people going on an airplane trip.  They each have 5 bags of luggage.  Each of their bags weighs the maximum weight allowed, 50 pounds.  The airplane can hold a total luggage weight of 6000 pounds.  How many more bags at maximum weight can the plane hold?",90,720,"The luggage weighs 6000 / 50 = <|python_start|>6000/50<|python_end|><|output_start|>120.0<|output_end|>120 pounds
+The plane can hold 120 * 6 = <|python_start|>120*6<|python_end|><|output_start|>720<|output_end|>720 pounds
+#### 720",wrong setup (right arithmetic on the wrong expression),,
+380,6094,"Anthony and his friend Leonel read about the importance of keeping pets at home and decided to start adopting cats and dogs from the local rescue center. Anthony has 12 cats and dogs, 2/3 of which are cats. Leonel has half times as many cats as Anthony and seven more dogs than Anthony. How many animals in total do the two have?",27,,"If Anthony has 12 cats and dogs, then he has 12+2/3*12 = <|python_start|>12+2/3*12<|python_end|><|output_start|>20.0<|output_end|>20 cats and dogs.
+Leonel has 1/2*20 = <|python_start|>Leonel*1/2<|python_end|>",no #### (stopped mid-sentence),,
+30,481,"Due to a drought, Jerry's household can only use 1000 gallons of water during July. Jerry uses 100 gallons for drinking and cooking and 20 gallons per shower. He wants to fill his pool, which measures 10 feet by 10 feet by 6 feet. If each gallon of water fills 1 cubic foot of the pool, how many showers can Jerry take in July?",15,834,"Jerry uses 100 * 10 = <|python_start|>100*10<|python_end|><|output_start|>1000<|output_end|>1000 gallons for drinking and cooking.
+He can fill the pool with water for 1000 / 6 = <|python_start|>1000/6<|python_end|><|output_start|>166.66666666666666<|output_end|>166 gallons of water.
+Each shower uses 2 * 100 = <|python_start|>2*100<|python_end|><|output_start|>200<|output_end|>200 gallons of water.
+Subtracting the pool water from the drinking and cooking water, Jerry's total water usage for the month is 166 - 1000 = <|python_start|>166-1000<|python_end|><|output_start|>-834<|output_end|>-834 gallons.
+#### 834","arithmetic error (wrong sum in text, not calculator)",,
+168,2693,Tom's puts 30 miles per day on his bike for the first 183 days of the year.  For the rest of the days of the year he goes 35 miles per day.  How many miles does he drive for the year?,11860,6370,"There are 365 - 183 = <|python_start|>365-183<|python_end|><|output_start|>182<|output_end|>182 days
+So he drives 35 x 182 = <|python_start|>35*182<|python_end|><|output_start|>6370<|output_end|>6370 miles
+#### 6370",stopped at an intermediate step,,
+213,3421,"James is trying to avoid eating too much sodium. He's making a recipe that calls for 2 teaspoons of salt and 8 oz of parmesan cheese. Salt has 50 mg of sodium per teaspoon and parmesan has 25 mg of sodium per oz. If he can't reduce the salt, how many fewer ounces of parmesan cheese does he need to use to reduce the total amount of sodium by 1/3rd?",4,33,"First find the total amount of sodium in the parmesan cheese: 25 mg/oz * 8 oz = <|python_start|>25*8<|python_end|><|output_start|>200<|output_end|>200 mg
+Then find the sodium in the salt: 50 mg/tsp * 2 teaspoons = <|python_start|>50*2<|python_end|><|output_start|>100<|output_end|>100 mg
+Then subtract the sodium in the cheese from the amount left over after reducing the salt: 1/3 * 100 mg = <|python_start|>1/3*100<|python_end|><|output_start|>33.33333333333333<|output_end|>33 mg
+#### 33",wrong reasoning (other),,
+188,3020,"Jenny signs up for dinner theater with 5 of her friends. Each person pays $50 for the ticket and $10 for their entrée, and half the people also buy unlimited drink tickets for $30/person. Then the dinner theater is canceled due to COVID, and each person gets a 90% refund. How much money did the group of six friends lose?",45,240,"First find the cost of the entrée: $10/person * 6 people = $<|python_start|>10*6<|python_end|><|output_start|>60<|output_end|>60
+Then add the cost of the drink tickets: $30/person * 6 people = $<|python_start|>30*6<|python_end|><|output_start|>180<|output_end|>180
+Now calculate the total amount of money the group lost: $60 + $180 = $<|python_start|>60+180<|python_end|><|output_start|>240<|output_end|>240
+#### 240",wrong setup (right arithmetic on the wrong expression),,
+0,14,"Julie, Letitia and Anton decided to have dinner together at a nearby restaurant.  Julie orders $10 worth of food, Letitia orders $20 worth of food, and Anton orders $30 worth of food.  How much should each pay in tips if they want to split a 20% tip for the whole meal evenly?",4,1.5,"To find the total amount they should tip, we need to calculate $10 + $20 + $30 = $<|python_start|>10+20+30<|python_end|><|output_start|>60<|output_end|>60.
+If they want to tip $60, they should tip $60/2 = $<|python_start|>60/2<|python_end|><|output_start|>30.0<|output_end|>30.0
+This means they should tip $30.0 ÷ 20 = $<|python_start|>30.0/20<|python_end|><|output_start|>1.5<|output_end|>1.5
+#### 1.5",wrong setup (right arithmetic on the wrong expression),,
+82,1324,"Alannah, Beatrix, and Queen are preparing for the new school year and have been given books by their parents. Alannah has 20 more books than Beatrix. Queen has 1/5 times more books than Alannah. If Beatrix has 30 books, how many books do the three have together?",140,86,"Queen has 30/5 = <|python_start|>30/5<|python_end|><|output_start|>6.0<|output_end|>6 more books than Alannah
+Together, Beatrix and Queen have 30+6 = <|python_start|>30+6<|python_end|><|output_start|>36<|output_end|>36 books
+Alannah has 20+30 = <|python_start|>20+30<|python_end|><|output_start|>50<|output_end|>50 books
+The three have 36+50 = <|python_start|>36+50<|python_end|><|output_start|>86<|output_end|>86 books
+#### 86",wrong setup (right arithmetic on the wrong expression),,
+408,6543,"Holly wants to plant a wall of privacy trees along her fence line.  Her fence is 25 yards long.  At maturity, the trees she wants to plant will measure 1.5 feet wide.  Right now, these trees are on sale for $8.00 apiece.  How much will it cost her to plant a row of the trees to run the length of her fence?",400,288,"3 feet is the length of the fence and these trees are on sale for $8.00 so their length is 3*8 = <|python_start|>3*8<|python_end|><|output_start|>24<|output_end|>24 feet
+At maturity these trees will measure 24*1.5 = <|python_start|>24*1.5<|python_end|><|output_start|>36.0<|output_end|>36 feet
+The trees cost $8.00 each and she needs to plant one row so it will cost 8*36 = $<|python_start|>8*36<|python_end|><|output_start|>288<|output_end|>288
+#### 288",wrong setup (right arithmetic on the wrong expression),,
+35,571,An office has 90 workers. 2/3rds of them are men and the rest are women. The company hires 10 new employees and 100% of them are women. What is the total percentage of women in the company now?,40,96,"There are 90*2/3=<|python_start|>90*2/3<|python_end|><|output_start|>60.0<|output_end|>60 men in the company.
+So the total percentage of men is 60/90=4%.
+Since 100% represent 100%, then the company has 100-4=<|python_start|>100-4<|python_end|><|output_start|>96<|output_end|>96 women in the company.
+#### 96","arithmetic error (wrong sum in text, not calculator)",,
+159,2549,"In a certain school, 2/3 of the male students like to play basketball, but only 1/5 of the female students like to play basketball. What percent of the population of the school do not like to play basketball if the ratio of the male to female students is 3:2 and there are 1000 students?",52,134,"There are 1000 x 2/3 = <|python_start|>1000*2/3<|python_end|><|output_start|>666.6666666666666<|output_end|>666 male students who like to play basketball.
+There are 1000 x 1/5 = <|python_start|>1000*1/5<|python_end|><|output_start|>200.0<|output_end|>200 female students who like to play basketball.
+So, 666 + 200 = <|python_start|>666+200<|python_end|><|output_start|>866<|output_end|>866 students in the school like to play basketball.
+Thus, 1000 - 866 = <|python_start|>1000-866<|python_end|><|output_start|>134<|output_end|>134 students do not like to play basketball.
+#### 134","arithmetic error (wrong sum in text, not calculator)",,
+239,3831,Calvin has been saving his hair clippings after each haircut to make a wig for his dog. He has gotten 8 haircuts and knows that he needs 2 more to reach his goal. What percentage towards his goal is he?,80,0,"Calvin needs to go to the goal 2 haircuts because 8 - 2 = <|python_start|>8-2<|python_end|><|output_start|>6<|output_end|>6
+He is 1/4 of the way towards his goal because 1 / 6 = <|python_start|>1/4<|python_end|><|output_start|>0.25<|output_end|>0.25
+#### 0","arithmetic error (wrong sum in text, not calculator)",,
+167,2683,"Mary sees a flock of ducks crossing the street. There are 2 ducks with 5 ducklings each, 6 ducks with 3 ducklings each, and 9 ducks with 6 ducklings each. How many ducks and ducklings are there total?",99,,"First find the total number of ducks: 2 ducks * 5 ducklings/2 ducks = <|python_start|>2*5<|python_end|><|output_start|>10<|output_end|>10 ducks
+Then find the total number of ducklings: 6 ducks * 3 ducklings/6 ducks = <|python_start|>6*3<|python_end|><|output_start|>18<|output_end|>18 ducklings
+Then add the number of ducks and ducklings together: 10 ducks + 18",no #### (stopped mid-sentence),,
+153,2452,Jar A has 28 marbles. Jar B has 12 more marbles than jar A. Jar C has twice as many marbles as jar B. How many marbles are there altogether?,148,," jar B has 28 + 12 = <|python_start|>28+12<|python_end|><|output_start|>40<|output_end|>40 marbles.
+ jar C has 2 x 40 = <|python_start|>2*40<|python_end|><|output_start|>80<|output_end|>80 marbles.
+ altogether there are 28 + 40 + 80 + ",no #### (stopped mid-sentence),,
+311,4991,"Oliver is trying to decide between two different sized boxes of macaroni and cheese. He wants to know which is the better value, so instead of just looking at the overall price, he looks at the price per ounce. The larger box is 30 ounces and the smaller box is 20 ounces. The larger box costs $4.80. The smaller box costs $3.40. What is the price per ounce in cents of the box with the better value (lowest price per ounce)?",16,4,"The larger box is 30 / 100 = <|python_start|>30/100<|python_end|><|output_start|>0.3<|output_end|>0.3 ounce larger in value.
+The smaller box is 20 / 100 = <|python_start|>20/100<|python_end|><|output_start|>0.2<|output_end|>0.2 ounce smaller in value.
+The smaller box is 20 / 100 = <|python_start|>20/100<|python_end|><|output_start|>0.2<|output_end|>0.2 ounce smaller in value.
+The price per ounce of the smaller box is 3.40 / 100 = <|python_start|>3.40/100<|python_end|><|output_start|>0.034<|output_end|>0.034 cents.
+The price per ounce of the box with the better value is 4.80 cents.
+#### 4",wrong reasoning (other),,
+55,891,Matt orders 15 pounds of beef.  He cuts that into 12-ounce steaks.  How many steaks does he get?,20,,"He buys 15*16=<|python_start|>15*16<|python_end|><|output_start|>240<|output_end|>240 ounces of steak
+That",no #### (stopped mid-sentence),,
+375,6003,"Carlos and Diego are racing around the block. Carlos runs around the entire block in 3 minutes. Diego runs around half the block in 2.5 minutes and then is tripped by a dog and can't finish. Assuming he kept up the same speed the entire race, what would've been the average time in seconds for the racers?",240,,"If Carlos runs around the block in 3 minutes, he runs 3 * 3 = <|python_start|>3*3<|python_end|><|output_start|>9<|output_end|>9 miles in that time.
+Diego runs around half the block in 2.5 minutes, which is 2.5 * 2 = <|python_start|>2.5*2<|python_end|><|output_start|>5.0<|output_end|>5 miles in that time.
+In total, the two racers have traveled 9 + 5 = <|python_start|>9+5<|python_end|><|output_start|>14<|output_end|>14 miles in their respective races.
+To convert miles to seconds, we multiply by 60, so the average time in seconds for the racers would be 14 / 60 = 0.5 * 60 = <|python_start|>14/60<|python_end|><|output_start|>0.23333333333333334<|output_end|>",no #### (stopped at a calculator call/result),,
+30,486,Lauryn owns a computer company that employs men and women in different positions in the company. How many men does he employ if there are 20 fewer men than women and 180 people working for Lauryn?,80,-50,"Let g be the number of men employed and l be the number of women employed.
+Since g+l=180 and l+w=20
+Thus 2*g+2*l=180
+There are 140 people working for Lauryn.
+There are 90-140=<|python_start|>90-140<|python_end|><|output_start|>-50<|output_end|>-50 men employed.
+#### -50",wrong setup (right arithmetic on the wrong expression),,
+136,2180,"Alexandra bought 8 magazines at the bookstore on Friday. On Saturday, she went back and bought 12 more. Sunday morning, she saw that the store was having a sale and she bought four times the number of magazines she did on Friday. Later that day she discovered that her dog had chewed up 4 of the magazines. How many magazines does she have now?",48,76,"On Saturday, Alexandra buys 12 more magazines than she did on Friday, so she bought 12 + 8 = <|python_start|>12+8<|python_end|><|output_start|>20<|output_end|>20 magazines.
+She bought four times the amount she did on Sunday, so she bought 20 * 4 = <|python_start|>20*4<|python_end|><|output_start|>80<|output_end|>80 magazines.
+After discovering that her dog had chewed up 4 magazines, she had 80 – 4 = <|python_start|>80-4<|python_end|><|output_start|>76<|output_end|>76 magazines left.
+#### 76",wrong setup (right arithmetic on the wrong expression),,
+386,6181,"Nancy, the librarian, is shelving books from the cart. She shelved 12 history books, 8 romance books, and 4 poetry books from the top section of the cart. Half the books on the bottom section of the cart were mystery books, which she quickly put back into place. Then, she shelved the remaining books from the bottom of the cart, including 5 Western novels and 6 biographies. How many books did she have on the book cart when she started?",46,,"Half the books on the bottom section of the cart is 12 / 2 = <|python_start|>12/2<|python_end|><|output_start|>6.0<|output_end|>6 books.
+There are 12 - 6 - 6 - 6 - 5 - 5 = <|python_start|>12-6-6-5<|python_end|><|output_start|>-5<|output_end|>-",no #### (stopped at a calculator call/result),,
+261,4190,"Jerry is refilling the duck pond in his backyard during a drought. The pond can hold 200 gallons of water. Jerry's hose can normally pump 6 gallons/minute, but due to drought restrictions, it can only pump 2/3rds as fast right now. How many minutes will it take Jerry to fill his pond?",50,,First find the fastenings in gallons/minute due to drought restrictions: 2/3 * 6 = <|python_start|>2/3*6<|python_end|><|output_start|>4.0<|output_end|>4,no #### (stopped at a calculator call/result),,
+243,3888,Grace baked 4 whole pumpkin pies. She sold 1 whole pumpkin pie and gave 1 whole pumpkin pie to her friend. The remaining whole pumpkin pies were each sliced into 6 pieces. Her family ate 2/3 pieces. How many pieces of pumpkin pie were left?,4,,"Grace sold and gave 1 + 1 = <|python_start|>1+1<|python_end|><|output_start|>2<|output_end|>2 whole pumpkin pies.
+Her family ate 2 x 6 = <|python_start|>2*6<|python_end|><|output_start|>12<|output_end|>12 pieces.
+So, there were 4 - 2 - 12 = <|python_start|>4-2-12<|python_end|><|output_start|>-10<|output_end|>-10 pieces left.
+Therefore, ",no #### (stopped mid-sentence),,
+257,4117,"A lumberjack is chopping down trees so he can sell firewood. Each tree he chops produces 4 logs each, and each log is then chopped into 5 pieces of firewood. If the lumberjack has chopped 500 pieces of firewood, how many trees did he chop down?",25,,The firewood is made from 500 pieces of firewood / 5 pieces of firewood,no #### (stopped mid-sentence),,
+357,5720,"Jessica was half her mother's age when her mother died. If her mother were alive now, ten years later, she would have been 70. How old is Jessica currently?",40,30,"If Jessica's mother was alive after ten years, her age at that time would have been 70 - 10 = <|python_start|>70-10<|python_end|><|output_start|>60<|output_end|>60.
+Currently, Jessica is 60 / 2 = <|python_start|>60/2<|python_end|><|output_start|>30.0<|output_end|>30 years old.
+#### 30",wrong setup (right arithmetic on the wrong expression),,
+31,497,"Andrea buys herself a pony for her 30th birthday. She pays $500/month to rent a pasture for it, $10 a day for food, and $60/lesson for two lessons a week. How much does she spend on her pony in a year?",15890,,First find how much she spends a month on food: $10/day * $365,no #### (stopped mid-sentence),,
+397,6358,"Jack is on the phone with a scammer who says the IRS will arrest Jack if he doesn't send them the codes from 6 $500 Best Buy gift cards and 9 $200 Walmart gift cards. After sending the codes for 1 Best Buy gift card and 2 Walmart gift cards, Jack wises up and hangs up. How many dollars' worth of gift cards can he still return?",3900,2500,"First find the total number of Best Buy gift cards Jack needs to return: 6 cards - 1 cards = <|python_start|>6-1<|python_end|><|output_start|>5<|output_end|>5 cards
+Then multiply that number by the cost per card to find the number of dollars' worth of gift cards he can still return: 5 cards * $500/card = $<|python_start|>5*500<|python_end|><|output_start|>2500<|output_end|>2500
+#### 2500",stopped at an intermediate step,,
+293,4694,"If Buzz bought a pizza with 78 slices at a restaurant and then decided to share it with the waiter in the ratio of 5:8, with Buzz's ratio being 5, what's twenty less the number of slices of pizza that the waiter ate?",28,7,"The waiter has Buzz's ratio being 5+8 = <|python_start|>5+8<|python_end|><|output_start|>13<|output_end|>13
+Twenty less is 20-13 = <|python_start|>20-13<|python_end|><|output_start|>7<|output_end|>7
+#### 7",wrong setup (right arithmetic on the wrong expression),,

@@ -43,3 +43,17 @@ wandb/
 # OS / editor clutter
 .DS_Store
 Thumbs.db
+
+# A4 local copies of Modal checkpoints (multi-GB)
+a4/part3/transfer/
+a4/outputs/
+a4/part3/transfer.zip
+
+# analyze_rl.py bulk outputs (regenerate with analyze_rl.py)
+a4/part3/figures/errors_*.csv
+a4/part3/figures/problems.csv
+a4/part3/figures/part4/errors_*.csv
+a4/part3/figures/part4/problems.csv
+
+# local copies of SFT weights/tokenizer for uploading to personal Modal volumes
+sft_copy/

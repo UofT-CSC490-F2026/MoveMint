@@ -1,0 +1,194 @@
+step,example_idx,question,ref,pred,response,error,agent_label,human_spot_check
+114,1825,"Kim loves to knit sweaters and can knit as many as 10 sweaters in a day if she gets the time. On a particular week, she knit 8 sweaters on Monday, 2 more sweaters on Tuesday than on Monday, 4 fewer sweaters on both Wednesday and Thursday than on Tuesday, and half the number of sweaters she had knit on Monday on Friday. Calculate the total number of sweaters she knit that week.",34,42,"On Monday, she knit 8 sweaters, so she knit 8 + 2 + 4 = <|python_start|>8+2+4<|python_end|><|output_start|>14<|output_end|>14 sweaters.
+On Tuesday, she knit 2 sweaters more than the previous week, so she knit 14 + 2 = <|python_start|>14+2<|python_end|><|output_start|>16<|output_end|>16 sweaters.
+On Wednesday, she knit half the number of sweaters she had knit on Monday, so she knit 16 / 2 = <|python_start|>16/2<|python_end|><|output_start|>8.0<|output_end|>8.0 sweaters.
+And on Thursday, she knit 4 fewer sweaters than the previous week, so she knit 8 - 4 =  <|python_start|>8-4<|python_end|><|output_start|>4<|output_end|>4 sweaters.
+So the total number of sweaters she knit that week is 14 + 16 + 8 + 4 = <|python_start|>14+16+8+4<|python_end|><|output_start|>42<|output_end|>42 sweaters.
+#### 42",wrong setup (right arithmetic on the wrong expression),,
+92,1475,Steve is holding nickels and dimes in his hand. He has 4 more dimes than nickels. He has a total of 70 cents in his hand. How many nickels is he holding?,2,325,"Let x be the number of nickels he is holding.
+His dimes would be x + 4.
+The total he has in his hand is 70 cents - x = 70 - x = 65 cents.
+So 5 * x = 5 * 65 = <|python_start|>5*65<|python_end|><|output_start|>325<|output_end|>325 nickels.
+#### 325",wrong setup (right arithmetic on the wrong expression),,
+346,5537,"Jesse is desperately trying to finish a book for a school book report due on Monday so he can play this weekend. Friday afternoon, he read the first 5 chapters, which were 10, 15, 27, 12, and 19 pages, respectively, before taking a break. To his dismay, he found that he was only 1/3 of the way through the book. How many pages does he still have to read?",166,,"So far, Jesse has read 5 x 10 = <|python_start|>5*10<|python_end|><|output_start|>50<|output_end|>50 pages.
+After taking a break, he is 50 - 1 = <|python_start|>50-1<|python_end|><|output_start|>49<|output_end|>49 pages left.
+So he still needs to read 49 / 3 = <|python_start|>49/3<|python_end|><|output_start|>16.333333333333332<|output_end|>16.33",no #### (stopped at a calculator call/result),,
+68,1088,"On the first day of school, Mrs. McGillicuddy had 25 students registered for the morning session of kindergarten, but 3 students were absent; and she had 24 students registered for the afternoon session, but 4 students were absent. How many students did Mrs. McGillicuddy have over the two kindergarten sessions?",42,,"On the first day, Mrs. McGillicuddy had 25 students + 3 students = <|python_start|>25+3<|python_end|><|output_start|>28<|output_end|>28 students.
+On the second day, Mrs. McGillicuddy had 28 students - 4 students = <|python_start|>28-4<|python_end|><|output_start|>24<|output_end|>24 students.
+She had 24 students",no #### (stopped mid-sentence),,
+131,2109,"Carl is having a party on Saturday and is inviting 15 guests. He would like to make sure everyone, including himself, has at least 2 glasses of punch. Each glass holds 12 ounces of punch. How many ounces of punch does he need to buy for the party?",384,360,"Carl wants to make sure everyone, including himself, has 2 glasses of punch.
+He needs to buy 15 x 2 = <|python_start|>15*2<|python_end|><|output_start|>30<|output_end|>30 ounces of punch.
+So, he will need to buy 30 x 12 = <|python_start|>30*12<|python_end|><|output_start|>360<|output_end|>360 ounces of punch.
+#### 360",close (within 10%),,
+80,1282,"Hansel makes $30,000 a year and just received a 10% raise.  Gretel makes the same amount as Hansel but received a 15% raise.  How much more money will Gretel make compared to Hansel?",1500,,"Hansel's salary is now 30000*. 10% = <|python_start|>30000*.10*30000<|python_end|><|output_start|>90000000.0<|output_end|>90000000
+Gretel's salary is now 30000",no #### (stopped mid-sentence),,
+17,283,"Maria is a saleswoman at a flower shop. On the first day, she sold 30 tulips and 20 roses. The next day, she doubled the previous day's sales. On the third day, she sold only 10% of the tulips sold on the second day and 16 roses. The price of one tulip is $2 and one rose is $3. How much did Maria earn over these three days?",420,126,"On the second day, Maria sold 30 * 2 = <|python_start|>30*2<|python_end|><|output_start|>60<|output_end|>60 tulips.
+She also sold 20 * 2 = <|python_start|>20*2<|python_end|><|output_start|>40<|output_end|>40 roses on the second day.
+So for the tulips Maria sold 60 * 2 = $<|python_start|>60*2<|python_end|><|output_start|>120<|output_end|>120.
+On the third day, she sold only 10/100 * 60 = <|python_start|>10/100*60<|python_end|><|output_start|>6.0<|output_end|>6.0 of the tulips.
+So in total Maria sold 30 + 60 + 6.0 = <|python_start|>30+60+6<|python_end|><|output_start|>96<|output_end|>96 tulips.
+And from roses, she earned 120 + 6 = $<|python_start|>120+6<|python_end|><|output_start|>126<|output_end|>126.
+#### 126",wrong setup (right arithmetic on the wrong expression),,
+244,3904,Delaney has to catch a bus that leaves at 8:00. a.m to school every day. He always takes 30 minutes to reach the pick-up point from his home. One day he woke up late and left his home at 7:50. How much time did he miss the bus by when he reached the pick-up point?,20,,"The distance the trip took to school is 8 to 7.5 = <|python_start|>8-7.5<|python_end|><|output_start|>0.5<|output_end|>0.5 hours.
+If he left home at 7:50 a.m., he would have spent 0.5 hours",no #### (stopped mid-sentence),,
+314,5037,"Mrs. Young buys a 300 piece puzzle set for her three sons.  She divides the pieces evenly to the three boys.  Reyn can place 25 pieces into the puzzle picture.  Rhys places twice as much as Reyn.  Rory places three times as much as Reyn. Altogether, how many puzzle pieces are still left to be placed?",150,25,"The three sons divide 300 / 3 = <|python_start|>300/3<|python_end|><|output_start|>100.0<|output_end|>100.0 pieces.
+Rhys places 25 x 2 = <|python_start|>25*2<|python_end|><|output_start|>50<|output_end|>50 pieces.
+Rory places 25 x 3 = <|python_start|>25*3<|python_end|><|output_start|>75<|output_end|>75 pieces.
+The total pieces remaining are 100 - 50 - 75 = <|python_start|>100-50-75<|python_end|><|output_start|>-25<|output_end|>25.
+#### 25","arithmetic error (wrong sum in text, not calculator)",,
+100,1603,"Malcolm brushes his teeth for 2 minutes after breakfast, lunch and dinner.  After 30 days, how many hours does he spend brushing his teeth?",3,,"He brushes his teeth 3 times a day, after breakfast, lunch and dinner, so after 30 days he brushes his teeth 3 x 4 = <|python_start|>3*4<|python_end|><|output_start|>12<|output_end|>12 times.
+So he brushes his teeth 12 x 2 minutes = <|python_start|>12*2<|python_end|><|output_start|>24<|output_end|>24.
+Therefore, he spends 24 x ",no #### (stopped mid-sentence),,
+213,3412,"Maria buys a large bar of French soap that lasts her for 2 months.  She spends $8.00 per bar of soap.  If she wants to stock up for the entire year, how much will she spend on soap?",48,192,"The bar of soap will last for 2 months and there are 12 months in a year so the bar will last 2*12 = <|python_start|>2*12<|python_end|><|output_start|>24<|output_end|>24 months.
+She wants to stock up for the entire year and the bar will last her 24* 8 = $<|python_start|>24*8<|python_end|><|output_start|>192<|output_end|>192.
+#### 192",wrong setup (right arithmetic on the wrong expression),,
+121,1949,John assembles computers and sells prebuilt computers as a business. The parts for the computer cost $800.  He sells the computers for 1.4 times the value of the components.  He manages to build 60 computers a month.  He has to pay $5000 a month in rent and another $3000 in non-rent extra expenses a month.  How much profit does he make a month?,11200,1792,"He sells the computers for 1.4*800 = $<|python_start|>1.4*800<|python_end|><|output_start|>1120.0<|output_end|>1120.0.
+He makes an extra income of 60*3000 = $<|python_start|>60*3000<|python_end|><|output_start|>180000<|output_end|>180000.
+So he takes a profit of 180000-800 = $<|python_start|>180000-800<|python_end|><|output_start|>179200<|output_end|>179200.
+#### 1792",wrong reasoning (other),,
+74,1184,"Stephen ordered 2 large pizzas, both cut into 12 slices.  He ate 25% of the pizza.  His friend Pete ate 50% of the remaining pizza.  How many slices are left over?",9,21,"The pizzas are 2*12 = <|python_start|>2*12<|python_end|><|output_start|>24<|output_end|>24 slices.
+Stephen ate 24/25 x 2 = <|python_start|>24/25*2<|python_end|><|output_start|>1.92<|output_end|>1.92 slices.
+Pete ate 1.92 x 50/100 =  <|python_start|>1.92*50/100<|python_end|><|output_start|>0.96<|output_end|>0.96 slices.
+Therefore, 24 - 1.92 - 0.96 = <|python_start|>24-1.92-0.96<|python_end|><|output_start|>21.119999999999997<|output_end|>21.11999999999999.
+#### 21",wrong reasoning (other),,
+226,3623,"Annie brought 20 brownies to school.  She gave half of them to the school administrator to put in the faculty lounge.  Of the remaining brownies, she gave half to her best friend, Carl, and another two to her friend, Simon.  How many brownies did she have left?",3,1,"She had 20/2 = <|python_start|>20/2<|python_end|><|output_start|>10.0<|output_end|>10.0 left.
+The number of remaining brownies is 10-2 = <|python_start|>10-2<|python_end|><|output_start|>8<|output_end|>8.
+She gave half away, leaving her with 8/2 = <|python_start|>8/2<|python_end|><|output_start|>4.0<|output_end|>4.0 left.
+Carl received half of 4 leaving 4/2 = <|python_start|>4/2<|python_end|><|output_start|>2.0<|output_end|>2.0.
+And Simon received two half of 2 leaving 2/2 = <|python_start|>2/2<|python_end|><|output_start|>1.0<|output_end|>1.0.
+#### 1",wrong setup (right arithmetic on the wrong expression),,
+128,2056,"The tripodasaurus has three legs. In a flock of tripodasauruses, there is a total of 20 heads and legs. How many tripodasauruses are in the flock?",5,18,"Each animal has 20/3 = <|python_start|>20/3<|python_end|><|output_start|>6.666666666666667<|output_end|>6.666666666666667.
+Thus, there are 6*3 = <|python_start|>6*3<|python_end|><|output_start|>18<|output_end|>18 in the flock.
+#### 18",wrong setup (right arithmetic on the wrong expression),,
+129,2068,"At the Mystic Aquarium, sharks are fed four buckets of fish each day. The dolphins are fed half as many buckets as the sharks while the other sea animals are fed five times as many buckets as the sharks. How many weeks will 546 buckets of fish last?",3,21,"The dolphins are fed 4/2 = <|python_start|>4/2<|python_end|><|output_start|>2.0<|output_end|>2.0 buckets of fish each day.
+So, the other sea animals are fed 4 x 5 = <|python_start|>4*5<|python_end|><|output_start|>20<|output_end|>20 buckets of fish each day.
+Therefore, the total buckets of fish that the sea animals receive is 4 + 2 + 20 = <|python_start|>4+2+20<|python_end|><|output_start|>26<|output_end|>26.
+Thus, 546 buckets of fish will last for 546/26 = <|python_start|>546/26<|python_end|><|output_start|>21.0<|output_end|>21.0 weeks.
+#### 21",wrong setup (right arithmetic on the wrong expression),,
+140,2240,"John is a hack author.  He writes a book every 2 months.  He has been writing for 20 years and has earned an average of $30,000 per book.  How much money has he made writing?",3600000,29880,"He writes his book 12/2 = <|python_start|>12/2<|python_end|><|output_start|>6.0<|output_end|>6.0 months.
+So he has written 6 x 20 = $<|python_start|>6*20<|python_end|><|output_start|>120<|output_end|>120.
+Therefore, he has made $30,000 - $120 = $<|python_start|>30000-120<|python_end|><|output_start|>29880<|output_end|>29880.
+#### 29880",wrong setup (right arithmetic on the wrong expression),,
+321,5146,"Mike is feeding the birds at the park. He counts out the seeds as he throws them. He throws 20 seeds to the birds on the left. He throws twice as much to the bigger group of birds on the right. Some more birds flutter over to join the others for lunch and Mike throws 30 more seeds for them. If Mike has 30 seeds left to feed the last of the birds, how many seeds did Mike start with?",120,70,"Mike throws 20 seeds to the left and throws 20 x 2 = <|python_start|>20*2<|python_end|><|output_start|>40<|output_end|>40 seeds to the bigger group of birds.
+He throws 40 seeds + 30 more = <|python_start|>40+30<|python_end|><|output_start|>70<|output_end|>70 seeds to join the other groups for lunch.
+Mike throws 30 + 70 = <|python_start|>30+70<|python_end|><|output_start|>100<|output_end|>100 seeds for the last birds.
+From all these, Mike starts with 100 - 30 = <|python_start|>100-30<|python_end|><|output_start|>70<|output_end|>70 seeds.
+#### 70",wrong setup (right arithmetic on the wrong expression),,
+3,62,"Carla, Kyle, and Tasha caught 36 fish. If Kyle and Tasha caught the same number of fish and Carla caught 8, how many fish did Kyle catch?",14,,"Let's start by identifying the information given: Carla caught 8 fish, Kyle caught 36 fish, and Tasha caught 8 fish.
+We can form two groups of 2 elements each: group 1 consists of Tasha, and group 2 consists of Carla, Kyle, and Tasha. The remaining element is unknown, but in this context, it can be any fish or it can be a detail or a supporting element.
+Since all the numbers in parentheses are 8, we can represent Kyle's catch as 8 elements (Group 1) and Carla's catch as 1 element (Group 2).
+There are 4 possible elements left, since there are 2 original numbers in the problem and one number in each pair of elements. In Group 1, we have 2 elements (groups 1 and 2), and in Group 2, we have 1 element.
+Now we multiply 4 numbers in Group 1 by 1 element in Group 2, which gives us 4 elements * 1 element in Group 2 = 0.5 elements left in Group 1, meaning Tasha caught 0.5 elements from Group 1.
+Carla caught 8 fish",truncated (ran out of tokens),,
+415,6648,Mark builds an apartment that is 16 by 10 feet.  There are 6 rooms in total.  All the rooms are the same size except the living room which is as big as 3 other rooms.  How big is the living room?,60,2,"The rooms are all the same size except the living room is big so 6 rooms = 6 * 3 = <|python_start|>6*3<|python_end|><|output_start|>18<|output_end|>18.
+So there are 16 - 18 = <|python_start|>16-18<|python_end|><|output_start|>-2<|output_end|>2 rooms left.
+#### 2","arithmetic error (wrong sum in text, not calculator)",,
+413,6617,Tim gets a manicure and tips the beautician 30%.  If the manicure cost $30 how much did he pay in total?,39,,Tiping,no #### (stopped mid-sentence),,
+283,4529,"Diana is twice as old as Grace is today. If Grace turned 3 a year ago, how old is Diana today?",8,1,"Today, Grace is 3 + 1 = <|python_start|>3+1<|python_end|><|output_start|>4<|output_end|>4.
+So, Diana is 4 - 3 = <|python_start|>4-3<|python_end|><|output_start|>1<|output_end|>1.
+#### 1",wrong setup (right arithmetic on the wrong expression),,
+372,5965,Ajax is 80 kilograms. He is planning to lose some weight. Exercising for an hour will help him lose 1.5 pounds. If 1 kilogram is equal to 2.2 pounds How many pounds will he weigh if he exercises for 2 hours every day for two weeks?,134,6,"Exercising for 1 hour will help him lose 1.5 x 2 = <|python_start|>1.5*2<|python_end|><|output_start|>3.0<|output_end|>3.0 pounds.
+He will weigh 3 x 2 = <|python_start|>3*2<|python_end|><|output_start|>6<|output_end|>6 pounds if he exercises for 2 hours every day for two weeks.
+#### 6",wrong setup (right arithmetic on the wrong expression),,
+436,6977,"It was Trevor's job to collect fresh eggs from the family's 4 chickens every morning.   He got 4 eggs from Gertrude and 3 eggs from Blanche.  Nancy laid 2 eggs as did Martha.  On the way, he dropped 2 eggs.  How many eggs did Trevor have left?",9,,"He collected 4+3+2+2 eggs for a total of 4+3+2 = <|python_start|>4+3+2<|python_end|><|output_start|>9<|output_end|>9 eggs.
+ Nancy dropped 2 eggs so 2-2 = <|python_start|>2-2<|python_end|><|output_start|>0<|output_end|>0 eggs were left.
+Martha laid 2 eggs so 2",no #### (stopped mid-sentence),,
+53,857,"Vanessa wants to buy a dress she saw at the mall, which costs $80, and she already has $20 in savings. Her parents give her $30 every week, but she also spends $10 each weekend at the arcades. How many weeks will she have to wait until she can gather enough money to buy the dress?",3,,Vanessa needs $80 - $20 = $<|python_start|>80-,no #### (stopped at a calculator call/result),,
+437,6998,"A man is purchasing a pair of sneakers at a club store where he receives a membership discount of 10% off any purchase.  In addition to the membership discount, the man also has a coupon for $10 off any pair of sneakers.  If the man wants to purchase a $120 pair of sneakers and the membership discount must be applied after the coupon, how much will he pay for the sneakers after using both the coupon and membership discount?",99,,"The coupon reduces the price of the sneakers by 120*10/100 = <|python_start|>120*10/100<|python_end|><|output_start|>12.0<|output_end|>12.0.
+Thus, the final price the man pays is 120-12 = <|python_start|>120-12<|python_end|><|output_start|>108<|output_end|>108.
+After the coupon, the sneakers cost 108",no #### (stopped mid-sentence),,
+464,7438,"The total mask production was doubled every month by a company after the outbreak of Coronavirus due to increased demand. If the company produced 3000 masks in March, calculate the total mask production of July.",48000,72000,"If the company produced 3000 masks in March, there were 2*3000 = <|python_start|>2*3000<|python_end|><|output_start|>6000<|output_end|>6000 masks produced in March.
+In July, with 12 months from March to July, the company produced 6000*12 = <|python_start|>6000*12<|python_end|><|output_start|>72000<|output_end|>72000 masks.
+#### 72000",wrong setup (right arithmetic on the wrong expression),,
+56,902,"Robi Ney wants to fill a 120-liter tub. He is amused by letting the water run for 1 minute, then closing the water supply for 1 minute, and so on alternating opening and closing the water supply. But the cap at the bottom of the tub is not very airtight and lets 1 liter of water escape per minute. The flow rate of the tap is 12 liters per minute. How long does it take to fill the tub in minutes?",24,600,"In 60 minutes, 12 * 60 = <|python_start|>12*60<|python_end|><|output_start|>720<|output_end|>720 liters flow from the tap.
+But the tub is 120 liters, so it takes 720 - 120 = <|python_start|>720-120<|python_end|><|output_start|>600<|output_end|>600 minutes to fill it.
+#### 600",wrong setup (right arithmetic on the wrong expression),,
+321,5143,"The age difference between Asaf and Alexander's age is half the total number of pencils Asaf has. The sum of their ages is 140, and Asaf is 50 years old. If Alexander has 60 more pencils than Asaf, calculate the total number of pencils they have together.",220,120,"If the age difference between Asaf and Alexander's age is half the total number of pencils Asaf has, Asaf has 140/2 = <|python_start|>140/2<|python_end|><|output_start|>70.0<|output_end|>70.0 pencils.
+Together, Asaf and Alexander have 70+50 = <|python_start|>70+50<|python_end|><|output_start|>120<|output_end|>120 pencils.
+#### 120",wrong setup (right arithmetic on the wrong expression),,
+430,6888,Arthur has 3 dogs. They eat an average of 15 pounds of food a week. One dog eats 13 pounds a week. The second eats double this. How much does the third dog eat a week?,6,41,"The second dog eats 13 * 2 = <|python_start|>13*2<|python_end|><|output_start|>26<|output_end|>26 pounds.
+Together they form a pack of 15 + 26 = <|python_start|>15+26<|python_end|><|output_start|>41<|output_end|>41 pounds of food.
+#### 41",wrong setup (right arithmetic on the wrong expression),,
+317,5074,"Erin counts six trolls hiding by the path in the forest, 6 less than four times that number of trolls hiding under the bridge, and half as many trolls hiding in the plains as under the bridge. How many trolls did she count in total?",33,27," under the bridge 4*6 = <|python_start|>4*6<|python_end|><|output_start|>24<|output_end|>24 trolls.
+ of the plains 6/2 = <|python_start|>6/2<|python_end|><|output_start|>3.0<|output_end|>3.0.
+ in total she counted 24 + 3 = <|python_start|>24+3<|python_end|><|output_start|>27<|output_end|>27 trolls.
+#### 27",wrong setup (right arithmetic on the wrong expression),,
+270,4324,"At a party, there are 400 students, a combination of poets, singers and tree huggers. There are 50 more poets than treehuggers at the party. If the number of tree huggers is 120, how many singers are at the party?",110,330,"There are 50+400 = <|python_start|>50+400<|python_end|><|output_start|>450<|output_end|>450 students who are not poets.
+There are 450-120 = <|python_start|>450-120<|python_end|><|output_start|>330<|output_end|>330 students who are not singers.
+#### 330",wrong setup (right arithmetic on the wrong expression),,
+135,2166,Tom was putting hardwood flooring into his living room that measured 16' long and 20' wide.  The flooring comes 10 sq ft per box and he has already put down 250 sq ft of flooring.  How many more boxes does Tom need to complete the job?,7,70,"The total square footage Tom needs to cover is 16' x 20' = <|python_start|>16*20<|python_end|><|output_start|>320<|output_end|>320 sq ft.
+So he will need 320 - 250 =  <|python_start|>320-250<|python_end|><|output_start|>70<|output_end|>70 more boxes.
+#### 70","unit/scale error (x10, x100, x60...)",,
+399,6398,"Rosie pays for a $.44 piece of candy with a $1 bill. If the cashier gives her the smallest number of coins possible as change, how many coins will Rosie get as change?",4,28,"The cashier gives Rosie 1 - .44 = <|python_start|>1-.44<|python_end|><|output_start|>0.56<|output_end|>0.56 dollars.
+Rosie will get 0.56 / 2 = <|python_start|>0.56/2<|python_end|><|output_start|>0.28<|output_end|>0.28 dollars in change.
+#### 28",wrong reasoning (other),,
+342,5486,"For a school fundraiser, Tory needs to sell 50 packs of cookies. So far, he has sold 12 packs to his grandmother, 7 packs to his uncle, and 5 packs to a neighbor. How many more packs of cookies does Tory need to sell?",26,19,"Tory sold a total of 12 + 7 + 5 = <|python_start|>12+7+5<|python_end|><|output_start|>24<|output_end|>24 packs of cookies.
+Together with his grandmother, he has sold a total of 24 + 7 = <|python_start|>24+7<|python_end|><|output_start|>31<|output_end|>31 packs of cookies.
+Thus, Tory still needs to sell 50 - 31 = <|python_start|>50-31<|python_end|><|output_start|>19<|output_end|>19 more packs of cookies.
+#### 19",stopped at an intermediate step,,
+29,478,"To get free delivery, Alice needs to spend a minimum of $35.00 online at her favorite grocery store.  In her cart she has 1.5 pounds of chicken at $6.00 per pound, 1 pack of lettuce for $3.00, cherry tomatoes for $2.50, 4 sweet potatoes at $0.75 each, 2 heads of broccoli for $2.00 each and a pound of Brussel sprouts for $2.50.  How much more does she need to spend in order to get free delivery?",11,19,"She bought 1.5 pounds of chicken for $6.00 per pound so that's 1.5*$6 = $<|python_start|>1.5*6<|python_end|><|output_start|>9.0<|output_end|>9.0
+She bought 4 sweet potatoes for $0.75 each so that's 4*$0.75 = $<|python_start|>4*0.75<|python_end|><|output_start|>3.0<|output_end|>3.0
+She bought 2 heads of broccoli for $2.00 each so that's 2*$2 = $<|python_start|>2*2<|python_end|><|output_start|>4<|output_end|>4
+With her basket containing $9 we need to add in $9+$3+$4 = $<|python_start|>9+3+4<|python_end|><|output_start|>16<|output_end|>16
+To get free delivery she needs to spend $35-$16 = $<|python_start|>35-16<|python_end|><|output_start|>19<|output_end|>19
+#### 19",wrong setup (right arithmetic on the wrong expression),,
+241,3859,"Rosalina receives gifts from three people on her wedding day. How many gifts did she get if Emilio gave 11 gifts, Jorge gave 6 gifts, and Pedro gave 4 gifts?",21,18,"If Emilio presents 11 gifts, Jorge 6, and Pedro 4, together they have presented 11+6+4 = <|python_start|>11+6+4<|python_end|><|output_start|>21<|output_end|>21.
+If Rosalinda does not receive any gifts, the total number from the three people is 21-3 = <|python_start|>21-3<|python_end|><|output_start|>18<|output_end|>18.
+#### 18",wrong setup (right arithmetic on the wrong expression),,
+394,6306,"In Alaska the commercial Cod fishing season runs from January 1 - August 1 lasting exactly 7 months, or 213 days on a non-leap year.  Two fishermen are competing against each other to see who can earn more profit.  The first fisherman plans to catch fish at a steady rate of 3 per day for the entire season.  The second fisherman is a novice who will need to start more slowly. He plans to catch only 1 fish per day during the first 30 days, 2 fish per day during the next 60 days, and then 4 fish per day during the remainder of the season.  At the end of the season, how many more fish will be caught by the fisherman who catches the higher number of fish?",3,146,"The first fisherman will catch 3*213 = <|python_start|>3*213<|python_end|><|output_start|>639<|output_end|>639 fish during the season.
+The second fisherman will catch 1*30 = <|python_start|>1*30<|python_end|><|output_start|>30<|output_end|>30 fish during his first 30 days.
+The second will catch 2*60 = <|python_start|>2*60<|python_end|><|output_start|>120<|output_end|>120 fish during his next 60 days.
+And then, there will be 4 - 30 - 120 = <|python_start|>4-30-120<|python_end|><|output_start|>-146<|output_end|>146 more fish left to catch.
+#### 146","arithmetic error (wrong sum in text, not calculator)",,
+32,512,"In a parking lot, there are cars and motorcycles.  Each car has 5 wheels (including one spare) and each motorcycle has 2 wheels. There are 19 cars in the parking lot. Altogether all vehicles have 117 wheels. How many motorcycles are at the parking lot?",11,117,"The number of wheels for the cars is 5*117 = <|python_start|>5*117<|python_end|><|output_start|>585<|output_end|>585
+The number of wheels for the motorcycles is 2*117 = <|python_start|>2*117<|python_end|><|output_start|>234<|output_end|>234
+There are 117 - 234 = <|python_start|>117-234<|python_end|><|output_start|>-117<|output_end|>-117 wheels left.
+Each motorcycle has 2 wheels, so there are 234/2 = <|python_start|>234/2<|python_end|><|output_start|>117.0<|output_end|>117.0 bikes at the parking lot.
+#### 117",copied a number from the question,,
+67,1081,"Katrina has 120 cookies to sell at her bakery. She plans to take home any cookies she doesn’t sell by the end of the day. In the morning, she sells 3 dozen cookies. During the lunch rush, she sells 57 cookies. In the afternoon, she sells 16 more cookies. How many cookies does she have left to take home?",11,47,"In the morning, she sells 12 x 3 = <|python_start|>12*3<|python_end|><|output_start|>36<|output_end|>36 cookies.
+During the lunch rush, she sells 57 + 16 = <|python_start|>57+16<|python_end|><|output_start|>73<|output_end|>73 cookies.
+She had 120 - 73 = <|python_start|>120-73<|python_end|><|output_start|>47<|output_end|>47 cookies to take home.
+#### 47",wrong setup (right arithmetic on the wrong expression),,
+277,4435,"Dante needs half as many cups of flour to bake his chocolate cake as he needs eggs. If he uses 60 eggs in his recipe, calculate the total number of cups of flour and eggs that he uses altogether.",90,1860,"Dante needs 60/2 = <|python_start|>60/2<|python_end|><|output_start|>30.0<|output_end|>30.0 cups of flour to bake his chocolate cake.
+If he uses 60 eggs in his recipe, he will have 60*30 = <|python_start|>60*30<|python_end|><|output_start|>1800<|output_end|>1800 cups of flour.
+Altogether, Dante will use 1800+60 = <|python_start|>1800+60<|python_end|><|output_start|>1860<|output_end|>1860 cups of flour and eggs.
+#### 1860",wrong setup (right arithmetic on the wrong expression),,
+461,7376,"Tara's taking a road trip for the weekend.  She drives for two days, stopping to fill up her gas tank each time from empty to full when she needs it.  She visits 4 different gas stations in total, with the price of gas being $3, $3.50, $4, and $4.50 respectively at each.  If Tara's car has a 12-gallon tank, how much does she spend on gas for her road trip?",180,48,"The total amount of gas Tara's car can hold is 4 x 3 = $<|python_start|>4*3<|python_end|><|output_start|>12<|output_end|>12.
+She will spend 12 x $3 = $<|python_start|>12*3<|python_end|><|output_start|>36<|output_end|>36 on gas for her road trip.
+The total cost of the gas stations she visits is 4 x $3 = $<|python_start|>4*3<|python_end|><|output_start|>12<|output_end|>12.
+Thus, Tara spends a total of $36 + $12 = $<|python_start|>36+12<|python_end|><|output_start|>48<|output_end|>48 on gas for her road trip.
+#### 48",stopped at an intermediate step,,
+319,5118,Lyka wants to buy a smartphone worth $160 but she only has $40 at the moment. She plans to save an equal amount of money per week for two months for the remaining amount that she needs. How much should she save per week?,15,60,"Lyka needs to save 160 - 40 = $<|python_start|>160-40<|python_end|><|output_start|>120<|output_end|>120 for two months.
+Thus, she needs to save 120 / 2 = $<|python_start|>120/2<|python_end|><|output_start|>60.0<|output_end|>60.0 per week.
+#### 60",wrong setup (right arithmetic on the wrong expression),,
+149,2385,"Tom, an avid stamp collector, has 3,000 stamps in his collection. He is very sad because he lost his job last Friday. His brother, Mike, and best friend, Harry, try to cheer him up with more stamps. Harry’s gift to Tom is 10 more stamps than twice Mike’s gift. If Mike has given Tom 17 stamps, how many stamps does Tom’s collection now have?",3061,310,"Twice Mike’s gift is 3 x 2 = <|python_start|>3*2<|python_end|><|output_start|>6<|output_end|>6 stamps.
+So, Tom now has 3,000 + 6 = <|python_start|><|python_start|><|python_start|>300<|python_end|><|output_start|>300<|output_end|>300 stamps.
+Harry therefore gave Tom 300 + 10 = <|python_start|>300+10<|python_end|><|output_start|>310<|output_end|>310 stamps.
+#### 310","arithmetic error (wrong sum in text, not calculator)",,
+116,1857,It will cost $60 to rent a sailboat and $80 per hour to rent a ski boat. Ken rented a sailboat while Aldrich rented a ski boat. How much more did it cost Aldrich to rent the ski boat than Ken to rent a sailboat for three hours a day in two days?,120,60,"Ken paid $60 x 3 = $<|python_start|>60*3<|python_end|><|output_start|>180<|output_end|>180 for renting a sailboat for three hours in a day.
+Aldrich paid $80 x 3 = $<|python_start|>80*3<|python_end|><|output_start|>240<|output_end|>240 for renting a ski boat in a day.
+So, Aldrich paid $240 - $180 = $<|python_start|>240-180<|python_end|><|output_start|>60<|output_end|>60 more to rent the ski boat than Ken to rent a sailboat.
+#### 60",stopped at an intermediate step,,
+364,5826,There are 16 people at a dinner party. There are 40 dinner rolls available for them. Half the people eat 1 1/2 rolls each. The other half eat 1/2 a roll each. How many dinner rolls are leftover?,24,22,"Half of the people at the party is 16/2 = <|python_start|>16/2<|python_end|><|output_start|>8.0<|output_end|>8.0.
+8 people eat 1 1/2 rolls each, so there are 8 x 1 1/2 = <|python_start|>8*1.5<|python_end|><|output_start|>12.0<|output_end|>12.0 dinner rolls leftover.
+The other half of the people at the party is 40/2 = <|python_start|>40/2<|python_end|><|output_start|>20.0<|output_end|>20.0.
+20 people eat 1/2 a roll each, so there are 20 x 1/2 = <|python_start|>20*1/2<|python_end|><|output_start|>10.0<|output_end|>10.0 dinner rolls leftover.
+Combined, there are a total of 12 + 10 = <|python_start|>12+10<|python_end|><|output_start|>22<|output_end|>22 dinner rolls leftover.
+#### 22","arithmetic error (wrong sum in text, not calculator)",,
+283,4534,"Emma is planning a dinner party, so she went to a shop to buy the products she needs. She bought 8 kg of cheese and 7 kg of vegetables. One kilogram of cheese costs $4 and one kilogram of vegetable costs is $2 more expensive. How much did she pay for her shopping?",74,,"Emma pay for 8 + 7 = <|python_start|>8+7<|python_end|><|output_start|>15<|output_end|>15 kg of cheese.
+The cost of her shopping is 15 * 4 = $<|python_start|>15*4<|python_end|><|output_start|>60<|output_end|>60.
+So she paid 60",no #### (stopped mid-sentence),,
+140,2246,"Samantha, Aira, and Joe received 6 rubber bands each after they divided their bands equally.  If Samantha had 5 more bands than Aira and Aira had 1 fewer band than Joe, how many rubber bands did Aira have?",4,16,"If Samantha had 5 more bands than Aira, then Aira had 5+6 = <|python_start|>5+6<|python_end|><|output_start|>11<|output_end|>11 bands.
+If Aira had 1 fewer band than Joe, then Joe had 11-1 = <|python_start|>11-1<|python_end|><|output_start|>10<|output_end|>10 bands.
+Thus, Aira had 10+6 = <|python_start|>10+6<|python_end|><|output_start|>16<|output_end|>16 bands altogether.
+#### 16",wrong setup (right arithmetic on the wrong expression),,
+253,4060,"Bobby needs to buy a new pair of fancy shoes.  He decides to go to a cobbler and get them handmade.  The cobbler charges $250 to make the mold.  He then charges $75 an hour for 8 hours to make the shoes.  The cobbler agrees to only charge 80% of the cost for work to make the shoes, since it is his first pair of shoes.  How much did Bobby pay?",730,6,"The cost for each hour is 250*8 = $<|python_start|>250*8<|python_end|><|output_start|>2000<|output_end|>2000.
+The cost is split 80/100*75 = $<|python_start|>80/100*75<|python_end|><|output_start|>60.0<|output_end|>60.0 per hour.
+So he pays 60/20 = $<|python_start|>60/20<|python_end|><|output_start|>3.0<|output_end|>3.0 per hour.
+So Bobby pays 3*2 = $<|python_start|>3*2<|python_end|><|output_start|>6<|output_end|>6.
+#### 6",wrong setup (right arithmetic on the wrong expression),,
+54,865,"A new condo development has 23 floors. Regular floors have 12 units, whereas penthouse floors have only 2 units. If the top 2 floors are assigned for penthouse units, how many units does this condo have in total?",256,100,"The regular floors have 23 - 12 = <|python_start|>23-12<|python_end|><|output_start|>11<|output_end|>11 units each.
+So the condo has 11 x 2 = <|python_start|>11*2<|python_end|><|output_start|>22<|output_end|>22 units in total.
+The penthouse floors have 22 - 2 = <|python_start|>22-2<|python_end|><|output_start|>20<|output_end|>20 units each.
+So the condo has 20 x 5 = <|python_start|>20*5<|python_end|><|output_start|>100<|output_end|>100 units in total.
+#### 100",wrong setup (right arithmetic on the wrong expression),,
