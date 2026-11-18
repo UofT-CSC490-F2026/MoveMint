@@ -16,16 +16,20 @@
 \subsection{Setup}
 
 We ran nanochat's GSM8K RL script~\cite{karpathy2025} with its default settings, starting from our original-data SFT
-checkpoint (Part~2, step 467). Karpathy's reference run is the one shown in his walkthrough~\cite{karpathy-walkthrough}.
-Table~\ref{tab:p3-setup} lists what we kept and what differs.
+checkpoint (Part~2, step 467). We replicate the d20 run in Karpathy's walkthrough~\cite{karpathy-walkthrough}, because it
+is the only published nanochat run with RL reward and eval curves. His later report on the current
+pipeline~\cite{karpathy-gpt2} documents the changes our starting model inherits (no separate midtraining, a 12:1
+tokens:params ratio) but has no RL stage. Table~\ref{tab:p3-setup} lists what we kept and what differs.
 
 \begin{table}[h]
 \centering\small
 \begin{tabular}{@{}l >{\raggedright\arraybackslash}p{0.36\linewidth} >{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
 \toprule
-& \textbf{Ours} (\code{a4-rl-baseline-r2}) & \textbf{Original} (Karpathy, \code{d20speed}) \\
+& \textbf{Ours} (\code{a4-rl-baseline-r2}) & \textbf{Original} (Karpathy's d20 walkthrough run) \\
 \midrule
-Starting model & d20, ClimbMix, 12:1 tokens:params; one SFT stage (current nanochat has no separate midtraining) with GSM8K train mixed in 4 times & d20, FineWeb-EDU, $\sim$20:1; separate midtraining, then SFT \\
+Starting model & d20, ClimbMix, 12:1 tokens:params; one SFT stage (current nanochat has no separate
+midtraining~\cite{karpathy-gpt2}) with GSM8K train mixed in 4 times & d20, FineWeb-EDU, $\sim$20:1; separate midtraining, then SFT \\
+Code & our fork at commit \code{e12fd90}; \code{chat\_rl.py} adds flags and logging, with every default left at upstream's & nanochat at the time of the walkthrough \\
 RL settings & defaults: 467 steps (1 epoch of GSM8K train), 16 problems $\times$ 16 samples per step, temperature 1.0, top-$k$ 50, $\le$256 new tokens, reward 1 if the final answer matches & same \\
 In-training eval & every 60 steps: 400 test problems, 8 samples each, temperature 1.0 (pass@1, pass@8) & same \\
 Hardware & 4$\times$H100, same global batch; 3.8\,h including evals & 8$\times$H100; ``about 1.5 hours'' \\
@@ -37,9 +41,21 @@ but every step sees the same 16 problems with the same sampling seeds.}
 \label{tab:p3-setup}
 \end{table}
 
-GSM8K solutions end with an \emph{answer line}, \code{\#\#\#\# 42}, and the reward is 1 exactly when the number on it
-matches the reference. We write $\pans$ for the share of samples that produce an answer line and $\pcga$ for the
-accuracy of those that do, so that accuracy is $\pans\times\pcga$.
+\paragraph{Terms and metrics.} Parts~3 and~4 use the following definitions throughout.
+\begin{itemize}
+  \item \textbf{Answer line:} GSM8K solutions end with \code{\#\#\#\# 42}; the reward is 1 exactly when the number on
+  this line matches the reference. $\pans$ is the share of samples that produce one, and $\pcga$ is the accuracy of
+  those that do, so that accuracy $=\pans\times\pcga$.
+  \item \textbf{Abort:} a sample that ends without an answer line before the 256-token limit (truncated samples are
+  counted separately).
+  \item \textbf{pass@1} and \textbf{pass@8:} the in-training eval values nanochat logs. pass@1 scores only the first of
+  each problem's 8 samples, and pass@8 counts a problem as solved if any sample is correct. Karpathy's chart uses these.
+  \item \textbf{8-sample accuracy:} the mean correctness over all 8 samples of each problem. It estimates the same
+  quantity as pass@1 with about $2.4\times$ less noise (Section~\ref{sec:p3-noise}), so our own analyses and all of
+  Part~4 use it. For example, at step 420 pass@1 is 0.140 and 8-sample accuracy is 0.152.
+  \item \textbf{Zero-signal group:} one problem's 16 rollouts all receive the same reward, so every advantage
+  $r_i-\bar r$ is 0 and the group contributes no gradient.
+\end{itemize}
 
 We had planned to use 8 GPUs, but Modal preempted our 8$\times$H100 attempt (\code{a4-rl-baseline}) at step 300, after
 about 50 minutes, and no 8-GPU node became available again, so we reran on 4$\times$H100. The preempted run doubles as a
@@ -47,6 +63,7 @@ reproducibility check (Section~\ref{sec:p3-noise}). Both runs log to W\&B (proje
 with \code{a4/part3/modal\_rl.py}; per-sample logs are in \code{chatrl\_logs/<run>/}.
 
 \subsection{Comparison with the original run}
+\label{sec:p3-compare}
 
 Karpathy publishes the curves only as a chart (Figure~\ref{fig:p3-karpathy}), so we read the values off it by hand; they
 are accurate to about $\pm$0.003. His pass@8 panel uses wall-clock minutes on the x-axis; its eight points are the eight
@@ -75,8 +92,8 @@ problems, temperature 1.0, 95\% intervals), ours against Karpathy's original run
 \toprule
 & \textbf{Step 0} & \textbf{Step 60} & \textbf{Step 240} & \textbf{Step 420} & \textbf{Gain} \\
 \midrule
-pass@1, ours     & 0.013 & 0.095 & 0.145 & 0.140 & +0.128 \\
-pass@1, original & 0.023 & 0.030 & 0.050 & 0.062 & +0.040 \\
+pass@1 (first sample), ours     & 0.013 & 0.095 & 0.145 & 0.140 & +0.128 \\
+pass@1 (first sample), original & 0.023 & 0.030 & 0.050 & 0.062 & +0.040 \\
 pass@8, ours     & 0.118 & 0.298 & 0.328 & 0.335 & +0.218 \\
 pass@8, original & 0.148 & 0.165 & 0.202 & 0.210 & +0.062 \\
 \midrule
@@ -85,8 +102,8 @@ Ours: SFT $\rightarrow$ RL & \multicolumn{5}{l}{2.58\% ($\pm$0.86) $\rightarrow$
 Original: MID $\rightarrow$ SFT $\rightarrow$ RL & \multicolumn{5}{l}{2.50\% $\rightarrow$ 4.55\% $\rightarrow$ 7.58\%~\cite{karpathy-walkthrough}} \\
 \bottomrule
 \end{tabular}
-\caption{In-training eval for both runs, and the final greedy evaluation. $\pm$ is a 95\% interval. The standard error
-of a single pass@1 value is about 1.8 points.}
+\caption{In-training eval for both runs (logged pass@1 and pass@8, as on Karpathy's chart), and the final greedy
+evaluation. $\pm$ is a 95\% interval. The standard error of a single pass@1 value is about 1.8 points.}
 \label{tab:p3-compare}
 \end{table}
 
@@ -94,19 +111,23 @@ of a single pass@1 value is about 1.8 points.}
 against his 4, and we finish at about $2.3\times$ his pass@1 and $1.6\times$ his pass@8; our greedy gain from SFT to RL
 is +12.4 points against his +3.0. The curves also differ in shape. Most of our gain arrives by step 60, and our pass@1
 is flat within its interval after step 240, whereas his rises slowly and steadily throughout. On the same 400 problems,
-per-problem accuracy over 8 samples rises by \textbf{+0.133} [+0.107, +0.159] from step 0 to step 420 (paired bootstrap
-over problems); 131 problems improve and 14 get worse.
+8-sample accuracy rises by \textbf{+0.133} [+0.107, +0.159] from step 0 to step 420 (paired bootstrap
+over problems~\cite{miller2024}); 131 problems improve and 14 get worse.
 
-\paragraph{Likely causes.} The largest factor is a weaker starting format, which RL then repairs. At step 0 our SFT
-model produces an answer line in only 42\% of samples, and 21\% of samples hit the 256-token limit
-(Section~\ref{sec:p3-format}). RL fixes this within 60 steps, which is cheap accuracy that the original run had less
-of to gain, since its SFT model already scored 4.55\%. Pretraining data and scale also differ: our model was
-pretrained on ClimbMix at 12:1 tokens:params against the original's FineWeb-EDU at about 20:1, and current nanochat
-folds midtraining into a single SFT stage. Both change the starting point, so we compare gains rather than absolute
-numbers. Training reward should not be read as a test metric. Our training reward (0.15 to 0.23) is far above our eval
+\paragraph{Likely causes.} Our SFT model starts with a weak answer format, and RL repairs it quickly. At step 0 it
+produces an answer line in only 42\% of samples, and 21\% of samples hit the 256-token limit
+(Section~\ref{sec:p3-format}). The format fix is not the whole story, however: in the same first 60 steps $\pcga$ also
+more than doubles, from 0.046 to 0.111. Had only the format improved, 8-sample accuracy at step 60 would be
+$0.883\times0.046\approx0.041$ instead of the observed 0.098, so the format accounts for only about 28\% of the early
+gain (an approximation, because the samples that wrote an answer line at step 0 may not be typical). Our model therefore
+had both more format and more correctness to gain early than the original, whose SFT model already scored 4.55\%.
+Pretraining data and scale also differ: our model was pretrained on ClimbMix at 12:1 tokens:params against the
+original's FineWeb-EDU at about 20:1, and current nanochat folds midtraining into a single SFT
+stage~\cite{karpathy-gpt2}. Both change the starting point, so we compare gains rather than absolute numbers. Training
+reward should not be read as a test metric. Our training reward (0.15 to 0.23) is far above our eval
 accuracy: in the first 5 steps, accuracy is 5.9\% on training problems against 1.9\% on test problems, and among samples
 with an answer line it is 9.8\% against 4.6\%. SFT saw the GSM8K training split four times (the upstream default), so
-RL partly practises on memorised problems; we therefore draw conclusions from eval curves, not reward curves, noting
+RL partly practices on memorized problems; we therefore draw conclusions from eval curves, not reward curves, noting
 that Karpathy's reward panel also uses the training split. Finally, with one seed per run we cannot separate seed
 variance from real differences (Section~\ref{sec:p3-noise}). Using 4 rather than 8 GPUs changes floating-point
 numerics but not the problems or seeds seen at each step.
@@ -126,48 +147,59 @@ rollouts, the share of samples that produce an answer line, split by whether any
 \label{fig:p3-format}
 \end{figure}
 
-\paragraph{Steps 0--60 teach the format.} $\pans$ jumps from 0.42 to 0.88, samples that hit the token limit drop from
-21\% to 0.2\%, and mean length falls from 183 to 78 tokens. At step 0 another 37\% of samples end on their own without
-an answer line. These are complete prose answers (median 175 tokens, almost no calculator calls) that simply never
-write one, and by step 60 they are gone.
+\paragraph{Steps 0--60 teach the format, and correctness rises too.} $\pans$ jumps from 0.42 to 0.88, samples that hit
+the token limit drop from 21\% to 0.2\%, and mean length falls from 183 to 78 tokens. At step 0 another 37\% of samples
+end on their own without an answer line. These are complete prose answers (median 175 tokens, almost no calculator
+calls) that simply never write one, and by step 60 they are gone. Over the same steps $\pcga$ rises from 0.046 to
+0.111, so the early jump in accuracy is mostly not a format effect (Section~\ref{sec:p3-compare}).
 
-\paragraph{After step 60, correctness keeps improving.} Accuracy over all eight samples per problem rises from 0.098 at
+\paragraph{After step 60, correctness keeps improving.} 8-sample accuracy rises from 0.098 at
 step 60 to 0.138--0.152 at steps 240--420. $\pcga$ rises from 0.11 to 0.20--0.23, but part of that rise is selection:
 the model increasingly declines to answer where it would be wrong (below), and the highest value (0.23, step 360)
 coincides with the lowest $\pans$ (0.62). The all-sample accuracy is the cleaner measure.
 
-\paragraph{A new failure appears: aborted answers.} $\pans$ falls back to 0.62--0.76 because the model now stops
+\paragraph{A new failure appears: aborted answers.} $\pans$ falls back to 0.62--0.83 because the model now stops
 mid-sentence, as in ``\ldots Lee will need 1000/''. These samples are not truncated: they end at about 50 tokens,
 where the model samples its end-of-turn token. Early-stopped samples rise from 12\% at step 60 to 17--38\% at later
 evals. This differs from the failure at step 0, where the model finished a prose answer; here it stops in the middle of
 a calculation, which explains the U-shape of the early-stop curve in Figure~\ref{fig:p3-format}.
 
-\paragraph{Aborts follow non-integer intermediate results.} GSM8K answers are integers, and answers reached through a
-non-integer intermediate are right only 3--5\% of the time. After such a result, the share of samples that still
-produce an answer line fell from 0.91 early in training to 0.52 late; when every result is an integer, it fell only from
-0.82 to 0.73 (Figure~\ref{fig:p3-format}, right). The model learned to give up exactly where it is usually wrong.
+\paragraph{Aborts are most likely after non-integer intermediate results.} GSM8K answers are integers, and answers
+reached through a non-integer intermediate are right only 3--5\% of the time. After such a result, the share of samples
+that still produce an answer line fell from 0.91 early in training to 0.52 late; when no result is a non-integer, it
+fell only from 0.82 to 0.73 (Figure~\ref{fig:p3-format}, right). The model learned to give up more often where it is
+usually wrong. This raises the abort \emph{rate} but does not account for most aborts: only about 11\% of rollouts
+contain a non-integer result, so late in training about four in five aborts ($0.894\times0.267$ against
+$0.106\times0.485$ of rollouts) occur in rollouts with no non-integer result.
 
 \paragraph{Why can RL teach aborting? (Post hoc hypothesis.)} Under a 0/1 reward, an aborted wrong answer and a
-completed wrong answer earn the same reward, so the reward itself does not favour aborting. However, nanochat's
-generator drops the sampled end token, and the training batch pads with masked tokens, so \emph{the decision to stop
-never receives a gradient}. About 80\% of samples are wrong, and their tokens receive negative advantages. This lowers
-the probability of the sampled continuations and so raises the alternatives, including the end token, which is never
-penalised; the effect should be strongest in contexts that are usually wrong. A second, weaker point concerns how the
-loss is normalised: it sums log-probability $\times$ advantage over every valid token in the batch and divides by the
-total token count, so every token carries the same weight. A wrong sample therefore receives a total push-down
-proportional to its length, and a short aborted answer is penalised less than a long completed one. This does not by
-itself make stopping more likely; it only means that prefixes leading to aborts are discouraged less than those leading
-to completed wrong answers. Both are hypotheses that we did not test directly. The first is in the spirit of Ren and
-Sutherland's analysis of negative gradients in fine-tuning~\cite{ren2025}, but it is not a claim they make. A direct
-test would include the end token in the loss; Part~4's format reward is an indirect one.
+completed wrong answer earn the same reward, so the reward itself does not favor aborting. However, nanochat's
+generator drops the sampled end token (\code{engine.py}, \code{generate\_batch}), and the training batch pads with masked
+tokens, so \emph{the decision to stop never receives a gradient}. In a group with mixed rewards, wrong samples receive
+negative advantages (in all-wrong groups, half of all groups, every advantage is 0). A negative advantage lowers the
+probability of the sampled continuation and so raises the alternatives, including the end token, which is never
+penalized. Correct samples push the other way, so the net effect should appear only in contexts that are usually wrong,
+which is where we see aborts. Ren and Sutherland's ``squeezing effect''~\cite{ren2025} sharpens this: under negative
+gradients, probability mass moves mainly to the token that is already most likely, so the end token should gain only
+where it is already a likely continuation. A second, weaker point concerns how the loss is normalized: it sums
+log-probability $\times$ advantage over every valid token and divides by the total token count, so every token carries
+the same weight (the choice Part~1 contrasts with GRPO's per-sequence normalization~\cite{liu2025drgrpo}). A wrong sample
+therefore receives a total push-down proportional to its length, and a short aborted answer is penalized less than a
+long completed one. This does not by itself make stopping more likely; it only means that prefixes leading to aborts are
+discouraged less than those leading to completed wrong answers. Both are hypotheses that we did not test directly. A
+direct test would include the end token in the loss; Part~4's format reward is an indirect and weaker one, since it
+changes the reward of aborted samples but still puts no gradient on the end token.
 
 \subsection{Error categories}
 \label{sec:p3-errors}
 
 We sort every incorrect training rollout (96,354 samples) into categories with rule-based checks, applied in the order
 of Table~\ref{tab:p3-errors}, with the first match winning. The rules are exact checks on the text, for example ``the
-answer equals one of the reference solution's intermediate results''. The calculator tool helps here, because every
-computed value appears in the response and can be compared exactly. A matching rule does not prove that it names the
+answer equals one of the reference solution's intermediate results''. We chose rules over an LLM judge because they are
+free to run on all 96k samples, deterministic, and reusable unchanged on the Part~4 runs, so that differences between
+runs cannot come from the labeler. The calculator tool makes such rules practical, because every computed value
+appears in the response and can be compared exactly. The tradeoff is that a rule describes the answer, not the cause
+of the error. A matching rule does not prove that it names the
 cause of the error, so we read six random samples from each category and recorded how many the label actually describes
 (last column). Six samples give only a rough check: 0/6 or 2/6 shows that a label is unreliable but cannot pin down its
 precision, and for ``close'' and ``wrong setup'' the label restates the rule, so 6/6 is expected.
@@ -214,7 +246,14 @@ the rules.}
 \end{table}
 
 Two families dominate. Setup and reasoning errors (wrong setup, stopping at an intermediate step, answers equal to a
-question number, and other wrong reasoning) make up about 63\% of wrong samples, with wrong setup alone at 42\%. Aborts
+question number, and other wrong reasoning) make up about 63\% of wrong samples, with wrong setup alone at 42\%. ``Wrong
+setup'' should be read as a residual class: in 99.3\% of wrong-setup rollouts the answer equals the model's
+\emph{last} calculator result, so the rule catches nearly every completed wrong answer that no earlier rule matched. It
+shows that the final value was computed correctly from some expression, but not where the setup went wrong. To locate
+it, we split the class by the F1 overlap between the model's calculator results and the reference's intermediate values
+(the same F1 as Part~4's process reward). In 45\% of wrong-setup rollouts the overlap is zero (wrong from the first
+step), in 35\% it is partial, and in only 20\% it is at least 0.5 (mostly on the reference's path, wrong near the end).
+Most setup errors are therefore wrong early, not one step short. (Checks: \code{a4/part3/check\_claims.py}.) Aborts
 (no answer line, not truncated) make up about 30\%, and they grow from 20\% to 37\% of wrong samples during training.
 Arithmetic is rarely the problem, because the calculator does it: false equations in the text fall from 3.8\% to 0.9\%
 of wrong samples, and most of them are the model sending a different expression to the calculator than the one it wrote,
@@ -231,7 +270,10 @@ Each training problem is seen once, by one group of 16 samples. Over all 7,472 g
 (0/16), 35\% are solved by at most half the samples (1--8 of 16), 14\% by more than half (9--15 of 16), and 2.4\% by all
 16. We group problems in three ways: by solution structure (the number of calculator steps in the reference and whether
 it divides), by keyword topic, and by TF-IDF $k$-means clusters ($k=8$) of the question text
-(Figure~\ref{fig:p3-eda}).
+(Figure~\ref{fig:p3-eda}). The three views test different explanations of difficulty: how long the computation is, what
+the problem is about, and whether a data-driven grouping finds structure the first two miss. We chose TF-IDF with
+$k$-means as a cheap, inspectable baseline whose clusters can be named from their top terms; $k=8$ is our choice, small
+enough that each cluster can be read.
 
 \begin{figure}[h]
 \centering
@@ -247,19 +289,26 @@ improve either: when the reference solution divides, accuracy stays flat (0.156 
 division it rises from 0.209 to 0.252. This matches Section~\ref{sec:p3-format}, since division produces non-integer
 intermediates, which trigger aborts. Topic matters less. Percent problems are hardest (0.11 to 0.16), counting problems
 are easiest and improve most (0.25 to 0.32), and age problems improve (0.13 to 0.18) while fraction and ratio problems do
-not (0.19 to 0.17). The TF-IDF clusters do find recognisable themes, such as shopping (cost, buy, pay), time and rate
+not (0.19 to 0.17). The TF-IDF clusters do find recognizable themes, such as shopping (cost, buy, pay), time and rate
 (hours, miles), ages, school, and books and pages, but one generic cluster holds 59\% of the problems and the clusters
 barely separate accuracy (0.15 to 0.26 late). The structure of the solution predicts difficulty better than the topic of
-the question. Correct and wrong samples make about the same number of calculator calls (2.5 against 2.4).
+the question.
 
 \paragraph{Sharpening or expansion?} On the eval set, 100 of the 353 problems that were 0/8 at step 0 are solved at least
 once by step 420, while 13 of the 47 problems with some early success fall back to 0/8. pass@8 rises from 0.12 to 0.34,
-which looks like expansion. Much of it, however, is the format fix: the SFT model could reason through some of these
-problems but never wrote an answer line.
+which looks like expansion of what the model can solve rather than only a sharpening of what it already
+solved. Yue et al.~\cite{yue2025} argue that RL with verifiable rewards mostly sharpens: it raises pass@$k$ at small $k$
+but not at large $k$. Our evidence for expansion is weaker than it looks, because the SFT model wrote an answer line in
+only 42\% of samples, so some of these problems may have been reasoned through at step 0 without being scored. To
+estimate how many, we searched the step-0 samples without an answer line for the reference number (excluding numbers
+that appear in the question). It appears for 32\% of the 100 newly solved problems, against 11\% of the 253 problems
+that stay unsolved, which suggests that roughly 20 of the 100 were within reach at step 0 and needed only the format.
+Most of the rise in pass@8 is therefore not a format artifact.
 
 \paragraph{Where the gradient goes.} With advantages $r_i - \bar r$ over 16 samples, a group in which every sample
 receives the same reward contributes no gradient. Overall, \textbf{51\%} of groups are like this: 49\% all wrong and 2\%
-all right. The share of all-wrong groups grows from 45\% to 51\% as the policy becomes more polarised. DAPO's dynamic
+all right. The share of all-wrong groups grows from 45\% in the first third of training to 51\% in the last as the policy
+becomes more polarized (Part~4 reports zero-signal groups, all-wrong plus all-right, by step range instead). DAPO's dynamic
 sampling filters out prompts whose accuracy is exactly 0 or 1 for this reason~\cite{yu2025dapo}. Together with the abort
 and setup categories above, this is the main motivation for the rewards in Part~4.
 
@@ -268,8 +317,10 @@ and setup categories above, this is the main motivation for the rewards in Part~
 
 We measured noise on our own run by comparing checkpoints after step 240, where the curve is flat. Between two
 checkpoints on the same 400 problems, the logged pass@1 (one sample per problem) has a paired standard error of about
-1.7 points, so the smallest gain we can reliably detect is about 4.7 points. Per-problem accuracy over all 8 samples has a
-paired standard error of about 0.7 points, for a smallest detectable gain of about 2 points. The step-to-step changes
+1.7 points, so the minimum detectable effect, $(1.96+0.84)\times\mathrm{SE}$ for a two-sided test at $\alpha=0.05$
+with 80\% power, is about 4.7 points. 8-sample accuracy has a paired standard error of about 0.7 points, for a minimum
+detectable effect of about 2 points. Both estimates compare two checkpoints of the \emph{same} run, which share most of
+their weights; two different runs share less, so their differences are noisier (Part~4 measures this directly). The step-to-step changes
 after step 240 (0.145, 0.152, 0.140, 0.140) are within noise.
 
 \paragraph{A free reproducibility check.} The preempted 8-GPU run (\code{a4-rl-baseline}) used the same SFT checkpoint,
@@ -293,16 +344,17 @@ pass@8, 4 GPUs (ours)      & 0.118 & 0.298 & 0.333 & 0.293 & 0.328 \\
 The largest gaps (3.8 points of pass@1 and 6.3 of pass@8, both at step 120) are of the same size as the noise estimates
 above, and by step 240 the two runs agree within a point. Numerical differences alone therefore move individual evals by a
 few points but not the overall trajectory. Each run has one seed, so these figures leave out seed variance and the true
-uncertainty is larger~\cite{miller2024}. In Part~4 we therefore compare runs with the paired 8-sample metric and call
-smaller differences ``not distinguishable''.
+uncertainty is larger~\cite{miller2024}. In Part~4 we therefore compare runs with the paired 8-sample metric and call a
+difference ``not distinguishable'' when its 95\% interval includes zero.
 
 \subsection{Summary}
 
 The replication works and gains more than the original: greedy GSM8K accuracy rises from 2.58\% to 15.01\%, against
-the original's 4.55\% to 7.58\%, and much of our extra gain comes from fixing an answer format that our weaker SFT model
-had not learned. Once the format is learned, RL keeps improving correctness but also teaches the model to abort,
-particularly after non-integer intermediates, so that aborts reach 37\% of wrong samples late in training. Most remaining
-errors are setup and reasoning errors, in which the arithmetic is typically right but the expression is wrong, and
+the original's 4.55\% to 7.58\%. Our weaker SFT model had more to gain early: in the first 60 steps RL fixes an answer
+format it had not learned, and it more than doubles the accuracy of the answers it does give. After that, RL keeps
+improving correctness but also teaches the model to abort, so that aborts reach 37\% of wrong samples late in training;
+aborts are most likely after non-integer intermediates, although most aborts occur without one. Most remaining
+errors are setup and reasoning errors, in which the final arithmetic is right but the answer is not, and
 difficulty is driven by the number of steps and by division rather than by topic. Half of all groups give no gradient.
 Part~4 targets the aborts with a format reward, and the setup errors and gradient-free groups with a process reward on
 intermediate values.
