@@ -225,4 +225,45 @@ from the best single reward; not falsified, not supported.**
 - Wrong samples earn 0.08 format and 0.057 process on average; 58% of wrong samples get some process credit.
 - Hacking signature not seen: late-phase mean tokens 79.5 (baseline 76.6), calculator calls 2.50 (baseline 2.32).
 
+## H3.1 — Training the stop token prevents the abort drift   (DRAFT 2026-11-18, by karkabbage; not yet committed)
+Background (Part 3, Section 3.3): under upstream's 0/1 reward, the baseline increasingly *aborts* (stops without an
+answer line before the 256-token limit). Eval abort share in a4-rl-baseline-r2: 0.115 at step 60, 0.311 at 180,
+0.257 at 240, 0.254 at 300, 0.384 at 360. Post hoc explanation: `Engine.generate_batch` drops the sampled terminal
+token and `chat_rl.py` masks padding, so the decision to stop never receives a gradient; negative advantages on wrong
+samples push down the sampled tokens and indirectly raise the never-trained end token.
+
+Change: `--train-stop-token` (default off = upstream). After rewards are computed, the sampled terminal token
+(`<|assistant_end|>`, or `<|bos|>` if that is what was sampled) is appended with mask 1, so its log-probability is
+weighted by the sample's advantage like any other sampled token. Truncated samples are unchanged. Reward (`correct`),
+seeds, problem order, SFT step 467, 4xH100, LR schedule and every other setting match a4-rl-baseline-r2. Code:
+`nanochat/stop_token.py`, `scripts/chat_rl.py`, `nanochat/engine.py` (`return_terminals`, sampling unchanged);
+tests in `tests/test_stop_token.py`.
+Not strictly one variable: each stopped sample gains one valid token, so the loss's token-count normaliser grows by
+about 1 per ~78 tokens and every other token's weight shrinks by roughly 1%. We expect this to be negligible next to
+the new gradient on the stop token, but it is a second, small change.
+
+Claim: if aborts grow because stopping is never penalized, training the stop token prevents most of the drift.
+Mechanism prediction (logged per step to W&B): `p_stop_at_abort`, the probability of the stop token where the model
+stopped without an answer line, falls over training, while `p_stop_after_answer` stays high. (Not logged for the
+baseline, so this is a within-run trend, not a comparison.)
+
+Run: `a4-rl-stoptoken`, `--stop-step 300` (evals at 60, 120, 180, 240, 300; same LR schedule as the full run).
+Comparison: a4-rl-baseline-r2 at the same steps (no new baseline run is needed).
+
+Primary metric: eval abort share (no answer line, not truncated; 400 problems x 8 samples), paired by problem against
+a4-rl-baseline-r2 with a paired bootstrap (95% CI).
+Pre-launch noise check (`noise_check.py`, a4-rl-baseline vs a4-rl-baseline-r2 at steps 60-240): two runs with
+identical settings differ only in floating-point order, so their abort gap is run-to-run noise that the bootstrap over
+problems does not capture. Threshold T = max(5, 2 x the largest gap at steps 60-240), rounded up to a whole point,
+fixed in a dated amendment below before launch. If the noise check cannot be done, T = 10.
+Prediction: abort share at least T points below the baseline's at steps 180, 240 and 300, each with a CI excluding 0.
+Falsified if the abort share is not distinguishably lower (CI includes 0) at two or more of steps 180, 240 and 300.
+A reduction that is distinguishable but smaller than T supports only a weaker claim: the stop token contributes to
+the drift but is not its main cause.
+Secondary (not part of the verdict): 8-sample accuracy not distinguishable from the baseline (Part 4 showed that
+recovered answers are mostly wrong); most of the reduction in mid-sentence and at-calculator aborts.
+Risks to monitor: pushing the stop token down after wrong *completed* answers may teach the model to keep writing after
+`#### n`. Report mean length, truncation rate and text after the answer line; truncation above 2% is itself a failure.
+Seed variance: one run, as in Parts 3-4; the noise check gives a rough size for it.
+
 ## H5.1 — (Part 5, to write before launch)

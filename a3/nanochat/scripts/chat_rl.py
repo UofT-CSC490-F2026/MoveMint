@@ -28,6 +28,7 @@ from nanochat.checkpoint_manager import save_checkpoint, load_model
 from nanochat.engine import Engine
 from tasks.gsm8k import GSM8K
 from tasks.gsm8k_rewards import REWARDS, compute_reward, reference_answer, parse_response
+from nanochat.stop_token import append_stop_tokens
 
 # -----------------------------------------------------------------------------
 # CLI arguments
@@ -49,6 +50,7 @@ parser.add_argument("--num-steps", type=int, default=-1, help="override the numb
 parser.add_argument("--stop-step", type=int, default=-1, help="save a checkpoint at this step and exit, keeping the full-run LR schedule (-1 = run to the end); for matched-step comparisons")
 parser.add_argument("--seed", type=int, default=0, help="rollout sampling seed (0 = upstream's seeds exactly)")
 # Reward (A4 Part 4 adds entries to tasks/gsm8k_rewards.REWARDS)
+parser.add_argument("--train-stop-token", action="store_true", help="A4 H3.1: also train on the sampled terminal token (upstream drops it, so stopping never gets a gradient); default off = upstream")
 parser.add_argument("--reward", type=str, default="correct", help=f"reward function: one of {sorted(REWARDS)}")
 # Per-sample logging (A4 Part 3): every rollout and eval sample goes to JSONL
 parser.add_argument("--log-tag", type=str, default=None, help="subdirectory of chatrl_logs/ for per-sample logs (default: --run, or the model tag)")
@@ -145,20 +147,23 @@ def get_batch():
         model.eval() # ensure the model is in eval mode
         generated_token_sequences = []
         masks = []
+        terminals = []
         num_sampling_steps = args.num_samples // args.device_batch_size # go sequentially to prevent OOMs
         for sampling_step in range(num_sampling_steps):
             seed_key = (step, example_idx, sampling_step) if args.seed == 0 else (args.seed, step, example_idx, sampling_step)
             seed = hash(seed_key) & 0x7FFFFFFF # positive half of int32 (int tuples hash deterministically)
-            generated_token_sequences_batch, masks_batch = engine.generate_batch(
+            generated_token_sequences_batch, masks_batch, terminals_batch = engine.generate_batch(
                 tokens,
                 num_samples=args.device_batch_size,
                 max_tokens=args.max_new_tokens,
                 temperature=args.temperature,
                 top_k=args.top_k,
                 seed=seed, # must make sure to change the seed for each sampling step
+                return_terminals=True, # A4: sampling is unchanged; only reports which token ended each sample
             )
             generated_token_sequences.extend(generated_token_sequences_batch)
             masks.extend(masks_batch)
+            terminals.extend(terminals_batch)
 
         # Calculate the rewards for each sample
         rewards = []
@@ -179,6 +184,7 @@ def get_batch():
                 "num_tool_calls": parsed["num_tool_calls"],
                 "num_tokens": len(generated_tokens),
                 "truncated": len(generated_tokens) >= args.max_new_tokens,
+                "stop_token": None if terminals[sample_idx] is None else ("assistant_end" if terminals[sample_idx] == assistant_end else "bos"),
                 "response": generated_text,
             })
         group_mean = sum(rewards) / len(rewards)
@@ -187,6 +193,11 @@ def get_batch():
         write_rows(rollout_log, rows)
         rollout_stats.append(rows)
 
+        # A4 H3.1: append the sampled terminal token (mask 1) after rewards are computed, so rewards and logs are
+        # identical to upstream and only the loss changes. Off by default.
+        stop_pos = [-1] * len(generated_token_sequences)
+        if args.train_stop_token:
+            generated_token_sequences, masks, stop_pos = append_stop_tokens(generated_token_sequences, masks, terminals)
         # Pad the sequences so that their lengths (in time) match
         max_length = max(len(seq) for seq in generated_token_sequences)
         padded_generated_token_sequences = [seq + [assistant_end] * (max_length - len(seq)) for seq in generated_token_sequences]
@@ -204,8 +215,11 @@ def get_batch():
         # Calculate the advantages by simply subtracting the mean (instead of z-score (x-mu)/sigma)
         mu = rewards.mean()
         advantages = rewards - mu
+        # A4: stop-token position in targets (targets = ids[:, 1:]), -1 if none; and whether the sample has an answer line
+        stop_target_pos = torch.tensor([p - 1 if p >= 0 else -1 for p in stop_pos], dtype=torch.long, device=device)
+        has_marker = torch.tensor([row["has_marker"] for row in rows], dtype=torch.bool, device=device)
         # yield inputs/targets as (B, T) of ids and rewards as (B,) of floats
-        yield generated_token_sequences, inputs, targets, rewards, advantages
+        yield generated_token_sequences, inputs, targets, rewards, advantages, (stop_target_pos, has_marker)
 
 # -----------------------------------------------------------------------------
 # Simple evaluation loop for GSM8K pass@k
@@ -320,9 +334,12 @@ for step in range(num_steps):
     # Forward/Backward on rollouts over multiple examples in the dataset
     rewards_list = []
     sequence_lengths = []
+    # A4 H3.1: probability the model assigned to the stop token where it stopped, split by answer line / abort
+    # [sum p_stop with answer line, count, sum p_stop without answer line (abort), count]
+    stop_stats = torch.zeros(4, dtype=torch.float, device=device)
     for example_step in range(examples_per_rank):
         # Get one batch corresponding to one example in the training dataset
-        sequences_all, inputs_all, targets_all, rewards_all, advantages_all = next(batch_iterator)
+        sequences_all, inputs_all, targets_all, rewards_all, advantages_all, (stop_pos_all, marker_all) = next(batch_iterator)
         # Evaluate the loss and gradients
         model.train() # ensure the model is in train mode
         # We need one more loop because we can never exceed the device_batch_size
@@ -337,6 +354,13 @@ for step in range(num_steps):
             advantages = advantages_all[b0:b1]
             # Calculate log probabilities. Note that the loss calculates NLL = -logp, so we negate
             logp = -model(inputs, targets, loss_reduction='none').view_as(inputs) # (B, T)
+            if args.train_stop_token:
+                sp, mk = stop_pos_all[b0:b1], marker_all[b0:b1]
+                has = sp >= 0
+                if has.any():
+                    p_stop = logp.detach().float()[has.nonzero(as_tuple=True)[0], sp[has]].exp()
+                    m = mk[has]
+                    stop_stats += torch.stack([p_stop[m].sum(), m.sum().float(), p_stop[~m].sum(), (~m).sum().float()])
             # Calculate the PG objective. Note that ignore_index=-1 ensures that invalid tokens have loss 0.
             pg_obj = (logp * advantages.unsqueeze(-1)).sum()
             # normalize by the number of valid tokens, number of passes, and examples_per_rank
@@ -370,6 +394,12 @@ for step in range(num_steps):
         dist.all_reduce(extra, op=dist.ReduceOp.AVG)
     extra_log = dict(zip(["train_accuracy", "frac_zero_signal_groups", "frac_truncated", "frac_no_answer", "tool_calls_per_sample",
                           *[f"reward_{c}" for c in component_names]], extra.tolist()))
+    if args.train_stop_token:
+        if ddp:
+            dist.all_reduce(stop_stats, op=dist.ReduceOp.SUM)
+        a, na, b, nb = stop_stats.tolist()
+        extra_log["p_stop_after_answer"] = a / na if na else float("nan")  # P(stop) where it stopped after an answer line
+        extra_log["p_stop_at_abort"] = b / nb if nb else float("nan")      # P(stop) where it stopped without one
 
     # A bunch of logging for how the rollouts went this step
     mean_reward = sum(rewards_list) / len(rewards_list)
