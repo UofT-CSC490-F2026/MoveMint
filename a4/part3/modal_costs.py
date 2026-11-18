@@ -102,7 +102,11 @@ def combine(args):
              runs.to_markdown(index=False, floatfmt=".2f"), "",
              "Apps not matched to a run (smoke tests, evals, aborted launches):", "",
              other.to_markdown(index=False, floatfmt=".2f"), "",
-             f"**Total: ${df.total_usd.sum():.2f}** (runs ${runs.total_usd.sum():.2f}, other ${other.total_usd.sum():.2f}).", ""]
+             f"**Total: ${df.total_usd.sum():.2f}** (runs ${runs.total_usd.sum():.2f}, other ${other.total_usd.sum():.2f}), "
+             "every app in each workspace's export, including work for other assignments.", "",
+             f"**A4 only** (apps starting on or after {args.a4_from}, the A4 pretraining launch): "
+             f"${df[df.dates.str[:10] >= args.a4_from].total_usd.sum():.2f}; of which `movemint-a4-rl` (Parts 3-4): "
+             f"${df[df.app == 'movemint-a4-rl'].total_usd.sum():.2f}.", ""]
     path = os.path.join(args.out, "modal_costs.md")
     open(path, "w", encoding="utf-8").write("\n".join(lines))
     print("\n".join(lines)); print(f"wrote {path}")
@@ -117,6 +121,7 @@ def main():
     ap.add_argument("--map", action="append", default=[], help="APP_ID=RUN, overrides the automatic match")
     ap.add_argument("--out", default=os.path.join(HERE, "costs"))
     ap.add_argument("--combine", action="store_true")
+    ap.add_argument("--a4-from", default="2026-11-11", help="first day of A4 compute, for the A4-only total")
     args = ap.parse_args()
     combine(args) if args.combine else collect(args)
 

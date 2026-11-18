@@ -28,7 +28,7 @@ alessiacodes,ap-UOJ3GqQXO0DbZsFeJ9yD4X,movemint-a4-rl,2026-11-13,,H100,6.6,26.09
 alessiacodes,ap-VsXDVrgRoNmJWH5kjYqhjX,movemint-a4-rl,2026-11-13,,L4,0.14,0.11,0.03,0.03,0.0,0.17,
 alessiacodes,ap-XTgjnQ7b1oRe9QpQFftdrP,movemint-a4-eval,2026-11-13,,H100,4.75,18.75,1.81,1.22,0.0,21.79,
 alessiacodes,ap-aQl0YOxNuI581pRGxArdJD,movemint-a4-sdpo,2026-11-13,,H100,0.19,0.76,0.08,0.05,0.0,0.89,
-alessiacodes,ap-dofIT35Mxz9ugS1A5gFcuM,movemint-a4-rl,2026-11-13,,H100,15.26,60.27,2.89,2.93,0.0,66.09,
+alessiacodes,ap-dofIT35Mxz9ugS1A5gFcuM,movemint-a4-rl,2026-11-13,a4-rl-baseline-r2,H100,15.26,60.27,2.89,2.93,0.0,66.09,pinned with --map (GPU-hours match status.json)
 alessiacodes,ap-gu7sKF3tzg58N16nNiti2d,movemint-a4-sft,2026-11-13,,H100,2.45,9.66,0.96,0.64,0.0,11.27,
 alessiacodes,ap-lzaegMBmBrNgYE7ZlvvpQj,movemint-a4-sft,2026-11-13,,H100,1.63,6.46,0.67,0.44,0.0,7.57,
 alessiacodes,ap-ohQnjyPotUL8Z8wpveDfBC,movemint-a4-sdpo,2026-11-13,,H100,2.99,11.8,0.58,0.39,0.0,12.77,
