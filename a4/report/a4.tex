@@ -3,6 +3,7 @@
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{array,xcolor,subcaption}
 \usepackage{placeins}
 \usepackage{hyperref}
 \usepackage{pgfplots}
@@ -37,6 +38,10 @@ baseline than to the standard GRPO method \cite{shao2024}. The main changes, and
 
 \input{part2}
 \FloatBarrier
+\input{part3}
+\FloatBarrier
+\input{part4}
+\FloatBarrier
 \input{part5}
 \FloatBarrier
 
@@ -56,6 +61,11 @@ baseline than to the standard GRPO method \cite{shao2024}. The main changes, and
 \newblock UltraChat 200K dataset card.
 \newblock \url{https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k}.
 
+\bibitem{sdpo} J.~H\"ubotter, F.~L\"ubeck, L.~D.~Behric, et al.
+\newblock Reinforcement Learning via Self-Distillation.
+\newblock ICML, PMLR 306:48677--48721, 2026.
+\newblock \url{https://proceedings.mlr.press/v306/hubotter26a.html}.
+
 \bibitem{gkd} R.~Agarwal, N.~Vieillard, Y.~Zhou, et al.
 \newblock On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes.
 \newblock ICLR, 2024. \url{https://arxiv.org/abs/2306.13649}.
@@ -72,6 +82,8 @@ baseline than to the standard GRPO method \cite{shao2024}. The main changes, and
 \newblock nanochat D32 checkpoint and training report.
 \newblock \url{https://huggingface.co/karpathy/nanochat-d32};
 \url{https://github.com/karpathy/nanochat/discussions/8}.
+\input{part3_bib}
+\input{part4_bib}
 \end{thebibliography}
 
 \end{document}

@@ -1,17 +1,33 @@
 \section{Part Five: On-Policy Distillation}
 
+We adapt Self-Distillation Policy Optimization (SDPO)~\cite{sdpo} using
+successful-peer feedback and two SFT initializations:
+original nanochat SFT and a stronger combined-data model trained with original
+SFT data, OpenMath and UltraChat. For each question, SDPO samples 16 attempts
+from the current model and uses a verified successful solution as feedback.
+If all 16 attempts fail the verifier, that question contributes no SDPO loss;
+other eligible questions in the batch can still train the model. The stronger
+initialization therefore tests whether a more capable starting policy can
+supply useful peer feedback more often, without assuming that this guarantees
+improvement. We also run SDPO from original SFT checkpoint 467, the same
+starting checkpoint used by RL, to provide a shared-initialization comparison.
+The combined-data run tests SDPO from a stronger starting point; its absolute
+score cannot establish an advantage over RL trained from weaker original SFT.
+
 \subsection{Hypothesis and method}
 Our preregistered hypothesis predicted a 1--5 percentage-point increase in
 GSM8K greedy accuracy over the starting SFT model, and performance within two
 points of the separate RL baseline. Since nanochat is relatively weak, we
 expected limited successful-peer availability and modest gains; feedback from
 a stronger external model is a possible follow-up. The original hypothesis
-was committed before the initial experiment. The subsequent stability-pilot
-plan was committed separately before those pilots
-(\href{https://github.com/UofT-CSC490-F2026/MoveMint/commit/bb6cca2}{\texttt{bb6cca2}}).
+was recorded before the initial experiment. The subsequent stability-pilot
+plan was recorded separately before those pilots.
 
-We implement successful-peer self-distillation. For each training question,
-the current student samples 16 attempts. The existing GSM8K final-answer
+Following SDPO's use of successful rollouts as feedback for a
+same-model teacher~\cite{sdpo}, we implement successful-peer
+self-distillation. For each training question,
+the current student samples 16 attempts from the same model, rather than
+using 16 independently trained students. The existing GSM8K final-answer
 checker identifies successful attempts, and the shortest successful peer is
 added to the teacher's context. The teacher uses the same model parameters,
 with gradients stopped. On the student's sampled response prefixes, training
@@ -203,8 +219,7 @@ below when available.
 
 The official downloadable \texttt{karpathy/nanochat-d32} is an SFT checkpoint
 at step 650, with 32 layers and 65,536 vocabulary entries
-\cite{nanochatd32}. We pin revision
-\texttt{016dba0} (full hash recorded in the experiment plan), restore the historical
+\cite{nanochatd32}. We use a fixed checkpoint revision, restore the historical
 architecture, strictly load its weights, and freeze them. No D32 pretraining
 is performed. Its published SFT GSM8K result is 12.74\% under a different
 protocol, so size alone does not establish that it is a better teacher for
@@ -336,6 +351,9 @@ denser supervision is not automatically better: intermediate-value process
 rewards did not improve the full-test count over correctness-only RL.
 
 \paragraph{Different SFT initializations.}
+The stronger initialization was chosen to address SDPO's dependence on
+finding a correct solution among its 16 attempts, while the original-SFT
+SDPO run above provides the shared-initialization comparison with RL.
 Combined-data SFT already scores 27.75\%, above all original-SFT RL final
 scores (15.01--16.91\%). Its selected SDPO checkpoint retains 27.67\%,
 and the anchored D32 checkpoint scores 26.54\%, but both are below their
