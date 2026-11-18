@@ -1,6 +1,6 @@
 # Modal costs per run (metered, from `modal billing report`)
 
-Sources: modal_costs_karkabbage.csv. Metered cost before credits; GPU-hours = GPU cost / list rate. Regenerate with `python modal_costs.py --combine`.
+Sources: modal_costs_alessiacodes.csv, modal_costs_erinkim16.csv, modal_costs_karkabbage.csv. Metered cost before credits; GPU-hours = GPU cost / list rate. Regenerate with `python modal_costs.py --combine`.
 
 | run           | workspace   | gpu   |   gpu_hours |   total_usd |
 |:--------------|:------------|:------|------------:|------------:|
@@ -9,8 +9,10 @@ Sources: modal_costs_karkabbage.csv. Metered cost before credits; GPU-hours = GP
 
 Apps not matched to a run (smoke tests, evals, aborted launches):
 
-| workspace   |   apps |   total_usd |
-|:------------|-------:|------------:|
-| karkabbage  |      1 |        0.12 |
+| workspace    |   apps |   total_usd |
+|:-------------|-------:|------------:|
+| alessiacodes |     46 |      372.76 |
+| erinkim16    |     19 |      101.57 |
+| karkabbage   |      1 |        0.12 |
 
-**Total: $84.47** (runs $84.35, other $0.12).
+**Total: $558.80** (runs $84.35, other $474.45).
