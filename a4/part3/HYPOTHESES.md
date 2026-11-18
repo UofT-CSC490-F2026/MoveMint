@@ -121,8 +121,10 @@ problems, 95% CI; `figures/part4/compare_runs.md`): **mechanism supported, accur
 - 8-sample accuracy at step 420: 0.169 vs 0.152, +1.7 [-0.2, +3.6]. Below the +2-point prediction and inside the CI:
   not distinguishable (at step 240: +0.5 [-1.5, +2.6]). It is not below the baseline, so not falsified.
 - P(correct | ####) at step 420: 0.200 vs 0.200 (lower than the baseline at steps 180-360, as the amendment expected).
-- Greedy full test: 16.91% (223/1319) vs 15.01% (198/1319), +1.9 points unpaired. The paired test waits for the
-  baseline's per-problem re-evaluation.
+- Greedy full test: 16.91% (223/1319) vs 15.01% (198/1319). Paired (baseline step 466 re-evaluated 2026-11-17 on
+  alessiacodes, 198/1319 again): +1.9 [+0.2, +3.7], 84 only format right vs 59 only baseline right, McNemar exact
+  p = 0.044. The only Part 4 difference whose CI excludes 0, but one of six greedy comparisons in compare_runs.md;
+  with a Bonferroni correction (p < 0.0083) it is not significant. Secondary metric, so it does not change the verdict.
 - Zero-signal groups: 11% in steps 0-59, then about 18% (baseline 45-54%). The "<= 0.15 throughout" prediction is
   missed; the re-scored estimate of 9% was too low.
 - Hacking signature not seen: mean tokens 82 (baseline 77), calculator calls 2.59 per sample (baseline 2.33).
@@ -173,7 +175,8 @@ Outcome (2026-11-14, a4-rl-process vs a4-rl-baseline-r2, same method as the H4.1
 - "Wrong setup" + "stopped at an intermediate step", late phase: 0.407 + 0.105 = 0.512 vs the baseline's
   0.396 + 0.084 = 0.480. The share rose by 3 points instead of falling by 5, which meets the falsification condition.
   (Shares are of wrong samples, so part of the rise is the smaller abort share: 0.31 vs 0.37.)
-- Greedy full test: 15.01% (198/1319), the same total as the baseline.
+- Greedy full test: 15.01% (198/1319), the same total as the baseline. Paired: +0.0 [-2.0, +1.9], 84 problems each
+  way, McNemar p = 1.0, so the totals match but the runs solve different problems.
 - Hacking risk (stop without `####`): not seen as a rise. Late-phase abort share is 0.31 against the baseline's 0.37,
   and P(####) drifts down as in the baseline (0.877 at step 60 to 0.748 at step 420).
 - Zero-signal groups fell as predicted (6-14% vs 45-54%), so the extra gradient did not turn into accuracy.
@@ -215,8 +218,8 @@ from the best single reward; not falsified, not supported.**
 - P(correct | ####) at step 420: 0.201 vs 0.200, below H4.2's +2 points, as in the process run.
 - Problems with >= 3 reference steps: 0.103 vs 0.095, +0.8 [-1.4, +3.0], not distinguishable.
 - Greedy full test: 16.22% (214/1319). Paired vs format: -0.7 [-2.6, +1.3] (91 only format right, 82 only combined
-  right, McNemar p = 0.54); vs process +1.2 [-0.8, +3.3] (p = 0.28). Vs the baseline (15.01%) unpaired only, until
-  the baseline's per-problem re-evaluation exists.
+  right, McNemar p = 0.54); vs process +1.2 [-0.8, +3.3] (p = 0.28). Vs the baseline: +1.2 [-0.8, +3.2], 99 only
+  combined right vs 83 only baseline right, McNemar p = 0.27.
 - Zero-signal groups: 1% in steps 0-59, rising to 8% late (baseline 45-54%). Mean |advantage| 0.190 vs the
   baseline's 0.144, as predicted (0.188), so the effective-LR caveat applies to any gain.
 - Wrong samples earn 0.08 format and 0.057 process on average; 58% of wrong samples get some process credit.

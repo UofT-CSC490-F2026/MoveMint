@@ -78,16 +78,19 @@ Eval set: 400 problems x 8 samples, temp 1.0; 265 have >= 3 reference steps. Dif
 
 ## Greedy full-test accuracy (step-466 checkpoint)
 
+- a4-rl-baseline-r2: 198/1319 = 15.01%
 - a4-rl-format: 223/1319 = 16.91%
 - a4-rl-process: 198/1319 = 15.01%
 - a4-rl-combined: 214/1319 = 16.22%
-- no per-problem greedy file for: a4-rl-baseline-r2 (pairing with these is not possible yet)
 
-| pair                           | d greedy          |   only first right |   only second right |   McNemar exact p |
-|:-------------------------------|:------------------|-------------------:|--------------------:|------------------:|
-| a4-rl-process - a4-rl-format   | -1.9 [-3.9, +0.0] |                 96 |                  71 |            0.063  |
-| a4-rl-combined - a4-rl-format  | -0.7 [-2.6, +1.3] |                 91 |                  82 |            0.5432 |
-| a4-rl-combined - a4-rl-process | +1.2 [-0.8, +3.3] |                 88 |                 104 |            0.279  |
+| pair                               | d greedy          |   only first right |   only second right |   McNemar exact p |
+|:-----------------------------------|:------------------|-------------------:|--------------------:|------------------:|
+| a4-rl-format - a4-rl-baseline-r2   | +1.9 [+0.2, +3.7] |                 59 |                  84 |            0.0444 |
+| a4-rl-process - a4-rl-baseline-r2  | +0.0 [-2.0, +1.9] |                 84 |                  84 |            1      |
+| a4-rl-combined - a4-rl-baseline-r2 | +1.2 [-0.8, +3.2] |                 83 |                  99 |            0.2661 |
+| a4-rl-process - a4-rl-format       | -1.9 [-3.9, +0.0] |                 96 |                  71 |            0.063  |
+| a4-rl-combined - a4-rl-format      | -0.7 [-2.6, +1.3] |                 91 |                  82 |            0.5432 |
+| a4-rl-combined - a4-rl-process     | +1.2 [-0.8, +3.3] |                 88 |                 104 |            0.279  |
 
 ## Training rollouts by phase (mean over steps)
 
