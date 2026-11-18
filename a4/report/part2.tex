@@ -1,6 +1,13 @@
 \section{Part Two: SFT \& Midtraining}
 \label{sec:part2}
 
+We follow the revised nanochat pipeline, which removed the separate midtraining
+stage after introducing BOS-aligned data loading~\cite{karpathy-gpt2}.
+Our pinned revision therefore proceeds directly from pretraining to SFT;
+we did not reintroduce the historical midtraining script. This explains the
+absence of separate midtraining runs in this part. Section~\ref{sec:part2-midtraining}
+distinguishes the roles of conversation and math data from the stages executed.
+
 \subsection{Starting checkpoint and original SFT}
 
 We continued training our baseline D20 nanochat model using the nanochat SFT
@@ -259,6 +266,13 @@ few-shot evaluation for base models, on the pretrained checkpoint.
 Table~\ref{tab:part2-benchmarks} and Figure~\ref{fig:part2-benchmarks}
 report the results.
 
+The original-SFT count here is 28/1,319, whereas the separate Part Three
+evaluation reports 34/1,319 for checkpoint 467, also under a stated 512-token
+greedy protocol. The cause of this six-answer discrepancy has not been
+established. We retain each recorded count: this section's dataset comparisons
+use 28, and the RL comparisons use their own baseline of 34. The evaluations
+should not be treated as interchangeable reproductions.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -304,8 +318,11 @@ so their accuracies are not compared numerically.
 
 \paragraph{Effect of each added dataset.}
 We compare runs with an unpaired two-proportion test. Per-question outputs
-were not saved, so a paired test was not possible; because every model
-answers the same questions, the unpaired test is likely conservative.
+were not saved, so a paired test was not possible. These tests approximate
+uncertainty while ignoring dependence between models' answers to the same
+questions; they can be conservative when correctness is positively correlated.
+The tests are exploratory and unadjusted for multiple comparisons, and do not
+include training-seed variance.
 \begin{itemize}
   \item \textbf{OpenMath} raises GSM8K from 2.12\% to 30.10\%
   (28 to 397 of 1,319; $z\approx21$), the largest effect in the study.
@@ -318,8 +335,9 @@ answers the same questions, the unpaired test is likely conservative.
   11 correct, and its HumanEval change ($+3.0$ points) is within noise.
   \item \textbf{Both datasets} keep OpenMath's math gain: GSM8K is 28.89\%
   against 30.10\% for OpenMath alone, a difference of 1.21 points
-  ($z\approx-0.7$) that is not significant. The 50 versus 40 gap on the
-  128-question prefix therefore did not reflect a real loss. ARC-Easy is
+  ($z\approx-0.7$) that is not significant. The full-test evaluation therefore
+  does not provide convincing evidence of the loss suggested by the 50 versus
+  40 count on the 128-question prefix; it does not establish equivalence. ARC-Easy is
   3.07 points above OpenMath alone ($z\approx2.1$) and 2.02 points below
   UltraChat alone ($z\approx-1.4$), so part of UltraChat's ARC gain carries
   over. This mixture has the highest ChatCORE, 0.2569.
@@ -340,6 +358,7 @@ adding each dataset does at nanochat's one-epoch configuration, not the
 value of each dataset at a matched compute budget.
 
 \subsection{Limitations and midtraining status}
+\label{sec:part2-midtraining}
 
 These are single-seed experiments. The in-training GSM8K check uses a fixed
 128-question test prefix, so its small differences, such as 3 versus 1
@@ -354,8 +373,21 @@ against GSM8K test questions. A stronger follow-up would use a train-held-out
 development set, multiple seeds, paired per-question significance tests, and
 compute-matched data ablations.
 
-Our pinned nanochat revision provides \texttt{chat\_sft.py}
-and \texttt{chat\_rl.py}, but no separate midtraining script. The experiments
-reported here are SFT runs directly from pretraining; adding OpenMath to
-the SFT mixture does not constitute a separate midtraining stage. Original
-and augmented midtraining comparisons were not performed.
+Karpathy's pipeline update explicitly attributes removal of midtraining to
+the BOS-aligned dataloader~\cite{karpathy-gpt2}. Our pinned revision provides
+\texttt{chat\_sft.py} and \texttt{chat\_rl.py}, but no separate midtraining
+script, so we followed that revised pipeline rather than restoring an older
+stage. Original and augmented midtraining comparisons were not performed;
+the SFT ablations above are the comparisons available under this revision.
+
+Conversation data provides broad adaptation to instruction following and the
+chat interface, while OpenMath provides task-focused supervision for math
+reasoning and GSM8K-style answers. The broad-to-specialized distinction is
+useful for describing the roles of the data, but it does not turn conversation
+SFT into a separate midtraining experiment. Both kinds of data use the same
+assistant-only supervised objective here. Moreover, each augmented run starts
+from the pretrained checkpoint and mixes its selected datasets within one SFT
+stage; it is not conversation training followed by a separate math-SFT stage.
+We therefore describe these experiments as broad and math-focused supervision
+within the revised SFT pipeline, rather than claiming a sequential
+midtraining--SFT comparison.

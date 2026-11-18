@@ -24,16 +24,20 @@ baseline than to the standard GRPO method \cite{shao2024}. The main changes, and
 
 \begin{itemize}
   \item \textbf{No KL penalty to a reference model.} The run is short (one epoch) and the reward is a hard-to-game
-  correctness check, so drift is limited; dropping the reference model saves memory and an extra forward pass.
+  correctness check, which may motivate accepting more policy drift; dropping the reference model saves memory and an extra forward pass.
+  Neither the short horizon nor the verifier guarantees stability or prevents reward exploitation.
   \item \textbf{No PPO ratio or clipping.} Each batch of rollouts is used for exactly one gradient step, so the policy
-  that sampled the data is the one being updated. The ratio is always $1$, the clip never activates, and the
-  gradient reduces to plain REINFORCE.
+  model parameters that sampled the data are the ones being updated. At the start of an update,
+  the current-to-old model-policy ratio is $1$, so PPO clipping offers no constraint on that first step.
+  Nanochat directly optimizes an advantage-weighted log-probability loss. Its top-$k$ rollout
+  sampling differs from sampling the full model distribution, so this is a REINFORCE-style implementation.
   \item \textbf{Token-level instead of sequence-level normalization.} GRPO divides each answer's loss by its own length,
   which gives tokens in long wrong answers a smaller penalty and can make responses grow longer. Dividing by the total
   token count weights every token equally.
   \item \textbf{Mean-centered advantage $r_i - \bar{r}$ instead of a z-score.} Dividing by the group's standard
   deviation inflates updates on questions that are almost always right or almost always wrong. Subtracting only the mean keeps updates proportional to the actual reward
-  gap and avoids dividing by a near-zero value.
+  gap and avoids dividing by a near-zero value. Groups with identical rewards still have zero advantage
+  and provide no learning signal, a limitation motivating Part Four.
 \end{itemize}
 
 \input{part2}

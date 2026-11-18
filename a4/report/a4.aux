@@ -4,6 +4,7 @@
 \providecommand\HyField@AuxAddToCoFields[2]{}
 \citation{karpathy2025}
 \citation{shao2024}
+\citation{karpathy-gpt2}
 \citation{karpathy2025}
 \@writefile{toc}{\contentsline {section}{\numberline {1}Part One: GRPO and RL Review}{1}{section.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {2}Part Two: SFT \& Midtraining}{1}{section.2}\protected@file@percent }
@@ -14,7 +15,7 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Additional datasets and preparation}{2}{subsection.2.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{OpenMathInstruct-2.}{2}{section*.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{UltraChat.}{2}{section*.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Evaluation and results}{2}{subsection.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Evaluation and results}{3}{subsection.2.3}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Original-data SFT compared with the pretrained checkpoint. Left: shared validation bpb against estimated training FLOPs; the point at zero FLOPs is the pretrained model. Right: training loss against SFT update count.}}{3}{figure.caption.3}\protected@file@percent }
 \providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
 \newlabel{fig:part2-baseline}{{1}{3}{Original-data SFT compared with the pretrained checkpoint. Left: shared validation bpb against estimated training FLOPs; the point at zero FLOPs is the pretrained model. Right: training loss against SFT update count}{figure.caption.3}{}}
@@ -25,137 +26,137 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Learning curves and compute tradeoffs}{4}{subsection.2.4}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Training loss against SFT update count. Each curve uses its own training mixture; lower training loss across curves does not necessarily mean better generalization.}}{5}{figure.caption.6}\protected@file@percent }
 \newlabel{fig:part2-training}{{3}{5}{Training loss against SFT update count. Each curve uses its own training mixture; lower training loss across curves does not necessarily mean better generalization}{figure.caption.6}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Learning-rate multiplier against update count. Each run holds the multiplier constant for the first half of its epoch and then decays it linearly to zero, so larger mixtures begin warmdown later.}}{5}{figure.caption.7}\protected@file@percent }
-\newlabel{fig:part2-lr}{{4}{5}{Learning-rate multiplier against update count. Each run holds the multiplier constant for the first half of its epoch and then decays it linearly to zero, so larger mixtures begin warmdown later}{figure.caption.7}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Shared validation bpb against updates (top) and estimated training FLOPs (bottom). Final loss differences are small relative to the initial SFT improvement, while augmented mixtures require substantially more compute.}}{6}{figure.caption.8}\protected@file@percent }
-\newlabel{fig:part2-validation}{{5}{6}{Shared validation bpb against updates (top) and estimated training FLOPs (bottom). Final loss differences are small relative to the initial SFT improvement, while augmented mixtures require substantially more compute}{figure.caption.8}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Training throughput (top, tokens/s) and model FLOP utilization (bottom, \%) on one H100 for each mixture. All runs stay within a narrow band, so wall-clock differences come mainly from update count.}}{7}{figure.caption.9}\protected@file@percent }
-\newlabel{fig:part2-throughput}{{6}{7}{Training throughput (top, tokens/s) and model FLOP utilization (bottom, \%) on one H100 for each mixture. All runs stay within a narrow band, so wall-clock differences come mainly from update count}{figure.caption.9}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}Full benchmark evaluation}{8}{subsection.2.5}\protected@file@percent }
-\newlabel{sec:part2-full-eval}{{2.5}{8}{Full benchmark evaluation}{subsection.2.5}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Full-test accuracy (\%) of each final checkpoint; correct counts for GSM8K and HumanEval in parentheses. Approximate 95\% binomial intervals are at most $\pm $2.0, $\pm $2.9, $\pm $0.8, $\pm $2.5 and $\pm $5.1 points for the five tasks respectively. The multiple-choice random baseline is 25\%. The pretrained checkpoint's CORE score is 0.2365.}}{8}{table.caption.10}\protected@file@percent }
-\newlabel{tab:part2-benchmarks}{{2}{8}{Full-test accuracy (\%) of each final checkpoint; correct counts for GSM8K and HumanEval in parentheses. Approximate 95\% binomial intervals are at most $\pm $2.0, $\pm $2.9, $\pm $0.8, $\pm $2.5 and $\pm $5.1 points for the five tasks respectively. The multiple-choice random baseline is 25\%. The pretrained checkpoint's CORE score is 0.2365}{table.caption.10}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Full-test accuracy with approximate 95\% binomial intervals. Dashed lines mark the 25\% random baseline of the multiple-choice tasks. The pretrained checkpoint is not scored on the generative tasks.}}{8}{figure.caption.11}\protected@file@percent }
-\newlabel{fig:part2-benchmarks}{{7}{8}{Full-test accuracy with approximate 95\% binomial intervals. Dashed lines mark the 25\% random baseline of the multiple-choice tasks. The pretrained checkpoint is not scored on the generative tasks}{figure.caption.11}{}}
-\@writefile{toc}{\contentsline {paragraph}{Pretrained versus SFT.}{8}{section*.12}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Effect of each added dataset.}{9}{section*.13}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.6}Limitations and midtraining status}{9}{subsection.2.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}Full benchmark evaluation}{5}{subsection.2.5}\protected@file@percent }
+\newlabel{sec:part2-full-eval}{{2.5}{5}{Full benchmark evaluation}{subsection.2.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Learning-rate multiplier against update count. Each run holds the multiplier constant for the first half of its epoch and then decays it linearly to zero, so larger mixtures begin warmdown later.}}{6}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:part2-lr}{{4}{6}{Learning-rate multiplier against update count. Each run holds the multiplier constant for the first half of its epoch and then decays it linearly to zero, so larger mixtures begin warmdown later}{figure.caption.7}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Full-test accuracy (\%) of each final checkpoint; correct counts for GSM8K and HumanEval in parentheses. Approximate 95\% binomial intervals are at most $\pm $2.0, $\pm $2.9, $\pm $0.8, $\pm $2.5 and $\pm $5.1 points for the five tasks respectively. The multiple-choice random baseline is 25\%. The pretrained checkpoint's CORE score is 0.2365.}}{6}{table.caption.10}\protected@file@percent }
+\newlabel{tab:part2-benchmarks}{{2}{6}{Full-test accuracy (\%) of each final checkpoint; correct counts for GSM8K and HumanEval in parentheses. Approximate 95\% binomial intervals are at most $\pm $2.0, $\pm $2.9, $\pm $0.8, $\pm $2.5 and $\pm $5.1 points for the five tasks respectively. The multiple-choice random baseline is 25\%. The pretrained checkpoint's CORE score is 0.2365}{table.caption.10}{}}
+\@writefile{toc}{\contentsline {paragraph}{Pretrained versus SFT.}{6}{section*.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Effect of each added dataset.}{6}{section*.13}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Shared validation bpb against updates (top) and estimated training FLOPs (bottom). Final loss differences are small relative to the initial SFT improvement, while augmented mixtures require substantially more compute.}}{7}{figure.caption.8}\protected@file@percent }
+\newlabel{fig:part2-validation}{{5}{7}{Shared validation bpb against updates (top) and estimated training FLOPs (bottom). Final loss differences are small relative to the initial SFT improvement, while augmented mixtures require substantially more compute}{figure.caption.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Training throughput (top, tokens/s) and model FLOP utilization (bottom, \%) on one H100 for each mixture. All runs stay within a narrow band, so wall-clock differences come mainly from update count.}}{8}{figure.caption.9}\protected@file@percent }
+\newlabel{fig:part2-throughput}{{6}{8}{Training throughput (top, tokens/s) and model FLOP utilization (bottom, \%) on one H100 for each mixture. All runs stay within a narrow band, so wall-clock differences come mainly from update count}{figure.caption.9}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Full-test accuracy with approximate 95\% binomial intervals. Dashed lines mark the 25\% random baseline of the multiple-choice tasks. The pretrained checkpoint is not scored on the generative tasks.}}{9}{figure.caption.11}\protected@file@percent }
+\newlabel{fig:part2-benchmarks}{{7}{9}{Full-test accuracy with approximate 95\% binomial intervals. Dashed lines mark the 25\% random baseline of the multiple-choice tasks. The pretrained checkpoint is not scored on the generative tasks}{figure.caption.11}{}}
+\citation{karpathy-gpt2}
 \citation{karpathy2025}
 \citation{cobbe2021}
 \citation{karpathy-walkthrough}
 \citation{karpathy-gpt2}
 \citation{karpathy-gpt2}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.6}Limitations and midtraining status}{10}{subsection.2.6}\protected@file@percent }
+\newlabel{sec:part2-midtraining}{{2.6}{10}{Limitations and midtraining status}{subsection.2.6}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {3}Part Three: Replicating the RL Run with Additional Analysis}{10}{section.3}\protected@file@percent }
 \newlabel{sec:part3}{{3}{10}{Part Three: Replicating the RL Run with Additional Analysis}{section.3}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Setup}{10}{subsection.3.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Our replication against the original run. With 4 GPUs each rank handles 4 problems per step instead of 2, but every step sees the same 16 problems with the same sampling seeds.}}{10}{table.caption.14}\protected@file@percent }
-\newlabel{tab:p3-setup}{{3}{10}{Our replication against the original run. With 4 GPUs each rank handles 4 problems per step instead of 2, but every step sees the same 16 problems with the same sampling seeds}{table.caption.14}{}}
 \@writefile{toc}{\contentsline {paragraph}{Terms and metrics.}{10}{section*.15}\protected@file@percent }
 \citation{karpathy-walkthrough}
 \citation{karpathy-walkthrough}
 \citation{karpathy-walkthrough}
 \citation{miller2024}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Our replication against the original run. With 4 GPUs each rank handles 4 problems per step instead of 2, but every step sees the same 16 problems with the same sampling seeds.}}{11}{table.caption.14}\protected@file@percent }
+\newlabel{tab:p3-setup}{{3}{11}{Our replication against the original run. With 4 GPUs each rank handles 4 problems per step instead of 2, but every step sees the same 16 problems with the same sampling seeds}{table.caption.14}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Comparison with the original run}{11}{subsection.3.2}\protected@file@percent }
 \newlabel{sec:p3-compare}{{3.2}{11}{Comparison with the original run}{subsection.3.2}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces The original run's training reward, pass@1 and pass@8, as published in Karpathy's walkthrough~\cite  {karpathy-walkthrough}. The pass@8 panel's x-axis is wall-clock time in minutes, not steps.}}{11}{figure.caption.16}\protected@file@percent }
-\newlabel{fig:p3-karpathy}{{8}{11}{The original run's training reward, pass@1 and pass@8, as published in Karpathy's walkthrough~\cite {karpathy-walkthrough}. The pass@8 panel's x-axis is wall-clock time in minutes, not steps}{figure.caption.16}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces In-training eval for both runs (logged pass@1 and pass@8, as on Karpathy's chart), and the final greedy evaluation. $\pm $ is a 95\% interval. One pass@1 value on 400 problems has a binomial standard error of about 1.7 points, and the paired difference between two checkpoints has a similar one (Section~\ref {sec:p3-noise}).}}{11}{table.caption.18}\protected@file@percent }
-\newlabel{tab:p3-compare}{{4}{11}{In-training eval for both runs (logged pass@1 and pass@8, as on Karpathy's chart), and the final greedy evaluation. $\pm $ is a 95\% interval. One pass@1 value on 400 problems has a binomial standard error of about 1.7 points, and the paired difference between two checkpoints has a similar one (Section~\ref {sec:p3-noise})}{table.caption.18}{}}
+\@writefile{toc}{\contentsline {paragraph}{Differences.}{11}{section*.19}\protected@file@percent }
 \citation{karpathy-walkthrough}
 \citation{karpathy-gpt2}
 \citation{karpathy-walkthrough}
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces The original run's training reward, pass@1 and pass@8, as published in Karpathy's walkthrough~\cite  {karpathy-walkthrough}. The pass@8 panel's x-axis is wall-clock time in minutes, not steps.}}{12}{figure.caption.16}\protected@file@percent }
+\newlabel{fig:p3-karpathy}{{8}{12}{The original run's training reward, pass@1 and pass@8, as published in Karpathy's walkthrough~\cite {karpathy-walkthrough}. The pass@8 panel's x-axis is wall-clock time in minutes, not steps}{figure.caption.16}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces Training reward (20-step mean over the raw per-step values) and in-training eval pass@1 and pass@8 (400 test problems, temperature 1.0, 95\% intervals), ours against Karpathy's original run, read off his chart.}}{12}{figure.caption.17}\protected@file@percent }
 \newlabel{fig:p3-compare}{{9}{12}{Training reward (20-step mean over the raw per-step values) and in-training eval pass@1 and pass@8 (400 test problems, temperature 1.0, 95\% intervals), ours against Karpathy's original run, read off his chart}{figure.caption.17}{}}
-\@writefile{toc}{\contentsline {paragraph}{Differences.}{12}{section*.19}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Likely causes.}{12}{section*.20}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces In-training eval for both runs (logged pass@1 and pass@8, as on Karpathy's chart), and the final greedy evaluation. $\pm $ is a 95\% interval. One pass@1 value on 400 problems has a binomial standard error of about 1.7 points, and the paired difference between two checkpoints has a similar one (Section~\ref {sec:p3-noise}).}}{13}{table.caption.18}\protected@file@percent }
+\newlabel{tab:p3-compare}{{4}{13}{In-training eval for both runs (logged pass@1 and pass@8, as on Karpathy's chart), and the final greedy evaluation. $\pm $ is a 95\% interval. One pass@1 value on 400 problems has a binomial standard error of about 1.7 points, and the paired difference between two checkpoints has a similar one (Section~\ref {sec:p3-noise})}{table.caption.18}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.3}What RL changes: answer line vs.\ correctness}{13}{subsection.3.3}\protected@file@percent }
 \newlabel{sec:p3-format}{{3.3}{13}{What RL changes: answer line vs.\ correctness}{subsection.3.3}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces Left: accuracy split into the answer-line rate $P(\mathrm  {ans})$ and the accuracy of samples with an answer line, $P(\mathrm  {correct}\mid \mathrm  {ans})$, plus the share of samples that stop early without one (eval set, temperature 1.0). Right: in training rollouts, the share of samples that produce an answer line, split by whether any calculator result was a non-integer.}}{13}{figure.caption.21}\protected@file@percent }
-\newlabel{fig:p3-format}{{10}{13}{Left: accuracy split into the answer-line rate $\pans $ and the accuracy of samples with an answer line, $\pcga $, plus the share of samples that stop early without one (eval set, temperature 1.0). Right: in training rollouts, the share of samples that produce an answer line, split by whether any calculator result was a non-integer}{figure.caption.21}{}}
 \@writefile{toc}{\contentsline {paragraph}{Steps 0--60 teach the format, and correctness rises too.}{13}{section*.22}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{After step 60, correctness keeps improving.}{13}{section*.23}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{A new failure appears: aborted answers.}{13}{section*.24}\protected@file@percent }
 \citation{ren2025}
 \citation{liu2025drgrpo}
+\@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces Left: accuracy split into the answer-line rate $P(\mathrm  {ans})$ and the accuracy of samples with an answer line, $P(\mathrm  {correct}\mid \mathrm  {ans})$, plus the share of samples that stop early without one (eval set, temperature 1.0). Right: in training rollouts, the share of samples that produce an answer line, split by whether any calculator result was a non-integer.}}{14}{figure.caption.21}\protected@file@percent }
+\newlabel{fig:p3-format}{{10}{14}{Left: accuracy split into the answer-line rate $\pans $ and the accuracy of samples with an answer line, $\pcga $, plus the share of samples that stop early without one (eval set, temperature 1.0). Right: in training rollouts, the share of samples that produce an answer line, split by whether any calculator result was a non-integer}{figure.caption.21}{}}
+\@writefile{toc}{\contentsline {paragraph}{A new failure appears: aborted answers.}{14}{section*.24}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Aborts are most likely after non-integer intermediate results.}{14}{section*.25}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Why can RL teach aborting? (Post hoc hypothesis.)}{14}{section*.26}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}A direct test: training the stop token}{14}{subsection.3.4}\protected@file@percent }
-\newlabel{sec:p3-stoptoken}{{3.4}{14}{A direct test: training the stop token}{subsection.3.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}A direct test: training the stop token}{15}{subsection.3.4}\protected@file@percent }
+\newlabel{sec:p3-stoptoken}{{3.4}{15}{A direct test: training the stop token}{subsection.3.4}{}}
 \@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Training the stop token against the baseline (\texttt  {\small  a4-rl-baseline-r2}) on the eval set (400 problems $\times $ 8 samples). $\Delta $ is the paired difference in points (bootstrap over problems). Against the 8-GPU run the differences are $-$26.4 [$-$28.9, $-$24.0] at step 180 and $-$14.2 [$-$16.3, $-$12.2] at step 240. Source: \texttt  {\small  a4/part3/h31\_compare.py}.}}{15}{table.caption.27}\protected@file@percent }
 \newlabel{tab:p3-stoptoken}{{5}{15}{Training the stop token against the baseline (\code {a4-rl-baseline-r2}) on the eval set (400 problems $\times $ 8 samples). $\Delta $ is the paired difference in points (bootstrap over problems). Against the 8-GPU run the differences are $-$26.4 [$-$28.9, $-$24.0] at step 180 and $-$14.2 [$-$16.3, $-$12.2] at step 240. Source: \code {a4/part3/h31\_compare.py}}{table.caption.27}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {11}{\ignorespaces Training the stop token (red) against the baseline, its 8-GPU rerun and Part~4's format reward. Left: eval abort share (400 problems $\times $ 8 samples, 95\% intervals over problems). Middle: abort share of training rollouts, 20-step windows. Right: in the stop-token run, the probability of the end token where the model aborted and where it stopped after an answer line (W\&B, 20-step mean, log scale). The 8-GPU run's last eval is at step 240.}}{15}{figure.caption.28}\protected@file@percent }
-\newlabel{fig:p3-stoptoken}{{11}{15}{Training the stop token (red) against the baseline, its 8-GPU rerun and Part~4's format reward. Left: eval abort share (400 problems $\times $ 8 samples, 95\% intervals over problems). Middle: abort share of training rollouts, 20-step windows. Right: in the stop-token run, the probability of the end token where the model aborted and where it stopped after an answer line (W\&B, 20-step mean, log scale). The 8-GPU run's last eval is at step 240}{figure.caption.28}{}}
 \@writefile{toc}{\contentsline {paragraph}{Result: supported through step 240, then reversed; verdict inconclusive.}{15}{section*.29}\protected@file@percent }
-\citation{wei2022}
-\citation{wang2023}
+\@writefile{lof}{\contentsline {figure}{\numberline {11}{\ignorespaces Training the stop token (red) against the baseline, its 8-GPU rerun and Part~4's format reward. Left: eval abort share (400 problems $\times $ 8 samples, 95\% intervals over problems). Middle: abort share of training rollouts, 20-step windows. Right: in the stop-token run, the probability of the end token where the model aborted and where it stopped after an answer line (W\&B, 20-step mean, log scale). The 8-GPU run's last eval is at step 240.}}{16}{figure.caption.28}\protected@file@percent }
+\newlabel{fig:p3-stoptoken}{{11}{16}{Training the stop token (red) against the baseline, its 8-GPU rerun and Part~4's format reward. Left: eval abort share (400 problems $\times $ 8 samples, 95\% intervals over problems). Middle: abort share of training rollouts, 20-step windows. Right: in the stop-token run, the probability of the end token where the model aborted and where it stopped after an answer line (W\&B, 20-step mean, log scale). The 8-GPU run's last eval is at step 240}{figure.caption.28}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Error categories}{16}{subsection.3.5}\protected@file@percent }
 \newlabel{sec:p3-errors}{{3.5}{16}{Error categories}{subsection.3.5}{}}
+\citation{wei2022}
+\citation{wang2023}
 \@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Error categories as a share of wrong training rollouts, over all steps and in the first and last thirds of training. \textbf  {Fits}: of six random samples, how many the label describes (the three ``no answer line'' rows were checked together). $^{\dagger }$Every sample has a false equation, but in four of six the text and the calculator disagree (the text says \texttt  {\small  200+300+170+440 =} and the model sends \texttt  {\small  200+300+170}); only two are mental-arithmetic slips. $^{\ddagger }$Describes the answer, not the cause: these answers were computed by wrong reasoning and happen to equal a number in the question, or to land near the reference. The ``no answer line'' rows also hold the 132 samples (0.1\%) that write the marker with no number after it. \texttt  {\small  error\_category} in \texttt  {\small  a4/part3/analyze\_rl.py} implements the rules.}}{17}{table.caption.30}\protected@file@percent }
 \newlabel{tab:p3-errors}{{6}{17}{Error categories as a share of wrong training rollouts, over all steps and in the first and last thirds of training. \textbf {Fits}: of six random samples, how many the label describes (the three ``no answer line'' rows were checked together). $^{\dagger }$Every sample has a false equation, but in four of six the text and the calculator disagree (the text says \code {200+300+170+440 =} and the model sends \code {200+300+170}); only two are mental-arithmetic slips. $^{\ddagger }$Describes the answer, not the cause: these answers were computed by wrong reasoning and happen to equal a number in the question, or to land near the reference. The ``no answer line'' rows also hold the 132 samples (0.1\%) that write the marker with no number after it. \code {error\_category} in \code {a4/part3/analyze\_rl.py} implements the rules}{table.caption.30}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {12}{\ignorespaces Left: outcome of every training rollout over training, in 20-step windows, as shares of \emph  {all} samples, with Table~\ref {tab:p3-errors}'s categories grouped into the outcome classes that Part~4 uses (Section~\ref {sec:p4-mistakes}). Right: eval problems by the number of their 8 samples that are correct, at step 0 and step 420 (Section~\ref {sec:p3-sharpen}).}}{18}{figure.caption.31}\protected@file@percent }
 \newlabel{fig:p3-errormix}{{12}{18}{Left: outcome of every training rollout over training, in 20-step windows, as shares of \emph {all} samples, with Table~\ref {tab:p3-errors}'s categories grouped into the outcome classes that Part~4 uses (Section~\ref {sec:p4-mistakes}). Right: eval problems by the number of their 8 samples that are correct, at step 0 and step 420 (Section~\ref {sec:p3-sharpen})}{figure.caption.31}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.6}Which problems are hard: clusters and exploratory analysis}{18}{subsection.3.6}\protected@file@percent }
-\citation{yue2025}
 \@writefile{lof}{\contentsline {figure}{\numberline {13}{\ignorespaces Rollout accuracy by the number of calculator steps in the reference solution (left) and by keyword topic (right), in the early, middle and late thirds of training. $n$ is the number of training problems in each bin, split roughly evenly across the thirds; the 95 problems with no calculator step are omitted.}}{19}{figure.caption.32}\protected@file@percent }
 \newlabel{fig:p3-eda}{{13}{19}{Rollout accuracy by the number of calculator steps in the reference solution (left) and by keyword topic (right), in the early, middle and late thirds of training. $n$ is the number of training problems in each bin, split roughly evenly across the thirds; the 95 problems with no calculator step are omitted}{figure.caption.32}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces TF-IDF $k$-means clusters ($k=8$) of the 7,473 training questions. Ref.\ steps and Divides describe the reference solutions; accuracy is rollout accuracy in the first and last thirds of training. Source: \texttt  {\small  a4/part3/figures/summary.md} and \texttt  {\small  problems.csv}.}}{19}{table.caption.33}\protected@file@percent }
-\newlabel{tab:p3-clusters}{{7}{19}{TF-IDF $k$-means clusters ($k=8$) of the 7,473 training questions. Ref.\ steps and Divides describe the reference solutions; accuracy is rollout accuracy in the first and last thirds of training. Source: \code {a4/part3/figures/summary.md} and \code {problems.csv}}{table.caption.33}{}}
+\citation{yue2025}
 \citation{yu2025dapo}
-\citation{miller2024}
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces TF-IDF $k$-means clusters ($k=8$) of the 7,473 training questions. Ref.\ steps and Divides describe the reference solutions; accuracy is rollout accuracy in the first and last thirds of training. Source: \texttt  {\small  a4/part3/figures/summary.md} and \texttt  {\small  problems.csv}.}}{20}{table.caption.33}\protected@file@percent }
+\newlabel{tab:p3-clusters}{{7}{20}{TF-IDF $k$-means clusters ($k=8$) of the 7,473 training questions. Ref.\ steps and Divides describe the reference solutions; accuracy is rollout accuracy in the first and last thirds of training. Source: \code {a4/part3/figures/summary.md} and \code {problems.csv}}{table.caption.33}{}}
 \newlabel{sec:p3-sharpen}{{3.6}{20}{Sharpening or expansion?}{section*.34}{}}
 \@writefile{toc}{\contentsline {paragraph}{Sharpening or expansion?}{20}{section*.34}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Where the gradient goes.}{20}{section*.35}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.7}Noise and statistical power}{20}{subsection.3.7}\protected@file@percent }
 \newlabel{sec:p3-noise}{{3.7}{20}{Noise and statistical power}{subsection.3.7}{}}
-\@writefile{toc}{\contentsline {paragraph}{A free reproducibility check.}{20}{section*.36}\protected@file@percent }
+\citation{miller2024}
+\@writefile{toc}{\contentsline {paragraph}{A free reproducibility check.}{21}{section*.36}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Two runs with identical settings, differing only in floating-point order: our baseline minus the preempted 8-GPU run, on the eval set (400 problems $\times $ 8 samples), paired by problem. Outcome classes are those of Section~\ref {sec:p4-mistakes}. $^{*}$The 95\% bootstrap interval excludes zero. Source: \texttt  {\small  a4/part3/noise\_check.py}.}}{21}{table.caption.37}\protected@file@percent }
 \newlabel{tab:p3-runs}{{8}{21}{Two runs with identical settings, differing only in floating-point order: our baseline minus the preempted 8-GPU run, on the eval set (400 problems $\times $ 8 samples), paired by problem. Outcome classes are those of Section~\ref {sec:p4-mistakes}. $^{*}$The 95\% bootstrap interval excludes zero. Source: \code {a4/part3/noise\_check.py}}{table.caption.37}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.8}Summary}{21}{subsection.3.8}\protected@file@percent }
-\citation{miller2024}
-\citation{dietterich1998}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.8}Summary}{22}{subsection.3.8}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {4}Part Four: Introducing a More Complex Reward System}{22}{section.4}\protected@file@percent }
 \newlabel{sec:part4}{{4}{22}{Part Four: Introducing a More Complex Reward System}{section.4}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Setup}{22}{subsection.4.1}\protected@file@percent }
 \newlabel{sec:p4-setup}{{4.1}{22}{Setup}{subsection.4.1}{}}
+\citation{miller2024}
+\citation{dietterich1998}
+\@writefile{toc}{\contentsline {paragraph}{Cost.}{23}{section*.38}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}The reward systems}{23}{subsection.4.2}\protected@file@percent }
 \citation{cobbe2021}
 \citation{wang2024shepherd}
 \citation{liu2025drgrpo}
 \citation{deepseekr1}
 \citation{ng1999}
-\@writefile{toc}{\contentsline {paragraph}{Cost.}{23}{section*.38}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}The reward systems}{23}{subsection.4.2}\protected@file@percent }
 \citation{deepseekr1}
 \citation{uesato2022}
 \citation{lightman2024}
 \citation{shao2024}
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Hypotheses}{24}{subsection.4.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{H4.1: the format reward stops the abort drift and recovers lost accuracy.}{24}{section*.39}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{H4.2: the process reward improves reasoning on hard problems.}{24}{section*.40}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{H4.3: the combined reward is at least as good as the best single reward.}{24}{section*.41}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{H4.2: the process reward improves reasoning on hard problems.}{25}{section*.40}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{H4.3: the combined reward is at least as good as the best single reward.}{25}{section*.41}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Results against the baseline}{25}{subsection.4.4}\protected@file@percent }
 \newlabel{sec:p4-results}{{4.4}{25}{Results against the baseline}{subsection.4.4}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {14}{\ignorespaces In-training eval for all four runs (400 test problems, 8 samples each, temperature 1.0): accuracy, the answer-line rate $P(\mathrm  {ans})$, and the accuracy of samples that produce an answer line, $P(\mathrm  {correct}\mid \mathrm  {ans})$. Shaded: 95\% intervals from a bootstrap over problems for each run separately; they treat each run's weights as fixed, so they understate the uncertainty in a difference between runs (Section~\ref {sec:p3-noise}).}}{25}{figure.caption.42}\protected@file@percent }
 \newlabel{fig:p4-curves}{{14}{25}{In-training eval for all four runs (400 test problems, 8 samples each, temperature 1.0): accuracy, the answer-line rate $\pans $, and the accuracy of samples that produce an answer line, $\pcga $. Shaded: 95\% intervals from a bootstrap over problems for each run separately; they treat each run's weights as fixed, so they understate the uncertainty in a difference between runs (Section~\ref {sec:p3-noise})}{figure.caption.42}{}}
-\@writefile{toc}{\contentsline {paragraph}{Format (H4.1): the mechanism works; the accuracy gain is not distinguishable.}{25}{section*.44}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces In-training eval (400 test problems, 8 samples, temperature 1.0) at the pre-registered comparison step and the mid-run check. $\Delta $ is run minus baseline in points, from a paired bootstrap over problems, with 95\% intervals.}}{26}{table.caption.43}\protected@file@percent }
 \newlabel{tab:p4-results}{{9}{26}{In-training eval (400 test problems, 8 samples, temperature 1.0) at the pre-registered comparison step and the mid-run check. $\Delta $ is run minus baseline in points, from a paired bootstrap over problems, with 95\% intervals}{table.caption.43}{}}
-\@writefile{toc}{\contentsline {paragraph}{Process (H4.2): falsified on the pre-registered measure; not supported on the cleaner one.}{26}{section*.45}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Format (H4.1): the mechanism works; the accuracy gain is not distinguishable.}{26}{section*.44}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Process (H4.2): falsified on the pre-registered measure; not supported on the cleaner one.}{27}{section*.45}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {15}{\ignorespaces Answer-line rate $P(\mathrm  {ans})$ in training rollouts, by training phase (thirds of the run), for rollouts whose calculator results are all integers (left) or include a non-integer (right). The baseline's drop on the right is the abort pattern of Section~\ref {sec:p3-format}.}}{27}{figure.caption.46}\protected@file@percent }
 \newlabel{fig:p4-nonint}{{15}{27}{Answer-line rate $\pans $ in training rollouts, by training phase (thirds of the run), for rollouts whose calculator results are all integers (left) or include a non-integer (right). The baseline's drop on the right is the abort pattern of Section~\ref {sec:p3-format}}{figure.caption.46}{}}
-\@writefile{toc}{\contentsline {paragraph}{Greedy evaluation on the full test set.}{27}{section*.47}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}How the rewards change the types of mistakes}{27}{subsection.4.5}\protected@file@percent }
-\newlabel{sec:p4-mistakes}{{4.5}{27}{How the rewards change the types of mistakes}{subsection.4.5}{}}
+\@writefile{toc}{\contentsline {paragraph}{Greedy evaluation on the full test set.}{28}{section*.47}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}How the rewards change the types of mistakes}{28}{subsection.4.5}\protected@file@percent }
+\newlabel{sec:p4-mistakes}{{4.5}{28}{How the rewards change the types of mistakes}{subsection.4.5}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {16}{\ignorespaces Outcome of every eval sample (400 problems $\times $ 8) at steps 240 and 420. ``No answer line'' merges Part~3's three abort categories; ``other wrong reasoning'' merges wrong reasoning (other), no calculator use, answers equal to a number in the question, and answers within 10\% of the reference; ``small slips'' merges text/calculator mismatches, sign errors and unit/scale errors.}}{28}{figure.caption.48}\protected@file@percent }
 \newlabel{fig:p4-mistakes}{{16}{28}{Outcome of every eval sample (400 problems $\times $ 8) at steps 240 and 420. ``No answer line'' merges Part~3's three abort categories; ``other wrong reasoning'' merges wrong reasoning (other), no calculator use, answers equal to a number in the question, and answers within 10\% of the reference; ``small slips'' merges text/calculator mismatches, sign errors and unit/scale errors}{figure.caption.48}{}}
-\citation{skalse2022}
 \@writefile{lof}{\contentsline {figure}{\numberline {17}{\ignorespaces Change in each outcome class against the baseline at step 420, in points of all eval samples (paired bootstrap over problems, 95\% intervals). Grey: the largest gap between two baseline runs with identical settings on the same class (steps 60--240, Table~\ref {tab:p3-runs}). Only a change outside the grey band is larger than run-to-run variation; truncation is omitted.}}{29}{figure.caption.49}\protected@file@percent }
 \newlabel{fig:p4-forest}{{17}{29}{Change in each outcome class against the baseline at step 420, in points of all eval samples (paired bootstrap over problems, 95\% intervals). Grey: the largest gap between two baseline runs with identical settings on the same class (steps 60--240, Table~\ref {tab:p3-runs}). Only a change outside the grey band is larger than run-to-run variation; truncation is omitted}{figure.caption.49}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.6}Reward-hacking audit}{29}{subsection.4.6}\protected@file@percent }
-\newlabel{sec:p4-hacking}{{4.6}{29}{Reward-hacking audit}{subsection.4.6}{}}
+\citation{skalse2022}
 \@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Outcome classes on the eval set at step 420, as shares of all 3,200 eval samples (not of wrong samples, as in Table~\ref {tab:p3-errors}), with the change against the baseline in points (paired bootstrap over problems, 95\% intervals). Two baseline runs with identical settings differ by up to 2.6 points in correct, 7.0 in aborts, 3.1 in stopped at an intermediate step and in wrong setup, 5.8 in other wrong reasoning and 7.6 in small slips (Table~\ref {tab:p3-runs}); only format's change in aborts exceeds that gap.}}{30}{table.caption.50}\protected@file@percent }
 \newlabel{tab:p4-mistakes}{{10}{30}{Outcome classes on the eval set at step 420, as shares of all 3,200 eval samples (not of wrong samples, as in Table~\ref {tab:p3-errors}), with the change against the baseline in points (paired bootstrap over problems, 95\% intervals). Two baseline runs with identical settings differ by up to 2.6 points in correct, 7.0 in aborts, 3.1 in stopped at an intermediate step and in wrong setup, 5.8 in other wrong reasoning and 7.6 in small slips (Table~\ref {tab:p3-runs}); only format's change in aborts exceeds that gap}{table.caption.50}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Hacking signatures in training rollouts. Short guess: a wrong sample with an answer line and fewer than 40 tokens, as a share of wrong samples. Calculator spam: more calculator calls than the reference has steps plus three, as a share of all samples. Process credit, no answer line: wrong samples that earn process credit without an answer line.}}{30}{table.caption.53}\protected@file@percent }
-\newlabel{tab:p4-hacking}{{11}{30}{Hacking signatures in training rollouts. Short guess: a wrong sample with an answer line and fewer than 40 tokens, as a share of wrong samples. Calculator spam: more calculator calls than the reference has steps plus three, as a share of all samples. Process credit, no answer line: wrong samples that earn process credit without an answer line}{table.caption.53}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.6}Reward-hacking audit}{30}{subsection.4.6}\protected@file@percent }
+\newlabel{sec:p4-hacking}{{4.6}{30}{Reward-hacking audit}{subsection.4.6}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {18}{\ignorespaces Per-problem transitions at step 420 over the 400 eval problems (rows: baseline; columns: new reward). Top: each problem's most frequent outcome over its 8 samples (abort: no answer line; interm.: stopped at an intermediate step; setup: wrong setup; other: other wrong reasoning; slips: small slips). Truncation, which dominates fewer than three problems in every run, is omitted. Bottom: the number of correct samples out of 8. Cells show counts of problems and are shaded by their share of the row, so moves out of small baseline classes stay visible. Counts off the diagonal are changes; in the bottom row, counts above the diagonal are improvements.}}{31}{figure.caption.51}\protected@file@percent }
 \newlabel{fig:p4-transitions}{{18}{31}{Per-problem transitions at step 420 over the 400 eval problems (rows: baseline; columns: new reward). Top: each problem's most frequent outcome over its 8 samples (abort: no answer line; interm.: stopped at an intermediate step; setup: wrong setup; other: other wrong reasoning; slips: small slips). Truncation, which dominates fewer than three problems in every run, is omitted. Bottom: the number of correct samples out of 8. Cells show counts of problems and are shaded by their share of the row, so moves out of small baseline classes stay visible. Counts off the diagonal are changes; in the bottom row, counts above the diagonal are improvements}{figure.caption.51}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.7}Combined reward (run \#2)}{31}{subsection.4.7}\protected@file@percent }
@@ -166,42 +167,45 @@
 \@writefile{toc}{\contentsline {paragraph}{The format term only partly blocks the process exploit.}{32}{section*.55}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Effective learning rate.}{32}{section*.56}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Mistake types.}{32}{section*.57}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Hacking signatures in training rollouts. Short guess: a wrong sample with an answer line and fewer than 40 tokens, as a share of wrong samples. Calculator spam: more calculator calls than the reference has steps plus three, as a share of all samples. Process credit, no answer line: wrong samples that earn process credit without an answer line.}}{33}{table.caption.53}\protected@file@percent }
+\newlabel{tab:p4-hacking}{{11}{33}{Hacking signatures in training rollouts. Short guess: a wrong sample with an answer line and fewer than 40 tokens, as a share of wrong samples. Calculator spam: more calculator calls than the reference has steps plus three, as a share of all samples. Process credit, no answer line: wrong samples that earn process credit without an answer line}{table.caption.53}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.8}Summary}{33}{subsection.4.8}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {12}{\ignorespaces All Part~4 runs. Greedy: final checkpoint on the full test set, \% with 95\% interval; $\Delta $ greedy is paired over the 1,319 problems (bootstrap, 95\% interval). $\Delta $ acc.: paired 8-sample accuracy at step 420. Accuracy, pass@8, $P(\mathrm  {ans})$ and tokens: in-training eval at step 420 (400 problems $\times $ 8 samples). Zero-signal: share of training groups with identical rewards over steps 240--466. H100-h: billed H100-hours (GPU cost / \$3.95), including evals; the baseline's run also includes a greedy evaluation of the SFT model. Cost: Modal's metered cost for the run's app (H100 at \$3.95/h plus CPU and memory), from its billing API (\texttt  {\small  a4/part3/modal\_costs.py}), excluding smoke tests and the baseline's preempted 8-GPU attempt (\$28.19).}}{33}{table.caption.58}\protected@file@percent }
 \newlabel{tab:p4-summary}{{12}{33}{All Part~4 runs. Greedy: final checkpoint on the full test set, \% with 95\% interval; $\Delta $ greedy is paired over the 1,319 problems (bootstrap, 95\% interval). $\Delta $ acc.: paired 8-sample accuracy at step 420. Accuracy, pass@8, $\pans $ and tokens: in-training eval at step 420 (400 problems $\times $ 8 samples). Zero-signal: share of training groups with identical rewards over steps 240--466. H100-h: billed H100-hours (GPU cost / \$3.95), including evals; the baseline's run also includes a greedy evaluation of the SFT model. Cost: Modal's metered cost for the run's app (H100 at \$3.95/h plus CPU and memory), from its billing API (\code {a4/part3/modal\_costs.py}), excluding smoke tests and the baseline's preempted 8-GPU attempt (\$28.19)}{table.caption.58}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {13}{\ignorespaces Impact of each change, at step 420 unless stated. Accuracy is 8-sample accuracy, in points against the baseline; zero-signal groups are over steps 240--466.}}{33}{table.caption.59}\protected@file@percent }
-\newlabel{tab:p4-impact}{{13}{33}{Impact of each change, at step 420 unless stated. Accuracy is 8-sample accuracy, in points against the baseline; zero-signal groups are over steps 240--466}{table.caption.59}{}}
 \citation{sdpo}
-\citation{sdpo}
+\@writefile{lot}{\contentsline {table}{\numberline {13}{\ignorespaces Impact of each change, at step 420 unless stated. Accuracy is 8-sample accuracy, in points against the baseline; zero-signal groups are over steps 240--466.}}{34}{table.caption.59}\protected@file@percent }
+\newlabel{tab:p4-impact}{{13}{34}{Impact of each change, at step 420 unless stated. Accuracy is 8-sample accuracy, in points against the baseline; zero-signal groups are over steps 240--466}{table.caption.59}{}}
 \@writefile{toc}{\contentsline {paragraph}{Limitations and next steps.}{34}{section*.60}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {5}Part Five: On-Policy Distillation}{34}{section.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Hypothesis and method}{34}{subsection.5.1}\protected@file@percent }
+\citation{sdpo}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Part Five: On-Policy Distillation}{35}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Hypothesis and method}{35}{subsection.5.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Protocol and stability ablations}{35}{subsection.5.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {14}{\ignorespaces Short stability ablations on 64 validation questions. A 3.13-point gain represents only two additional correct answers; these single-seed pilot differences are preliminary.}}{35}{table.caption.61}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Longer run: early gain followed by degradation}{35}{subsection.5.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {14}{\ignorespaces Short stability ablations on 64 validation questions. A 3.13-point gain represents only two additional correct answers; these single-seed pilot differences are preliminary.}}{36}{table.caption.61}\protected@file@percent }
+\newlabel{tab:part5-pilots}{{14}{36}{Short stability ablations on 64 validation questions. A 3.13-point gain represents only two additional correct answers; these single-seed pilot differences are preliminary}{table.caption.61}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Longer run: early gain followed by degradation}{36}{subsection.5.3}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {20}{\ignorespaces Combined-SFT SDPO run. Dashed line: starting SFT accuracy. All points use the same 64 validation questions, without peer feedback.}}{36}{figure.caption.62}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Full-test evaluation and original-SFT comparison}{36}{subsection.5.4}\protected@file@percent }
-\citation{nanochatd32}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Full-test evaluation and original-SFT comparison}{37}{subsection.5.4}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {15}{\ignorespaces Completed full GSM8K test evaluations. Combined data means original SFT plus OpenMath and UltraChat. Changes are percentage points relative to the corresponding starting SFT checkpoint, calculated from unrounded accuracies. Every row uses the same 1,319 test questions, greedy decoding, and a 256-token generation limit.}}{37}{table.caption.63}\protected@file@percent }
 \newlabel{tab:part5-full-test}{{15}{37}{Completed full GSM8K test evaluations. Combined data means original SFT plus OpenMath and UltraChat. Changes are percentage points relative to the corresponding starting SFT checkpoint, calculated from unrounded accuracies. Every row uses the same 1,319 test questions, greedy decoding, and a 256-token generation limit}{table.caption.63}{}}
-\@writefile{toc}{\contentsline {paragraph}{Additional proposed ablations.}{37}{section*.64}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.5}External D32 teacher and preservation ablation}{37}{subsection.5.5}\protected@file@percent }
+\citation{nanochatd32}
 \citation{gkd}
 \citation{onpolicy}
 \citation{gold}
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.6}Measured D32 guidance and anchor results}{38}{subsection.5.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Additional proposed ablations.}{38}{section*.64}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.5}External D32 teacher and preservation ablation}{38}{subsection.5.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.6}Measured D32 guidance and anchor results}{39}{subsection.5.6}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {16}{\ignorespaces Full-test results after validation selection. Changes use unrounded counts.}}{39}{table.caption.65}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.7}Comparison with our RL runs}{39}{subsection.5.7}\protected@file@percent }
-\newlabel{sec:p5-rl-comparison}{{5.7}{39}{Comparison with our RL runs}{subsection.5.7}{}}
-\@writefile{toc}{\contentsline {paragraph}{Shared initialization: RL improved the original SFT model; SDPO degraded it.}{39}{section*.67}\protected@file@percent }
-\bibcite{shao2024}{1}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.7}Comparison with our RL runs}{40}{subsection.5.7}\protected@file@percent }
+\newlabel{sec:p5-rl-comparison}{{5.7}{40}{Comparison with our RL runs}{subsection.5.7}{}}
 \@writefile{lot}{\contentsline {table}{\numberline {17}{\ignorespaces Our measured RL and distillation outcomes. Counts are out of 1,319; percentage-point changes use unrounded counts. Combined data means original SFT plus OpenMath and UltraChat. RL rows are final checkpoints after 467 training batches; distillation rows identify selected or stopped checkpoints. The blocks are descriptive comparisons, not an equal-compute or fully matched decoding experiment.}}{40}{table.caption.66}\protected@file@percent }
 \newlabel{tab:p5-rl-distillation}{{17}{40}{Our measured RL and distillation outcomes. Counts are out of 1,319; percentage-point changes use unrounded counts. Combined data means original SFT plus OpenMath and UltraChat. RL rows are final checkpoints after 467 training batches; distillation rows identify selected or stopped checkpoints. The blocks are descriptive comparisons, not an equal-compute or fully matched decoding experiment}{table.caption.66}{}}
-\@writefile{toc}{\contentsline {paragraph}{Different SFT initializations.}{40}{section*.68}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Scope of the conclusion and hypothesis.}{40}{section*.69}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Shared initialization: RL improved the original SFT model; SDPO degraded it.}{40}{section*.67}\protected@file@percent }
+\bibcite{shao2024}{1}
 \bibcite{karpathy2025}{2}
 \bibcite{openmath}{3}
 \bibcite{ultrachat}{4}
+\@writefile{toc}{\contentsline {paragraph}{Different SFT initializations.}{41}{section*.68}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Scope of the conclusion and hypothesis.}{41}{section*.69}\protected@file@percent }
 \bibcite{sdpo}{5}
 \bibcite{gkd}{6}
 \bibcite{onpolicy}{7}
@@ -224,4 +228,4 @@
 \bibcite{wang2024shepherd}{24}
 \bibcite{skalse2022}{25}
 \bibcite{dietterich1998}{26}
-\gdef \@abspage@last{42}
+\gdef \@abspage@last{43}

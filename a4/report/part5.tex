@@ -20,8 +20,10 @@ GSM8K greedy accuracy over the starting SFT model, and performance within two
 points of the separate RL baseline. Since nanochat is relatively weak, we
 expected limited successful-peer availability and modest gains; feedback from
 a stronger external model is a possible follow-up. The original hypothesis
-was recorded before the initial experiment. The subsequent stability-pilot
-plan was recorded separately before those pilots.
+was recorded before the initial experiment in
+\href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/5b8a82e/a4/part5/hypothesis.md}{commit \texttt{5b8a82e}}.
+The subsequent stability-pilot plan was recorded separately before those pilots in
+\href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/bb6cca2/a4/part5/pilot_plan.md}{commit \texttt{bb6cca2}}.
 
 Following SDPO's use of successful rollouts as feedback for a
 same-model teacher~\cite{sdpo}, we implement successful-peer
@@ -83,9 +85,16 @@ EMA teacher, include successes & 43.75\% & 46.88\% & $+3.13$\\
 \caption{Short stability ablations on 64 validation questions. A 3.13-point
 gain represents only two additional correct answers; these single-seed
 pilot differences are preliminary.}
+\label{tab:part5-pilots}
 \end{table}
 
 \subsection{Longer run: early gain followed by degradation}
+The four pilot W\&B logs, in Table~\ref{tab:part5-pilots} order, are
+\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/sgbpatpu}{current/failures},
+\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/mugk5tya}{EMA/failures},
+\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/47710j5c}{current/include successes}, and
+\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/yaa79j2j}{EMA/include successes}.
+
 We selected successful-attempt distillation without EMA, which tied for the
 best pilot result without maintaining a separate teacher. A four-H100 run
 started fresh from the combined SFT checkpoint using the same global batch
@@ -174,8 +183,13 @@ model degraded by batch 20 and lost 27 of its 30 correct answers by batch 40.
 For original SFT, the starting checkpoint was also the best observed
 validation checkpoint; batch 20 is an intermediate checkpoint, not a
 validation-selected improvement. The original-SFT baseline here is 2.27\%
-under the matched 256-token protocol, distinct from the earlier Part Two
-score of 2.12\% obtained with a 512-token limit.
+under the matched 256-token protocol. Part Two reports 28/1,319 at 512 tokens,
+while Part Three reports 34/1,319 at the same stated 512-token limit.
+Those separate evaluations have an unresolved discrepancy; the generation
+limit alone cannot explain all differences among the three starting-SFT scores.
+Combined SFT likewise scores 381/1,319 in Part Two's 512-token evaluation
+and 366/1,319 under this section's 256-token protocol. Within this section,
+changes are measured against the corresponding 256-token SFT evaluation.
 
 These results do not support the predicted 1--5-point improvement over SFT
 for either initialization. The combined model retained approximately its
@@ -184,8 +198,9 @@ The weaker original initialization was particularly vulnerable. This is
 consistent with concern about learning from weak self-generated feedback,
 but does not establish that model weakness caused degradation: teacher
 quality, optimization, and feedback construction were not independently
-isolated. A stronger external teacher remains a proposed follow-up, not a
-demonstrated remedy. All comparisons use one training seed; small pilot
+isolated. The following subsections test a frozen external teacher and an anchor;
+neither selected external-teacher variant improves on starting SFT.
+All comparisons use one training seed; small pilot
 gains and the one-question test difference do not establish a reliable
 performance advantage.
 
@@ -214,8 +229,10 @@ an anchor to the starting D20 model. Both variants start fresh from the
 \emph{combined-data SFT checkpoint 1,123}, whose full-test accuracy is
 27.75\%, rather than from degraded SDPO weights. We hypothesize that an
 anchor will reduce forgetting and may permit a modest 0--2-point gain.
-These are predictions; measured external-teacher results are reported separately
-below when available.
+The external-teacher hypothesis and protocol were recorded in
+\href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/cdea064/a4/part5/external_plan.md}{commit \texttt{cdea064}}
+before the experiments. Measured results are reported in the following subsection;
+the predicted gain was not observed.
 
 The official downloadable \texttt{karpathy/nanochat-d32} is an SFT checkpoint
 at step 650, with 32 layers and 65,536 vocabulary entries
@@ -339,6 +356,9 @@ The final reported scores differ by 14.78 points, but that gap also includes
 the 512-versus-256-token decoding difference. Even the starting SFT scores
 differ by four answers between evaluations; we do not silently treat the
 two protocols as identical or attribute that discrepancy to training.
+Neither does the token limit explain the separate 28-versus-34 discrepancy
+between Parts Two and Three, whose stated generation limits are both 512.
+We use the RL evaluation's own starting count for its reported improvement.
 
 Part Three's error analysis offers a plausible explanation for RL's gain:
 the model initially often omitted the required answer line, and RL quickly
@@ -376,7 +396,9 @@ stopping (40 or 200 batches for peer SDPO, 20 for D32 pilots). Teacher
 quality and cross-tokenizer approximation additionally affect D32 guidance.
 The runs have one seed, different compute budgets and different checkpoint
 selection rules. No paired significance test between RL and distillation
-is reported. A tighter follow-up would evaluate RL with the same 256-token
-decoder and compare RL and distillation from the same combined SFT
-checkpoint at matched training budgets; no new GPU run is implied by this
-report comparison.
+is reported. The immediate follow-up is inference-only: evaluate saved original-SFT,
+RL and SDPO checkpoints with one identical 256-token decoder, source revision,
+prompt template and verifier, saving per-question outputs for paired comparisons.
+A further training experiment would compare RL and distillation from the same
+combined SFT checkpoint at matched training budgets. Neither comparison has
+been completed here.
