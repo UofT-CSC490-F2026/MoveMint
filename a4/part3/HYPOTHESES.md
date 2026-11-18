@@ -225,7 +225,7 @@ from the best single reward; not falsified, not supported.**
 - Wrong samples earn 0.08 format and 0.057 process on average; 58% of wrong samples get some process credit.
 - Hacking signature not seen: late-phase mean tokens 79.5 (baseline 76.6), calculator calls 2.50 (baseline 2.32).
 
-## H3.1 — Training the stop token prevents the abort drift   (DRAFT 2026-11-18, by karkabbage; not yet committed)
+## H3.1 — Training the stop token prevents the abort drift   (written 2026-11-18, by karkabbage)
 Background (Part 3, Section 3.3): under upstream's 0/1 reward, the baseline increasingly *aborts* (stops without an
 answer line before the 256-token limit). Eval abort share in a4-rl-baseline-r2: 0.115 at step 60, 0.311 at 180,
 0.257 at 240, 0.254 at 300, 0.384 at 360. Post hoc explanation: `Engine.generate_batch` drops the sampled terminal
@@ -265,5 +265,19 @@ recovered answers are mostly wrong); most of the reduction in mid-sentence and a
 Risks to monitor: pushing the stop token down after wrong *completed* answers may teach the model to keep writing after
 `#### n`. Report mean length, truncation rate and text after the answer line; truncation above 2% is itself a failure.
 Seed variance: one run, as in Parts 3-4; the noise check gives a rough size for it.
+Amendment (2026-11-18, after the noise check, before any H3.1 run; the text above is unchanged):
+- Noise check (`figures/noise_check.md`): eval abort share, a4-rl-baseline-r2 minus a4-rl-baseline (identical
+  settings, 4 vs 8 GPUs): +0.2 [-1.5, +1.9] at step 60, -3.9 [-6.4, -1.5] at 120, +3.7 [+1.0, +6.4] at 180,
+  +7.0 [+4.3, +9.8] at 240. Step 0 samples are identical. Largest gap 7.0 points, so T = max(5, 2 x 7.0) = 14 points.
+- The gaps at 120-240 exclude 0, so a CI that excludes 0 does not by itself separate an effect from run-to-run noise.
+  Verdict rules, replacing the ones above:
+  - Supported: abort share at least 14 points below a4-rl-baseline-r2 at each of steps 180, 240 and 300, and below
+    a4-rl-baseline (the 8-GPU run, evals to step 240) at steps 180 and 240 with CIs excluding 0. Requiring both baselines
+    guards against r2 being an unusually abort-prone run (it is 7 points above the 8-GPU run at step 240).
+  - Inconclusive: lower than r2 but by less than 14 points at one or more of those steps (within twice the observed
+    run-to-run gap).
+  - Falsified: abort share not lower than r2 (difference >= 0, or CI includes 0) at two or more of steps 180, 240, 300.
+- Expected size if the mechanism is right: aborts stay near the step-60 level (about 11%) instead of rising to 25-31%,
+  a 14-20 point reduction; the format reward reduced the answer-line gap by 15.6 points at step 240.
 
 ## H5.1 — (Part 5, to write before launch)
