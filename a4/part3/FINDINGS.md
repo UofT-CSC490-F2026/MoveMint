@@ -116,7 +116,7 @@ definitions above, a person spot-checks about 20, and the report gives the agree
 Of the 353 eval problems with 0/8 at step 0, 100 are solved at least once by step 420 (8 of them 8/8). Of the 47
 problems with some success at step 0, 13 fall back to 0/8. pass@8 rises 0.12 → 0.34. This looks like expansion,
 but a large part is the format fix (§1): problems the SFT model could reason through were scored wrong because it
-never wrote `####`. H3.1's outcome is in HYPOTHESES.md.
+never wrote `####`. H3.0's outcome is in HYPOTHESES.md.
 
 ## 6. Against Karpathy's original run (`compare_original.png`, `compare_original_gain.png`, `compare_original.md`)
 Source: Karpathy's walkthrough, nanochat discussion #1 (Oct 13, 2025). Its RL section gives only a chart ("the default settings

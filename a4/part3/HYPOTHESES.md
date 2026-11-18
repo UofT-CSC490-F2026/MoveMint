@@ -15,7 +15,10 @@ Runs: <run names>
 Outcome (filled after): <result, CI, supported / not supported>
 ```
 
-## H3.1 — RL sharpens rather than expands (example, edit before committing)
+## H3.0 — RL sharpens rather than expands (example, edit before committing)
+ID note (2026-11-18, karkabbage): this entry was headed "H3.1" until 2026-11-18. It is renamed H3.0 because the
+stop-token hypothesis below was registered as H3.1 (commits 74b84e8, 4333eac; RUNS.md; code comments). The
+entry's text and outcome are unchanged.
 Claim: GSM8K RL mainly raises pass@1 toward the SFT model's pass@8 ceiling.
 Mechanism: with 0/1 rewards and mean-only advantage, only groups with ≥1 correct sample give gradient,
 so RL reinforces answers the model can already produce (DAPO; Dr. GRPO; Karpathy's "pass@8 >> pass@1").

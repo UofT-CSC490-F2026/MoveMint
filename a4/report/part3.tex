@@ -15,7 +15,7 @@
 
 \subsection{Setup}
 
-We ran nanochat's GSM8K RL script~\cite{karpathy2025} with its default settings, starting from our original-data SFT
+We ran nanochat's RL script~\cite{karpathy2025} on GSM8K~\cite{cobbe2021} with its default settings, starting from our original-data SFT
 checkpoint (Part~2, step 467). We replicate the d20 run in Karpathy's walkthrough~\cite{karpathy-walkthrough}, because it
 is the only published nanochat run with RL reward and eval curves. His later report on the current
 pipeline~\cite{karpathy-gpt2} documents the changes our starting model inherits (no separate midtraining, a 12:1
@@ -103,7 +103,8 @@ Original: MID $\rightarrow$ SFT $\rightarrow$ RL & \multicolumn{5}{l}{2.50\% $\r
 \bottomrule
 \end{tabular}
 \caption{In-training eval for both runs (logged pass@1 and pass@8, as on Karpathy's chart), and the final greedy
-evaluation. $\pm$ is a 95\% interval. The standard error of a single pass@1 value is about 1.8 points.}
+evaluation. $\pm$ is a 95\% interval. The standard error of a single pass@1 value is about 1.7 points
+(Section~\ref{sec:p3-noise}).}
 \label{tab:p3-compare}
 \end{table}
 
@@ -164,8 +165,8 @@ where the model samples its end-of-turn token. Early-stopped samples rise from 1
 evals. This differs from the failure at step 0, where the model finished a prose answer; here it stops in the middle of
 a calculation, which explains the U-shape of the early-stop curve in Figure~\ref{fig:p3-format}.
 
-\paragraph{Aborts are most likely after non-integer intermediate results.} GSM8K answers are integers, and answers
-reached through a non-integer intermediate are right only 3--5\% of the time. After such a result, the share of samples
+\paragraph{Aborts are most likely after non-integer intermediate results.} GSM8K answers are integers, and rollouts
+with a non-integer intermediate result are correct only 3--5\% of the time. After such a result, the share of samples
 that still produce an answer line fell from 0.91 early in training to 0.52 late; when no result is a non-integer, it
 fell only from 0.82 to 0.73 (Figure~\ref{fig:p3-format}, right). The model learned to give up more often where it is
 usually wrong. This raises the abort \emph{rate} but does not account for most aborts: only about 11\% of rollouts
@@ -255,9 +256,10 @@ it, we split the class by the F1 overlap between the model's calculator results 
 step), in 35\% it is partial, and in only 20\% it is at least 0.5 (mostly on the reference's path, wrong near the end).
 Most setup errors are therefore wrong early, not one step short. (Checks: \code{a4/part3/check\_claims.py}.) Aborts
 (no answer line, not truncated) make up about 30\%, and they grow from 20\% to 37\% of wrong samples during training.
-Arithmetic is rarely the problem, because the calculator does it: false equations in the text fall from 3.8\% to 0.9\%
-of wrong samples, and most of them are the model sending a different expression to the calculator than the one it wrote,
-not a mental-arithmetic slip. Three categories have low precision. ``Unit/scale'', ``answer is a question number'' and
+Arithmetic is rarely the problem, because the calculator does it. False equations in the text fall from 3.8\% to 0.9\%
+of wrong samples in this run, although they rise in a rerun with identical settings (Section~\ref{sec:p3-noise}), and
+most of them are the model sending a different expression to the calculator than the one it wrote, not a
+mental-arithmetic slip. Three categories have low precision. ``Unit/scale'', ``answer is a question number'' and
 ``close'' are patterns in the answer rather than causes; on inspection they are mostly wrong reasoning that lands
 10$\times$ off, on a small number that also appears in the question, or one term short of the reference. Answer
 formatting costs nothing: no wrong sample is numerically equal to the reference, so the exact-match grader never rejects
@@ -320,13 +322,13 @@ checkpoints on the same 400 problems, the logged pass@1 (one sample per problem)
 1.7 points, so the minimum detectable effect, $(1.96+0.84)\times\mathrm{SE}$ for a two-sided test at $\alpha=0.05$
 with 80\% power, is about 4.7 points. 8-sample accuracy has a paired standard error of about 0.7 points, for a minimum
 detectable effect of about 2 points. Both estimates compare two checkpoints of the \emph{same} run, which share most of
-their weights; two different runs share less, so their differences are noisier (Part~4 measures this directly). The step-to-step changes
+their weights; two different runs share less, so their differences are noisier (measured below). The step-to-step changes
 after step 240 (0.145, 0.152, 0.140, 0.140) are within noise.
 
-\paragraph{A free reproducibility check.} The preempted 8-GPU run (\code{a4-rl-baseline}) used the same SFT checkpoint,
-problem order and sampling seeds, and reached step 240. Its step-0 eval is identical to ours on all eight pass@$k$
-values, so 4 and 8 GPUs sample exactly the same completions before any update. After that the runs diverge, because the
-gradient reductions differ in floating-point order:
+\paragraph{A free reproducibility check.} The preempted 8-GPU run (\code{a4-rl-baseline}) used the same code, SFT
+checkpoint, problem order and sampling seeds, and its last in-training eval was at step 240. Its step-0 eval is identical to ours sample for sample
+(3,200 of 3,200), so 4 and 8 GPUs sample exactly the same completions before any update. After that the runs diverge,
+because the gradient reductions differ in floating-point order:
 
 \begin{center}\small
 \begin{tabular}{@{}lccccc@{}}
@@ -342,18 +344,55 @@ pass@8, 4 GPUs (ours)      & 0.118 & 0.298 & 0.333 & 0.293 & 0.328 \\
 \end{center}
 
 The largest gaps (3.8 points of pass@1 and 6.3 of pass@8, both at step 120) are of the same size as the noise estimates
-above, and by step 240 the two runs agree within a point. Numerical differences alone therefore move individual evals by a
-few points but not the overall trajectory. Each run has one seed, so these figures leave out seed variance and the true
-uncertainty is larger~\cite{miller2024}. In Part~4 we therefore compare runs with the paired 8-sample metric and call a
-difference ``not distinguishable'' when its 95\% interval includes zero.
+above, and by step 240 the two runs agree within a point, so floating-point differences alone do not change the
+accuracy trajectory. The other metrics that Part~4 compares are less stable (Table~\ref{tab:p3-runs}).
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}l cccc c@{}}
+\toprule
+Ours minus the 8-GPU run (points) & \textbf{Step 60} & \textbf{Step 120} & \textbf{Step 180} & \textbf{Step 240} & \textbf{Largest} \\
+\midrule
+8-sample accuracy                  & $-$1.0 & +2.6$^{*}$ & +0.5 & $-$1.2 & 2.6 \\
+$\pans$                            & $-$0.3 & +3.8$^{*}$ & $-$3.7$^{*}$ & $-$6.8$^{*}$ & 6.8 \\
+\multicolumn{6}{@{}l}{\emph{Share of all eval samples}} \\
+\quad No answer line (abort)       & +0.3 & $-$4.0$^{*}$ & +3.7$^{*}$ & +7.0$^{*}$ & 7.0 \\
+\quad Stopped at an intermediate step & +1.7$^{*}$ & $-$3.1$^{*}$ & $-$1.1 & $-$0.7 & 3.1 \\
+\quad Wrong setup                  & +2.8$^{*}$ & +3.1$^{*}$ & $-$0.7 & $-$1.3 & 3.1 \\
+\quad Other wrong reasoning        & $-$1.0 & +5.8$^{*}$ & +3.9$^{*}$ & +3.9$^{*}$ & 5.8 \\
+\quad Small slips                  & $-$2.9$^{*}$ & $-$4.7$^{*}$ & $-$6.3$^{*}$ & $-$7.6$^{*}$ & 7.6 \\
+\bottomrule
+\end{tabular}
+\caption{Two runs with identical settings, differing only in floating-point order: our baseline minus the preempted
+8-GPU run, on the eval set (400 problems $\times$ 8 samples), paired by problem. Outcome classes are those of
+Section~\ref{sec:p4-mistakes}. $^{*}$The 95\% bootstrap interval excludes zero. Source:
+\code{a4/part3/noise\_check.py}.}
+\label{tab:p3-runs}
+\end{table}
+
+Two runs that differ only in floating-point order differ by up to 2.6 points of 8-sample accuracy, 7.0 points of
+aborts and 7.6 points of small slips, and most of these gaps have intervals that exclude zero. A bootstrap over problems
+treats each run's final weights as fixed, so it cannot capture this variation, which is a lower bound on seed
+variance~\cite{miller2024} (we have one seed per run). Two findings above are therefore specific to our run. The abort drift
+appears in both runs but is smaller in the 8-GPU run: at step 240, aborts are 18.7\% of its eval samples against our
+25.7\%, and in training steps 180--252 they are 24.5\% of its wrong rollouts against our 38.1\%. Text/calculator
+mismatches go the opposite way. On the same training problems with the same seeds, they rise from 5.1\% to 9.7\% of
+wrong rollouts in the 8-GPU run and fall from 5.1\% to 1.7\% in ours, so at step 240 the 8-GPU run has 9.2\% small slips
+against our 1.7\%. The run that aborts less makes more slips, which suggests that the two failures trade off
+(Section~\ref{sec:p4-mistakes}). In Part~4 we compare runs with the paired 8-sample metric, call a difference ``not
+distinguishable'' when its 95\% interval includes zero, and attribute a difference to a reward only if it is also
+larger than the gap between these two runs on the same metric. That threshold is rough: it comes from one pair of runs
+and from steps up to 240.
 
 \subsection{Summary}
 
 The replication works and gains more than the original: greedy GSM8K accuracy rises from 2.58\% to 15.01\%, against
 the original's 4.55\% to 7.58\%. Our weaker SFT model had more to gain early: in the first 60 steps RL fixes an answer
 format it had not learned, and it more than doubles the accuracy of the answers it does give. After that, RL keeps
-improving correctness but also teaches the model to abort, so that aborts reach 37\% of wrong samples late in training;
-aborts are most likely after non-integer intermediates, although most aborts occur without one. Most remaining
+improving correctness but also teaches the model to abort, so that aborts reach 37\% of wrong samples late in training
+(the drift is smaller in a rerun with identical settings); aborts are most likely after non-integer intermediates,
+although most aborts occur without one. A run with identical settings differs from ours by up to 2.6 points of accuracy
+and 7--8 points in some error classes, which sets the bar for the comparisons in Part~4. Most remaining
 errors are setup and reasoning errors, in which the final arithmetic is right but the answer is not, and
 difficulty is driven by the number of steps and by division rather than by topic. Half of all groups give no gradient.
 Part~4 targets the aborts with a format reward, and the setup errors and gradient-free groups with a process reward on
