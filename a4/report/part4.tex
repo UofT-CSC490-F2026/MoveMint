@@ -29,7 +29,7 @@ third. A \emph{combined} run uses both.
 
 Every Part~4 run uses the Part~3 configuration unchanged (Table~\ref{tab:p3-setup}): the same SFT checkpoint (step 467),
 467 steps, the same problem order and sampling seeds, 4$\times$H100 and the same commit (\code{3bea282}); only
-\code{--reward} differs. We read the handout's runs as run~\#1, the original reward (\code{a4-rl-baseline-r2}, Part~3);
+\code{--reward} differs. We compare four reward configurations: run~\#1, the original reward (\code{a4-rl-baseline-r2}, Part~3);
 run~\#2, all new rewards together (\code{a4-rl-combined}); and runs~\#3 and~\#4, each new reward alone alongside correctness
 (\code{a4-rl-format}, \code{a4-rl-process}). Rewards are entries in a registry
 (\code{a3/nanochat/tasks/gsm8k\_rewards.py}) selected by \code{--reward}. Each returns named components whose sum is the
@@ -41,11 +41,11 @@ We fixed the analysis before any Part~4 run and committed it to \code{a4/part3/H
 per-problem accuracy over all 8 samples of the in-training eval (400 test problems, temperature 1.0), compared with the
 baseline at the same step by a paired bootstrap over problems. Its standard error is about 0.7 points, so we call
 differences below about 2 points ``not distinguishable'' (Section~\ref{sec:p3-noise}). The hypotheses originally named
-step 240, since we planned to stop runs there to save budget. Before launch we amended the plan to run all 467 steps, as
-the handout asks for the original configuration, and to compare at step 420, the last in-training eval; step 240 remains
+step 240, since we planned to stop runs there to save budget. Before launch we amended the plan to run all 467 steps,
+matching the original RL configuration, and to compare at step 420, the last in-training eval; step 240 remains
 a mid-run check. Running to completion roughly doubled the cost of each run, to \$41--43 metered on Modal
 (Table~\ref{tab:p4-summary}): \$125.53 for the three reward runs, against the \$70 we had planned for runs stopped at
-step 240. We judged the extra cost worthwhile so that every run follows the handout's configuration and can be compared at
+step 240. We judged the extra cost worthwhile so that every run follows the same training configuration and can be compared at
 its final checkpoint, and it stayed within the team's overall cap of \$300 \todo{E: confirm with the team total}. The secondary metric is greedy accuracy of the final checkpoint on the full test set (1,319 problems).
 Each run has one seed, so no interval below includes seed variance.
 
