@@ -1,7 +1,7 @@
 # Fdb version 4
-["pdflatex"] 1795118190.7097 "c:/Users/allyr/OneDrive/Documents/UofT/Year 4/movemint 2/MoveMint/a4/report/a4.tex" "a4.pdf" "a4" 1795118207.68907 0
-  "a4.aux" 1795118206 36911 8bb69c361967f7c6d812455085876e70 "pdflatex"
-  "a4.out" 1795118206 7210 2d9ef6418be831211758e9507292c4f3 "pdflatex"
+["pdflatex"] 1795128229.72102 "c:/Users/allyr/OneDrive/Documents/UofT/Year 4/movemint 2/MoveMint/a4/report/a4.tex" "a4.pdf" "a4" 1795128252.24883 0
+  "a4.aux" 1795128251 36996 b5b6d125042474c7c59927e8e18c979e "pdflatex"
+  "a4.out" 1795128251 7210 2d9ef6418be831211758e9507292c4f3 "pdflatex"
   "a4.tex" 1795118165 4627 8645b1e379be62a4687da80d0a7749e5 ""
   "c:/Users/allyr/OneDrive/Documents/UofT/Year 4/movemint 2/MoveMint/a4/report/a4.tex" 1795118165 4627 8645b1e379be62a4687da80d0a7749e5 ""
   "c:/texlive/2026/texmf-dist/fonts/enc/dvips/cm-super/cm-super-ts1.enc" 1772930401 2900 1537cc8184ad1792082cd229ecc269f4 ""
@@ -241,13 +241,14 @@
   "figures/part4/errors_by_run.png" 1794969593 63091 beecb6b82184b1794de50c4c3dd61e06 ""
   "figures/part4/nonint_by_run.png" 1794969593 102075 04abd1908b7013d1da1c907bbfb49cd5 ""
   "figures/part4/solve_transitions.png" 1795030552 65820 880b07ee5393fc4ae4230fd779efe412 ""
+  "matched_comparison.tex" 1795127743 5723 8e05dbfc0ceb1436aabf0dfdf6026fda ""
   "opd_results.tex" 1794969531 2633 0e6136009d55305dcaf9e16452575b3a ""
   "part2.tex" 1795033874 21877 cdd0a516961333fb8ca0fbec271fb904 ""
-  "part3.tex" 1795118165 31328 e7be22146c9beac0472bc577f5b507c6 ""
+  "part3.tex" 1795128202 31001 d7a5098ab1b7447a153d0bacac90619f ""
   "part3_bib.tex" 1795030552 2065 055a11ea5eb60a448ddd29d27374c148 ""
-  "part4.tex" 1795118165 31166 d949d0bb3f991f0ed4954027e011063a ""
+  "part4.tex" 1795128205 32576 2f10ccfaa61b191ef236822cc7677318 ""
   "part4_bib.tex" 1795030552 1659 29619467d351546b70f07078c0874e30 ""
-  "part5.tex" 1795033916 24025 e8d695389515d4acfa7a294066817baf ""
+  "part5.tex" 1795124945 24403 1680a57c0c6ce6dc5793b151abbd07bc ""
   "wandb_part2/baseline-train-loss.png" 1794969531 653461 6388e032d9e657e84445c5203db56428 ""
   "wandb_part2/baseline-val-bpb.png" 1794969531 675344 c6e8f7fdb6aed6c4f7d2e3a35c3518e4 ""
   "wandb_part2/sft-accuracy.png" 1794969531 490943 87574e959bfad72c2ef52568e99a96b3 ""

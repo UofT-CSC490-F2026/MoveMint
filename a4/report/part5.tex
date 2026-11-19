@@ -303,6 +303,7 @@ evaluation and report collection finish. No performance gain is claimed yet.}
 
 \subsection{Comparison with our RL runs}
 \label{sec:p5-rl-comparison}
+\IfFileExists{matched_comparison.tex}{\input{matched_comparison}}{%
 We compare distillation with our correctness-based and shaped-reward RL runs
 using full-test greedy accuracy. All scores in
 Table~\ref{tab:p5-rl-distillation} use the 1,319-question GSM8K test split.
@@ -404,3 +405,4 @@ prompt template and verifier, saving per-question outputs for paired comparisons
 A further training experiment would compare RL and distillation from the same
 combined SFT checkpoint at matched training budgets. Neither comparison has
 been completed here.
+}

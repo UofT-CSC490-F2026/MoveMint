@@ -47,7 +47,7 @@ def evaluate(tag: str, original: bool = False):
         volume.commit()
 
 
-def worker(destination, original=False, selected_checkpoints=None):
+def worker(destination, original=False, selected_checkpoints=None, max_questions=0):
     sft_tag = 'a4-d20-sft-compare-s42-original' if original else SFT
     sdpo_tag = 'a4-d20-sdpo-original-successes-full-v1' if original else SDPO
     checkpoints = [('sft', sft_tag, 'chatsft_checkpoints', 467 if original else 1123),
@@ -70,16 +70,19 @@ def worker(destination, original=False, selected_checkpoints=None):
     from tasks.gsm8k import GSM8K
     _, _, _, _, device = compute_init('cuda', seed=42)
     task = GSM8K(subset='main', split='test')
-    summary = {'split': 'test', 'questions': len(task), 'temperature': 0,
+    num_questions = min(max_questions, len(task)) if max_questions else len(task)
+    summary = {'split': 'test', 'questions': num_questions, 'temperature': 0,
                'max_new_tokens': 256, 'num_samples': 1, 'feedback': False, 'models': []}
     try:
         with torch.no_grad():
-            for label, tag, folder, step in checkpoints:
-                model, tokenizer, _ = build_model(str(CACHE / tag / folder / tag), step, device, phase='eval')
+            for checkpoint in checkpoints:
+                label, tag, folder, step = checkpoint[:4]
+                model_tag = checkpoint[4] if len(checkpoint) == 5 else tag
+                model, tokenizer, _ = build_model(str(CACHE / tag / folder / model_tag), step, device, phase='eval')
                 engine = Engine(model, tokenizer)
                 rows = []
                 started = time.time()
-                for index in range(len(task)):
+                for index in range(num_questions):
                     conversation = task[index]
                     prefix = tokenizer.render_for_completion(conversation)
                     sequences, _ = engine.generate_batch(prefix, num_samples=1, max_tokens=256,
@@ -87,7 +90,7 @@ def worker(destination, original=False, selected_checkpoints=None):
                     response = tokenizer.decode(sequences[0][len(prefix):])
                     rows.append({'index': index, 'correct': bool(task.evaluate(conversation, response)),
                                  'response': response})
-                    if (index+1) % 100 == 0 or index+1 == len(task):
+                    if (index+1) % 100 == 0 or index+1 == num_questions:
                         (destination / f'{label}.json').write_text(json.dumps(rows))
                         print(json.dumps({'model': label, 'questions': len(rows),
                                           'correct': sum(r['correct'] for r in rows)}), flush=True)

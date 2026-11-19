@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.3.11)  19 NOV 2026 14:56
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex 2026.3.11)  19 NOV 2026 17:43
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -701,19 +701,19 @@ LaTeX Warning: `h' float specifier changed to `ht'.
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-<figures/part3/error_mix.png, id=376, 578.16pt x 224.037pt>
+<figures/part3/error_mix.png, id=377, 578.16pt x 224.037pt>
 File: figures/part3/error_mix.png Graphic file (type png)
 <use figures/part3/error_mix.png>
-Package pdftex.def Info: figures/part3/error_mix.png  used on input line 258.
+Package pdftex.def Info: figures/part3/error_mix.png  used on input line 259.
 (pdftex.def)             Requested size: 469.75502pt x 182.0296pt.
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
 [13]
-<figures/part3/solve_rate.png, id=399, 578.16pt x 216.81pt>
+<figures/part3/solve_rate.png, id=400, 578.16pt x 216.81pt>
 File: figures/part3/solve_rate.png Graphic file (type png)
 <use figures/part3/solve_rate.png>
-Package pdftex.def Info: figures/part3/solve_rate.png  used on input line 291.
+Package pdftex.def Info: figures/part3/solve_rate.png  used on input line 292.
 (pdftex.def)             Requested size: 469.75502pt x 176.15768pt.
 
 
@@ -723,57 +723,51 @@ LaTeX Warning: `h' float specifier changed to `ht'.
 LaTeX Warning: `h' float specifier changed to `ht'.
 
 [14] [15 <./figures/part3/error_mix.png>]) [16 <./figures/part3/solve_rate.png>] (./part4.tex [17]
-<figures/part4/curves_by_run.png, id=458, 578.16pt x 209.583pt>
+<figures/part4/curves_by_run.png, id=461, 578.16pt x 209.583pt>
 File: figures/part4/curves_by_run.png Graphic file (type png)
 <use figures/part4/curves_by_run.png>
-Package pdftex.def Info: figures/part4/curves_by_run.png  used on input line 115.
+Package pdftex.def Info: figures/part4/curves_by_run.png  used on input line 117.
 (pdftex.def)             Requested size: 469.75502pt x 170.28575pt.
-
-
-LaTeX Warning: `h' float specifier changed to `ht'.
-
-
-LaTeX Warning: `h' float specifier changed to `ht'.
-
-[18] [19 <./figures/part4/curves_by_run.png>]
-<figures/part4/nonint_by_run.png, id=489, 469.755pt x 195.129pt>
+ [18] [19 <./figures/part4/curves_by_run.png>]
+<figures/part4/nonint_by_run.png, id=493, 469.755pt x 195.129pt>
 File: figures/part4/nonint_by_run.png Graphic file (type png)
 <use figures/part4/nonint_by_run.png>
-Package pdftex.def Info: figures/part4/nonint_by_run.png  used on input line 180.
+Package pdftex.def Info: figures/part4/nonint_by_run.png  used on input line 188.
 (pdftex.def)             Requested size: 399.29463pt x 165.86041pt.
-<figures/part4/errors_by_run.png, id=493, 563.706pt x 245.718pt>
+ [20 <./figures/part4/nonint_by_run.png>]
+<figures/part4/errors_by_run.png, id=507, 563.706pt x 245.718pt>
 File: figures/part4/errors_by_run.png Graphic file (type png)
 <use figures/part4/errors_by_run.png>
-Package pdftex.def Info: figures/part4/errors_by_run.png  used on input line 211.
+Package pdftex.def Info: figures/part4/errors_by_run.png  used on input line 219.
 (pdftex.def)             Requested size: 469.75502pt x 204.77074pt.
-
-
-LaTeX Warning: `h' float specifier changed to `ht'.
-
-
-LaTeX Warning: `h' float specifier changed to `ht'.
-
-[20 <./figures/part4/nonint_by_run.png>] [21 <./figures/part4/errors_by_run.png>]
-<figures/part4/error_transitions.png, id=516, 568.90944pt x 214.20828pt>
+ [21 <./figures/part4/errors_by_run.png>]
+<figures/part4/error_transitions.png, id=522, 568.90944pt x 214.20828pt>
 File: figures/part4/error_transitions.png Graphic file (type png)
 <use figures/part4/error_transitions.png>
-Package pdftex.def Info: figures/part4/error_transitions.png  used on input line 275.
+Package pdftex.def Info: figures/part4/error_transitions.png  used on input line 283.
 (pdftex.def)             Requested size: 469.75502pt x 176.87436pt.
-<figures/part4/solve_transitions.png, id=517, 522.94572pt x 161.30664pt>
+<figures/part4/solve_transitions.png, id=523, 522.94572pt x 161.30664pt>
 File: figures/part4/solve_transitions.png Graphic file (type png)
 <use figures/part4/solve_transitions.png>
-Package pdftex.def Info: figures/part4/solve_transitions.png  used on input line 276.
+Package pdftex.def Info: figures/part4/solve_transitions.png  used on input line 284.
 (pdftex.def)             Requested size: 469.75502pt x 144.9014pt.
- [22 <./figures/part4/error_transitions.png> <./figures/part4/solve_transitions.png>]
+
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[23]) (./part5.tex [24] [25] [26]
-Underfull \hbox (badness 1221) in paragraph at lines 207--209
+[22]
+
+LaTeX Warning: `h' float specifier changed to `ht'.
+
+
+LaTeX Warning: `h' float specifier changed to `ht'.
+
+[23 <./figures/part4/error_transitions.png> <./figures/part4/solve_transitions.png>]) (./part5.tex [24] [25] [26]
+Underfull \hbox (badness 1221) in paragraph at lines 209--211
 []\OT1/cmr/m/n/10 Evaluation ar-ti-facts, in-clud-ing in-di-vid-ual re-sponses, are pre-served in the Modal vol-ume un-der
  []
 
-[27] (./opd_results.tex) [28] [29])
+[27] (./opd_results.tex) [28] (./matched_comparison.tex [29]))
 Underfull \hbox (badness 3895) in paragraph at lines 61--64
 []\OT1/cmr/m/n/10 NVIDIA.  OpenMathInstruct-2 dataset card.  []$\OT1/cmtt/m/n/10 https : / / huggingface . co / datasets / nvidia /
  []
@@ -783,7 +777,7 @@ Underfull \hbox (badness 4193) in paragraph at lines 65--68
 []\OT1/cmr/m/n/10 Hugging Face H4.  Ul-tra-Chat 200K dataset card.  []$\OT1/cmtt/m/n/10 https : / / huggingface . co / datasets /
  []
 
-(./part3_bib.tex [30]) (./part4_bib.tex) [31] (./a4.aux)
+[30] (./part3_bib.tex) (./part4_bib.tex) [31] (./a4.aux)
  ***********
 LaTeX2e <2025-11-01>
 L3 programming layer <2026-01-19>
@@ -792,18 +786,18 @@ Package rerunfilecheck Info: File `a4.out' has not changed.
 (rerunfilecheck)             Checksum: 2D9EF6418BE831211758E9507292C4F3;7210.
  ) 
 Here is how much of TeX's memory you used:
- 33023 strings out of 467525
- 767505 string characters out of 5423209
- 1312475 words of memory out of 5000000
- 61267 multiletter control sequences out of 15000+600000
+ 33032 strings out of 467525
+ 767732 string characters out of 5423209
+ 1311475 words of memory out of 5000000
+ 61272 multiletter control sequences out of 15000+600000
  638833 words of font info for 82 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 99i,12n,108p,1055b,1989s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 99i,12n,108p,1154b,1989s stack positions out of 10000i,1000n,20000p,200000b,200000s
 <c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx12.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx8.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx9.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi5.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmti10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmti9.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmtt10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmtt9.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/cm-super/sfbx0800.pfb><c:/texlive/2026/texmf-dist/fonts/type1/public/cm-super/sfrm1000.pfb>
-Output written on a4.pdf (31 pages, 7134185 bytes).
+Output written on a4.pdf (31 pages, 7135552 bytes).
 PDF statistics:
- 789 PDF objects out of 1000 (max. 8388607)
- 594 compressed objects within 6 object streams
- 157 named destinations out of 1000 (max. 500000)
+ 798 PDF objects out of 1000 (max. 8388607)
+ 602 compressed objects within 7 object streams
+ 158 named destinations out of 1000 (max. 500000)
  377 words of extra memory for PDF output out of 10000 (max. 10000000)
 
