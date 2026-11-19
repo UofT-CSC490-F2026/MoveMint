@@ -31,14 +31,17 @@ tests and logging to the baseline's \code{e12fd90}) ran in other Modal workspace
 eval samples match the baseline's despite identical code and seeds; step-0 accuracy is unchanged (0.018--0.020 vs.\
 0.019), so this acts like a change of seed.
 
-\paragraph{Analysis plan (pre-registered in \code{a4/part3/HYPOTHESES.md}).} Primary metric: 8-sample accuracy on the 400
-eval problems at step 420 (the last eval; amended before launch from step 240, which remains a mid-run check), paired
-against the baseline by a bootstrap over problems~\cite{miller2024}, since a problem's 8 samples are dependent.
-Secondary: greedy accuracy on all 1,319 test problems, paired per problem (bootstrap and McNemar's exact
-test~\cite{dietterich1998}). A difference is ``not distinguishable'' if its 95\% interval includes zero; between runs the
-bootstrap SE is 0.96--1.01 points, so the minimum detectable effect is about 2.7 points. Because two identical baseline
-runs differ by more (Table~\ref{tab:p3-runs}), we add one rule that was not pre-registered: a reward gets credit for a
-change only if it also exceeds that run-to-run gap. Verdicts follow the pre-registered rule; we note where the added one changes the reading. One seed per run, so no interval includes seed variance.
+\paragraph{How we judge differences.} The analysis plan is pre-registered in \code{a4/part3/HYPOTHESES.md}.
+Primary metric: 8-sample accuracy on the 400 eval problems at step 420 (the last eval; amended before
+launch from step 240, which remains a mid-run check). Secondary: greedy accuracy on all 1,319 test problems. Every
+comparison is paired by problem: a bootstrap over problems~\cite{miller2024}, since a problem's 8 samples are dependent,
+plus McNemar's exact test~\cite{dietterich1998} for greedy. A difference is ``not distinguishable'' if its 95\% interval
+includes zero; between runs the bootstrap SE is 0.96--1.01 points, so the minimum detectable effect is about 2.7 points.
+These intervals treat each run's weights as fixed, so they omit run-to-run and seed variance (one seed per run), and two
+identical baseline runs differ by more than they allow (Table~\ref{tab:p3-runs}). We therefore add one rule that was not
+pre-registered: a reward gets credit for a change only if its interval excludes zero \emph{and} the change exceeds the
+gap between those two runs on the same metric, a rough bar from one pair of runs up to step 240. Verdicts follow the
+pre-registered rule; we note where the added one changes the reading. All later sections use these rules.
 
 \subsection{The reward systems}
 
@@ -111,8 +114,8 @@ accuracy, paired against the baseline.}
 \centering
 \includegraphics[width=\linewidth]{figures/part4/curves_by_run.png}
 \caption{In-training eval for all four runs (400 test problems, 8 samples, temperature 1.0): accuracy, $\pans$ and
-$\pcga$. Shaded: per-run 95\% bootstrap intervals over problems, which treat each run's weights as fixed and so
-understate the uncertainty of a difference between runs (Section~\ref{sec:p3-noise}).}
+$\pcga$. Shaded: per-run 95\% bootstrap intervals over problems, which understate the uncertainty of a difference
+between runs (Section~\ref{sec:p4-setup}).}
 \label{fig:p4-curves}
 \end{figure}
 

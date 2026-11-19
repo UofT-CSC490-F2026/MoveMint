@@ -384,9 +384,8 @@ by up to 7.0 points and small slips by 7.6, with intervals that exclude zero. A 
 weights as fixed, so it cannot capture this variation, which is a lower bound on seed variance~\cite{miller2024}. Two
 Part~3 findings are therefore specific to our run: the abort drift is smaller in the 8-GPU run (18.7\% of eval samples at
 step 240 against our 25.7\%), and text/calculator mismatches \emph{rise} there (5.1\% to 9.7\% of wrong rollouts) while
-they fall in ours (5.1\% to 1.7\%). The run that aborts less slips more, which suggests the two failures trade off. In
-Part~4 we attribute a difference to a reward only if its paired interval excludes zero \emph{and} it exceeds the gap
-between these two runs on the same metric, a rough bar from one pair of runs up to step 240.
+they fall in ours (5.1\% to 1.7\%). The run that aborts less slips more, which suggests the two failures trade off. Part~4 uses this gap as
+an extra bar for attributing a difference to a reward (Section~\ref{sec:p4-setup}).
 
 \subsection{Summary}
 
