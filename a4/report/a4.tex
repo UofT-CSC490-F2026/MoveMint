@@ -14,31 +14,35 @@
 
 \section{Part One: GRPO and RL Review}
 
-The RL stage in nanochat (\texttt{scripts/chat\_rl.py}) \cite{karpathy2025} starts with the model after supervised
-fine-tuning (SFT). For each GSM8K question, it generates 16 possible answers and assigns each a reward: $1$ if the answer
-is correct and $0$ otherwise. The model is then updated based on how each answer compares to the average reward across
-the 16 attempts. In other words, answers that perform better than average are encouraged, while those that perform worse
-are discouraged.
-
-Karpathy refers to this approach as ``GRPO'' in quotes because it is more similar to REINFORCE with a group-average
-baseline than to the standard GRPO method \cite{shao2024}. The main changes, and the likely reasons behind them, are:
+Nanochat's RL stage (\texttt{scripts/chat\_rl.py}, upstream commit \texttt{92d63d4}) \cite{karpathy2025} starts from the
+SFT model, samples 16 answers per GSM8K question (temperature 1.0, top-$k$ 50), scores each 1 if its final answer is
+correct and 0 otherwise, and raises the log-probability of answers that beat the group's mean reward while lowering the
+rest. Karpathy puts ``GRPO'' in quotes because, compared with standard GRPO \cite{shao2024}, it is closer to REINFORCE with
+a group-mean baseline. It makes four changes, all in line with nanochat's aim of a minimal, cheap and readable pipeline,
+which GSM8K's automatically checkable answers make easier to afford:
 
 \begin{itemize}
-  \item \textbf{No KL penalty to a reference model.} The run is short (one epoch) and the reward is a hard-to-game
-  correctness check, which may motivate accepting more policy drift; dropping the reference model saves memory and an extra forward pass.
-  Neither the short horizon nor the verifier guarantees stability or prevents reward exploitation.
-  \item \textbf{No PPO ratio or clipping.} Each batch of rollouts is used for exactly one gradient step, so the policy
-  model parameters that sampled the data are the ones being updated. At the start of an update,
-  the current-to-old model-policy ratio is $1$, so PPO clipping offers no constraint on that first step.
-  Nanochat directly optimizes an advantage-weighted log-probability loss. Its top-$k$ rollout
-  sampling differs from sampling the full model distribution, so this is a REINFORCE-style implementation.
-  \item \textbf{Token-level instead of sequence-level normalization.} GRPO divides each answer's loss by its own length,
-  which gives tokens in long wrong answers a smaller penalty and can make responses grow longer. Dividing by the total
-  token count weights every token equally.
-  \item \textbf{Mean-centered advantage $r_i - \bar{r}$ instead of a z-score.} Dividing by the group's standard
-  deviation inflates updates on questions that are almost always right or almost always wrong. Subtracting only the mean keeps updates proportional to the actual reward
-  gap and avoids dividing by a near-zero value. Groups with identical rewards still have zero advantage
-  and provide no learning signal, a limitation motivating Part Four.
+  \item \textbf{No KL penalty to a reference model.} This removes a frozen copy of the model and its extra forward pass.
+  Drift is limited by the optimizer instead: RL starts at 5\% of the base learning rates (\texttt{--init-lr-frac 0.05}),
+  decays them linearly to zero and runs for one epoch. This does not guarantee stability; the abort drift in
+  Section~\ref{sec:p3-format} is the kind of behavior change a KL term is meant to limit.
+  \item \textbf{No PPO ratio or clipping.} Each batch of rollouts receives exactly one optimizer step, so when the
+  gradient is taken the ratio between the current and sampling policies is 1. There the clipped objective's gradient
+  equals the plain advantage-weighted log-probability gradient, so the ratio and clip would do nothing. Karpathy calls
+  this on-policy; strictly, rollouts are sampled from the top-50 truncated distribution while log-probabilities are
+  scored under the full softmax, so training is slightly off-policy.
+  \item \textbf{Token-level rather than sequence-level normalization.} GRPO averages each answer's loss over its own
+  length, so each token of a long wrong answer is penalized less, which can make responses grow
+  \cite{liu2025drgrpo}. Following DAPO \cite{yu2025dapo}, nanochat sums token losses and divides by the number of valid
+  tokens in each forward pass. With the default 8 sequences per pass, a question's 16 samples form two passes, so
+  tokens are weighted equally within each group of 8 rather than across the whole step. Prompt tokens and calculator
+  outputs forced into the text are masked out of the loss, which has no counterpart in tool-free GRPO.
+  \item \textbf{Mean-centered advantage $r_i - \bar{r}$ instead of a z-score.} With a 0/1 reward the group's standard
+  deviation is $\sqrt{p(1-p)}$, so dividing by it rescales questions by difficulty: when 1 of 16 samples is correct
+  ($\sigma \approx 0.24$) the advantages are multiplied by about 4.1. Liu et al.\ identify this as a question-level
+  difficulty bias \cite{liu2025drgrpo}; subtracting only the mean keeps updates proportional to the actual reward gap
+  and avoids dividing by near-zero values. Groups whose 16 rewards are identical still have zero advantage and
+  contribute no gradient, a limitation that motivates Part Four.
 \end{itemize}
 
 \input{part2}
