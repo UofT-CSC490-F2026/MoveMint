@@ -39,6 +39,8 @@ __pycache__/
 
 # Experiment tracking and local run output
 wandb/
+# ...but keep the report's exported W&B chart images
+!a4/report/figures/part2/wandb/
 
 # OS / editor clutter
 .DS_Store

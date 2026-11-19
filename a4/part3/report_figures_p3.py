@@ -51,7 +51,7 @@ def main():
     axes[0].plot(reward.index, reward.values, color=OURS, alpha=0.18, lw=0.8)
     axes[0].plot(reward.index, reward.rolling(20, min_periods=1).mean(), color=OURS, lw=1.6, label="ours")
     axes[0].plot(kref["reward_smoothed"].index, kref["reward_smoothed"].values, "o--", ms=3.5, color=KARPATHY,
-                 label="Karpathy d20speed (read off chart)")
+                 label="Karpathy d20 walkthrough run (read off chart)")
     axes[0].set(title="Training reward", ylabel="mean reward (training rollouts)")
     for ax, k in zip(axes[1:], (1, 8)):
         o = pass_at_k(ev, k)
@@ -106,9 +106,14 @@ def main():
             (axes[1], "topic", "By keyword topic", ["counting/other", "money", "time/rate", "geometry/units",
                                                      "fraction/ratio", "age", "percent"])]:
         acc = r.groupby([col, "phase"], observed=True).correct.mean().unstack().reindex(order)
+        # 95% intervals over problems: a problem's 16 samples are dependent, so the unit is the problem
+        per_problem = r.groupby([col, "phase", "example_idx"], observed=True).correct.mean()
+        se = per_problem.groupby(level=[0, 1], observed=True).agg(lambda v: v.std(ddof=1) / np.sqrt(len(v)))
+        ci = (1.96 * se).unstack().reindex(order)
         x = np.arange(len(order)); w = 0.27
         for i, ph in enumerate(PHASES):
-            ax.bar(x + (i - 1) * w, acc[ph].values, w, color=PHASES[ph], label=ph)
+            ax.bar(x + (i - 1) * w, acc[ph].values, w, color=PHASES[ph], label=ph, yerr=ci[ph].values,
+                   error_kw={"lw": 0.6, "capsize": 1.5, "ecolor": "0.35"})
         # Problems per bin (each training problem is seen once, so each third holds different problems)
         n = r.groupby(col).example_idx.nunique().reindex(order)
         ax.set_xticks(x, [o.replace("geometry/units", "geom./units").replace("/", "/\n") + f"\nn={n[o]}"

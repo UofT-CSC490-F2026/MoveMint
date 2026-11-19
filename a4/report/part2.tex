@@ -13,7 +13,7 @@ distinguishes the roles of conversation and math data from the stages executed.
 We continued training our baseline D20 nanochat model using the nanochat SFT
 implementation~\cite{karpathy2025}. The starting checkpoint has 20 layers,
 hidden dimension 1,280, 10 attention heads, and a 2,048-token context, with
-SSSL attention, RoPE, and QK normalization. Pretraining completed 4,980 updates
+SSSL attention, RoPE, and QK normalization. Pretraining completed 4,980 steps
 on 5,221,908,480 tokens, reaching 0.740097 validation bits per byte (bpb) on
 the pretraining corpus. All SFT experiments independently load this same final
 checkpoint and tokenizer; the data-addition experiments do not continue from
@@ -36,7 +36,7 @@ The task mixture uses the upstream deterministic seed-42 shuffle.
 Every run completes one epoch through its selected mixture.
 
 Runs are logged to the W\&B project \texttt{nanochat-a4}.
-We evaluate validation bpb every 200 updates and at completion using
+We evaluate validation bpb every 200 steps and at completion using
 524,288 tokens. This reduces the upstream validation budget; periodic
 ChatCORE evaluation is replaced by paired GSM8K checks before and after SFT.
 These evaluation changes are shared by all four comparison runs and do not
@@ -81,7 +81,7 @@ context, and 31 contain empty turns. The retained conversations contain
 We run a four-way data ablation: original data alone, original plus OpenMath,
 original plus UltraChat, and original plus both. Added datasets appear once
 in the mixture while the original repetitions stay fixed. Optimizer settings
-and the one-epoch rule are unchanged, so additional data increases updates
+and the one-epoch rule are unchanged, so additional data increases steps
 and compute; this is not a comparison at a fixed compute budget.
 
 \subsection{Evaluation and results}
@@ -98,12 +98,12 @@ performance in this interface, rather than proving that it has no mathematical
 knowledge.
 
 Figure~\ref{fig:part2-baseline} isolates the original SFT run against its
-pretrained starting point. The first evaluation at update~0 is the pretrained
+pretrained starting point. The first evaluation at step~0 is the pretrained
 checkpoint itself (0.4647 bpb). Most of the improvement arrives early: by
-update~200 (about $6\times10^{17}$ FLOPs) validation bpb has already fallen to
+step~200 (about $6\times10^{17}$ FLOPs) validation bpb has already fallen to
 roughly 0.318, after which it declines more slowly to 0.2855. Training loss
-falls from about 1.36 to about 0.93 over the 467 updates. It plateaus near
-1.0--1.05 between updates 120 and 280, then drops again once the linear
+falls from about 1.36 to about 0.93 over the 467 steps. It plateaus near
+1.0--1.05 between steps 120 and 280, then drops again once the linear
 warmdown begins in the second half of the run.
 
 \begin{figure}[htbp]
@@ -118,7 +118,7 @@ warmdown begins in the second half of the run.
 \end{minipage}
 \caption{Original-data SFT compared with the pretrained checkpoint. Left:
 shared validation bpb against estimated training FLOPs; the point at zero
-FLOPs is the pretrained model. Right: training loss against SFT update count.}
+FLOPs is the pretrained model. Right: training loss against SFT step count.}
 \label{fig:part2-baseline}
 \end{figure}
 
@@ -136,7 +136,7 @@ Original + UltraChat & 980,206 & 665 & 0.2834 & 1/128 (0.78\%) & 69.54 \\
 Original + both & 1,969,068 & 1,123 & 0.2818 & 40/128 (31.25\%) & 118.25 \\
 \bottomrule
 \end{tabular}
-\caption{Part Two comparison from the same pretrained checkpoint. Examples
+\caption{Part~2 comparison from the same pretrained checkpoint. Examples
 include repetitions. Validation uses the same mixture in every row. Training
 minutes are the training-loop times reported by nanochat, not total Modal
 job or billing durations. GSM8K results cover 128 questions, not the full test set.}
@@ -184,23 +184,23 @@ The shared validation mixture is the more appropriate loss comparison.
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\linewidth]{figures/part2/wandb/train-loss.png}
-\caption{Training loss against SFT update count. Each curve uses its own
+\caption{Training loss against SFT step count. Each curve uses its own
 training mixture; lower training loss across curves does not necessarily
 mean better generalization.}
 \label{fig:part2-training}
 \end{figure}
 
 Validation improves throughout each observed run
-(Figure~\ref{fig:part2-validation}). At update 400, the original mixture
+(Figure~\ref{fig:part2-validation}). At step 400, the original mixture
 already reaches 0.2910 bpb, compared with 0.3256 for original plus OpenMath
 and 0.3282 for original plus both. The augmented runs reach slightly better
-final values only after more updates. The FLOP view makes this extra compute
+final values only after more steps. The FLOP view makes this extra compute
 explicit: the original run ends around $1.41\times10^{18}$ estimated training
 FLOPs, whereas the largest mixture extends to roughly
 $3.4\times10^{18}$. Schedules share the same epoch-relative warmdown rule,
-but their decay begins at different absolute update counts as dataset size
-changes (Figure~\ref{fig:part2-lr}): about update 233 for the original
-mixture, 333 with UltraChat, 463 with OpenMath, and 562 with both. At update
+but their decay begins at different absolute step counts as dataset size
+changes (Figure~\ref{fig:part2-lr}): about step 233 for the original
+mixture, 333 with UltraChat, 463 with OpenMath, and 562 with both. At step
 400, the original run is already deep into its decay, while the augmented
 runs are still at the full learning rate. This explains much of the
 step-matched gap. These curves therefore combine data composition, training
@@ -209,7 +209,7 @@ duration, and the position within each run's schedule.
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.8\linewidth]{figures/part2/wandb/train-lrm.png}
-\caption{Learning-rate multiplier against update count. Each run holds the
+\caption{Learning-rate multiplier against step count. Each run holds the
 multiplier constant for the first half of its epoch and then decays it
 linearly to zero, so larger mixtures begin warmdown later.}
 \label{fig:part2-lr}
@@ -220,7 +220,7 @@ linearly to zero, so larger mixtures begin warmdown later.}
 \includegraphics[width=0.94\linewidth]{figures/part2/wandb/val-bpb-step.png}
 \par\smallskip
 \includegraphics[width=0.94\linewidth]{figures/part2/wandb/val-bpb-flops.png}
-\caption{Shared validation bpb against updates (top) and estimated training
+\caption{Shared validation bpb against steps (top) and estimated training
 FLOPs (bottom). Final loss differences are small relative to the initial
 SFT improvement, while augmented mixtures require substantially more compute.}
 \label{fig:part2-validation}
@@ -230,10 +230,10 @@ The throughput and utilization plots (Figure~\ref{fig:part2-throughput})
 show approximately 160,000--168,000 tokens/s and 47--49\% model FLOP
 utilization across runs. The original mixture is consistently fastest
 (about 167,500 tokens/s, 48.9\% MFU). The OpenMath-only run is slowest,
-dipping to about 161,000 tokens/s during its first 400 updates. The combined
-run shows one transient drop near update 440. These are differences of a few
+dipping to about 161,000 tokens/s during its first 400 steps. The combined
+run shows one transient drop near step 440. These are differences of a few
 percent at most. Thus, the longer training-loop times primarily accompany
-additional updates rather than a large throughput collapse.
+additional steps rather than a large throughput collapse.
 
 \begin{figure}[htbp]
 \centering
@@ -242,10 +242,10 @@ additional updates rather than a large throughput collapse.
 \includegraphics[width=0.85\linewidth]{figures/part2/wandb/train-mfu.png}
 \caption{Training throughput (top, tokens/s) and model FLOP utilization
 (bottom, \%) on one H100 for each mixture. All runs stay within a narrow band,
-so wall-clock differences come mainly from update count.}
+so wall-clock differences come mainly from step count.}
 \label{fig:part2-throughput}
 \end{figure} Relative to the original
-467 updates, OpenMath requires about $1.98\times$ as many updates, UltraChat
+467 steps, OpenMath requires about $1.98\times$ as many steps, UltraChat
 $1.42\times$, and both $2.40\times$.
 
 \subsection{Full benchmark evaluation}
@@ -266,10 +266,12 @@ few-shot evaluation for base models, on the pretrained checkpoint.
 Table~\ref{tab:part2-benchmarks} and Figure~\ref{fig:part2-benchmarks}
 report the results.
 
-The original-SFT count here is 28/1,319, whereas the separate Part Three
+The original-SFT count here is 28/1,319, whereas the separate Part~3
 evaluation reports 34/1,319 for checkpoint 467, also under a stated 512-token
-greedy protocol. The cause of this six-answer discrepancy has not been
-established. We retain each recorded count: this section's dataset comparisons
+greedy protocol. We have not confirmed the cause of this six-answer
+discrepancy. One identified difference is that this evaluation ran as a
+1-GPU job and Part~3's as a 4-GPU job, and Section~\ref{sec:p4-setup} shows
+that a change of machine alone changes generated text. We retain each recorded count: this section's dataset comparisons
 use 28, and the RL comparisons use their own baseline of 34. The evaluations
 should not be treated as interchangeable reproductions.
 
@@ -353,7 +355,7 @@ grades, while UltraChat's general instruction data improves ARC-Easy and
 ARC-Challenge without helping math. Combining them keeps the
 OpenMath gain and part of the UltraChat gain, which is why it ranks first
 on ChatCORE. These remain single-seed comparisons in which the larger
-mixtures also receive more updates (1.4--2.4$\times$), so they show what
+mixtures also receive more steps (1.4--2.4$\times$), so they show what
 adding each dataset does at nanochat's one-epoch configuration, not the
 value of each dataset at a matched compute budget.
 
