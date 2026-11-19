@@ -110,11 +110,11 @@ warmdown begins in the second half of the run.
 \centering
 \begin{minipage}{0.49\linewidth}
 \centering
-\includegraphics[width=\linewidth]{wandb_part2/baseline-val-bpb.png}
+\includegraphics[width=\linewidth]{figures/part2/wandb/baseline-val-bpb.png}
 \end{minipage}\hfill
 \begin{minipage}{0.49\linewidth}
 \centering
-\includegraphics[width=\linewidth]{wandb_part2/baseline-train-loss.png}
+\includegraphics[width=\linewidth]{figures/part2/wandb/baseline-train-loss.png}
 \end{minipage}
 \caption{Original-data SFT compared with the pretrained checkpoint. Left:
 shared validation bpb against estimated training FLOPs; the point at zero
@@ -165,7 +165,7 @@ answer 397 and 381 correctly, a gap within sampling noise.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\linewidth]{wandb_part2/sft-accuracy.png}
+\includegraphics[width=\linewidth]{figures/part2/wandb/sft-accuracy.png}
 \caption{W\&B final GSM8K accuracy for the four SFT mixtures. The horizontal
 axis is an accuracy fraction. All models start at 0/128; exact final counts
 appear in Table~\ref{tab:part2-results}.}
@@ -183,7 +183,7 @@ The shared validation mixture is the more appropriate loss comparison.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\linewidth]{wandb_part2/train-loss.png}
+\includegraphics[width=\linewidth]{figures/part2/wandb/train-loss.png}
 \caption{Training loss against SFT update count. Each curve uses its own
 training mixture; lower training loss across curves does not necessarily
 mean better generalization.}
@@ -208,7 +208,7 @@ duration, and the position within each run's schedule.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.8\linewidth]{wandb_part2/train-lrm.png}
+\includegraphics[width=0.8\linewidth]{figures/part2/wandb/train-lrm.png}
 \caption{Learning-rate multiplier against update count. Each run holds the
 multiplier constant for the first half of its epoch and then decays it
 linearly to zero, so larger mixtures begin warmdown later.}
@@ -217,9 +217,9 @@ linearly to zero, so larger mixtures begin warmdown later.}
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.94\linewidth]{wandb_part2/val-bpb-step.png}
+\includegraphics[width=0.94\linewidth]{figures/part2/wandb/val-bpb-step.png}
 \par\smallskip
-\includegraphics[width=0.94\linewidth]{wandb_part2/val-bpb-flops.png}
+\includegraphics[width=0.94\linewidth]{figures/part2/wandb/val-bpb-flops.png}
 \caption{Shared validation bpb against updates (top) and estimated training
 FLOPs (bottom). Final loss differences are small relative to the initial
 SFT improvement, while augmented mixtures require substantially more compute.}
@@ -237,9 +237,9 @@ additional updates rather than a large throughput collapse.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.85\linewidth]{wandb_part2/train-tok-per-sec.png}
+\includegraphics[width=0.85\linewidth]{figures/part2/wandb/train-tok-per-sec.png}
 \par\smallskip
-\includegraphics[width=0.85\linewidth]{wandb_part2/train-mfu.png}
+\includegraphics[width=0.85\linewidth]{figures/part2/wandb/train-mfu.png}
 \caption{Training throughput (top, tokens/s) and model FLOP utilization
 (bottom, \%) on one H100 for each mixture. All runs stay within a narrow band,
 so wall-clock differences come mainly from update count.}
@@ -298,7 +298,7 @@ pretrained checkpoint's CORE score is 0.2365.}
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\linewidth]{eval_part2/benchmarks.pdf}
+\includegraphics[width=\linewidth]{figures/part2/eval/benchmarks.pdf}
 \caption{Full-test accuracy with approximate 95\% binomial intervals. Dashed
 lines mark the 25\% random baseline of the multiple-choice tasks. The
 pretrained checkpoint is not scored on the generative tasks.}
