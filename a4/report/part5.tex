@@ -46,7 +46,7 @@ are skipped. Prompt and calculator-forced tokens are excluded. This is
 on-policy because response trajectories come from the current student.
 It does not directly train on the peer's tokens as SFT targets.
 The successful-attempts variant also distills correct attempts, using each
-attempt's own solution as feedback. All reported Part Five experiments start
+attempt's own solution as feedback. All reported Part~5 experiments start
 from SFT, with \textbf{no added correctness-reward policy-gradient loss}.
 Correctness only selects feedback and measures performance.
 
@@ -54,7 +54,10 @@ Correctness only selects feedback and measures performance.
 The combined-data initialization is original nanochat SFT plus OpenMath and
 UltraChat, checkpoint 1,123. We use seed 42, 16 questions per global batch,
 16 attempts per question, temperature 1, unrestricted sampling, and a
-256-token generation limit. Validation uses the same 64 seed-42-shuffled
+256-token generation limit. A batch matches one RL step of Parts~3--4
+(16 questions $\times$ 16 attempts); we count batches rather than optimizer
+steps because batches without eligible supervision skip the update.
+Validation uses the same 64 seed-42-shuffled
 GSM8K training questions, excluded from SDPO rollouts. They may have appeared
 in SFT, so this is a holdout from SDPO training rather than an unseen benchmark.
 
@@ -185,11 +188,8 @@ model degraded by batch 20 and lost 27 of its 30 correct answers by batch 40.
 For original SFT, the starting checkpoint was also the best observed
 validation checkpoint; batch 20 is an intermediate checkpoint, not a
 validation-selected improvement. The original-SFT baseline here is 2.27\%
-under the matched 256-token protocol. Part Two reports 28/1,319 at 512 tokens,
-while Part Three reports 34/1,319 at the same stated 512-token limit.
-Those separate evaluations have an unresolved discrepancy; the generation
-limit alone cannot explain all differences among the three starting-SFT scores.
-Combined SFT likewise scores 381/1,319 in Part Two's 512-token evaluation
+under the matched 256-token protocol (see footnote~\ref{fn:sft-evaluations}).
+Combined SFT likewise scores 381/1,319 in Part~2's 512-token evaluation
 and 366/1,319 under this section's 256-token protocol. Within this section,
 changes are measured against the corresponding 256-token SFT evaluation.
 
@@ -303,106 +303,4 @@ evaluation and report collection finish. No performance gain is claimed yet.}
 
 \subsection{Comparison with our RL runs}
 \label{sec:p5-rl-comparison}
-\IfFileExists{matched_comparison.tex}{\input{matched_comparison}}{%
-We compare distillation with our correctness-based and shaped-reward RL runs
-using full-test greedy accuracy. All scores in
-Table~\ref{tab:p5-rl-distillation} use the 1,319-question GSM8K test split.
-The RL runs were evaluated with the upstream \texttt{chat\_eval}
-default of 512 new tokens; the distillation runs used 256. The RL launcher does not
-override that evaluation default. Accordingly, the table separates both
-SFT initialization and generation budget. Changes are relative to the
-corresponding SFT baseline under that method's evaluation protocol.
-
-\begin{table}[ht]
-\centering\small
-\begin{tabular}{lrrr}
-\toprule
-Model / training method & Correct & Accuracy & Change (pp)\\
-\midrule
-\multicolumn{4}{l}{\textbf{Original SFT initialization; 512-token evaluation (Parts Three/Four)}}\\
-Starting SFT, checkpoint 467 & 34 & 2.58\% & ---\\
-RL: correctness baseline & 198 & 15.01\% & $+12.43$\\
-RL: correctness + format & 223 & 16.91\% & $+14.33$\\
-RL: correctness + process & 198 & 15.01\% & $+12.43$\\
-RL: combined rewards & 214 & 16.22\% & $+13.65$\\
-\midrule
-\multicolumn{4}{l}{\textbf{Original SFT initialization; 256-token evaluation (Part Five)}}\\
-Starting SFT, checkpoint 467 & 30 & 2.27\% & ---\\
-Successful-peer SDPO, batch 20 & 5 & 0.38\% & $-1.90$\\
-Successful-peer SDPO, stopped batch 40 & 3 & 0.23\% & $-2.05$\\
-\midrule
-\multicolumn{4}{l}{\textbf{Combined-data SFT initialization; 256-token evaluation (Part Five)}}\\
-Starting SFT, checkpoint 1,123 & 366 & 27.75\% & ---\\
-Successful-peer SDPO, selected batch 20 & 365 & 27.67\% & $-0.08$\\
-Successful-peer SDPO, stopped batch 200 & 260 & 19.71\% & $-8.04$\\
-D32 guidance, selected batch 0 (SFT) & 366 & 27.75\% & $+0.00$\\
-D32 guidance + anchor, selected batch 5 & 350 & 26.54\% & $-1.21$\\
-\bottomrule
-\end{tabular}
-\caption{Our measured RL and distillation outcomes. Counts are out of 1,319;
-percentage-point changes use unrounded counts. Combined data means original
-SFT plus OpenMath and UltraChat. RL rows are final checkpoints after 467
-training batches; distillation rows identify selected or stopped checkpoints.
-The blocks are descriptive comparisons, not an equal-compute or fully matched
-decoding experiment.}
-\label{tab:p5-rl-distillation}
-\end{table}
-
-\paragraph{Shared initialization: RL improved the original SFT model; SDPO degraded it.}
-Both the Part Three RL baseline and original-SFT SDPO start directly from
-checkpoint 467, without prior RL on the distillation path. The baseline's
-greedy score rises by 164 correct answers, from 34/1,319 to 198/1,319
-($+12.43$ points), whereas SDPO loses 27 correct answers under its own
-protocol, from 30/1,319 to 3/1,319 ($-2.05$ points). Thus the measured RL
-run was substantially more successful at improving this initialization.
-The final reported scores differ by 14.78 points, but that gap also includes
-the 512-versus-256-token decoding difference. Even the starting SFT scores
-differ by four answers between evaluations; we do not silently treat the
-two protocols as identical or attribute that discrepancy to training.
-Neither does the token limit explain the separate 28-versus-34 discrepancy
-between Parts Two and Three, whose stated generation limits are both 512.
-We use the RL evaluation's own starting count for its reported improvement.
-
-Part Three's error analysis offers a plausible explanation for RL's gain:
-the model initially often omitted the required answer line, and RL quickly
-increased answer-line production and reduced truncation. Later, correctness
-also improved. Distillation's dense probability signal did not produce a
-similar measured benefit. However, we have not run the same paired error
-taxonomy on the distillation responses, so we cannot conclude that answer
-formatting alone explains the difference. Parts Three/Four also show that
-denser supervision is not automatically better: intermediate-value process
-rewards did not improve the full-test count over correctness-only RL.
-
-\paragraph{Different SFT initializations.}
-The stronger initialization was chosen to address SDPO's dependence on
-finding a correct solution among its 16 attempts, while the original-SFT
-SDPO run above provides the shared-initialization comparison with RL.
-Combined-data SFT already scores 27.75\%, above all original-SFT RL final
-scores (15.01--16.91\%). Its selected SDPO checkpoint retains 27.67\%,
-and the anchored D32 checkpoint scores 26.54\%, but both are below their
-own starting SFT model. Guidance-only selection returns the untouched SFT
-checkpoint, so its 27.75\% is not a distillation gain. These results support
-the value of the stronger SFT initialization in this study; they do not
-show that distillation beats RL. We have no RL run from combined SFT
-checkpoint 1,123, so that comparison remains unmeasured.
-
-\paragraph{Scope of the conclusion and hypothesis.}
-The measured runs favor correctness-based RL for improving original SFT,
-while neither peer SDPO nor verified D32 guidance improves combined SFT.
-The predicted 1--5-point gain over SFT is unsupported. The prediction of
-finishing within two points of RL is also unsupported for original-SFT
-SDPO under the reported protocols; a matched combined-SFT RL comparison
-cannot yet be assessed. We cannot identify the training objective alone
-as the cause: RL uses 467 batches and top-$k$ 50 sampling, whereas
-distillation uses full-policy sampling, conservative optimization and early
-stopping (40 or 200 batches for peer SDPO, 20 for D32 pilots). Teacher
-quality and cross-tokenizer approximation additionally affect D32 guidance.
-The runs have one seed, different compute budgets and different checkpoint
-selection rules. No paired significance test between RL and distillation
-is reported. The immediate follow-up is inference-only: evaluate saved original-SFT,
-RL and SDPO checkpoints with one identical 256-token decoder, source revision,
-prompt template and verifier, saving per-question outputs for paired comparisons.
-A further training experiment would compare RL and distillation from the same
-combined SFT checkpoint at matched training budgets. Neither comparison has
-been completed here.
-}
+\input{matched_comparison}

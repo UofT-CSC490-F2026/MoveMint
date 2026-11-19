@@ -83,9 +83,7 @@ model; selecting that checkpoint retains the SFT score, @@RLGAIN@@ points
 below RL, rather than producing a distillation gain.
 This comparison removes the 512-versus-256-token evaluation confound;
 it does not establish that the objective alone caused the difference.
-The older 34/1,319 SFT score from the 512-token RL evaluation is not used as
-the baseline for these 256-token improvements. Nor do we assume that the
-token limit alone explains every discrepancy among earlier SFT evaluations.
+For the earlier SFT evaluations, see footnote~\ref{fn:sft-evaluations}.
 
 Part Three's error analysis suggests that RL initially improves answer-line
 production and reduces truncation, followed by gains in correctness.

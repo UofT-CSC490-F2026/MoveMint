@@ -65,7 +65,6 @@ Other runner flags (added on `a4-p3`):
 - `chat_rl.py` also has `--seed` (0 = upstream seeds), `--stop-step` and `--wandb-group`.
 
 The Part 3 SFT start point is `--base a4-d20-sft-compare-s42-original --sft-tag a4-d20-sft-compare-s42-original --sft-step 467`.
-See `CLAUDE.md` §10 for the full commands and the smoke-test checklist.
 
 `--base` selects the run directory under `nanochat_cache/a4/` holding the SFT checkpoint and tokenizer
 (default `a4-d20-sft-compare-s42-original`). `--sft-step` is required. `--extra "..."` passes more `chat_rl` flags. The run refuses to reuse an existing `--run` name.

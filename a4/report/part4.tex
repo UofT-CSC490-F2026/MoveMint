@@ -2,7 +2,7 @@
 % Sources: a4/part3/HYPOTHESES.md (H4.1-H4.3 and outcomes), a4/part3/figures/part4/compare_runs.md (accuracy, paired tests),
 % a4/part3/figures/part4/compare_errors.md (mistake types, hacking audit, summary table), a4/part3/RUNS.md (runs, cost).
 % Regenerate: python compare_runs.py ... and python compare_errors.py ... (see a4/part3), then copy the PNGs to figures/part4/.
-% Also produced but not shown: figures/part4/mistakes_forest.png, figures/part4/hacking_audit.png (same data as the tables).
+% Also produced but not shown: figures/part4/errors_by_run.png (stacked outcome shares; same data as tab:p4-mistakes).
 \providecommand{\ans}{\texttt{\#\#\#\#}}
 \providecommand{\code}[1]{\texttt{\small #1}}
 \providecommand{\todo}[1]{\textcolor{red}{\textbf{[#1]}}}
@@ -30,8 +30,9 @@ task, and discuss the single rewards first. The reward runs (whose code adds onl
 baseline's) ran in other Modal workspaces, and Modal ran all three on H200s
 instead of the requested H100s, while the baseline ran on H100s (W\&B system metadata). Different GPUs, and even
 different machines with the same GPU, round slightly differently, so the runs sample different text from the first
-step: only 563--762 of 3,200 step-0 eval samples match the baseline's. Step-0 accuracy is unchanged (0.018--0.020 vs.\ 0.019), so this acts
-like a change of seed: it adds noise, not bias.
+step: only 563--762 of 3,200 step-0 eval samples match the baseline's. Step-0 accuracy is unchanged (0.018--0.020 vs.\ 0.019), so at the
+start this acts like a change of seed; we cannot rule out that the GPU type also changes training dynamics, which the
+hardware-matched check in Section~\ref{sec:p4-results} addresses for aborts.
 
 \paragraph{How we judge differences.} The analysis plan is pre-registered in \code{a4/part3/HYPOTHESES.md}.
 Primary metric: 8-sample accuracy on the 400 eval problems at step 420 (the last eval; amended before
@@ -159,7 +160,8 @@ are only 11\%, most of the gain comes from the rest (0.73 to 0.85). Because form
 shows that a reward gap between aborting and answering is enough; unlike Part~3's stop-token training
 (Section~\ref{sec:p3-stoptoken}), its effect lasts to step 420. Accuracy rises only +1.7 [$-$0.2, +3.6] (below the
 predicted 2 points, not below the baseline), because the recovered answers are mostly wrong: $\pcga$ is below the
-baseline's from step 180 to 360, as anticipated. Zero-signal groups fall from 45--54\% to about 18\%, missing the
+baseline's from step 180 to 360, as anticipated. Zero-signal groups (all-wrong or all-right) fall from the baseline's 45--54\% (steps 0--59 and 240--466) to about
+18\%, missing the
 predicted 15\%.
 
 \paragraph{A hardware-matched check.} Because the baseline ran on H100s, we also compare format with process, which share
@@ -195,7 +197,8 @@ Section~\ref{sec:p3-format}.}
 \paragraph{Combined (H4.3): not distinguishable from the best single reward; neither supported nor falsified.} Combined
 minus format is $-$0.4 [$-$2.7, +1.8] at step 420 (+1.2 [$-$1.0, +3.4] at 240) and $-$0.7 [$-$2.6, +1.3] on greedy (91
 problems only format, 82 only combined; $p=0.54$); combined minus process is +0.7 [$-$1.3, +2.7] and +1.2 [$-$0.8, +3.3]
-greedy ($p=0.28$). The effects do not add: $\pans$ lies between the single rewards (+5.3 vs.\ format's +8.1; ``$\ge$0.85''
+greedy ($p=0.28$). The effects do not add: combined's accuracy gain (+1.2) is below the sum of the single-reward gains
+(+1.7 + 0.5 = +2.2), though no difference here is distinguishable; $\pans$ lies between the single rewards (+5.3 vs.\ format's +8.1; ``$\ge$0.85''
 missed at five of seven evals) and $\pcga$ is unchanged (0.201). The weights explain why the format term only partly
 blocks the process exploit: an abort earns $0.2\cdot\mathrm{F1}$ and a completed wrong answer $0.1+0.2\cdot\mathrm{F1}$,
 so an abort with F1 0.8 (0.16) still beats a completed answer with F1 0.2 (0.14). Wrong samples earning process credit
@@ -212,14 +215,16 @@ six greedy comparisons and fails a Bonferroni correction ($p<0.0083$); it does n
 We apply Part~3's categories to every eval sample of every run, grouped into outcome classes, and report shares of
 \emph{all} samples (not of wrong samples, as in Table~\ref{tab:p3-errors}) so that one class cannot appear to grow merely
 because another shrank. All runs share the 400 eval problems, so each change is tested by a paired bootstrap
-(\code{a4/part3/compare\_errors.py}).
+(\code{a4/part3/compare\_errors.py}; Figure~\ref{fig:p4-mistakes}, Table~\ref{tab:p4-mistakes}).
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=\linewidth]{figures/part4/errors_by_run.png}
-\caption{Outcome of every eval sample (400 problems $\times$ 8) at steps 240 and 420. ``No answer line'' merges Part~3's
-three abort categories; ``other wrong reasoning'' merges wrong reasoning (other), no calculator use, question-number
-answers and ``close''; ``small slips'' merges text/calculator mismatches, sign and unit/scale errors.}
+\includegraphics[width=0.85\linewidth]{figures/part4/mistakes_forest.png}
+\caption{Change in each outcome class against the baseline at step 420, in points of all 3,200 eval samples (paired
+bootstrap over problems, 95\% intervals). Grey band: the largest gap between two identical baseline runs on that class
+(Table~\ref{tab:p3-runs}); only format's drop in aborts is larger than it. ``No answer line'' merges Part~3's three abort
+categories; ``other wrong reasoning'' merges wrong reasoning (other), no calculator use, question-number answers and
+``close''; ``small slips'' merges text/calculator mismatches, sign and unit/scale errors.}
 \label{fig:p4-mistakes}
 \end{figure}
 
@@ -243,8 +248,7 @@ Truncated                       & 0.000 & 0.000 & +0.0 [+0.0, +0.1]     & 0.002 
 \end{tabular}}
 \caption{Outcome classes at step 420 as shares of all 3,200 eval samples, with the change against the baseline in points
 (paired bootstrap, 95\% intervals). Run-to-run gap: the largest difference between two identical baseline runs on the
-same class (Table~\ref{tab:p3-runs}). Only format's change in aborts exceeds it. A forest plot of these changes is in
-\code{figures/part4/mistakes\_forest.png}.}
+same class (Table~\ref{tab:p3-runs}). Only format's change in aborts exceeds it (Figure~\ref{fig:p4-mistakes}).}
 \label{tab:p4-mistakes}
 \end{table}
 
@@ -294,8 +298,17 @@ problem counts, shaded by share of the row; in the bottom row, counts above the 
 
 Shaped rewards can be satisfied without solving the task~\cite{skalse2022}. Before the runs we named the signatures to
 look for: short guesses for the format bonus; calculator spam or plausible intermediates without an answer line for the
-process reward; and shaping reward rising while correctness stays flat. Table~\ref{tab:p4-hacking} checks them on all
-training rollouts (per-step curves: \code{figures/part4/hacking\_audit.png}).
+process reward; and shaping reward rising while correctness stays flat. Table~\ref{tab:p4-hacking} and
+Figure~\ref{fig:p4-hacking} check them on all training rollouts.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/part4/hacking_audit.png}
+\caption{Training dynamics of all four runs (20-step means over training rollouts). Total training reward is not
+comparable across reward functions, since shaped rewards add a bonus, so correctness (train accuracy) and the shaped
+bonus earned by wrong samples are plotted separately, with the hacking signatures of Table~\ref{tab:p4-hacking}.}
+\label{fig:p4-hacking}
+\end{figure}
 
 \begin{table}[h]
 \centering\small
@@ -328,7 +341,10 @@ the cheapest bonuses are honest wrong short answers. \textbf{No calculator spam}
 (2.59 format, 2.39 process, 2.33 baseline) and spam stays near 0.1\%. \textbf{The predicted process exploit appears,
 slowly}: wrong samples earning process credit without an answer line double from 6.8\% to 13.8\% (e.g.\ ``His partner
 has been teaching for 40$-$10=30'' and nothing more, earning 0.13). It never dominates, but it explains why process does
-not reduce aborts, and the combined reward blocks it only partly (Section~\ref{sec:p4-results}).
+not reduce aborts, and the combined reward blocks it only partly (Section~\ref{sec:p4-results}). \textbf{Training
+accuracy overstates the gains}: every shaped run's train accuracy sits above the baseline's late in training (0.227--0.233
+against 0.204), while eval accuracy differences are not distinguishable (Table~\ref{tab:p4-results}). SFT saw the
+training problems (Section~\ref{sec:p3-compare}), so we judge runs on eval accuracy only.
 
 \subsection{Summary}
 

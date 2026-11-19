@@ -2,14 +2,14 @@
 
 Single source of truth for runs and money. The engineer updates it at launch, stop, finish and kill.
 Costs come from Modal's usage page (not estimates) once a run ends.
-**Budget: target ≤ $250 total, hard cap $300** (of $500 credits). See CLAUDE.md §4.
+**Budget: target ≤ $250 total, hard cap $300** (of $500 credits).
 
 ## Calibration (fill after the H100 smoke test)
 | Quantity | Value | Source |
 |---|---|---|
 | RL sec/step (steady state, default config, 8×H100) | ? | first full run `rl.log` (L4 smoke ≠ H100 timing) |
 | In-training eval (400 problems × 8 samples), minutes | ? | smoke |
-| Full 467-step RL run, est. H100-h / $ | ? / ? | formula in CLAUDE.md §4 |
+| Full 467-step RL run, est. H100-h / $ | ? / ? | pre-run estimate; measured costs below |
 | Step-240 run, est. H100-h / $ | ? / ? | |
 | SFT run, H100-h / $ | ? / ? | |
 | Greedy GSM8K full-test eval, minutes | ? | |

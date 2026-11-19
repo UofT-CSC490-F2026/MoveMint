@@ -44,7 +44,7 @@ a4/.venv/Scripts/python.exe -X utf8 a4/part5/collect_matched_eval.py --tag origi
 The collector refuses incomplete or smoke results, checks the aggregate counts
 against all per-question records, and writes the report comparison only from
 matching 256-token scores. It forces a LaTeX rebuild so the newly generated
-comparison is included, then copies the PDF to `a4/report/a4.pdf`.
+comparison is included, then copies the PDF to `a4/a4.pdf`.
 
 The shaped-reward RL checkpoints are in teammates' Modal workspaces and are
 not available in the current workspace. Their historical 512-token scores

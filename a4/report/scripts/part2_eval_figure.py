@@ -1,7 +1,7 @@
 """Part Two benchmark figure from the committed evaluation results.
 
 Reads a4/outputs/eval/<tag>/results.json (written by a4/part2/modal_eval.py) and
-writes a4/report/eval_part2/benchmarks.pdf. Run from the repository root:
+writes a4/report/figures/part2/eval/benchmarks.pdf. Run from the repository root:
 
     python a4/report/scripts/part2_eval_figure.py
 """
@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parents[3]
 EVAL = ROOT / "a4/outputs/eval"
-OUT = ROOT / "a4/report/eval_part2/benchmarks.pdf"
+OUT = ROOT / "a4/report/figures/part2/eval/benchmarks.pdf"
 
 # (tag, legend label, colour): pretrained is a neutral reference; SFT runs use
 # categorical slots 1-4 of the validated reference palette, in fixed order.
