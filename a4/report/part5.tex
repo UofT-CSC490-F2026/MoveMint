@@ -14,6 +14,13 @@ starting checkpoint used by RL, to provide a shared-initialization comparison.
 The combined-data run tests SDPO from a stronger starting point; its absolute
 score cannot establish an advantage over RL trained from weaker original SFT.
 
+We tried self-distillation first because OpenMath-enhanced SFT had made our
+model stronger, so we expected it to supply useful feedback as its own
+teacher. The original hypothesis reserved an external teacher as a follow-up.
+D32's different vocabulary and published 12.74\% GSM8K score are relevant
+to the later external-teacher design, but were not the reason for our initial
+choice of self-distillation.
+
 \subsection{Hypothesis and method}
 Our preregistered hypothesis predicted a 1--5 percentage-point increase in
 GSM8K greedy accuracy over the starting SFT model, and performance within two
@@ -31,7 +38,12 @@ self-distillation. For each training question,
 the current student samples 16 attempts from the same model, rather than
 using 16 independently trained students. The existing GSM8K final-answer
 checker identifies successful attempts, and the shortest successful peer is
-added to the teacher's context. The teacher uses the same model parameters,
+added to the teacher's context. Choosing the shortest verified peer is our
+implementation heuristic, not a requirement of SDPO: it keeps feedback concise
+and leaves more context space. It can also favor answer-only shortcuts;
+final-answer verification does not certify the peer's reasoning, and we did
+not ablate shortest versus randomly selected successful peers.
+The teacher uses the same model parameters,
 with gradients stopped. On the student's sampled response prefixes, training
 minimizes the full-vocabulary reverse KL
 \[
@@ -72,6 +84,10 @@ distillation. Each uses one H100 for 15 batches and the same 467-batch linear
 learning-rate horizon. These pilots isolate EMA and successful-attempt
 inclusion under the common conservative settings; they do not isolate each
 change from the aggressive configuration.
+The EMA mechanism is motivated by SDPO's teacher regularization~\cite{sdpo},
+but decay 0.95 was chosen by hand, not copied from the paper. It retains
+95\% of the previous teacher and incorporates 5\% of the updated student,
+providing smoothing while allowing the teacher to track a short pilot.
 
 \begin{table}[ht]
 \centering
@@ -106,6 +122,9 @@ started fresh from the combined SFT checkpoint using the same global batch
 and conservative settings. It targeted one epoch (463 complete batches),
 evaluated and saved every 20 batches, and stopped if validation fell by at
 least 12.5 percentage points from its initial score.
+This hand-chosen threshold corresponds to eight fewer correct answers on
+64 questions. It was a coarse collapse detector after the initial failure,
+not a paper-derived setting or a statistical significance threshold.
 
 \begin{figure}[ht]
 \centering
@@ -280,6 +299,10 @@ questions D32 failed. Each loss is normalized by its own eligible-position
 count; prompts and calculator-forced tokens are masked. There is no
 correctness-based policy-gradient loss. The gate, anchor and their weights
 are experimental controls rather than safeguards guaranteed by the cited work.
+In particular, the external-loss weight 0.1 was chosen by hand to attenuate
+updates from the approximate cross-tokenizer guidance after the earlier
+degradation; it is not a value prescribed by GKD or Thinking Machines.
+It was held fixed across both variants and was not tuned in a weight sweep.
 
 The implementation supports two 20-batch pilots, two H100s each, using the
 same global batch, sampler, conservative learning rates and clipping as the
@@ -294,6 +317,11 @@ pilot. The normal entrypoint is smoke-only; no full epoch is automatically
 promoted. The larger validation set differs from the earlier 64-question
 protocol. The pair isolates the anchor, while comparison against earlier
 SDPO also changes teacher identity, eligibility and loss alignment.
+The four-answer threshold (1.5625 percentage points on 256 questions) and
+two-evaluation patience were also chosen by hand, not taken from a paper.
+They make this preservation experiment more sensitive to deterioration than
+the earlier eight-of-64 rule, while requiring the drop to persist across
+two checks; they do not constitute a statistical test.
 
 \IfFileExists{opd_results.tex}{\input{opd_results}}{%
 \paragraph{Pilot execution status.}

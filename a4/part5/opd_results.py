@@ -91,5 +91,10 @@ def latex(rows):
         else:
             lines.append('At least one selected checkpoint exceeded the starting SFT test count. '
                          'This is preliminary evidence requiring replication before longer training.')
-    lines.append('These are the matched 20-batch pilots; no full epoch was automatically launched.')
+    lines.append('Both runs were planned as 20-batch pilots and triggered the validation early-stop rule '
+                 'at that same batch cap. They completed normally; the recorded termination was not a '
+                 'budget or timeout interruption. We did not extend them to a full epoch because the '
+                 'validation deterioration failed our continuation criterion. The records do not '
+                 'establish that budget played no role in choosing the initial pilot length; nor do '
+                 'these results prove that a revised configuration could not benefit from longer training.')
     return '\n'.join(lines)+'\n'
