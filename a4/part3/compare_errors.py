@@ -254,6 +254,25 @@ def main():
         lines += [f"Paired change vs baseline at step {s} (run - baseline, points of all samples, bootstrap over "
                   "problems, 95% CI):", "", t.to_markdown(), ""]
 
+    # Hardware-matched pair: format and process ran on the same GPUs with identical step-0 samples, so their difference
+    # is free of the hardware change (report, Part 4 Setup). Abort = no answer line and not truncated.
+    pair = [n for n in names if short(n) in ("format", "process")]
+    if len(pair) == 2:
+        fe, pe = (read_jsonl(os.path.join(paths[names.index(n)], "eval_rank*.jsonl"))
+                  .assign(abort=lambda e: ~e.has_marker.astype(bool) & ~e.truncated.astype(bool)) for n in pair)
+        rows = []
+        for s in sorted(set(fe.step) & set(pe.step)):
+            row = {"step": s}
+            for col, lab in (("abort", "abort"), ("is_correct", "accuracy")):
+                p_ = pe[pe.step == s].groupby("example_idx")[col].mean()
+                f_ = fe[fe.step == s].groupby("example_idx")[col].mean().reindex(p_.index)
+                row[f"{lab} format / process"] = f"{f_.mean():.3f} / {p_.mean():.3f}"
+                row[f"{lab} format - process"] = fmt_ci(*paired_bootstrap(p_, f_))
+            rows.append(row)
+        lines += ["## Hardware-matched pair: format - process on the eval set (same GPUs, identical step-0 samples)", "",
+                  "Points of all eval samples, paired bootstrap over problems, 95% CI.", "",
+                  pd.DataFrame(rows).to_markdown(index=False), ""]
+
     # Forest plot: change in each outcome class vs the baseline at the last step, with the run-to-run band
     classes = [c for c in COARSE_ORDER if c != "truncated"]
     gaps = run_gap(base_common, rerun_ev, common, classes) if rerun_ev is not None else {}

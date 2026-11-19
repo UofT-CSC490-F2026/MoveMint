@@ -2,3 +2,5 @@ workspace,app_id,app,dates,run,gpu,gpu_hours,gpu_usd,cpu_usd,memory_usd,other_us
 karkabbage,ap-B4f58MjQbjmHoRygW9fYCu,movemint-a4-rl,2026-11-14,a4-rl-process,H100,9.94,39.25,1.88,1.91,0.0,43.04,billed 9.94 H100-h vs status.json 9.92
 karkabbage,ap-kVY42Gt9Qw4c7ittfAGXES,movemint-a4-rl,2026-11-14,a4-rl-format,H100,9.54,37.67,1.81,1.83,0.0,41.31,billed 9.54 H100-h vs status.json 9.52
 karkabbage,ap-vo3rRSP5knVXU3tLE9GQfL,movemint-a4-rl,2026-11-14,,A10G,0.08,0.09,0.02,0.02,0.0,0.12,
+karkabbage,ap-iQsKh4ZyKAnzQsLZpDthAd,movemint-a4-rl,2026-11-18,,A10G,0.1,0.11,0.02,0.03,0.0,0.16,
+karkabbage,ap-mvI8Kg3iHh8p67qmBj5Rdn,movemint-a4-rl,2026-11-18,a4-rl-stoptoken,H100,8.52,33.65,1.61,1.64,0.0,36.9,billed 8.52 H100-h vs status.json 8.49

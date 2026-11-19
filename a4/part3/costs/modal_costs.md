@@ -8,6 +8,7 @@ Sources: modal_costs_alessiacodes.csv, modal_costs_erinkim16.csv, modal_costs_ka
 | a4-rl-combined    | erinkim16    | H100  |        9.47 |       41.04 |
 | a4-rl-format      | karkabbage   | H100  |        9.54 |       41.31 |
 | a4-rl-process     | karkabbage   | H100  |        9.94 |       43.04 |
+| a4-rl-stoptoken   | karkabbage   | H100  |        8.52 |       36.90 |
 
 Apps not matched to a run (smoke tests, evals, aborted launches):
 
@@ -15,8 +16,8 @@ Apps not matched to a run (smoke tests, evals, aborted launches):
 |:-------------|-------:|------------:|
 | alessiacodes |     45 |      306.67 |
 | erinkim16    |     18 |       60.53 |
-| karkabbage   |      1 |        0.12 |
+| karkabbage   |      2 |        0.28 |
 
-**Total: $558.80** (runs $191.48, other $367.32), every app in each workspace's export, including work for other assignments.
+**Total: $595.86** (runs $228.38, other $367.48), every app in each workspace's export, including work for other assignments.
 
-**A4 only** (apps starting on or after 2026-11-11, the A4 pretraining launch): $439.50; of which `movemint-a4-rl` (Parts 3-4): $222.78.
+**A4 only** (apps starting on or after 2026-11-11, the A4 pretraining launch): $476.56; of which `movemint-a4-rl` (Parts 3-4): $259.84.
