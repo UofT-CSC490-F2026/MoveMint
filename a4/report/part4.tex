@@ -2,6 +2,7 @@
 % Sources: a4/part3/HYPOTHESES.md (H4.1-H4.3 and outcomes), a4/part3/figures/part4/compare_runs.md (accuracy, paired tests),
 % a4/part3/figures/part4/compare_errors.md (mistake types, hacking audit, summary table), a4/part3/RUNS.md (runs, cost).
 % Regenerate: python compare_runs.py ... and python compare_errors.py ... (see a4/part3), then copy the PNGs to figures/part4/.
+% Also produced but not shown: figures/part4/mistakes_forest.png, figures/part4/hacking_audit.png (same data as the tables).
 \providecommand{\ans}{\texttt{\#\#\#\#}}
 \providecommand{\code}[1]{\texttt{\small #1}}
 \providecommand{\todo}[1]{\textcolor{red}{\textbf{[#1]}}}
@@ -12,138 +13,96 @@
 \section{Part Four: Introducing a More Complex Reward System}
 \label{sec:part4}
 
-This part uses the terms and metrics defined in Section~\ref{sec:part3} (answer line, $\pans$, $\pcga$, abort,
-8-sample accuracy, zero-signal group). Part~3 found three patterns that upstream's 0/1 reward cannot act on
-(Section~\ref{sec:p3-errors}). First, the model increasingly \emph{aborts}: it stops mid-calculation without an answer
-line, rising from 20\% to 37\% of wrong samples, at the highest rate after non-integer intermediate results. An abort
-earns the same zero as a completed wrong answer. Second, most errors are setup errors: 42\% of wrong samples end on a
-correctly computed but wrong value (``wrong setup''), and a further 9\% stop at one of the reference's intermediate
-values, yet the reward cannot distinguish a solution one step short from one that is nonsense. Third, 51\% of groups are
-zero-signal (49\% all wrong) and contribute \emph{no gradient}.
-We designed a \emph{format} reward for the first pattern and a \emph{process} reward for the second; both also act on the
-third. A \emph{combined} run uses both.
+This part uses the terms of Section~\ref{sec:part3}. Part~3 found three patterns that upstream's 0/1 reward cannot act
+on: \textbf{aborts} (stopping mid-calculation without an answer line, rising from 20\% to 37\% of wrong samples, most
+often after non-integer results) earn the same zero as completed wrong answers; \textbf{setup errors} dominate (42\% of
+wrong samples are ``wrong setup'' and 9\% stop at a reference intermediate), yet the reward cannot tell a solution one
+step short from nonsense; and \textbf{51\% of groups are zero-signal}. We designed a \emph{format} reward for the first,
+a \emph{process} reward for the second (both act on the third), and a \emph{combined} reward.
 
 \subsection{Setup}
 \label{sec:p4-setup}
 
-Every Part~4 run uses the Part~3 configuration unchanged (Table~\ref{tab:p3-setup}): the same SFT checkpoint (step 467),
-467 steps, the same problem order and sampling seeds, and 4$\times$H100; only \code{--reward} differs. The reward runs
-use commit \code{3bea282}, which adds to the baseline's commit (\code{e12fd90}) only the reward registry, its tests,
-extra logging and an evaluation script; the training path for the default reward is unchanged. The runs used three
-Modal workspaces (baseline; format and process; combined). Although the sampling code, checkpoint and seeds are the
-same, only 563 (format, process) and 762 (combined) of the 3,200 step-0 eval samples are identical to the baseline's,
-against 3,200 for the baseline's own 8-GPU rerun in the same workspace (\code{a4/part3/noise\_check.py}). Something in
-the execution environment that we could not identify changes the sampled tokens. Step-0 accuracy is unaffected (0.018--0.020 against 0.019),
-so this acts like a change of seed: it adds run-to-run variation rather than bias. We compare four reward configurations: run~\#1, the original reward (\code{a4-rl-baseline-r2}, Part~3);
-run~\#2, all new rewards together (\code{a4-rl-combined}); and runs~\#3 and~\#4, each new reward alone alongside correctness
-(\code{a4-rl-format}, \code{a4-rl-process}). We read ``each in its own environment'' as one training run per reward,
-on the same GSM8K task and data, rather than as a new task or dataset per reward: this keeps every comparison with the
-baseline to a single change, the reward. We follow the assignment's numbering but present the single rewards
-first, because the combined run is easiest to interpret once each component's effect is known. Rewards are entries in a registry
-(\code{a3/nanochat/tasks/gsm8k\_rewards.py}) selected by \code{--reward}. Each returns named components whose sum is the
-scalar reward, and every component is logged per rollout and to W\&B, so correctness is always recorded separately from
-the shaping terms. The default, \code{correct}, is upstream's reward unchanged. Runs are compared on correctness only,
-never on total reward.
+All runs use the Part~3 configuration (Table~\ref{tab:p3-setup}) and differ only in \code{--reward}: run~\#1 is the
+baseline (\code{a4-rl-baseline-r2}), run~\#2 uses all new rewards (\code{a4-rl-combined}), and runs~\#3--4 add one each
+(\code{a4-rl-format}, \code{a4-rl-process}). We read ``each in its own environment'' as one run per reward on the same
+task, and discuss the single rewards first. The reward runs (commit \code{3bea282}, which adds only the reward functions,
+tests and logging to the baseline's \code{e12fd90}) ran in other Modal workspaces, where only 563--762 of 3,200 step-0
+eval samples match the baseline's despite identical code and seeds; step-0 accuracy is unchanged (0.018--0.020 vs.\
+0.019), so this acts like a change of seed.
 
-We fixed the analysis before any Part~4 run and committed it to \code{a4/part3/HYPOTHESES.md}. The primary metric is
-per-problem accuracy over all 8 samples of the in-training eval (400 test problems, temperature 1.0), compared with the
-baseline at the same step by a paired bootstrap over problems~\cite{miller2024}. We resample problems rather than
-samples because the 8 samples of one problem are not independent. A difference is ``not distinguishable'' when its 95\%
-interval includes zero. Before the runs we expected a minimum detectable effect of about 2 points, from Part~3's
-within-run standard error of 0.7 points (Section~\ref{sec:p3-noise}). Between different runs the intervals turned out
-wider, about $\pm$1.9 points: the bootstrap standard errors of the three run-versus-baseline differences are 0.96--1.01
-points, against 0.72 between two checkpoints of the baseline, so the minimum detectable effect between runs is 2.7--2.8
-points. These intervals still treat each run's weights as fixed. Two baseline runs with identical settings differ by
-more (Table~\ref{tab:p3-runs}): up to 2.6 points of accuracy, 6.8 of $\pans$, 7.0 of aborts and 7.6 of small slips.
-We therefore add a rule that was not pre-registered: a difference is attributed to a reward only if its interval
-excludes zero \emph{and} it exceeds the gap between the two identical runs on the same metric. The verdicts on
-H4.1--H4.3 use the pre-registered rule; where the added rule changes the reading, we say so. The hypotheses originally named
-step 240, since we planned to stop runs there to save budget. Before launch we amended the plan to run all 467 steps,
-matching the original RL configuration, and to compare at step 420, the last in-training eval; step 240 remains
-a mid-run check. The secondary metric is greedy accuracy of the final
-checkpoint on the full test set (1,319 problems), compared per problem with a paired bootstrap and McNemar's exact
-test~\cite{dietterich1998}. Each run has one seed, so no interval below includes seed variance.
-
-\paragraph{Cost.} Running to completion roughly doubled the cost of each run, to \$41--43 metered on Modal
-(Table~\ref{tab:p4-summary}): \$125.39 for the three reward runs, against the \$70 we had planned for runs stopped at
-step 240. We judged the extra cost worthwhile so that every run follows the same training configuration and can be compared at
-its final checkpoint. All RL compute for Parts~3 and~4, including the baseline (\$66.09), a preempted 8-GPU attempt
-(\$28.19), smoke tests and the baseline's re-evaluation, came to \$222.78, plus about \$37 for Part~3's
-stop-token test (Section~\ref{sec:p3-stoptoken}).
+\paragraph{Analysis plan (pre-registered in \code{a4/part3/HYPOTHESES.md}).} Primary metric: 8-sample accuracy on the 400
+eval problems at step 420 (the last eval; amended before launch from step 240, which remains a mid-run check), paired
+against the baseline by a bootstrap over problems~\cite{miller2024}, since a problem's 8 samples are dependent.
+Secondary: greedy accuracy on all 1,319 test problems, paired per problem (bootstrap and McNemar's exact
+test~\cite{dietterich1998}). A difference is ``not distinguishable'' if its 95\% interval includes zero; between runs the
+bootstrap SE is 0.96--1.01 points, so the minimum detectable effect is about 2.7 points. Because two identical baseline
+runs differ by more (Table~\ref{tab:p3-runs}), we add one rule that was not pre-registered: a reward gets credit for a
+change only if it also exceeds that run-to-run gap. Verdicts follow the pre-registered rule; we note where the added one changes the reading. One seed per run, so no interval includes seed variance.
 
 \subsection{The reward systems}
 
-Let $c\in\{0,1\}$ denote upstream's correctness reward. The \textbf{format reward} adds a fixed bonus for a well-formed
-answer line:
+With $c\in\{0,1\}$ upstream's correctness reward, the \textbf{format reward} adds a bonus for a parseable answer line on
+the last line (so text after the answer earns nothing):
 \begin{equation}
   r_{\text{format}} = c + 0.1\cdot\mathbf{1}[\text{the last line of the response is a parseable answer line}].
 \end{equation}
-The bonus requires a number after the marker and requires it on the last line, so text after the answer earns nothing.
-An aborted sample now earns 0.1 less than a completed wrong sibling and so receives a negative advantage relative to it,
-rather than the same one. Re-scoring the baseline's rollouts with this reward reduces zero-signal groups from 51\% to 9\%.
-
-The \textbf{process reward} gives partial credit for correct intermediate values. GSM8K reference solutions annotate
-every calculation as \code{<<expr=result>>}~\cite{cobbe2021}, which yields rule-based step labels at no cost. Math-Shepherd~\cite{wang2024shepherd} also builds process labels
-without human annotation, by estimating whether a step leads to the correct answer; ours is simpler and checks values
-against the reference instead. With
-$V_\text{ref}$ the set of these results and $V_\text{model}$ the set of numbers returned by the model's calculator calls,
+An abort now earns 0.1 less than a completed wrong sibling and so gets a negative advantage relative to it. The
+\textbf{process reward} gives partial credit for correct intermediate values, using GSM8K's \code{<<expr=result>>}
+annotations~\cite{cobbe2021} as free rule-based step labels (simpler than Math-Shepherd's automatically estimated
+labels~\cite{wang2024shepherd}). With $V_\text{ref}$ the reference results and $V_\text{model}$ the model's calculator
+results,
 \begin{equation}
   r_{\text{process}} = c + 0.2\cdot\begin{cases} 1 & \text{if } c=1,\\ \mathrm{F1}(V_\text{model}, V_\text{ref}) & \text{otherwise.}\end{cases}
 \end{equation}
-Numbers are compared as values rather than strings (\code{16.0} matches \code{16}, \code{1,600} matches \code{1600}) after
-rounding to four decimals, so that \code{2500000} does not match \code{2500000.5}. We use F1 rather than recall so that
-issuing extra calculator calls lowers precision instead of fishing for matches. A correct answer always receives the full
-0.2, so a correct solution that takes a different route from the reference is never paid less. Re-scored, the process
-reward gives reward variance to 81\% of the baseline's all-wrong groups and reduces zero-signal groups from 51\% to 12\%.
-The \textbf{combined reward} is $c + 0.1\cdot\text{format} + 0.2\cdot\text{process}$; the best wrong answer earns at most
-0.3, so correctness always dominates, and re-scored only 4\% of groups would lack signal.
+Values are compared numerically after rounding to four decimals (\code{1,600} matches \code{1600}; \code{2500000} does not
+match \code{2500000.5}). F1 rather than recall penalizes calculator spam, and a correct answer always gets the full 0.2,
+so an alternative correct route is never paid less. The \textbf{combined reward} is $c+0.1\cdot\text{format}+0.2\cdot
+\text{process}$; the best wrong answer earns 0.3, so correctness always dominates. Re-scoring the baseline's rollouts,
+zero-signal groups fall from 51\% to 9\% (format), 12\% (process) and 4\% (combined).
 
-Sixteen unit tests in \code{test\_gsm8k\_rewards.py} include attempts to game each reward: a bare guess
-(\code{\#\#\#\# 5}) earns only the format bonus, stopping without an answer never earns more than answering, flooding the
-calculator lowers the process score, and no shaped reward changes what counts as correct. We kept both shaping weights
-small because nanochat's advantage is not divided by the group's standard deviation (Part~1;
-see also~\cite{liu2025drgrpo}), so a larger reward spread scales the update much as a larger learning rate would. Rule-based rewards follow DeepSeek-R1, which combined an accuracy reward with a
-format reward and avoided neural reward models because of reward hacking~\cite{deepseekr1}. Neither of our shaping terms is
-potential-based~\cite{ng1999}, so either can in principle change the optimal policy; Section~\ref{sec:p4-hacking} checks
-whether it did.
+Each reward is a function in \code{a3/nanochat/tasks/gsm8k\_rewards.py}, selected by \code{--reward}, that returns named components, all logged per
+rollout and to W\&B, so correctness is recorded separately and runs are compared on correctness only. Sixteen unit tests
+include gaming attempts: a bare guess earns only the format bonus, stopping never earns more than answering, calculator
+spam lowers the process score, and no shaping term changes what counts as correct. The weights are small because nanochat, unlike GRPO~\cite{shao2024}, does not divide advantages by the group's standard deviation
+(Part~1; see also~\cite{liu2025drgrpo}), so reward spread
+scales the update like a learning rate. Rule-based rewards follow DeepSeek-R1, which paired accuracy with a format reward
+to avoid reward hacking by neural reward models~\cite{deepseekr1}. Neither shaping term is potential-based~\cite{ng1999},
+so either could change the optimal policy; Section~\ref{sec:p4-hacking} checks whether it did.
 
 \subsection{Hypotheses}
 
-Each hypothesis (H4.1--H4.3) and its falsification condition were committed to \code{HYPOTHESES.md} before the
-run it predicts. The thresholds below are the amended ones, evaluated at step 420 against the baseline's values there:
-accuracy 0.152, $\pans=0.762$ and $\pcga=0.200$.
+Each hypothesis was committed before its run (Table~\ref{tab:p4-hyp}); thresholds are the amended ones, at step 420
+against the baseline's accuracy 0.152, $\pans=0.762$ and $\pcga=0.200$. For H4.1 we expected a small accuracy gain: aborts
+occur where the model is usually wrong, so if recovered answers are right 5--15\% of the time, 14 points of $\pans$ are
+worth only 0.7--2.1 points. H4.2 rests on prior evidence for step-level signal. On GSM8K, process-based feedback matched outcome-based feedback
+on final-answer errors but reduced reasoning errors~\cite{uesato2022}; step-level reward models select correct MATH
+solutions better than outcome-trained ones~\cite{lightman2024}; and DeepSeekMath found GRPO with process supervision
+better than with outcome supervision~\cite{shao2024}. All three use human step labels or learned reward models, whereas
+ours is a rule-based proxy. In our own rollouts the credit points in a useful direction: a problem's mean wrong-sample F1
+correlates with its solve rate ($r=0.26$). We named two risks in advance: it pays only for the reference's route, and it can be
+gamed by computing plausible intermediates and stopping without an answer line.
 
-\paragraph{H4.1: the format reward stops the abort drift and recovers lost accuracy.} If the bonus holds $\pans$ high
-while $\pcga$ improves as in the baseline, accuracy should rise. We predicted $\pans\ge0.85$ at every eval from step 60,
-accuracy at least 2 points above the baseline's, and at most 15\% zero-signal groups; the hypothesis is falsified if
-$\pans$ is not at least 5 points above the baseline's or if accuracy falls below it. We expected the accuracy gain to be
-small. Part~3 showed that aborts occur where the model is usually wrong: answers reached through a non-integer
-intermediate are correct 3--5\% of the time. If recovered answers are right 5--15\% of the time, 14 points of $\pans$ are
-worth only 0.7--2.1 points of accuracy. Format rewards are standard alongside accuracy rewards~\cite{deepseekr1}. Here the
-run also serves as an indirect test of Part~3's conjecture that aborts persist because the decision to stop is never
-penalized.
-
-\paragraph{H4.2: the process reward improves reasoning on hard problems.} Partial credit for intermediate values supplies
-gradient in all-wrong groups, and among wrong samples it points in a useful direction: a problem's mean wrong-sample F1
-correlates with its solve rate ($r=0.26$). It also targets the largest error class directly. Step-level signal has a
-record on this task. Uesato et al.\ compared outcome- and process-based feedback on GSM8K and found similar final-answer
-error rates, but fewer reasoning errors with process-based feedback~\cite{uesato2022}; Lightman et al.\ found that reward
-models trained on step-level labels select correct MATH solutions better than outcome-trained ones~\cite{lightman2024};
-and DeepSeekMath found GRPO with process supervision better than with outcome supervision~\cite{shao2024}. All three rely
-on human step labels or learned step-level reward models, whereas ours is a rule-based proxy built from the dataset's
-calculator annotations. We
-predicted higher accuracy than the baseline (the primary test, also checked on the 265 eval problems with at least three
-reference steps), $\pcga$ at least 2 points higher, and a fall of at least 5 points in the share of wrong samples that
-are ``wrong setup'' or ``stopped at an intermediate step''. The hypothesis is falsified if $\pcga$ does not rise or those
-shares do not fall. We named two risks in advance: the reward pays only for the reference's route, and it can be gamed by
-computing plausible intermediates and stopping without an answer line, since the process score does not require one.
-
-\paragraph{H4.3: the combined reward is at least as good as the best single reward.} The two rewards act on different
-factors of accuracy, and the format term should block the process reward's stop-without-answer exploit. The caveat is
-scale: the combined reward has the largest spread (mean $|$advantage$|$ 0.188 against 0.144 on re-scored rollouts), so a
-gain could partly reflect a larger effective learning rate. The hypothesis is falsified if the combined run's
-8-sample accuracy is below the best single reward's with a 95\% interval that excludes zero; a difference whose interval
-includes zero neither supports nor falsifies it.
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth} >{\raggedright\arraybackslash}p{0.37\linewidth} >{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\toprule
+\textbf{Hypothesis} & \textbf{Prediction} & \textbf{Falsified if} \\
+\midrule
+H4.1 format stops the abort drift and recovers accuracy & $\pans\ge0.85$ at every eval from step 60; accuracy $\ge$2
+points above baseline; $\le$15\% zero-signal groups & $\pans$ not $\ge$5 points above baseline, or accuracy below it \\
+H4.2 process improves reasoning on hard problems & higher accuracy (also on the 265 problems with $\ge$3 reference
+steps); $\pcga$ $\ge$2 points higher; ``wrong setup'' + ``stopped at an intermediate step'' share of wrong samples down
+$\ge$5 points & $\pcga$ does not rise, or those shares do not fall \\
+H4.3 combined $\ge$ best single reward & effects add, since the rewards act on different factors of accuracy; format
+blocks process's stop-without-answer exploit & combined accuracy below the best single reward with an interval excluding
+zero \\
+\bottomrule
+\end{tabular}
+\caption{Pre-registered hypotheses (\code{a4/part3/HYPOTHESES.md}), as amended before launch. ``Accuracy'' is 8-sample
+accuracy, paired against the baseline.}
+\label{tab:p4-hyp}
+\end{table}
 
 \subsection{Results against the baseline}
 \label{sec:p4-results}
@@ -151,236 +110,181 @@ includes zero neither supports nor falsifies it.
 \begin{figure}[h]
 \centering
 \includegraphics[width=\linewidth]{figures/part4/curves_by_run.png}
-\caption{In-training eval for all four runs (400 test problems, 8 samples each, temperature 1.0): accuracy, the
-answer-line rate $\pans$, and the accuracy of samples that produce an answer line, $\pcga$. Shaded: 95\% intervals from
-a bootstrap over problems for each run separately; they treat each run's weights as fixed, so they understate the
-uncertainty in a difference between runs (Section~\ref{sec:p3-noise}).}
+\caption{In-training eval for all four runs (400 test problems, 8 samples, temperature 1.0): accuracy, $\pans$ and
+$\pcga$. Shaded: per-run 95\% bootstrap intervals over problems, which treat each run's weights as fixed and so
+understate the uncertainty of a difference between runs (Section~\ref{sec:p3-noise}).}
 \label{fig:p4-curves}
 \end{figure}
 
 \begin{table}[h]
 \centering\small
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}l cccc@{}}
 \toprule
-& \textbf{Baseline} & \textbf{Format} & \textbf{Process} & \textbf{Combined} \\
+\textbf{Step 420} & \textbf{Baseline} & \textbf{Format} & \textbf{Process} & \textbf{Combined} \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Step 420 (pre-registered comparison)}} \\
 Accuracy (8 samples)              & 0.152 & 0.169 & 0.157 & 0.164 \\
 \quad paired $\Delta$ vs baseline & --    & +1.7 [$-$0.2, +3.6] & +0.5 [$-$1.3, +2.4] & +1.2 [$-$0.8, +3.2] \\
+\quad at step 240                 & --    & +0.5 [$-$1.5, +2.6] & +0.8 [$-$1.2, +2.9] & +1.7 [$-$0.3, +3.8] \\
 $\pans$                           & 0.762 & 0.844 & 0.748 & 0.816 \\
 \quad paired $\Delta$ vs baseline & --    & +8.1 [+5.5, +10.8] & $-$1.4 [$-$4.1, +1.2] & +5.3 [+2.6, +8.1] \\
+\quad at step 240                 & --    & +15.6 [+13.2, +18.2] & +6.7 [+4.0, +9.3] & +10.1 [+7.4, +12.8] \\
 $\pcga$                           & 0.200 & 0.200 & 0.210 & 0.201 \\
 Accuracy, $\ge$3 reference steps  & 0.095 & 0.103 & 0.091 & 0.103 \\
 \quad paired $\Delta$ vs baseline & --    & +0.8 [$-$1.3, +2.9] & $-$0.5 [$-$2.4, +1.4] & +0.8 [$-$1.4, +3.0] \\
 pass@8                            & 0.335 & 0.357 & 0.335 & 0.347 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Step 240 (mid-run check)}} \\
-Accuracy (8 samples)              & 0.138 & 0.143 & 0.146 & 0.155 \\
-\quad paired $\Delta$ vs baseline & --    & +0.5 [$-$1.5, +2.6] & +0.8 [$-$1.2, +2.9] & +1.7 [$-$0.3, +3.8] \\
-$\pans$                           & 0.743 & 0.900 & 0.810 & 0.844 \\
-\quad paired $\Delta$ vs baseline & --    & +15.6 [+13.2, +18.2] & +6.7 [+4.0, +9.3] & +10.1 [+7.4, +12.8] \\
-$\pcga$                           & 0.186 & 0.159 & 0.181 & 0.184 \\
-Accuracy, $\ge$3 reference steps  & 0.081 & 0.080 & 0.075 & 0.096 \\
-\quad paired $\Delta$ vs baseline & --    & 0.0 [$-$2.0, +2.0] & $-$0.6 [$-$2.5, +1.3] & +1.5 [$-$0.8, +3.9] \\
-pass@8                            & 0.328 & 0.335 & 0.340 & 0.343 \\
+Greedy, full test (1,319)         & 15.01\% & 16.91\% & 15.01\% & 16.22\% \\
+\quad paired $\Delta$ vs baseline & -- & +1.9 [+0.2, +3.7] & +0.0 [$-$2.0, +1.9] & +1.2 [$-$0.8, +3.2] \\
+\quad only run / only baseline right; McNemar $p$ & -- & 84 / 59; 0.044 & 84 / 84; 1.0 & 99 / 83; 0.27 \\
 \bottomrule
-\end{tabular}
-\caption{In-training eval (400 test problems, 8 samples, temperature 1.0) at the pre-registered comparison step and the
-mid-run check. $\Delta$ is run minus baseline in points, from a paired bootstrap over problems, with 95\% intervals.}
+\end{tabular}}
+\caption{In-training eval at the pre-registered step 420 (with step 240 as a mid-run check) and greedy evaluation of the
+final checkpoints. $\Delta$: run minus baseline in points, paired bootstrap over problems, 95\% intervals. The baseline's
+final checkpoint was re-evaluated per problem for the greedy pairing and reproduced its 198/1319 exactly.}
 \label{tab:p4-results}
 \end{table}
 
-\paragraph{Format (H4.1): the mechanism works; the accuracy gain is not distinguishable.} The format run holds the
-answer-line rate high throughout (Figure~\ref{fig:p4-curves}): $\pans$ stays between 0.84 and 0.94 from step 60
-onward, while the baseline's drifts down to 0.62--0.76. The paired gap is +15.6 points at step 240 and +8.1 at
-step 420, so the falsification condition is not met, although the strict ``$\ge$0.85 at every eval'' is missed by under
-a point at three evals. The step-240 gap is more than twice the largest gap between the two identical baselines (6.8
-points); the step-420 gap only just exceeds it. The reward removes the abort pattern that Part~3 identified: late in training, 84\% of rollouts
-with a non-integer calculator result still produce an answer line, against 52\% in the baseline
-(Figure~\ref{fig:p4-nonint}). Since only about 11\% of rollouts contain a non-integer result, most of the gain comes
-from rollouts without one, where the late answer-line rate rises from 0.73 to 0.85. Once an abort earns 0.1 less than a
-completed wrong answer, the model largely stops aborting. The format reward still puts no gradient on the end token,
-so it shows only that a reward difference between aborting and answering is enough. Part~3's direct test of the
-mechanism (Section~\ref{sec:p3-stoptoken}), which trains the end token with the reward unchanged, cuts aborts even
-further through step 240 but reverses by step 300, whereas the format reward's effect lasts to step 420. Accuracy, however, rises by only +1.7 [$-$0.2, +3.6]
-points at step 420 (+0.5 at step 240), below the predicted 2 points and with an interval that includes zero. The result is
-not distinguishable, and since accuracy is not below the baseline's, H4.1 is not falsified. The likely reason is visible in
-$\pcga$, which is lower than the baseline's from step 180 to 360 and equal at step 420: the answers the reward recovers
-are mostly wrong (Section~\ref{sec:p4-mistakes}), as the amendment anticipated. Zero-signal groups fall from 45--54\% to
-about 18\%, short of the predicted 15\%; the re-scored estimate of 9\% did not account for the policy itself changing.
+\paragraph{Format (H4.1): the mechanism works; the accuracy gain is not distinguishable; not falsified.} $\pans$ stays at
+0.84--0.94 from step 60, while the baseline's drifts to 0.62--0.76 (Figure~\ref{fig:p4-curves}): +15.6 points at step 240,
+more than twice the 6.8-point gap between identical baselines, and +8.1 at step 420, just beyond it (``$\ge$0.85 at every
+eval'' is missed by under a point at three evals). It removes Part~3's abort pattern: late in training 84\% of rollouts
+with a non-integer result still write an answer line, against 52\% (Figure~\ref{fig:p4-nonint}), and since such rollouts
+are only 11\%, most of the gain comes from the rest (0.73 to 0.85). Because format puts no gradient on the end token, it
+shows that a reward gap between aborting and answering is enough; unlike Part~3's stop-token training
+(Section~\ref{sec:p3-stoptoken}), its effect lasts to step 420. Accuracy rises only +1.7 [$-$0.2, +3.6] (below the
+predicted 2 points, not below the baseline), because the recovered answers are mostly wrong: $\pcga$ is below the
+baseline's from step 180 to 360, as anticipated. Zero-signal groups fall from 45--54\% to about 18\%, missing the
+predicted 15\%.
 
-\paragraph{Process (H4.2): falsified on the pre-registered measure; not supported on the cleaner one.} Accuracy changes by +0.5 [$-$1.3, +2.4] points at step 420 and by $-$0.5 [$-$2.4,
-+1.4] on problems with at least three reference steps; neither is distinguishable from zero. $\pcga$ is 0.210 against
-0.200, below the predicted 2-point gain, and since $\pans$ is not lower ($-$1.4 [$-$4.1, +1.2]) this small rise is not a
-selection effect. The targeted errors did not fall on the pre-registered measure. ``Wrong setup'' and ``stopped at an
-intermediate step'' make up 51.2\% of late-phase wrong rollouts against the baseline's 48.0\%, up 3 points rather than
-down 5, which meets the falsification condition. Part of that rise comes from the smaller abort share in the
-denominator, so we also checked the cleaner measure, shares of all eval samples at step 420
-(Table~\ref{tab:p4-mistakes}). There the two classes together \emph{fall}, but by only 2.4 points (0.449 against
-0.473), short of the predicted 5, and neither class's change excludes zero. On that measure the prediction is not
-supported rather than falsified. The original hypothesis also predicted higher rollout accuracy on training problems
-with at least four reference steps. That holds nominally: +1.7 [+1.2, +2.2] points over the run, paired by problem.
-But the format run, which does not target long problems, gains +1.5 [+1.0, +2.1], and the 8-GPU rerun of the
-baseline is +1.5 [+0.8, +2.2] above our baseline on the same problems through step 252, so the gain is within
-run-to-run variation (\code{compare\_errors.md}). The extra gradient was delivered: zero-signal groups fall to
-6--14\%, and 58\% of wrong samples earn some process credit. It did not turn into accuracy, and on test problems it did
-not even move the quantity it pays for: the process run's wrong eval samples overlap the reference's intermediate values
-no more than the baseline's (mean F1 0.219 against 0.212; 18.8\% against 18.9\% with F1 $\ge$ 0.5). Before the runs we
-had expected the opposite failure, solutions with the right intermediates and a wrong final step earning most of the
-credit, but such samples are only about a fifth of wrong answers in every run. Most wrong samples go wrong early and earn
-little or no credit, so the reward mainly distinguishes slightly-on-track from fully off-track attempts, and that
-difference did not transfer to new problems. Splitting wrong setups by F1 confirms this: neither the off-path ($-$1.9
-[$-$4.3, +0.5] points) nor the on-path ($-$1.2 [$-$2.6, +0.2]) share changes distinguishably. The answer-line rate drifts down as in the baseline (0.877 at step 60 to 0.748), and the non-integer abort
-pattern largely remains (58\% produce an answer line after a non-integer result late in training, against 52\%).
+\paragraph{Process (H4.2): falsified on the pre-registered measure; not supported on the cleaner one.} Accuracy changes by
++0.5 [$-$1.3, +2.4] overall and $-$0.5 [$-$2.4, +1.4] on $\ge$3-step problems, and $\pcga$ rises only 1 point (and not because it answers
+less often, since $\pans$ does not fall). ``Wrong setup'' plus ``stopped at an intermediate step'' make up 51.2\% of
+late wrong rollouts against 48.0\%, up rather than down 5 points, which meets the falsification condition. That measure
+is inflated by the smaller abort share in its denominator; as shares of \emph{all} eval samples at step 420 the two
+classes fall by 2.4 points (0.449 vs.\ 0.473), short of 5 and not distinguishable (Table~\ref{tab:p4-mistakes}). The
+extra gradient was delivered (zero-signal groups 6--12\% across training, Table~\ref{tab:p4-hacking}; 58\% of wrong samples earn credit) but did not transfer:
+wrong eval samples overlap the reference's intermediates no more than the baseline's (mean F1 0.219 vs.\ 0.212), and
+neither the share of wrong setups that leave the reference's path at the first step (F1 $=0$) nor the share that follow it most of the way (F1 $\ge0.5$) changes distinguishably. Before the runs we had expected the opposite failure, correct intermediates followed by a wrong final step earning
+most of the credit, but such samples are only about a fifth of wrong answers in every run. Most wrong samples go wrong
+early and earn little credit, so the reward mainly separates slightly-on-track from off-track attempts. A nominal gain on long
+training problems (+1.7 [+1.2, +2.2] points on $\ge$4 steps) is matched by format (+1.5) and by the 8-GPU baseline rerun
+(+1.5), so it is run-to-run variation. $\pans$ drifts down as in the baseline (0.877 to 0.748), and after non-integer
+results 58\% write an answer line late in training against 52\%.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.85\linewidth]{figures/part4/nonint_by_run.png}
-\caption{Answer-line rate $\pans$ in training rollouts, by training phase (thirds of the run), for rollouts whose
-calculator results are all integers (left) or include a non-integer (right). The baseline's drop on the right is the
-abort pattern of Section~\ref{sec:p3-format}.}
+\caption{Answer-line rate in training rollouts by training third, for rollouts whose calculator results are all integers
+(left) or include a non-integer (right). The baseline's drop on the right is the abort pattern of
+Section~\ref{sec:p3-format}.}
 \label{fig:p4-nonint}
 \end{figure}
 
-\paragraph{Greedy evaluation on the full test set.} The final checkpoints score 16.91\% (223/1319, $\pm$2.02) for format,
-15.01\% (198/1319, $\pm$1.93) for process and 16.22\% (214/1319, $\pm$1.99) for combined, against the baseline's 15.01\%.
-To pair these with the baseline we re-evaluated its final checkpoint per problem, which reproduced its 198/1319 exactly.
-Against the baseline, paired over all 1,319 problems, format gains +1.9 [+0.2, +3.7] points (84 problems solved only by
-format, 59 only by the baseline; McNemar exact $p=0.044$), process +0.0 [$-$2.0, +1.9] (84 each way, $p=1.0$) and combined
-+1.2 [$-$0.8, +3.2] (99 against 83, $p=0.27$). Format's is the only Part~4 difference whose interval excludes zero, but it is
-one of six greedy comparisons (each run against the baseline and against each other); with a Bonferroni correction
-($p<0.0083$) it is not significant, and greedy accuracy is our secondary metric, so it does not change the verdict on
-H4.1. Process illustrates how much the runs differ underneath equal totals: it matches the baseline's score exactly while
-solving 84 problems the baseline does not, and failing 84 it does. Format against process is $-$1.9 [$-$3.9, +0.0] points
-(96 only format, 71 only process; $p=0.063$), which is not distinguishable.
+\paragraph{Combined (H4.3): not distinguishable from the best single reward; neither supported nor falsified.} Combined
+minus format is $-$0.4 [$-$2.7, +1.8] at step 420 (+1.2 [$-$1.0, +3.4] at 240) and $-$0.7 [$-$2.6, +1.3] on greedy (91
+problems only format, 82 only combined; $p=0.54$); combined minus process is +0.7 [$-$1.3, +2.7] and +1.2 [$-$0.8, +3.3]
+greedy ($p=0.28$). The effects do not add: $\pans$ lies between the single rewards (+5.3 vs.\ format's +8.1; ``$\ge$0.85''
+missed at five of seven evals) and $\pcga$ is unchanged (0.201). The weights explain why the format term only partly
+blocks the process exploit: an abort earns $0.2\cdot\mathrm{F1}$ and a completed wrong answer $0.1+0.2\cdot\mathrm{F1}$,
+so an abort with F1 0.8 (0.16) still beats a completed answer with F1 0.2 (0.14). Wrong samples earning process credit
+without an answer line still grow from 6.4\% to 10.6\% (13.8\% under process alone), and 69\% of non-integer rollouts
+write an answer line late (format 84\%, baseline 52\%). Mean $|$advantage$|$ is 0.190 (combined), 0.186 (process), 0.162
+(format) and 0.144 (baseline); since process has almost combined's scale and gains nothing, a larger effective step size
+does not by itself explain any gain. Format against process is $-$1.9 [$-$3.9, +0.0] greedy ($p=0.063$), not
+distinguishable. Format's greedy gain (+1.9, $p=0.044$) is the only accuracy difference in Part~4 whose interval excludes zero, but it is one of
+six greedy comparisons and fails a Bonferroni correction ($p<0.0083$); it does not change H4.1's verdict.
 
 \subsection{How the rewards change the types of mistakes}
 \label{sec:p4-mistakes}
 
-We apply Part~3's error categories (Table~\ref{tab:p3-errors}) to every eval sample of every run and group them into
-outcome classes. Unlike Part~3, which reports shares of \emph{wrong training rollouts}, we report shares of \emph{all eval
-samples}, so that one class cannot appear to grow merely because another shrank. The two bases give similar-looking
-numbers for wrong setup (0.419 in Table~\ref{tab:p3-errors}, 0.417 here) that measure different things. Because every run is evaluated on the same 400 problems, each change can be tested with a
-paired bootstrap over problems (Table~\ref{tab:p4-mistakes}); the analysis is in \code{a4/part3/compare\_errors.py}.
+We apply Part~3's categories to every eval sample of every run, grouped into outcome classes, and report shares of
+\emph{all} samples (not of wrong samples, as in Table~\ref{tab:p3-errors}) so that one class cannot appear to grow merely
+because another shrank. All runs share the 400 eval problems, so each change is tested by a paired bootstrap
+(\code{a4/part3/compare\_errors.py}).
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\linewidth]{figures/part4/errors_by_run.png}
 \caption{Outcome of every eval sample (400 problems $\times$ 8) at steps 240 and 420. ``No answer line'' merges Part~3's
-three abort categories; ``other wrong reasoning'' merges wrong reasoning (other), no calculator use, answers equal to a
-number in the question, and answers within 10\% of the reference; ``small slips'' merges text/calculator mismatches, sign
-errors and unit/scale errors.}
+three abort categories; ``other wrong reasoning'' merges wrong reasoning (other), no calculator use, question-number
+answers and ``close''; ``small slips'' merges text/calculator mismatches, sign and unit/scale errors.}
 \label{fig:p4-mistakes}
-\end{figure}
-
-\begin{figure}[h]
-\centering
-\includegraphics[width=0.8\linewidth]{figures/part4/mistakes_forest.png}
-\caption{Change in each outcome class against the baseline at step 420, in points of all eval samples (paired bootstrap
-over problems, 95\% intervals). Grey: the largest gap between two baseline runs with identical settings on the same
-class (steps 60--240, Table~\ref{tab:p3-runs}). Only a change outside the grey band is larger than run-to-run
-variation; truncation is omitted.}
-\label{fig:p4-forest}
 \end{figure}
 
 \begin{table}[h]
 \centering\small
 \resizebox{\linewidth}{!}{%
-\begin{tabular}{@{}l c cc cc cc@{}}
+\begin{tabular}{@{}l c cc cc cc c@{}}
 \toprule
-& \textbf{Baseline} & \multicolumn{2}{c}{\textbf{Format}} & \multicolumn{2}{c}{\textbf{Process}} & \multicolumn{2}{c}{\textbf{Combined}} \\
+& \textbf{Baseline} & \multicolumn{2}{c}{\textbf{Format}} & \multicolumn{2}{c}{\textbf{Process}} & \multicolumn{2}{c}{\textbf{Combined}} & \textbf{Run-to-run} \\
 \cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
-Outcome (share of all samples) & share & share & $\Delta$ [95\% CI] & share & $\Delta$ [95\% CI] & share & $\Delta$ [95\% CI] \\
+Outcome (share of all samples) & share & share & $\Delta$ [95\% CI] & share & $\Delta$ [95\% CI] & share & $\Delta$ [95\% CI] & \textbf{gap} \\
 \midrule
-Correct                         & 0.152 & 0.169 & +1.7 [$-$0.2, +3.6]   & 0.157 & +0.5 [$-$1.3, +2.4] & 0.164 & +1.2 [$-$0.8, +3.2] \\
-No answer line (abort)          & 0.237 & 0.156 & $-$8.1 [$-$10.8, $-$5.4] & 0.249 & +1.2 [$-$1.4, +3.8] & 0.183 & $-$5.4 [$-$8.2, $-$2.7] \\
-Stopped at an intermediate step & 0.056 & 0.048 & $-$0.8 [$-$2.3, +0.6] & 0.055 & $-$0.1 [$-$1.6, +1.4] & 0.060 & +0.4 [$-$1.1, +1.9] \\
-Wrong setup                     & 0.417 & 0.437 & +2.0 [$-$0.9, +4.9]   & 0.394 & $-$2.3 [$-$5.1, +0.5] & 0.416 & $-$0.2 [$-$3.2, +2.8] \\
-Other wrong reasoning           & 0.115 & 0.123 & +0.8 [$-$1.2, +2.8]   & 0.099 & $-$1.6 [$-$3.6, +0.5] & 0.111 & $-$0.4 [$-$2.4, +1.5] \\
-Small slips                     & 0.022 & 0.067 & +4.5 [+3.1, +6.0]     & 0.043 & +2.1 [+0.9, +3.3] & 0.065 & +4.3 [+2.8, +6.0] \\
-Truncated                       & 0.000 & 0.000 & +0.0 [+0.0, +0.1]     & 0.002 & +0.2 [+0.0, +0.5] & 0.001 & +0.1 [+0.0, +0.2] \\
+Correct                         & 0.152 & 0.169 & +1.7 [$-$0.2, +3.6]   & 0.157 & +0.5 [$-$1.3, +2.4] & 0.164 & +1.2 [$-$0.8, +3.2] & 2.6 \\
+No answer line (abort)          & 0.237 & 0.156 & $-$8.1 [$-$10.8, $-$5.4] & 0.249 & +1.2 [$-$1.4, +3.8] & 0.183 & $-$5.4 [$-$8.2, $-$2.7] & 7.0 \\
+Stopped at an intermediate step & 0.056 & 0.048 & $-$0.8 [$-$2.3, +0.6] & 0.055 & $-$0.1 [$-$1.6, +1.4] & 0.060 & +0.4 [$-$1.1, +1.9] & 3.1 \\
+Wrong setup                     & 0.417 & 0.437 & +2.0 [$-$0.9, +4.9]   & 0.394 & $-$2.3 [$-$5.1, +0.5] & 0.416 & $-$0.2 [$-$3.2, +2.8] & 3.1 \\
+Other wrong reasoning           & 0.115 & 0.123 & +0.8 [$-$1.2, +2.8]   & 0.099 & $-$1.6 [$-$3.6, +0.5] & 0.111 & $-$0.4 [$-$2.4, +1.5] & 5.8 \\
+Small slips                     & 0.022 & 0.067 & +4.5 [+3.1, +6.0]     & 0.043 & +2.1 [+0.9, +3.3] & 0.065 & +4.3 [+2.8, +6.0] & 7.6 \\
+Truncated                       & 0.000 & 0.000 & +0.0 [+0.0, +0.1]     & 0.002 & +0.2 [+0.0, +0.5] & 0.001 & +0.1 [+0.0, +0.2] & -- \\
 \bottomrule
 \end{tabular}}
-\caption{Outcome classes on the eval set at step 420, as shares of all 3,200 eval samples (not of wrong samples, as in
-Table~\ref{tab:p3-errors}), with the change against the baseline in points (paired bootstrap over problems, 95\%
-intervals). Two baseline runs with identical settings differ by up to 2.6 points in correct, 7.0 in aborts, 3.1 in
-stopped at an intermediate step and in wrong setup, 5.8 in other wrong reasoning and 7.6 in small slips
-(Table~\ref{tab:p3-runs}); only format's change in aborts exceeds that gap.}
+\caption{Outcome classes at step 420 as shares of all 3,200 eval samples, with the change against the baseline in points
+(paired bootstrap, 95\% intervals). Run-to-run gap: the largest difference between two identical baseline runs on the
+same class (Table~\ref{tab:p3-runs}). Only format's change in aborts exceeds it. A forest plot of these changes is in
+\code{figures/part4/mistakes\_forest.png}.}
 \label{tab:p4-mistakes}
 \end{table}
 
-Figure~\ref{fig:p4-forest} summarizes the table against run-to-run variation: only format's reduction in aborts lies
-outside the band. The format reward converts aborts mostly into wrong answers. Aborts fall by 8.1 points of all samples (15.8 at step
-240), but correct answers rise by only 1.7; the remainder goes to wrong setups (+2.0) and small slips (+4.5). The
-per-problem view in Figure~\ref{fig:p4-transitions} agrees: of the 99 problems whose most frequent baseline outcome is an abort, 39
-usually end in a wrong setup under the format reward, 36 still usually abort, and only 10 are usually solved. The process
-reward changes no class distinguishably at step 420; its largest change is in wrong setups, $-$2.3 [$-$5.1, +0.5]. At step
-240 it had reduced aborts by 6.8 points [$-$9.5, $-$4.1], no more than the gap between the two identical baselines
-(7.0), while raising wrong setups by 5.7, but by step 420 aborts had returned to the baseline's level. The combined
-reward falls between the two. It retains about two thirds of the format reward's reduction in aborts ($-$5.4 points,
-within the run-to-run gap; $-$10.1 at step 240, beyond it) without the format reward's increase in wrong setups
-($-$0.2), and it converts 15 of the baseline's 187 wrong-setup problems into mostly correct ones, against 6 for format and
-10 for process.
+\paragraph{Format converts aborts mostly into wrong answers.} Aborts fall 8.1 points of all samples (15.8 at step 240), but
+correct answers rise only 1.7; the rest becomes wrong setups (+2.0) and small slips (+4.5). Per problem
+(Figure~\ref{fig:p4-transitions}), of the 99 problems whose most frequent baseline outcome is an abort, 39 usually end in
+a wrong setup under format, 36 still usually abort, and only 10 are usually solved. \textbf{Process} changes no class
+distinguishably at step 420 (largest: wrong setup $-$2.3 [$-$5.1, +0.5]); at step 240 it had cut aborts by 6.8 points,
+within the run-to-run gap, while raising wrong setups by 5.7, and by step 420 aborts had returned to baseline.
+\textbf{Combined} falls between: it keeps about two thirds of format's abort reduction ($-$5.4, within the gap at step
+420; $-$10.1 at 240, beyond it) without format's rise in wrong setups ($-$0.2), and converts 15 of the baseline's 187
+mostly-wrong-setup problems into mostly-correct ones, against 6 for format and 10 for process.
 
-All three rewards show more small slips than the baseline (format +4.5, process +2.1, combined +4.3 points). As in
-Part~3's spot check (Table~\ref{tab:p3-errors}), most of them are inconsistencies between text and calculator rather
-than mental arithmetic: the model writes \code{47-172 =}, the calculator returns $-$125, and the text continues ``125
-people''. \textbf{We cannot attribute this rise to the rewards.} The baseline's 8-GPU rerun, with identical settings,
-has 9.2\% small slips at step 240 against the baseline's 1.7\%, more than any reward run at that step
-(Table~\ref{tab:p3-runs}), so every increase here is within the gap between two identical runs. Our baseline is the
-low-slip run of the pair: its slips shrank during training (from 3.8\% to 0.9\% of wrong samples,
-Section~\ref{sec:p3-errors}) while the rerun's grew. Part of the measured rise is also an artifact of rule order: the text/calculator check runs before
-the wrong-setup check, so a sample with a false equation whose answer also equals a calculator result is labeled a slip.
-With wrong setup checked first, the increases shrink to format +3.3 [+2.2, +4.4], process +1.9 [+1.0, +2.8] and combined
-+2.3 [+1.3, +3.3] points. What the runs do suggest is that slips and aborts trade off: the 8-GPU baseline aborts less and
-slips more than ours, as format and combined do, which fits the explanation that such errors were hidden inside aborts and
-appear once the model must finish. Slips are more common on the 80 problems where the baseline aborts at least 4 of 8
-samples (format 8.0\% of samples there against 6.3\% elsewhere; combined 10.5\% against 5.5\%), but the process run shows
-the same pattern (5.3\% against 4.0\%) without reducing aborts, so these may simply be problems with more steps to get
-wrong.
-Finally, per-problem churn is large relative to the net change (Figure~\ref{fig:p4-transitions}, bottom). Under format,
-66 problems move up a solve-rate bucket and 49 move down; under process, 58 and 56; under combined, 67 and 55. Most of
-this movement is sampling variation around a small net gain, which is why the accuracy differences are not
-distinguishable.
+\paragraph{Small slips rise in all three runs, but we cannot attribute this to the rewards} (+4.5, +2.1, +4.3 points).
+Most are text/calculator inconsistencies, not mental arithmetic (the model writes \code{47-172 =}, the calculator returns
+$-$125, the text continues ``125 people''). The baseline's identical 8-GPU rerun has 9.2\% slips at step 240 against the
+baseline's 1.7\%, more than any reward run, so every increase is within run-to-run variation; our baseline is the
+low-slip run of the pair. Part of the rise is also rule order (the slip check precedes wrong setup); checking wrong setup
+first shrinks the increases to +3.3, +1.9 and +2.3. The pattern does suggest that slips and aborts trade off, as in
+Part~3: errors hidden inside aborts appear once the model must finish. Slips are indeed more common on the 80 problems
+where the baseline aborts at least 4 of 8 samples (format 8.0\% of samples there against 6.3\% elsewhere; combined 10.5\%
+against 5.5\%), but process shows the same pattern (5.3\% against 4.0\%) without reducing aborts, so these may simply be
+problems with more steps to get wrong.
+
+\paragraph{Many problems move in both directions.} Each run solves different problems from the baseline, not just more of them: under format 66 problems gain correct samples (out of 8) and 49 lose them;
+under process 58 and 56; under combined 67 and 55 (Figure~\ref{fig:p4-transitions}, bottom), which is why accuracy
+differences are not distinguishable. Process matches the baseline's greedy total exactly while solving 84 problems the
+baseline does not and failing 84 it does. Two examples: problem 227 (lemons from 5 trees over a decade) is solved 0/8 by
+the baseline but 5/8 by format, 5/8 by process and 8/8 by combined; the baseline stops after three words, the process
+sample computes $5\times6=30$ and $30\times10=300$ and stops at ``So he gets 300*'' without an answer line (the exploit of
+Section~\ref{sec:p4-hacking}), and format and combined finish with \code{\#\#\#\# 300}. Conversely, problem 116 ($1+2+3=6$
+apple slices) is solved 6/8 by the baseline and 0/8 by every shaped run, through misread relations ($8+1=9$; $1+2+2=5$).
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\linewidth]{figures/part4/error_transitions.png}\\[6pt]
 \includegraphics[width=\linewidth]{figures/part4/solve_transitions.png}
 \caption{Per-problem transitions at step 420 over the 400 eval problems (rows: baseline; columns: new reward). Top: each
-problem's most frequent outcome over its 8 samples (abort: no answer line; interm.: stopped at an intermediate step;
-setup: wrong setup; other: other wrong reasoning; slips: small slips). Truncation, which dominates fewer than three
-problems in every run, is omitted. Bottom: the number of correct samples out of 8. Cells show counts of problems and
-are shaded by their share of the row, so moves out of small baseline classes stay visible. Counts off the diagonal are
-changes; in the bottom row, counts above the diagonal are improvements.}
+problem's most frequent outcome over its 8 samples (abort; interm.: stopped at an intermediate step; setup; other; slips).
+Truncation, dominant in fewer than three problems per run, is omitted. Bottom: correct samples out of 8. Cells show
+problem counts, shaded by share of the row; in the bottom row, counts above the diagonal are improvements.}
 \label{fig:p4-transitions}
 \end{figure}
-
-Individual problems illustrate both directions. Problem 227 (``Tim grows 5 trees and collects 6 lemons from each tree each
-year; how many lemons in a decade?'') is solved 0/8 times by the baseline, 5/8 by format, 5/8 by process and 8/8 by
-combined at step 420. The baseline's first sample stops after three words (``Each tree produces''). The process sample
-computes both intermediates, $5\times6=30$ and $30\times10=300$, and then stops mid-expression (``So he gets 300*'')
-without an answer line, the exploit of Section~\ref{sec:p4-hacking} in a single sample; the format and combined samples
-finish with the answer line \code{\#\#\#\# 300}. In the other direction, the baseline solves problem 116 6 times out of 8 while every shaped run solves it 0 times.
-Doxa eats 1 slice of an 8-slice apple, her sister 1 more than her and her brother 1 more than her sister, so the answer is
-$1+2+3=6$. The format run treats the apple's 8 slices as the sister's share ($8+1=9$, $8+9=17$), and the combined run reads
-``1 more than her sister'' as 1 more than Doxa ($1+2+2=5$).
 
 \subsection{Reward-hacking audit}
 \label{sec:p4-hacking}
 
-Shaped rewards can be satisfied without solving the task~\cite{skalse2022}. Before the runs we named the signatures we
-would look for: short guesses that earn the format bonus; calculator spam, or plausible intermediates with no answer
-line, for the process reward; and, for any reward, shaping reward rising while correctness stays flat.
-Figure~\ref{fig:p4-hacking} and Table~\ref{tab:p4-hacking} check these on all training rollouts.
-
-\begin{figure}[h]
-\centering
-\includegraphics[width=\linewidth]{figures/part4/hacking_audit.png}
-\caption{Training rollouts per step, 20-step moving average: training accuracy, the shaping bonus earned by wrong samples,
-the answer-line rate and length of wrong samples, calculator calls per sample, and the share of groups with no gradient.}
-\label{fig:p4-hacking}
-\end{figure}
+Shaped rewards can be satisfied without solving the task~\cite{skalse2022}. Before the runs we named the signatures to
+look for: short guesses for the format bonus; calculator spam or plausible intermediates without an answer line for the
+process reward; and shaping reward rising while correctness stays flat. Table~\ref{tab:p4-hacking} checks them on all
+training rollouts (per-step curves: \code{figures/part4/hacking\_audit.png}).
 
 \begin{table}[h]
 \centering\small
@@ -401,58 +305,19 @@ Combined & 0--59    & 0.173 & 0.137 & 0.6\% & 1.6\% & 6.4\% & 1\% \\
          & 240--466 & 0.227 & 0.134 & 0.4\% & 0.1\% & 10.6\% & 7\% \\
 \bottomrule
 \end{tabular}
-\caption{Hacking signatures in training rollouts. Short guess: a wrong sample with an answer line and fewer than 40
-tokens, as a share of wrong samples. Calculator spam: more calculator calls than the reference has steps plus three, as a
-share of all samples. Process credit, no answer line: wrong samples that earn process credit without an answer line.}
+\caption{Hacking signatures in training rollouts. Short guess: wrong sample with an answer line and under 40 tokens, as a
+share of wrong samples. Calculator spam: more calls than the reference's steps plus three, as a share of all samples.
+Process credit, no answer line: share of wrong samples.}
 \label{tab:p4-hacking}
 \end{table}
 
-We find no evidence of format hacking. The bonus earned by wrong samples is flat at about 0.08 from step 30 onward and
-does not grow while accuracy stalls; short guesses stay at or below 0.5\% of wrong samples; and responses are no shorter than the
-baseline's (82 against 77 tokens on the eval set). The cheapest bonuses we found are honest short answers that happen to be
-wrong (``The horror movie sold 25+3(18)=82 tickets. \code{\#\#\#\# 82}''). Nor do we see calculator spam: calls per eval
-sample rise slightly (2.59 for format and 2.39 for process, against 2.33), and samples exceeding the reference's step count by more
-than three stay near 0.1\% late in training. The process exploit we predicted does appear, slowly. The share of wrong
-samples that earn process credit without an answer line doubles over training, from 6.8\% to 13.8\%; a typical example is
-``His partner has been teaching for 40$-$10=30'' and nothing more, which earns 0.13. It never dominates and $\pans$ stays
-close to the baseline's, but it is the stop-without-answer exploit named in H4.2, and it explains why the process reward
-does not reduce aborts. The combined reward was designed to block it and does so only partly
-(Section~\ref{sec:p4-combined}).
-
-\subsection{Combined reward (run \#2)}
-\label{sec:p4-combined}
-
-\paragraph{H4.3: not distinguishable from the best single reward; neither supported nor falsified.} Against the baseline,
-the combined run's accuracy is +1.2 [$-$0.8, +3.2] points at step 420 (+1.7 [$-$0.3, +3.8] at step 240) and +0.8 [$-$1.4,
-+3.0] on problems with at least three reference steps; none is distinguishable. Against the best single reward, format, the
-paired difference is $-$0.4 [$-$2.7, +1.8] at step 420 (+1.2 [$-$1.0, +3.4] at step 240), and against process +0.7
-[$-$1.3, +2.7]. On the greedy evaluation over all 1,319 problems, combined minus baseline is +1.2 [$-$0.8, +3.2] ($p=0.27$),
-combined minus format is $-$0.7 [$-$2.6, +1.3] (91
-problems solved only by format, 82 only by combined; McNemar $p=0.54$) and combined minus process +1.2 [$-$0.8, +3.3]
-($p=0.28$). Combined is below format, but the interval includes zero, so the amended falsification condition is not met.
-The two effects do not add. $\pans$ lies between those of the single rewards (0.816 at step 420; +5.3 [+2.6, +8.1] against
-the baseline, less than format's +8.1), and the ``$\ge$0.85 at every eval'' criterion is missed at five of seven evals.
-$\pcga$ is 0.201 against 0.200, so the process term did not raise accuracy given an answer here either.
-
-\paragraph{The format term only partly blocks the process exploit.} The share of wrong samples that earn process credit
-without an answer line still grows, from 6.4\% to 10.6\%, against 6.8\% to 13.8\% under the process reward alone
-(Table~\ref{tab:p4-hacking}). Late in training, 69\% of rollouts with a non-integer calculator result produce an answer
-line, against 84\% for format and 52\% for the baseline (Figure~\ref{fig:p4-nonint}). The weights explain why. An abort
-earns $0.2\cdot\mathrm{F1}$ and a completed wrong answer earns $0.1 + 0.2\cdot\mathrm{F1}$. An abort that has already
-matched most of the reference's intermediates (F1 = 0.8, reward 0.16) therefore still beats a completed answer that went
-astray (F1 = 0.2, reward 0.14), so aborting is penalized only relative to siblings that are about as far along. Only a
-format weight at least as large as the process weight would make every completed answer worth at least as much as every
-abort.
-
-\paragraph{Effective learning rate.} Mean $|$advantage$|$ is 0.190 for combined, 0.186 for process, 0.162 for format and
-0.144 for the baseline, close to the 0.188 predicted for combined from re-scored rollouts. The process run has almost the
-same advantage scale as the combined run and gains nothing, so a larger effective step size does not by itself produce
-an improvement here.
-
-\paragraph{Mistake types.} The combined reward keeps about two thirds of the format reward's reduction in aborts (at step
-420 within the gap between identical runs) without its increase in wrong setups, and it converts more of the baseline's wrong-setup problems into solved ones than either
-single reward (Section~\ref{sec:p4-mistakes}). It also leaves the fewest groups without gradient: 1\% in the first 60
-steps and 7\% late in training, against 45--54\% for the baseline.
+\textbf{No format hacking}: the bonus earned by wrong samples is flat at about 0.08 from step 30 and does not grow while
+accuracy stalls, short guesses stay $\le$0.5\%, and responses are no shorter than the baseline's (82 vs.\ 77 eval tokens);
+the cheapest bonuses are honest wrong short answers. \textbf{No calculator spam}: calls per eval sample rise only slightly
+(2.59 format, 2.39 process, 2.33 baseline) and spam stays near 0.1\%. \textbf{The predicted process exploit appears,
+slowly}: wrong samples earning process credit without an answer line double from 6.8\% to 13.8\% (e.g.\ ``His partner
+has been teaching for 40$-$10=30'' and nothing more, earning 0.13). It never dominates, but it explains why process does
+not reduce aborts, and the combined reward blocks it only partly (Section~\ref{sec:p4-results}).
 
 \subsection{Summary}
 
@@ -466,17 +331,18 @@ steps and 7\% late in training, against 45--54\% for the baseline.
 & \textbf{(1,319)} & \textbf{vs baseline} & \textbf{@420} & \textbf{baseline} & \textbf{@420} & \textbf{@420} & & \textbf{(240+)} & & \textbf{(\$)} \\
 \midrule
 \#1 baseline (correct) & 15.01 $\pm$ 1.93 & -- & 0.152 & -- & 0.335 & 0.762 & 77 & 54\% & 15.3 & 66.09 \\
-\#2 combined & 16.22 $\pm$ 1.99 & +1.2 [$-$0.8, +3.2] & 0.164 & +1.2 [$-$0.8, +3.2] & 0.347 & 0.816 & 79 & 7\% & 9.5 & 41.04 \\
+\#2 combined & 16.22 $\pm$ 1.99 & +1.2 [$-$0.8, +3.2] & 0.164 & +1.2 [$-$0.8, +3.2]$^{*}$ & 0.347 & 0.816 & 79 & 7\% & 9.5 & 41.04 \\
 \#3 format & 16.91 $\pm$ 2.02 & +1.9 [+0.2, +3.7] & 0.169 & +1.7 [$-$0.2, +3.6] & 0.357 & 0.844 & 82 & 18\% & 9.5 & 41.31 \\
 \#4 process & 15.01 $\pm$ 1.93 & +0.0 [$-$2.0, +1.9] & 0.157 & +0.5 [$-$1.3, +2.4] & 0.335 & 0.748 & 82 & 12\% & 9.9 & 43.04 \\
 \bottomrule
 \end{tabular}}
-\caption{All Part~4 runs. Greedy: final checkpoint on the full test set, \% with 95\% interval; $\Delta$ greedy is
-paired over the 1,319 problems (bootstrap, 95\% interval).  $\Delta$ acc.: paired 8-sample accuracy at step 420. Accuracy, pass@8, $\pans$
-and tokens: in-training eval at step 420 (400 problems $\times$ 8 samples). Zero-signal: share of training groups with
-identical rewards over steps 240--466. H100-h: billed H100-hours (GPU cost / \$3.95), including evals; the baseline's run also includes a greedy evaluation of the SFT
-model. Cost: Modal's metered cost for the run's app (H100 at \$3.95/h plus CPU and memory), from its billing API
-(\code{a4/part3/modal\_costs.py}), excluding smoke tests and the baseline's preempted 8-GPU attempt (\$28.19).}
+\caption{All Part~4 runs. Greedy: final checkpoint on the full test set, \% with 95\% interval; $\Delta$ greedy paired
+over the 1,319 problems. $\Delta$ acc.: paired 8-sample accuracy at step 420. Accuracy, pass@8, $\pans$, tokens: eval at
+step 420. Zero-signal: share of training groups over steps 240--466. $^{*}$Coincidentally identical to the greedy
+difference. H100-h: billed H100-hours including evals (the baseline's also includes the SFT greedy eval). Cost: Modal's
+metered cost per run (\code{a4/part3/modal\_costs.py}), excluding smoke tests and the preempted 8-GPU attempt (\$28.19).
+Running all 467 steps instead of the planned 240 roughly doubled each reward run's cost (\$125.39 for three, against \$70
+planned); all Part~3--4 RL compute came to \$222.78, plus about \$37 for the stop-token test.}
 \label{tab:p4-summary}
 \end{table}
 
@@ -486,8 +352,8 @@ model. Cost: Modal's metered cost for the run's app (H100 at \$3.95/h plus CPU a
 \toprule
 \textbf{Change} & \textbf{Targets (Part~3)} & \textbf{Impact against the baseline} & \textbf{Hypothesis} \\
 \midrule
-\#3 format & Aborts; zero-signal groups & Aborts $-$8.1 points of all samples ($-$15.8 at step 240), the only change in failure type beyond run-to-run variation; zero-signal groups 54\% $\to$ 18\%; recovered answers are mostly wrong, so accuracy +1.7 (not distinguishable); no hacking found & H4.1: mechanism supported, not falsified \\
-\#4 process & Setup errors; zero-signal groups & Zero-signal groups 54\% $\to$ 12\%; no outcome class changes distinguishably, and wrong answers are no closer to the reference (mean F1 0.219 vs 0.212); accuracy +0.5; stop-without-answer exploit grows from 6.8\% to 13.8\% of wrong samples & H4.2: falsified (pre-registered measure); not supported (cleaner measure) \\
+\#3 format & Aborts; zero-signal groups & Aborts $-$8.1 points of all samples ($-$15.8 at step 240), the only change in failure type beyond run-to-run variation; zero-signal groups 54\% $\to$ 18\% (late training); recovered answers are mostly wrong, so accuracy +1.7 (not distinguishable); no hacking found & H4.1: mechanism supported, not falsified \\
+\#4 process & Setup errors; zero-signal groups & Zero-signal groups 54\% $\to$ 12\% (late training); no outcome class changes distinguishably, and wrong answers are no closer to the reference (mean F1 0.219 vs 0.212); accuracy +0.5; stop-without-answer exploit grows from 6.8\% to 13.8\% of wrong samples & H4.2: falsified (pre-registered measure); not supported (cleaner measure) \\
 \#2 combined & All three & Between the two: keeps about two thirds of format's abort reduction (within run-to-run variation at step 420) without its rise in wrong setups; fewest zero-signal groups (7\%); accuracy +1.2, $-$0.4 against format (not distinguishable) & H4.3: neither supported nor falsified \\
 \bottomrule
 \end{tabular}
@@ -496,30 +362,20 @@ baseline; zero-signal groups are over steps 240--466.}
 \label{tab:p4-impact}
 \end{table}
 
-Table~\ref{tab:p4-impact} summarizes the impact of each change. The format reward produced the clearest effect in
-this part. It sharply reduces the failure it targets, aborts (most of all after non-integer results), and restores gradient to most all-wrong groups without any sign of hacking; but the answers it recovers are
-mostly wrong, so accuracy rises by a non-distinguishable 1.7 points. Answer formatting was not the bottleneck; reasoning
-was. The process reward is falsified on its pre-registered measure and not supported on the cleaner one: it supplies gradient to more groups, but rule-based credit for intermediate values
-does not reduce setup errors or bring wrong answers closer to the reference's path on test problems, and it slowly teaches the stop-without-answer exploit we predicted. The combined reward is
-not distinguishable from format. Its effects do not add, most likely because an abort that has matched most intermediates can still
-out-earn a completed wrong answer when the process weight (0.2) exceeds the format weight (0.1); it does leave the fewest
-groups without gradient and turns the most baseline wrong-setup problems into solved ones. Overall, with one seed per run
-and a minimum detectable effect of about 2.7 points between runs, no shaped reward is distinguishable from the baseline on the primary
-metric; the one nominally significant result, format's +1.9 points of greedy accuracy, does not survive correction for the
-six greedy comparisons. The
-rewards change \emph{how} the model fails more than \emph{how often}, but the only change in failure type that is
-larger than the gap between two identical baseline runs is format's reduction in aborts. The rise in small slips,
-which looks like a shared effect of all three rewards, is within that gap.
+The rewards change \emph{how} the model fails more than \emph{how often} (Table~\ref{tab:p4-impact}). The format reward
+gives the clearest effect: it sharply reduces aborts, restores gradient to most all-wrong groups and shows no hacking,
+but the answers it recovers are mostly wrong, so formatting was not the bottleneck; reasoning was. Rule-based process
+credit supplies gradient but does not reduce setup errors or move wrong answers toward the reference's path, and it slowly
+teaches the predicted stop-without-answer exploit. The combined reward does not add the two effects, because with a
+process weight (0.2) above the format weight (0.1) an abort can still out-earn a completed wrong answer. With one seed per
+run and a minimum detectable effect of about 2.7 points between runs, no shaped reward is distinguishable from the
+baseline on the primary metric, and the only change in failure type larger than the gap between two identical baseline
+runs is format's reduction in aborts.
 
-\paragraph{Limitations and next steps.} Each run has a single seed, so seed variance is in none of our intervals, and
-the pre-registered 2-point threshold underestimated the noise between runs. Our only measure of run-to-run variation is
-one pair of identical baseline runs, compared up to step 240; it shows gaps as large as several of the effects above,
-and the Part~4 runs differ from the baseline in execution environment as well, so a second seed of the baseline is
-the most useful extra run. The error categories describe answers, not
-causes, and ``wrong setup'' is a residual class (Section~\ref{sec:p3-errors}); splitting it by F1 locates where a
-solution leaves the reference's path but still not why. The
-process reward credits only the reference's route, so a valid alternative that ends wrong receives no partial credit. The
-shaping weights (0.1 and 0.2) were chosen once rather than swept, and without standard-deviation normalization a sweep
-would also change the effective learning rate. The natural next run follows from the combined result: setting the format
-weight at least equal to the process weight (for example, both 0.2), or paying process credit only when an answer line is
-present, would remove the incentive to stop early.
+\paragraph{Limitations and next steps.} Seed variance is in none of our intervals, and our only measure of run-to-run
+variation is one pair of identical baseline runs up to step 240; the reward runs also differ in execution environment, so
+a second baseline seed is the most useful extra run. The categories describe answers, not causes, and ``wrong setup'' is
+a residual class. Process credit covers only the reference's route. The weights were not swept, and without
+standard-deviation normalization a sweep would also change the effective learning rate. The natural next run sets the
+format weight at least equal to the process weight (e.g.\ both 0.2), or pays process credit only with an answer line,
+removing the incentive to stop early.
