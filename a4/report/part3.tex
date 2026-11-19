@@ -163,13 +163,13 @@ Part~4's format reward, which changes the reward of aborts but puts no gradient 
 \subsection{A direct test: training the stop token}
 \label{sec:p3-stoptoken}
 
-A flag, \code{--train-stop-token} (off by default), appends each sample's sampled end token with mask 1, so its
-log-probability is weighted by the sample's advantage like any other token; reward, seeds, problem order, checkpoint and
-GPU count are the baseline's (it ran on 4$\times$H100, per W\&B). (Each stopped sample gains one valid token, shrinking other tokens' loss weight by about
-1\%.) We ran it to step 300 (\code{a4-rl-stoptoken}, \$36.90 metered), with hypothesis H3.1 and its threshold committed before launch in
-\href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/4333eac/a4/part3/HYPOTHESES.md}{commit \texttt{4333eac}}. Its threshold came from a pre-launch noise check: the preempted 8-GPU run and our
-baseline, identical at step 0, drift up to 7.0 points apart in abort share (Section~\ref{sec:p3-noise}), so we required
-aborts at least $2\times7=14$ points below the baseline at steps 180, 240 and 300, and below the 8-GPU run at 180 and 240.
+A flag, \code{--train-stop-token} (off by default), keeps each sample's sampled end token in the loss, weighted by the
+sample's advantage like any other token; everything else matches the baseline, including 4$\times$H100 (per W\&B).
+We ran it to step 300 (\code{a4-rl-stoptoken}, \$36.90 metered) under hypothesis H3.1, committed with its threshold
+before launch in \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/4333eac/a4/part3/HYPOTHESES.md}{commit \texttt{4333eac}}.
+Because two identical baseline runs drift up to 7.0 points apart in abort share (Section~\ref{sec:p3-noise}), H3.1
+required aborts at least $2\times7=14$ points below the baseline at steps 180, 240 and 300, and below the 8-GPU run at
+180 and 240.
 
 \begin{table}[h]
 \centering\small
@@ -186,25 +186,26 @@ Step & stop token & baseline & $\Delta$ [95\% CI] & stop token & baseline & stop
 300 & 0.477 & 0.254 & +22.2 [+19.3, +25.2]      & 0.022 & 0.000 & 0.101 & 0.144 \\
 \bottomrule
 \end{tabular}
-\caption{Training the stop token against the baseline on the eval set (400 problems $\times$ 8 samples; paired bootstrap
-over problems, points). Against the 8-GPU run: $-$26.4 [$-$28.9, $-$24.0] at step 180 and $-$14.2 [$-$16.3, $-$12.2] at
-240. Source: \code{a4/part3/h31\_compare.py}; figure in \code{figures/part3/stoptoken.png}.}
+\caption{Stop-token training against the baseline on the eval set (400 problems $\times$ 8 samples; paired bootstrap
+over problems, points). Against the 8-GPU run: $-$26.4 [$-$28.9, $-$24.0] at step 180, $-$14.2 [$-$16.3, $-$12.2] at
+240. Source: \code{a4/part3/h31\_compare.py}.}
 \label{tab:p3-stoptoken}
 \end{table}
 
-\paragraph{Result: holds through step 240, then reverses; verdict inconclusive} (Table~\ref{tab:p3-stoptoken}). Through
-step 240 aborts stay at 1--4\% while the baseline's rise to 26--31\%, and the logged end-token probability at abort
-positions falls from 0.65 to 0.08, as predicted; accuracy is unchanged, so the recovered answers are mostly wrong. From
-about step 240 the effect reverses: training-rollout aborts climb from 2\% to 39\% by step 299, and at step 300 eval
-aborts are 48\% against 25\%, accuracy is 4.3 [2.4, 6.3] points lower, and greedy accuracy is 13.12\% against 15.01\%.
-Steps 180 and 240 pass the pre-registered rule and step 300 fails it, so the verdict is \emph{inconclusive}:
-not supported, and not falsified, since only one of the three steps is worse. The logs suggest why: by step 300 the end
-token has a small probability ($\approx$0.005) at many positions instead of a large one at a few, so a 90-token answer still stops somewhere by chance (even the probability of stopping right after an answer
-line falls from 0.998 to 0.94). Pushing the end token down where the model aborts does not teach it where to stop; this
-reading is post hoc and untested. A second side effect: after non-integers such as $6.666\ldots$ the model repeats digits to the token limit (2--3\% truncation). Two caveats: this run's step-0 samples match the baseline's in only 2,209 of 3,200 cases (as for the
-Part~4 runs, Section~\ref{sec:p4-setup}), so the threshold may understate the noise; and Part~4's format reward also
-suppresses aborts, through step 420, without any end-token gradient. The missing stop gradient is therefore
-\emph{sufficient} to explain the drift through step 240, not shown to be its cause, and training it alone is not a stable fix.
+\paragraph{Result: works through step 240, then reverses; inconclusive} (Table~\ref{tab:p3-stoptoken}). Through step
+240 aborts stay at 1--4\% against the baseline's 26--31\%, and the end-token probability at abort positions falls from
+0.65 to 0.08, as predicted; accuracy is unchanged, so the recovered answers are mostly wrong. Then the effect reverses:
+training aborts climb from 2\% to 39\% by step 299, and at step 300 eval aborts are 48\% against 25\%, accuracy is 4.3
+[2.4, 6.3] points lower and greedy accuracy 13.12\% against 15.01\%. Steps 180 and 240 pass the pre-registered rule and
+step 300 fails it, so H3.1 is \emph{inconclusive}: neither supported nor falsified. A post hoc, untested reading of the
+logs: by step 300 the end token has a small probability ($\approx$0.005) at many positions instead of a large one at a
+few, so a 90-token answer still stops somewhere by chance (even right after an answer line, stopping falls from 0.998 to
+0.94); pushing the end token down where the model aborts does not teach it where to stop. A side effect: after
+non-integers such as $6.666\ldots$ the model repeats digits to the token limit (2--3\% truncation). Two caveats: step-0
+samples match the baseline's in only 2,209 of 3,200 cases (as in Part~4, Section~\ref{sec:p4-setup}), so the threshold
+may understate the noise; and Part~4's format reward also suppresses aborts, through step 420, without any end-token
+gradient. The missing stop gradient is therefore \emph{sufficient} to explain the drift through step 240, not shown to be
+its cause, and training it alone is not a stable fix.
 
 \subsection{Error categories}
 \label{sec:p3-errors}
