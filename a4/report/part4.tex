@@ -26,10 +26,12 @@ a \emph{process} reward for the second (both act on the third), and a \emph{comb
 All runs use the Part~3 configuration (Table~\ref{tab:p3-setup}) and differ only in \code{--reward}: run~\#1 is the
 baseline (\code{a4-rl-baseline-r2}), run~\#2 uses all new rewards (\code{a4-rl-combined}), and runs~\#3--4 add one each
 (\code{a4-rl-format}, \code{a4-rl-process}). We read ``each in its own environment'' as one run per reward on the same
-task, and discuss the single rewards first. The reward runs (commit \code{3bea282}, which adds only the reward functions,
-tests and logging to the baseline's \code{e12fd90}) ran in other Modal workspaces, where only 563--762 of 3,200 step-0
-eval samples match the baseline's despite identical code and seeds; step-0 accuracy is unchanged (0.018--0.020 vs.\
-0.019), so this acts like a change of seed.
+task, and discuss the single rewards first. The reward runs (whose code adds only the reward functions, tests and logging to the
+baseline's) ran in other Modal workspaces, and Modal ran all three on H200s
+instead of the requested H100s, while the baseline ran on H100s (W\&B system metadata). Different GPUs, and even
+different machines with the same GPU, round slightly differently, so the runs sample different text from the first
+step: only 563--762 of 3,200 step-0 eval samples match the baseline's. Step-0 accuracy is unchanged (0.018--0.020 vs.\ 0.019), so this acts
+like a change of seed: it adds noise, not bias.
 
 \paragraph{How we judge differences.} The analysis plan is pre-registered in \code{a4/part3/HYPOTHESES.md}.
 Primary metric: 8-sample accuracy on the 400 eval problems at step 420 (the last eval; amended before
@@ -75,7 +77,7 @@ so either could change the optimal policy; Section~\ref{sec:p4-hacking} checks w
 
 \subsection{Hypotheses}
 
-Each hypothesis was committed before its run (Table~\ref{tab:p4-hyp}); thresholds are the amended ones, at step 420
+Each hypothesis was committed before its run (Table~\ref{tab:p4-hyp}): H4.1--H4.3 in \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/b20b8b9/a4/part3/HYPOTHESES.md}{commit \texttt{b20b8b9}}, the evening before launch, and the amendment that moved the comparison to step 420 in \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/34325bf/a4/part3/HYPOTHESES.md}{commit \texttt{34325bf}}, an hour before launch. Thresholds are the amended ones, at step 420
 against the baseline's accuracy 0.152, $\pans=0.762$ and $\pcga=0.200$. For H4.1 we expected a small accuracy gain: aborts
 occur where the model is usually wrong, so if recovered answers are right 5--15\% of the time, 14 points of $\pans$ are
 worth only 0.7--2.1 points. H4.2 rests on prior evidence for step-level signal. On GSM8K, process-based feedback matched outcome-based feedback
@@ -159,6 +161,12 @@ shows that a reward gap between aborting and answering is enough; unlike Part~3'
 predicted 2 points, not below the baseline), because the recovered answers are mostly wrong: $\pcga$ is below the
 baseline's from step 180 to 360, as anticipated. Zero-signal groups fall from 45--54\% to about 18\%, missing the
 predicted 15\%.
+
+\paragraph{A hardware-matched check.} Because the baseline ran on H100s, we also compare format with process, which share
+GPUs, seeds and identical step-0 samples. Format still aborts less at every eval from step 120 ($-$9.3 [$-$12.2, $-$6.5]
+points at step 420), beyond the 7.0-point run-to-run gap at five of six evals, while process aborts as often as the
+baseline (Table~\ref{tab:p4-mistakes}), so the reduction is not a hardware effect. Process is not a perfectly neutral
+control, since it can earn credit without an answer line (Section~\ref{sec:p4-hacking}).
 
 \paragraph{Process (H4.2): falsified on the pre-registered measure; not supported on the cleaner one.} Accuracy changes by
 +0.5 [$-$1.3, +2.4] overall and $-$0.5 [$-$2.4, +1.4] on $\ge$3-step problems, and $\pcga$ rises only 1 point (and not because it answers
@@ -330,7 +338,7 @@ not reduce aborts, and the combined reward blocks it only partly (Section~\ref{s
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}l cccccccccc@{}}
 \toprule
-\textbf{Run (reward)} & \textbf{Greedy} & \textbf{$\Delta$ greedy} & \textbf{Acc.} & \textbf{$\Delta$ acc.\ vs} & \textbf{pass@8} & \textbf{$\pans$} & \textbf{Tokens} & \textbf{Zero-signal} & \textbf{H100-h} & \textbf{Cost} \\
+\textbf{Run (reward)} & \textbf{Greedy} & \textbf{$\Delta$ greedy} & \textbf{Acc.} & \textbf{$\Delta$ acc.\ vs} & \textbf{pass@8} & \textbf{$\pans$} & \textbf{Tokens} & \textbf{Zero-signal} & \textbf{GPU-h} & \textbf{Cost} \\
 & \textbf{(1,319)} & \textbf{vs baseline} & \textbf{@420} & \textbf{baseline} & \textbf{@420} & \textbf{@420} & & \textbf{(240+)} & & \textbf{(\$)} \\
 \midrule
 \#1 baseline (correct) & 15.01 $\pm$ 1.93 & -- & 0.152 & -- & 0.335 & 0.762 & 77 & 54\% & 15.3 & 66.09 \\
@@ -342,10 +350,11 @@ not reduce aborts, and the combined reward blocks it only partly (Section~\ref{s
 \caption{All Part~4 runs. Greedy: final checkpoint on the full test set, \% with 95\% interval; $\Delta$ greedy paired
 over the 1,319 problems. $\Delta$ acc.: paired 8-sample accuracy at step 420. Accuracy, pass@8, $\pans$, tokens: eval at
 step 420. Zero-signal: share of training groups over steps 240--466. $^{*}$Coincidentally identical to the greedy
-difference. H100-h: billed H100-hours including evals (the baseline's also includes the SFT greedy eval). Cost: Modal's
+difference. GPU-h: billed GPU-hours at the H100 rate including evals (the baseline's also includes the SFT greedy
+eval); the reward runs ran on H200s but were billed at the H100 rate. Cost: Modal's
 metered cost per run (\code{a4/part3/modal\_costs.py}), excluding smoke tests and the preempted 8-GPU attempt (\$28.19).
 Running all 467 steps instead of the planned 240 roughly doubled each reward run's cost (\$125.39 for three, against \$70
-planned); all Part~3--4 RL compute came to \$222.78, plus about \$37 for the stop-token test.}
+planned); all Part~3--4 RL compute, including the stop-token test (\$37.06 with its smoke test), came to \$259.84.}
 \label{tab:p4-summary}
 \end{table}
 
@@ -376,8 +385,9 @@ baseline on the primary metric, and the only change in failure type larger than 
 runs is format's reduction in aborts.
 
 \paragraph{Limitations and next steps.} Seed variance is in none of our intervals, and our only measure of run-to-run
-variation is one pair of identical baseline runs up to step 240; the reward runs also differ in execution environment, so
-a second baseline seed is the most useful extra run. The categories describe answers, not causes, and ``wrong setup'' is
+variation is one pair of identical baseline runs up to step 240, and all three reward runs ran on H200s
+(Section~\ref{sec:p4-setup}), so that bar may understate the noise between our runs; the most useful extra runs are a second baseline seed and a baseline on the reward runs'
+GPU type, with the type pinned (e.g.\ \code{gpu="H100!"}). The categories describe answers, not causes, and ``wrong setup'' is
 a residual class. Process credit covers only the reference's route. The weights were not swept, and without
 standard-deviation normalization a sweep would also change the effective learning rate. The natural next run sets the
 format weight at least equal to the process weight (e.g.\ both 0.2), or pays process credit only with an answer line,
