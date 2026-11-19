@@ -39,8 +39,12 @@ Every run completes one epoch through its selected mixture.
 
 Runs are logged to the W\&B project \texttt{nanochat-a4}.
 We evaluate validation bpb every 200 steps and at completion using
-524,288 tokens, 40 times fewer than the upstream default of $40\times524{,}288$;
-periodic ChatCORE evaluation is replaced by paired GSM8K checks before and after SFT.
+524,288 tokens, 40 times fewer than the upstream default of $40\times524{,}288$. We kept
+this setting from our development runs; it makes small bpb differences unreliable
+(Section~\ref{sec:part2-pretrained}). Instead of upstream's periodic ChatCORE, whose
+in-training check uses only 24 GSM8K problems, we evaluate the first 128 GSM8K test questions
+before and after SFT, a cheaper check than the full test set, which we run on the final
+checkpoints (Section~\ref{sec:part2-full-eval}).
 These evaluation changes are shared by all four comparison runs and do not
 change their optimizer or training objective. Checkpoints, optimizer states,
 tokenizers, dataset manifests, and the adapted training source are retained in
@@ -48,12 +52,28 @@ the persistent Modal volume \texttt{nanochat-vol}, with explicit commits after s
 
 \subsection{Additional datasets and preparation}
 
+\paragraph{Why these datasets.} We looked for additions large enough to matter, small enough
+for a single-H100 run, and not duplicating the original mixture. UltraChat is a separate,
+ChatGPT-generated conversation source, whereas SmolTalk comes mainly from the Magpie pipeline
+with Llama-3.1-405B, so it adds new dialogue rather than more of the same. OpenMathInstruct-2
+adds new Llama-3.1-405B worked solutions for GSM8K and MATH problems and for problems
+augmented from them; some of its questions repeat GSM8K training questions already in our
+mixture, but with new solutions. It also suits nanochat better than common alternatives:
+Orca-Math~\cite{orcamath} is about five times smaller than the subset we used,
+MetaMathQA~\cite{metamath} only rewrites GSM8K and MATH training questions with GPT-3.5,
+NuminaMath-CoT~\cite{numina} targets high-school and olympiad problems, and
+TinyGSM~\cite{tinygsm} uses Python solutions rather than nanochat's calculator-tool format.
+Both datasets needed reformatting and length filtering, described below.
+
 \paragraph{OpenMathInstruct-2.}
 We selected NVIDIA's official \texttt{train\_1M} subset of
 OpenMathInstruct-2~\cite{openmath} to provide many more worked GSM8K/MATH
 solutions and augmented mathematical problems. This directly targets the
 mathematical reasoning and final-answer generation needed for the later
-GSM8K RL experiments. Our formatter presents the problem as the user turn
+GSM8K RL experiments. We used the 1M subset rather than the 2M, 5M or full 14M releases
+for compute and balance: one pass already roughly doubles the original SFT steps (925 against 467)
+and makes OpenMath 56\% of the rows, and larger subsets would add proportionally more steps
+and make math an even larger share of the mixture. Our formatter presents the problem as the user turn
 and the supplied solution as the assistant turn, ending with
 \texttt{\#\#\#\# expected\_answer} on a new line. An existing terminal
 answer delimiter is replaced, and ambiguous delimiters or empty fields are
@@ -83,12 +103,15 @@ context, and 31 contain empty turns. The retained conversations contain
 204,595,894 tokens, with a median length of 1,040 tokens.
 
 We run a four-way data ablation: original data alone, original plus OpenMath,
-original plus UltraChat, and original plus both. Added datasets appear once
-in the mixture while the original repetitions stay fixed. Optimizer settings
+original plus UltraChat, and original plus both. The original mixture keeps upstream's
+repetitions in every run, so each augmented run differs from the control only by its added
+data; each addition appears once, like SmolTalk, since one pass of OpenMath already exceeds
+the original mixture's 789,759 rows. Optimizer settings
 and the one-epoch rule are unchanged, so additional data increases steps
 and compute; this is not a comparison at a fixed compute budget.
 
 \subsection{SFT against the pretrained model}
+\label{sec:part2-pretrained}
 
 All four runs use the same original nanochat validation mixture (SmolTalk, MMLU and
 GSM8K; none of the added data). We also evaluate the identical first 128
