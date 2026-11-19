@@ -90,10 +90,12 @@ pilot differences are preliminary.}
 
 \subsection{Longer run: early gain followed by degradation}
 The four pilot W\&B logs, in Table~\ref{tab:part5-pilots} order, are
-\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/sgbpatpu}{current/failures},
-\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/mugk5tya}{EMA/failures},
-\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/47710j5c}{current/include successes}, and
-\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/yaa79j2j}{EMA/include successes}.
+\href{https://forge.coreweave.com/wandb/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/sgbpatpu?nw=nwuseralessiaruberto04}{current/failures},
+\href{https://forge.coreweave.com/wandb/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/mugk5tya?nw=nwuseralessiaruberto04}{EMA/failures},
+\href{https://forge.coreweave.com/wandb/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/47710j5c?nw=nwuseralessiaruberto04}{current/include successes}, and
+\href{https://forge.coreweave.com/wandb/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/yaa79j2j?nw=nwuseralessiaruberto04}{EMA/include successes}.
+Access may require signing in with permission to view the project; the pilot
+results are also reported in Table~\ref{tab:part5-pilots}.
 
 We selected successful-attempt distillation without EMA, which tied for the
 best pilot result without maintaining a separate teacher. A four-H100 run
@@ -127,7 +129,7 @@ The short pilots avoided immediate collapse but did not establish long-run
 stability. This trajectory does not establish the cause of degradation.
 Because the teacher shares the student's evolving parameters, compounding
 self-distillation errors are one possibility, requiring further testing.
-\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/1zfubgg6}{W\&B training and validation logs} preserve the full run.
+\href{https://forge.coreweave.com/wandb/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/1zfubgg6?nw=nwuseralessiaruberto04}{W\&B training and validation logs} preserve the full run.
 
 \subsection{Full-test evaluation and original-SFT comparison}
 We completed paired evaluation of the starting combined SFT model, the
@@ -149,7 +151,7 @@ fell from 10/64 (15.63\%) initially to 4/64 (6.25\%) at batch 20 and
 performed 35 actual updates in 40 batches, generated 1,973,955 tokens, and
 took 21.43 minutes (approximately 1.43 allocated H100-hours). Five batches
 had no eligible supervision and skipped the optimizer update.
-\href{https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/vcyagxie}{Original-SFT W\&B logs}
+\href{https://forge.coreweave.com/wandb/alessia-ruberto04-university-of-toronto/nanochat-a4/runs/vcyagxie?nw=nwuseralessiaruberto04}{Original-SFT W\&B logs}
 record this run.
 
 \begin{table}[ht]
