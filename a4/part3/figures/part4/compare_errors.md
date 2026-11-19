@@ -50,6 +50,21 @@ Paired change vs baseline at step 420 (run - baseline, points of all samples, bo
 | other wrong reasoning                         | -0.4 [-2.4, +1.5] | +0.8 [-1.2, +2.8]  | -1.6 [-3.6, +0.5] |
 | small slips (arithmetic, sign, scale, format) | +4.3 [+2.8, +6.0] | +4.5 [+3.1, +6.0]  | +2.1 [+0.9, +3.3] |
 
+## Hardware-matched pair: format - process on the eval set (same GPUs, identical step-0 samples)
+
+Points of all eval samples, paired bootstrap over problems, 95% CI.
+
+|   step | abort format / process   | abort format - process   | accuracy format / process   | accuracy format - process   |
+|-------:|:-------------------------|:-------------------------|:----------------------------|:----------------------------|
+|      0 | 0.382 / 0.382            | +0.0 [+0.0, +0.0]        | 0.020 / 0.020               | +0.0 [+0.0, +0.0]           |
+|     60 | 0.117 / 0.121            | -0.3 [-2.0, +1.4]        | 0.117 / 0.120               | -0.3 [-2.1, +1.3]           |
+|    120 | 0.062 / 0.156            | -9.4 [-11.4, -7.4]       | 0.130 / 0.119               | +1.1 [-0.8, +3.0]           |
+|    180 | 0.148 / 0.189            | -4.2 [-6.3, -2.0]        | 0.131 / 0.133               | -0.3 [-2.3, +1.8]           |
+|    240 | 0.099 / 0.188            | -8.9 [-11.2, -6.7]       | 0.143 / 0.146               | -0.3 [-2.3, +1.8]           |
+|    300 | 0.139 / 0.243            | -10.5 [-13.1, -7.8]      | 0.142 / 0.158               | -1.7 [-3.8, +0.4]           |
+|    360 | 0.153 / 0.283            | -13.0 [-15.8, -10.2]     | 0.154 / 0.146               | +0.8 [-1.2, +2.9]           |
+|    420 | 0.156 / 0.249            | -9.3 [-12.2, -6.5]       | 0.169 / 0.157               | +1.2 [-0.9, +3.2]           |
+
 Run-to-run gap (largest |difference| between a4-rl-baseline-r2 and a4-rl-baseline over steps [60, 120, 180, 240], points of all samples): correct 2.6; no answer line (abort) 7.0; stopped at an intermediate step 3.1; wrong setup 3.1; other wrong reasoning 5.8; small slips (arithmetic, sign, scale, format) 7.6
 
 Fine categories at step 420, share of wrong samples:

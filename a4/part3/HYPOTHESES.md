@@ -194,6 +194,17 @@ Outcome addendum (2026-11-18, karkabbage; the prediction and outcome above are u
   +1.5 [+1.0, +2.1] on the same problems, and the 8-GPU rerun of the baseline is +1.5 [+0.8, +2.2] above r2 through
   step 252, so the gain is within run-to-run variation (`figures/part4/compare_errors.md`).
 
+## Hardware note (2026-11-18, karkabbage; applies to the Part 4 analysis plan and H4.1-H4.3)
+The 2026-11-14 amendment says the Part 4 runs use 4xH100. W&B system metadata shows a4-rl-format and a4-rl-process ran on
+4x NVIDIA H200 (Modal may serve a `gpu="H100"` request on an H200; `"H100!"` opts out). a4-rl-stoptoken ran on H100.
+The GPU type of a4-rl-baseline-r2 and a4-rl-combined is still to be confirmed in W&B. Step-0 eval samples: format and
+process identical to each other (3200/3200), 563/3200 identical to r2; combined 762 to r2 and 2217 to format/process;
+stoptoken 2209 to r2. No prediction or verdict changes; the run-to-run threshold came from two runs in the same
+workspace, so it may understate the variation between these runs.
+Update (2026-11-19, karkabbage): W&B metadata confirms a4-rl-baseline-r2 ran on 4x H100 80GB HBM3 and a4-rl-combined
+on 4x H200, so all three reward runs ran on H200 and the baseline on H100. Same GPU type does not guarantee identical
+samples across workspaces (combined vs format/process: 2217/3200; stoptoken vs r2, both H100: 2209/3200).
+
 ## H4.3 — Combined reward is at least as good as the best single reward   (written 2026-11-13, by karkabbage)
 Reward: `--reward combined` = correct + format (0.1) + process (0.2). The best wrong answer earns 0.3 < 1.
 Claim: format fixes P(####) (H4.1) and process improves P(correct | ####) (H4.2). They act on different factors of
