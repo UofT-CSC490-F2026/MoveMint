@@ -1,4 +1,16 @@
 """Render the measured 256-token comparison; never infer scores from 512-token runs."""
+from math import comb, floor, log10
+
+
+def mcnemar_exact(left_only, right_only):
+    """Two-sided exact McNemar p: binomial test on the discordant pairs."""
+    n, k = left_only + right_only, min(left_only, right_only)
+    return min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n)
+
+
+def latex_sci(p):
+    exponent = floor(log10(p))
+    return f'{p / 10 ** exponent:.1f}\\times10^{{{exponent}}}'
 
 
 def render(results):
@@ -34,11 +46,10 @@ for every checkpoint; source and tokenizer hashes were checked, and
 per-question responses and correctness were saved. No training was repeated.
 The final RL checkpoint is step 466, saved after 467 training batches.
 
-Table~\ref{tab:p5-rl-distillation} replaces the earlier mixed-limit comparison:
-its original-SFT block contains the fresh matched evaluations, with one shared
-starting-SFT score. The combined-data block retains its previously measured
+In Table~\ref{tab:p5-rl-distillation}, the original-SFT block contains these
+matched evaluations, with one shared starting-SFT score. The combined-data block retains its previously measured
 256-token scores. Changes are relative to the corresponding 256-token SFT
-baseline. The historical RL scores in Parts Three and Four used 512 new
+baseline. The RL scores reported in Parts~3--4 used 512 new
 tokens; those scores, including the shaped-reward runs, are not used in this
 matched comparison. The shaped-reward checkpoints were not available in our
 evaluation workspace for re-scoring.
@@ -78,16 +89,23 @@ RL on the distillation path. Under the common evaluator, original SFT scores
 ($-@@SDPOLOSS@@$ points). RL exceeds stopped SDPO by @@GAP@@ points at the
 same generation limit. In the paired outputs, RL alone solves @@RLONLY@@
 questions, SDPO alone solves @@SDPOONLY@@, and both solve @@BOTH@@.
+McNemar's exact test on the @@DISAGREE@@ questions where the two disagree gives
+$p \approx @@MCNEMARP@@$. RL used 15.3 GPU-hours including evaluations
+(Table~\ref{tab:p4-summary}), against 1.43 H100-hours for SDPO before its
+early stop, so SDPO also received about a tenth of RL's compute.
 Original-SFT SDPO's best observed validation checkpoint was its starting SFT
 model; selecting that checkpoint retains the SFT score, @@RLGAIN@@ points
 below RL, rather than producing a distillation gain.
 This comparison removes the 512-versus-256-token evaluation confound;
 it does not establish that the objective alone caused the difference.
+The token limit barely matters for RL: its final checkpoint scores @@RL@@/1,319
+here against 198/1,319 at 512 tokens in Part~3, consistent with RL having
+shortened its answers to about 78 tokens (Section~\ref{sec:p3-format}).
 For the earlier SFT evaluations, see footnote~\ref{fn:sft-evaluations}.
 
-Part Three's error analysis suggests that RL initially improves answer-line
+Part~3's error analysis suggests that RL initially improves answer-line
 production and reduces truncation, followed by gains in correctness.
-We have not applied the same error taxonomy to the fresh distillation
+We have not applied the same error taxonomy to these distillation
 responses, so formatting alone cannot be established as the explanation.
 
 \paragraph{Different SFT initializations.}
@@ -103,7 +121,8 @@ from combined SFT checkpoint 1,123 has been measured.
 \paragraph{Scope of the conclusion and hypothesis.}
 The matched evaluations favor correctness-based RL for improving original
 SFT, while neither peer SDPO nor verified D32 guidance improves combined
-SFT. The predicted 1--5-point gain is unsupported, and original-SFT SDPO
+SFT. Both pre-registered predictions are falsified: neither initialization
+gains the predicted 1--5 points over its SFT model, and original-SFT SDPO
 does not finish within two points of RL under matched decoding.
 A matched combined-SFT RL comparison remains unmeasured. Training still
 differs: RL uses 467 batches and top-$k$ 50 sampling, whereas distillation
@@ -129,6 +148,8 @@ matched comparison.
         'SDPOLOSS': f'{100 * (baseline - counts["sdpo40"]) / 1319:.2f}',
         'GAP': f'{100 * (counts["rl"] - counts["sdpo40"]) / 1319:.2f}',
         'RLONLY': paired['left_only'], 'SDPOONLY': paired['right_only'], 'BOTH': paired['both_correct'],
+        'DISAGREE': paired['left_only'] + paired['right_only'],
+        'MCNEMARP': latex_sci(mcnemar_exact(paired['left_only'], paired['right_only'])),
     }
     for key, value in values.items():
         template = template.replace(f'@@{key}@@', str(value))

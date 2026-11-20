@@ -18,7 +18,9 @@
 We ran nanochat's RL script~\cite{karpathy2025} on GSM8K~\cite{cobbe2021} with its default settings, starting from our
 original-data SFT checkpoint (Part~2, step 467), and compare it with the d20 run in Karpathy's
 walkthrough~\cite{karpathy-walkthrough}, the only published nanochat run with RL reward and eval curves.
-Table~\ref{tab:p3-setup} lists what we kept and what differs; his later report~\cite{karpathy-gpt2} documents the
+We start from the original-data checkpoint because the task is to replicate his run, whose SFT used nanochat's own data
+mixture; keeping that mixture leaves the fewest differences from his setup. Part~3 was run independently of Part~2's
+added-data experiments. Table~\ref{tab:p3-setup} lists what we kept and what differs; his later report~\cite{karpathy-gpt2} documents the
 pipeline changes our starting model inherits.
 
 \begin{table}[h]

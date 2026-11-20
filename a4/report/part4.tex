@@ -18,7 +18,10 @@ on: \textbf{aborts} (stopping mid-calculation without an answer line, rising fro
 often after non-integer results) earn the same zero as completed wrong answers; \textbf{setup errors} dominate (42\% of
 wrong samples are ``wrong setup'' and 9\% stop at a reference intermediate), yet the reward cannot tell a solution one
 step short from nonsense; and \textbf{51\% of groups are zero-signal}. We designed a \emph{format} reward for the first,
-a \emph{process} reward for the second (both act on the third), and a \emph{combined} reward.
+a \emph{process} reward for the second (both act on the third), and a \emph{combined} reward. We based the rewards only
+on these Part~3 patterns, as the handout asks, and did not draw on Part~2: its main finding (OpenMath raises GSM8K) is a
+change of training data rather than a reward signal, and starting from a different checkpoint would mix reward effects
+with initialization.
 
 \subsection{Setup}
 \label{sec:p4-setup}
@@ -35,8 +38,11 @@ start this acts like a change of seed; we cannot rule out that the GPU type also
 hardware-matched check in Section~\ref{sec:p4-results} addresses for aborts.
 
 \paragraph{How we judge differences.} The analysis plan is pre-registered in \code{a4/part3/HYPOTHESES.md}.
-Primary metric: 8-sample accuracy on the 400 eval problems at step 420 (the last eval; amended before
-launch from step 240, which remains a mid-run check). Secondary: greedy accuracy on all 1,319 test problems. Every
+Primary metric: 8-sample accuracy on the 400 eval problems at step 420, the last eval. The plan first stopped
+the reward runs at step 240, which halves their cost; we amended it before launch to run all 467 steps, because the handout
+asks for the same configuration as the original RL script, and at step 240 the linearly decaying learning rate is still
+about half its initial value, so those models are mid-schedule rather than finished. Full runs also let every final
+checkpoint be compared with the baseline's final greedy score. Step 240 remains a mid-run check. Secondary: greedy accuracy on all 1,319 test problems. Every
 comparison is paired by problem: a bootstrap over problems~\cite{miller2024}, since a problem's 8 samples are dependent,
 plus McNemar's exact test~\cite{dietterich1998} for greedy. A difference is ``not distinguishable'' if its 95\% interval
 includes zero; between runs the bootstrap SE is 0.96--1.01 points, so the minimum detectable effect is about 2.7 points.
@@ -69,10 +75,12 @@ zero-signal groups fall from 51\% to 9\% (format), 12\% (process) and 4\% (combi
 
 Each reward is a function in \code{a3/nanochat/tasks/gsm8k\_rewards.py}, selected by \code{--reward}, that returns named components, all logged per
 rollout and to W\&B, so correctness is recorded separately and runs are compared on correctness only. Sixteen unit tests
-include gaming attempts: a bare guess earns only the format bonus, stopping never earns more than answering, calculator
-spam lowers the process score, and no shaping term changes what counts as correct. The weights are small because nanochat, unlike GRPO~\cite{shao2024}, does not divide advantages by the group's standard deviation
-(Part~1; see also~\cite{liu2025drgrpo}), so reward spread
-scales the update like a learning rate. Rule-based rewards follow DeepSeek-R1, which paired accuracy with a format reward
+include gaming attempts: a bare guess earns only the format bonus, the same calculator work earns more with an answer
+line than without under format and combined (and the same under process alone, the risk named in H4.2), calculator spam
+lowers the process score, and no shaping term changes what counts as correct. The weights were set by hand; a weight sweep was planned only if budget allowed and was not run.
+Both are small so that correctness always dominates, and because nanochat, unlike GRPO~\cite{shao2024}, does not divide
+advantages by the group's standard deviation (Part~1; see also~\cite{liu2025drgrpo}), so reward spread scales the update
+like a learning rate. Rule-based rewards follow DeepSeek-R1, which paired accuracy with a format reward
 to avoid reward hacking by neural reward models~\cite{deepseekr1}. Neither shaping term is potential-based~\cite{ng1999},
 so either could change the optimal policy; Section~\ref{sec:p4-hacking} checks whether it did.
 
@@ -167,7 +175,7 @@ predicted 15\%.
 \paragraph{A hardware-matched check.} Because the baseline ran on H100s, we also compare format with process, which share
 GPUs, seeds and identical step-0 samples. Format still aborts less at every eval from step 120 ($-$9.3 [$-$12.2, $-$6.5]
 points at step 420), beyond the 7.0-point run-to-run gap at five of six evals, while process aborts as often as the
-baseline (Table~\ref{tab:p4-mistakes}), so the reduction is not a hardware effect. Process is not a perfectly neutral
+baseline (Table~\ref{tab:p4-mistakes}), so the reduction is unlikely to be a hardware effect. Process is not a perfectly neutral
 control, since it can earn credit without an answer line (Section~\ref{sec:p4-hacking}).
 
 \paragraph{Process (H4.2): falsified on the pre-registered measure; not supported on the cleaner one.} Accuracy changes by
@@ -392,7 +400,7 @@ baseline; zero-signal groups are over steps 240--466.}
 
 The rewards change \emph{how} the model fails more than \emph{how often} (Table~\ref{tab:p4-impact}). The format reward
 gives the clearest effect: it sharply reduces aborts, restores gradient to most all-wrong groups and shows no hacking,
-but the answers it recovers are mostly wrong, so formatting was not the bottleneck; reasoning was. Rule-based process
+but the answers it recovers are mostly wrong, so for those answers formatting was not the bottleneck; reasoning was. Rule-based process
 credit supplies gradient but does not reduce setup errors or move wrong answers toward the reference's path, and it slowly
 teaches the predicted stop-without-answer exploit. The combined reward does not add the two effects, because with a
 process weight (0.2) above the format weight (0.1) an abort can still out-earn a completed wrong answer. With one seed per

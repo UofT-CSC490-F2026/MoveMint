@@ -83,7 +83,7 @@ if __name__ == '__main__':
                 subprocess.run(['latexmk', '-g', '-pdf', '-interaction=nonstopmode',
                                 '-halt-on-error', '-outdir=build', 'a4.tex'],
                                cwd=report, stdout=log, stderr=subprocess.STDOUT, check=True)
-            shutil.copy2(report / 'build' / 'a4.pdf', report.parent / 'a4.pdf')
+            shutil.copy2(report / 'build' / 'a4.pdf', report.parent / 'A4.pdf')
         collector_status['status'] = 'completed'
     except BaseException as error:
         collector_status.update(status='failed', error=str(error))

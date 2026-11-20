@@ -260,15 +260,13 @@ multiple-choice tasks only: it has not learned the chat format, and it
 already scores 0/128 on GSM8K. We also ran nanochat's CORE benchmark, a
 few-shot evaluation for base models, on the pretrained checkpoint.
 Table~\ref{tab:part2-benchmarks} and Figure~\ref{fig:part2-benchmarks}
-report the results.
-
-We retain this section's recorded original-SFT baseline.\footnote{\label{fn:sft-evaluations}%
+report the results; the original-SFT GSM8K count is this evaluation's own.\footnote{\label{fn:sft-evaluations}%
 The same checkpoint 467 scored 28/1,319 in Part~2 and 34/1,319 in Part~3,
 both at 512 new tokens; the matched 256-token re-evaluation in Part~5 scored
 30/1,319. The cause of the 28-versus-34 difference is unconfirmed; those jobs
 used different code versions and one versus four GPUs. Comparisons use each
-protocol's own SFT baseline; Part~5's direct RL--SDPO comparison uses the fresh
-256-token results.}
+protocol's own SFT baseline; Part~5's direct RL--SDPO comparison uses its matched
+256-token re-evaluation.}
 
 \begin{table}[htbp]
 \centering

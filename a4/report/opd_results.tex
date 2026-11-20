@@ -21,6 +21,7 @@ The anchored pilot finished at batch 20 with 20 optimizer updates. Validation ac
 D32 passed the training-question gate on 12.81\% of questions; externally supervised aligned positions covered 11.95\% of all generated student positions (combining verification gating and alignment). 
 It generated 951,501 student tokens and 35,868 teacher verification tokens, excluding initial teacher validation generation. 
 Training-job allocation was 1.76 H100-hours, including in-job validation and checkpoint overhead; test evaluation is additional.
+The frozen teacher is weaker than the student on these validation questions (16.02\% against 37.50\%); only the verification gate restricts its guidance to questions it answers correctly, and the pre-registered prediction allowed guidance alone to reduce accuracy.
 The anchor changed the selected checkpoint's test score by -16 correct answers (-1.21 percentage points) relative to guidance alone. This single-seed comparison does not establish a reliable general advantage. 
 Neither selected checkpoint improved on the starting SFT full-test count; the hypothesized gain is not supported in these pilots.
-Both runs were planned as 20-batch pilots and triggered the validation early-stop rule at that same batch cap. They completed normally; the recorded termination was not a budget or timeout interruption. We did not extend them to a full epoch because the validation deterioration failed our continuation criterion. The records do not establish that budget played no role in choosing the initial pilot length; nor do these results prove that a revised configuration could not benefit from longer training.
+Both pilots triggered the validation early-stop rule at their 20-batch cap, so we did not extend them to a full epoch.

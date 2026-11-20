@@ -17,9 +17,6 @@ score cannot establish an advantage over RL trained from weaker original SFT.
 We tried self-distillation first because OpenMath-enhanced SFT had made our
 model stronger, so we expected it to supply useful feedback as its own
 teacher. The original hypothesis reserved an external teacher as a follow-up.
-D32's different vocabulary and published 12.74\% GSM8K score are relevant
-to the later external-teacher design, but were not the reason for our initial
-choice of self-distillation.
 
 \subsection{Hypothesis and method}
 Our preregistered hypothesis predicted a 1--5 percentage-point increase in
@@ -212,11 +209,12 @@ Combined SFT likewise scores 381/1,319 in Part~2's 512-token evaluation
 and 366/1,319 under this section's 256-token protocol. Within this section,
 changes are measured against the corresponding 256-token SFT evaluation.
 
-These results do not support the predicted 1--5-point improvement over SFT
+These results falsify the predicted 1--5-point improvement over SFT
 for either initialization. The combined model retained approximately its
 starting performance briefly, but continued training damaged both models.
 The weaker original initialization was particularly vulnerable. This is
-consistent with concern about learning from weak self-generated feedback,
+consistent with our pre-registered concern that a weak model finds few
+successful peers and learns little from them,
 but does not establish that model weakness caused degradation: teacher
 quality, optimization, and feedback construction were not independently
 isolated. The following subsections test a frozen external teacher and an anchor;
@@ -232,16 +230,19 @@ Modal volume under \texttt{nanochat\_cache/a4/sdpo-eval/}:
 \texttt{original-sdpo-full-test-v1}
 \end{quote}
 
-\paragraph{Additional proposed ablations.}
-The original hypothesis also proposed
-outcome-only feedback and 8-versus-16 attempts. These ablations have not yet
-been run; the completed EMA/success-inclusion pilots answer different
-stability questions. The full-test scores and original-SFT comparison above
-are complete. We compare the measured distillation results with the team's
-RL runs below, distinguishing shared initialization from differences in
-training and evaluation protocols.
+\paragraph{Pre-registered ablations not run.}
+The original hypothesis also proposed outcome-only feedback and 8-versus-16
+attempts. We decided not to run them after seeing the results above. Full
+peer SDPO did not improve on SFT, and outcome-only feedback gives the teacher
+less information than a verified peer solution (we had predicted 0--2 points
+below full SDPO). Fewer attempts would further lower the chance that a
+question has any successful peer, which was already scarce: five of the
+original-SFT run's 40 batches had none. We instead tested the stronger
+external teacher that the hypothesis named as a follow-up
+(Section~\ref{sec:p5-external}).
 
 \subsection{External D32 teacher and preservation ablation}
+\label{sec:p5-external}
 The poor self-distillation results motivate a change in the source of
 supervision: a separate, frozen larger teacher may provide information that
 our same-model, feedback-conditioned teacher cannot reliably supply. We

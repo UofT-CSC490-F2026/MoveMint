@@ -76,6 +76,12 @@ def latex(rows):
         if row['training_h100_hours'] is not None:
             lines.append(f"Training-job allocation was {row['training_h100_hours']:.2f} H100-hours, "
                          'including in-job validation and checkpoint overhead; test evaluation is additional.')
+    first = rows[0]['result'] if rows and rows[0]['result'] else None
+    if first and first['teacher_accuracy'] < first['initial_accuracy']:
+        lines.append(f"The frozen teacher is weaker than the student on these validation questions "
+                     f"({100*first['teacher_accuracy']:.2f}\\% against {100*first['initial_accuracy']:.2f}\\%); "
+                     'only the verification gate restricts its guidance to questions it answers correctly, '
+                     'and the pre-registered prediction allowed guidance alone to reduce accuracy.')
     tests = [r['test'] for r in rows]
     if all(tests):
         difference = tests[1]['correct']-tests[0]['correct']
@@ -91,10 +97,6 @@ def latex(rows):
         else:
             lines.append('At least one selected checkpoint exceeded the starting SFT test count. '
                          'This is preliminary evidence requiring replication before longer training.')
-    lines.append('Both runs were planned as 20-batch pilots and triggered the validation early-stop rule '
-                 'at that same batch cap. They completed normally; the recorded termination was not a '
-                 'budget or timeout interruption. We did not extend them to a full epoch because the '
-                 'validation deterioration failed our continuation criterion. The records do not '
-                 'establish that budget played no role in choosing the initial pilot length; nor do '
-                 'these results prove that a revised configuration could not benefit from longer training.')
+    lines.append('Both pilots triggered the validation early-stop rule at their 20-batch cap, '
+                 'so we did not extend them to a full epoch.')
     return '\n'.join(lines)+'\n'
