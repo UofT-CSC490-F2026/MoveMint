@@ -1,0 +1,16 @@
+{
+  "commit": "f135ba7",
+  "source_sha256": "0bfb92eb45ea327510e92182b6a83b5c8c0324ec67ef68d349e2c07f21669e16",
+  "app_id": "ap-ObRZkYvMQ8VuQ0S5VTQepO",
+  "gpu": "H100:8",
+  "total_budget_usd": 130,
+  "d20_budget_usd": 80,
+  "validation": "deferred until prediction is recorded",
+  "wandb_url": "https://app.forge.coreweave.com/alessia-ruberto04-university-of-toronto/nanochat/runs/1cgg7pys",
+  "reported_gpu_model": "NVIDIA H200",
+  "requested_gpu": "H100:8",
+  "auto_upgrade_pricing_source": "https://modal.com/docs/guide/gpu",
+  "target_tokens_actual": 5221908480,
+  "total_parameters": 896584946,
+  "scaling_parameters": 435160240
+}

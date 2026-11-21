@@ -1,0 +1,90 @@
+\subsection{Final d20 results and impact of the architecture changes}\label{p5:results}
+
+We compare the supplied \texttt{baseline-d20-s42} checkpoint with \texttt{final-d20-s42}. Both finish at update 4980 after 5.222B tokens, with 20 layers, width 1,280, 2,048-token context, SSSL windows, QK normalization, seed 42, FP8 and matching optimizer and learning-rate settings. The baseline uses Pre-LN and RoPE throughout; the final model enables Peri-LN and the RRRN RoPE/NoPE pattern together.
+
+\begin{table}[H]\centering\small
+
+\caption{D20 baseline versus combined architecture. Higher CORE is better; lower BPB is better.}
+
+\label{p5:d20-results}
+
+\begin{tabular}{lrr}\toprule Measure & Baseline d20 & Peri-LN + RRRN d20 \\ \midrule
+
+Peri-LN & Off & On \\
+
+Positional pattern & R (all RoPE) & RRRN \\
+
+Training GPUs (requested / actual) & 8$\times$H100 / 8$\times$H200 & 8$\times$H100 / 8$\times$H200 \\
+
+CORE (22 tasks) & 0.238619 & 0.244628 \\
+
+Validation BPB$^*$ & 0.741233 & 0.743390 \\
+
+Recorded training-loop time (min)$^\dagger$ & 54.61 & 56.06 \\
+
+Mean throughput (M tokens/s)$^\ddagger$ & 1.617 & 1.576 \\
+
+Mean MFU (\%)$^\ddagger$ & 59.0 & 57.5 \\
+
+Estimated pretraining cost (USD)$^\S$ & 34.59 & 33.67 \\
+
+\bottomrule\end{tabular}
+
+\par\smallskip\begin{minipage}{0.97\linewidth}\footnotesize $^*$Both BPB values come from the same post-training evaluation: \texttt{scripts.base\_eval} on 20.97M ClimbMix validation tokens, one H100, device batch 16. $^\dagger$The loop counter excludes the first 11 updates and separate evaluation/checkpoint work; it is not end-to-end runtime. Both runs requested 8$\times$H100 on Modal and ran on 8$\times$H200 (final: training manifest; baseline: W\&B system hardware). $^\ddagger$Averaged over W\&B training logs from step 100 onward; MFU is nanochat's figure against the H100 dense BF16 peak, not the actual H200 peak. $^\S$Recorded wall time multiplied by Modal's 8$\times$H100 rate (\$32.48/h). The baseline wall time also includes in-training validation and CORE evaluation.\end{minipage}\end{table}
+
+The combined model's CORE is 0.006009 higher (0.6009 points on a 0--100 scale; 2.52\% relative). CORE is the mean chance-centered task score, rather than pooled accuracy. It improves 11 task accuracies, worsens 10 and ties 1. On validation BPB, however, the combined model is slightly worse: 0.743390 versus 0.741233, a change of +0.002157 (+0.29\% relative). At d12, the same combined architecture (\texttt{final-d12-s42}, 0.853744) sits +0.0038 (+0.45\%) above Part~2's seed-42 baseline (0.8499), about the sum of Part~2's separate Peri-LN (+0.0025) and \texttt{rnope} (+0.0013) costs; Part~5 recreated the tokenizer with the same code, so this d12 comparison crosses separately prepared runs. The combined changes therefore add a small next-token loss without a demonstrated CORE difference: +0.0060 lies between the two seed differences measured in Part~2 (0.0027 for the baseline and 0.0185 for \texttt{rnope-swa}). Both models share the tokenizer, training shards and validation shard, so the comparison isolates the architecture. The baseline is also above the frozen scaling prediction (0.733810) by +0.007423, so the prediction's optimism (Section~\ref{p5:scaling}) is not specific to the combined architecture.
+
+\begin{figure}[H]\centering\includegraphics[width=0.72\linewidth]{part5/figures/d20_training_loss.pdf}
+
+\caption{D20 training loss (W\&B smoothed loss, logged every 100 steps). Top: both runs; bottom: combined minus baseline.}
+
+\label{p5:d20-training-figure}\end{figure}
+
+The training curves (Figure~\ref{p5:d20-training-figure}) nearly overlap. The combined model starts slower (+0.138 loss at step 100, +0.015 at step 500), catches up by about step 2000, and finishes slightly behind (+0.0038 at step 4900), consistent with its higher validation BPB.
+
+\begin{table}[H]\centering\small
+
+\caption{Largest task-accuracy gains and losses. Differences are percentage points, not relative percentages.}
+
+\label{p5:d20-task-changes}
+
+\begin{tabular}{lrrr}\toprule Task & Baseline (\%) & Combined (\%) & Change (pp) \\ \midrule
+
+BoolQ & 58.13 & 62.57 & +4.43 \\
+
+Dyck languages & 9.90 & 13.80 & +3.90 \\
+
+SQuAD & 38.79 & 41.32 & +2.53 \\
+
+Repeat-copy logic & 3.12 & 0.00 & -3.12 \\
+
+OpenBookQA & 38.80 & 37.20 & -1.60 \\
+
+Operators & 17.14 & 15.71 & -1.43 \\
+
+\bottomrule\end{tabular}\end{table}
+
+\begin{figure}[H]\centering\includegraphics[width=0.72\linewidth]{part5/figures/d20_task_deltas.pdf}
+
+\caption{Per-task CORE accuracy change at d20, combined architecture minus baseline. Reading-comprehension tasks (BoolQ, SQuAD, CoQA) and several symbolic BIG-bench tasks gain; most commonsense multiple-choice tasks lose slightly. BoolQ, the largest gain, varied strongly with seed in Part~2, so it should not be read as an architecture effect.}
+
+\label{p5:d20-task-figure}\end{figure}
+
+\paragraph{Impact of each change.}
+
+\textbf{Peri-LN} adds normalization of sublayer outputs before residual addition. Its intended benefit is more stable activation and gradient scaling~\cite{periln}; the completed combined run shows it is trainable at d20, but does not quantify its standalone quality gain. \textbf{RRRN} removes RoPE in every fourth, full-context layer while retaining positional local layers, motivated by the hybrid attention design~\cite{ropenope}. The mixed task changes show a trade-off rather than improvement on every benchmark; a 2,048-token evaluation does not establish a long-context advantage. \textbf{QK normalization and SSSL windows} remain enabled in both runs and cannot explain the difference as changed factors. We did not run the Part~2 needle test on the final-architecture checkpoints, so it is unknown whether NoPE's recall gain survives alongside Peri-LN, which had the lowest recall at d12.
+
+\begin{table}[H]\centering\small
+\caption{Evidence for each change. Part~2 measures each change alone at d12; d20 measures only the combination.}\label{p5:change-evidence}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.11\linewidth}YYY@{}}\toprule
+Change & d12 evidence & d20 evidence & Not separable \\ \midrule
+Peri-LN & BPB +0.0025. Final largest residual RMS about 5 vs 21, and insensitive to 2$\times$ LR. Lowest recall (18.5--48\% from 600 tokens). CORE gap within noise. & Trained to completion; no standalone run. & Its BPB, CORE and recall effects at d20 \\
+RRRN & BPB +0.0013. Recall 84.5--93\% vs 46.5--73\% for the baselines from 1,000 tokens (\texttt{rnope}, one seed). CORE gap not firm. & Trained to completion; no standalone run; recall not tested. & Its BPB, CORE and recall effects at d20 \\
+Combined & BPB +0.0038 (+0.45\%). CORE 0.1402 vs baselines 0.1510 and 0.1484. & BPB +0.0022 (+0.29\%). CORE +0.0060. & The split between the two changes, and any interaction \\
+\bottomrule\end{tabularx}\end{table}
+
+Our hypothesis was that Peri-LN may perform better on a larger model (Section~\ref{p5:configuration}). The combined BPB gap is smaller at d20 (+0.29\%) than at d12 (+0.45\%), and CORE moves from below both d12 baselines to slightly above the d20 baseline. That direction fits the hypothesis, but it covers both changes, each d20 configuration has one seed, and the CORE moves are within the largest seed difference measured in Part~2 (0.0185), so it does not establish it.
+
+The recorded loop times are 54.61 minutes for the baseline and 56.06 minutes for the combined model, an observed increase of 2.66\% on the same 8$\times$H200 hardware.
+
+Both changes were trained together and each model only once (seed 42), so the +0.0060 CORE difference cannot be split between Peri-LN and RRRN or ruled out as seed noise; their separate effects are measured by the Part~2 ablations (Table~\ref{p2:tab:results}).

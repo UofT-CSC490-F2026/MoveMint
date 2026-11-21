@@ -1,0 +1,11 @@
+{
+  "method": "Manual review of every first-line answer against the frozen reference key and semantic grading rubric.",
+  "pico_correct_ids": ["F05", "F08", "F09", "F10", "F11", "F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F24", "F25", "F26", "F28", "F30", "F33", "F34", "F36", "F40", "L03", "L04", "L05", "L07", "L08", "L09", "L10", "R01", "R02", "R04", "R06", "R08"],
+  "nano_correct_ids": ["F02", "F06", "F07", "F08", "F09", "F10", "F11", "F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F23", "F24", "F25", "F26", "F28", "F29", "F30", "F31", "F32", "F33", "F35", "F36", "F37", "F39", "F40", "L01", "L02", "L03", "L05", "L09", "L10", "R01", "R02", "R05", "R06", "R08"],
+  "notes": {
+    "F15": "Conservatively accept pico's Delhi as common geographic shorthand for New Delhi; both models count as correct. This is excluded from the nano-only examples.",
+    "arithmetic": "Repeating an unevaluated expression or copying an operand does not answer the requested numerical calculation. Neither model solves an arithmetic item in this prompt format.",
+    "R10": "Pico's No does not identify on or off; nano's off contradicts the stated final state. Both are incorrect.",
+    "selection": "First ten nano-correct/pico-incorrect questions in the frozen pool order, without rewriting the generated answers."
+  }
+}

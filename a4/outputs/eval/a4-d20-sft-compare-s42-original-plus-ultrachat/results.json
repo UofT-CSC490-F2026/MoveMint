@@ -1,0 +1,13 @@
+{
+  "tag": "a4-d20-sft-compare-s42-original-plus-ultrachat",
+  "step": 665,
+  "smoke": false,
+  "chat_eval": {
+    "ARC-Easy": 0.6056,
+    "ARC-Challenge": 0.48979999999999996,
+    "MMLU": 0.3527,
+    "GSM8K": 0.0083,
+    "HumanEval": 0.10980000000000001,
+    "ChatCORE": 0.2098
+  }
+}

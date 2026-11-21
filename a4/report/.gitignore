@@ -1,0 +1,8 @@
+build/
+*.log
+*.aux
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+/a4.pdf

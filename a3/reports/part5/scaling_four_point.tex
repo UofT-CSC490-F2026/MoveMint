@@ -1,0 +1,59 @@
+\subsection{Scaling methodology: metric and literature rationale}\label{p5:scaling-methodology}
+
+We fit $\mathrm{BPB}=a(N/10^8)^{-\alpha}$ by log-log least squares to final-architecture runs d8, d10, d12 and d14 at $D\approx12N$, then predict d20 before evaluating it.
+
+Here $N$ counts all transformer-block parameters plus the output language-model head. It excludes input token embeddings, value embeddings and the separate scalar/gating group, including Peri-LN gains. $D$ counts training-token exposures; $D\approx12N$ uses this same $N$, rounded to whole global batches.
+
+Bits per byte (BPB) measures held-out next-token loss per byte of text:
+
+\[\mathrm{BPB}=\frac{\text{total negative log-likelihood in nats}}{\ln(2)\,\text{total evaluated bytes}}.\]
+
+Lower is better. Nanochat's \texttt{evaluate\_bpb} excludes zero-byte special tokens. All runs share one tokenizer, so on identical text BPB is a fixed rescaling of token cross-entropy: convenient rather than necessary. CORE and paired questions separately assess downstream abilities.
+
+Kaplan et al.~\cite{kaplan} report empirical power laws relating next-token loss to model size, data and compute. Hoffmann et al.'s Chinchilla analysis~\cite[Section 3.3]{hoffmann} models
+
+\[L(N,D)=E+\frac{A}{N^\alpha}+\frac{B}{D^\beta}.\]
+
+Four observations cannot determine its five constants; fixed $D/N$ also prevents separating model and data effects. We therefore fit a local two-parameter power law to our own results. If a positive loss floor causes flattening, we expect our no-floor extrapolation to be optimistic: actual d20 BPB would exceed its prediction. This is a testable expectation, not a guaranteed error direction.
+
+The ratio 12 comes from the recipe, not a measured optimum. For compute comparisons, $C\approx6ND$ is a leading-order training-FLOP proxy~\cite{hoffmann}; attention and other operations add overhead. It is not measured FLOPs or dollar cost.
+
+\subsection{Scaling prediction}\label{p5:scaling}
+
+Table~\ref{p5:scaling-calibration} includes all four calibration runs. We use final post-training validation BPB consistently for all four sizes.
+
+\begin{table}[H]\centering\small
+
+\caption{Four-point calibration for the final combined architecture. $N$ is the scaling count, not total parameters.}
+
+\label{p5:scaling-calibration}
+
+\begin{tabular}{lrrr}\toprule Model & $N$ (millions) & $D$ (billions) & Validation BPB \\ \midrule
+
+d8 & 41.943 & 0.503 & 0.948802 \\
+
+d10 & 70.124 & 0.841 & 0.899220 \\
+
+d12 & 110.101 & 1.321 & 0.853744 \\
+
+d14 & 164.234 & 1.971 & 0.816631 \\
+
+\bottomrule\end{tabular}\end{table}
+
+The fit is \[\widehat{\mathrm{BPB}}(N)=0.863050\left(\frac{N}{10^8}\right)^{-0.110315}.\]
+
+For d20 ($N=435.160$M), it predicts \textbf{BPB 0.733810}. Four leave-one-out refits give 0.731099--0.735358; this is a sensitivity range, not a confidence interval. Four observations and two fitted parameters leave two residual degrees of freedom; seed, evaluation-sampling and curve-form uncertainty are absent from this range.
+
+This prediction was frozen at \texttt{2026-11-06 02:32:18} UTC, before launching d20's BPB/CORE evaluation. D20 training had already completed; its validation and final evaluation were deferred until after prediction.
+
+D20's measured validation BPB is \textbf{0.743390}, giving an actual-minus-predicted error of $+0.009580$ (1.29\% absolute relative error). The fit is optimistic, consistent with the anticipated loss-floor risk. The observation also lies above the leave-one-out range, illustrating that this range omits curve-form uncertainty. D20 remains excluded from fitting; its CORE result is reported in Section~\ref{p5:results}.
+
+\begin{figure}[H]\centering\includegraphics[width=0.76\linewidth]{part5/figures/scaling_four_point.pdf}
+
+\caption{Fit to all four calibration runs, frozen d20 prediction and held-out d20 observation. Dotted curves show leave-one-out sensitivity, not confidence bounds.}
+
+\label{p5:scaling-figure}\end{figure}
+
+\paragraph{Discussion: relation to Chinchilla.}
+
+Chinchilla, discussed in lecture, seeks a compute-optimal allocation between model parameters and training tokens~\cite{hoffmann}. Our budget of roughly US\$100 per run, with credits reserved for future reruns, supported four calibration sizes and d20, rather than a broad grid varying $N$ and $D$ independently. Four points cannot determine Chinchilla's five loss constants. Our simpler fit predicts loss along the chosen $D\approx12N$ recipe; it does not establish a compute-optimal allocation.

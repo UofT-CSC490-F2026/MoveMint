@@ -1,0 +1,27 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\definecolor{shortcolor}{HTML}{274C77}
+\definecolor{longcolor}{HTML}{008577}
+\input{../generated/plot_config.tex}
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[
+  width=16.4cm,height=5.0cm,
+  xlabel={Optimizer update},ylabel={Training NLL (logged EMA)},
+  xmin=0,xmax=\PfourPlotEnd,ymax=8.6,
+  xtick/.expanded={\PfourPlotTicks},
+  scaled x ticks=false,xticklabel style={/pgf/number format/1000 sep={\,}},
+  grid=major,grid style={gray!18},tick align=outside,
+  legend style={draw=none,fill=white,at={(0.98,0.98)},anchor=north east},
+  label style={font=\small},tick label style={font=\small},legend style={font=\small}]
+  \addplot[shortcolor,thick,no marks] table[x=step,y=ema_loss,col sep=comma]{../generated/training_short.csv};
+  \addlegendentry{512-token training}
+  \addplot[longcolor,thick,no marks] table[x=step,y=ema_loss,col sep=comma]{../generated/training_long.csv};
+  \addlegendentry{2048-token continuation}
+  \draw[dashed,gray] (axis cs:\PfourPlotSwitch,\pgfkeysvalueof{/pgfplots/ymin}) -- (axis cs:\PfourPlotSwitch,8.6);
+\end{axis}
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,27 @@
+\subsection{Measured D32 guidance and anchor results}
+Both pilots start from combined SFT checkpoint 1,123. The table reports
+validation-selected checkpoints, including checkpoint zero when no update improves validation.
+Test evaluation uses all 1,319 GSM8K questions, greedy decoding, 256 new tokens and no feedback.
+\begin{table}[ht]\centering
+\begin{tabular}{lrrrr}
+\toprule
+Variant & Selected batch & Correct & Test accuracy & Change (pp)\\
+\midrule
+Starting combined SFT & --- & 366 & 27.75\% & ---\\
+D32 guidance & 0 & 366 & 27.75\% & $+0.00$\\
+D32 guidance + anchor & 5 & 350 & 26.54\% & $-1.21$\\
+\bottomrule\end{tabular}
+\caption{Full-test results after validation selection. Changes use unrounded counts.}
+\end{table}
+The guidance-only pilot finished at batch 20 with 19 optimizer updates. Validation accuracy was 37.50\% initially, 37.50\% at the selected batch 0, and 33.98\% at the final batch. The frozen teacher scored 16.02\% on the same validation set. The early-stop rule triggered. 
+D32 passed the training-question gate on 12.81\% of questions; externally supervised aligned positions covered 12.02\% of all generated student positions (combining verification gating and alignment). 
+It generated 955,632 student tokens and 35,868 teacher verification tokens, excluding initial teacher validation generation. 
+Training-job allocation was 1.67 H100-hours, including in-job validation and checkpoint overhead; test evaluation is additional.
+The anchored pilot finished at batch 20 with 20 optimizer updates. Validation accuracy was 37.50\% initially, 38.28\% at the selected batch 5, and 34.77\% at the final batch. The frozen teacher scored 16.02\% on the same validation set. The early-stop rule triggered. 
+D32 passed the training-question gate on 12.81\% of questions; externally supervised aligned positions covered 11.95\% of all generated student positions (combining verification gating and alignment). 
+It generated 951,501 student tokens and 35,868 teacher verification tokens, excluding initial teacher validation generation. 
+Training-job allocation was 1.76 H100-hours, including in-job validation and checkpoint overhead; test evaluation is additional.
+The frozen teacher is weaker than the student on these validation questions (16.02\% against 37.50\%); only the verification gate restricts its guidance to questions it answers correctly, and the pre-registered prediction allowed guidance alone to reduce accuracy.
+The anchor changed the selected checkpoint's test score by -16 correct answers (-1.21 percentage points) relative to guidance alone. This single-seed comparison does not establish a reliable general advantage. 
+Neither selected checkpoint improved on the starting SFT full-test count; the hypothesized gain is not supported in these pilots.
+Both pilots triggered the validation early-stop rule at their 20-batch cap, so we did not extend them to a full epoch.

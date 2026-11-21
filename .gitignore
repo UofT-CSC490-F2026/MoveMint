@@ -24,3 +24,40 @@ a2/data/sample-raw-data/youtube/*
 a2/models/*.task
 a2/models/*.download
 
+# A3 generated data and run output
+cache/
+outputs/
+
+# Python virtual environments (any name, any folder)
+.venv*/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Experiment tracking and local run output
+wandb/
+# ...but keep the report's exported W&B chart images
+!a4/report/figures/part2/wandb/
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+
+# A4 local copies of Modal checkpoints (multi-GB)
+a4/part3/transfer/
+a4/outputs/
+a4/part3/transfer.zip
+
+# analyze_rl.py bulk outputs (regenerate with analyze_rl.py)
+a4/part3/figures/errors_*.csv
+a4/part3/figures/problems.csv
+a4/part3/figures/part4/errors_*.csv
+a4/part3/figures/part4/problems.csv
+
+# local copies of SFT weights/tokenizer for uploading to personal Modal volumes
+sft_copy/

@@ -1,0 +1,15 @@
+﻿\section{Context-extension artifacts and reproduction}\label{app:part4}
+
+The self-contained report archive includes the original evaluation JSON, configuration, preflight, run manifest, and extracted training metrics in \path{part4/data/}. Tables and figures are regenerated from those artifacts by \path{part4/build_data.py}; rebuilding the report does not start Modal compute. The experiment's application is \href{https://modal.com/apps/alessiacodes/main/ap-E13Uni7kjRG2YYyorQ11IN}{ap-E13Uni7kjRG2YYyorQ11IN}.
+
+Run identifier: \path{20261105T030113_549674Z_part4}. In Modal volume \path{movemint-a3}, results are under \path{/vol/outputs/20261105T030113_549674Z_part4}. Model and optimizer checkpoints are under \path{/vol/cache/base_checkpoints/}, with suffixes \path{20261105T030113_549674Z_part4_short} (step 60,000) and \path{20261105T030113_549674Z_part4_long} (step 75,000). Artifact hashes are recorded in \path{part4/data/run.json}.
+
+The executed training command, from the repository root, was:
+\begin{small}\begin{verbatim}
+a3/.venv/Scripts/python.exe a3/run.py `
+  --patch part4 --target modal --gpu A10 --timeout 7200 -- `
+  --short-steps 60000 --long-steps 15000 --eval-docs 128 `
+  --eval-scan-docs 10000 --save-every 1000
+\end{verbatim}\end{small}
+Data and the tokenizer had already been prepared on CPU. Repeating the command launches a new paid training run; it is not needed to rebuild this document.
+

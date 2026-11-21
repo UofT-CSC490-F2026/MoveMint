@@ -1,0 +1,124 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array,xcolor,subcaption}
+\usepackage{placeins}
+\usepackage{hyperref}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\setlength{\emergencystretch}{2em}
+
+\title{CSC490 Assignment A4: RL-ing Nanochat}
+\author{Alessia Ruberto (1008910680) \and Emily Shen (1009055898) \and Erin Kim (1008933950) \and Karyna Lim (1008846082)}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\section{Part One: GRPO and RL Review}
+
+Nanochat's RL stage (\texttt{scripts/chat\_rl.py}, upstream commit \texttt{92d63d4}) \cite{karpathy2025} starts from the
+SFT model, samples 16 answers per GSM8K question (temperature 1.0, top-$k$ 50), scores each 1 if its final answer is
+correct and 0 otherwise, and raises the log-probability of answers that beat the group's mean reward while lowering the
+rest. Karpathy puts ``GRPO'' in quotes because, compared with standard GRPO \cite{shao2024}, it is closer to REINFORCE with
+a group-mean baseline. It makes four changes, all in line with nanochat's aim of a minimal, cheap and readable pipeline,
+which GSM8K's automatically checkable answers make easier to afford:
+
+\begin{itemize}
+  \item \textbf{No KL penalty to a reference model.} This removes a frozen copy of the model and its extra forward pass.
+  Drift is limited by the optimizer instead: RL starts at 5\% of the base learning rates (\texttt{--init-lr-frac 0.05}),
+  decays them linearly to zero and runs for one epoch. This does not guarantee stability; the abort drift in
+  Section~\ref{sec:p3-format} is the kind of behavior change a KL term is meant to limit.
+  \item \textbf{No PPO ratio or clipping.} Each batch of rollouts receives exactly one optimizer step, so when the
+  gradient is taken the ratio between the current and sampling policies is 1. There the clipped objective's gradient
+  equals the plain advantage-weighted log-probability gradient, so the ratio and clip would do nothing. Karpathy calls
+  this on-policy; strictly, rollouts are sampled from the top-50 truncated distribution while log-probabilities are
+  scored under the full softmax, so training is slightly off-policy.
+  \item \textbf{Token-level rather than sequence-level normalization.} GRPO averages each answer's loss over its own
+  length, so each token of a long wrong answer is penalized less, which can make responses grow
+  \cite{liu2025drgrpo}. Following DAPO \cite{yu2025dapo}, nanochat sums token losses and divides by the number of valid
+  tokens in each forward pass. With the default 8 sequences per pass, a question's 16 samples form two passes, so
+  tokens are weighted equally within each group of 8 rather than across the whole step. Prompt tokens and calculator
+  outputs forced into the text are masked out of the loss, which has no counterpart in tool-free GRPO.
+  \item \textbf{Mean-centered advantage $r_i - \bar{r}$ instead of a z-score.} With a 0/1 reward the group's standard
+  deviation is $\sqrt{p(1-p)}$, so dividing by it rescales questions by difficulty: when 1 of 16 samples is correct
+  ($\sigma \approx 0.24$) the advantages are multiplied by about 4.1. Liu et al.\ identify this as a question-level
+  difficulty bias \cite{liu2025drgrpo}; subtracting only the mean keeps updates proportional to the actual reward gap
+  and avoids dividing by near-zero values. Groups whose 16 rewards are identical still have zero advantage and
+  contribute no gradient, a limitation that motivates Part~4.
+\end{itemize}
+
+\input{part2}
+\FloatBarrier
+\input{part3}
+\FloatBarrier
+\input{part4}
+\FloatBarrier
+\input{part5}
+\FloatBarrier
+
+\begin{thebibliography}{99}
+\bibitem{shao2024} Z.~Shao, P.~Wang, Q.~Zhu, et al.
+\newblock DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models.
+\newblock \emph{arXiv:2402.03300}, 2024.
+
+\bibitem{karpathy2025} A.~Karpathy.
+\newblock nanochat. \url{https://github.com/karpathy/nanochat}, 2025.
+
+\bibitem{openmath} NVIDIA.
+\newblock OpenMathInstruct-2 dataset card.
+\newblock \url{https://huggingface.co/datasets/nvidia/OpenMathInstruct-2}.
+
+\bibitem{openmath2paper} S.~Toshniwal, W.~Du, I.~Moshkov, B.~Kisacanin, A.~Ayrapetyan, and I.~Gitman.
+\newblock OpenMathInstruct-2: Accelerating AI for Math with Massive Open-Source Instruction Data.
+\newblock ICLR, 2025. \url{https://arxiv.org/abs/2410.01560}.
+
+\bibitem{orcamath} A.~Mitra, H.~Khanpour, C.~Rosset, and A.~Awadallah.
+\newblock Orca-Math: Unlocking the Potential of SLMs in Grade School Math.
+\newblock arXiv:2402.14830, 2024.
+
+\bibitem{metamath} L.~Yu, W.~Jiang, H.~Shi, et al.
+\newblock MetaMath: Bootstrap Your Own Mathematical Questions for Large Language Models.
+\newblock ICLR, 2024. \url{https://arxiv.org/abs/2309.12284}.
+
+\bibitem{numina} J.~Li, E.~Beeching, L.~Tunstall, et al.
+\newblock NuminaMath. Hugging Face dataset card and technical report, 2024.
+\newblock \url{https://huggingface.co/datasets/AI-MO/NuminaMath-CoT}.
+
+\bibitem{tinygsm} B.~Liu, S.~Bubeck, R.~Eldan, et al.
+\newblock TinyGSM: Achieving $>$80\% on GSM8k with Small Language Models.
+\newblock arXiv:2312.09241, 2023.
+
+\bibitem{ultrachat} Hugging Face H4.
+\newblock UltraChat 200K dataset card.
+\newblock \url{https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k}.
+
+\bibitem{sdpo} J.~H\"ubotter, F.~L\"ubeck, L.~D.~Behric, et al.
+\newblock Reinforcement Learning via Self-Distillation.
+\newblock ICML, PMLR 306:48677--48721, 2026.
+\newblock \url{https://proceedings.mlr.press/v306/hubotter26a.html}.
+
+\bibitem{gkd} R.~Agarwal, N.~Vieillard, Y.~Zhou, et al.
+\newblock On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes.
+\newblock ICLR, 2024. \url{https://arxiv.org/abs/2306.13649}.
+
+\bibitem{onpolicy} K.~Lu et al., Thinking Machines Lab.
+\newblock On-Policy Distillation, 2025.
+\newblock \url{https://thinkingmachines.ai/blog/on-policy-distillation/}.
+
+\bibitem{gold} Hugging Face TRL.
+\newblock General Online Logit Distillation (GOLD) Trainer.
+\newblock \url{https://huggingface.co/docs/trl/main/en/gold_trainer}.
+
+\bibitem{nanochatd32} A.~Karpathy.
+\newblock nanochat D32 checkpoint and training report.
+\newblock \url{https://huggingface.co/karpathy/nanochat-d32};
+\url{https://github.com/karpathy/nanochat/discussions/8}.
+\input{part3_bib}
+\input{part4_bib}
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,17 @@
+{
+  "mixture": "original",
+  "original_counts": {
+    "smoltalk_train": 460341,
+    "smoltalk_val": 24229,
+    "mmlu_train": 99842,
+    "mmlu_val": 5200,
+    "gsm8k_train": 7473,
+    "gsm8k_val": 420
+  },
+  "original_repetitions": {
+    "smoltalk": 1,
+    "mmlu": 3,
+    "gsm8k": 4
+  },
+  "original_train_rows": 789759
+}

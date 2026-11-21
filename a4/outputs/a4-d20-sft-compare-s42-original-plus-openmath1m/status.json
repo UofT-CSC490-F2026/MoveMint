@@ -1,0 +1,24 @@
+{
+  "status": "completed",
+  "tag": "a4-d20-sft-compare-s42-original-plus-openmath1m",
+  "smoke": false,
+  "command": [
+    "/root/nanochat/.venv/bin/python",
+    "/root/a4/modal_sft.py",
+    "--worker",
+    "train",
+    "--model-tag=a4-baseline-d20-s42-r2",
+    "--model-step=4980",
+    "--run=a4-d20-sft-compare-s42-original-plus-openmath1m",
+    "--eval-every=200",
+    "--eval-tokens=524288",
+    "--chatcore-every=-1"
+  ],
+  "mixture": "original-plus-openmath",
+  "base_tag": "a4-baseline-d20-s42-r2",
+  "base_step": 4980,
+  "started_unix": 1794518037.761133,
+  "final_step": 925,
+  "checkpoint": "/vol/nanochat_cache/a4/a4-d20-sft-compare-s42-original-plus-openmath1m/chatsft_checkpoints/a4-d20-sft-compare-s42-original-plus-openmath1m",
+  "ended_unix": 1794525438.7671866
+}

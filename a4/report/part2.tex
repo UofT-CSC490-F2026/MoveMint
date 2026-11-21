@@ -1,0 +1,373 @@
+\section{Part Two: SFT \& Midtraining}
+\label{sec:part2}
+
+We follow the revised nanochat pipeline, which removed the separate midtraining
+stage after introducing BOS-aligned data loading~\cite{karpathy-gpt2}.
+Our pinned revision provides \texttt{chat\_sft.py} and \texttt{chat\_rl.py} but no
+midtraining script, so it proceeds directly from pretraining to SFT and we did not
+reintroduce the historical stage. The additional datasets below are therefore added to
+SFT: conversation data plays the broad, interface-adapting role midtraining used to play,
+and math data the task-focused one, but both are mixed into a single SFT stage with the
+same assistant-only objective rather than run as sequential stages.
+
+\subsection{Starting checkpoint and original SFT}
+
+We continued training our baseline D20 nanochat model using the nanochat SFT
+implementation~\cite{karpathy2025}. The starting checkpoint has 20 layers,
+hidden dimension 1,280, 10 attention heads, and a 2,048-token context, with
+SSSL attention, RoPE, and QK normalization. Pretraining completed 4,980 steps
+on 5,221,908,480 tokens, reaching 0.740097 validation bits per byte (bpb) on
+the pretraining corpus. All SFT experiments independently load this same final
+checkpoint and tokenizer; the data-addition experiments do not continue from
+the original SFT model.
+
+Our original-data control uses 460,341 SmolTalk conversations once,
+99,842 MMLU auxiliary-training examples three times, and 7,473 GSM8K training
+examples four times. This gives 789,759 examples including repetitions.
+The mixture provides conversational, multiple-choice, and mathematical
+supervision. We retain nanochat's assistant-only cross-entropy objective,
+conversation packing, and pretrained optimizer warm start.
+
+Each run uses one Modal H100 with BF16 computation, device batch size 16,
+context length 2,048, and an effective batch of 1,048,576 tokens
+(32 gradient-accumulation microbatches). The inherited embedding,
+unembedding, and matrix learning rates are 0.3, 0.008, and 0.02, respectively.
+We retain the upstream initial learning-rate fraction of 0.8, no warmup,
+and a linear warmdown over the final half of the epoch toward zero.
+The task mixture uses the upstream deterministic seed-42 shuffle.
+Every run completes one epoch through its selected mixture.
+
+Runs are logged to the W\&B project \texttt{nanochat-a4}.
+We evaluate validation bpb every 200 steps and at completion using
+524,288 tokens, 40 times fewer than the upstream default of $40\times524{,}288$. We kept
+this setting from our development runs; it makes small bpb differences unreliable
+(Section~\ref{sec:part2-pretrained}). Instead of upstream's periodic ChatCORE, whose
+in-training check uses only 24 GSM8K problems, we evaluate the first 128 GSM8K test questions
+before and after SFT, a cheaper check than the full test set, which we run on the final
+checkpoints (Section~\ref{sec:part2-full-eval}).
+These evaluation changes are shared by all four comparison runs and do not
+change their optimizer or training objective. Checkpoints, optimizer states,
+tokenizers, dataset manifests, and the adapted training source are retained in
+the persistent Modal volume \texttt{nanochat-vol}, with explicit commits after saves.
+
+\subsection{Additional datasets and preparation}
+
+\paragraph{Why these datasets.} We looked for additions large enough to matter, small enough
+for a single-H100 run, and not duplicating the original mixture. UltraChat is a separate,
+ChatGPT-generated conversation source, whereas SmolTalk comes mainly from the Magpie pipeline
+with Llama-3.1-405B, so it adds new dialogue rather than more of the same. OpenMathInstruct-2
+adds new Llama-3.1-405B worked solutions for GSM8K and MATH problems and for problems
+augmented from them; some of its questions repeat GSM8K training questions already in our
+mixture, but with new solutions. It also suits nanochat better than common alternatives:
+Orca-Math~\cite{orcamath} is about five times smaller than the subset we used,
+MetaMathQA~\cite{metamath} only rewrites GSM8K and MATH training questions with GPT-3.5,
+NuminaMath-CoT~\cite{numina} targets high-school and olympiad problems, and
+TinyGSM~\cite{tinygsm} uses Python solutions rather than nanochat's calculator-tool format.
+Both datasets needed reformatting and length filtering, described below.
+
+\paragraph{OpenMathInstruct-2.}
+We selected NVIDIA's official \texttt{train\_1M} subset of
+OpenMathInstruct-2~\cite{openmath} to provide many more worked GSM8K/MATH
+solutions and augmented mathematical problems. This directly targets the
+mathematical reasoning and final-answer generation needed for the later
+GSM8K RL experiments. We used the 1M subset rather than the 2M, 5M or full 14M releases
+for compute and balance: one pass already roughly doubles the original SFT steps (925 against 467)
+and makes OpenMath 56\% of the rows, and larger subsets would add proportionally more steps
+and make math an even larger share of the mixture. Our formatter presents the problem as the user turn
+and the supplied solution as the assistant turn, ending with
+\texttt{\#\#\#\# expected\_answer} on a new line. An existing terminal
+answer delimiter is replaced, and ambiguous delimiters or empty fields are
+rejected. Mathematical expressions in final answers are preserved.
+
+We pin the dataset revision and hash the prepared files. Repeated normalized
+problem strings receive the same deterministic split, with approximately 1\%
+held out. Entire rendered conversations longer than 2,048 tokens are
+discarded rather than truncated, preserving their final answers and end tokens.
+Of one million source rows, 988,862 become training examples and 9,684 become
+validation examples; 750 are invalid and 704 exceed context. The training
+conversations contain 470,896,024 tokens before packing. These are synthetic
+worked solutions: preserving their source answers does not independently
+verify every reasoning step. The dataset's authors decontaminated the synthesized
+questions against benchmark test sets, including GSM8K, with the lm-sys pipeline
+followed by manual inspection~\cite{openmath2paper}; we did not repeat that audit.
+
+\paragraph{UltraChat.}
+We selected the \texttt{train\_sft} split of UltraChat
+200K~\cite{ultrachat} as a complementary source of synthetic multi-turn
+conversation. Its purpose is to broaden conversational supervision, allowing
+us to compare adding general dialogue with adding math-focused data.
+We preserve user/assistant turns, pin the source revision, and discard
+conversations that violate the renderer's role/content requirements or exceed
+2,048 rendered tokens. Of 207,865 rows, 190,447 are retained, 17,387 exceed
+context, and 31 contain empty turns. The retained conversations contain
+204,595,894 tokens, with a median length of 1,040 tokens.
+
+We run a four-way data ablation: original data alone, original plus OpenMath,
+original plus UltraChat, and original plus both. The original mixture keeps upstream's
+repetitions in every run, so each augmented run differs from the control only by its added
+data; each addition appears once, like SmolTalk, since one pass of OpenMath already exceeds
+the original mixture's 789,759 rows. Optimizer settings
+and the one-epoch rule are unchanged, so additional data increases steps
+and compute; this is not a comparison at a fixed compute budget.
+
+\subsection{SFT against the pretrained model}
+\label{sec:part2-pretrained}
+
+All four runs use the same original nanochat validation mixture (SmolTalk, MMLU and
+GSM8K; none of the added data). We also evaluate the identical first 128
+GSM8K test questions before and after training using greedy generation with a
+512-token generation limit and nanochat's final-answer correctness check.
+Before SFT, the pretrained checkpoint scores 0/128 and obtains 0.4647 bpb on this
+SFT validation mixture. This bpb value provides the direct before/after comparison;
+the pretraining corpus's 0.740097 bpb uses different data and is not comparable
+numerically. Likewise, 0/128 under chat prompting measures the pretrained model's
+performance in this interface, rather than proving that it has no mathematical
+knowledge.
+
+Figure~\ref{fig:part2-baseline} isolates the original SFT run against its
+pretrained starting point. The first evaluation at step~0 is the pretrained
+checkpoint itself (0.4647 bpb). Most of the improvement arrives early: by
+step~200 (about $6\times10^{17}$ FLOPs) validation bpb has already fallen to
+roughly 0.318, after which it declines more slowly to 0.2855. Training loss
+falls from about 1.36 to about 0.93 over the 467 steps. It plateaus near
+1.0--1.05 between steps 120 and 280, then drops again once the linear
+warmdown begins in the second half of the run.
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}{0.49\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/part2/wandb/baseline-val-bpb.png}
+\end{minipage}\hfill
+\begin{minipage}{0.49\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/part2/wandb/baseline-train-loss.png}
+\end{minipage}
+\caption{Original-data SFT compared with the pretrained checkpoint. Left:
+shared validation bpb against estimated training FLOPs; the point at zero
+FLOPs is the pretrained model. Right: training loss against SFT step count.}
+\label{fig:part2-baseline}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Training mixture & Examples & SFT steps & Val. bpb & GSM8K & Train min. \\
+\midrule
+Pretrained only & --- & 0 & 0.4647 & 0/128 (0.00\%) & --- \\
+Original & 789,759 & 467 & 0.2855 & 3/128 (2.34\%) & 47.62 \\
+Original + OpenMath & 1,778,621 & 925 & 0.2843 & 50/128 (39.06\%) & 98.60 \\
+Original + UltraChat & 980,206 & 665 & 0.2834 & 1/128 (0.78\%) & 69.54 \\
+Original + both & 1,969,068 & 1,123 & 0.2818 & 40/128 (31.25\%) & 118.25 \\
+\bottomrule
+\end{tabular}
+\caption{Part~2 comparison from the same pretrained checkpoint. Examples
+include repetitions. Validation uses the same mixture in every row; the four final
+bpb values lie within 0.004 of each other and are not ranked (see text). Training
+minutes are the training-loop times reported by nanochat, not total Modal
+job or billing durations. GSM8K results cover the first 128 test questions only;
+Table~\ref{tab:part2-benchmarks} gives full-test results.}
+\label{tab:part2-results}
+\end{table}
+
+Original SFT reduces validation bpb by approximately 38.6\%, from 0.4647
+to 0.2855, but reaches only 3/128 on GSM8K: improving the aggregate
+supervised validation objective does not by itself produce strong math
+generation. Adding data barely moves validation bpb further: the four final values
+(0.2818--0.2855) lie within 0.004 of each other. Because the validation set is
+40 times smaller than upstream's and we have no estimate of its noise, we do not rank
+the mixtures by bpb; the small spread is also expected, since the validation mixture
+contains none of the added data. On the 128-question GSM8K check, adding OpenMath gives
+50/128 and adding both datasets 40/128, against 3 and 1 for the original and UltraChat
+mixtures. At 0.78 points per question this check is coarse, so we compare the datasets on
+the full test sets in Section~\ref{sec:part2-full-eval}.
+
+\subsection{Learning curves and compute tradeoffs}
+
+The W\&B training-loss curves decrease for every mixture
+(Figure~\ref{fig:part2-curves}, top left). The OpenMath mixture has the lowest
+training loss, while adding UltraChat gives a higher loss trajectory.
+Because these losses are measured on different training distributions,
+their absolute ordering is not a controlled measure of model quality.
+The shared validation mixture is the more appropriate loss comparison.
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}{0.49\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/part2/wandb/train-loss.png}
+\end{minipage}\hfill
+\begin{minipage}{0.49\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/part2/wandb/train-lrm.png}
+\end{minipage}
+\par\medskip
+\begin{minipage}{0.49\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/part2/wandb/val-bpb-step.png}
+\end{minipage}\hfill
+\begin{minipage}{0.49\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/part2/wandb/val-bpb-flops.png}
+\end{minipage}
+\caption{Learning curves for the four SFT mixtures. Top left: training loss against
+step count; each curve uses its own training mixture, so lower training loss does not
+necessarily mean better generalization. Top right: learning-rate multiplier; each run
+holds it constant for the first half of its epoch and then decays it linearly to zero, so
+larger mixtures begin warmdown later. Bottom: shared validation bpb against steps (left)
+and estimated training FLOPs (right); final differences are small relative to the initial
+SFT improvement, while augmented mixtures require substantially more compute.}
+\label{fig:part2-curves}
+\end{figure}
+
+Validation improves throughout each observed run (Figure~\ref{fig:part2-curves},
+bottom). At step 400, the original mixture already reaches 0.2910 bpb, compared with
+0.3256 for original plus OpenMath and 0.3282 for original plus both. The augmented runs
+reach similar final values only after more steps. The FLOP view makes this extra compute
+explicit: the original run ends around $1.41\times10^{18}$ estimated training
+FLOPs, whereas the largest mixture extends to roughly
+$3.4\times10^{18}$. Relative to the original 467 steps, OpenMath requires about
+$1.98\times$ as many steps, UltraChat $1.42\times$, and both $2.40\times$.
+Schedules share the same epoch-relative warmdown rule,
+but their decay begins at different absolute step counts as dataset size
+changes (Figure~\ref{fig:part2-curves}, top right): about step 233 for the original
+mixture, 333 with UltraChat, 463 with OpenMath, and 562 with both. At step
+400, the original run is already deep into its decay, while the augmented
+runs are still at the full learning rate. This explains much of the
+step-matched gap. These curves therefore combine data composition, training
+duration, and the position within each run's schedule.
+
+Throughput is similar across runs: W\&B logs approximately 160,000--168,000 tokens/s
+and 47--49\% model FLOP utilization on one H100. The original mixture is consistently
+fastest (about 167,500 tokens/s, 48.9\% MFU) and the OpenMath-only run slowest, dipping
+to about 161,000 tokens/s during its first 400 steps. These differences of a few percent
+mean the longer training-loop times come mainly from the additional steps.
+
+\subsection{Full benchmark evaluation}
+\label{sec:part2-full-eval}
+
+After training, we evaluated every final checkpoint with nanochat's \texttt{chat\_eval}
+on the complete test sets of
+ARC-Easy (2,376 questions), ARC-Challenge (1,172), MMLU (14,042),
+GSM8K (1,319) and HumanEval (164 problems). We also report ChatCORE, the mean
+over these five tasks of accuracy centered on each task's random baseline.
+Generation uses nanochat's defaults (greedy decoding, at most 512 new tokens),
+and every evaluation restores the same nanochat source used for training.
+The pretrained checkpoint is scored in the chat format on the three
+multiple-choice tasks only: it has not learned the chat format, and it
+already scores 0/128 on GSM8K. We also ran nanochat's CORE benchmark, a
+few-shot evaluation for base models, on the pretrained checkpoint.
+Table~\ref{tab:part2-benchmarks} and Figure~\ref{fig:part2-benchmarks}
+report the results; the original-SFT GSM8K count is this evaluation's own.\footnote{\label{fn:sft-evaluations}%
+The same checkpoint 467 scored 28/1,319 in Part~2 and 34/1,319 in Part~3,
+both at 512 new tokens; the matched 256-token re-evaluation in Part~5 scored
+30/1,319. The cause of the 28-versus-34 difference is unconfirmed; those jobs
+used different code versions and one versus four GPUs. Comparisons use each
+protocol's own SFT baseline; Part~5's direct RL--SDPO comparison uses its matched
+256-token re-evaluation.}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+Model & ARC-Easy & ARC-Chall. & MMLU & GSM8K & HumanEval & ChatCORE \\
+\midrule
+Pretrained (chat) & 24.87 & 23.29 & 22.99 & --- & --- & --- \\
+Original SFT & 55.81 & 43.52 & 35.04 & 2.12 (28) & 7.93 (13) & 0.1784 \\
+Original + OpenMath & 55.47 & 44.62 & 35.19 & \textbf{30.10} (397) & \textbf{12.80} (21) & 0.2466 \\
+Original + UltraChat & \textbf{60.56} & \textbf{48.98} & 35.27 & 0.83 (11) & 10.98 (18) & 0.2098 \\
+Original + both & 58.54 & 46.25 & 35.28 & 28.89 (381) & \textbf{12.80} (21) & \textbf{0.2569} \\
+\bottomrule
+\end{tabular}
+\caption{Full-test accuracy (\%) of each final checkpoint; correct counts for
+GSM8K and HumanEval in parentheses. Approximate 95\% binomial intervals are at
+most $\pm$2.0, $\pm$2.9, $\pm$0.8, $\pm$2.5 and $\pm$5.1 points for the five
+tasks respectively. The multiple-choice random baseline is 25\%. The
+pretrained checkpoint's CORE score is 0.2365.}
+\label{tab:part2-benchmarks}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/part2/eval/benchmarks.pdf}
+\caption{Full-test accuracy with approximate 95\% binomial intervals. Dashed
+lines mark the 25\% random baseline of the multiple-choice tasks. The
+pretrained checkpoint is not scored on the generative tasks.}
+\label{fig:part2-benchmarks}
+\end{figure}
+
+\paragraph{Pretrained versus SFT.}
+In the chat format, the pretrained checkpoint is at the random baseline on
+all three multiple-choice tasks (24.87, 23.29 and 22.99\% against 25\%).
+This reflects the interface rather than an absence of knowledge: the same
+checkpoint scores 0.2365 on CORE, including 67.3\% on ARC-Easy in CORE's
+few-shot completion format. What it lacks is the chat template and the
+convention of answering with a single letter. Original SFT lifts it well
+above chance on ARC-Easy (55.81\%), ARC-Challenge (43.52\%) and MMLU
+(35.04\%). CORE and \texttt{chat\_eval} use different prompts and scoring,
+so their accuracies are not compared numerically.
+
+\paragraph{Effect of each added dataset.}
+We compare runs with an unpaired two-proportion $z$-test (unpooled variance).
+Per-question outputs were not saved, so a paired test was not possible. These tests
+approximate uncertainty while ignoring dependence between models' answers to the same
+questions; they can be conservative when correctness is positively correlated.
+The tests are exploratory and unadjusted for multiple comparisons, and do not
+include training-seed variance. The larger mixtures also receive more steps
+(1.42--2.40$\times$), so each effect combines the added data with the extra training.
+\begin{itemize}
+  \item \textbf{OpenMath} raises GSM8K from 2.12\% to 30.10\%
+  (28 to 397 of 1,319; $z\approx21$), the largest effect in the study.
+  Its ARC and MMLU scores stay within 1.1 points of the original run
+  ($|z|<0.6$). HumanEval rises from 13 to 21 of 164 problems
+  ($z\approx1.5$), which is not significant at this sample size.
+  \item \textbf{UltraChat} improves ARC-Easy by 4.76 points ($z\approx3.3$)
+  and ARC-Challenge by 5.46 points ($z\approx2.7$), the clearest gains on
+  the multiple-choice tasks, with $1.42\times$ the original run's steps. It
+  significantly \emph{lowers} GSM8K, from 28 to 11 correct ($z\approx-2.7$), and its
+  HumanEval change ($+3.0$ points) is within noise.
+  \item \textbf{Both datasets} keep OpenMath's math gain: GSM8K is 28.89\%
+  against 30.10\% for OpenMath alone, a difference of 1.21 points
+  ($z\approx-0.7$) that is not significant, so the GSM8K cost UltraChat has on its
+  own does not appear measurably once OpenMath is present. The full-test evaluation
+  therefore does not provide convincing evidence of the loss suggested by the 50 versus
+  40 count on the 128-question prefix; it does not establish equivalence. ARC-Easy is
+  3.07 points above OpenMath alone ($z\approx2.1$) and 2.02 points below
+  UltraChat alone ($z\approx-1.4$), so part of UltraChat's ARC gain carries
+  over. This mixture has the highest ChatCORE, 0.2569 against 0.2466 for OpenMath
+  alone, a difference we did not test.
+  \item \textbf{MMLU} is flat across all four SFT runs, between 35.04 and
+  35.28\% ($\pm$0.8 points). Every mixture already contains the same
+  MMLU auxiliary-training data three times, which plausibly saturates what
+  this model gains from SFT on MMLU.
+\end{itemize}
+
+The two datasets therefore do different jobs. OpenMath supplies the
+step-by-step math solutions and \texttt{\#\#\#\#} answer format that GSM8K
+grades, while UltraChat's general instruction data improves ARC-Easy and
+ARC-Challenge but, on its own, lowers GSM8K. Combining them keeps the
+OpenMath gain and part of the UltraChat gain, which gives the combined mixture
+the highest ChatCORE. These remain single-seed comparisons in which the larger
+mixtures also receive more steps (1.4--2.4$\times$), so they show what
+adding each dataset does at nanochat's one-epoch configuration, not the
+value of each dataset at a matched compute budget.
+
+\subsection{Limitations}
+\label{sec:part2-midtraining}
+
+These are single-seed experiments. The in-training GSM8K check uses a fixed
+128-question test prefix, so its small differences, such as 3 versus 1
+correct, are not reliable rankings; Section~\ref{sec:part2-full-eval} gives
+full-test results with approximate significance tests. Those benchmarks do
+not measure open-ended conversational quality. The original
+upstream validation mixture includes GSM8K test examples. Those examples are
+not used for gradient updates, but this is not a clean held-out model-selection
+protocol. Our grouped OpenMath split prevents exact normalized-problem
+overlap within that dataset, and we rely on the dataset authors' decontamination
+against GSM8K test questions rather than auditing it ourselves. A stronger follow-up
+would use a train-held-out development set, a larger validation budget, multiple
+seeds, paired per-question significance tests, and compute-matched data ablations.

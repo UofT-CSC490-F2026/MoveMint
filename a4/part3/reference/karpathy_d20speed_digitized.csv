@@ -1,0 +1,29 @@
+metric,step,minutes,value,note
+pass@1,0,,0.0226,read off figures/karpathy_rl.png (the chart in nanochat discussion #1 / Lecture 8 slide 38; no numeric values are published); +-0.001
+pass@1,60,,0.030,not a visible vertex: on the straight segment 0-120 (W&B draws straight lines between logged points)
+pass@1,120,,0.0374,
+pass@1,180,,0.0500,
+pass@1,240,,0.0500,
+pass@1,300,,0.0525,not a visible vertex: on the straight segment 240-360
+pass@1,360,,0.0549,
+pass@1,420,,0.0624,
+pass@8,0,2.3,0.1477,x-axis is wall-clock minutes; the 8 vertices are mapped in order to the 8 eval steps (eval every 60 steps)
+pass@8,60,16.1,0.1650,
+pass@8,120,29.8,0.1923,
+pass@8,180,41.4,0.2071,
+pass@8,240,53.1,0.2023,
+pass@8,300,65.2,0.1900,
+pass@8,360,76.1,0.2023,
+pass@8,420,86.1,0.2097,
+reward_smoothed,0,,0.018,W&B-smoothed training reward (dark line); +-0.005
+reward_smoothed,50,,0.027,
+reward_smoothed,100,,0.030,
+reward_smoothed,150,,0.045,
+reward_smoothed,200,,0.045,
+reward_smoothed,250,,0.050,
+reward_smoothed,280,,0.030,
+reward_smoothed,300,,0.040,
+reward_smoothed,350,,0.055,
+reward_smoothed,400,,0.060,
+reward_smoothed,450,,0.060,
+reward_smoothed,466,,0.055,

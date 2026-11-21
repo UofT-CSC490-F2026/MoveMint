@@ -1,0 +1,13 @@
+{
+  "tag": "a4-d20-sft-compare-s42-original-plus-openmath-plus-ultrachat",
+  "step": 1123,
+  "smoke": false,
+  "chat_eval": {
+    "ARC-Easy": 0.5854,
+    "ARC-Challenge": 0.4625,
+    "MMLU": 0.3528,
+    "GSM8K": 0.2889,
+    "HumanEval": 0.128,
+    "ChatCORE": 0.2569
+  }
+}
