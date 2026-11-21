@@ -14,6 +14,8 @@ a2/infra/.requests/
 # Keep local secret inputs out of Git; non-secret environment defaults live in .tf.
 *.secret.tfvars
 *.secret.tfvars.json
+.venv
+__pycache__
 
 # Generated YouTube assets stay local; curated inputs live in a2/data/sample-raw-data/manifests.
 a2/data/sample-raw-data/youtube/*

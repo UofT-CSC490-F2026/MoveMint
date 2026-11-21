@@ -1,0 +1,17 @@
+**
+!a2/
+!a2/pipelines/
+!a2/pipelines/**
+!a2/infra/
+!a2/infra/containers/
+!a2/infra/containers/clinical/
+!a2/infra/containers/clinical/**
+!a2/infra/containers/workflow/
+!a2/infra/containers/workflow/**
+!a2/infra/worker/
+!a2/infra/worker/**
+!a2/models/
+!a2/models/pose_landmarker_full.task
+!a2/models/*.py
+**/__pycache__
+**/tests

@@ -1,0 +1,19 @@
+{
+  "name": "baseline_v1",
+  "description": "The frozen v1 baseline protocol (report 20261023T035656Z): gold's relative columns, no weights, source one-hot when several datasets train, select on mean CV balanced accuracy over every CV participant, threshold 0.5. Run with --gold-run a2/data/gold/gold-20261023T034928Z-2c16fa5e to reproduce it.",
+  "reference": "gold",
+  "feature_sets": ["raw", "relative"],
+  "models": ["rules_v1", "logreg", "lightgbm"],
+  "source_onehot": true,
+  "person_weighting": false,
+  "source_shares": null,
+  "selection": {
+    "metric_source": null,
+    "eligible_feature_sets": null,
+    "false_alarm_source": null
+  },
+  "threshold": {"policy": "fixed", "value": 0.5},
+  "seed": 490,
+  "save_model": false
+}
+

@@ -1,0 +1,43 @@
+{
+  "name": "ui_prmd_trained_v1",
+  "description": "Default. Fit on UI-PRMD only; every train_pool participant, including the senior YouTube videos, is a CV fold, so senior reps are scored by models that never saw them. Person-relative features with the correct_loo reference (other correct reps of the person, same view first), every person weighted equally, no source flag. Select on UI-PRMD CV balanced accuracy among relative_only combos; the senior false-alarm limit and senior-calibrated threshold switch on at 20 correct senior CV reps. Chosen over senior_pooled_v1 on CV (a2/models/experiments/2026-10-23-pooled-training.md).",
+  "train_datasets": [
+    "ui_prmd"
+  ],
+  "reference": "correct_loo",
+  "feature_sets": [
+    "raw",
+    "relative",
+    "relative_only"
+  ],
+  "models": [
+    "rules_v1",
+    "logreg",
+    "lightgbm",
+    "person_distance"
+  ],
+  "source_onehot": false,
+  "person_weighting": true,
+  "source_shares": {
+    "youtube": 0.5
+  },
+  "exclude_ai_generated": false,
+  "selection": {
+    "metric_source": "ui_prmd",
+    "eligible_feature_sets": [
+      "relative_only"
+    ],
+    "false_alarm_source": "youtube",
+    "max_false_alarm": 0.2,
+    "min_correct_reps": 20
+  },
+  "threshold": {
+    "policy": "target_false_alarm",
+    "value": 0.5,
+    "target": 0.2,
+    "source": "youtube",
+    "min_correct_reps": 20
+  },
+  "seed": 490,
+  "save_model": true
+}
