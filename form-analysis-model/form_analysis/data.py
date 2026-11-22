@@ -1,0 +1,115 @@
+"""Validate gold inputs and create label-free, disjoint calibration references."""
+
+from pathlib import Path
+import sys
+
+import numpy as np
+import pandas as pd
+import pyarrow.parquet as pq
+
+# Reuse the canonical geometry and baseline formulas; do not fork feature code.
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from a2.pipelines.shared.features import apply_baselines, build_baselines
+from a2.pipelines.shared.gold_schema import FEATURE_SET_VERSION, SPLIT_VERSION
+
+
+FEATURES = (
+    "knee_rom_ratio_to_baseline", "rep_duration_ratio_to_baseline",
+    "knee_peak_velocity_norm", "knee_rom_pct_of_person_max",
+    "trunk_lean_delta_deg", "knee_asymmetry_delta_deg",
+)
+RAW_COLUMNS = (
+    "knee_rom_deg", "rep_duration_ms", "hip_rom_deg",
+    "trunk_lean_max_deg", "knee_asymmetry_max_deg", "knee_peak_velocity_norm",
+)
+KEYS = ["recording_id", "rep_index"]
+
+
+def require_columns(frame: pd.DataFrame, columns, context: str) -> None:
+    missing = set(columns) - set(frame.columns)
+    if missing:
+        raise ValueError(f"{context}: missing columns {sorted(missing)}")
+
+
+def load_gold(path: Path) -> pd.DataFrame:
+    """Join frozen participant roles; reject ambiguous identities and unsupported data."""
+    rows = pq.read_table(path / "rep_features.parquet").to_pandas()
+    splits = pq.read_table(path / "participant_splits.parquet").to_pandas()
+    required = KEYS + list(RAW_COLUMNS) + [
+        "participant_id", "source_dataset", "exercise_id", "label_correct",
+        "label_source", "label_reviewed", "is_usable", "feature_set_version", *FEATURES,
+    ]
+    require_columns(rows, required, str(path))
+    require_columns(splits, ["participant_id", "source_dataset", "split_version", "split_role"], str(path))
+    if rows[KEYS].isna().any().any() or rows.duplicated(KEYS).any():
+        raise ValueError(f"{path}: rep keys must be non-null and unique")
+    if rows[["participant_id", "source_dataset"]].isna().any().any():
+        raise ValueError(f"{path}: participant and dataset identities are required")
+    if set(rows.exercise_id) != {"sit_to_stand"}:
+        raise ValueError(f"{path}: only sit_to_stand is supported")
+    if set(rows.feature_set_version) != {FEATURE_SET_VERSION}:
+        raise ValueError(f"{path}: unsupported feature_set_version")
+    if not rows.label_correct.map(lambda value: isinstance(value, (bool, np.bool_))).all():
+        raise ValueError(f"{path}: label_correct must contain booleans, without nulls")
+    if not rows.is_usable.map(lambda value: isinstance(value, (bool, np.bool_))).all():
+        raise ValueError(f"{path}: is_usable must contain booleans, without nulls")
+    if rows.label_source.eq("synthetic").any():
+        raise ValueError(f"{path}: synthetic data is not supported in this real-data evaluation")
+    splits = splits[splits.split_version == SPLIT_VERSION]
+    if splits.participant_id.duplicated().any():
+        raise ValueError(f"{path}: participant has multiple split assignments")
+    if not splits.split_role.isin(["train_pool", "test"]).all():
+        raise ValueError(f"{path}: unknown split role")
+    rows = rows.merge(
+        splits[["participant_id", "source_dataset", "split_role"]],
+        on=["participant_id", "source_dataset"], how="left", validate="many_to_one",
+    )
+    if rows.split_role.isna().any():
+        raise ValueError(f"{path}: reps without a frozen split assignment")
+    for column in RAW_COLUMNS:
+        rows[column] = pd.to_numeric(rows[column], errors="raise")
+        if np.isinf(rows[column].to_numpy(dtype=float)).any():
+            raise ValueError(f"{path}: infinite feature {column}")
+    return rows
+
+
+def prepare_references(rows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """First three usable reps per person are calibration only; labels are never read."""
+    rows = rows.sort_values(["participant_id", "exercise_id", *KEYS]).copy()
+    ordinal = rows.groupby(["participant_id", "exercise_id"]).cumcount()
+    calibration = rows[ordinal < 3].copy()
+    evaluation = rows[ordinal >= 3].copy()
+    baselines = build_baselines(calibration.to_dict("records"))
+    rebuilt = apply_baselines(evaluation.to_dict("records"), baselines)
+    evaluation = pd.DataFrame(rebuilt, columns=evaluation.columns)
+    # Gold already has these columns; insist on them rather than silently drop rebuilt values.
+    require_columns(evaluation, FEATURES, "gold features")
+    return evaluation, calibration
+
+
+def calibrated_rep(rep: dict, calibration: list[dict]) -> dict:
+    """Prepare one future rep using three separate, same-person calibration reps."""
+    if len(calibration) != 3:
+        raise ValueError("exactly three separate calibration reps are required")
+    rows = [*calibration, rep]
+    for row in rows:
+        require_columns(pd.DataFrame([row]), [*KEYS, *RAW_COLUMNS, "participant_id", "exercise_id", "is_usable"], "rep")
+        if row["exercise_id"] != "sit_to_stand" or row["is_usable"] is not True:
+            raise ValueError("rep and calibration must be usable sit_to_stand reps")
+        if not row["participant_id"] or any(row[key] is None for key in KEYS):
+            raise ValueError("rep identity must be non-null")
+        for name in RAW_COLUMNS:
+            value = row[name]
+            if value is not None and not np.isfinite(float(value)):
+                raise ValueError(f"{name}: use null for missing measurements")
+    if len({row["participant_id"] for row in rows}) != 1:
+        raise ValueError("calibration must belong to the same participant")
+    if len({tuple(row[key] for key in KEYS) for row in rows}) != 4:
+        raise ValueError("calibration reps and scored rep must have distinct keys")
+    if any(row["knee_rom_deg"] is None or row["knee_rom_deg"] < 1
+           or row["rep_duration_ms"] is None or row["rep_duration_ms"] <= 0 for row in calibration):
+        raise ValueError("calibration needs measurable knee range and positive duration")
+    return apply_baselines([dict(rep)], build_baselines(calibration))[0]
