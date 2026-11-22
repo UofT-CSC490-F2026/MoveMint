@@ -24,3 +24,11 @@ a2/data/sample-raw-data/youtube/*
 a2/models/*.task
 a2/models/*.download
 
+.env
+.env.*
+!.env.example
+.env
+.env.*
+!.env.example
+
+
