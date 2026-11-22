@@ -98,7 +98,8 @@ export function useFullScreenLayout() {
   }, [setFullScreen]);
 }
 
-export default function AppShell({ children }) {
+/** nav={false} (signed out, or not a patient): the header shows only the logo and Help. */
+export default function AppShell({ children, nav = true }) {
   const [fullScreen, setFullScreen] = useState(false);
   return (
     <FullScreenContext.Provider value={setFullScreen}>
@@ -114,12 +115,15 @@ export default function AppShell({ children }) {
           <header className="on-mint bg-mint text-ground">
             <div className="mx-auto flex h-24 w-full max-w-6xl items-center justify-between gap-6 px-6 sm:px-10">
               <Wordmark />
-              <TopNav />
+              {nav && <TopNav />}
               {/* Short phone-width screens (e.g. 200% zoom on a laptop) push the bottom bar into the page flow,
                   so Help stays reachable from the header. */}
               <NavLink
                 to="/help"
-                className="hidden min-h-14 items-center gap-2 rounded-control px-4 text-lead font-bold text-ground no-underline hover:bg-mint-deep max-md:[@media(max-height:540px)]:flex"
+                className={[
+                  "min-h-14 items-center gap-2 rounded-control px-4 text-lead font-bold text-ground no-underline hover:bg-mint-deep",
+                  nav ? "hidden max-md:[@media(max-height:540px)]:flex" : "flex",
+                ].join(" ")}
               >
                 <HelpIcon className="size-8" />
                 Help
@@ -133,13 +137,16 @@ export default function AppShell({ children }) {
           className={
             fullScreen
               ? "flex min-h-0 w-full flex-1 flex-col px-6 py-6 sm:px-8"
-              : "mx-auto w-full max-w-6xl flex-1 px-6 pb-36 pt-8 sm:px-10 md:pb-16 md:pt-10 [@media(max-height:540px)]:pb-10"
+              : [
+                  "mx-auto w-full max-w-6xl flex-1 px-6 pt-8 sm:px-10 md:pb-16 md:pt-10 [@media(max-height:540px)]:pb-10",
+                  nav ? "pb-36" : "pb-12",
+                ].join(" ")
           }
         >
           {children}
         </main>
 
-        {!fullScreen && <BottomNav />}
+        {!fullScreen && nav && <BottomNav />}
       </div>
     </FullScreenContext.Provider>
   );

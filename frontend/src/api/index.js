@@ -1,23 +1,50 @@
 // The one place screens get data from. Each function is either mocked (the backend has no
 // endpoint yet) or real (calls /api). Swap a function to real when its endpoint exists.
+import { MOCK_CODES } from "../mocks/accounts.js";
+import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
 import { TODAY_STATES } from "../mocks/today.js";
+import { getAccessToken } from "../auth/tokens.js";
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 const MOCK_DELAY_MS = 300;
 
-// The signed-in user's Cognito access token. The sign-in screens (not built yet) will store it under
-// this key; until then, VITE_DEV_TOKEN in .env.local stands in (python -m backend.app.dev_auth token dev-margaret).
-const TOKEN_KEY = "movemint.accessToken";
-
-function authHeaders() {
-  let token = null;
-  try {
-    token = sessionStorage.getItem(TOKEN_KEY);
-  } catch {
-    // storage unavailable
+/** An /api error: status, the backend's code (e.g. "expired", "invalid_code") and its plain message. */
+export class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
   }
-  token ??= import.meta.env.VITE_DEV_TOKEN || null;
-  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+// The auth layer listens for "your sign-in has ended" from any call (401).
+let onSignedOut = () => {};
+export function setSignedOutHandler(handler) {
+  onSignedOut = handler;
+}
+
+async function request(path, { method = "GET", body } = {}) {
+  const token = await getAccessToken();
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "network", "We couldn't reach MoveMint. Check that your internet is on, then try again.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new ApiError(response.status, data.code ?? null, data.error ?? `Request failed (${response.status})`);
+    if (response.status === 401) onSignedOut(error);
+    throw error;
+  }
+  return data;
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -104,12 +131,45 @@ export async function uploadSession(payload) {
     await wait(MOCK_DELAY_MS);
     return { session_id: payload.session_id, reps: [], calibration: { calibration_status: "ok" } };
   }
-  const response = await fetch("/api/sessions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify(payload),
-  });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error ?? `Upload failed (${response.status})`);
-  return body;
+  return request("/api/sessions", { method: "POST", body: JSON.stringify(payload) });
+}
+
+// ------------------------------------------------------------------------------------------ accounts
+
+async function mockSignedInProfile() {
+  await wait(MOCK_DELAY_MS);
+  const sub = subFromMockToken(await getAccessToken());
+  if (!sub) throw new ApiError(401, "signed_out", "Please sign in.");
+  return { sub, data: loadMockAccounts() };
+}
+
+/** The signed-in person: { id, role: "patient" | "clinician", first_name }. Real: GET /api/me. */
+export async function getMe() {
+  if (!USE_MOCKS) return request("/api/me");
+  const { sub, data } = await mockSignedInProfile();
+  const profile = data.profiles[sub];
+  if (!profile) {
+    throw new ApiError(403, "not_registered", "Your account isn't set up yet. Enter the code from your care team.");
+  }
+  return profile;
+}
+
+const CODE_ERRORS = {
+  invalid_code: "That code didn't work. Check it with your care team.",
+  code_used: "This code has already been used. Ask your care team for a new one.",
+  code_expired: "This code has expired. Ask your care team for a new one.",
+};
+
+/** Finish a new patient's sign-up with their care team's code. Real: POST /api/patients. */
+export async function signUpPatient({ referralCode, firstName }) {
+  const body = { referral_code: referralCode, first_name: firstName };
+  if (!USE_MOCKS) return request("/api/patients", { method: "POST", body });
+  const { sub, data } = await mockSignedInProfile();
+  if (data.profiles[sub]) throw new ApiError(409, "already_registered", "This account is already set up.");
+  const status = MOCK_CODES[referralCode.replace(/[\s-]/g, "").toUpperCase()] ?? "invalid_code";
+  if (status !== "ok") throw new ApiError(400, status, CODE_ERRORS[status]);
+  const profile = { id: crypto.randomUUID(), role: "patient", first_name: firstName.trim() };
+  data.profiles[sub] = profile;
+  saveMockAccounts(data);
+  return profile;
 }

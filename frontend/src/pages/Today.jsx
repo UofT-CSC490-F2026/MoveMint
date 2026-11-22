@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { getToday } from "../api/index.js";
+import { useAuth } from "../auth/AuthContext.jsx";
 import { describeTarget, getExercise } from "../data/exercises.js";
 import Button from "../components/Button.jsx";
 import Pictogram from "../components/Pictogram.jsx";
@@ -60,7 +61,9 @@ export default function Today() {
 
   useEffect(load, [load]);
 
-  const name = state.data?.patient.firstName;
+  const { user } = useAuth();
+  // The signed-in name wins over the (still mocked) plan's.
+  const name = user?.firstName ?? state.data?.patient.firstName;
   const plan = state.data?.plan ?? [];
   const done = plan.filter((item) => item.status === "done").length;
 
