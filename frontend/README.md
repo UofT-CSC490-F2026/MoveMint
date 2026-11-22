@@ -28,6 +28,8 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 To use the real backend, copy `.env.example` to `.env.local`, set `VITE_USE_MOCKS=false`, and start
 the API from the repo root with `uvicorn backend.app.main:app --reload --port 8000` (see
 `../backend/README.md`). Vite proxies `/api` to it; set `API_PROXY_TARGET` to point somewhere else.
+Uploads need a signed-in patient. Until the sign-in screens exist, run the backend with `AUTH_MODE=dev`
+and put a dev token in `.env.local` as `VITE_DEV_TOKEN` (`python -m backend.app.dev_auth token dev-margaret`).
 
 ## Structure
 

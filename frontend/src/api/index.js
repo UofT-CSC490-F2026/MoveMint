@@ -5,6 +5,21 @@ import { TODAY_STATES } from "../mocks/today.js";
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 const MOCK_DELAY_MS = 300;
 
+// The signed-in user's Cognito access token. The sign-in screens (not built yet) will store it under
+// this key; until then, VITE_DEV_TOKEN in .env.local stands in (python -m backend.app.dev_auth token dev-margaret).
+const TOKEN_KEY = "movemint.accessToken";
+
+function authHeaders() {
+  let token = null;
+  try {
+    token = sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    // storage unavailable
+  }
+  token ??= import.meta.env.VITE_DEV_TOKEN || null;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Mock store for today's plan. It lives in sessionStorage, so finishing an exercise shows on Today and
@@ -81,7 +96,8 @@ export async function reportUnwell(report) {
 
 /**
  * Upload one recorded session (payload_version "1", built by pose.js).
- * Real endpoint: POST /api/sessions on the FastAPI backend (backend/).
+ * Real endpoint: POST /api/sessions on the FastAPI backend (backend/). Needs a signed-in patient;
+ * the server sets participant_id from the account, whatever the payload says.
  */
 export async function uploadSession(payload) {
   if (USE_MOCKS) {
@@ -90,7 +106,7 @@ export async function uploadSession(payload) {
   }
   const response = await fetch("/api/sessions", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify(payload),
   });
   const body = await response.json();

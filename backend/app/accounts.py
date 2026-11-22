@@ -1,0 +1,152 @@
+"""Who am I, patient sign-up with a referral code, and clinicians' referral codes.
+
+Sign-up flow: the patient creates a Cognito account in the app (email + password, handled by
+Cognito), then sends POST /api/patients with the code from their care team and their first name.
+That redeems the code and creates their users row with a new random participant_id. Clinician
+accounts are created by an admin (python -m backend.app.admin add-clinician).
+"""
+
+from datetime import datetime, timedelta, timezone
+from http import HTTPStatus
+import re
+import secrets
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from .deps import ApiError, get_claims, get_current_user, get_db, require_clinician
+from .models import ReferralCode, User, new_participant_id
+
+router = APIRouter(prefix="/api")
+
+# No 0/O, 1/I/L: easier to read out and type for older adults.
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+CODE_LENGTH = 8
+DEFAULT_DAYS_VALID = 14
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def aware(value):
+    """SQLite returns naive datetimes; Postgres returns aware ones. Treat naive as UTC."""
+    return value if value is None or value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def normalize_code(raw):
+    """'abcd-efgh', 'ABCD EFGH' and 'abcdefgh' are the same code."""
+    return re.sub(r"[\s-]", "", raw).upper()
+
+
+def new_code():
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+
+
+def me_view(user):
+    # participant_id stays server-side: the server sets it on uploads, the browser never needs it.
+    return {"id": str(user.id), "role": user.role, "first_name": user.first_name}
+
+
+def code_status(code):
+    if code.redeemed_at is not None:
+        return "redeemed"
+    return "expired" if aware(code.expires_at) <= now() else "active"
+
+
+def code_view(code, patient=None):
+    return {"code": code.code, "status": code_status(code), "created_at": aware(code.created_at),
+            "expires_at": aware(code.expires_at), "redeemed_at": aware(code.redeemed_at),
+            "patient": me_view(patient) if patient else None}
+
+
+class SignupIn(BaseModel):
+    referral_code: str = Field(min_length=1, max_length=32)
+    first_name: str = Field(min_length=1, max_length=100)
+
+    @field_validator("first_name")
+    @classmethod
+    def _strip(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("first_name is empty")
+        return value
+
+
+class CodeIn(BaseModel):
+    days_valid: int = Field(DEFAULT_DAYS_VALID, ge=1, le=90)
+
+
+@router.get("/me")
+def me(user=Depends(get_current_user)):
+    return me_view(user)
+
+
+@router.post("/patients", status_code=HTTPStatus.CREATED)
+def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_db)):
+    if "clinician" in claims.get("cognito:groups", []):
+        raise ApiError(HTTPStatus.FORBIDDEN, "Clinician accounts can't use a patient code.", "wrong_role")
+    if db.scalar(select(User.id).where(User.cognito_sub == claims["sub"])) is not None:
+        raise ApiError(HTTPStatus.CONFLICT, "This account is already set up.", "already_registered")
+    # Row lock on Postgres, so two sign-ups can't redeem the same code at once.
+    code = db.scalar(select(ReferralCode).where(ReferralCode.code == normalize_code(body.referral_code))
+                     .with_for_update())
+    if code is None:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "That code didn't work. Check it with your care team.", "invalid_code")
+    if code.redeemed_at is not None:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "This code has already been used. Ask your care team for a new one.",
+                       "code_used")
+    if aware(code.expires_at) <= now():
+        raise ApiError(HTTPStatus.BAD_REQUEST, "This code has expired. Ask your care team for a new one.",
+                       "code_expired")
+    user = User(role="patient", first_name=body.first_name, cognito_sub=claims["sub"],
+                participant_id=new_participant_id())
+    db.add(user)
+    try:
+        db.flush()
+        code.patient_id, code.redeemed_at = user.id, now()
+        db.commit()
+    except IntegrityError:
+        # Lost a race: the same account signed up twice, or the code was redeemed meanwhile.
+        db.rollback()
+        raise ApiError(HTTPStatus.CONFLICT, "This account or code was just used. Please try again.",
+                       "conflict") from None
+    return me_view(user)
+
+
+@router.post("/referral-codes", status_code=HTTPStatus.CREATED)
+def create_code(body: CodeIn = CodeIn(), clinician=Depends(require_clinician), db=Depends(get_db)):
+    for _ in range(5):
+        value = new_code()
+        if db.get(ReferralCode, value) is None:
+            break
+    else:
+        raise ApiError(HTTPStatus.INTERNAL_SERVER_ERROR, "Couldn't make a unique code. Try again.", "code_collision")
+    code = ReferralCode(code=value, clinician_id=clinician.id, expires_at=now() + timedelta(days=body.days_valid))
+    db.add(code)
+    db.commit()
+    db.refresh(code)
+    return code_view(code)
+
+
+@router.get("/referral-codes")
+def list_codes(clinician=Depends(require_clinician), db=Depends(get_db)):
+    rows = db.execute(select(ReferralCode, User).outerjoin(User, User.id == ReferralCode.patient_id)
+                      .where(ReferralCode.clinician_id == clinician.id)
+                      .order_by(ReferralCode.created_at.desc(), ReferralCode.code)).all()
+    return [code_view(code, patient) for code, patient in rows]
+
+
+@router.post("/referral-codes/{code}/expire")
+def expire_code(code: str, clinician=Depends(require_clinician), db=Depends(get_db)):
+    row = db.get(ReferralCode, normalize_code(code))
+    if row is None or row.clinician_id != clinician.id:
+        raise ApiError(HTTPStatus.NOT_FOUND, "No such code.", "not_found")
+    if row.redeemed_at is not None:
+        raise ApiError(HTTPStatus.CONFLICT, "This code was already used, so it can't be expired.", "code_used")
+    if aware(row.expires_at) > now():
+        row.expires_at = now()
+        db.commit()
+    return code_view(row)

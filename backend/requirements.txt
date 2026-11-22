@@ -5,6 +5,7 @@ mangum==0.22.0
 sqlalchemy==2.1.9
 alembic==1.20.1
 psycopg[binary]==3.3.9
+pyjwt[crypto]==2.15.1
 # What a2/pipelines needs for frontend sessions. Keep these pins the same as ../requirements.txt.
 pyarrow==26.0.0
 numpy==2.2.4

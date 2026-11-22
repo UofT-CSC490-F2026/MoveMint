@@ -19,7 +19,9 @@ from sqlalchemy.exc import OperationalError
 from a2.pipelines.shared.config import FrontendConfig
 from backend.app.config import Settings
 from backend.app.db import Base, make_engine, make_sessionmaker
+from backend.app.dev_auth import issue_token
 from backend.app.main import create_app
+from backend.app.models import User, new_participant_id
 from backend.app.sessions import SessionProcessor
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -93,9 +95,25 @@ def data_dirs(tmp_path):
     return FrontendConfig(str(tmp_path / "landing"), str(tmp_path / "silver"), str(tmp_path / "gold"))
 
 
+@pytest.fixture(scope="session")
+def dev_keys(tmp_path_factory):
+    return tmp_path_factory.mktemp("dev-keys")
+
+
 @pytest.fixture
-def settings():
-    return Settings(database_url=TEST_DATABASE_URL, frontend_config=None)
+def settings(dev_keys):
+    return Settings(database_url=TEST_DATABASE_URL, frontend_config=None, auth_mode="dev", dev_keys_dir=dev_keys)
+
+
+@pytest.fixture
+def make_token(dev_keys):
+    """make_token(sub, **options) -> a dev access token (see dev_auth.issue_token)."""
+    return lambda sub, **options: issue_token(dev_keys, sub, **options)
+
+
+@pytest.fixture
+def bearer(make_token):
+    return lambda sub, **options: {"Authorization": f"Bearer {make_token(sub, **options)}"}
 
 
 @pytest.fixture
@@ -105,4 +123,31 @@ def app(settings, data_dirs, engine):
 
 @pytest.fixture
 def client(app):
+    """Not signed in."""
     return TestClient(app)
+
+
+@pytest.fixture
+def patient(db):
+    user = User(role="patient", first_name="Ada", cognito_sub="sub-ada", participant_id=new_participant_id())
+    db.add(user)
+    db.commit()
+    return user
+
+
+@pytest.fixture
+def clinician(db):
+    user = User(role="clinician", first_name="Lee", cognito_sub="sub-lee")
+    db.add(user)
+    db.commit()
+    return user
+
+
+@pytest.fixture
+def patient_client(app, patient, bearer):
+    return TestClient(app, headers=bearer(patient.cognito_sub))
+
+
+@pytest.fixture
+def clinician_client(app, clinician, bearer):
+    return TestClient(app, headers=bearer(clinician.cognito_sub))

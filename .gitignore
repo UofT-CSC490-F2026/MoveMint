@@ -28,3 +28,4 @@ a2/models/*.download
 backend/.env
 .pytest_cache/
 backend/*.db
+backend/.dev-keys/

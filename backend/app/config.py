@@ -8,6 +8,8 @@ from a2.pipelines.shared.config import LOCAL_CONFIG
 
 # Matches backend/docker-compose.yml. Lambda gets the real value from its environment.
 LOCAL_DATABASE_URL = "postgresql+psycopg://movemint:movemint@localhost:5432/movemint"
+DEV_KEYS_DIR = Path(__file__).resolve().parents[1] / ".dev-keys"
+AUTH_MODES = ("cognito", "dev")
 
 
 @dataclass(frozen=True)
@@ -16,6 +18,16 @@ class Settings:
     # .env file with FRONTEND_LANDING_URI / FRONTEND_SILVER_URI / FRONTEND_GOLD_URI.
     # Those variables can also be set directly in the environment, which wins over the file.
     frontend_config: Path | None
+    # "cognito": verify real Cognito access tokens. "dev": verify tokens from the local stand-in
+    # (python -m backend.app.dev_auth). Defaults to cognito so a deploy can never accept dev tokens.
+    auth_mode: str = "cognito"
+    cognito_region: str | None = None
+    cognito_user_pool_id: str | None = None
+    cognito_app_client_id: str | None = None
+    # Cognito's public signing keys, bundled with the app so Lambda in the VPC needn't fetch them.
+    # Unset: fetched once from Cognito's .well-known/jwks.json URL and cached.
+    cognito_jwks_file: Path | None = None
+    dev_keys_dir: Path = DEV_KEYS_DIR
 
     @classmethod
     def from_env(cls, environ=None):
@@ -27,4 +39,17 @@ class Settings:
             frontend_config = None  # environment variables only (e.g. on Lambda)
         else:
             frontend_config = Path(config)
-        return cls(database_url=env.get("DATABASE_URL", LOCAL_DATABASE_URL), frontend_config=frontend_config)
+        auth_mode = env.get("AUTH_MODE", "cognito").strip().lower()
+        if auth_mode not in AUTH_MODES:
+            raise ValueError(f"AUTH_MODE must be one of {AUTH_MODES}, not {auth_mode!r}")
+        jwks_file = env.get("COGNITO_JWKS_FILE")
+        return cls(
+            database_url=env.get("DATABASE_URL", LOCAL_DATABASE_URL),
+            frontend_config=frontend_config,
+            auth_mode=auth_mode,
+            cognito_region=env.get("COGNITO_REGION"),
+            cognito_user_pool_id=env.get("COGNITO_USER_POOL_ID"),
+            cognito_app_client_id=env.get("COGNITO_APP_CLIENT_ID"),
+            cognito_jwks_file=Path(jwks_file) if jwks_file else None,
+            dev_keys_dir=Path(env["DEV_KEYS_DIR"]) if env.get("DEV_KEYS_DIR") else DEV_KEYS_DIR,
+        )
