@@ -1,0 +1,140 @@
+"""App tables in Postgres (decisions doc, section 2). Pose data itself stays in S3 / the pipeline.
+
+exercise_id is a plain string matching frontend/src/data/exercises.js, so there is no exercises table.
+"""
+
+from datetime import date, datetime
+import secrets
+import uuid
+
+from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Uuid,
+                        func)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .db import Base, JSONType
+
+ROLES = ("patient", "clinician")
+MODES = ("manual", "live")
+KINDS = ("reps", "hold")
+FEELINGS = ("easy", "just_right", "hard")
+
+
+def _in(column, values):
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+def new_participant_id():
+    """Random, never derived from the user's email or id: it ends up in S3 folder names.
+
+    Matches the pipeline's ID pattern ([A-Za-z0-9][A-Za-z0-9_.-]{0,63}).
+    """
+    return f"p{secrets.token_hex(8)}"
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(_in("role", ROLES), name="role_valid"),
+        # Every patient has a participant_id; clinicians have none.
+        CheckConstraint("(role = 'patient') = (participant_id IS NOT NULL)", name="patient_has_participant_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    role: Mapped[str] = mapped_column(String(16))
+    # Set once at signup and never changed: the patient's baseline is keyed by it.
+    participant_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    first_name: Mapped[str] = mapped_column(String(100))
+    # Cognito's user ID ("sub"). Filled in by build step 3.
+    cognito_sub: Mapped[str | None] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ReferralCode(Base):
+    __tablename__ = "referral_codes"
+
+    code: Mapped[str] = mapped_column(String(16), primary_key=True)
+    clinician_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # Set when a patient redeems the code; each code is used once.
+    patient_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PlanItem(Base):
+    """One exercise in a patient's plan. Today's plan = items active today, ordered by position."""
+
+    __tablename__ = "plan_items"
+    __table_args__ = (
+        CheckConstraint("(target_reps IS NULL) <> (target_seconds IS NULL)", name="one_target"),
+        CheckConstraint("end_date IS NULL OR end_date >= start_date", name="dates_in_order"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    exercise_id: Mapped[str] = mapped_column(String(64))
+    position: Mapped[int] = mapped_column(Integer)
+    target_reps: Mapped[int | None] = mapped_column(Integer)
+    target_seconds: Mapped[int | None] = mapped_column(Integer)
+    minutes: Mapped[int] = mapped_column(Integer)
+    start_date: Mapped[date] = mapped_column(Date, default=date.today)
+    end_date: Mapped[date | None] = mapped_column(Date)  # NULL = open-ended
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ExerciseResult(Base):
+    """One finished exercise, as saveExerciseResult() sends it (tap-to-count or camera)."""
+
+    __tablename__ = "exercise_results"
+    __table_args__ = (
+        CheckConstraint(_in("mode", MODES), name="mode_valid"),
+        CheckConstraint(_in("kind", KINDS), name="kind_valid"),
+        CheckConstraint(f"feeling IS NULL OR {_in('feeling', FEELINGS)}", name="feeling_valid"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    plan_item_id: Mapped[int | None] = mapped_column(ForeignKey("plan_items.id", ondelete="SET NULL"))
+    exercise_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(8))
+    mode: Mapped[str] = mapped_column(String(8))
+    target: Mapped[dict | None] = mapped_column(JSONType)       # e.g. {"reps": 10}
+    sides: Mapped[list] = mapped_column(JSONType)               # [{"side": null|"left"|"right", "reps", "seconds"}]
+    stopped_early: Mapped[bool] = mapped_column(Boolean, default=False)
+    feeling: Mapped[str | None] = mapped_column(String(16))
+    # The camera upload this result came from, if any.
+    session_id: Mapped[str | None] = mapped_column(ForeignKey("sessions.session_id", ondelete="SET NULL"))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UnwellReport(Base):
+    """'I feel unwell', as reportUnwell() sends it."""
+
+    __tablename__ = "unwell_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    plan_item_id: Mapped[int | None] = mapped_column(ForeignKey("plan_items.id", ondelete="SET NULL"))
+    exercise_id: Mapped[str | None] = mapped_column(String(64))
+    details: Mapped[dict | None] = mapped_column(JSONType)      # what was done so far, e.g. {"sides": [...]}
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Session(Base):
+    """Index of uploaded camera sessions. The landmarks live in the landing location (S3 later)."""
+
+    __tablename__ = "sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)  # insertion order, for newest-first
+    session_id: Mapped[str] = mapped_column(String(64), unique=True)
+    # As sent in the payload. From step 3 the server sets it from the signed-in user.
+    participant_id: Mapped[str] = mapped_column(String(64), index=True)
+    exercise_id: Mapped[str] = mapped_column(String(64))
+    captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    landed_path: Mapped[str] = mapped_column(String(1024))
+    status: Mapped[str] = mapped_column(String(16), default="processed")
+    # The exact POST /api/sessions response, returned again by GET /api/sessions.
+    summary: Mapped[dict] = mapped_column(JSONType)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

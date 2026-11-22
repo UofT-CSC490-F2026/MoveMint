@@ -6,23 +6,34 @@ Lambda:  handler = backend.app.main.handler                  (Mangum adapter)
 Endpoints (same responses as a2/demo/server.py):
   GET  /api/health          liveness
   POST /api/sessions        body = frontend payload JSON; returns a processing summary
-  GET  /api/sessions        summaries processed since the server started (newest first)
+  GET  /api/sessions        every saved summary, newest first (from the sessions table)
 """
 
+from datetime import datetime
 from http import HTTPStatus
 import json
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from mangum import Mangum
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from a2.pipelines.shared.config import FrontendConfig
 
+from . import models
 from .config import Settings
+from .db import make_engine, make_sessionmaker
 from .sessions import MAX_BODY_BYTES, SessionProcessor
+
+LOGGER = logging.getLogger("movemint.api")
+
+
+def _dumps(content):
+    return json.dumps(content, indent=2, default=str)
 
 
 class DemoJSONResponse(Response):
@@ -31,20 +42,41 @@ class DemoJSONResponse(Response):
     media_type = "application/json"
 
     def render(self, content):
-        return json.dumps(content, indent=2, default=str).encode("utf-8")
+        return _dumps(content).encode("utf-8")
 
 
-def create_app(settings=None, processor=None):
+def save_session(db, summary, payload):
+    """Index one processed upload. The stored summary is exactly what POST returned."""
+    db.add(models.Session(
+        session_id=payload["session_id"],
+        participant_id=payload["participant_id"],
+        exercise_id=payload["exercise_id"],
+        captured_at=datetime.fromisoformat(payload["captured_at"]),
+        landed_path=str(summary["paths"]["landed"]),
+        summary=json.loads(_dumps(summary)),
+    ))
+    db.commit()
+
+
+def create_app(settings=None, processor=None, engine=None):
     settings = settings or Settings.from_env()
     app = FastAPI(title="MoveMint API", default_response_class=DemoJSONResponse)
     app.state.settings = settings
     app.state.processor = processor
+    app.state.sessionmaker = make_sessionmaker(engine) if engine is not None else None
 
+    # Both are built on first use, so importing the app (e.g. on a Lambda cold start) reads no
+    # config and opens no database connection.
     def get_processor():
-        # Built on first use, so importing the app (e.g. on a Lambda cold start) reads no config.
         if app.state.processor is None:
             app.state.processor = SessionProcessor(FrontendConfig.load(settings.frontend_config))
         return app.state.processor
+
+    def get_db():
+        if app.state.sessionmaker is None:
+            app.state.sessionmaker = make_sessionmaker(make_engine(settings.database_url))
+        with app.state.sessionmaker() as db:
+            yield db
 
     @app.exception_handler(StarletteHTTPException)
     async def unknown_path(request, exc):
@@ -57,11 +89,11 @@ def create_app(settings=None, processor=None):
         return {"ok": True}
 
     @app.get("/api/sessions")
-    def list_sessions():
-        return get_processor().list()
+    def list_sessions(db=Depends(get_db)):
+        return list(db.scalars(select(models.Session.summary).order_by(models.Session.id.desc())))
 
     @app.post("/api/sessions")
-    async def create_session(request: Request):
+    async def create_session(request: Request, db=Depends(get_db)):
         try:
             length = int(request.headers.get("content-length") or 0)
         except ValueError:
@@ -70,7 +102,15 @@ def create_app(settings=None, processor=None):
             return DemoJSONResponse({"error": f"body must be 1..{MAX_BODY_BYTES} bytes"},
                                     status_code=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
         body = await request.body()
-        status, response = await run_in_threadpool(get_processor().process, body)
+        status, response, payload = await run_in_threadpool(get_processor().process, body)
+        if status == HTTPStatus.OK:
+            try:
+                await run_in_threadpool(save_session, db, response, payload)
+            except IntegrityError:
+                db.rollback()
+                LOGGER.warning("Session %s is already in the database", payload["session_id"])
+                return DemoJSONResponse({"error": f"session {payload['session_id']} was already uploaded",
+                                         "stage": "save"}, status_code=HTTPStatus.CONFLICT)
         return DemoJSONResponse(response, status_code=status)
 
     return app

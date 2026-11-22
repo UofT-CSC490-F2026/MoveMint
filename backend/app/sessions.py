@@ -6,7 +6,7 @@ in time order. The response describes the new session. Every summary is also wri
 <FRONTEND_GOLD_URI>/../debug/<session_id>.json for debugging. Processing is serialized with a lock
 so run IDs and LATEST never race.
 
-Summaries are kept in memory for now; build step 2 moves them into Postgres.
+The processor only runs the pipeline; the API saves each summary in the sessions table.
 """
 
 from http import HTTPStatus
@@ -84,20 +84,18 @@ def summarize(payload, landed, silver_run, gold_paths, timings):
 
 
 class SessionProcessor:
-    """Lands, processes and remembers uploaded sessions. One instance per app."""
+    """Lands and processes uploaded sessions. One instance per app."""
 
     def __init__(self, config):
         self.config = config
         self.lock = threading.Lock()
-        self.summaries = []
         self.debug_dir = Path(config.gold_uri).parent / "debug"
 
-    def list(self):
-        """Summaries processed since the app started, newest first."""
-        return list(reversed(self.summaries))
-
     def process(self, body):
-        """Returns (HTTPStatus, response body) for one posted payload."""
+        """Returns (HTTPStatus, response body, payload) for one posted payload.
+
+        payload is the parsed JSON when processing succeeded, otherwise None.
+        """
         stage, timings, landed = "land", {}, None
         with self.lock:
             try:
@@ -115,15 +113,14 @@ class SessionProcessor:
                 summary = summarize(payload, landed, silver_run, gold_paths, timings)
             except FileExistsError as exc:
                 LOGGER.warning("Rejected at %s: %s", stage, exc)
-                return HTTPStatus.CONFLICT, {"error": str(exc), "stage": stage}
+                return HTTPStatus.CONFLICT, {"error": str(exc), "stage": stage}, None
             except ValueError as exc:
                 LOGGER.warning("Rejected at %s: %s", stage, exc)
-                return HTTPStatus.UNPROCESSABLE_ENTITY, {"error": str(exc), "stage": stage, "landed": landed}
+                return HTTPStatus.UNPROCESSABLE_ENTITY, {"error": str(exc), "stage": stage, "landed": landed}, None
             except Exception as exc:
                 LOGGER.error("Failed at %s:\n%s", stage, traceback.format_exc())
                 return HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{type(exc).__name__}: {exc}",
-                                                          "stage": stage, "landed": landed}
-            self.summaries.append(summary)
+                                                          "stage": stage, "landed": landed}, None
             self.debug_dir.mkdir(parents=True, exist_ok=True)
             (self.debug_dir / f"{summary['session_id']}.json").write_text(
                 json.dumps(summary, indent=2, default=str), encoding="utf-8")
@@ -132,4 +129,4 @@ class SessionProcessor:
                     summary["session_id"], silver["frames_detected"], silver["frames_kept"],
                     silver["median_fps"] or 0, cal["calibration_status"], cal["camera_tilt_deg"],
                     len(summary["reps"]))
-        return HTTPStatus.OK, summary
+        return HTTPStatus.OK, summary, payload

@@ -27,3 +27,4 @@ a2/models/*.download
 # Backend local settings.
 backend/.env
 .pytest_cache/
+backend/*.db

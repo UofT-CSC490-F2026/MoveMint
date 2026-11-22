@@ -1,8 +1,14 @@
 import json
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from a2.pipelines.shared.config import FrontendConfig
 from a2.pipelines.tests.frontend_fixtures import session_payload
-from backend.app.sessions import MAX_BODY_BYTES
+from backend.app import models
+from backend.app.main import create_app
+from backend.app.sessions import MAX_BODY_BYTES, SessionProcessor
 
 SUMMARY_KEYS = {"session_id", "recording_id", "participant_id", "timings_s", "silver", "calibration",
                 "reps", "baseline", "sessions_in_run", "paths"}
@@ -75,3 +81,38 @@ def test_empty_body_is_rejected(client):
     response = client.post("/api/sessions", content=b"")
     assert response.status_code == 413
     assert response.json() == {"error": f"body must be 1..{MAX_BODY_BYTES} bytes"}
+
+
+def test_post_saves_a_row(client, db):
+    summary = post(client, session_payload(session_id="sess-row", participant_id="p-1",
+                                           captured_at="2026-10-23T14:00:00Z")).json()
+    row = db.scalar(select(models.Session).where(models.Session.session_id == "sess-row"))
+    assert row.participant_id == "p-1" and row.exercise_id == "sit_to_stand"
+    assert row.captured_at.year == 2026 and row.status == "processed"
+    assert row.landed_path == summary["paths"]["landed"]
+    assert row.summary == summary
+
+
+def test_sessions_survive_a_restart(settings, data_dirs, engine):
+    """A new app (like restarting uvicorn) still lists earlier uploads, in the same shape."""
+    first = TestClient(create_app(settings, SessionProcessor(data_dirs), engine))
+    posted = post(first, session_payload(session_id="sess-keep", participant_id="p-1")).json()
+    restarted = TestClient(create_app(settings, SessionProcessor(data_dirs), engine))
+    assert restarted.get("/api/sessions").json() == [posted]
+
+
+def test_failed_uploads_are_not_saved(client, db):
+    payload = session_payload(participant_id="p-1")
+    payload["exercise_id"] = "squat"
+    assert post(client, payload).status_code == 422
+    assert db.scalars(select(models.Session)).all() == []
+
+
+def test_session_already_in_database_conflicts(settings, engine, tmp_path, client):
+    """Same session_id landed somewhere else (e.g. another data folder): the database still refuses it."""
+    payload = session_payload(session_id="sess-twice", participant_id="p-1")
+    assert post(client, payload).status_code == 200
+    elsewhere = FrontendConfig(*(str(tmp_path / "other" / part) for part in ("landing", "silver", "gold")))
+    response = post(TestClient(create_app(settings, SessionProcessor(elsewhere), engine)), payload)
+    assert response.status_code == 409
+    assert response.json() == {"error": "session sess-twice was already uploaded", "stage": "save"}
