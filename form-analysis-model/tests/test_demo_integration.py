@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 from a2.demo.server import DemoServer
 from a2.demo.reference_store import ReferenceStore
 from a2.pipelines.shared.config import FrontendConfig
+from a2.pipelines.frontend import land_payload
 from a2.pipelines.tests.frontend_fixtures import session_payload
 
 
@@ -45,6 +46,54 @@ def row(recording, index, *, view="front", participant="p", usable=True):
 
 
 class DemoIntegrationTests(unittest.TestCase):
+    def test_camera_log_replay_isolated_references_and_deferred_feedback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = FrontendConfig(str(root / "landing"), str(root / "silver"), str(root / "gold"))
+            generated = []
+            def feedback(prediction):
+                generated.append(prediction)
+                return {"status": "generated", "summary": "Replay feedback.", "feedback": []}
+            analysis = DemoAnalysis(model=FakeModel(), feedback_generator=feedback)
+            server = DemoServer(("127.0.0.1", 0), config, analysis=DemoAnalysis(model=FakeModel()), replay_analysis=analysis)
+            try:
+                payload = session_payload(5, fps=15)
+                landed = Path(land_payload(json.dumps(payload), config.landing_uri))
+                original = landed.read_bytes()
+                server.references.reset(Path(config.landing_uri), payload["participant_id"])
+                reset_state = server.references.path.read_bytes()
+                logs = server.camera_logs(payload["participant_id"])
+                self.assertEqual(logs[0]["session_id"], payload["session_id"])
+                self.assertNotIn("world", logs[0])
+                with self.assertRaises(ValueError):
+                    server.camera_logs("../bad")
+                body = json.dumps({"participant_id": payload["participant_id"], "session_id": payload["session_id"]}).encode()
+                status, result = server.replay(body, joint_flag_threshold=.3)
+                self.assertEqual(status, HTTPStatus.OK, result)
+                self.assertNotEqual(result["session_id"], payload["session_id"])
+                self.assertEqual(result["replay_source_session_id"], payload["session_id"])
+                self.assertEqual(result["form_analysis"]["reference_reps_used"], 3)
+                self.assertEqual(result["reps"][-1]["assessment"]["llm_feedback"]["status"], "pending")
+                self.assertEqual(len(generated), 0)
+                request = json.dumps({"session_id": result["session_id"]}).encode()
+                self.assertEqual(server.feedback(request)[0], HTTPStatus.OK)
+                self.assertEqual(len(generated), 2)
+                server.feedback(request)
+                self.assertEqual(len(generated), 2)
+                saved = json.loads((Path(result["paths"]["replay_output"]) / "summary.json").read_text())
+                self.assertEqual(saved["reps"][-1]["assessment"]["llm_feedback"]["status"], "generated")
+                self.assertEqual(landed.read_bytes(), original)
+                self.assertEqual(server.references.path.read_bytes(), reset_state)
+                status, second = server.replay(body, llm=False)
+                self.assertEqual(status, HTTPStatus.OK)
+                self.assertNotEqual(second["session_id"], result["session_id"])
+                self.assertNotIn("llm_feedback", second["reps"][-1]["assessment"])
+                self.assertEqual(server.replay(b'{}')[0], HTTPStatus.BAD_REQUEST)
+                missing = json.dumps({"participant_id": "user-1", "session_id": "missing"}).encode()
+                self.assertEqual(server.replay(missing)[0], HTTPStatus.NOT_FOUND)
+            finally:
+                server.server_close()
+
     def assess(self, rows, *, sources=None, llm=True):
         model = FakeModel()
         analysis = DemoAnalysis(model=model)
@@ -157,6 +206,22 @@ class DemoIntegrationTests(unittest.TestCase):
                 response = connection.getresponse()
                 self.assertEqual(response.status, HTTPStatus.OK)
                 self.assertEqual(json.loads(response.read())["form_analysis"]["status"], "ready")
+                connection.request("GET", "/api/camera-logs?participant_id=user-1")
+                response = connection.getresponse()
+                self.assertEqual(response.status, HTTPStatus.OK)
+                self.assertEqual(json.loads(response.read()), [])
+                connection.request("GET", "/api/camera-logs?participant_id=..%2Fbad")
+                response = connection.getresponse()
+                self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+                response.read()
+                connection.request("POST", "/api/replays?joint_flag_threshold=nan", b'{}')
+                response = connection.getresponse()
+                self.assertEqual(response.status, HTTPStatus.UNPROCESSABLE_ENTITY)
+                response.read()
+                connection.request("POST", "/api/replays", b'{"participant_id":"user-1","session_id":"missing"}')
+                response = connection.getresponse()
+                self.assertEqual(response.status, HTTPStatus.NOT_FOUND)
+                response.read()
                 for option in ("joint_flag_threshold=nan", "joint_flag_threshold=-1", "llm=invalid"):
                     connection.request("POST", f"/api/sessions?{option}", b"{}", {"Content-Type": "application/json"})
                     response = connection.getresponse()

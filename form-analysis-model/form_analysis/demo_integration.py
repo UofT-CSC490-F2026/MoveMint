@@ -23,6 +23,17 @@ def reference_eligible(row: dict) -> bool:
             and row["knee_rom_deg"] >= 1 and row["rep_duration_ms"] > 0)
 
 
+def reference_order(row, sources):
+    return (datetime.fromisoformat(sources[row["recording_id"]]["captured_at"]).timestamp(),
+            row["start_ms"], row["recording_id"], row["rep_index"])
+
+
+def select_references(rows, sources, participant, view):
+    candidates = [row for row in rows if row["participant_id"] == participant
+                  and row.get("camera_view") == view and reference_eligible(row)]
+    return sorted(candidates, key=lambda row: reference_order(row, sources))[:REFERENCE_REPS]
+
+
 class DemoAnalysis:
     """Load the candidate once; never send landmarks or credentials to the browser."""
 
@@ -41,6 +52,8 @@ class DemoAnalysis:
 
     def settings(self) -> dict:
         return {"status": "ready" if self.model is not None else "unavailable",
+                "model_input_version": getattr(self.model, "model_input_version", None),
+                "untrained_features": list(getattr(self.model, "untrained_features", ())),
                 "error": self.error, "reference_reps_required": REFERENCE_REPS,
                 "joint_flag_threshold": DEFAULT_JOINT_FLAG_THRESHOLD, "llm_enabled": True}
 
@@ -53,15 +66,17 @@ class DemoAnalysis:
         """
         threshold = validate_joint_flag_threshold(joint_flag_threshold)
         rows = pq.read_table(gold_paths["session_rep_features"]).to_pylist()
+        if "movement_features" in gold_paths:
+            movement = {(r["recording_id"],r["rep_index"]): r
+                        for r in pq.read_table(gold_paths["movement_features"]).to_pylist()}
+            for row in rows:
+                row.update(movement.get((row["recording_id"],row["rep_index"]), {}))
         current = [row for row in rows if row["recording_id"] == summary["recording_id"]]
         view = summary.get("camera_view", current[0].get("camera_view") if current else None)
-        candidates = [row for row in rows if row["participant_id"] == summary["participant_id"]
-                      and row.get("camera_view") == view and reference_eligible(row)]
         def order(row):
-            return (datetime.fromisoformat(sources[row["recording_id"]]["captured_at"]).timestamp(),
-                    row["start_ms"], row["recording_id"], row["rep_index"])
+            return reference_order(row, sources)
 
-        references = sorted(candidates, key=order)[:REFERENCE_REPS]
+        references = select_references(rows, sources, summary["participant_id"], view)
         reference_keys = {(row["recording_id"], row["rep_index"]) for row in references}
         by_index = {row["rep_index"]: row for row in current}
         summary["form_analysis"] = {**self.settings(), "reference_reps_used": len(references),
@@ -87,6 +102,12 @@ class DemoAnalysis:
                 if assessment["status"] == "assessed" and llm:
                     assessment["llm_feedback"] = {"status": "pending"}
             rep["assessment"] = assessment
+            # Include optional measurements for references and rejected reps too.
+            if "movement_feature_version" in row:
+                import json
+                from a2.pipelines.shared.movement_features import FEATURES as EXTRA
+                rep["movement_measurements"] = {name: row.get(name) for name in EXTRA}
+                rep["movement_events"] = json.loads(row.get("movement_events_json") or "[]")
 
     def complete_feedback(self, summary: dict) -> None:
         """Generate only pending feedback. Completed results are cached in the summary."""

@@ -52,6 +52,9 @@ export default function App() {
   const [analysisSettings, setAnalysisSettings] = useState(null);
   const [resettingReferences, setResettingReferences] = useState(false);
   const [resetMessage, setResetMessage] = useState(null);
+  const [cameraLogs, setCameraLogs] = useState([]);
+  const [logsError, setLogsError] = useState(null);
+  const [replaying, setReplaying] = useState(null);
 
   const setPhase = (next) => {
     phaseRef.current = next;
@@ -66,6 +69,45 @@ export default function App() {
     fetch("/api/health").then((r) => r.ok ? r.json() : null)
       .then((body) => setAnalysisSettings(body?.form_analysis ?? null)).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLogsError(null);
+    setCameraLogs([]);
+    fetch(`/api/camera-logs?${new URLSearchParams({ participant_id: participantId })}`, { signal: controller.signal })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? "Camera log could not be loaded");
+        setCameraLogs(body);
+      }).catch((err) => { if (err.name !== "AbortError") setLogsError(err.message); });
+    return () => controller.abort();
+  }, [participantId, result]);
+
+  async function replayLog(log) {
+    setReplaying(log.session_id);
+    setError(null);
+    setResult(null);
+    feedbackSessionRef.current = null;
+    setFeedbackLoading(false);
+    setFeedbackError(null);
+    try {
+      const options = new URLSearchParams({ joint_flag_threshold: jointThreshold, llm: String(useAiFeedback) });
+      const response = await fetch(`/api/replays?${options}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ participant_id: log.participant_id, session_id: log.session_id }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Replay failed");
+      setResult(body);
+      if (body.reps.some((rep) => rep.assessment?.llm_feedback?.status === "pending")) {
+        loadFeedback(body.session_id);
+      }
+    } catch (err) {
+      setError(`Replay failed: ${err.message}`);
+    } finally {
+      setReplaying(null);
+    }
+  }
 
   async function startCamera() {
     setError(null);
@@ -285,7 +327,7 @@ export default function App() {
   const cameraOn = !["off", "loading"].includes(phase) && landmarkerRef.current;
   const recording = phase === "calibrating" || phase === "exercising";
   const thresholdValid = jointThreshold.trim() !== "" && Number.isFinite(Number(jointThreshold)) && Number(jointThreshold) >= 0;
-  const controlsLocked = recording || phase === "countdown" || phase === "uploading" || resettingReferences;
+  const controlsLocked = recording || phase === "countdown" || phase === "uploading" || resettingReferences || Boolean(replaying);
 
   return (
     <main>
@@ -319,9 +361,9 @@ export default function App() {
           <input type="checkbox" checked={useAiFeedback} onChange={(e) => setUseAiFeedback(e.target.checked)} disabled={controlsLocked} />
           Generate AI feedback
         </label>
-        {!cameraOn && <button onClick={startCamera} disabled={phase === "loading"}>Start camera</button>}
+        {!cameraOn && <button onClick={startCamera} disabled={phase === "loading" || controlsLocked}>Start camera</button>}
         {cameraOn && !recording && phase !== "countdown" && phase !== "uploading" && (
-          <button onClick={startSession} disabled={!thresholdValid || resettingReferences}>Start session</button>
+          <button onClick={startSession} disabled={!thresholdValid || controlsLocked}>Start session</button>
         )}
         {(recording || phase === "countdown") && <button className="danger" onClick={cancelSession}>Cancel</button>}
         {phase === "exercising" && <button className="primary" onClick={stopAndUpload} disabled={!thresholdValid}>Stop &amp; upload</button>}
@@ -337,6 +379,27 @@ export default function App() {
         {phase === "countdown" ? `${PHASE_TEXT.countdown} (${countdown})` : PHASE_TEXT[phase]}
       </div>
       {error && <div className="error">{error}</div>}
+
+      <section aria-labelledby="camera-log-title">
+        <h2 id="camera-log-title">Camera log</h2>
+        <p className="muted">Replay a saved capture for {participantId} with the expanded 33-feature model. Leave Generate AI feedback checked to test GPT without recording again.</p>
+        <p className="muted small">References come from earlier saved captures in the same camera view. Live reference resets do not apply to replay.</p>
+        <p className="muted small">GPT explains flagged findings above the joint threshold. Reps without those findings use local feedback; lowering the threshold can reveal smaller differences.</p>
+        {logsError && <p role="alert" className="notice">{logsError}</p>}
+        {replaying && <p role="status">Reprocessing the saved camera log…</p>}
+        {!cameraLogs.length && !logsError && <p className="muted">No saved captures for this participant.</p>}
+        {cameraLogs.length > 0 && <table>
+          <thead><tr><th>Captured</th><th>Session</th><th>View</th><th>Frames</th><th>Replay</th></tr></thead>
+          <tbody>{cameraLogs.map((log) => <tr key={log.session_id}>
+            <td>{new Date(log.captured_at).toLocaleString()}</td>
+            <td className="mono">{log.session_id.slice(0, 8)}</td>
+            <td>{log.camera_view}</td><td>{log.frames}</td>
+            <td><button onClick={() => replayLog(log)} disabled={controlsLocked || phase === "loading" || !thresholdValid}>
+              {replaying === log.session_id ? "Replaying…" : useAiFeedback ? "Replay & get feedback" : "Replay"}
+            </button></td>
+          </tr>)}</tbody>
+        </table>}
+      </section>
 
       <section className="stage">
         <div className="mirror">
@@ -389,6 +452,7 @@ function Results({ result, feedbackLoading, feedbackError }) {
   return (
     <section className="results">
       <h2>Results</h2>
+      {result.replay_source_session_id && <p className="notice">Replay of {result.replay_source_session_id.slice(0, 8)} using the expanded 33-feature model. {result.replay_reference_policy}</p>}
       {!calOk && <p className="error" role="alert">
         Camera calibration did not pass ({calibration.calibration_status.replaceAll("_", " ")}).
         Movement tracking may still be usable, but these reps cannot become references or receive form assessments.

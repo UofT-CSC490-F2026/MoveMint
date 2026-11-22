@@ -73,6 +73,22 @@ def load_gold(path: Path) -> pd.DataFrame:
         rows[column] = pd.to_numeric(rows[column], errors="raise")
         if np.isinf(rows[column].to_numpy(dtype=float)).any():
             raise ValueError(f"{path}: infinite feature {column}")
+    movement = path / "movement_features.parquet"
+    if movement.exists():
+        from a2.pipelines.shared.movement_features import FEATURES as EXTRA, VERSION
+        extra = pq.read_table(movement).to_pandas()
+        require_columns(extra, [*KEYS, *EXTRA, "movement_feature_version"], str(movement))
+        if set(extra.movement_feature_version) != {VERSION}:
+            raise ValueError("unsupported movement feature version")
+        if extra[KEYS].isna().any().any() or extra.duplicated(KEYS).any():
+            raise ValueError("movement feature keys must be unique and non-null")
+        if set(map(tuple, extra[KEYS].values)) != set(map(tuple, rows[KEYS].values)):
+            raise ValueError("movement feature keys must match gold")
+        for name in EXTRA:
+            extra[name] = pd.to_numeric(extra[name], errors="raise")
+            if np.isinf(extra[name].to_numpy(dtype=float)).any():
+                raise ValueError(f"infinite movement feature {name}")
+        rows = rows.merge(extra, on=KEYS, validate="one_to_one")
     return rows
 
 

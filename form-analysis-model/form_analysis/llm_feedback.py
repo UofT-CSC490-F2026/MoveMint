@@ -80,7 +80,9 @@ def collect_findings(prediction: dict) -> list[dict]:
     candidates += [(item, []) for item in prediction.get("unlocalized_flags", [])]
     for item, joints in candidates:
         feature, comparison = item.get("feature"), item.get("comparison", {})
-        if feature not in FEATURES:
+        from a2.pipelines.shared.movement_features import SPECS
+        from .joint_flags import JOINT_NAMES
+        if feature not in FEATURES and feature not in SPECS:
             raise FeedbackError("Prediction contains an unsupported finding feature.")
         if feature in seen or comparison.get("direction") == "unavailable":
             continue
@@ -98,9 +100,9 @@ def collect_findings(prediction: dict) -> list[dict]:
         if numeric["observed_value"] is None or numeric["reference_value"] is None:
             continue
         unit, kind = comparison.get("unit"), comparison.get("reference_kind")
-        if unit not in ("deg", "ms", "dimensionless") or kind not in ("calibration_median", "calibration_maximum"):
+        if unit not in ("deg", "ms", "dimensionless", "fraction", "count", "body lengths", "hip widths", "leg lengths", "foot lengths", "torso lengths", "thigh lengths") or kind not in ("calibration_median", "calibration_maximum"):
             raise FeedbackError("Finding has an unsupported unit or reference kind.")
-        if any(type(joint) is not int or joint not in (11, 12, 23, 24, 25, 26, 27, 28) for joint in joints):
+        if any(type(joint) is not int or joint not in JOINT_NAMES for joint in joints):
             raise FeedbackError("Finding contains an unsupported joint ID.")
         findings.append({"finding_id": f"finding_{len(findings) + 1}", "feature": feature,
                          "joint_ids": sorted(set(joints)), "direction": direction,

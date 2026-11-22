@@ -4,6 +4,7 @@ import math
 from statistics import median
 
 from .data import build_baselines
+from a2.pipelines.shared.movement_features import SPECS
 
 
 # feature -> (raw measurement, baseline field, readable measurement, unit, reference kind)
@@ -23,6 +24,8 @@ COMPARISONS = {
         "knee_peak_velocity_norm", "normalized_speed_ref", "Normalized knee movement speed",
         "dimensionless", "calibration_median"),
 }
+COMPARISONS.update({name: (name, name + "_ref", label, unit, "calibration_median")
+                    for name, (label, unit, _) in SPECS.items()})
 
 
 def finite(value) -> bool:
@@ -68,5 +71,8 @@ def add_comparisons(evidence: list[dict], rep: dict, calibration: list[dict]) ->
     speeds = [float(row["knee_peak_velocity_norm"]) for row in calibration
               if finite(row.get("knee_peak_velocity_norm"))]
     reference["normalized_speed_ref"] = median(speeds) if speeds else None
+    for name in SPECS:
+        measured = [float(row[name]) for row in calibration if finite(row.get(name))]
+        reference[name + "_ref"] = median(measured) if measured else None
     return [{**item, "comparison": describe_comparison(item["feature"], rep, reference)}
             for item in evidence]

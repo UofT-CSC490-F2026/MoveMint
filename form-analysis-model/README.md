@@ -7,6 +7,152 @@ artifacts. It reuses the canonical geometry and baseline functions in
 existing `a2/models` registry or AWS deployment. The local capture demo integrates
 these classifiers and optional GPT feedback; see [demo setup](../a2/demo/README.md).
 
+## Expanded movement candidate (November 22, 2026)
+
+The original model below uses six features. The new experimental `movement_v2`
+candidate accepts **33 inputs: those six plus 27 movement measurements**. It is
+saved locally at `artifacts/movement-v2-final/model.joblib`. The demo keeps the
+original model as its default because the expanded model's webcam transfer is poor.
+This remains a binary classifier; it has no new mistake-type training labels.
+
+The additional measurements are defined in
+[`movement_features.py`](../a2/pipelines/shared/movement_features.py):
+
+| Category | Additional measurements |
+|---|---|
+| Standing posture | Knee angle, hip angle, trunk lean in a near-maximum knee-extension window |
+| Lateral lean | Maximum trunk lean along the body's horizontal left/right axis |
+| Timing | Rise-time fraction; difference between trunk and knee peak-speed times during the estimated rise |
+| Smoothness | Rise knee-speed peak count, low-speed fraction, normalized pelvis jerk |
+| Standing-window stability | Shoulder-midpoint movement relative to the ankle midpoint, normalized by torso length |
+| Foot setup/movement | Initial stance width, initial forward/backward foot offset, maximum change in relative foot spacing |
+| Each leg separately | Knee range, normalized peak knee speed, peak-speed time within the rep |
+| Each foot separately | Initial heel-to-toe direction relative to body forward; heel-to-toe height increase from rep start |
+| Each arm separately | Wrist excursion relative to shoulder; minimum wrist-to-thigh-segment distance |
+
+These are observations, not diagnoses. Heel movement is a foot-geometry proxy,
+not confirmed loss of floor contact. Wrist proximity cannot establish pushing
+force. Relative foot spacing cannot identify which foot moved or detect both
+feet translating together. The standing window can occur at the beginning of a
+standing-start rep; sway is not a validated post-rise balance test. Existing rep
+segmentation still omits unfinished movements. Phase timing is estimated from
+kinematics, without measured seat-off or chair contact.
+
+New signals require at least 90% usable samples, visible endpoints, and no
+missing run longer than three frames. Missing joints remain null. Extrema and
+estimated intervals carry session timestamps in `movement_events`; these locate
+measurements, not the exact onset of a validated form error. Laterality belongs
+to an explicitly measured side; bilateral features still have unresolved sides.
+
+### Training and evaluation
+
+Expanded measurements are stored in a versioned `movement_features.parquet`
+sidecar. Existing gold/silver schemas, frozen labels, participant splits and the
+old artifact are preserved. Training uses the same three separate calibration
+reps and participant-held-out validation. New numeric features enter as raw
+measurements in their documented units; fold-local imputation and scaling are
+learned from fitting participants. Their displayed comparisons use calibration
+medians. They are not all person-relative classifier inputs.
+
+| Evaluation | Expanded candidate |
+|---|---:|
+| Selected model | Boosted trees |
+| UI-PRMD participant-mean CV balanced accuracy | 0.957 |
+| UI-PRMD test balanced accuracy | 0.851 |
+| UI-PRMD incorrect detection | 16/18 |
+| UI-PRMD false alarms | 3/16 |
+| Webcam CV incorrect detection | 1/3 |
+| Webcam CV false alarms | 0/1 |
+| Webcam test false alarms | 4/4 |
+
+The run fits 136 UI-PRMD reps and scores 34 UI-PRMD plus four webcam test reps.
+The original model's UI-PRMD test balanced accuracy was 0.799. These repeatedly
+examined test participants are not a new independent benchmark, and four webcam
+reps do not establish deployment accuracy. The expanded candidate falsely flags
+all four correct webcam test reps.
+
+UI-PRMD supplies no heel/toe landmarks, so **both heel-rise and both foot-angle
+features have zero fitting coverage**. They are accepted and measured for webcam
+replay, but the current model cannot learn detections from them. Check
+`feature_coverage_training` in `report.json`, and `untrained_features` in prediction
+outputs. Entirely absent columns are imputed to constant zero inside fitting;
+they do not provide learned discrimination or flags.
+
+Expanded boosted trees support flags using **single-feature replacement
+sensitivity**: replace one standardized feature by zero (its imputed training
+mean), hold the others fixed, and compare correct-class log odds. These effects
+are not additive explanations, SHAP values, causal effects, or confidence. Their
+threshold controls displayed sensitivity evidence, not the classification.
+Logistic models retain their additive coefficient contributions. Legacy tree
+artifacts retain their previous unsupported-flagging behavior. New flagged
+groups carry `measurement_events` where an event is available. Optional GPT
+feedback accepts the new structured comparisons without receiving joint streams.
+
+To reproduce the expanded run, use fresh output directories:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/build_movement_data.py --output form-analysis-model/artifacts/movement-data-new
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --gold-run form-analysis-model/artifacts/movement-data-new --output form-analysis-model/artifacts/movement-new
+```
+
+The builder requires matching silver rep keys for every frozen gold rep. It copies
+the original gold tables unchanged and records silver input hashes. The model
+report hashes the sidecar too. Expanded prediction requires all new field names
+(null is allowed), `movement_feature_version: "movement_v2"`, and at least one
+observed additional measurement, as well as the original five required signals.
+Old six-feature JSON cannot reconstruct the additional measurements.
+
+### Try the saved replay data
+
+For **frontend camera-log replay with GPT feedback**, start the backend and
+`a2/demo/frontend`, open http://localhost:5173, and use the **Camera log** panel.
+Leave **Generate AI feedback** enabled, set **Joint flag threshold** to **0.3**,
+and try saved `demo-user` session **a8781b81**. Browser replay automatically uses
+the expanded model and calls the existing deferred feedback endpoint. Two of
+that session's reps have findings suitable for GPT at this threshold; reps
+without findings use local feedback. See the
+[browser replay instructions](../a2/demo/README.md#replay-the-camera-log-in-the-browser-with-gpt-feedback).
+
+From the repository root:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/replay.py a2/data/frontend/landing/demo-user
+```
+
+This defaults to `artifacts/movement-v2-final/model.joblib`. Supply `--model` to
+select another trusted candidate, `--output` for a fresh destination, or
+`--joint-flag-threshold 1.0` to change the flags. Inputs can be original session
+JSON files or a participant's landing directory. Include enough eligible reps
+to reserve three references per participant and camera view; a single three-rep
+session supplies only references. Existing `artifacts/replays/.../rep-*.json`
+files contain old summaries, so use the original landmark payloads to rebuild.
+
+Replay writes isolated silver/gold outputs, a `replay-report.json`, session
+results with measurements/events/assessments, and reusable
+`inputs/<session-id>/rep-<index>.json` files for every assessed rep. Those inputs
+work with `predict.py --input ... --model ...`, including adjustable thresholds
+and optional `--llm`. Replay itself makes no GPT requests. It does not modify
+live references or apply live reference-reset exclusions: references come only
+from supplied sessions. Select compatible camera setups when combining history.
+
+The checked local replay at `artifacts/replay-expanded-v2` processes 14 sessions:
+15 assessed reps, six reference reps across camera views, and nine reps with
+insufficient data. This verifies execution, not correctness of those predictions;
+the replay sessions have no reviewed correctness labels.
+
+To use the expanded model in the capture demo:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-v2-final/model.joblib
+```
+
+Restart the backend to switch models. The existing movement-feedback cards show
+supported flags; expanded measurements and event timestamps are included in the
+raw response. All 39 model/package tests and 45 frontend/gold tests pass, including
+synthetic heel movement, occlusion, translation invariance, side-specific flags,
+tree sensitivity, and replay-to-prediction parity. No live webcam or GPT call was
+used for this validation.
+
 ## Model choice
 
 Start with **regularized logistic regression on per-rep movement features**, and
@@ -17,7 +163,7 @@ A temporal CNN, GRU or transformer is a later experiment when substantially more
 independent people and labelled sequences are available. An LLM is not needed
 to learn the binary label.
 
-The two candidates here use the same six features: knee range relative to the
+The original two candidates use the same six features: knee range relative to the
 person's reference, duration relative to the reference, normalized knee velocity,
 range as a percentage of reference maximum, trunk-lean delta and knee-asymmetry
 delta. Participant IDs, labels, filenames, dataset names and camera views never
