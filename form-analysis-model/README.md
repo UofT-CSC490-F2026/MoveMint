@@ -4,7 +4,8 @@ Train a binary **correct / incorrect** classifier using the existing `a2` gold
 features. This directory contains the new model code, tests, commands and local
 artifacts. It reuses the canonical geometry and baseline functions in
 `a2/pipelines/shared/features.py`; it does not change the schemas, datasets,
-existing `a2/models` registry, capture demo or AWS deployment.
+existing `a2/models` registry or AWS deployment. The local capture demo integrates
+these classifiers and optional GPT feedback; see [demo setup](../a2/demo/README.md).
 
 ## Model choice
 
@@ -147,8 +148,9 @@ and the same participant. Calibration needs nonzero knee range and positive
 duration. Labels are not needed at inference. Keep calibration and assessed reps
 in the same camera setup. Compute raw measurements using the existing A2 feature
 pipeline from segmented MediaPipe **world** landmarks; pixels or unsegmented
-video cannot be passed directly to this classifier. The capture demo is not yet
-wired to this new package.
+video cannot be passed directly to this classifier. The capture demo uses its
+existing pipeline to compute these measurements and attaches assessments on the
+Python backend through `form_analysis/demo_integration.py`.
 
 For Python integration, put `form-analysis-model` on the module search path,
 load the trusted local artifact with `joblib.load`, and call
@@ -383,8 +385,10 @@ calibration label independence and exclusion, training/validation/test separatio
 offline/inference feature parity, missing signals, model round-trip, malformed
 splits and immutable output.
 
-Validation after GPT feedback: all 26 package tests pass with the optional
-dependencies installed, including seven network-free feedback tests. On the initial
+Validation after demo integration and reference reset: all 34 package tests pass with the optional
+dependencies installed, including seven network-free feedback tests and eight
+demo integration tests. The 25 existing frontend-pipeline tests and React
+production build also pass. On the initial
 implementation, 24 existing A2 model
 tests and 20 existing gold-feature/pipeline tests passed. The full A2 pipeline
 suite ran 102 tests and reported 10 dependency errors in the minimal environment,

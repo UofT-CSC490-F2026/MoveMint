@@ -34,6 +34,7 @@ export default function App() {
   const phaseRef = useRef("off");
   const sessionRef = useRef(null); // {frames, t0, timeSource, counter, capturedAt}
   const statsRef = useRef({ fps: 0, poses: 0, knee: NaN, frames: 0, reps: 0, lastUi: 0, lastNow: 0 });
+  const feedbackSessionRef = useRef(null);
 
   const [phase, setPhaseState] = useState("off");
   const [stats, setStats] = useState(statsRef.current);
@@ -44,6 +45,13 @@ export default function App() {
   const [error, setError] = useState(null);
   const [lastPayload, setLastPayload] = useState(null);
   const [history, setHistory] = useState([]);
+  const [jointThreshold, setJointThreshold] = useState("0.5");
+  const [useAiFeedback, setUseAiFeedback] = useState(true);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackError, setFeedbackError] = useState(null);
+  const [analysisSettings, setAnalysisSettings] = useState(null);
+  const [resettingReferences, setResettingReferences] = useState(false);
+  const [resetMessage, setResetMessage] = useState(null);
 
   const setPhase = (next) => {
     phaseRef.current = next;
@@ -53,6 +61,11 @@ export default function App() {
   useEffect(() => {
     fetch("/api/sessions").then((r) => (r.ok ? r.json() : [])).then(setHistory).catch(() => {});
   }, [result]);
+
+  useEffect(() => {
+    fetch("/api/health").then((r) => r.ok ? r.json() : null)
+      .then((body) => setAnalysisSettings(body?.form_analysis ?? null)).catch(() => {});
+  }, []);
 
   async function startCamera() {
     setError(null);
@@ -145,6 +158,9 @@ export default function App() {
   }
 
   function startSession() {
+    feedbackSessionRef.current = null;
+    setFeedbackLoading(false);
+    setFeedbackError(null);
     setResult(null);
     setError(null);
     sessionRef.current = null;
@@ -184,7 +200,8 @@ export default function App() {
     payload.client.live_rep_estimate = session.counter.update(NaN, 0);
     setLastPayload(payload);
     try {
-      const response = await fetch("/api/sessions", {
+      const options = new URLSearchParams({ joint_flag_threshold: jointThreshold, llm: String(useAiFeedback) });
+      const response = await fetch(`/api/sessions?${options}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -193,10 +210,61 @@ export default function App() {
       if (!response.ok) throw new Error(`${response.status} at ${body.stage ?? "?"}: ${body.error}`);
       setResult({ ...body, live_rep_estimate: payload.client.live_rep_estimate });
       setPhase("done");
+      if (body.reps.some((rep) => rep.assessment?.llm_feedback?.status === "pending")) {
+        loadFeedback(body.session_id);
+      }
     } catch (err) {
       console.error(err);
       setError(`Upload failed: ${err.message}`);
       setPhase("error");
+    }
+  }
+
+  async function loadFeedback(sessionId) {
+    feedbackSessionRef.current = sessionId;
+    setFeedbackLoading(true);
+    setFeedbackError(null);
+    try {
+      const response = await fetch("/api/feedback", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "AI feedback request failed");
+      if (feedbackSessionRef.current !== sessionId) return;
+      setResult((previous) => previous?.session_id === sessionId
+        ? { ...body, live_rep_estimate: previous.live_rep_estimate } : previous);
+    } catch {
+      if (feedbackSessionRef.current === sessionId) {
+        setFeedbackError("AI feedback could not be loaded. Your movement assessments and measured differences are available below.");
+      }
+    } finally {
+      if (feedbackSessionRef.current === sessionId) setFeedbackLoading(false);
+    }
+  }
+
+  async function resetReferences() {
+    setResettingReferences(true);
+    setResetMessage(null);
+    setError(null);
+    const participant = participantId;
+    try {
+      const response = await fetch("/api/references/reset", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ participant_id: participant }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Reference reset failed");
+      feedbackSessionRef.current = null;
+      setFeedbackLoading(false);
+      setFeedbackError(null);
+      setResult(null);
+      if (landmarkerRef.current) setPhase("ready");
+      setResetMessage(`References reset for ${participant} across all camera views. The next three usable movement reps will form new references. Session history is preserved.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setResettingReferences(false);
     }
   }
 
@@ -216,6 +284,8 @@ export default function App() {
 
   const cameraOn = !["off", "loading"].includes(phase) && landmarkerRef.current;
   const recording = phase === "calibrating" || phase === "exercising";
+  const thresholdValid = jointThreshold.trim() !== "" && Number.isFinite(Number(jointThreshold)) && Number(jointThreshold) >= 0;
+  const controlsLocked = recording || phase === "countdown" || phase === "uploading" || resettingReferences;
 
   return (
     <main>
@@ -227,24 +297,41 @@ export default function App() {
       <section className="controls">
         <label>
           Participant ID
-          <input value={participantId} onChange={(e) => setParticipantId(e.target.value)} disabled={recording} />
+          <input value={participantId} onChange={(e) => { setParticipantId(e.target.value); setResetMessage(null); }} disabled={controlsLocked} />
         </label>
+        <button onClick={resetReferences} disabled={controlsLocked || !participantId.trim()}>
+          {resettingReferences ? "Resetting references…" : "Reset participant references"}
+        </button>
         <label>
           Camera view
-          <select value={cameraView} onChange={(e) => setCameraView(e.target.value)} disabled={recording}>
+          <select value={cameraView} onChange={(e) => setCameraView(e.target.value)} disabled={controlsLocked}>
             <option value="front">front</option>
             <option value="oblique">oblique (recommended)</option>
             <option value="side">side</option>
           </select>
         </label>
+        <label>
+          Joint flag threshold
+          <input type="number" min="0" step="0.1" value={jointThreshold}
+            onChange={(e) => setJointThreshold(e.target.value)} disabled={controlsLocked} aria-invalid={!thresholdValid} />
+        </label>
+        <label className="checkbox-label">
+          <input type="checkbox" checked={useAiFeedback} onChange={(e) => setUseAiFeedback(e.target.checked)} disabled={controlsLocked} />
+          Generate AI feedback
+        </label>
         {!cameraOn && <button onClick={startCamera} disabled={phase === "loading"}>Start camera</button>}
         {cameraOn && !recording && phase !== "countdown" && phase !== "uploading" && (
-          <button onClick={startSession}>Start session</button>
+          <button onClick={startSession} disabled={!thresholdValid || resettingReferences}>Start session</button>
         )}
         {(recording || phase === "countdown") && <button className="danger" onClick={cancelSession}>Cancel</button>}
-        {phase === "exercising" && <button className="primary" onClick={stopAndUpload}>Stop &amp; upload</button>}
+        {phase === "exercising" && <button className="primary" onClick={stopAndUpload} disabled={!thresholdValid}>Stop &amp; upload</button>}
         {lastPayload && !recording && <button onClick={downloadPayload}>Download last payload</button>}
       </section>
+
+      <p className="muted">The first three usable movement reps establish references, which are reused across sessions until reset. Later reps receive assessments. A higher joint threshold shows fewer flags.</p>
+      {resetMessage && <p className="notice" role="status">{resetMessage}</p>}
+      {!thresholdValid && <p className="error" role="alert">Enter a finite, nonnegative joint flag threshold.</p>}
+      {analysisSettings?.status === "unavailable" && <p className="notice">{analysisSettings.error ?? "Form assessment is unavailable on this backend. Capture and movement measurements remain available."}</p>}
 
       <div className={`banner phase-${phase}`}>
         {phase === "countdown" ? `${PHASE_TEXT.countdown} (${countdown})` : PHASE_TEXT[phase]}
@@ -271,7 +358,7 @@ export default function App() {
         </aside>
       </section>
 
-      {result && <Results result={result} />}
+      {result && <Results result={result} feedbackLoading={feedbackLoading} feedbackError={feedbackError} />}
 
       {history.length > 0 && (
         <section>
@@ -296,12 +383,13 @@ export default function App() {
   );
 }
 
-function Results({ result }) {
+function Results({ result, feedbackLoading, feedbackError }) {
   const { silver, calibration, reps, baseline } = result;
   const calOk = calibration.calibration_status === "ok";
   return (
     <section className="results">
       <h2>Results</h2>
+      <RepAssessments reps={reps} analysis={result.form_analysis} feedbackLoading={feedbackLoading} feedbackError={feedbackError} />
       <div className="cards">
         <div className="card">
           <h3>Silver</h3>
@@ -370,5 +458,57 @@ function Results({ result }) {
         <pre>{JSON.stringify(result, null, 2)}</pre>
       </details>
     </section>
+  );
+}
+
+function RepAssessments({ reps, analysis, feedbackLoading, feedbackError }) {
+  if (!analysis) return null;
+  const jointName = (name) => name.replaceAll("_", " ");
+  const title = (assessment) => {
+    if (assessment.status === "assessed") return assessment.predicted_correct ? "Looks correct" : "Flagged for review";
+    return ({ calibration_reference: "Reference rep", awaiting_reference: "Needs reference reps",
+      insufficient_data: "Insufficient movement data", unavailable: "Assessment unavailable", error: "Assessment unavailable" })[assessment.status] ?? "Assessment unavailable";
+  };
+  return (
+    <div className="form-assessments">
+      <h3>Movement feedback</h3>
+      <p className="muted">Reference reps collected: {analysis.reference_reps_used ?? 0} / {analysis.reference_reps_required ?? 3} for this participant and camera view.</p>
+      <p className="muted small">Research model: flags describe measured differences and do not establish a specific correction.</p>
+      {analysis.status === "unavailable" && <p className="notice">{analysis.error}</p>}
+      {feedbackLoading && <p role="status" className="notice">Writing your AI feedback. Your movement assessments are ready below.</p>}
+      {feedbackError && <p role="alert" className="notice">{feedbackError}</p>}
+      <div className="assessment-grid">
+        {reps.map((rep) => {
+          const assessment = rep.assessment;
+          if (!assessment) return null;
+          const ai = assessment.llm_feedback;
+          const flagged = assessment.status === "assessed" && !assessment.predicted_correct;
+          return (
+            <article key={rep.rep_index} className={`card assessment-card ${flagged ? "assessment-flagged" : ""}`}>
+              <h4>Rep {rep.rep_index + 1} <span className="assessment-status">{title(assessment)}</span></h4>
+              <p>{assessment.message}</p>
+              {assessment.flagged_joints?.length > 0 && <p><strong>Joints involved: </strong>{assessment.flagged_joints.map((joint) => jointName(joint.name)).join(", ")}.</p>}
+              {(assessment.flagged_joint_groups ?? []).map((group) => (
+                <div className="movement-finding" key={group.group}>
+                  <strong>{jointName(group.group)}</strong>
+                  <ul>{(group.descriptions ?? []).map((description, index) => <li key={index}>{description}</li>)}</ul>
+                </div>
+              ))}
+              {(assessment.unlocalized_flags ?? []).map((finding) => (
+                <p className="movement-finding" key={finding.feature}>{finding.comparison?.description}</p>
+              ))}
+              {flagged && !assessment.flagged_joint_ids?.length && !assessment.unlocalized_flags?.length && <p className="muted">No measured differences passed the current joint flag threshold.</p>}
+              {ai && <div className="ai-feedback">
+                <strong>{ai.status === "generated" ? "AI explanation" : "Feedback"}</strong>
+                {ai.status === "pending" && <p>{feedbackError ? "AI feedback is unavailable for this request." : "Waiting for AI feedback…"}</p>}
+                {ai.status === "error" && <p role="status">{ai.message}</p>}
+                {ai.summary && <p>{ai.summary}</p>}
+                {ai.feedback?.length > 0 && <ul>{ai.feedback.map((finding) => <li key={finding.finding_id}>{finding.explanation}</li>)}</ul>}
+              </div>}
+            </article>
+          );
+        })}
+      </div>
+    </div>
   );
 }

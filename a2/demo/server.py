@@ -21,14 +21,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 from pathlib import Path
+import sys
 import threading
 import time
 import traceback
+from urllib.parse import parse_qs, urlsplit
 
 import pyarrow.parquet as pq
 
 from a2.pipelines.frontend import land_payload, run_gold, run_silver
-from a2.pipelines.shared.config import LOCAL_CONFIG, FrontendConfig
+from a2.pipelines.shared.config import LOCAL_CONFIG, PROJECT_ROOT, FrontendConfig
+from a2.demo.reference_store import ReferenceStore
 
 
 LOGGER = logging.getLogger("movemint.demo")
@@ -44,7 +47,8 @@ def _rounded(value):
     return round(value, 3) if isinstance(value, float) else value
 
 
-def summarize(payload, landed, silver_run, gold_paths, timings):
+def summarize(payload, landed, silver_run, gold_paths, timings, *, analysis=None,
+              joint_flag_threshold=0.5, llm=True):
     """Plain-JSON view of what each stage produced for one session."""
     silver_dir = Path(silver_run) / "frontend"
     metadata = pq.read_schema(silver_dir / "recordings.parquet").metadata
@@ -65,10 +69,11 @@ def summarize(payload, landed, silver_run, gold_paths, timings):
             if row["recording_id"] == recording_id]
     baselines = [row for row in pq.read_table(gold_paths["rep_baselines"]).to_pylist()
                  if row["participant_id"] == recording["participant_id"]]
-    return {
+    summary = {
         "session_id": payload["session_id"],
         "recording_id": recording["recording_id"],
         "participant_id": recording["participant_id"],
+        "camera_view": recording.get("camera_view"),
         "timings_s": timings,
         "silver": {
             "frames_received": source["frames_received"],
@@ -90,6 +95,15 @@ def summarize(payload, landed, silver_run, gold_paths, timings):
         "sessions_in_run": len(sources),
         "paths": {"landed": landed, "silver_run": str(silver_run), **gold_paths},
     }
+    if analysis is not None:
+        analysis.assess(summary, gold_paths, sources, joint_flag_threshold=joint_flag_threshold, llm=llm)
+    else:
+        summary["form_analysis"] = {"status": "unavailable", "error": "Form analysis dependencies are unavailable on this backend.",
+                                    "reference_reps_required": 3, "reference_reps_used": 0,
+                                    "joint_flag_threshold": joint_flag_threshold, "llm_enabled": llm}
+        for rep in summary["reps"]:
+            rep["assessment"] = {"status": "unavailable", "message": summary["form_analysis"]["error"]}
+    return summary
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -108,31 +122,61 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/health":
-            return self._send(HTTPStatus.OK, {"ok": True})
+            return self._send(HTTPStatus.OK, {"ok": True, "form_analysis": self.server.analysis.settings()
+                                             if self.server.analysis else {"status": "unavailable"}})
         if self.path == "/api/sessions":
             return self._send(HTTPStatus.OK, list(reversed(self.server.summaries)))
         return self._send(HTTPStatus.NOT_FOUND, {"error": f"unknown path {self.path}"})
 
     def do_POST(self):
-        if self.path != "/api/sessions":
+        url = urlsplit(self.path)
+        if url.path not in ("/api/sessions", "/api/feedback", "/api/references/reset"):
             return self._send(HTTPStatus.NOT_FOUND, {"error": f"unknown path {self.path}"})
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self._send(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
         if not 0 < length <= MAX_BODY_BYTES:
             return self._send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": f"body must be 1..{MAX_BODY_BYTES} bytes"})
         body = self.rfile.read(length)
-        status, response = self.server.process(body)
+        if url.path == "/api/references/reset":
+            status, response = self.server.reset_references(body)
+        elif url.path == "/api/feedback":
+            status, response = self.server.feedback(body)
+        else:
+            try:
+                options = parse_qs(url.query)
+                threshold = float(options.get("joint_flag_threshold", ["0.5"])[0])
+                llm_value = options.get("llm", ["true"])[0]
+                if not 0 <= threshold < float("inf") or llm_value not in ("true", "false"):
+                    raise ValueError
+            except ValueError:
+                return self._send(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "Use a finite nonnegative joint_flag_threshold and llm=true or false"})
+            status, response = self.server.process(body, joint_flag_threshold=threshold, llm=llm_value == "true")
         self._send(status, response)
 
 
 class DemoServer(ThreadingHTTPServer):
-    def __init__(self, address, config):
+    def __init__(self, address, config, *, model_path=None, analysis=None):
         super().__init__(address, Handler)
         self.config = config
         self.lock = threading.Lock()
+        self.feedback_lock = threading.Lock()
+        self.analysis = analysis
+        if self.analysis is None:
+            model_root = str(PROJECT_ROOT / "form-analysis-model")
+            if model_root not in sys.path:
+                sys.path.insert(0, model_root)
+            try:
+                from form_analysis.demo_integration import DEFAULT_MODEL_PATH, DemoAnalysis
+                self.analysis = DemoAnalysis(model_path or DEFAULT_MODEL_PATH)
+            except ImportError:
+                LOGGER.warning("Form analysis dependencies unavailable; capture processing remains enabled")
         self.summaries = []
         self.debug_dir = Path(config.gold_uri).parent / "debug"
+        self.references = ReferenceStore(Path(config.gold_uri).parent / "reference-resets.json")
 
-    def process(self, body):
+    def process(self, body, *, joint_flag_threshold=0.5, llm=True):
         stage, timings, landed = "land", {}, None
         with self.lock:
             try:
@@ -141,13 +185,16 @@ class DemoServer(ThreadingHTTPServer):
                 landed = land_payload(body, self.config.landing_uri)
                 timings["land"] = round(time.perf_counter() - started, 3)
                 stage, started = "silver", time.perf_counter()
-                # All of this participant's sessions, so the baseline spans their history.
-                silver_run, _ = run_silver([str(Path(landed).parent)], self.config.silver_uri)
+                # Exclude pre-reset sessions without deleting recordings or historic outputs.
+                locations = self.references.session_paths(Path(self.config.landing_uri), payload["participant_id"])
+                silver_run, _ = run_silver(locations, self.config.silver_uri)
                 timings["silver"] = round(time.perf_counter() - started, 3)
                 stage, started = "gold", time.perf_counter()
                 gold_paths = run_gold(silver_run, self.config.gold_uri)
                 timings["gold"] = round(time.perf_counter() - started, 3)
-                summary = summarize(payload, landed, silver_run, gold_paths, timings)
+                stage = "assessment"
+                summary = summarize(payload, landed, silver_run, gold_paths, timings, analysis=self.analysis,
+                                    joint_flag_threshold=joint_flag_threshold, llm=llm)
             except FileExistsError as exc:
                 LOGGER.warning("Rejected at %s: %s", stage, exc)
                 return HTTPStatus.CONFLICT, {"error": str(exc), "stage": stage}
@@ -169,16 +216,50 @@ class DemoServer(ThreadingHTTPServer):
                     len(summary["reps"]))
         return HTTPStatus.OK, summary
 
+    def reset_references(self, body):
+        """Reset all camera-view references for one participant, serialized with uploads."""
+        try:
+            participant = json.loads(body)["participant_id"]
+            with self.lock:
+                excluded = self.references.reset(Path(self.config.landing_uri), participant)
+        except (ValueError, TypeError, KeyError):
+            return HTTPStatus.BAD_REQUEST, {"error": "Provide a valid participant_id as entered in the capture form"}
+        except OSError:
+            return HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Reference reset could not be saved. Please try again."}
+        return HTTPStatus.OK, {"participant_id": participant, "reference_reps_used": 0,
+                               "reference_reps_required": 3, "excluded_sessions": excluded,
+                               "message": "References reset. The next three usable movement reps will establish new references."}
+
+    def feedback(self, body):
+        """Only stored predictions may reach the LLM; duplicate requests use cached feedback."""
+        try:
+            request = json.loads(body)
+            session_id = request["session_id"]
+            if not isinstance(session_id, str):
+                raise ValueError
+        except (ValueError, TypeError, KeyError):
+            return HTTPStatus.BAD_REQUEST, {"error": "Provide a session_id for a processed session"}
+        # This lock is separate from capture processing, so API latency cannot block uploads.
+        with self.feedback_lock:
+            summary = next((item for item in self.summaries if item["session_id"] == session_id), None)
+            if summary is None:
+                return HTTPStatus.NOT_FOUND, {"error": "Session not found on this server"}
+            if self.analysis is not None:
+                self.analysis.complete_feedback(summary)
+            (self.debug_dir / f"{session_id}.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
+            return HTTPStatus.OK, summary
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8490)
     parser.add_argument("--config", type=Path, default=LOCAL_CONFIG)
+    parser.add_argument("--form-model", type=Path, help="Trusted form-analysis-model model.joblib (defaults to artifacts/initial/model.joblib)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = FrontendConfig.load(args.config)
-    server = DemoServer((args.host, args.port), config)
+    server = DemoServer((args.host, args.port), config, model_path=args.form_model)
     LOGGER.info("Listening on http://%s:%d (landing %s)", args.host, args.port, config.landing_uri)
     try:
         server.serve_forever()

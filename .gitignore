@@ -17,6 +17,10 @@ a2/infra/.requests/
 .venv
 __pycache__
 
+# Local demo reference reset state.
+a2/data/frontend/reference-resets.json
+a2/data/frontend/reference-resets.tmp
+
 # Generated YouTube assets stay local; curated inputs live in a2/data/sample-raw-data/manifests.
 a2/data/sample-raw-data/youtube/*
 

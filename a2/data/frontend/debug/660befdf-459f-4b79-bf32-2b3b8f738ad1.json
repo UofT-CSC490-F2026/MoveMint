@@ -1,0 +1,74 @@
+{
+  "session_id": "660befdf-459f-4b79-bf32-2b3b8f738ad1",
+  "recording_id": "frontend:demo-user:20261122T055706Z:660befdf-459f-4b79-bf32-2b3b8f738ad1",
+  "participant_id": "frontend:demo-user",
+  "camera_view": "oblique",
+  "timings_s": {
+    "land": 0.161,
+    "silver": 15.052,
+    "gold": 4.206
+  },
+  "silver": {
+    "frames_received": 169,
+    "frames_kept": 169,
+    "frames_detected": 169,
+    "detection_rate": 1.0,
+    "frames_dropped_duplicate_time": 0,
+    "frames_multi_or_no_pose": 0,
+    "frames_incomplete_landmarks": 0,
+    "duration_ms": 7998,
+    "median_fps": 21.7,
+    "max_frame_gap_ms": 96,
+    "pose_model_version": "tasks_vision_1.1.1|pose_landmarker_full"
+  },
+  "calibration": {
+    "calibration_version": "cal_v1",
+    "calibration_start_ms": 0,
+    "calibration_end_ms": 3000,
+    "n_frames": 65,
+    "frames_rejected_implausible": 0,
+    "visible_frac": 0.0,
+    "in_frame_frac": 0.0,
+    "motion_std_m": null,
+    "calibration_status": "joints_not_visible",
+    "camera_tilt_deg": null,
+    "up_x": null,
+    "up_y": null,
+    "up_z": null,
+    "thigh_length_m": null,
+    "shank_length_m": null,
+    "torso_length_m": null,
+    "knee_stand_ref_deg": null
+  },
+  "reps": [],
+  "baseline": {
+    "participant_id": "frontend:demo-user",
+    "exercise_id": "sit_to_stand",
+    "baseline_version": "bl_v1",
+    "baseline_method": "first_n_reps",
+    "n_reps_used": 3,
+    "knee_rom_ref_deg": 83.731,
+    "knee_rom_max_ref_deg": 87.076,
+    "hip_rom_ref_deg": 76.695,
+    "trunk_lean_ref_deg": 14.113,
+    "knee_asymmetry_ref_deg": 12.764,
+    "rep_duration_ref_ms": 3135
+  },
+  "sessions_in_run": 5,
+  "paths": {
+    "landed": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\landing\\demo-user\\660befdf-459f-4b79-bf32-2b3b8f738ad1.json",
+    "silver_run": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\silver\\silver-20261122T055714Z-d37c6185",
+    "session_calibrations": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\gold\\frontend-gold-20261122T055729Z-0b2b49cb\\session_calibrations.parquet",
+    "session_rep_features": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\gold\\frontend-gold-20261122T055729Z-0b2b49cb\\session_rep_features.parquet",
+    "rep_baselines": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\gold\\frontend-gold-20261122T055729Z-0b2b49cb\\rep_baselines.parquet"
+  },
+  "form_analysis": {
+    "status": "ready",
+    "error": null,
+    "reference_reps_required": 3,
+    "joint_flag_threshold": 0.5,
+    "llm_enabled": true,
+    "reference_reps_used": 1,
+    "reference_scope": "participant_and_camera_view"
+  }
+}

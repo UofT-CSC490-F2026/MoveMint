@@ -66,6 +66,21 @@ dt { color: var(--muted); }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .ok { color: var(--ok); }
 .bad { color: var(--bad); }
+.checkbox-label { flex-direction: row; align-items: center; align-self: center; font-size: 1rem; }
+.checkbox-label input { width: 18px; height: 18px; }
+.controls input[type="number"] { max-width: 130px; }
+.notice { padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--warn-bg); }
+.form-assessments { margin-bottom: 20px; }
+.form-assessments > p { margin: 8px 0; }
+.assessment-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; margin-top: 16px; }
+.assessment-card h4 { margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.assessment-status { font-weight: 500; font-size: 0.9rem; }
+.assessment-card p, .assessment-card li { line-height: 1.5; overflow-wrap: anywhere; }
+.assessment-flagged { border-left: 4px solid #b7791f; }
+.movement-finding { margin: 12px 0; }
+.movement-finding > strong { text-transform: capitalize; }
+.assessment-card ul { padding-left: 20px; }
+.ai-feedback { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 12px; }
 table { width: 100%; border-collapse: collapse; background: var(--panel); font-variant-numeric: tabular-nums; }
