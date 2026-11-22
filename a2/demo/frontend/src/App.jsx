@@ -10,7 +10,7 @@ const PHASE_TEXT = {
   ready: "Ready. Press Start session.",
   countdown: "Get ready: stand facing the camera, whole body in view",
   calibrating: "Calibrating: stand still",
-  exercising: "Do your sit-to-stands, then press Stop & upload",
+  exercising: "Standing capture finished; calibration will be checked after upload. Do your sit-to-stands, then press Stop & upload.",
   uploading: "Uploading and processing…",
   done: "Processed. See results below.",
   error: "Error",
@@ -389,6 +389,11 @@ function Results({ result, feedbackLoading, feedbackError }) {
   return (
     <section className="results">
       <h2>Results</h2>
+      {!calOk && <p className="error" role="alert">
+        Camera calibration did not pass ({calibration.calibration_status.replaceAll("_", " ")}).
+        Movement tracking may still be usable, but these reps cannot become references or receive form assessments.
+        {calibration.calibration_status === "not_still" && " On your next session, remain standing still throughout the three-second standing capture. Tracking noise can also cause this check to fail."}
+      </p>}
       <RepAssessments reps={reps} analysis={result.form_analysis} feedbackLoading={feedbackLoading} feedbackError={feedbackError} />
       <div className="cards">
         <div className="card">
@@ -429,7 +434,7 @@ function Results({ result, feedbackLoading, feedbackError }) {
           <thead>
             <tr>
               <th>#</th><th>Start–end (s)</th><th>Duration</th><th>Rise</th><th>Knee min/max</th><th>Knee ROM</th>
-              <th>Trunk lean</th><th>Asym.</th><th>Leg</th><th>Usable</th><th>ROM vs baseline</th>
+              <th>Trunk lean</th><th>Asym.</th><th>Leg</th><th>Tracking usable</th><th>ROM vs baseline</th>
             </tr>
           </thead>
           <tbody>

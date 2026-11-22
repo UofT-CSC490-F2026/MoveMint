@@ -52,7 +52,7 @@ button.danger { color: var(--bad); }
   font-size: 1.15rem; font-weight: 600;
 }
 .phase-countdown, .phase-calibrating { background: var(--warn-bg); }
-.phase-exercising { border-color: var(--accent); color: var(--accent); }
+.phase-exercising { border-color: var(--border); }
 .error { margin-top: 8px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--bad); color: var(--bad); }
 
 .stage { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 16px; margin-top: 16px; }

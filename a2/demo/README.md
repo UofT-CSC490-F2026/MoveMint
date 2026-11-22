@@ -15,6 +15,8 @@ Open http://localhost:5173 in Chrome or Edge, then:
 1. **Start camera**. The model loads from Google's CDN, so the first load needs internet.
 2. **Start session**. A 5 s countdown starts. Stand facing the camera with your whole body in view.
 3. Stand still for the 3 s **calibration**.
+   This records a standing window; calibration is validated by the backend after
+   upload. Entering the exercise phase does not mean calibration has passed.
 4. Do at least four sit-to-stands. The first three usable movement reps are reserved
    as references; later reps receive form assessments.
 5. Press **Stop & upload**.
