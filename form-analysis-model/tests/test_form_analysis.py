@@ -101,7 +101,29 @@ class ModelTests(unittest.TestCase):
             joblib.dump(model, path)
             self.assertEqual(joblib.load(path).predict(rep, refs), expected)
         rep["knee_peak_velocity_norm"] = None
-        self.assertEqual(model.predict(rep, refs)["status"], "insufficient_data")
+        insufficient = model.predict(rep, refs)
+        self.assertEqual(insufficient["status"], "insufficient_data")
+        self.assertEqual(insufficient["flagged_joint_ids"], [])
+
+    def test_incorrect_rep_has_tunable_joint_groups(self):
+        scored, calibration = prepare_references(synthetic_rows())
+        estimator = fit_estimator("logistic", scored[scored.split_role == "train_pool"], 490)
+        model = FormModel("logistic", estimator)
+        rep = scored.iloc[-2].to_dict()
+        refs = calibration[calibration.participant_id == rep["participant_id"]].to_dict("records")
+        result = model.predict(rep, refs, joint_flag_threshold=0)
+        self.assertFalse(result["predicted_correct"])
+        self.assertTrue(result["flagged_joint_ids"])
+        self.assertTrue(result["flagged_joint_groups"])
+        high = model.predict(rep, refs, joint_flag_threshold=1000)
+        self.assertEqual(high["flagged_joint_ids"], [])
+        self.assertEqual(high["probability_correct"], result["probability_correct"])
+        # Absent asymmetry was imputed internally but must not generate flags.
+        self.assertNotIn("knee_asymmetry", [group["group"] for group in result["flagged_joint_groups"]])
+        tree_model = FormModel("boosted_trees", fit_estimator("boosted_trees", scored, 490))
+        tree_result = tree_model.predict(rep, refs)
+        self.assertEqual(tree_result["joint_flagging_status"], "unsupported_model")
+        self.assertEqual(tree_result["flagged_joint_ids"], [])
 
     def test_missing_feature_imputation_is_fitted_on_training_only(self):
         scored, _ = prepare_references(synthetic_rows())

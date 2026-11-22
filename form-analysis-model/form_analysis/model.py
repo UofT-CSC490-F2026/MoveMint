@@ -11,6 +11,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from .data import FEATURES, calibrated_rep
+from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, flag_joints, validate_joint_flag_threshold
 
 
 MODEL_NAMES = ("logistic", "boosted_trees")
@@ -57,13 +58,17 @@ class FormModel:
     feature_set_version: str = "fs_v1"
     threshold: float = 0.5
 
-    def predict(self, rep: dict, calibration: list[dict]) -> dict:
+    def predict(self, rep: dict, calibration: list[dict], *,
+                joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD) -> dict:
+        joint_flag_threshold = validate_joint_flag_threshold(joint_flag_threshold)
+        empty_flags = flag_joints([], predicted_correct=True, threshold=joint_flag_threshold)
         row = calibrated_rep(rep, calibration)
         values = np.array([[row.get(name) for name in FEATURES]], dtype=float)
         # Missing asymmetry is expected with a hidden leg, but key movement signals are required.
         if not np.isfinite(values[0, [0, 1, 2, 3, 4]]).all():
             return {"status": "insufficient_data", "predicted_correct": None,
                     "probability_correct": None, "corrections": [],
+                    **empty_flags, "joint_flagging_status": "insufficient_data",
                     "message": "There is not enough reliable movement data to assess this rep."}
         frame = pd.DataFrame(values, columns=FEATURES)
         probability = float(self.estimator.predict_proba(frame)[0, 1])
@@ -79,6 +84,8 @@ class FormModel:
                     "feature": FEATURES[index], "value": float(values[0, index]),
                     "contribution_to_correct_log_odds": float(contributions[index]),
                 })
+        flags = flag_joints(evidence, predicted_correct=bool(correct), threshold=joint_flag_threshold,
+                            signal_leg=rep.get("signal_leg", "both"))
         return {
             "status": "assessed", "predicted_correct": bool(correct),
             "probability_correct": probability, "threshold": self.threshold,
@@ -86,5 +93,8 @@ class FormModel:
                         if correct else "This rep differs from the correctly performed reps in the training data. "
                         "The model cannot yet identify a specific correction."),
             "evidence": evidence, "corrections": [],
+            **flags,
+            "joint_flagging_status": "available" if self.name == "logistic" else "unsupported_model",
+            "joint_flagging_note": "Flagged joints belong to the measurement chains supporting an incorrect prediction; individual causal joints and mistake types are unresolved.",
             "evidence_note": "Feature contributions describe the model decision, not a diagnosis or a validated mistake type.",
         }

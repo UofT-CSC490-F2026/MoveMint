@@ -162,6 +162,63 @@ Contributions include scaling and can be affected by correlated features. They
 are associations in the fitted model, not demonstrated physical mistakes or
 causal evidence. Boosted trees currently return no per-rep attribution.
 
+### Flagging joints and compound movement groups
+
+Joint flagging works with existing saved logistic models, without retraining:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/predict.py --model form-analysis-model/artifacts/initial/model.joblib --input form-analysis-model/artifacts/initial/example-input.json --joint-flag-threshold 1.0
+```
+
+In Python, call `model.predict(rep, calibration, joint_flag_threshold=1.0)`.
+The default constant is `DEFAULT_JOINT_FLAG_THRESHOLD = 0.5` in
+`form_analysis/joint_flags.py`. This setting is separate from the classifier's
+probability decision threshold. It accepts finite nonnegative values.
+
+For each observed feature, the adverse score is
+`-(standardized_feature * correct_class_coefficient)`. A feature qualifies when
+this score is **strictly greater** than `joint_flag_threshold`, and the rep has
+been classified as incorrect. The unit is a contribution to log odds, not a
+probability or confidence. Increasing the threshold reduces the flags without
+changing the classification. Correct and insufficient-data reps return empty
+flag lists. An incorrect rep can also have no qualifying localized evidence.
+Imputed measurements do not generate evidence or flags. Boosted-tree models
+return `joint_flagging_status: "unsupported_model"` with empty flags.
+
+| Group | Supporting features | Compound measurement chain |
+|---|---|---|
+| `knee_range` | Knee ROM ratio and ROM percentage of reference maximum | Hip, knee and ankle of each measured leg |
+| `knee_speed` | Normalized knee velocity | Hip, knee and ankle of each measured leg |
+| `knee_asymmetry` | Knee-asymmetry delta | Both hip–knee–ankle chains together |
+| `trunk_lean` | Trunk-lean delta | Both shoulders and hips together |
+
+Duration evidence appears under `unlocalized_flags`; it does not identify a
+particular joint. Optional input `signal_leg: "left" | "right" | "both"` preserves
+the leg selected by A2 feature extraction. If absent, knee evidence maps to both
+chains with unresolved laterality. One-leg input cannot produce an asymmetry
+group. Bilaterally averaged features cannot identify which side is responsible.
+
+Output fields:
+
+- `flagged_joint_ids`: all qualifying MediaPipe landmark IDs, sorted and unique.
+- `flagged_joints`: IDs, names, associated groups and scores.
+- `flagged_joint_groups`: compound chains with their supporting feature evidence.
+- `unlocalized_flags`: qualifying evidence that cannot identify joints.
+- `joint_flag_threshold` and `joint_flagging_status`: the setting and availability.
+
+ROM ratio and ROM percentage are correlated descriptions of the same movement.
+They share a group whose score is their **maximum** qualifying adverse
+contribution; they are not summed. Each joint similarly inherits the maximum
+score of its qualifying groups. This avoids double-counting overlapping evidence.
+Several groups may still flag the same joint; all group associations are kept.
+
+On the initial example, threshold `1.0` returns joint IDs
+`[23, 24, 25, 26, 27, 28]` under the compound `knee_asymmetry` group, plus a separate
+duration flag. These joints are the geometry supporting the model decision.
+The flag is not proof that each joint caused an error. Current compound groups
+encode known measurement relationships; the additive logistic classifier does
+not learn new interactions between joints or localize the error in time.
+
 ## Moving toward specific natural-language corrections
 
 The current structured labels say only whether a rep is correct. Descriptions in
@@ -190,12 +247,14 @@ The next model should be **multi-label**: one rep can have several mistakes.
    binary score or an importance ranking.
 
 Modules are separated into input/calibration (`data.py`), estimators and inference
-(`model.py`), and evaluation/artifact creation (`training.py`). Tests cover
+(`model.py`), joint-chain attribution (`joint_flags.py`), and evaluation/artifact
+creation (`training.py`). Tests cover
 calibration label independence and exclusion, training/validation/test separation,
 offline/inference feature parity, missing signals, model round-trip, malformed
 splits and immutable output.
 
-Validation on the initial implementation: 7 package tests, 24 existing A2 model
+Validation after joint flagging: all 14 package tests pass. On the initial
+implementation, 24 existing A2 model
 tests and 20 existing gold-feature/pipeline tests passed. The full A2 pipeline
 suite ran 102 tests and reported 10 dependency errors in the minimal environment,
 including missing MediaPipe metadata; video extraction requires the complete A2
