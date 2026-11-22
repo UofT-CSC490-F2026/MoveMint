@@ -11,6 +11,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from .data import FEATURES, calibrated_rep
+from .comparisons import add_comparisons
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, flag_joints, validate_joint_flag_threshold
 
 
@@ -84,6 +85,7 @@ class FormModel:
                     "feature": FEATURES[index], "value": float(values[0, index]),
                     "contribution_to_correct_log_odds": float(contributions[index]),
                 })
+        evidence = add_comparisons(evidence, row, calibration)
         flags = flag_joints(evidence, predicted_correct=bool(correct), threshold=joint_flag_threshold,
                             signal_leg=rep.get("signal_leg", "both"))
         return {

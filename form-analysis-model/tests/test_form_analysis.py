@@ -115,6 +115,11 @@ class ModelTests(unittest.TestCase):
         self.assertFalse(result["predicted_correct"])
         self.assertTrue(result["flagged_joint_ids"])
         self.assertTrue(result["flagged_joint_groups"])
+        for group in result["flagged_joint_groups"]:
+            self.assertTrue(group["descriptions"])
+            for finding in group["supporting_features"]:
+                self.assertIn(finding["comparison"]["direction"],
+                              ("above_reference", "below_reference", "at_reference", "unavailable"))
         high = model.predict(rep, refs, joint_flag_threshold=1000)
         self.assertEqual(high["flagged_joint_ids"], [])
         self.assertEqual(high["probability_correct"], result["probability_correct"])

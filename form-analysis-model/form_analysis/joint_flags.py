@@ -68,10 +68,13 @@ def flag_joints(evidence: list[dict], *, predicted_correct: bool,
             "group": group_name, "joint_ids": list(joints),
             "localization": "measurement_chain",
             "side": "both_or_unresolved" if group_name == "trunk_lean" or signal_leg == "both" else signal_leg,
-            "score": 0.0, "supporting_features": [],
+            "score": 0.0, "supporting_features": [], "descriptions": [],
         })
         group["score"] = max(group["score"], score)
         group["supporting_features"].append(finding)
+        comparison = finding.get("comparison")
+        if comparison is not None:
+            group["descriptions"].append(comparison["description"])
     ordered_groups = sorted(groups.values(), key=lambda group: (-group["score"], group["group"]))
     joints = {}
     for group in ordered_groups:

@@ -219,6 +219,135 @@ The flag is not proof that each joint caused an error. Current compound groups
 encode known measurement relationships; the additive logistic classifier does
 not learn new interactions between joints or localize the error in time.
 
+### Direction, magnitude and descriptions
+
+Each observed feature in `evidence`, each group's `supporting_features`, and
+each `unlocalized_flags` entry includes a `comparison` object. For example,
+45 degrees of knee range against an 80-degree median reference produces:
+
+```json
+{
+  "direction": "below_reference",
+  "observed_value": 45.0,
+  "reference_value": 80.0,
+  "reference_kind": "calibration_median",
+  "unit": "deg",
+  "signed_difference": -35.0,
+  "absolute_difference": 35.0,
+  "percent_difference": -43.75,
+  "description": "Knee range of motion was 43.8% smaller than the median of your reference reps."
+}
+```
+
+Directions are `above_reference`, `below_reference`, `at_reference`, or
+`unavailable`. The signed difference is observed minus reference; percentage is
+`100 * signed_difference / abs(reference_value)`. A zero reference has no defined
+percentage, so the description uses the absolute difference in physical units.
+Missing measurements/references produce null differences and an explicit
+unavailable description. Equality uses a small numerical tolerance.
+
+Comparisons use the same canonical calibration baselines as inference. ROM ratio
+uses median reference ROM, while ROM percentage uses the maximum reference ROM;
+the two can legitimately point in different directions. Duration uses
+milliseconds, trunk lean and knee asymmetry use degrees. Normalized knee speed
+is compared with the median normalized speed of available calibration reps for
+description only; the classifier's speed input remains its existing per-rep
+dimensionless feature. This is not a statement about absolute physical speed.
+
+Each compound group's `descriptions` lists the comparisons of its qualifying
+features. For asymmetry, the description names the difference between the left
+and right knee angles while retaining both chains as the flagged group.
+Per-joint entries keep their group links, so a joint can be linked to several
+descriptions without duplicating the joint itself.
+
+Direction comes from measured differences, independently of whether a model
+contribution is positive or negative. These descriptions say "greater/smaller"
+or "longer/shorter" relative to calibration; they do not label a measurement
+"too high/low" or prescribe a correction. Correct reps also carry comparisons
+in their evidence, but continue to have empty flag lists. Existing saved models
+work without retraining, using the same API and CLI.
+
+## Optional GPT feedback
+
+The feedback layer turns thresholded findings into a short natural-language
+summary and explanations linked to the original measurements. It uses the
+[OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+and [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+through the official Python SDK.
+
+The default is **`gpt-5.6-luna`**, documented as a cost-focused model in the former
+nano tier. As checked November 22, 2026, text pricing is $0.20 per million input
+tokens and $1.20 per million output tokens. Model access depends on your API
+account. See the [official model page](https://developers.openai.com/api/docs/models/gpt-5.6-luna)
+for current pricing and availability. The model is configurable in `.env`.
+
+1. Optional dependencies have been installed in the local virtual environment.
+   For a fresh environment, run:
+
+   ```powershell
+   form-analysis-model/.venv/Scripts/python.exe -m pip install -r form-analysis-model/requirements-llm.txt
+   ```
+
+2. Open `form-analysis-model/.env` and fill in `OPENAI_API_KEY`. It is already
+   created and Git-ignored. `.env.example` is the tracked template for new clones.
+   Keep the key on the Python/backend side. Process environment variables override
+   this file; the loader does not modify your process environment or interpolate
+   values. No key is included in logs, output or configuration repr.
+
+3. Generate a prediction with feedback:
+
+   ```powershell
+   form-analysis-model/.venv/Scripts/python.exe form-analysis-model/predict.py --model form-analysis-model/artifacts/initial/model.joblib --input form-analysis-model/artifacts/initial/example-input.json --joint-flag-threshold 1.0 --llm
+   ```
+
+   Existing classification fields are preserved and `llm_feedback` is added.
+   The result includes `summary`, `feedback` entries containing `finding_id` and
+   `explanation`, the source `findings`, the actual API model name and token usage.
+   On feedback failure, the classifier result is still printed with an error
+   status under `llm_feedback`, and the command exits with status 1.
+
+To explain a previously saved **prediction output** (not the raw rep input):
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/feedback.py --input path/to/prediction.json
+```
+
+Add `--dry-run` to preview selected findings without loading credentials or making
+an API call. `--env-file` can select a different dotenv file for this standalone
+command. All JSON results are printed to stdout for capture or integration.
+
+Python integration:
+
+```python
+from form_analysis.llm_feedback import generate_feedback
+
+prediction = model.predict(rep, calibration, joint_flag_threshold=1.0)
+prediction["llm_feedback"] = generate_feedback(prediction)
+```
+
+`OPENAI_REASONING_EFFORT=none` keeps this paraphrasing task lightweight, and
+`OPENAI_MAX_OUTPUT_TOKENS=768` caps the response size. The request timeout defaults
+to 30 seconds with one SDK retry; changing to another model may require adjusting
+its supported reasoning effort. The JSON format and finding references are
+validated before accepting a completed response. Refusals, truncated output,
+malformed responses, missing/extra finding references and API errors are rejected.
+
+The request contains only selected feature names, joint chains and numeric
+comparisons. It excludes participant IDs, recordings, raw landmarks, images,
+video, arbitrary input descriptions and unrelated fields. Duration findings
+remain unlocalized. Requests set `store=False`; this does not imply zero retention
+under every API account policy. Correct reps, insufficient data, and incorrect
+reps without usable thresholded comparisons receive local wording without an API
+request. Running prediction without `--llm` never invokes the LLM.
+
+The prompt asks the LLM to explain observed differences, preserve uncertainty and
+avoid unsupported corrective advice. Finding-ID validation provides traceability;
+it does not prove that every generated sentence is factually grounded. Review
+generated wording against real examples before using it with end users. The new
+integration has been tested with a mocked HTTP transport, including actual SDK
+serialization/parsing; live model access and feedback quality remain unverified
+until an API key is supplied.
+
 ## Moving toward specific natural-language corrections
 
 The current structured labels say only whether a rep is correct. Descriptions in
@@ -246,14 +375,16 @@ The next model should be **multi-label**: one rep can have several mistakes.
    mistake and available evidence. It should not invent a correction from a
    binary score or an importance ranking.
 
-Modules are separated into input/calibration (`data.py`), estimators and inference
+Modules are separated into input/calibration (`data.py`), GPT feedback
+(`llm_feedback.py`), estimators and inference
 (`model.py`), joint-chain attribution (`joint_flags.py`), and evaluation/artifact
 creation (`training.py`). Tests cover
 calibration label independence and exclusion, training/validation/test separation,
 offline/inference feature parity, missing signals, model round-trip, malformed
 splits and immutable output.
 
-Validation after joint flagging: all 14 package tests pass. On the initial
+Validation after GPT feedback: all 26 package tests pass with the optional
+dependencies installed, including seven network-free feedback tests. On the initial
 implementation, 24 existing A2 model
 tests and 20 existing gold-feature/pipeline tests passed. The full A2 pipeline
 suite ran 102 tests and reported 10 dependency errors in the minimal environment,
