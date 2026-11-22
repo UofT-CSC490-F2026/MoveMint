@@ -12,7 +12,8 @@ import pandas as pd
 from sklearn.metrics import balanced_accuracy_score, confusion_matrix, roc_auc_score
 
 from .data import FEATURES, KEYS, RAW_COLUMNS, ROOT, load_gold, prepare_references
-from .model import FormModel, MODEL_NAMES, fit_estimator
+from .model import FormModel, MODEL_NAMES, fit_estimator, validate_synthetic_weight
+from .synthetic import load_synthetic, training_rows, with_real_baselines
 
 
 def metrics(rows: pd.DataFrame) -> dict:
@@ -46,34 +47,41 @@ def predictions(estimator, rows: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def cross_validate(pool: pd.DataFrame, *, train_sources: tuple[str, ...], seed: int) -> tuple[dict, list]:
-    """Validate every pool participant; fit only requested sources, excluding that person."""
+def cross_validate(pool: pd.DataFrame, *, train_sources: tuple[str, ...], seed: int,
+                   synthetic: pd.DataFrame | None = None,
+                   synthetic_weight: float | None = None) -> tuple[dict, list]:
+    """Validate every pool participant; fit only requested sources, excluding that person.
+
+    Synthetic reps, when given, join a fold's fit only for that fold's training people,
+    and are never scored.
+    """
     results = {name: [] for name in MODEL_NAMES}
     audit = []
     for person, validation in pool.groupby("participant_id", sort=True):
         train = pool[(pool.participant_id != person) & pool.source_dataset.isin(train_sources)]
-        audit.append({"validation_participant": person,
-                      "training_participants": sorted(train.participant_id.unique().tolist())})
+        people = sorted(train.participant_id.unique().tolist())
+        if synthetic is not None:
+            train = pd.concat([train, training_rows(synthetic, participants=people, sources=train_sources)])
+        audit.append({"validation_participant": person, "training_participants": people,
+                      "synthetic_training_reps": 0 if synthetic is None else int((train.label_source == "synthetic").sum())})
         for name in MODEL_NAMES:
-            estimator = fit_estimator(name, train, seed)
+            estimator = fit_estimator(name, train, seed, **_weight_option(synthetic_weight))
             result = predictions(estimator, validation)
             result["held_out_participant"] = person
             results[name].append(result)
     return {name: pd.concat(parts, ignore_index=True) for name, parts in results.items()}, audit
 
 
+def _weight_option(synthetic_weight):
+    return {} if synthetic_weight is None else {"synthetic_weight": synthetic_weight}
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def train(gold_run: Path, output: Path, *, seed: int = 490,
-          train_sources: tuple[str, ...] = ("ui_prmd",),
-          selection_source: str = "ui_prmd",
-          manifest: Path = ROOT / "a2/data/sample-raw-data/manifests/youtube.json") -> dict:
-    """Write an immutable candidate model, split audit, real-rep predictions and report."""
-    if output.exists():
-        raise ValueError(f"{output}: refusing to overwrite an existing run")
-    raw = load_gold(gold_run)
+def eligible_rows(raw: pd.DataFrame, manifest: Path) -> tuple[pd.DataFrame, set]:
+    """Usable, reviewed reps of people whose videos are not AI-generated; and those people."""
     manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
     ai_videos = [s["video_id"] for s in manifest_data["sources"] if s.get("ai_generated")]
     ai_hit = raw.recording_id.map(lambda name: any(name.startswith(f"youtube:{v}_") for v in ai_videos))
@@ -81,7 +89,27 @@ def train(gold_run: Path, output: Path, *, seed: int = 490,
     eligible = raw[raw.is_usable & ~raw.participant_id.isin(ai_people)].copy()
     # Dataset labels are supplied by UI-PRMD; web/manual labels need an explicit review.
     reviewed = eligible.label_source.eq("dataset") | eligible.label_reviewed.eq(True)
-    eligible = eligible[reviewed].copy()
+    return eligible[reviewed].copy(), ai_people
+
+
+def train(gold_run: Path, output: Path, *, seed: int = 490,
+          train_sources: tuple[str, ...] = ("ui_prmd",),
+          selection_source: str = "ui_prmd",
+          manifest: Path = ROOT / "a2/data/sample-raw-data/manifests/youtube.json",
+          synthetic_path: Path | None = None,
+          synthetic_weight: float | None = None) -> dict:
+    """Write an immutable candidate model, split audit, real-rep predictions and report.
+
+    synthetic_path opts in to training-only synthetic reps from a2/models/augment.py.
+    They are limited to training-pool people, rebuilt against real calibration reps,
+    added inside each fold's fit, and never scored or used for selection.
+    synthetic_weight caps their share of the incorrect class's training weight
+    (default: weighted like any other rep).
+    """
+    if output.exists():
+        raise ValueError(f"{output}: refusing to overwrite an existing run")
+    raw = load_gold(gold_run)
+    eligible, ai_people = eligible_rows(raw, manifest)
     rows, calibration = prepare_references(eligible)
     # Match the inference gate: missing asymmetry is allowed, other signals are required.
     complete = np.isfinite(rows[list(FEATURES[:5])].to_numpy(dtype=float)).all(axis=1)
@@ -91,7 +119,17 @@ def train(gold_run: Path, output: Path, *, seed: int = 490,
         raise ValueError("need at least two training-pool participants and a nonempty frozen test set")
     if not set(train_sources).issubset(set(pool.source_dataset)):
         raise ValueError("a requested training source has no eligible training reps")
-    cv, audit = cross_validate(pool, train_sources=train_sources, seed=seed)
+    synthetic_weight = validate_synthetic_weight(synthetic_weight)
+    if synthetic_weight is not None and synthetic_path is None:
+        raise ValueError("synthetic_weight needs synthetic_path")
+    synthetic = None
+    if synthetic_path is not None:
+        synthetic = with_real_baselines(load_synthetic(synthetic_path), calibration)
+        synthetic = synthetic[synthetic.participant_id.isin(set(pool.participant_id))]
+        if synthetic.empty:
+            raise ValueError(f"{synthetic_path}: no synthetic reps from training-pool participants")
+    cv, audit = cross_validate(pool, train_sources=train_sources, seed=seed, synthetic=synthetic,
+                               synthetic_weight=synthetic_weight)
     summaries = {name: source_metrics(frame) for name, frame in cv.items()}
     def selection_score(name):
         value = summaries[name].get(selection_source, {}).get("participant_mean_balanced_accuracy")
@@ -101,7 +139,10 @@ def train(gold_run: Path, output: Path, *, seed: int = 490,
     # Stable iteration favours logistic regression on an exact tie. Test is never used here.
     winner = max(MODEL_NAMES, key=selection_score)
     fitting = pool[pool.source_dataset.isin(train_sources)]
-    estimator = fit_estimator(winner, fitting, seed)
+    if synthetic is not None:
+        fitting = pd.concat([fitting, training_rows(synthetic, participants=fitting.participant_id.unique(),
+                                                    sources=train_sources)])
+    estimator = fit_estimator(winner, fitting, seed, **_weight_option(synthetic_weight))
     tested = predictions(estimator, test)
     model = FormModel(winner, estimator)
     report = {
@@ -119,7 +160,13 @@ def train(gold_run: Path, output: Path, *, seed: int = 490,
                      ("numpy", "pandas", "scipy", "scikit-learn", "pyarrow", "joblib")},
         "counts": {"input_reps": len(raw), "eligible_reps": len(eligible),
                    "calibration_reps": len(calibration), "missing_signal_reps": int((~complete).sum()),
-                   "cv_reps": len(pool), "fitted_reps": len(fitting), "test_reps": len(test)},
+                   "cv_reps": len(pool), "fitted_reps": len(fitting), "test_reps": len(test),
+                   "synthetic_fitted_reps": int((fitting.label_source == "synthetic").sum())},
+        "synthetic_training": None if synthetic_path is None else {
+            "path": str(synthetic_path), "sha256": sha256(synthetic_path),
+            "faults": sorted(synthetic.synthetic_fault.unique().tolist()),
+            "synthetic_weight": synthetic_weight,
+            "policy": "training-pool people only; baselines from real calibration; added inside each fold's fit; never scored"},
         "excluded_ai_participants": sorted(ai_people),
         "calibration_keys": calibration[KEYS + ["participant_id"]].to_dict("records"),
         "cv": summaries, "test": source_metrics(tested), "fold_audit": audit,
