@@ -1,0 +1,140 @@
+# MoveMint backend
+
+FastAPI app for the patient and clinician web app. It runs locally with `uvicorn` and on AWS Lambda
+through Mangum (`backend.app.main.handler`), so the code only has to be written once. Decisions and
+build order are in the "MoveMint backend: proposed decisions" doc.
+
+Done so far:
+- Step 1: `GET /api/health` and `GET`/`POST /api/sessions`, ported from `a2/demo/server.py` with the
+  same responses. Uploads go through the local pipeline (`a2/pipelines/frontend.py`).
+- Step 2: Postgres tables and the first Alembic migration. Each processed upload is saved in the
+  `sessions` table, so `GET /api/sessions` survives restarts.
+- Step 3 (backend): sign-in with Cognito access tokens, roles, patient sign-up with a referral code,
+  clinicians' referral codes, and the server setting `participant_id` on uploads. The frontend
+  sign-in screens and idle timeout are still to build.
+
+## Run it locally
+
+From the repo root, with Python 3.11+ (the pipeline parses `...Z` timestamps):
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements-dev.txt
+
+docker compose -f backend/docker-compose.yml up -d     # Postgres on localhost:5432
+cp backend/.env.example backend/.env                    # then: set -a; source backend/.env; set +a
+
+alembic -c backend/alembic.ini upgrade head            # create / update the tables
+python -m backend.app.seed                              # dev accounts: Margaret, clinician Lee, code DEMO2026
+
+uvicorn backend.app.main:app --reload --port 8000
+```
+
+Then the frontend against it, signed in as Margaret:
+
+```bash
+TOKEN=$(python -m backend.app.dev_auth token dev-margaret)      # needs AUTH_MODE=dev (in .env)
+printf "VITE_USE_MOCKS=false\nVITE_DEV_TOKEN=$TOKEN\n" > frontend/.env.local
+cd frontend && npm run dev   # http://localhost:5174, proxies /api to http://127.0.0.1:8000
+```
+
+Dev tokens last 12 hours (`--hours` to change). Restart `npm run dev` after changing `.env.local`.
+
+## Sign-in
+
+Cognito handles accounts and passwords; the API only checks the access token on each request
+(signature against Cognito's public keys, issuer, app client, `token_use=access`, expiry). It never
+calls Cognito, so Lambda in the VPC needs no internet access for this. The user and their role come
+from our `users` table, looked up by the token's `sub`.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/me` | anyone signed in | `{id, role, first_name}`; 403 `not_registered` if they haven't signed up |
+| `POST /api/patients` | new Cognito account | `{referral_code, first_name}`: redeems the code, creates the patient with a random `participant_id` |
+| `POST /api/referral-codes` | clinician | new 8-character code, `{days_valid}` 1–90, default 14 |
+| `GET /api/referral-codes` | clinician | their codes with status (`active` / `redeemed` / `expired`) and patient |
+| `POST /api/referral-codes/{code}/expire` | clinician | stop an unused code from working |
+| `POST /api/sessions` | patient | upload; `participant_id` in the payload is replaced by theirs |
+| `GET /api/sessions` | signed in | patients see their own; clinicians see all (per-patient views come later) |
+
+Errors are `{"error": "<plain-language message>", "code": "<code>"}`. The frontend should switch on
+`code`: `signed_out`, `expired` (session ended: show sign-in again), `invalid_token`, `not_registered`
+(show the referral-code screen), `wrong_role`, `invalid_code`, `code_used`, `code_expired`.
+
+Clinician accounts: create the user in Cognito, then
+`python -m backend.app.admin add-clinician --first-name Lee --cognito-sub <their sub>`.
+
+Locally, `AUTH_MODE=dev` swaps Cognito for a stand-in (`app/dev_auth.py`): a signing key in
+`backend/.dev-keys/` (Git-ignored) and tokens shaped like Cognito's, checked by the same code.
+`AUTH_MODE` defaults to `cognito`, so a deploy can't accept dev tokens by accident.
+
+Not done yet (needs the cloud track): the Cognito user pool, app client and `patient`/`clinician`
+groups in Terraform, and MFA for clinicians. The API doesn't depend on the groups; roles come from
+the database.
+
+Uploaded sessions go to the `FRONTEND_*` locations in `a2/envs/.env.configs.local`
+(`a2/data/frontend/`), or wherever `FRONTEND_LANDING_URI` / `FRONTEND_SILVER_URI` / `FRONTEND_GOLD_URI` point.
+
+## Settings
+
+| Variable | Default | Used for |
+|---|---|---|
+| `DATABASE_URL` | `postgresql+psycopg://movemint:movemint@localhost:5432/movemint` | App database (also used by Alembic and the seed) |
+| `TEST_DATABASE_URL` | same server, database `movemint_test` | Tests only; created automatically |
+| `AUTH_MODE` | `cognito` | `dev` = local token stand-in |
+| `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID` | — | Which pool and app client to trust |
+| `COGNITO_JWKS_FILE` | fetched from Cognito | Bundled public keys (for Lambda in the VPC) |
+| `FRONTEND_CONFIG` | `a2/envs/.env.configs.local` | `.env` file with the `FRONTEND_*` paths; `none` = environment only (Lambda) |
+| `FRONTEND_*_URI` | from that file | Override landing / silver / gold locations (local paths or `s3://`) |
+
+## Tables
+
+| Table | What's in it |
+|---|---|
+| `users` | patients and clinicians; each patient gets a random `participant_id` (never their id or email) |
+| `referral_codes` | codes a clinician creates and a patient redeems once (step 3) |
+| `plan_items` | one exercise in a patient's plan: target reps *or* seconds, minutes, active dates |
+| `exercise_results` | what `saveExerciseResult()` sends: sides, mode, feeling, optional camera `session_id` |
+| `unwell_reports` | what `reportUnwell()` sends |
+| `sessions` | index of camera uploads; `summary` is the exact `POST /api/sessions` response |
+
+`exercise_id` is a plain string matching `frontend/src/data/exercises.js`.
+
+## Changing the tables
+
+1. Edit `app/models.py`.
+2. `cd backend && alembic revision --autogenerate -m "what changed"`.
+3. Read the new file in `migrations/versions/` before committing. Autogenerate misses some things
+   (renames, enum or check-constraint changes, data moves); fix those by hand.
+4. `alembic upgrade head`, then `pytest backend`. `test_models_match_migrations` fails if a model
+   change has no migration.
+
+## Tests
+
+```bash
+docker compose -f backend/docker-compose.yml up -d
+pytest backend
+```
+
+Tests use a separate `movemint_test` database (created if missing), build it with the Alembic
+migrations, and empty the tables after each test. They also run the real pipeline on synthetic
+sessions in a temporary folder and call the Mangum handler with an API Gateway event. For a quick
+run without Docker: `TEST_DATABASE_URL=sqlite:///test.db pytest backend` (Postgres is still the target).
+
+## Layout
+
+```
+app/main.py       FastAPI app, session routes, error handling, Mangum handler
+app/accounts.py   /api/me, patient sign-up, referral codes
+app/auth.py       access-token checks (Cognito, or the dev stand-in)
+app/deps.py       database session, signed-in user, role checks
+app/dev_auth.py   local Cognito stand-in: python -m backend.app.dev_auth token <sub>
+app/admin.py      python -m backend.app.admin add-clinician ...
+app/db.py         engine, sessions, declarative base
+app/models.py     the tables
+app/seed.py       dev data (Margaret, clinician Lee, code DEMO2026)
+migrations/       Alembic migrations
+app/sessions.py   land -> silver -> gold for an upload, and the summary it returns (from a2/demo/server.py)
+app/config.py     settings from environment variables
+tests/
+```

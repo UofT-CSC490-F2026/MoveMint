@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("./assets/fonts/AtkinsonHyperlegibleNext-Variable.woff") format("woff");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/*
+  MoveMint tokens. Contrast on the ground colour:
+  ink 13.9:1, ink-soft 8.7:1, mint 7.05:1; ground on mint 7.05:1; white on vermilion 7.0:1.
+*/
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+
+  --color-ground: #f5f1e6;
+  --color-ground-deep: #ebe5d4;
+  --color-ink: #102341;
+  --color-ink-soft: #34445f;
+  --color-mint: #065c4a;
+  --color-mint-deep: #044536;
+  --color-mint-pale: #d5e9e0;
+  --color-vermilion: #a3300f;
+
+  /* Patient type scale: body never below 20px. */
+  --text-body: 1.25rem;
+  --text-body--line-height: 1.5;
+  --text-lead: 1.5rem;
+  --text-lead--line-height: 1.4;
+  --text-title: 2rem;
+  --text-title--line-height: 1.2;
+  --text-display: 3rem;
+  --text-display--line-height: 1.1;
+  --text-signage: 4.5rem;
+  --text-signage--line-height: 1;
+
+  --radius-control: 1rem;
+  --radius-marker: 0.375rem;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    scrollbar-color: var(--color-mint) var(--color-ground-deep);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    font-size: var(--text-body);
+    line-height: 1.5;
+    caret-color: var(--color-mint);
+  }
+  ::selection {
+    background: var(--color-mint);
+    color: var(--color-ground);
+  }
+  a {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 0.08em;
+  }
+  :focus-visible {
+    outline: 4px solid var(--color-ink);
+    outline-offset: 4px;
+    border-radius: 0.5rem;
+  }
+  .on-mint :focus-visible {
+    outline-color: var(--color-ground);
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+}
+
+/* The one authored moment: completed track draws in from the start of the route. */
+/* Negative top/bottom/right insets keep the taller terminus bar at the end of the line visible. */
+@keyframes route-draw {
+  from {
+    clip-path: inset(-48px 100% -48px 0);
+  }
+  to {
+    clip-path: inset(-48px -16px -48px 0);
+  }
+}
+.route-done-track {
+  animation: route-draw 1100ms var(--ease-out-expo) 150ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-done-track {
+    animation: none;
+  }
+}
+
+/* Tap-to-count: a short pulse on the number each time one is counted. */
+@keyframes count-pulse {
+  from {
+    transform: scale(1.12);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.count-pulse {
+  display: inline-block;
+  animation: count-pulse 260ms var(--ease-out-expo);
+}
+@media (prefers-reduced-motion: reduce) {
+  .count-pulse {
+    animation: none;
+  }
+}

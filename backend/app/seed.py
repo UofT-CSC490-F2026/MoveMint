@@ -1,0 +1,63 @@
+"""Dev data. Fictional people, not real patients. Run from the repo root after `alembic upgrade head`:
+
+    python -m backend.app.seed
+
+- Patient Margaret (cognito_sub dev-margaret) with the plan from frontend/src/mocks/today.js
+- Clinician Lee (cognito_sub dev-clinician)
+- Referral code DEMO2026 from Lee, unused, to try patient sign-up
+
+Safe to run again: it only adds what's missing. With AUTH_MODE=dev, get tokens with
+`python -m backend.app.dev_auth token dev-margaret` (or dev-clinician).
+"""
+
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+
+from .config import Settings
+from .db import make_engine, make_sessionmaker
+from .models import PlanItem, ReferralCode, User, new_participant_id
+
+MARGARET_SUB = "dev-margaret"
+CLINICIAN_SUB = "dev-clinician"
+DEMO_CODE = "DEMO2026"
+MARGARET_PLAN = [
+    {"exercise_id": "calf_raise", "target_reps": 10, "minutes": 2},
+    {"exercise_id": "sit_to_stand", "target_reps": 10, "minutes": 3},
+    {"exercise_id": "one_leg_stand", "target_seconds": 10, "minutes": 2},
+]
+
+
+def seed(db):
+    """Returns Margaret's user row, creating the dev data that's missing."""
+    margaret = db.scalar(select(User).where(User.role == "patient", User.first_name == "Margaret"))
+    if margaret is None:
+        margaret = User(role="patient", first_name="Margaret", participant_id=new_participant_id())
+        db.add(margaret)
+        db.flush()
+        for position, item in enumerate(MARGARET_PLAN):
+            db.add(PlanItem(patient_id=margaret.id, position=position, **item))
+    if margaret.cognito_sub is None:  # seeded before step 3
+        margaret.cognito_sub = MARGARET_SUB
+    clinician = db.scalar(select(User).where(User.cognito_sub == CLINICIAN_SUB))
+    if clinician is None:
+        clinician = User(role="clinician", first_name="Lee", cognito_sub=CLINICIAN_SUB)
+        db.add(clinician)
+        db.flush()
+    if db.get(ReferralCode, DEMO_CODE) is None:
+        db.add(ReferralCode(code=DEMO_CODE, clinician_id=clinician.id,
+                            expires_at=datetime.now(timezone.utc) + timedelta(days=365)))
+    db.commit()
+    return margaret
+
+
+def main():
+    with make_sessionmaker(make_engine(Settings.from_env().database_url))() as db:
+        margaret = seed(db)
+        print(f"Margaret: user {margaret.id}, cognito_sub {margaret.cognito_sub}, "
+              f"participant_id {margaret.participant_id}")
+        print(f"Clinician Lee: cognito_sub {CLINICIAN_SUB}. Referral code: {DEMO_CODE}")
+
+
+if __name__ == "__main__":
+    main()
