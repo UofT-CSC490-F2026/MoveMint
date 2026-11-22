@@ -23,10 +23,11 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 | Function | Backend today | Source |
 |---|---|---|
 | `getToday()` | no endpoint (no users or plans yet) | `src/mocks/today.js` |
-| `uploadSession(payload)` | `POST /api/sessions` (`a2/demo/server.py`) | mock unless `VITE_USE_MOCKS=false` |
+| `uploadSession(payload)` | `POST /api/sessions` (`backend/`) | mock unless `VITE_USE_MOCKS=false` |
 
-To use the real backend, copy `.env.example` to `.env.local`, set `VITE_USE_MOCKS=false`, and run
-`python -m a2.demo.server` from the repo root. Vite proxies `/api` to it.
+To use the real backend, copy `.env.example` to `.env.local`, set `VITE_USE_MOCKS=false`, and start
+the API from the repo root with `uvicorn backend.app.main:app --reload --port 8000` (see
+`../backend/README.md`). Vite proxies `/api` to it; set `API_PROXY_TARGET` to point somewhere else.
 
 ## Structure
 

@@ -23,3 +23,7 @@ a2/data/sample-raw-data/youtube/*
 # Downloaded MediaPipe models and generated YouTube pose tables.
 a2/models/*.task
 a2/models/*.download
+
+# Backend local settings.
+backend/.env
+.pytest_cache/

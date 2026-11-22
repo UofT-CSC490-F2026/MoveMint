@@ -81,7 +81,7 @@ export async function reportUnwell(report) {
 
 /**
  * Upload one recorded session (payload_version "1", built by pose.js).
- * Real endpoint: POST /api/sessions on the demo backend.
+ * Real endpoint: POST /api/sessions on the FastAPI backend (backend/).
  */
 export async function uploadSession(payload) {
   if (USE_MOCKS) {
