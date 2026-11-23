@@ -14,12 +14,15 @@ Endpoints:
   GET  /api/sessions                       saved summaries, newest first (patients: their own)
   GET  /api/today, POST /api/results, POST /api/alerts/unwell, /api/me/emergency-contact,
   GET  /api/me/progress                    patient endpoints: see patient_api.py
+  GET  /api/patients, GET /api/patients/{id}, PUT /api/patients/{id}/plan
+                                           clinician endpoints: see clinician_api.py
 
 Errors are {"error": <plain-language message>, "code": <for the frontend>}. The session endpoints
 keep a2/demo/server.py's response shapes.
 """
 
 from datetime import datetime
+import hmac
 from http import HTTPStatus
 import json
 import logging
@@ -37,6 +40,7 @@ from a2.pipelines.shared.config import FrontendConfig
 
 from . import models
 from .accounts import router as accounts_router
+from .clinician_api import router as clinician_router
 from .patient_api import router as patient_router
 from .auth import Auth
 from .config import Settings
@@ -95,6 +99,17 @@ def create_app(settings=None, processor=None, engine=None):
     # Built on first use (see deps.get_db), so a Lambda cold start opens no connection.
     app.state.sessionmaker = make_sessionmaker(engine) if engine is not None else None
 
+    if settings.origin_secret:
+        expected = settings.origin_secret.encode()
+
+        @app.middleware("http")
+        async def only_through_cloudfront(request, call_next):
+            sent = request.headers.get("x-origin-secret", "").encode()
+            if not hmac.compare_digest(sent, expected):
+                return DemoJSONResponse({"error": "Forbidden", "code": "forbidden_origin"},
+                                        status_code=HTTPStatus.FORBIDDEN)
+            return await call_next(request)
+
     def get_processor():
         if app.state.processor is None:
             app.state.processor = SessionProcessor(FrontendConfig.load(settings.frontend_config))
@@ -122,6 +137,7 @@ def create_app(settings=None, processor=None, engine=None):
 
     app.include_router(accounts_router)
     app.include_router(patient_router)
+    app.include_router(clinician_router)
 
     @app.get("/api/sessions")
     def list_sessions(user=Depends(get_current_user), db=Depends(get_db)):
