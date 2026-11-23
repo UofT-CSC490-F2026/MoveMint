@@ -111,7 +111,7 @@ export default function PatientList() {
                         </Link>
                       </th>
                       <td className="px-3 py-3">
-                        <Flags reasons={p.reasons} />
+                        <Flags reasons={p.reasons} unacknowledged={p.unacknowledgedUnwell} />
                       </td>
                       <td className="px-3 py-3">
                         {ago(p.lastActivityAt)}

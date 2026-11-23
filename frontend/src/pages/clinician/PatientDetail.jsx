@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { getPatientDetail } from "../../api/index.js";
+import { acknowledgeUnwellReport, getPatientDetail } from "../../api/index.js";
 import { describeTarget, getExercise } from "../../data/exercises.js";
-import { Flags, LoadState, ago, formatDate, formatDateTime, formatDay, percent } from "../../components/clinician/common.jsx";
+import { Flags, LoadState, SmallButton, ago, formatDate, formatDateTime, formatDay, percent } from "../../components/clinician/common.jsx";
 
 const DAYS = 28;
 const exerciseName = (id) => getExercise(id)?.name ?? id;
@@ -33,7 +33,19 @@ export default function PatientDetail() {
   }
   if (state.status !== "ready") return <LoadState status={state.status} what="this patient" onRetry={load} />;
 
-  const { patient, reasons, emergencyContact, plan, progress, recentResults, unwellReports } = state.data;
+  const { patient, reasons, unacknowledgedUnwell, emergencyContact, plan, progress, recentResults, unwellReports } = state.data;
+
+  // An acknowledgement updates this page in place (and the flag clears once none are left).
+  const acknowledged = ({ report, unacknowledgedUnwell: left }) =>
+    setState((s) => ({
+      ...s,
+      data: {
+        ...s.data,
+        unwellReports: s.data.unwellReports.map((r) => (r.id === report.id ? report : r)),
+        unacknowledgedUnwell: left,
+        reasons: left ? s.data.reasons : s.data.reasons.filter((r) => r !== "unwell"),
+      },
+    }));
   return (
     <div className="flex flex-col gap-8 text-base">
       <div>
@@ -49,7 +61,7 @@ export default function PatientDetail() {
               {patient.timezone}
             </p>
           </div>
-          <Flags reasons={reasons} />
+          <Flags reasons={reasons} unacknowledged={unacknowledgedUnwell} />
         </header>
         {location.state?.notice && (
           <p role="status" className="mt-4 rounded-control border-2 border-mint bg-mint-pale p-3 font-bold">
@@ -58,7 +70,9 @@ export default function PatientDetail() {
         )}
       </div>
 
-      {unwellReports.length > 0 && <UnwellReports reports={unwellReports} />}
+      {unwellReports.length > 0 && (
+        <UnwellReports patientId={patient.id} reports={unwellReports} onAcknowledged={acknowledged} />
+      )}
 
       <section aria-labelledby="plan-heading" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -195,22 +209,65 @@ function PlanTable({ items, empty, showStart }) {
   );
 }
 
-function UnwellReports({ reports }) {
+/** Unwell reports, newest first. Each stays "to acknowledge" until a clinician marks it seen. */
+function UnwellReports({ patientId, reports, onAcknowledged }) {
+  const [busy, setBusy] = useState(null);
+  const [message, setMessage] = useState("");
+  const waiting = reports.filter((r) => !r.acknowledgedAt).length;
+
+  async function acknowledge(report) {
+    setBusy(report.id);
+    setMessage("");
+    try {
+      const result = await acknowledgeUnwellReport(patientId, report.id);
+      onAcknowledged(result);
+      setMessage(
+        `Acknowledged the report from ${formatDateTime(report.reportedAt)}.` +
+          (result.unacknowledgedUnwell ? ` ${result.unacknowledgedUnwell} still to acknowledge.` : " None left to acknowledge."),
+      );
+    } catch {
+      setMessage("Couldn’t acknowledge that report. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
-    <section aria-labelledby="unwell-heading" className="rounded-control border-2 border-vermilion p-4">
-      <h2 id="unwell-heading" className="text-xl font-bold text-vermilion">
-        Felt unwell ({reports.length})
+    <section
+      aria-labelledby="unwell-heading"
+      className={`rounded-control border-2 p-4 ${waiting ? "border-vermilion" : "border-ink/20"}`}
+    >
+      <h2 id="unwell-heading" className={`text-xl font-bold ${waiting ? "text-vermilion" : ""}`}>
+        Felt unwell ({reports.length}){waiting ? ` · ${waiting} to acknowledge` : ""}
       </h2>
-      <ul className="mt-2 flex flex-col gap-1">
+      <ul className="mt-3 flex flex-col divide-y divide-ink/15">
         {reports.map((r) => (
-          <li key={r.id}>
-            <span className="font-bold">{formatDateTime(r.reportedAt)}</span>
-            {r.exerciseId && ` · during ${exerciseName(r.exerciseId).toLowerCase()}`}
-            {r.details?.note && ` · “${r.details.note}”`}
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+            <span>
+              <span className="font-bold">{formatDateTime(r.reportedAt)}</span>
+              {r.exerciseId && ` · during ${exerciseName(r.exerciseId).toLowerCase()}`}
+              {r.details?.note && ` · “${r.details.note}”`}
+            </span>
+            {r.acknowledgedAt ? (
+              <span className="text-ink-soft">
+                Acknowledged{r.acknowledgedBy ? ` by ${r.acknowledgedBy.firstName}` : ""}, {formatDateTime(r.acknowledgedAt)}
+              </span>
+            ) : (
+              <SmallButton
+                onClick={() => acknowledge(r)}
+                disabled={busy !== null}
+                aria-label={`Acknowledge the report from ${formatDateTime(r.reportedAt)}`}
+              >
+                {busy === r.id ? "Saving…" : "Acknowledge"}
+              </SmallButton>
+            )}
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-ink-soft">The patient was shown their emergency contact and when to call 911. Nobody was alerted automatically.</p>
+      <p aria-live="polite" className="mt-2 font-bold">{message}</p>
+      <p className="mt-1 text-ink-soft">
+        The patient was shown their emergency contact and when to call 911. Nobody was alerted automatically.
+      </p>
     </section>
   );
 }

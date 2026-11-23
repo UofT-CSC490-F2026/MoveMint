@@ -27,7 +27,7 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 | `reportUnwell()` | `POST /api/alerts/unwell` (saved, nobody notified yet) | mock unless `VITE_USE_MOCKS=false` |
 | `getEmergencyContact()`, `saveEmergencyContact()`, `removeEmergencyContact()` | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | mock unless `VITE_USE_MOCKS=false` |
 | `getProgress(days)` | `GET /api/me/progress` | mock unless `VITE_USE_MOCKS=false` |
-| `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan` | mock unless `VITE_USE_MOCKS=false` |
+| `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)`, `acknowledgeUnwellReport(id, reportId)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan`, `POST .../unwell-reports/{reportId}/acknowledge` | mock unless `VITE_USE_MOCKS=false` |
 | `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)` | `/api/referral-codes` | mock unless `VITE_USE_MOCKS=false` |
 | `getMe()` | `GET /api/me` | mock unless `VITE_USE_MOCKS=false` |
 | `signUpPatient()` | `POST /api/patients` | mock unless `VITE_USE_MOCKS=false` |
@@ -70,7 +70,8 @@ own nav: Patients, Referral codes, Help. Denser than the patient app (16px body,
 
 - **Patients:** the list sorted by who needs attention, with the reason in words (felt unwell, no
   activity, low adherence, no plan); search by name and sort by column.
-- **Patient detail:** unwell reports, today's and upcoming plan, a 28-day planned-vs-done chart with
+- **Patient detail:** unwell reports, each with an Acknowledge button (the "Felt unwell" flag stays
+  until every report is acknowledged, and shows how many are left), today's and upcoming plan, a 28-day planned-vs-done chart with
   "Show as table", recent exercises, emergency contact.
 - **Change plan:** exercises in order (move up/down, remove, add), targets, minutes, a start date
   (today or later), and a preview of what the patient will see.
@@ -78,7 +79,7 @@ own nav: Patients, Referral codes, Help. Denser than the patient app (16px body,
   confirmation. Printing shows only the handout.
 
 Not built (no backend for them yet): patient age, clinician notes, sets/sides/assistance level and
-plan history, acknowledging alerts, week-over-week trend arrows.
+plan history, week-over-week trend arrows.
 
 ## Tests
 

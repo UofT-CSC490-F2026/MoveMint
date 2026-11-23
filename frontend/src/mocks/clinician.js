@@ -12,19 +12,19 @@ const daysAgo = (n, hour = 15) => {
 const today = () => new Date().toISOString().slice(0, 10);
 
 export const MOCK_PATIENTS = [
-  { id: "00000000-0000-4000-8000-000000000011", firstName: "Margaret", reasons: ["unwell"], lastActivityAt: iso(daysAgo(0)),
+  { id: "00000000-0000-4000-8000-000000000011", firstName: "Margaret", reasons: ["unwell"], unacknowledgedUnwell: 1, lastActivityAt: iso(daysAgo(0)),
     lastUnwellAt: iso(daysAgo(1, 14)), last7Days: { planned: 21, done: 17, adherence: 0.81, activeDays: 6, unwellReports: 1 },
     joinedAt: iso(daysAgo(40)), timezone: "America/Toronto" },
-  { id: "00000000-0000-4000-8000-000000000012", firstName: "Harold", reasons: ["no_activity"], lastActivityAt: iso(daysAgo(11)),
+  { id: "00000000-0000-4000-8000-000000000012", firstName: "Harold", unacknowledgedUnwell: 0, reasons: ["no_activity"], lastActivityAt: iso(daysAgo(11)),
     lastUnwellAt: null, last7Days: { planned: 21, done: 0, adherence: 0, activeDays: 0, unwellReports: 0 },
     joinedAt: iso(daysAgo(30)), timezone: "America/Toronto" },
-  { id: "00000000-0000-4000-8000-000000000013", firstName: "Priya", reasons: ["low_adherence"], lastActivityAt: iso(daysAgo(2)),
+  { id: "00000000-0000-4000-8000-000000000013", firstName: "Priya", unacknowledgedUnwell: 0, reasons: ["low_adherence"], lastActivityAt: iso(daysAgo(2)),
     lastUnwellAt: null, last7Days: { planned: 14, done: 5, adherence: 0.357, activeDays: 2, unwellReports: 0 },
     joinedAt: iso(daysAgo(21)), timezone: "America/Toronto" },
-  { id: "00000000-0000-4000-8000-000000000014", firstName: "Walter", reasons: ["no_plan"], lastActivityAt: null,
+  { id: "00000000-0000-4000-8000-000000000014", firstName: "Walter", unacknowledgedUnwell: 0, reasons: ["no_plan"], lastActivityAt: null,
     lastUnwellAt: null, last7Days: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 },
     joinedAt: iso(daysAgo(1)), timezone: "America/Toronto" },
-  { id: "00000000-0000-4000-8000-000000000015", firstName: "Joan", reasons: [], lastActivityAt: iso(daysAgo(0, 13)),
+  { id: "00000000-0000-4000-8000-000000000015", firstName: "Joan", unacknowledgedUnwell: 0, reasons: [], lastActivityAt: iso(daysAgo(0, 13)),
     lastUnwellAt: null, last7Days: { planned: 21, done: 21, adherence: 1, activeDays: 7, unwellReports: 0 },
     joinedAt: iso(daysAgo(60)), timezone: "America/Toronto" },
 ];
@@ -42,6 +42,7 @@ export function mockPatientDetail(id, days = 28) {
   return {
     patient: { id: row.id, firstName: row.firstName, timezone: row.timezone, joinedAt: row.joinedAt },
     reasons: row.reasons,
+    unacknowledgedUnwell: row.unacknowledgedUnwell,
     emergencyContact: row.firstName === "Margaret" ? { name: "Daniel", phone: "416-555-0142", relationship: "Son" } : null,
     plan: {
       today: today(),
@@ -62,7 +63,7 @@ export function mockPatientDetail(id, days = 28) {
       : [],
     unwellReports: row.lastUnwellAt
       ? [{ id: 1, reportedAt: row.lastUnwellAt, exerciseId: "one_leg_stand", planItemId: 3,
-           details: { sides: [{ side: "left", reps: 0, seconds: 4 }] } }]
+           details: { sides: [{ side: "left", reps: 0, seconds: 4 }] }, acknowledgedAt: null, acknowledgedBy: null }]
       : [],
   };
 }

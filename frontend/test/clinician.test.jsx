@@ -161,3 +161,57 @@ describe("real endpoints", () => {
     expect(put.body).toEqual({ startDate: "2026-11-23", items: [{ exerciseId: "calf_raise", target: { reps: 12 }, minutes: 2 }] });
   });
 });
+
+describe("acknowledging unwell reports", () => {
+  it("flag counts what's left; acknowledging clears it on the page and the list", async () => {
+    const user = userEvent.setup();
+    await start("/clinician/patients");
+    await screen.findByRole("table", {}, T);
+    expect(screen.getByRole("row", { name: /Margaret/ })).toHaveTextContent("Felt unwell · 1 to acknowledge");
+    await user.click(screen.getByRole("link", { name: "Margaret" }));
+    await h1("Margaret");
+    const box = screen.getByRole("region", { name: /Felt unwell \(1\) · 1 to acknowledge/ });
+    await user.click(within(box).getByRole("button", { name: /^Acknowledge the report from/ }));
+    expect(await within(box).findByText(/^Acknowledged by Lee,/, {}, T)).toBeInTheDocument();
+    expect(within(box).getByText(/None left to acknowledge/)).toBeInTheDocument();
+    expect(within(box).queryByRole("button", { name: /Acknowledge/ })).toBeNull();
+    expect(screen.getByRole("region", { name: "Felt unwell (1)" })).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "← All patients" }));
+    await screen.findByRole("table", {}, T);
+    const row = screen.getByRole("row", { name: /Margaret/ });
+    expect(row).not.toHaveTextContent("Felt unwell");
+    expect(row).toHaveTextContent("None");
+  });
+
+  it("real: posts to the acknowledge endpoint with the token", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    const calls = [];
+    const report = { id: 9, reportedAt: "2026-11-23T14:00:00+00:00", exerciseId: null, planItemId: null, details: null,
+      acknowledgedAt: null, acknowledgedBy: null };
+    const detail = { patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
+      reasons: ["unwell"], unacknowledgedUnwell: 1, emergencyContact: null, plan: { today: "2026-11-23", current: [], upcoming: [] },
+      progress: { from: "2026-10-27", to: "2026-11-23", timezone: "America/Toronto", days: [], totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 1 }, byExercise: [], lastActivityAt: null },
+      recentResults: [], unwellReports: [report] };
+    const routes = {
+      "GET /api/me": { id: "c1", role: "clinician", first_name: "Lee" },
+      "GET /api/patients/p1?days=28": detail,
+      "POST /api/patients/p1/unwell-reports/9/acknowledge": { report: { ...report, acknowledgedAt: "2026-11-23T15:00:00+00:00",
+        acknowledgedBy: { id: "c1", firstName: "Lee" } }, unacknowledgedUnwell: 0 },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
+      const key = `${init.method ?? "GET"} ${url}`;
+      calls.push({ key, auth: init.headers?.Authorization });
+      return new Response(JSON.stringify(routes[key] ?? {}), { status: routes[key] ? 200 : 404, headers: { "Content-Type": "application/json" } });
+    }));
+    const user = userEvent.setup();
+    const { default: App } = await import("../src/App.jsx");
+    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    render(<MemoryRouter initialEntries={["/clinician/patients/p1"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await h1("Ada");
+    await user.click(screen.getByRole("button", { name: /^Acknowledge the report from/ }));
+    expect(await screen.findByText(/^Acknowledged by Lee,/, {}, T)).toBeInTheDocument();
+    expect(calls.find((c) => c.key.startsWith("POST"))).toEqual({ key: "POST /api/patients/p1/unwell-reports/9/acknowledge", auth: "Bearer tok" });
+    expect(screen.queryByText("Felt unwell", { selector: "li" })).toBeNull();
+  });
+});

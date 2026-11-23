@@ -257,7 +257,7 @@ function readClinic() {
   } catch {
     // fall through
   }
-  return { codes: structuredClone(MOCK_CODES_FOR_CLINICIAN), plans: {} };
+  return { codes: structuredClone(MOCK_CODES_FOR_CLINICIAN), plans: {}, acks: {} };
 }
 
 function writeClinic(data) {
@@ -268,11 +268,45 @@ function writeClinic(data) {
   }
 }
 
+// Mock acknowledgements: the fictional unwell reports, with any acknowledged in this tab marked.
+const MOCK_CLINICIAN = { id: "00000000-0000-4000-8000-000000000002", firstName: "Lee" };
+
+function withAcks(detail, acks) {
+  detail.unwellReports = detail.unwellReports.map((r) => ({ ...r, ...(acks?.[`${detail.patient.id}:${r.id}`] ?? {}) }));
+  detail.unacknowledgedUnwell = detail.unwellReports.filter((r) => !r.acknowledgedAt).length;
+  if (!detail.unacknowledgedUnwell) detail.reasons = detail.reasons.filter((r) => r !== "unwell");
+  return detail;
+}
+
 /** Own patients, most urgent first: { asOf, windowDays, patients: [...] }. Real: GET /api/patients. */
 export async function listPatients() {
   if (!USE_MOCKS) return request("/api/patients");
   await wait(MOCK_DELAY_MS);
-  return { asOf: new Date().toISOString(), windowDays: 7, patients: structuredClone(MOCK_PATIENTS) };
+  const { acks } = readClinic();
+  const patients = structuredClone(MOCK_PATIENTS).map((p) => {
+    const { unacknowledgedUnwell, reasons } = withAcks(mockPatientDetail(p.id), acks);
+    return { ...p, unacknowledgedUnwell, reasons };
+  });
+  return { asOf: new Date().toISOString(), windowDays: 7, patients };
+}
+
+/**
+ * Mark one unwell report as seen. Resolves to { report, unacknowledgedUnwell }; repeating it keeps the first
+ * acknowledgement. Real: POST /api/patients/{id}/unwell-reports/{reportId}/acknowledge.
+ */
+export async function acknowledgeUnwellReport(patientId, reportId) {
+  const path = `/api/patients/${encodeURIComponent(patientId)}/unwell-reports/${encodeURIComponent(reportId)}/acknowledge`;
+  if (!USE_MOCKS) return request(path, { method: "POST" });
+  await wait(MOCK_DELAY_MS);
+  const data = readClinic();
+  const key = `${patientId}:${reportId}`;
+  data.acks ??= {};
+  data.acks[key] ??= { acknowledgedAt: new Date().toISOString(), acknowledgedBy: MOCK_CLINICIAN };
+  writeClinic(data);
+  const detail = withAcks(mockPatientDetail(patientId), data.acks);
+  const report = detail.unwellReports.find((r) => String(r.id) === String(reportId));
+  if (!report) throw new ApiError(404, "not_found", "No such report.");
+  return { report, unacknowledgedUnwell: detail.unacknowledgedUnwell };
 }
 
 /** One patient: plan, progress, recent results, unwell reports. Real: GET /api/patients/{id}?days=N. */
@@ -281,6 +315,7 @@ export async function getPatientDetail(id, days = 28) {
   await wait(MOCK_DELAY_MS);
   const detail = mockPatientDetail(id, days);
   if (!detail) throw new ApiError(404, "not_found", "No such patient.");
+  withAcks(detail, readClinic().acks);
   const saved = readClinic().plans[id];
   if (saved && saved.startDate <= detail.plan.today) detail.plan.current = saved.items;
   else if (saved) detail.plan.upcoming = saved.items;

@@ -3,13 +3,14 @@
 import { AlertIcon } from "../Icons.jsx";
 
 export const REASONS = {
-  unwell: { label: "Felt unwell", detail: "Reported feeling unwell in the last 7 days", urgent: true },
+  unwell: { label: "Felt unwell", detail: "Has unwell reports nobody has acknowledged yet", urgent: true },
   no_activity: { label: "No activity", detail: "Has a plan but did nothing in the last 7 days", urgent: true },
   low_adherence: { label: "Low adherence", detail: "Did under half of the planned exercises in the last 7 days" },
   no_plan: { label: "No plan", detail: "Nothing is planned for today" },
 };
 
-export function Flags({ reasons }) {
+/** unacknowledged: how many unwell reports still need acknowledging (shown on the "Felt unwell" flag). */
+export function Flags({ reasons, unacknowledged = 0 }) {
   if (!reasons.length) return <span className="text-base text-ink-soft">None</span>;
   return (
     <ul className="flex flex-wrap gap-2">
@@ -26,6 +27,9 @@ export function Flags({ reasons }) {
           >
             {info.urgent && <AlertIcon className="size-5 shrink-0" />}
             {info.label}
+            {reason === "unwell" && unacknowledged > 0 && (
+              <span className="font-normal"> · {unacknowledged} to acknowledge</span>
+            )}
           </li>
         );
       })}
