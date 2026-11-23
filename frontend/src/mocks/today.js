@@ -20,3 +20,10 @@ export const TODAY_STATES = {
   allDone: { patient: { firstName: "Margaret" }, plan: withStatus(3) },
   restDay: { patient: { firstName: "Margaret" }, plan: [] },
 };
+
+// What POST /api/alerts/unwell answers in mock mode (fictional people; 555-01xx is a reserved fictional number).
+export const MOCK_UNWELL_ANSWER = {
+  alertSent: false,
+  careTeam: { clinicianFirstName: "Lee" },
+  emergencyContact: { name: "Daniel", phone: "416-555-0142", relationship: "Son" },
+};

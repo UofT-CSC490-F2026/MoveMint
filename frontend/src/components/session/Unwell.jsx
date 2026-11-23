@@ -3,11 +3,12 @@ import Button from "../Button.jsx";
 import { speak, stopSpeaking } from "../../lib/speech.js";
 
 /**
- * First version of the "I feel unwell" path: the exercise has already stopped. Calm, short,
- * and clear about when to call 911. The full flow (who to call, the emergency contact) comes
- * with the Help page.
+ * The "I feel unwell" path: the exercise has already stopped. Calm, short, and clear about when to
+ * call 911. answer = what POST /api/alerts/unwell said: null while it is being saved, then
+ * { alertSent, careTeam, emergencyContact } or { failed: true }. Nobody is alerted yet (alertSent
+ * false), so the screen says the report is saved, not that anyone was told.
  */
-export default function Unwell() {
+export default function Unwell({ answer = null }) {
   const headingRef = useRef(null);
   useEffect(() => {
     headingRef.current?.focus();
@@ -34,8 +35,11 @@ export default function Unwell() {
         </ul>
       </div>
 
-      <p className="text-lead [text-wrap:pretty]">
-        If you just feel a little unwell, rest and try again another day. We have let your care team know you stopped.
+      {answer?.emergencyContact && <Contact contact={answer.emergencyContact} />}
+
+      <p className="text-lead [text-wrap:pretty]">If you just feel a little unwell, rest and try again another day.</p>
+      <p aria-live="polite" className="text-lead text-ink-soft [text-wrap:pretty]">
+        <ReportStatus answer={answer} />
       </p>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -47,5 +51,33 @@ export default function Unwell() {
         </Button>
       </div>
     </section>
+  );
+}
+
+/** Plain words for whether the stop was saved, without claiming anyone was told. */
+function ReportStatus({ answer }) {
+  if (answer === null) return "Saving that you stopped…";
+  if (answer.failed) return "We could not save this. Please tell your care team that you stopped.";
+  const who = answer.careTeam?.clinicianFirstName;
+  const seen = who ? `${who}, your clinician, will see it` : "Your care team will see it";
+  return answer.alertSent
+    ? `We have let ${who ?? "your care team"} know that you stopped.`
+    : `We saved that you stopped. ${seen}, but they are not told right away.`;
+}
+
+/** The person they chose to call, with a phone link that works on phones and tablets. */
+function Contact({ contact }) {
+  const dial = contact.phone.replace(/[^\d+]/g, "");
+  return (
+    <div className="rounded-control border-4 border-mint bg-mint-pale p-6">
+      <p className="text-title font-bold [text-wrap:balance]">Need someone with you?</p>
+      <p className="mt-2 text-lead">
+        Call {contact.name}
+        {contact.relationship ? ` (${contact.relationship})` : ""}:
+      </p>
+      <a href={`tel:${dial}`} className="tabular mt-1 inline-flex min-h-14 items-center text-display font-bold text-mint">
+        {contact.phone}
+      </a>
+    </div>
   );
 }

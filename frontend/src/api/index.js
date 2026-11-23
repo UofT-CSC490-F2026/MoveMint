@@ -2,7 +2,7 @@
 // endpoint yet) or real (calls /api). Swap a function to real when its endpoint exists.
 import { MOCK_CODES } from "../mocks/accounts.js";
 import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
-import { TODAY_STATES } from "../mocks/today.js";
+import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
 import { getAccessToken } from "../auth/tokens.js";
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
@@ -86,8 +86,12 @@ function restatus(plan) {
   });
 }
 
-/** Today's plan for the signed-in patient. Mocked: no plans endpoint exists yet. */
+/**
+ * Today's plan for the signed-in patient: { date, patient: { firstName }, plan: [{ id, exerciseId, target,
+ * minutes, status: "done" | "next" | "later", result? }] }. Real: GET /api/today (the patient's own day).
+ */
 export async function getToday() {
+  if (!USE_MOCKS) return request("/api/today");
   await wait(MOCK_DELAY_MS);
   const requested = new URLSearchParams(window.location.search).get("state");
   if (requested === "error") throw new Error("Mock network error");
@@ -96,11 +100,12 @@ export async function getToday() {
 }
 
 /**
- * Save one finished exercise (tap-to-count or camera) and mark its stop done.
- * Mocked: there is no plans or adherence endpoint yet. Camera sessions also upload landmarks
- * with uploadSession().
+ * Save one finished exercise (tap-to-count or camera) and mark its stop done. Send planItemId (from
+ * getToday) when known, else planIndex. Resolves to today's updated plan. Real: POST /api/results.
+ * Camera sessions also upload landmarks with uploadSession().
  */
 export async function saveExerciseResult(result) {
+  if (!USE_MOCKS) return request("/api/results", { method: "POST", body: result });
   await wait(MOCK_DELAY_MS);
   const data = structuredClone(readStore());
   const item = data.plan[result.planIndex];
@@ -113,12 +118,18 @@ export async function saveExerciseResult(result) {
   return structuredClone(data);
 }
 
-/** Tell the care team the patient stopped because they felt unwell. Mocked: no alerts endpoint yet. */
+/**
+ * Record that the patient stopped because they felt unwell. Real: POST /api/alerts/unwell, which always
+ * saves it. Resolves to { alertSent, careTeam: { clinicianFirstName } | null, emergencyContact | null }.
+ * alertSent is false for now: the report is saved for the care team, but nobody is notified yet.
+ */
 export async function reportUnwell(report) {
+  if (!USE_MOCKS) return request("/api/alerts/unwell", { method: "POST", body: report });
   await wait(MOCK_DELAY_MS);
   const data = structuredClone(readStore());
   data.unwellReports = [...(data.unwellReports ?? []), { ...report, reportedAt: new Date().toISOString() }];
   writeStore(data);
+  return structuredClone(MOCK_UNWELL_ANSWER);
 }
 
 /**

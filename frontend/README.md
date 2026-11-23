@@ -22,7 +22,9 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 
 | Function | Backend today | Source |
 |---|---|---|
-| `getToday()` | no endpoint (no plans yet) | `src/mocks/today.js` |
+| `getToday()` | `GET /api/today` | mock unless `VITE_USE_MOCKS=false` |
+| `saveExerciseResult()` | `POST /api/results` | mock unless `VITE_USE_MOCKS=false` |
+| `reportUnwell()` | `POST /api/alerts/unwell` (saved, nobody notified yet) | mock unless `VITE_USE_MOCKS=false` |
 | `getMe()` | `GET /api/me` | mock unless `VITE_USE_MOCKS=false` |
 | `signUpPatient()` | `POST /api/patients` | mock unless `VITE_USE_MOCKS=false` |
 | `uploadSession(payload)` | `POST /api/sessions` (`backend/`) | mock unless `VITE_USE_MOCKS=false` |

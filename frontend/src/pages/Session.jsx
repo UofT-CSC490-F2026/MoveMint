@@ -32,7 +32,8 @@ export default function Session() {
   const [step, setStep] = useState("safety");
   // "live" uses the camera; "manual" is tap-to-count (no pose model yet, or the camera can't be used).
   const [mode, setMode] = useState(exercise?.tracking === "live" ? "live" : "manual");
-  const [stop, setStop] = useState(null); // { index, target } in today's plan
+  const [stop, setStop] = useState(null); // { index, id, target } in today's plan
+  const [unwellAnswer, setUnwellAnswer] = useState(null); // null while saving, then the answer or { failed }
   const [result, setResult] = useState(null);
   const camera = useCamera();
 
@@ -41,7 +42,9 @@ export default function Session() {
     getToday()
       .then((today) => {
         const index = findStop(today.plan, exerciseId);
-        if (current && index >= 0) setStop({ index, target: today.plan[index].target });
+        if (current && index >= 0) {
+          setStop({ index, id: today.plan[index].id ?? null, target: today.plan[index].target });
+        }
       })
       .catch(() => {}); // the registry's default target is used instead
     return () => {
@@ -93,7 +96,9 @@ export default function Session() {
             setStep("summary");
           }}
           onUnwell={(soFar) => {
-            reportUnwell({ ...soFar, planIndex: stop?.index ?? null }).catch(() => {});
+            reportUnwell({ ...soFar, planIndex: stop?.index ?? null, planItemId: stop?.id ?? undefined })
+              .then(setUnwellAnswer)
+              .catch(() => setUnwellAnswer({ failed: true }));
             setStep("unwell");
           }}
         />
@@ -107,13 +112,15 @@ export default function Session() {
           onLeave={() => navigate("/")}
           onSave={async (feeling) => {
             const index = stop?.index ?? null;
-            if (didAny(result)) await saveExerciseResult({ ...result, planIndex: index, feeling });
+            if (didAny(result)) {
+              await saveExerciseResult({ ...result, planIndex: index, planItemId: stop?.id ?? undefined, feeling });
+            }
             navigate("/", { state: { justCompleted: index } });
           }}
         />
       );
     default:
-      return <Unwell />;
+      return <Unwell answer={unwellAnswer} />;
   }
 }
 
