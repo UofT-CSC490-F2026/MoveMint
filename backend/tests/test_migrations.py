@@ -6,7 +6,7 @@ from backend.app.db import Base
 
 from .conftest import migrate
 
-APP_TABLES = {"users", "referral_codes", "plan_items", "exercise_results", "unwell_reports", "sessions"}
+APP_TABLES = {"users", "patients", "referral_codes", "plan_items", "exercise_results", "unwell_reports", "sessions"}
 
 
 def test_upgrade_creates_every_table(engine):
@@ -26,3 +26,35 @@ def test_models_match_migrations(engine):
         diff = compare_metadata(MigrationContext.configure(connection, opts={"compare_type": True}),
                                 Base.metadata)
     assert diff == []
+
+
+def test_0002_backfills_existing_patients(engine):
+    """Patients who signed up before the patients table get a row, linked to their code's clinician."""
+    from datetime import datetime, timedelta, timezone
+    import uuid
+
+    from alembic import command
+    from sqlalchemy import text
+
+    from .conftest import alembic_config
+
+    with engine.begin() as connection:
+        command.downgrade(alembic_config(connection), "0001")
+    users = {"lee": uuid.uuid4(), "ada": uuid.uuid4(), "bo": uuid.uuid4()}
+    is_sqlite = engine.dialect.name == "sqlite"
+    key = (lambda u: u.hex) if is_sqlite else (lambda u: u)
+    with engine.begin() as connection:
+        insert = text("INSERT INTO users (id, role, participant_id, first_name) VALUES (:id, :role, :pid, :name)")
+        connection.execute(insert, {"id": key(users["lee"]), "role": "clinician", "pid": None, "name": "Lee"})
+        connection.execute(insert, {"id": key(users["ada"]), "role": "patient", "pid": "pada000000000000", "name": "Ada"})
+        connection.execute(insert, {"id": key(users["bo"]), "role": "patient", "pid": "pbo0000000000000", "name": "Bo"})
+        connection.execute(text("INSERT INTO referral_codes (code, clinician_id, patient_id, expires_at, redeemed_at) "
+                                "VALUES ('ABCD2345', :lee, :ada, :later, :now)"),
+                           {"lee": key(users["lee"]), "ada": key(users["ada"]),
+                            "later": datetime.now(timezone.utc) + timedelta(days=1), "now": datetime.now(timezone.utc)})
+    migrate(engine, "head")
+    with engine.connect() as connection:
+        rows = dict(connection.execute(text("SELECT user_id, clinician_id FROM patients")).all())
+    norm = lambda value: value if isinstance(value, uuid.UUID) else (uuid.UUID(value) if value else None)  # noqa: E731
+    rows = {norm(k): norm(v) for k, v in rows.items()}
+    assert rows == {users["ada"]: users["lee"], users["bo"]: None}

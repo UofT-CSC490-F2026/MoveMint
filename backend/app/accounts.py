@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .deps import ApiError, get_claims, get_current_user, get_db, require_clinician
-from .models import ReferralCode, User, new_participant_id
+from .models import Patient, ReferralCode, User, new_participant_id
 
 router = APIRouter(prefix="/api")
 
@@ -106,6 +106,8 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_d
     db.add(user)
     try:
         db.flush()
+        # Their clinician is whoever gave them the code.
+        db.add(Patient(user_id=user.id, clinician_id=code.clinician_id))
         code.patient_id, code.redeemed_at = user.id, now()
         db.commit()
     except IntegrityError:

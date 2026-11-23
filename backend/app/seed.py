@@ -2,7 +2,8 @@
 
     python -m backend.app.seed
 
-- Patient Margaret (cognito_sub dev-margaret) with the plan from frontend/src/mocks/today.js
+- Patient Margaret (cognito_sub dev-margaret) with the plan from frontend/src/mocks/today.js,
+  clinician Lee and a fictional emergency contact
 - Clinician Lee (cognito_sub dev-clinician)
 - Referral code DEMO2026 from Lee, unused, to try patient sign-up
 
@@ -16,7 +17,7 @@ from sqlalchemy import select
 
 from .config import Settings
 from .db import make_engine, make_sessionmaker
-from .models import PlanItem, ReferralCode, User, new_participant_id
+from .models import Patient, PlanItem, ReferralCode, User, new_participant_id
 
 MARGARET_SUB = "dev-margaret"
 CLINICIAN_SUB = "dev-clinician"
@@ -44,6 +45,17 @@ def seed(db):
         clinician = User(role="clinician", first_name="Lee", cognito_sub=CLINICIAN_SUB)
         db.add(clinician)
         db.flush()
+    # Margaret seeded before migration 0002 already has a backfilled row with no clinician: fill it in.
+    details = db.get(Patient, margaret.id)
+    if details is None:
+        details = Patient(user_id=margaret.id)
+        db.add(details)
+    if details.clinician_id is None:
+        details.clinician_id = clinician.id
+    if details.emergency_contact_name is None:
+        details.emergency_contact_name = "Daniel"
+        details.emergency_contact_phone = "416-555-0142"  # 555-01xx: reserved fictional numbers
+        details.emergency_contact_relationship = "Son"
     if db.get(ReferralCode, DEMO_CODE) is None:
         db.add(ReferralCode(code=DEMO_CODE, clinician_id=clinician.id,
                             expires_at=datetime.now(timezone.utc) + timedelta(days=365)))
