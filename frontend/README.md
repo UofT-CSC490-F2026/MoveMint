@@ -22,25 +22,50 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 
 | Function | Backend today | Source |
 |---|---|---|
-| `getToday()` | no endpoint (no users or plans yet) | `src/mocks/today.js` |
+| `getToday()` | no endpoint (no plans yet) | `src/mocks/today.js` |
+| `getMe()` | `GET /api/me` | mock unless `VITE_USE_MOCKS=false` |
+| `signUpPatient()` | `POST /api/patients` | mock unless `VITE_USE_MOCKS=false` |
 | `uploadSession(payload)` | `POST /api/sessions` (`backend/`) | mock unless `VITE_USE_MOCKS=false` |
 
 To use the real backend, copy `.env.example` to `.env.local`, set `VITE_USE_MOCKS=false`, and start
 the API from the repo root with `uvicorn backend.app.main:app --reload --port 8000` (see
 `../backend/README.md`). Vite proxies `/api` to it; set `API_PROXY_TARGET` to point somewhere else.
-Uploads need a signed-in patient. Until the sign-in screens exist, run the backend with `AUTH_MODE=dev`
-and put a dev token in `.env.local` as `VITE_DEV_TOKEN` (`python -m backend.app.dev_auth token dev-margaret`).
+Uploads need a signed-in patient: see Sign-in below.
+
+## Sign-in
+
+Signed out, people see Welcome → Sign in, or "I have a code" → one question per screen: code, first
+name, email, password, the 6-digit code from the email. Then the referral code is redeemed
+(`POST /api/patients`) and they land on Today. Someone with an account but no code yet (backend
+`not_registered`) only gets the code and name steps. Help is open to everyone; signing out is on Help.
+
+After 15 minutes without use (`VITE_IDLE_MINUTES`) an "Are you still there?" dialog counts down 2 minutes,
+then signs out. It never runs on `/session/...`, because people exercise away from the keyboard.
+
+How sign-in works depends on the mode (`src/auth/providers.js`):
+
+| Mode | When | Sign-in |
+|---|---|---|
+| mock | `VITE_USE_MOCKS` unset/true | Demo accounts: margaret@example.com (any password), lee@example.com (clinician); code `DEMO2026`; `USED2026` and `OLD20260` show the errors; any 6 digits for the email code |
+| dev | `VITE_USE_MOCKS=false` + `VITE_DEV_TOKEN` | One token from `python -m backend.app.dev_auth token <sub>` (backend `AUTH_MODE=dev`) |
+| cognito | `VITE_USE_MOCKS=false` + `VITE_COGNITO_REGION` + `VITE_COGNITO_CLIENT_ID` | The real user pool (not yet tried: the pool doesn't exist yet) |
+
+Tokens are kept in sessionStorage (gone when the browser closes, never in the URL). Who the person is
+always comes from `GET /api/me`; a clinician account sees a "dashboard not ready" page for now.
+
+Not built yet: "Forgot password", and the clinician MFA step.
 
 ## Structure
 
 ```
 src/
   api/          the only place screens get data from (mock or real)
+  auth/         who is signed in (AuthContext), sign-in providers, tokens, idle timeout
   mocks/        fictional demo data
   data/         exercise registry: add an exercise here, not in screens
   lib/pose.js   MediaPipe capture + payload_version "1" contract, copied from a2/demo/frontend
   components/   AppShell (header + nav), RouteLine, Pictogram, Icons, Button
-  pages/        Today (built), Session / Progress / Help (placeholders)
+  pages/        Today, Session, Welcome / SignIn / Join (built), Progress / Help (placeholders)
   assets/fonts/ Atkinson Hyperlegible Next (OFL), self-hosted
 ```
 

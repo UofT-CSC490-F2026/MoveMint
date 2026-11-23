@@ -54,6 +54,17 @@ export function CheckIcon(props) {
   );
 }
 
+export function AlertIcon(props) {
+  // a ring with an exclamation mark: "something needs fixing" (always shown with words)
+  return (
+    <svg {...base} {...props}>
+      <circle cx="16" cy="16" r="12.5" />
+      <path d="M16 9v8.5" />
+      <circle cx="16" cy="22.5" r="2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 // Safety check items
 
 export function ClearSpaceIcon(props) {

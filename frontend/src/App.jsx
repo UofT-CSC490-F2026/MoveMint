@@ -1,20 +1,66 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import { useAuth } from "./auth/AuthContext.jsx";
+import IdleTimeout from "./auth/IdleTimeout.jsx";
 import AppShell from "./components/AppShell.jsx";
-import Today from "./pages/Today.jsx";
-import Progress from "./pages/Progress.jsx";
+import Button from "./components/Button.jsx";
+import ClinicianSoon from "./pages/ClinicianSoon.jsx";
 import Help from "./pages/Help.jsx";
+import Join from "./pages/Join.jsx";
+import Progress from "./pages/Progress.jsx";
 import Session from "./pages/Session.jsx";
+import SignIn from "./pages/SignIn.jsx";
+import Today from "./pages/Today.jsx";
+import Welcome from "./pages/Welcome.jsx";
 
+/**
+ * Every route is always listed in the same order, and each one decides from the sign-in status
+ * whether to show its page or send the person where they belong. Keeping the list fixed means a page
+ * stays mounted when the status changes under it (Join keeps what was typed when the account is made).
+ * Help is open to everyone.
+ */
 export default function App() {
+  const auth = useAuth();
+  const { status, user } = auth;
+  const patient = status === "signedIn" && user.role === "patient";
+  const home = { signedOut: "/welcome", needsCode: "/join", signedIn: "/" }[status];
+
+  const only = (allowed, element) => (allowed.includes(status) ? element : <Navigate to={home} replace />);
+  const patientOnly = (element) =>
+    status === "signedIn" ? patient ? element : <ClinicianSoon /> : <Navigate to={home} replace />;
+
+  if (status === "loading" || status === "offline") {
+    return (
+      <AppShell nav={false}>
+        {status === "loading" ? (
+          <p aria-live="polite" aria-busy="true" className="text-lead text-ink-soft">
+            Opening MoveMint…
+          </p>
+        ) : (
+          <section role="alert" className="max-w-2xl">
+            <h1 className="text-display font-bold tracking-[-0.02em]">We couldn’t reach MoveMint</h1>
+            <p className="mt-3 text-lead text-ink-soft">Check that your internet is on, then try again.</p>
+            <Button size="hero" className="mt-8" onClick={() => auth.retry()}>
+              Try again
+            </Button>
+          </section>
+        )}
+      </AppShell>
+    );
+  }
+
   return (
-    <AppShell>
+    <AppShell nav={patient}>
       <Routes>
-        <Route path="/" element={<Today />} />
-        <Route path="/progress" element={<Progress />} />
+        <Route path="/welcome" element={only(["signedOut"], <Welcome />)} />
+        <Route path="/sign-in" element={only(["signedOut"], <SignIn />)} />
+        <Route path="/join" element={only(["signedOut", "needsCode"], <Join />)} />
         <Route path="/help" element={<Help />} />
-        <Route path="/session/:exerciseId" element={<Session />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/" element={patientOnly(<Today />)} />
+        <Route path="/progress" element={patientOnly(<Progress />)} />
+        <Route path="/session/:exerciseId" element={patientOnly(<Session />)} />
+        <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>
+      {status === "signedIn" && <IdleTimeout />}
     </AppShell>
   );
 }
