@@ -1,0 +1,180 @@
+# MoveMint backend: handover to the cloud track
+
+2026-11-22 · Emily (backend track). Shared copy of the Claude doc
+[MoveMint backend: handover to the cloud track](https://claude.ai/artifact/8P4qU9sRXb9fexWjRzsi8H);
+edit this file through pull requests. The Terraform it describes lives in `a2/infra/`.
+
+## Summary
+
+The backend (`backend/`, build steps 1–5 of the decisions doc) runs locally and is ready for a dev deploy, except for camera session uploads. We need four things from the cloud track: a Cognito user pool and app client, an Aurora Serverless v2 Postgres database, the API on Lambda behind the frontend's CloudFront domain, and a way to run database migrations.
+
+- **Ready:** sign-in and roles, referral codes, today's plan, saving results, unwell reports, emergency contact, progress. 109 tests pass (`pytest backend`); run them against local Postgres before the first deploy.
+- **Not ready for Lambda:** `POST /api/sessions` still runs the pose pipeline inside the request and writes a debug file to local disk. Build step 5 (uploads to S3, then Step Functions) replaces it, so leave it unused in dev.
+- **No NAT gateway needed:** the API never calls Cognito, Step Functions or the internet at runtime, as long as Cognito's public keys are bundled in the image.
+- **Region:** `us-east-2`, the same as the existing pipeline infrastructure.
+
+## What the backend is
+
+One FastAPI app that runs unchanged under `uvicorn` locally and on Lambda through Mangum.
+
+- **Lambda handler:** `backend.app.main.handler` (Mangum, lifespan off). The app builds its database connection and token checker on first use, so a cold start does no network calls.
+- **Code it needs:** `backend/` and `a2/pipelines/` (the session endpoints import the pipeline). Both are imported from the repo root, as `backend.app...` and `a2.pipelines...`.
+- **Endpoints:** all under `/api/*`. The full list and request shapes are in `backend/README.md`.
+- **Errors:** JSON `{error, code}`. The frontend relies on real 401, 403 and 404 responses reaching the browser, which matters for CloudFront (see Frontend and CloudFront).
+
+## Container image
+
+Use the AWS Lambda Python 3.12 base image, built from the repo root. The root `.dockerignore` ignores everything except an allowlist, so add `!backend/`, `!backend/**` and `!cognito-jwks.json` to it (its `**/tests` rule already keeps tests out). A sketch, not yet built or tested:
+
+```dockerfile
+FROM public.ecr.aws/lambda/python:3.12
+COPY backend/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+COPY backend/__init__.py backend/alembic.ini ${LAMBDA_TASK_ROOT}/backend/
+COPY backend/app ${LAMBDA_TASK_ROOT}/backend/app
+COPY backend/migrations ${LAMBDA_TASK_ROOT}/backend/migrations
+COPY a2/pipelines ${LAMBDA_TASK_ROOT}/a2/pipelines
+# Cognito's public keys, downloaded at build time (see Cognito)
+COPY cognito-jwks.json ${LAMBDA_TASK_ROOT}/backend/cognito-jwks.json
+CMD ["backend.app.main.handler"]
+```
+
+- **Dependencies:** `backend/requirements.txt` only (FastAPI, Mangum, SQLAlchemy, Alembic, psycopg, PyJWT, tzdata, plus pyarrow, numpy and scipy for the pipeline). Not `backend/requirements-dev.txt`, and not the root `requirements.txt` (MediaPipe and the training libraries).
+- **Architecture:** arm64 is cheaper, and every dependency has arm64 wheels. Build the image for the same architecture as the function.
+- **Size and cold starts:** pyarrow, numpy and scipy add a few hundred MB and load at import. That's fine for dev; if cold starts hurt, the backend track can load the pipeline only inside the session endpoints.
+
+## Lambda environment variables
+
+Everything is read from the environment; nothing is hard-coded per environment.
+
+| Variable | Dev value | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | `postgresql+psycopg://<user>:<password>@<aurora endpoint>:5432/movemint` | The driver prefix must be `postgresql+psycopg`. Contains the password: see Open questions |
+| `AUTH_MODE` | `cognito` | Also the default. Never `dev` on AWS: `dev` trusts a local test key |
+| `COGNITO_REGION` | `us-east-2` | |
+| `COGNITO_USER_POOL_ID` | from Terraform | e.g. `us-east-2_AbCdEf123` |
+| `COGNITO_APP_CLIENT_ID` | from Terraform | The public app client below |
+| `COGNITO_JWKS_FILE` | `/var/task/backend/cognito-jwks.json` | Required in the VPC. Without it the API tries to download the keys, which times out with no NAT |
+| `FRONTEND_CONFIG` | `none` | Read only the environment, not the local `.env` file |
+| `FRONTEND_LANDING_URI`, `FRONTEND_SILVER_URI`, `FRONTEND_GOLD_URI` | `s3://<bucket>/frontend/landing` etc. | Used only by the session endpoints; see Open questions |
+
+Not used on AWS: `DEV_KEYS_DIR`, `TEST_DATABASE_URL`.
+
+## Cognito
+
+One user pool and one public app client. The frontend talks to Cognito directly for sign-up and sign-in; the API only checks the access tokens.
+
+**User pool**
+
+- Email is the username; people sign up themselves (the app calls `SignUp`). A Cognito account alone gets no access: the API only makes someone a patient after they redeem a clinician's referral code.
+- Verify email with a 6-digit code (not a link). Cognito's built-in email sender is enough for dev; it has a low daily limit, so production needs SES.
+- Password policy: at least 10 characters, with no required uppercase, number or symbol. The sign-up screen tells people exactly this.
+- Prevent user-existence errors: on.
+- Groups `patient` and `clinician` are optional. The API takes roles from its own database and never reads groups.
+
+**App client**
+
+- No client secret (it runs in the browser).
+- Auth flows: `ALLOW_USER_PASSWORD_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`.
+- Token lifetimes (suggested): access token 60 minutes, refresh token 12 hours. The app also signs people out after 15 minutes without use and keeps tokens only until the browser closes.
+
+**Public keys for the API image:** download `https://cognito-idp.us-east-2.amazonaws.com/<pool id>/.well-known/jwks.json` into `cognito-jwks.json` when building the image. Cognito rarely rotates these keys, but if it does, sign-in fails until the image is rebuilt.
+
+**Clinician accounts:** create the user in the Cognito console, then add them to the database with `python -m backend.app.admin add-clinician --first-name <name> --cognito-sub <their sub>`. That command needs database access; see Open questions.
+
+## Database
+
+Aurora PostgreSQL Serverless v2 with scale to zero, as the decisions doc says; local development uses Postgres 17 in Docker, so pick a 17.x engine version if Aurora offers one.
+
+- **Database name:** `movemint`. One database user for the app is enough in dev.
+- **Schema:** created only by Alembic migrations (`backend/migrations/`, currently `0001` and `0002`), never by hand. Run `alembic -c backend/alembic.ini upgrade head` with `DATABASE_URL` set, before the first deploy and after any deploy that adds a migration.
+- **Seed data:** `python -m backend.app.seed` adds fictional Margaret, clinician Lee and the referral code `DEMO2026`. Fine for dev, never for production.
+- **Waking up:** after an idle pause, the first request waits while Aurora resumes. The app reconnects on its own (`pool_pre_ping`), so set the Lambda timeout to at least 30 seconds.
+- **Connections:** each warm Lambda keeps a small connection pool. In dev that's fine; with many concurrent Lambdas, consider RDS Proxy later.
+
+## IAM and networking
+
+The API Lambda runs in the VPC's private subnets so it can reach Aurora, and needs no internet access.
+
+```mermaid
+flowchart TB
+  browser[Browser] -- "sign-up, sign-in" --> cognito[Cognito user pool]
+  browser -- "app pages and /api/*" --> cf[CloudFront]
+  cf -- "/*" --> app[App files in S3]
+  cf -- "/api/*" --> front[API Gateway or function URL]
+  subgraph vpc["VPC, private subnets (no NAT gateway, no internet access)"]
+    lambda["API Lambda (FastAPI)<br/>checks tokens with Cognito keys bundled in its image"]
+    endpoint[S3 gateway endpoint]
+    aurora[Aurora Postgres]
+    lambda -- "S3 files" --> endpoint
+    lambda -- "5432" --> aurora
+  end
+  front --> lambda
+  endpoint --> data[S3 session data]
+```
+
+Sign-up and sign-in go from the browser straight to Cognito. The API Lambda never calls Cognito: it checks tokens against keys bundled in its image, so nothing inside the VPC needs the internet.
+
+| Permission | Why |
+| --- | --- |
+| `AWSLambdaVPCAccessExecutionRole` (managed) | Network interfaces in the VPC, and CloudWatch logs |
+| `s3:GetObject`, `s3:PutObject`, `s3:ListBucket` on the frontend landing, silver and gold prefixes only | The session endpoints (once they run on Lambda) |
+| Nothing for Cognito or Step Functions | The API never calls either |
+
+- **Security groups:** the Lambda's group may reach the Aurora group on port 5432; Aurora accepts 5432 only from that group.
+- **S3:** through the existing gateway endpoint in `a2/infra/modules/network` (free).
+- **No NAT gateway and no interface endpoints:** keep it that way. The bundled Cognito keys, and starting Step Functions from S3 upload events (build step 5), are what make this possible.
+- **Migrations and admin commands** need a path to Aurora from outside the API: see Open questions.
+
+## Frontend and CloudFront
+
+One CloudFront distribution serves the app and the API from the same domain, so the browser needs no CORS setup.
+
+| Behavior | Origin | Settings |
+| --- | --- | --- |
+| Default (`*`) | S3 bucket with the Vite build (`frontend/dist`), private, via origin access control | Cached. A CloudFront Function rewrites paths without a file extension (e.g. `/welcome`, `/session/sit_to_stand`) to `/index.html` |
+| `/api/*` | The API (choice below) | Caching disabled; forward the `Authorization` header, query strings and the request body |
+
+**Don't use custom error responses** (403/404 → `index.html`) for page routing. They apply to the whole distribution, so they would also replace the API's real 401, 403 and 404 answers, and the sign-in screens depend on those.
+
+**Choosing the `/api/*` origin.** Origin access control on a Lambda function URL is a poor fit here. CloudFront signs each request in the `Authorization` header, which our sign-in token also uses, and POST and PUT bodies must carry a SHA-256 hash in `x-amz-content-sha256` that the browser would have to compute ([AWS docs](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html)). Two options that work:
+
+1. **API Gateway HTTP API** in front of the Lambda, as the CloudFront origin. Passes `Authorization` through and allows 10 MB request bodies.
+2. **Lambda function URL with auth type NONE**, and CloudFront adding a secret header the API checks. The API doesn't check one yet; the backend track can add it in a few lines. Allows 6 MB request bodies.
+
+Every endpoint already requires a valid Cognito token except `GET /api/health`, so either option is safe for dev.
+
+**Frontend build settings** (`npm run build` in `frontend/`):
+
+- `VITE_USE_MOCKS=false`
+- `VITE_COGNITO_REGION=us-east-2`
+- `VITE_COGNITO_CLIENT_ID=<app client id>`
+- Leave out `VITE_DEV_TOKEN` and `API_PROXY_TARGET`: they are for local development only.
+
+The browser calls `https://cognito-idp.us-east-2.amazonaws.com/` directly. If you add a Content-Security-Policy header, allow it in `connect-src`.
+
+## Checking a dev deploy
+
+A deploy works when every box below can be ticked, in this order.
+
+- [ ] The budget alert from the decisions doc is fixed (`budget_emails` set, `foundation` re-applied) before anything new is created
+- [ ] `alembic upgrade head` ran against Aurora and reports `0002`
+- [ ] `GET /api/health` through the CloudFront domain returns `{"ok": true}`
+- [ ] `GET /api/me` with no token returns 401 with `"code": "signed_out"`, not the app's HTML page
+- [ ] Signing up in the app sends a 6-digit email code, and after it the app asks for the referral code
+- [ ] With a code made by a clinician (or `DEMO2026` if the dev database was seeded), sign-up finishes and Today shows the plan
+- [ ] Reloading `/welcome` or `/help` in the browser shows the app, not an S3 error
+- [ ] The Lambda's logs show no attempt to reach the internet (search for `jwks`)
+- [ ] After the auto-pause delay you set with no requests, Aurora shows as paused, and the next request still succeeds
+
+## Open questions
+
+These need a decision between the cloud and backend tracks before or during the first deploy.
+
+1. **Database password.** `DATABASE_URL` holds it. Simplest: Terraform reads it from Secrets Manager and sets the Lambda variable (encrypted at rest). Fetching the secret at runtime instead would need a Secrets Manager interface endpoint, which is billed hourly.
+2. **Running migrations and admin commands.** Aurora is only reachable inside the VPC. Options: a second Lambda from the same image with a small migrate handler (the backend track would add it), a one-off ECS task, or the Aurora Data API. Clinician accounts (`admin add-clinician`) need the same path.
+3. **Which `/api/*` origin:** API Gateway HTTP API or a function URL with a secret header (see Frontend and CloudFront).
+4. **Camera session uploads.** `POST /api/sessions` runs the pipeline inside the request and writes a debug file to a local folder next to the gold location, which fails on Lambda's read-only disk. Request bodies are also capped at 6 to 10 MB, and recordings can be larger. Build step 5 replaces this with uploads straight to S3 and Step Functions; until then, leave the endpoint unused in dev.
+5. **Clinician MFA.** Cognito can't require MFA for only one group. The patient app doesn't handle an MFA step yet, so requiring it for everyone would block patients. Decide together with the clinician dashboard (build step 6).
+6. **Unwell alerts.** Reports are saved, but nobody is notified (`alertSent: false`). Delivery to the clinician or emergency contact (SNS or email) is a later cloud-track item.
+7. **Patients' time zones** default to `America/Toronto`; nothing sets another zone yet.
