@@ -65,6 +65,27 @@ export function AlertIcon(props) {
   );
 }
 
+export function PeopleIcon(props) {
+  // two heads and shoulders: a list of patients
+  return (
+    <svg {...base} {...props}>
+      <circle cx="11" cy="11" r="4" fill="currentColor" stroke="none" />
+      <circle cx="22" cy="12" r="3.5" fill="currentColor" stroke="none" />
+      <path d="M4 26c0-4 3-7 7-7s7 3 7 7M18 25c.5-3 2.5-5.5 5-5.5s4.5 2.5 5 5.5" />
+    </svg>
+  );
+}
+
+export function TicketIcon(props) {
+  // a ticket with a notch: a referral code
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 9h24v5a2.5 2.5 0 0 0 0 4v5H4v-5a2.5 2.5 0 0 0 0-4z" />
+      <path d="M12 13h8M12 19h5" />
+    </svg>
+  );
+}
+
 // Safety check items
 
 export function ClearSpaceIcon(props) {

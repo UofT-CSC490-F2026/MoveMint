@@ -58,7 +58,7 @@ Everything is read from the environment; nothing is hard-coded per environment.
 | `FRONTEND_CONFIG` | `none` | Read only the environment, not the local `.env` file |
 | `FRONTEND_LANDING_URI`, `FRONTEND_SILVER_URI`, `FRONTEND_GOLD_URI` | `s3://<bucket>/frontend/landing` etc. | Used only by the session endpoints; see Open questions |
 
-Not used on AWS: `DEV_KEYS_DIR`, `TEST_DATABASE_URL`.
+Optional: `ORIGIN_SECRET` (see Frontend and CloudFront), and `ALLOW_SEED=true` on the migrate function in dev only. Not used on AWS: `DEV_KEYS_DIR`, `TEST_DATABASE_URL`.
 
 ## Cognito
 
@@ -140,7 +140,7 @@ One CloudFront distribution serves the app and the API from the same domain, so 
 **Choosing the `/api/*` origin.** Origin access control on a Lambda function URL is a poor fit here. CloudFront signs each request in the `Authorization` header, which our sign-in token also uses, and POST and PUT bodies must carry a SHA-256 hash in `x-amz-content-sha256` that the browser would have to compute ([AWS docs](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html)). Two options that work:
 
 1. **API Gateway HTTP API** in front of the Lambda, as the CloudFront origin. Passes `Authorization` through and allows 10 MB request bodies.
-2. **Lambda function URL with auth type NONE**, and CloudFront adding a secret header the API checks. The API doesn't check one yet; the backend track can add it in a few lines. Allows 6 MB request bodies.
+2. **Lambda function URL with auth type NONE**, and CloudFront adding a secret header the API checks. Built: set `ORIGIN_SECRET` on the Lambda and have CloudFront send the same value in an `X-Origin-Secret` origin header; requests without it get 403. Allows 6 MB request bodies.
 
 Every endpoint already requires a valid Cognito token except `GET /api/health`, so either option is safe for dev.
 
@@ -172,7 +172,7 @@ A deploy works when every box below can be ticked, in this order.
 These need a decision between the cloud and backend tracks before or during the first deploy.
 
 1. **Database password.** `DATABASE_URL` holds it. Simplest: Terraform reads it from Secrets Manager and sets the Lambda variable (encrypted at rest). Fetching the secret at runtime instead would need a Secrets Manager interface endpoint, which is billed hourly.
-2. **Running migrations and admin commands.** Aurora is only reachable inside the VPC. Options: a second Lambda from the same image with a small migrate handler (the backend track would add it), a one-off ECS task, or the Aurora Data API. Clinician accounts (`admin add-clinician`) need the same path.
+2. **Running migrations and admin commands.** Aurora is only reachable inside the VPC. Built: `backend.app.migrate.handler`, for a second Lambda from the same image (same `DATABASE_URL`, same VPC, invoked from the console or CLI only). Commands: `{"command": "upgrade"}` (default), `"current"`, `{"command": "add-clinician", "firstName": "Lee", "cognitoSub": "<sub>"}`, and `"seed"` (only with `ALLOW_SEED=true`). Still to decide: whether the deploy runs `upgrade` automatically.
 3. **Which `/api/*` origin:** API Gateway HTTP API or a function URL with a secret header (see Frontend and CloudFront).
 4. **Camera session uploads.** `POST /api/sessions` runs the pipeline inside the request and writes a debug file to a local folder next to the gold location, which fails on Lambda's read-only disk. Request bodies are also capped at 6 to 10 MB, and recordings can be larger. Build step 5 replaces this with uploads straight to S3 and Step Functions; until then, leave the endpoint unused in dev.
 5. **Clinician MFA.** Cognito can't require MFA for only one group. The patient app doesn't handle an MFA step yet, so requiring it for everyone would block patients. Decide together with the clinician dashboard (build step 6).

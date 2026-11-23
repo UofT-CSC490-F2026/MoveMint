@@ -79,6 +79,7 @@ export function AuthProvider({ children }) {
     () => ({
       ...state,
       canSignUp: provider.canSignUp,
+      canResetPassword: provider.canResetPassword,
       providerKind: provider.kind,
       retry: check,
       /** Email + password. Resolves to the new status; throws AuthFailure. */
@@ -89,6 +90,8 @@ export function AuthProvider({ children }) {
       signUp: (details) => provider.signUp(details),
       confirmSignUp: (details) => provider.confirmSignUp(details),
       resendCode: (details) => provider.resendCode(details),
+      forgotPassword: (details) => provider.forgotPassword(details),
+      confirmForgotPassword: (details) => provider.confirmForgotPassword(details),
       /** Redeem the care team's code. Throws ApiError (invalid_code, code_used, code_expired...). */
       async finishSignUp(details) {
         try {

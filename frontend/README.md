@@ -25,6 +25,10 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 | `getToday()` | `GET /api/today` | mock unless `VITE_USE_MOCKS=false` |
 | `saveExerciseResult()` | `POST /api/results` | mock unless `VITE_USE_MOCKS=false` |
 | `reportUnwell()` | `POST /api/alerts/unwell` (saved, nobody notified yet) | mock unless `VITE_USE_MOCKS=false` |
+| `getEmergencyContact()`, `saveEmergencyContact()`, `removeEmergencyContact()` | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | mock unless `VITE_USE_MOCKS=false` |
+| `getProgress(days)` | `GET /api/me/progress` | mock unless `VITE_USE_MOCKS=false` |
+| `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan` | mock unless `VITE_USE_MOCKS=false` |
+| `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)` | `/api/referral-codes` | mock unless `VITE_USE_MOCKS=false` |
 | `getMe()` | `GET /api/me` | mock unless `VITE_USE_MOCKS=false` |
 | `signUpPatient()` | `POST /api/patients` | mock unless `VITE_USE_MOCKS=false` |
 | `uploadSession(payload)` | `POST /api/sessions` (`backend/`) | mock unless `VITE_USE_MOCKS=false` |
@@ -55,7 +59,26 @@ How sign-in works depends on the mode (`src/auth/providers.js`):
 Tokens are kept in sessionStorage (gone when the browser closes, never in the URL). Who the person is
 always comes from `GET /api/me`; a clinician account sees a "dashboard not ready" page for now.
 
-Not built yet: "Forgot password", and the clinician MFA step.
+"Forgot your password?" on Sign in emails a code and sets a new password (Cognito `ForgotPassword`;
+in mock mode any 6 digits work). Not built yet: the clinician MFA step.
+
+## Clinician screens
+
+Clinician accounts land on `/clinician/patients` (mock: lee@example.com, any password), with their
+own nav: Patients, Referral codes, Help. Denser than the patient app (16px body, WCAG AA; see the
+`clinician-dashboard-ux` skill).
+
+- **Patients:** the list sorted by who needs attention, with the reason in words (felt unwell, no
+  activity, low adherence, no plan); search by name and sort by column.
+- **Patient detail:** unwell reports, today's and upcoming plan, a 28-day planned-vs-done chart with
+  "Show as table", recent exercises, emergency contact.
+- **Change plan:** exercises in order (move up/down, remove, add), targets, minutes, a start date
+  (today or later), and a preview of what the patient will see.
+- **Referral codes:** create (7–90 days), a large-print handout to copy or print, expire with a
+  confirmation. Printing shows only the handout.
+
+Not built (no backend for them yet): patient age, clinician notes, sets/sides/assistance level and
+plan history, acknowledging alerts, week-over-week trend arrows.
 
 ## Structure
 
@@ -67,7 +90,8 @@ src/
   data/         exercise registry: add an exercise here, not in screens
   lib/pose.js   MediaPipe capture + payload_version "1" contract, copied from a2/demo/frontend
   components/   AppShell (header + nav), RouteLine, Pictogram, Icons, Button
-  pages/        Today, Session, Welcome / SignIn / Join (built), Progress / Help (placeholders)
+  pages/        Today, Session, Welcome / SignIn / Join / ForgotPassword, Progress, Help, EmergencyContact
+  pages/clinician/  PatientList, PatientDetail, PlanEditor, ReferralCodes
   assets/fonts/ Atkinson Hyperlegible Next (OFL), self-hosted
 ```
 

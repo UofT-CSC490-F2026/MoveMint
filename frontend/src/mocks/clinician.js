@@ -1,0 +1,75 @@
+// Fictional patients and referral codes for the clinician screens in mock mode. None are real people.
+// Shapes match GET /api/patients, GET /api/patients/{id} and the referral-code endpoints.
+import { mockProgress } from "./progress.js";
+
+const iso = (date) => date.toISOString();
+const daysAgo = (n, hour = 15) => {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() - n);
+  d.setUTCHours(hour, 0, 0, 0);
+  return d;
+};
+const today = () => new Date().toISOString().slice(0, 10);
+
+export const MOCK_PATIENTS = [
+  { id: "00000000-0000-4000-8000-000000000011", firstName: "Margaret", reasons: ["unwell"], lastActivityAt: iso(daysAgo(0)),
+    lastUnwellAt: iso(daysAgo(1, 14)), last7Days: { planned: 21, done: 17, adherence: 0.81, activeDays: 6, unwellReports: 1 },
+    joinedAt: iso(daysAgo(40)), timezone: "America/Toronto" },
+  { id: "00000000-0000-4000-8000-000000000012", firstName: "Harold", reasons: ["no_activity"], lastActivityAt: iso(daysAgo(11)),
+    lastUnwellAt: null, last7Days: { planned: 21, done: 0, adherence: 0, activeDays: 0, unwellReports: 0 },
+    joinedAt: iso(daysAgo(30)), timezone: "America/Toronto" },
+  { id: "00000000-0000-4000-8000-000000000013", firstName: "Priya", reasons: ["low_adherence"], lastActivityAt: iso(daysAgo(2)),
+    lastUnwellAt: null, last7Days: { planned: 14, done: 5, adherence: 0.357, activeDays: 2, unwellReports: 0 },
+    joinedAt: iso(daysAgo(21)), timezone: "America/Toronto" },
+  { id: "00000000-0000-4000-8000-000000000014", firstName: "Walter", reasons: ["no_plan"], lastActivityAt: null,
+    lastUnwellAt: null, last7Days: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 },
+    joinedAt: iso(daysAgo(1)), timezone: "America/Toronto" },
+  { id: "00000000-0000-4000-8000-000000000015", firstName: "Joan", reasons: [], lastActivityAt: iso(daysAgo(0, 13)),
+    lastUnwellAt: null, last7Days: { planned: 21, done: 21, adherence: 1, activeDays: 7, unwellReports: 0 },
+    joinedAt: iso(daysAgo(60)), timezone: "America/Toronto" },
+];
+
+const PLAN = [
+  { exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2 },
+  { exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3 },
+  { exerciseId: "one_leg_stand", target: { seconds: 10 }, minutes: 2 },
+];
+
+export function mockPatientDetail(id, days = 28) {
+  const row = MOCK_PATIENTS.find((p) => p.id === id);
+  if (!row) return null;
+  const planned = row.reasons.includes("no_plan") ? [] : PLAN;
+  return {
+    patient: { id: row.id, firstName: row.firstName, timezone: row.timezone, joinedAt: row.joinedAt },
+    reasons: row.reasons,
+    emergencyContact: row.firstName === "Margaret" ? { name: "Daniel", phone: "416-555-0142", relationship: "Son" } : null,
+    plan: {
+      today: today(),
+      current: planned.map((item, position) => ({ id: position + 1, ...item, position, startDate: row.joinedAt.slice(0, 10), endDate: null })),
+      upcoming: [],
+    },
+    progress: mockProgress(days),
+    recentResults: row.lastActivityAt
+      ? [
+          { id: 3, exerciseId: "calf_raise", kind: "reps", mode: "manual", target: { reps: 10 },
+            sides: [{ side: null, reps: 10, seconds: 0 }], stoppedEarly: false, feeling: "just_right",
+            startedAt: row.lastActivityAt, endedAt: row.lastActivityAt, savedAt: row.lastActivityAt, sessionId: null, planItemId: 1 },
+          { id: 2, exerciseId: "one_leg_stand", kind: "hold", mode: "manual", target: { seconds: 10 },
+            sides: [{ side: "left", reps: 0, seconds: 10 }, { side: "right", reps: 0, seconds: 6 }], stoppedEarly: true,
+            feeling: "hard", startedAt: iso(daysAgo(1, 14)), endedAt: iso(daysAgo(1, 14)), savedAt: iso(daysAgo(1, 14)),
+            sessionId: null, planItemId: 3 },
+        ]
+      : [],
+    unwellReports: row.lastUnwellAt
+      ? [{ id: 1, reportedAt: row.lastUnwellAt, exerciseId: "one_leg_stand", planItemId: 3,
+           details: { sides: [{ side: "left", reps: 0, seconds: 4 }] } }]
+      : [],
+  };
+}
+
+export const MOCK_CODES_FOR_CLINICIAN = [
+  { code: "DEMO2026", status: "active", created_at: iso(daysAgo(3)), expires_at: iso(daysAgo(-11)), redeemed_at: null, patient: null },
+  { code: "KQ7MTRZ4", status: "redeemed", created_at: iso(daysAgo(41)), expires_at: iso(daysAgo(27)), redeemed_at: iso(daysAgo(40)),
+    patient: { id: MOCK_PATIENTS[0].id, role: "patient", first_name: "Margaret" } },
+  { code: "PX3WHN9C", status: "expired", created_at: iso(daysAgo(30)), expires_at: iso(daysAgo(16)), redeemed_at: null, patient: null },
+];

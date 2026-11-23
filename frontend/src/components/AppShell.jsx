@@ -1,13 +1,20 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
-import { HelpIcon, ProgressIcon, TodayIcon } from "./Icons.jsx";
+import { HelpIcon, PeopleIcon, ProgressIcon, TicketIcon, TodayIcon } from "./Icons.jsx";
 import Logo from "./Logo.jsx";
 
-const NAV = [
-  { to: "/", label: "Today", Icon: TodayIcon, end: true },
-  { to: "/progress", label: "My Progress", Icon: ProgressIcon },
-  { to: "/help", label: "Help", Icon: HelpIcon },
-];
+const NAVS = {
+  patient: [
+    { to: "/", label: "Today", Icon: TodayIcon, end: true },
+    { to: "/progress", label: "My Progress", Icon: ProgressIcon },
+    { to: "/help", label: "Help", Icon: HelpIcon },
+  ],
+  clinician: [
+    { to: "/clinician/patients", label: "Patients", Icon: PeopleIcon },
+    { to: "/clinician/codes", label: "Referral codes", Icon: TicketIcon },
+    { to: "/help", label: "Help", Icon: HelpIcon },
+  ],
+};
 
 function Wordmark() {
   return (
@@ -19,11 +26,11 @@ function Wordmark() {
 }
 
 /** Laptop and tablet: the same three destinations sit in the header bar, like a line's stop list. */
-function TopNav() {
+function TopNav({ items }) {
   return (
     <nav aria-label="Main" className="hidden md:block">
       <ul className="flex items-center gap-2">
-        {NAV.map(({ to, label, Icon, end }) => (
+        {items.map(({ to, label, Icon, end }) => (
           <li key={to}>
             <NavLink
               to={to}
@@ -46,15 +53,15 @@ function TopNav() {
 }
 
 /** Phones: the same destinations as a fixed bottom bar. */
-function BottomNav() {
+function BottomNav({ items }) {
   return (
     // On short screens (e.g. 200% zoom on a laptop) the bar joins the page flow so it never covers half the view.
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 border-t-2 border-ink/15 bg-ground md:hidden [@media(max-height:540px)]:static"
+      className="fixed inset-x-0 bottom-0 z-10 border-t-2 border-ink/15 bg-ground md:hidden print:hidden [@media(max-height:540px)]:static"
     >
       <ul className="grid h-24 grid-cols-3">
-        {NAV.map(({ to, label, Icon, end }) => (
+        {items.map(({ to, label, Icon, end }) => (
           <li key={to} className="flex">
             <NavLink
               to={to}
@@ -98,8 +105,12 @@ export function useFullScreenLayout() {
   }, [setFullScreen]);
 }
 
-/** nav={false} (signed out, or not a patient): the header shows only the logo and Help. */
-export default function AppShell({ children, nav = true }) {
+/**
+ * nav = "patient" | "clinician" | false. false (signed out): the header shows only the logo and Help.
+ * The header and nav never print (the referral-code handout prints on its own).
+ */
+export default function AppShell({ children, nav = "patient" }) {
+  const items = nav ? NAVS[nav] : null;
   const [fullScreen, setFullScreen] = useState(false);
   return (
     <FullScreenContext.Provider value={setFullScreen}>
@@ -112,10 +123,10 @@ export default function AppShell({ children, nav = true }) {
         </a>
 
         {!fullScreen && (
-          <header className="on-mint bg-mint text-ground">
+          <header className="on-mint bg-mint text-ground print:hidden">
             <div className="mx-auto flex h-24 w-full max-w-6xl items-center justify-between gap-6 px-6 sm:px-10">
               <Wordmark />
-              {nav && <TopNav />}
+              {items && <TopNav items={items} />}
               {/* Short phone-width screens (e.g. 200% zoom on a laptop) push the bottom bar into the page flow,
                   so Help stays reachable from the header. */}
               <NavLink
@@ -146,7 +157,7 @@ export default function AppShell({ children, nav = true }) {
           {children}
         </main>
 
-        {!fullScreen && nav && <BottomNav />}
+        {!fullScreen && items && <BottomNav items={items} />}
       </div>
     </FullScreenContext.Provider>
   );

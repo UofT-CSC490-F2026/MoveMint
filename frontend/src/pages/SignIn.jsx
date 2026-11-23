@@ -1,16 +1,17 @@
 import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { AuthFailure } from "../auth/providers.js";
 import Button from "../components/Button.jsx";
-import TextField, { FormError } from "../components/TextField.jsx";
+import TextField, { FormError, Notice } from "../components/TextField.jsx";
 
 export const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 export default function SignIn() {
   const auth = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
+  const location = useLocation();
+  const [email, setEmail] = useState(location.state?.email ?? "");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -57,6 +58,8 @@ export default function SignIn() {
         <p className="mt-3 text-lead text-ink-soft">Use the email and password you made for MoveMint.</p>
       </header>
 
+      <Notice>{location.state?.notice}</Notice>
+
       {!devMode && (
         <>
           <TextField
@@ -80,6 +83,11 @@ export default function SignIn() {
             onChange={(event) => setPassword(event.target.value)}
             error={errors.password}
           />
+          {auth.canResetPassword && (
+            <Link to="/forgot-password" className="self-start text-lead font-bold text-mint">
+              Forgot your password?
+            </Link>
+          )}
         </>
       )}
 

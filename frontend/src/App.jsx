@@ -3,7 +3,8 @@ import { useAuth } from "./auth/AuthContext.jsx";
 import IdleTimeout from "./auth/IdleTimeout.jsx";
 import AppShell from "./components/AppShell.jsx";
 import Button from "./components/Button.jsx";
-import ClinicianSoon from "./pages/ClinicianSoon.jsx";
+import EmergencyContact from "./pages/EmergencyContact.jsx";
+import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Help from "./pages/Help.jsx";
 import Join from "./pages/Join.jsx";
 import Progress from "./pages/Progress.jsx";
@@ -11,6 +12,10 @@ import Session from "./pages/Session.jsx";
 import SignIn from "./pages/SignIn.jsx";
 import Today from "./pages/Today.jsx";
 import Welcome from "./pages/Welcome.jsx";
+import PatientDetail from "./pages/clinician/PatientDetail.jsx";
+import PatientList from "./pages/clinician/PatientList.jsx";
+import PlanEditor from "./pages/clinician/PlanEditor.jsx";
+import ReferralCodes from "./pages/clinician/ReferralCodes.jsx";
 
 /**
  * Every route is always listed in the same order, and each one decides from the sign-in status
@@ -22,11 +27,12 @@ export default function App() {
   const auth = useAuth();
   const { status, user } = auth;
   const patient = status === "signedIn" && user.role === "patient";
-  const home = { signedOut: "/welcome", needsCode: "/join", signedIn: "/" }[status];
+  const clinician = status === "signedIn" && user.role === "clinician";
+  const home = { signedOut: "/welcome", needsCode: "/join", signedIn: clinician ? "/clinician/patients" : "/" }[status];
 
   const only = (allowed, element) => (allowed.includes(status) ? element : <Navigate to={home} replace />);
-  const patientOnly = (element) =>
-    status === "signedIn" ? patient ? element : <ClinicianSoon /> : <Navigate to={home} replace />;
+  const patientOnly = (element) => (patient ? element : <Navigate to={home} replace />);
+  const clinicianOnly = (element) => (clinician ? element : <Navigate to={home} replace />);
 
   if (status === "loading" || status === "offline") {
     return (
@@ -49,15 +55,21 @@ export default function App() {
   }
 
   return (
-    <AppShell nav={patient}>
+    <AppShell nav={patient ? "patient" : clinician ? "clinician" : false}>
       <Routes>
         <Route path="/welcome" element={only(["signedOut"], <Welcome />)} />
         <Route path="/sign-in" element={only(["signedOut"], <SignIn />)} />
+        <Route path="/forgot-password" element={only(["signedOut"], <ForgotPassword />)} />
         <Route path="/join" element={only(["signedOut", "needsCode"], <Join />)} />
         <Route path="/help" element={<Help />} />
+        <Route path="/help/contact" element={patientOnly(<EmergencyContact />)} />
         <Route path="/" element={patientOnly(<Today />)} />
         <Route path="/progress" element={patientOnly(<Progress />)} />
         <Route path="/session/:exerciseId" element={patientOnly(<Session />)} />
+        <Route path="/clinician/patients" element={clinicianOnly(<PatientList />)} />
+        <Route path="/clinician/patients/:patientId" element={clinicianOnly(<PatientDetail />)} />
+        <Route path="/clinician/patients/:patientId/plan" element={clinicianOnly(<PlanEditor />)} />
+        <Route path="/clinician/codes" element={clinicianOnly(<ReferralCodes />)} />
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>
       {status === "signedIn" && <IdleTimeout />}

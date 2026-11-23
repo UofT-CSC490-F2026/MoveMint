@@ -72,6 +72,21 @@ const mockProvider = {
   async resendCode() {
     await wait(300);
   },
+  canResetPassword: true,
+  async forgotPassword() {
+    await wait(300); // like Cognito, says nothing about whether the account exists
+  },
+  async confirmForgotPassword({ email, code, password }) {
+    await wait(300);
+    if (!/^\d{6}$/.test(code)) throw fail("wrong_code"); // mock: any 6 digits
+    if (password.length < PASSWORD_MIN_LENGTH) throw fail("weak_password");
+    const data = loadMockAccounts();
+    const account = data.accounts[normalizeEmail(email)];
+    if (!account) throw fail("wrong_code");
+    account.password = password;
+    account.anyPassword = false;
+    saveMockAccounts(data);
+  },
   signOut() {
     clearTokens();
   },
@@ -161,6 +176,17 @@ function cognitoProvider(region, clientId) {
     async resendCode({ email }) {
       await call("ResendConfirmationCode", { Username: normalizeEmail(email) });
     },
+    canResetPassword: true,
+    async forgotPassword({ email }) {
+      await call("ForgotPassword", { Username: normalizeEmail(email) });
+    },
+    async confirmForgotPassword({ email, code, password }) {
+      await call("ConfirmForgotPassword", {
+        Username: normalizeEmail(email),
+        ConfirmationCode: code.trim(),
+        Password: password,
+      });
+    },
     signOut() {
       clearTokens();
     },
@@ -206,6 +232,13 @@ function devProvider(token) {
       throw fail("not_set_up");
     },
     async resendCode() {},
+    canResetPassword: false,
+    async forgotPassword() {
+      throw fail("not_set_up");
+    },
+    async confirmForgotPassword() {
+      throw fail("not_set_up");
+    },
     signOut() {
       markSignedOut(true);
       clearTokens();
@@ -217,8 +250,8 @@ function notSetUpProvider() {
   const nope = async () => {
     throw fail("not_set_up");
   };
-  return { kind: "none", canSignUp: false, restore() {}, signIn: nope, signUp: nope, confirmSignUp: nope,
-    resendCode: nope, signOut: clearTokens };
+  return { kind: "none", canSignUp: false, canResetPassword: false, restore() {}, signIn: nope, signUp: nope,
+    confirmSignUp: nope, resendCode: nope, forgotPassword: nope, confirmForgotPassword: nope, signOut: clearTokens };
 }
 
 function pickProvider() {

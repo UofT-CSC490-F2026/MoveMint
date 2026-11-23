@@ -2,6 +2,8 @@
 // endpoint yet) or real (calls /api). Swap a function to real when its endpoint exists.
 import { MOCK_CODES } from "../mocks/accounts.js";
 import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
+import { MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, mockPatientDetail } from "../mocks/clinician.js";
+import { mockProgress } from "../mocks/progress.js";
 import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
 import { getAccessToken } from "../auth/tokens.js";
 
@@ -129,7 +131,7 @@ export async function reportUnwell(report) {
   const data = structuredClone(readStore());
   data.unwellReports = [...(data.unwellReports ?? []), { ...report, reportedAt: new Date().toISOString() }];
   writeStore(data);
-  return structuredClone(MOCK_UNWELL_ANSWER);
+  return { ...structuredClone(MOCK_UNWELL_ANSWER), emergencyContact: readMockContact() };
 }
 
 /**
@@ -143,6 +145,64 @@ export async function uploadSession(payload) {
     return { session_id: payload.session_id, reps: [], calibration: { calibration_status: "ok" } };
   }
   return request("/api/sessions", { method: "POST", body: JSON.stringify(payload) });
+}
+
+// --------------------------------------------------------------------------------- emergency contact
+
+const CONTACT_KEY = "movemint.mock.contact";
+
+function readMockContact() {
+  try {
+    const saved = sessionStorage.getItem(CONTACT_KEY);
+    if (saved !== null) return JSON.parse(saved);
+  } catch {
+    // fall through to the default
+  }
+  return structuredClone(MOCK_UNWELL_ANSWER.emergencyContact);
+}
+
+function writeMockContact(contact) {
+  try {
+    sessionStorage.setItem(CONTACT_KEY, JSON.stringify(contact));
+  } catch {
+    // memory only for this call
+  }
+}
+
+/** The patient's emergency contact { name, phone, relationship } or null. Real: GET /api/me/emergency-contact. */
+export async function getEmergencyContact() {
+  if (!USE_MOCKS) return request("/api/me/emergency-contact");
+  await wait(MOCK_DELAY_MS);
+  return readMockContact();
+}
+
+/** Save { name, phone, relationship? }. Resolves to the saved contact. Real: PUT /api/me/emergency-contact. */
+export async function saveEmergencyContact(contact) {
+  if (!USE_MOCKS) return request("/api/me/emergency-contact", { method: "PUT", body: contact });
+  await wait(MOCK_DELAY_MS);
+  const saved = { name: contact.name.trim(), phone: contact.phone.trim(), relationship: contact.relationship?.trim() || null };
+  writeMockContact(saved);
+  return saved;
+}
+
+/** Remove the emergency contact. Real: DELETE /api/me/emergency-contact. */
+export async function removeEmergencyContact() {
+  if (!USE_MOCKS) return request("/api/me/emergency-contact", { method: "DELETE" });
+  await wait(MOCK_DELAY_MS);
+  writeMockContact(null);
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------- progress
+
+/**
+ * Planned vs done for each of the last `days` days (oldest first), totals, and a summary per exercise.
+ * Real: GET /api/me/progress?days=N.
+ */
+export async function getProgress(days = 28) {
+  if (!USE_MOCKS) return request(`/api/me/progress?days=${days}`);
+  await wait(MOCK_DELAY_MS);
+  return mockProgress(days);
 }
 
 // ------------------------------------------------------------------------------------------ accounts
@@ -183,4 +243,96 @@ export async function signUpPatient({ referralCode, firstName }) {
   data.profiles[sub] = profile;
   saveMockAccounts(data);
   return profile;
+}
+
+// ----------------------------------------------------------------------------------------- clinician
+
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const MOCK_CLINIC_KEY = "movemint.mock.clinic";
+
+function readClinic() {
+  try {
+    const saved = sessionStorage.getItem(MOCK_CLINIC_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch {
+    // fall through
+  }
+  return { codes: structuredClone(MOCK_CODES_FOR_CLINICIAN), plans: {} };
+}
+
+function writeClinic(data) {
+  try {
+    sessionStorage.setItem(MOCK_CLINIC_KEY, JSON.stringify(data));
+  } catch {
+    // memory only
+  }
+}
+
+/** Own patients, most urgent first: { asOf, windowDays, patients: [...] }. Real: GET /api/patients. */
+export async function listPatients() {
+  if (!USE_MOCKS) return request("/api/patients");
+  await wait(MOCK_DELAY_MS);
+  return { asOf: new Date().toISOString(), windowDays: 7, patients: structuredClone(MOCK_PATIENTS) };
+}
+
+/** One patient: plan, progress, recent results, unwell reports. Real: GET /api/patients/{id}?days=N. */
+export async function getPatientDetail(id, days = 28) {
+  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(id)}?days=${days}`);
+  await wait(MOCK_DELAY_MS);
+  const detail = mockPatientDetail(id, days);
+  if (!detail) throw new ApiError(404, "not_found", "No such patient.");
+  const saved = readClinic().plans[id];
+  if (saved && saved.startDate <= detail.plan.today) detail.plan.current = saved.items;
+  else if (saved) detail.plan.upcoming = saved.items;
+  return detail;
+}
+
+/**
+ * Set the plan from startDate on: { items: [{ exerciseId, target: { reps } | { seconds }, minutes }], startDate? }.
+ * Real: PUT /api/patients/{id}/plan.
+ */
+export async function savePlan(id, plan) {
+  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(id)}/plan`, { method: "PUT", body: plan });
+  await wait(MOCK_DELAY_MS);
+  const startDate = plan.startDate ?? new Date().toISOString().slice(0, 10);
+  const items = plan.items.map((item, position) => ({ id: position + 100, ...item, position, startDate, endDate: null }));
+  const data = readClinic();
+  data.plans[id] = { startDate, items };
+  writeClinic(data);
+  return { startDate, items };
+}
+
+/** The clinician's referral codes, newest first. Real: GET /api/referral-codes. */
+export async function listReferralCodes() {
+  if (!USE_MOCKS) return request("/api/referral-codes");
+  await wait(MOCK_DELAY_MS);
+  return readClinic().codes;
+}
+
+/** A new code that works for daysValid days (1–90). Real: POST /api/referral-codes. */
+export async function createReferralCode(daysValid = 14) {
+  if (!USE_MOCKS) return request("/api/referral-codes", { method: "POST", body: { days_valid: daysValid } });
+  await wait(MOCK_DELAY_MS);
+  const code = Array.from(crypto.getRandomValues(new Uint32Array(8)), (n) => CODE_ALPHABET[n % CODE_ALPHABET.length]).join("");
+  const now = new Date();
+  const entry = { code, status: "active", created_at: now.toISOString(),
+    expires_at: new Date(now.getTime() + daysValid * 864e5).toISOString(), redeemed_at: null, patient: null };
+  const data = readClinic();
+  data.codes = [entry, ...data.codes];
+  writeClinic(data);
+  return entry;
+}
+
+/** Stop an unused code from working. Real: POST /api/referral-codes/{code}/expire. */
+export async function expireReferralCode(code) {
+  if (!USE_MOCKS) return request(`/api/referral-codes/${encodeURIComponent(code)}/expire`, { method: "POST" });
+  await wait(MOCK_DELAY_MS);
+  const data = readClinic();
+  const entry = data.codes.find((c) => c.code === code);
+  if (!entry) throw new ApiError(404, "not_found", "No such code.");
+  if (entry.status === "redeemed") throw new ApiError(409, "code_used", "This code was already used, so it can't be expired.");
+  entry.status = "expired";
+  entry.expires_at = new Date().toISOString();
+  writeClinic(data);
+  return entry;
 }

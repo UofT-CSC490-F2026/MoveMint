@@ -1,0 +1,86 @@
+// Shared pieces for the clinician screens: compact (16px) and dense, but still WCAG AA, and never
+// colour alone: every flag is an icon plus words.
+import { AlertIcon } from "../Icons.jsx";
+
+export const REASONS = {
+  unwell: { label: "Felt unwell", detail: "Reported feeling unwell in the last 7 days", urgent: true },
+  no_activity: { label: "No activity", detail: "Has a plan but did nothing in the last 7 days", urgent: true },
+  low_adherence: { label: "Low adherence", detail: "Did under half of the planned exercises in the last 7 days" },
+  no_plan: { label: "No plan", detail: "Nothing is planned for today" },
+};
+
+export function Flags({ reasons }) {
+  if (!reasons.length) return <span className="text-base text-ink-soft">None</span>;
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {reasons.map((reason) => {
+        const info = REASONS[reason] ?? { label: reason };
+        return (
+          <li
+            key={reason}
+            title={info.detail}
+            className={[
+              "inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-0.5 text-base font-bold",
+              info.urgent ? "border-vermilion text-vermilion" : "border-ink-soft text-ink",
+            ].join(" ")}
+          >
+            {info.urgent && <AlertIcon className="size-5 shrink-0" />}
+            {info.label}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const DATE = { year: "numeric", month: "short", day: "numeric" };
+const DATE_TIME = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+
+export const formatDate = (iso) => (iso ? new Date(iso).toLocaleDateString("en-CA", DATE) : "—");
+export const formatDateTime = (iso) => (iso ? new Date(iso).toLocaleString("en-CA", DATE_TIME) : "—");
+// Calendar dates from the API ("YYYY-MM-DD") are the patient's own days: read them without a time zone shift.
+export const formatDay = (day, options = DATE) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-CA", { ...options, timeZone: "UTC" });
+
+/** "today", "yesterday", "5 days ago", or "never": how fresh someone's data is. */
+export function ago(iso, now = new Date()) {
+  if (!iso) return "Never";
+  const then = new Date(iso);
+  const days = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) -
+    Date.UTC(then.getFullYear(), then.getMonth(), then.getDate())) / 864e5);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return `${days} days ago`;
+}
+
+export const percent = (value) => (value === null || value === undefined ? "—" : `${Math.round(value * 100)}%`);
+
+export function LoadState({ status, what, onRetry }) {
+  if (status === "loading") {
+    return (
+      <p aria-live="polite" aria-busy="true" className="text-lg text-ink-soft">
+        Loading {what}…
+      </p>
+    );
+  }
+  return (
+    <div role="alert" className="max-w-2xl rounded-control border-2 border-ink p-5 text-base">
+      <p className="font-bold">We couldn’t load {what}.</p>
+      <p className="mt-1 text-ink-soft">Check your connection and try again.</p>
+      <button type="button" onClick={onRetry} className="mt-3 min-h-11 rounded-control border-2 border-ink px-4 font-bold hover:bg-ground-deep">
+        Try again
+      </button>
+    </div>
+  );
+}
+
+/** A small button for dense screens (still at least 44px tall). */
+export function SmallButton({ variant = "secondary", className = "", ...props }) {
+  const look = variant === "primary" ? "bg-mint text-ground hover:bg-mint-deep border-mint" : "bg-ground text-ink border-ink hover:bg-ground-deep";
+  return (
+    <button
+      type="button"
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-control border-2 px-4 text-base font-bold disabled:cursor-not-allowed disabled:opacity-60 ${look} ${className}`}
+      {...props}
+    />
+  );
+}
