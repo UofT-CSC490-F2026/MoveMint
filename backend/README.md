@@ -11,7 +11,9 @@ Done so far:
   `sessions` table, so `GET /api/sessions` survives restarts.
 - Step 3 (backend): sign-in with Cognito access tokens, roles, patient sign-up with a referral code,
   clinicians' referral codes, and the server setting `participant_id` on uploads. The frontend
-  sign-in screens and idle timeout are still to build.
+  sign-in screens and idle timeout are on `movemint-frontend`.
+- Step 4 (backend): the `patients` table (clinician, emergency contact, time zone; migration 0002) and
+  the patient endpoints that replace the frontend mocks. See "Patient endpoints".
 
 ## Run it locally
 
@@ -75,6 +77,29 @@ the database.
 Uploaded sessions go to the `FRONTEND_*` locations in `a2/envs/.env.configs.local`
 (`a2/data/frontend/`), or wherever `FRONTEND_LANDING_URI` / `FRONTEND_SILVER_URI` / `FRONTEND_GOLD_URI` point.
 
+## Patient endpoints
+
+All need a signed-in patient (clinicians get 403). Bodies and responses use the frontend's camelCase
+names, so each mock in `frontend/src/api/index.js` can switch to `request(...)` without reshaping data.
+"Today" is the patient's calendar day in `patients.timezone` (default `America/Toronto`). Times are
+ISO 8601 in UTC.
+
+| Frontend mock | Endpoint | Notes |
+|---|---|---|
+| `getToday()` | `GET /api/today` | `{date, timezone, patient: {firstName}, plan: [{id, exerciseId, target, minutes, status, result?}]}`, the mock's shape plus `id`, `date`, `timezone` |
+| `saveExerciseResult(result)` | `POST /api/results` → 201 | Same body the mock gets (`exerciseId, kind, mode, target, sides, stoppedEarly, startedAt, endedAt, feeling`) plus `planIndex` **or** `planItemId`, optional `sessionId` (a camera upload of theirs). Returns today's plan, updated, like the mock |
+| `reportUnwell(report)` | `POST /api/alerts/unwell` → 201 | `{exerciseId?, planIndex?/planItemId?, sides?, note?}`. Always saved, even with a stale plan reference. Returns `{id, reportedAt, alertSent: false, careTeam, emergencyContact}` |
+| (new) | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | `{name, phone, relationship?}` or `null`; phone is 7–15 digits |
+| (new) | `GET /api/me/progress?days=28` | `days: [{date, planned, done, extra, unwell}]` oldest first, `totals` (adherence = done ÷ planned, `null` with nothing planned), `byExercise`, `lastActivityAt` |
+
+Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `unknown_session`,
+`invalid_request` (422).
+
+`alertSent` is honestly `false`: unwell reports are recorded for the care team, but nobody is
+notified yet (alert delivery is a cloud-track step). The frontend's "We have let your care team know"
+should change to match until then. `kind: "walk"` isn't accepted yet (the frontend registry allows it,
+but no exercise uses it); it needs a `steps` target first.
+
 ## Settings
 
 | Variable | Default | Used for |
@@ -92,6 +117,7 @@ Uploaded sessions go to the `FRONTEND_*` locations in `a2/envs/.env.configs.loca
 | Table | What's in it |
 |---|---|
 | `users` | patients and clinicians; each patient gets a random `participant_id` (never their id or email) |
+| `patients` | per patient: their clinician (who issued their code), emergency contact, time zone |
 | `referral_codes` | codes a clinician creates and a patient redeems once (step 3) |
 | `plan_items` | one exercise in a patient's plan: target reps *or* seconds, minutes, active dates |
 | `exercise_results` | what `saveExerciseResult()` sends: sides, mode, feeling, optional camera `session_id` |
@@ -126,13 +152,14 @@ run without Docker: `TEST_DATABASE_URL=sqlite:///test.db pytest backend` (Postgr
 ```
 app/main.py       FastAPI app, session routes, error handling, Mangum handler
 app/accounts.py   /api/me, patient sign-up, referral codes
+app/patient_api.py  today, results, unwell reports, emergency contact, progress
 app/auth.py       access-token checks (Cognito, or the dev stand-in)
 app/deps.py       database session, signed-in user, role checks
 app/dev_auth.py   local Cognito stand-in: python -m backend.app.dev_auth token <sub>
 app/admin.py      python -m backend.app.admin add-clinician ...
 app/db.py         engine, sessions, declarative base
 app/models.py     the tables
-app/seed.py       dev data (Margaret, clinician Lee, code DEMO2026)
+app/seed.py       dev data (Margaret with clinician Lee and emergency contact Daniel, code DEMO2026)
 migrations/       Alembic migrations
 app/sessions.py   land -> silver -> gold for an upload, and the summary it returns (from a2/demo/server.py)
 app/config.py     settings from environment variables

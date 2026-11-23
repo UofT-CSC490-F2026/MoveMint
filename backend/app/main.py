@@ -12,6 +12,8 @@ Endpoints:
   POST /api/referral-codes/{code}/expire   clinician: stop a code from working
   POST /api/sessions                       patient: upload a session; returns the processing summary
   GET  /api/sessions                       saved summaries, newest first (patients: their own)
+  GET  /api/today, POST /api/results, POST /api/alerts/unwell, /api/me/emergency-contact,
+  GET  /api/me/progress                    patient endpoints: see patient_api.py
 
 Errors are {"error": <plain-language message>, "code": <for the frontend>}. The session endpoints
 keep a2/demo/server.py's response shapes.
@@ -35,6 +37,7 @@ from a2.pipelines.shared.config import FrontendConfig
 
 from . import models
 from .accounts import router as accounts_router
+from .patient_api import router as patient_router
 from .auth import Auth
 from .config import Settings
 from .db import make_sessionmaker
@@ -118,6 +121,7 @@ def create_app(settings=None, processor=None, engine=None):
         return {"ok": True}
 
     app.include_router(accounts_router)
+    app.include_router(patient_router)
 
     @app.get("/api/sessions")
     def list_sessions(user=Depends(get_current_user), db=Depends(get_db)):

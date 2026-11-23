@@ -6,10 +6,11 @@ exercise_id is a plain string matching frontend/src/data/exercises.js, so there 
 from datetime import date, datetime
 import secrets
 import uuid
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Uuid,
                         func)
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from .db import Base, JSONType
 
@@ -17,6 +18,8 @@ ROLES = ("patient", "clinician")
 MODES = ("manual", "live")
 KINDS = ("reps", "hold")
 FEELINGS = ("easy", "just_right", "hard")
+# Where "today" is worked out for a patient's plan and progress. The project is in Toronto.
+DEFAULT_TIMEZONE = "America/Toronto"
 
 
 def _in(column, values):
@@ -47,6 +50,34 @@ class User(Base):
     # Cognito's user ID ("sub"). Filled in by build step 3.
     cognito_sub: Mapped[str | None] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Patient(Base):
+    """Patient details beyond their login: their clinician, emergency contact and time zone.
+
+    One row per patient user, created at sign-up (clinician = whoever issued their referral code).
+    """
+
+    __tablename__ = "patients"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    clinician_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    # IANA name, e.g. America/Toronto: decides which calendar day a result counts for.
+    timezone: Mapped[str] = mapped_column(String(64), default=DEFAULT_TIMEZONE, server_default=DEFAULT_TIMEZONE)
+    emergency_contact_name: Mapped[str | None] = mapped_column(String(100))
+    emergency_contact_phone: Mapped[str | None] = mapped_column(String(32))
+    emergency_contact_relationship: Mapped[str | None] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+
+    @validates("timezone")
+    def _known_timezone(self, key, value):
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"Unknown time zone: {value!r}") from None
+        return value
 
 
 class ReferralCode(Base):
