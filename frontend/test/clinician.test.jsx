@@ -1,0 +1,163 @@
+// Clinician screens: patient list, patient detail, the plan editor, referral codes.
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+
+const T = { timeout: 5000 };
+async function start(path) {
+  sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
+  const { default: App } = await import("../src/App.jsx");
+  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+}
+const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
+const rowNames = () => screen.getAllByRole("rowheader").map((c) => c.textContent);
+
+describe("patient list", () => {
+  it("most urgent first, flags in words, search and sort", async () => {
+    const user = userEvent.setup();
+    await start("/");
+    await h1("Patients");
+    await screen.findByRole("table", {}, T);
+    expect(rowNames()).toEqual(["Margaret", "Harold", "Priya", "Walter", "Joan"]);
+    const margaret = screen.getByRole("row", { name: /Margaret/ });
+    expect(margaret).toHaveTextContent("Felt unwell");
+    expect(screen.getByRole("row", { name: /Harold/ })).toHaveTextContent("No activity");
+    expect(screen.getByRole("row", { name: /Joan/ })).toHaveTextContent("None");
+    expect(screen.getByRole("row", { name: /Priya/ })).toHaveTextContent("5 of 14");
+    await user.click(screen.getByRole("button", { name: /^Patient/ }));
+    expect(rowNames()).toEqual(["Harold", "Joan", "Margaret", "Priya", "Walter"]);
+    await user.type(screen.getByLabelText("Find a patient"), "pri");
+    expect(rowNames()).toEqual(["Priya"]);
+    expect(screen.getByText("1 of 5 patients")).toBeInTheDocument();
+  });
+
+  it("patients can't open clinician pages", async () => {
+    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
+    const { default: App } = await import("../src/App.jsx");
+    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    render(<MemoryRouter initialEntries={["/clinician/patients"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    expect(await h1(/Margaret/)).toBeInTheDocument();
+  });
+});
+
+describe("patient detail and plan", () => {
+  it("detail shows unwell reports, plan, chart with a table, results, contact", async () => {
+    const user = userEvent.setup();
+    await start("/clinician/patients");
+    await user.click(await screen.findByRole("link", { name: "Margaret" }, T));
+    await h1("Margaret");
+    expect(screen.getByRole("heading", { name: /Felt unwell \(1\)/ })).toBeInTheDocument();
+    expect(screen.getByText(/Nobody was alerted automatically/)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /planned and done each day/ })).toBeInTheDocument();
+    await user.click(screen.getByText("Show as table"));
+    const dayTable = within(screen.getByText("Show as table").closest("details")).getByRole("table");
+    expect(within(dayTable).getAllByRole("row")).toHaveLength(29);
+    expect(screen.getAllByText("Patient tapped")).toHaveLength(2);
+    expect(screen.getByText(/left 10 s, right 6 s/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "416-555-0142" })).toBeInTheDocument();
+  });
+
+  it("change the plan: edit, reorder, remove, validate, save, see it", async () => {
+    const user = userEvent.setup();
+    await start("/clinician/patients/00000000-0000-4000-8000-000000000011");
+    await h1("Margaret");
+    await user.click(screen.getByRole("link", { name: "Change plan" }));
+    await h1("Change Margaret’s plan");
+    const targets = screen.getAllByLabelText(/^Target/);
+    expect(targets).toHaveLength(3);
+    await user.clear(targets[0]);
+    await user.type(targets[0], "15");
+    await user.click(screen.getByRole("button", { name: "Move One leg stand up" }));
+    await user.click(screen.getByRole("button", { name: "Remove Sit to stand" }));
+    await user.click(screen.getByRole("button", { name: "Add an exercise" }));
+    await user.click(screen.getByRole("button", { name: "Save plan" }));
+    const alert = await screen.findByRole("alert", {}, T);
+    expect(alert).toHaveTextContent("Fix 1 thing below");
+    expect(alert).toHaveFocus();
+    const added = screen.getAllByLabelText(/^Target/).at(-1);
+    expect(added).toHaveAttribute("aria-invalid", "true");
+    await user.type(added, "8");
+    const preview = screen.getByRole("region", { name: /What Margaret will see/ });
+    expect(within(preview).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Calf raises · 15 times · about 2 minutes",
+      "One leg stand · 10 seconds each side · about 2 minutes",
+      "Sit to stand · 8 times · about 2 minutes",
+    ]);
+    await user.click(screen.getByRole("button", { name: "Save plan" }));
+    await h1("Margaret");
+    expect(screen.getByRole("status")).toHaveTextContent("Plan saved. It starts today.");
+    const plan = screen.getAllByRole("table")[0];
+    expect(within(plan).getAllByRole("row").slice(1).map((r) => r.cells[1].textContent)).toEqual(["Calf raises", "One leg stand", "Sit to stand"]);
+    expect(plan).toHaveTextContent("15 times");
+  });
+
+  it("unknown patient says so", async () => {
+    await start("/clinician/patients/00000000-0000-4000-8000-000000000099");
+    expect(await h1("Patient not found")).toBeInTheDocument();
+  });
+});
+
+describe("referral codes", () => {
+  it("create shows a handout; copy; expire asks first", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    window.print = vi.fn();
+    await start("/clinician/codes");
+    await h1("Referral codes");
+    await screen.findByRole("table", {}, T);
+    expect(screen.getByRole("row", { name: /KQ7M TRZ4/ })).toHaveTextContent("Margaret");
+    await user.selectOptions(screen.getByLabelText("Code works for"), "30");
+    await user.click(screen.getByRole("button", { name: "Create a code" }));
+    const handout = await screen.findByRole("region", { name: "Your MoveMint code" }, T);
+    const code = within(handout).getByText(/^[A-Z0-9]{4} [A-Z0-9]{4}$/).textContent;
+    expect(handout).toHaveFocus();
+    await user.click(within(handout).getByRole("button", { name: "Copy code" }));
+    expect(writeText).toHaveBeenCalledWith(code.replace(" ", ""));
+    await user.click(within(handout).getByRole("button", { name: "Print handout" }));
+    expect(window.print).toHaveBeenCalled();
+    const row = screen.getByRole("row", { name: new RegExp(code) });
+    expect(row).toHaveTextContent("Unused");
+    await user.click(within(row).getByRole("button", { name: `Expire ${code}` }));
+    await user.click(within(row).getByRole("button", { name: "Yes, expire" }));
+    expect(await screen.findByText(`${code} no longer works.`, {}, T)).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: new RegExp(code) })).toHaveTextContent("Expired");
+  });
+});
+
+describe("real endpoints", () => {
+  it("list, plan and codes call the API with the right shapes", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    const calls = [];
+    const detail = { patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
+      reasons: [], emergencyContact: null, plan: { today: "2026-11-23", current: [{ id: 5, exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2, position: 0, startDate: "2026-11-01", endDate: null }], upcoming: [] },
+      progress: { from: "2026-11-17", to: "2026-11-23", timezone: "America/Toronto", days: [], totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 }, byExercise: [], lastActivityAt: null },
+      recentResults: [], unwellReports: [] };
+    const routes = {
+      "GET /api/me": { id: "c1", role: "clinician", first_name: "Lee" },
+      "GET /api/patients": { asOf: "2026-11-23T15:00:00+00:00", windowDays: 7, patients: [{ id: "p1", firstName: "Ada", reasons: ["no_plan"], lastActivityAt: null, lastUnwellAt: null, last7Days: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 }, joinedAt: "2026-11-01T00:00:00+00:00", timezone: "America/Toronto" }] },
+      "GET /api/patients/p1?days=7": detail, "GET /api/patients/p1?days=28": detail,
+      "PUT /api/patients/p1/plan": { startDate: "2026-11-23", items: [] },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
+      const key = `${init.method ?? "GET"} ${url}`;
+      calls.push({ key, body: init.body && JSON.parse(init.body), auth: init.headers?.Authorization });
+      return new Response(JSON.stringify(routes[key] ?? {}), { status: routes[key] ? 200 : 404, headers: { "Content-Type": "application/json" } });
+    }));
+    const user = userEvent.setup();
+    const { default: App } = await import("../src/App.jsx");
+    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    render(<MemoryRouter initialEntries={["/clinician/patients/p1/plan"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await h1("Change Ada’s plan");
+    await user.clear(screen.getByLabelText(/^Target/));
+    await user.type(screen.getByLabelText(/^Target/), "12");
+    await user.click(screen.getByRole("button", { name: "Save plan" }));
+    await h1("Ada");
+    const put = calls.find((c) => c.key === "PUT /api/patients/p1/plan");
+    expect(put.auth).toBe("Bearer tok");
+    expect(put.body).toEqual({ startDate: "2026-11-23", items: [{ exerciseId: "calf_raise", target: { reps: 12 }, minutes: 2 }] });
+  });
+});

@@ -80,6 +80,26 @@ own nav: Patients, Referral codes, Help. Denser than the patient app (16px body,
 Not built (no backend for them yet): patient age, clinician notes, sets/sides/assistance level and
 plan history, acknowledging alerts, week-over-week trend arrows.
 
+## Tests
+
+```bash
+npm install          # once, after pulling (adds Vitest and Testing Library)
+npm test             # all tests, once
+npm run test:watch   # re-run on save
+```
+
+The tests in `test/` render the whole app in jsdom and click through it the way a person would
+(by visible labels and roles), in mock mode. Tests of the real API stub `fetch` and check what is
+sent. They also check accessibility basics: focus moves to the new heading, errors are tied to their
+field, nothing relies on colour alone.
+
+| File | Covers |
+|---|---|
+| `auth.test.jsx` | sign in, joining with a code, idle timeout, expired sign-in |
+| `session.test.jsx` | an exercise session saving to `/api/results`, "I feel unwell" |
+| `screens.test.jsx` | Help and the emergency contact, Progress, forgot password |
+| `clinician.test.jsx` | patient list, patient detail, plan editor, referral codes |
+
 ## Structure
 
 ```

@@ -1,0 +1,258 @@
+// Sign-in, joining with a referral code, the idle timeout, and the real-API sign-in paths.
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+
+async function start(path = "/") {
+  const { default: App } = await import("../src/App.jsx");
+  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+}
+const heading = (name) => screen.findByRole("heading", { level: 1, name }, { timeout: 5000 });
+
+async function signIn(user, email) {
+  await user.click(await screen.findByRole("link", { name: /^sign in/i }));
+  await user.type(screen.getByLabelText("Email"), email);
+  await user.type(screen.getByLabelText("Password"), "anything");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+}
+
+describe("mock mode", () => {
+  it("starts signed out on Welcome, with no main nav", async () => {
+    await start("/progress");
+    await heading("Welcome to MoveMint");
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(screen.getByRole("link", { name: /help/i })).toBeInTheDocument();
+  });
+
+  it("signs Margaret in and greets her on Today", async () => {
+    const user = userEvent.setup();
+    await start();
+    await heading("Welcome to MoveMint");
+    await signIn(user, "margaret@example.com");
+    expect(await heading(/Margaret/)).toBeInTheDocument();
+    expect(screen.getAllByRole("navigation", { name: "Main" }).length).toBeGreaterThan(0);
+  });
+
+  it("explains empty or wrong fields next to them and focuses the first", async () => {
+    const user = userEvent.setup();
+    await start("/sign-in");
+    await user.click(await screen.findByRole("button", { name: "Sign in" }));
+    const email = screen.getByLabelText("Email");
+    expect(email).toHaveFocus();
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(email).toHaveAccessibleDescription("Type your email.");
+    await user.type(email, "nobody@example.com");
+    await user.type(screen.getByLabelText("Password"), "x");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("didn't match");
+  });
+
+  it("password field can be shown", async () => {
+    const user = userEvent.setup();
+    await start("/sign-in");
+    const password = await screen.findByLabelText("Password", {}, { timeout: 5000 });
+    expect(password).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("new patient joins in 5 steps and lands on Today", async () => {
+    const user = userEvent.setup();
+    await start();
+    await user.click(await screen.findByRole("link", { name: "I have a code" }));
+    expect(await heading("Enter your code")).toHaveFocus();
+    expect(screen.getByText(/Step 1 of 5/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Code from your care team"), "abc");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    expect(screen.getByLabelText("Code from your care team")).toHaveAccessibleDescription(/8 letters and numbers/);
+    await user.clear(screen.getByLabelText("Code from your care team"));
+    await user.type(screen.getByLabelText("Code from your care team"), "demo-2026");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await heading("What should we call you?");
+    expect(screen.getByText(/Step 2 of 5/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Your first name"), "Grace");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await heading("What is your email?");
+    await user.type(screen.getByLabelText("Email"), "grace@example.com");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await heading("Make a password");
+    await user.type(screen.getByLabelText("Password"), "short");
+    await user.click(screen.getByRole("button", { name: /make my account/i }));
+    expect(screen.getByLabelText("Password")).toHaveAccessibleDescription(/at least 10 characters/);
+    await user.type(screen.getByLabelText("Password"), " blue garden chair");
+    await user.click(screen.getByRole("button", { name: /make my account/i }));
+    await heading("Check your email");
+    expect(screen.getByText(/Step 5 of 5/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Code from the email"), "123456");
+    await user.click(screen.getByRole("button", { name: /check code/i }));
+    expect(await heading(/Grace/)).toBeInTheDocument();
+  });
+
+  it("browser Back goes to the previous step and keeps what was typed", async () => {
+    const user = userEvent.setup();
+    await start("/join");
+    await user.type(await screen.findByLabelText("Code from your care team", {}, { timeout: 5000 }), "DEMO2026");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await heading("What should we call you?");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await heading("Enter your code");
+    expect(screen.getByLabelText("Code from your care team")).toHaveValue("DEMO2026");
+  });
+
+  it("a used code sends them back to the code step, then skips the account steps", async () => {
+    const user = userEvent.setup();
+    await start("/join");
+    await user.type(await screen.findByLabelText("Code from your care team", {}, { timeout: 5000 }), "USED2026");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Your first name", {}, { timeout: 5000 }), "Bo");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), "bo@example.com");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Password", {}, { timeout: 5000 }), "a long password");
+    await user.click(screen.getByRole("button", { name: /make my account/i }));
+    await user.type(await screen.findByLabelText("Code from the email", {}, { timeout: 5000 }), "000000");
+    await user.click(screen.getByRole("button", { name: /check code/i }));
+    await heading("Enter your code");
+    expect(screen.getByLabelText("Code from your care team")).toHaveAccessibleDescription(/already been used/);
+    await user.clear(screen.getByLabelText("Code from your care team"));
+    await user.type(screen.getByLabelText("Code from your care team"), "DEMO2026");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    expect(await screen.findByLabelText("Your first name", {}, { timeout: 5000 })).toHaveValue("Bo");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    expect(await heading(/Bo/)).toBeInTheDocument();
+  });
+
+  it("clinicians land on their Patients list, not patient screens", async () => {
+    const user = userEvent.setup();
+    await start();
+    await signIn(user, "lee@example.com");
+    expect(await heading("Patients")).toBeInTheDocument();
+    const nav = screen.getAllByRole("navigation", { name: "Main" })[0];
+    expect(within(nav).getByRole("link", { name: /Referral codes/ })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Today/ })).toBeNull();
+  });
+
+  it("Help can sign out", async () => {
+    const user = userEvent.setup();
+    await start();
+    await signIn(user, "margaret@example.com");
+    await heading(/Margaret/);
+    await user.click(screen.getAllByRole("link", { name: /help/i })[0]);
+    await user.click(await screen.findByRole("button", { name: "Sign out" }));
+    await heading("Welcome to MoveMint");
+    expect(screen.getByRole("status")).toHaveTextContent("You are signed out.");
+  });
+});
+
+describe("idle timeout", () => {
+  it("warns after 13 minutes, can be extended, and signs out after 15", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await start();
+    await signIn(user, "margaret@example.com");
+    await heading(/Margaret/);
+    await act(() => vi.advanceTimersByTimeAsync(12 * 60_000));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(61_000 + 1000));
+    const dialog = screen.getByRole("alertdialog", { name: "Are you still there?" });
+    const keep = within(dialog).getByRole("button", { name: "Keep me signed in" });
+    expect(keep).toHaveFocus();
+    await user.click(keep);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(15 * 60_000 + 2000));
+    await heading("Welcome to MoveMint");
+    expect(screen.getByRole("status")).toHaveTextContent("not used for a while");
+  });
+
+  it("Escape keeps them signed in; Tab stays inside the dialog", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await start();
+    await signIn(user, "margaret@example.com");
+    await heading(/Margaret/);
+    await act(() => vi.advanceTimersByTimeAsync(13 * 60_000 + 2000));
+    const dialog = screen.getByRole("alertdialog");
+    await user.tab();
+    expect(within(dialog).getByRole("button", { name: "Sign out" })).toHaveFocus();
+    await user.tab();
+    expect(within(dialog).getByRole("button", { name: "Keep me signed in" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("real API with a dev token", () => {
+  function api(routes) {
+    const calls = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
+      calls.push({ url, init });
+      const [status, body] = routes[`${init.method ?? "GET"} ${url}`] ?? [404, { error: "nope" }];
+      return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    }));
+    return calls;
+  }
+
+  it("an expired token shows Welcome with a plain message", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    api({ "GET /api/me": [401, { error: "Your session has ended.", code: "expired" }] });
+    await start();
+    await heading("Welcome to MoveMint");
+    expect(screen.getByRole("status")).toHaveTextContent("signed out to keep your information safe");
+  });
+
+  it("not_registered goes to the 2-step code flow and redeems with the token", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok-new");
+    const calls = api({
+      "GET /api/me": [403, { error: "not set up", code: "not_registered" }],
+      "POST /api/patients": [201, { id: "u1", role: "patient", first_name: "Grace" }],
+    });
+    const user = userEvent.setup();
+    await start("/");
+    await heading("Enter your code");
+    expect(screen.getByText(/Step 1 of 2/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Code from your care team"), "demo 2026");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Your first name", {}, { timeout: 5000 }), " Grace ");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    expect(await heading(/Grace/)).toBeInTheDocument();
+    // /api/me once at startup, not again on every page change.
+    expect(calls.filter((c) => c.url === "/api/me")).toHaveLength(1);
+    const post = calls.find((c) => c.init.method === "POST");
+    expect(post.init.headers.Authorization).toBe("Bearer tok-new");
+    expect(JSON.parse(post.init.body)).toEqual({ referral_code: "DEMO2026", first_name: "Grace" });
+  });
+
+  it("a code error from the backend is shown on the code step", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok-new");
+    api({
+      "GET /api/me": [403, { code: "not_registered" }],
+      "POST /api/patients": [400, { error: "This code has expired. Ask your care team for a new one.", code: "code_expired" }],
+    });
+    const user = userEvent.setup();
+    await start("/");
+    await user.type(await screen.findByLabelText("Code from your care team", {}, { timeout: 5000 }), "OLD23456");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Your first name", {}, { timeout: 5000 }), "Grace");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await heading("Enter your code");
+    expect(screen.getByLabelText("Code from your care team")).toHaveAccessibleDescription(/has expired/);
+  });
+
+  it("a 401 from any later call signs out", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    api({ "GET /api/me": [200, { id: "u1", role: "patient", first_name: "Margaret" }],
+          "POST /api/sessions": [401, { error: "ended", code: "expired" }] });
+    await start();
+    await heading(/Margaret/);
+    const { uploadSession } = await import("../src/api/index.js");
+    await act(async () => { await uploadSession({ session_id: "s" }).catch(() => {}); });
+    await heading("Welcome to MoveMint");
+  });
+});
