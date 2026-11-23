@@ -111,11 +111,13 @@ codes); anyone else's patient is a 404. camelCase, ISO 8601 times, patients' own
 |---|---|
 | `GET /api/patients` | `{asOf, windowDays: 7, patients: [{id, firstName, reasons, last7Days, lastActivityAt, lastUnwellAt, ...}]}`, most urgent first |
 | `GET /api/patients/{id}?days=28` | `patient`, `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults` and `unwellReports` |
+| `POST /api/patients/{id}/unwell-reports/{reportId}/acknowledge` | Mark a report as seen → `{report, unacknowledgedUnwell}`; repeating it keeps the first acknowledgement |
 | `PUT /api/patients/{id}/plan` | `{items: [{exerciseId, target: {reps} or {seconds}, minutes}], startDate?}` → the plan from `startDate` (default: the patient's today; never in the past, at most a year ahead) |
 
-`reasons`, most urgent first, over the last 7 days: `unwell` (any unwell report), `no_activity`
-(has a plan, did nothing), `low_adherence` (done ÷ planned under 50%), `no_plan` (nothing planned
-today). The list sorts by the most urgent reason, then the latest unwell report, then the longest
+`reasons`, most urgent first: `unwell` (an unwell report nobody has acknowledged yet, however old),
+then over the last 7 days `no_activity` (has a plan, did nothing), `low_adherence` (done ÷ planned
+under 50%), `no_plan` (nothing planned today). The list and detail also give `unacknowledgedUnwell`,
+and each report its `acknowledgedAt` and `acknowledgedBy`. The list sorts by the most urgent reason, then the latest unwell report, then the longest
 without activity.
 
 Plan changes never rewrite the past. Unchanged items keep their row; starting today, an exercise

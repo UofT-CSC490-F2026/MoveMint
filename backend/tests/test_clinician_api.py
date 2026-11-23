@@ -201,3 +201,78 @@ def test_changing_a_target_from_a_later_date_leaves_today_alone(clinician_client
         {"exerciseId": "calf_raise", "target": {"reps": 12}, "minutes": 2}]})
     db.expire_all()
     assert db.get(models.PlanItem, calf.id).target_reps == 10
+
+
+# --------------------------------------------------------------------------------------- acknowledgement
+
+def report(db, user, when, **extra):
+    row = models.UnwellReport(patient_id=user.id, reported_at=when, **extra)
+    db.add(row)
+    db.commit()
+    return row
+
+
+def test_acknowledging_clears_the_flag_only_when_all_are_seen(clinician_client, clinician, db, clock):
+    user = make_patient(db, clinician, "Ada")
+    for day in range(7):  # otherwise on track, so "unwell" is the only reason
+        for item in items(db, user):
+            done(db, user, item, NOW - timedelta(days=day))
+    first = report(db, user, NOW - timedelta(days=2), exercise_id="calf_raise")
+    second = report(db, user, NOW - timedelta(hours=3))
+    listed = clinician_client.get("/api/patients").json()["patients"][0]
+    assert listed["reasons"] == ["unwell"] and listed["unacknowledgedUnwell"] == 2
+
+    response = clinician_client.post(f"/api/patients/{user.id}/unwell-reports/{first.id}/acknowledge")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["unacknowledgedUnwell"] == 1
+    assert body["report"]["acknowledgedAt"] == "2026-11-23T15:00:00+00:00"
+    assert body["report"]["acknowledgedBy"] == {"id": str(clinician.id), "firstName": "Lee"}
+    assert clinician_client.get("/api/patients").json()["patients"][0]["reasons"] == ["unwell"]
+
+    clinician_client.post(f"/api/patients/{user.id}/unwell-reports/{second.id}/acknowledge")
+    listed = clinician_client.get("/api/patients").json()["patients"][0]
+    assert listed["reasons"] == [] and listed["unacknowledgedUnwell"] == 0
+    assert listed["last7Days"]["unwellReports"] == 2  # still counted, just no longer flagged
+
+    detail = clinician_client.get(f"/api/patients/{user.id}").json()
+    assert detail["reasons"] == [] and detail["unacknowledgedUnwell"] == 0
+    assert all(r["acknowledgedBy"]["firstName"] == "Lee" for r in detail["unwellReports"])
+
+
+def test_an_old_unacknowledged_report_still_flags(clinician_client, clinician, db, clock):
+    user = make_patient(db, clinician, "Ada")
+    for day in range(7):
+        for item in items(db, user):
+            done(db, user, item, NOW - timedelta(days=day))
+    report(db, user, NOW - timedelta(days=30))
+    listed = clinician_client.get("/api/patients").json()["patients"][0]
+    assert listed["reasons"] == ["unwell"] and listed["last7Days"]["unwellReports"] == 0
+
+
+def test_acknowledging_twice_keeps_the_first(clinician_client, clinician, db, clock):
+    user = make_patient(db, clinician, "Ada")
+    row = report(db, user, NOW - timedelta(hours=1))
+    clinician_client.post(f"/api/patients/{user.id}/unwell-reports/{row.id}/acknowledge")
+    clock["now"] = NOW + timedelta(hours=2)
+    again = clinician_client.post(f"/api/patients/{user.id}/unwell-reports/{row.id}/acknowledge").json()
+    assert again["report"]["acknowledgedAt"] == "2026-11-23T15:00:00+00:00"
+
+
+def test_acknowledge_is_limited_to_own_patients_and_their_reports(app, clinician_client, clinician, db, bearer, clock,
+                                                                  patient_client):
+    mine = make_patient(db, clinician, "Mine")
+    other = models.User(role="clinician", first_name="Other", cognito_sub="sub-other-clinician")
+    db.add(other)
+    db.flush()
+    theirs = make_patient(db, other, "Theirs")
+    their_report = report(db, theirs, NOW)
+    my_report = report(db, mine, NOW)
+    # another clinician's patient, and a report that isn't this patient's: both 404
+    assert clinician_client.post(f"/api/patients/{theirs.id}/unwell-reports/{their_report.id}/acknowledge").status_code == 404
+    assert clinician_client.post(f"/api/patients/{mine.id}/unwell-reports/{their_report.id}/acknowledge").status_code == 404
+    assert clinician_client.post(f"/api/patients/{mine.id}/unwell-reports/999999/acknowledge").status_code == 404
+    # patients can't acknowledge anything
+    assert patient_client.post(f"/api/patients/{mine.id}/unwell-reports/{my_report.id}/acknowledge").status_code == 403
+    db.expire_all()
+    assert db.get(models.UnwellReport, their_report.id).acknowledged_at is None

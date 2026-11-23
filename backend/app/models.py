@@ -151,6 +151,9 @@ class UnwellReport(Base):
     exercise_id: Mapped[str | None] = mapped_column(String(64))
     details: Mapped[dict | None] = mapped_column(JSONType)      # what was done so far, e.g. {"sides": [...]}
     reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Set when their clinician has seen it. Until then the patient stays flagged "Felt unwell".
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
 class Session(Base):

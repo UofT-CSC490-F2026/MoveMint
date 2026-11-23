@@ -5,7 +5,7 @@ from sqlalchemy import select
 from backend.app import models
 from backend.app.config import Settings
 from backend.app.main import create_app
-from backend.app.migrate import handler
+from backend.app.migrate import ALEMBIC_INI, handler
 
 from .conftest import TEST_DATABASE_URL, migrate
 
@@ -15,12 +15,19 @@ def env():
     return {"DATABASE_URL": TEST_DATABASE_URL}
 
 
+def head_revision():
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    return ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_current_head()
+
+
 def test_upgrade_and_current(engine, env):
+    head = head_revision()
     migrate(engine, "base")
     result = handler({"command": "upgrade"}, environ=env)
-    assert result == {"ok": True, "command": "upgrade", "from": None, "revision": "0002"}
-    assert handler({}, environ=env)["from"] == "0002"  # upgrade is the default, and repeatable
-    assert handler({"command": "current"}, environ=env) == {"ok": True, "command": "current", "revision": "0002"}
+    assert result == {"ok": True, "command": "upgrade", "from": None, "revision": head}
+    assert handler({}, environ=env)["from"] == head  # upgrade is the default, and repeatable
+    assert handler({"command": "current"}, environ=env) == {"ok": True, "command": "current", "revision": head}
 
 
 def test_add_clinician(db, env):

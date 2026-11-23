@@ -5,6 +5,8 @@ API doesn't reveal who exists.
   GET /api/patients                    own patients, the ones needing attention first, with the reasons
   GET /api/patients/{id}?days=28       one patient: plan, progress, recent results and unwell reports
   PUT /api/patients/{id}/plan          a new plan from a date (today or later) onward
+  POST /api/patients/{id}/unwell-reports/{report_id}/acknowledge
+                                       mark an unwell report as seen (the "Felt unwell" flag stays until then)
 
 Responses use camelCase like the patient endpoints. Times are ISO 8601 in UTC; days are the
 patient's calendar days in their own time zone.
@@ -17,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .deps import ApiError, get_db, require_clinician
 from .models import ExerciseResult, Patient, PlanItem, UnwellReport, User
@@ -27,8 +29,9 @@ from .patient_api import (EXERCISE_ID, CamelModel, Target, active_items, as_utc,
 
 router = APIRouter(prefix="/api")
 
-# Who needs attention, most urgent first. Each is a plain rule over the last 7 days, so the
-# dashboard can say exactly why someone is near the top.
+# Who needs attention, most urgent first, so the dashboard can say exactly why someone is near the top.
+# "unwell" = any unwell report their clinician hasn't acknowledged yet, however old; the others are
+# rules over the last 7 days.
 ATTENTION_WINDOW_DAYS = 7
 LOW_ADHERENCE = 0.5
 REASONS = ("unwell", "no_activity", "low_adherence", "no_plan")
@@ -43,11 +46,11 @@ def own_patient(db, clinician, patient_id):
     return user, row
 
 
-def attention(progress, has_plan):
-    """Reasons (most urgent first) from a 7-day progress view."""
+def attention(progress, has_plan, unacknowledged):
+    """Reasons (most urgent first) from a 7-day progress view and the count of unacknowledged reports."""
     totals = progress["totals"]
     reasons = []
-    if totals["unwellReports"]:
+    if unacknowledged:
         reasons.append("unwell")
     if has_plan and totals["activeDays"] == 0:
         reasons.append("no_activity")
@@ -56,6 +59,18 @@ def attention(progress, has_plan):
     if not has_plan:
         reasons.append("no_plan")
     return reasons
+
+
+def unacknowledged_count(db, patient_id):
+    return db.scalar(select(func.count()).select_from(UnwellReport)
+                     .where(UnwellReport.patient_id == patient_id, UnwellReport.acknowledged_at.is_(None)))
+
+
+def report_view(report, acknowledger=None):
+    return {"id": report.id, "reportedAt": as_utc(report.reported_at), "exerciseId": report.exercise_id,
+            "planItemId": report.plan_item_id, "details": report.details,
+            "acknowledgedAt": as_utc(report.acknowledged_at),
+            "acknowledgedBy": {"id": str(acknowledger.id), "firstName": acknowledger.first_name} if acknowledger else None}
 
 
 def plan_item_view(item):
@@ -76,10 +91,12 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
         has_plan = bool(active_items(db, user.id, today))
         last_unwell = db.scalar(select(UnwellReport.reported_at).where(UnwellReport.patient_id == user.id)
                                 .order_by(UnwellReport.reported_at.desc()).limit(1))
+        unacknowledged = unacknowledged_count(db, user.id)
         totals = progress["totals"]
         patients.append({
             "id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
-            "reasons": attention(progress, has_plan),
+            "reasons": attention(progress, has_plan, unacknowledged),
+            "unacknowledgedUnwell": unacknowledged,
             "lastActivityAt": progress["lastActivityAt"], "lastUnwellAt": as_utc(last_unwell),
             "last7Days": {"planned": totals["planned"], "done": totals["done"], "adherence": totals["adherence"],
                           "activeDays": totals["activeDays"], "unwellReports": totals["unwellReports"]},
@@ -113,17 +130,20 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
     progress = progress_view(db, user, patient, days, now)
     week = progress_view(db, user, patient, ATTENTION_WINDOW_DAYS, now)
     report_rows = list(reports)
+    acknowledgers = {u.id: u for u in db.scalars(select(User).where(
+        User.id.in_({r.acknowledged_by for r in report_rows if r.acknowledged_by})))}
+    unacknowledged = unacknowledged_count(db, user.id)
     return {
         "patient": {"id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
                     "joinedAt": as_utc(user.created_at)},
-        "reasons": attention(week, bool(current)),
+        "reasons": attention(week, bool(current), unacknowledged),
+        "unacknowledgedUnwell": unacknowledged,
         "emergencyContact": contact_view(patient),
         "plan": {"today": today.isoformat(), "current": [plan_item_view(i) for i in current],
                  "upcoming": [plan_item_view(i) for i in upcoming]},
         "progress": progress,
         "recentResults": [{**result_view(r), "planItemId": r.plan_item_id} for r in results],
-        "unwellReports": [{"id": r.id, "reportedAt": as_utc(r.reported_at), "exerciseId": r.exercise_id,
-                           "planItemId": r.plan_item_id, "details": r.details} for r in report_rows],
+        "unwellReports": [report_view(r, acknowledgers.get(r.acknowledged_by)) for r in report_rows],
     }
 
 
@@ -202,3 +222,19 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
     db.commit()
     return {"startDate": start.isoformat(),
             "items": [plan_item_view(i) for i in active_items(db, user.id, start)]}
+
+
+@router.post("/patients/{patient_id}/unwell-reports/{report_id}/acknowledge")
+def acknowledge_unwell(patient_id: uuid.UUID, report_id: int, clinician=Depends(require_clinician),
+                       db=Depends(get_db)):
+    """Mark one unwell report as seen. Doing it again changes nothing (the first acknowledgement stands)."""
+    user, _ = own_patient(db, clinician, patient_id)
+    report = db.get(UnwellReport, report_id)
+    if report is None or report.patient_id != user.id:
+        raise ApiError(HTTPStatus.NOT_FOUND, "No such report.", "not_found")
+    if report.acknowledged_at is None:
+        report.acknowledged_at = patient_api.utcnow()
+        report.acknowledged_by = clinician.id
+        db.commit()
+    acknowledger = db.get(User, report.acknowledged_by) if report.acknowledged_by else None
+    return {"report": report_view(report, acknowledger), "unacknowledgedUnwell": unacknowledged_count(db, user.id)}
