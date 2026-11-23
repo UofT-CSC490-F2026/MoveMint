@@ -28,6 +28,9 @@ class Settings:
     # Unset: fetched once from Cognito's .well-known/jwks.json URL and cached.
     cognito_jwks_file: Path | None = None
     dev_keys_dir: Path = DEV_KEYS_DIR
+    # When set, every request must carry this value in the X-Origin-Secret header. CloudFront adds it,
+    # so a public Lambda function URL only answers requests that came through CloudFront.
+    origin_secret: str | None = None
 
     @classmethod
     def from_env(cls, environ=None):
@@ -52,4 +55,5 @@ class Settings:
             cognito_app_client_id=env.get("COGNITO_APP_CLIENT_ID"),
             cognito_jwks_file=Path(jwks_file) if jwks_file else None,
             dev_keys_dir=Path(env["DEV_KEYS_DIR"]) if env.get("DEV_KEYS_DIR") else DEV_KEYS_DIR,
+            origin_secret=env.get("ORIGIN_SECRET") or None,
         )

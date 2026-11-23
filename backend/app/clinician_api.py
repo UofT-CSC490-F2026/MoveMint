@@ -1,0 +1,204 @@
+"""Clinician endpoints (build step 6). A clinician sees only their own patients: patients.clinician_id,
+set when the patient redeemed that clinician's referral code. Anyone else's patient is a 404, so the
+API doesn't reveal who exists.
+
+  GET /api/patients                    own patients, the ones needing attention first, with the reasons
+  GET /api/patients/{id}?days=28       one patient: plan, progress, recent results and unwell reports
+  PUT /api/patients/{id}/plan          a new plan from a date (today or later) onward
+
+Responses use camelCase like the patient endpoints. Times are ISO 8601 in UTC; days are the
+patient's calendar days in their own time zone.
+"""
+
+from datetime import date, timedelta
+from http import HTTPStatus
+import uuid
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import Field, model_validator
+from sqlalchemy import select
+
+from .deps import ApiError, get_db, require_clinician
+from .models import ExerciseResult, Patient, PlanItem, UnwellReport, User
+from . import patient_api
+from .patient_api import (EXERCISE_ID, CamelModel, Target, active_items, as_utc, contact_view, progress_view,
+                          result_view, target_view)
+
+router = APIRouter(prefix="/api")
+
+# Who needs attention, most urgent first. Each is a plain rule over the last 7 days, so the
+# dashboard can say exactly why someone is near the top.
+ATTENTION_WINDOW_DAYS = 7
+LOW_ADHERENCE = 0.5
+REASONS = ("unwell", "no_activity", "low_adherence", "no_plan")
+
+
+def own_patient(db, clinician, patient_id):
+    """(user, patients row) for one of this clinician's patients, else 404."""
+    row = db.get(Patient, patient_id)
+    user = db.get(User, patient_id) if row else None
+    if row is None or user is None or row.clinician_id != clinician.id:
+        raise ApiError(HTTPStatus.NOT_FOUND, "No such patient.", "not_found")
+    return user, row
+
+
+def attention(progress, has_plan):
+    """Reasons (most urgent first) from a 7-day progress view."""
+    totals = progress["totals"]
+    reasons = []
+    if totals["unwellReports"]:
+        reasons.append("unwell")
+    if has_plan and totals["activeDays"] == 0:
+        reasons.append("no_activity")
+    elif totals["adherence"] is not None and totals["adherence"] < LOW_ADHERENCE:
+        reasons.append("low_adherence")
+    if not has_plan:
+        reasons.append("no_plan")
+    return reasons
+
+
+def plan_item_view(item):
+    return {"id": item.id, "exerciseId": item.exercise_id, "target": target_view(item), "minutes": item.minutes,
+            "position": item.position, "startDate": item.start_date.isoformat(),
+            "endDate": item.end_date.isoformat() if item.end_date else None}
+
+
+@router.get("/patients")
+def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
+    now = patient_api.utcnow()
+    rows = db.execute(select(User, Patient).join(Patient, Patient.user_id == User.id)
+                      .where(Patient.clinician_id == clinician.id)).all()
+    patients = []
+    for user, patient in rows:
+        today = now.astimezone(ZoneInfo(patient.timezone)).date()
+        progress = progress_view(db, user, patient, ATTENTION_WINDOW_DAYS, now)
+        has_plan = bool(active_items(db, user.id, today))
+        last_unwell = db.scalar(select(UnwellReport.reported_at).where(UnwellReport.patient_id == user.id)
+                                .order_by(UnwellReport.reported_at.desc()).limit(1))
+        totals = progress["totals"]
+        patients.append({
+            "id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
+            "reasons": attention(progress, has_plan),
+            "lastActivityAt": progress["lastActivityAt"], "lastUnwellAt": as_utc(last_unwell),
+            "last7Days": {"planned": totals["planned"], "done": totals["done"], "adherence": totals["adherence"],
+                          "activeDays": totals["activeDays"], "unwellReports": totals["unwellReports"]},
+            "joinedAt": as_utc(user.created_at),
+        })
+
+    def order(entry):
+        rank = min((REASONS.index(r) for r in entry["reasons"]), default=len(REASONS))
+        # Within a reason: most recent unwell first, then longest without activity (never = first).
+        unwell = -(entry["lastUnwellAt"].timestamp()) if entry["lastUnwellAt"] else 0
+        active = entry["lastActivityAt"].timestamp() if entry["lastActivityAt"] else float("-inf")
+        return (rank, unwell, active, entry["firstName"].lower())
+
+    patients.sort(key=order)
+    return {"asOf": now, "windowDays": ATTENTION_WINDOW_DAYS, "patients": patients}
+
+
+@router.get("/patients/{patient_id}")
+def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365),
+                       clinician=Depends(require_clinician), db=Depends(get_db)):
+    user, patient = own_patient(db, clinician, patient_id)
+    now = patient_api.utcnow()
+    today = now.astimezone(ZoneInfo(patient.timezone)).date()
+    current = active_items(db, user.id, today)
+    upcoming = list(db.scalars(select(PlanItem).where(PlanItem.patient_id == user.id, PlanItem.start_date > today)
+                              .order_by(PlanItem.start_date, PlanItem.position, PlanItem.id)))
+    results = db.scalars(select(ExerciseResult).where(ExerciseResult.patient_id == user.id)
+                         .order_by(ExerciseResult.created_at.desc(), ExerciseResult.id.desc()).limit(20))
+    reports = db.scalars(select(UnwellReport).where(UnwellReport.patient_id == user.id)
+                         .order_by(UnwellReport.reported_at.desc(), UnwellReport.id.desc()).limit(20))
+    progress = progress_view(db, user, patient, days, now)
+    week = progress_view(db, user, patient, ATTENTION_WINDOW_DAYS, now)
+    report_rows = list(reports)
+    return {
+        "patient": {"id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
+                    "joinedAt": as_utc(user.created_at)},
+        "reasons": attention(week, bool(current)),
+        "emergencyContact": contact_view(patient),
+        "plan": {"today": today.isoformat(), "current": [plan_item_view(i) for i in current],
+                 "upcoming": [plan_item_view(i) for i in upcoming]},
+        "progress": progress,
+        "recentResults": [{**result_view(r), "planItemId": r.plan_item_id} for r in results],
+        "unwellReports": [{"id": r.id, "reportedAt": as_utc(r.reported_at), "exerciseId": r.exercise_id,
+                           "planItemId": r.plan_item_id, "details": r.details} for r in report_rows],
+    }
+
+
+class PlanItemIn(CamelModel):
+    exercise_id: str = Field(pattern=EXERCISE_ID)
+    target: Target
+    minutes: int = Field(ge=1, le=60)
+
+    @model_validator(mode="after")
+    def _one_target(self):
+        if (self.target.reps is None) == (self.target.seconds is None):
+            raise ValueError("target needs exactly one of reps or seconds")
+        return self
+
+
+class PlanIn(CamelModel):
+    items: list[PlanItemIn] = Field(max_length=12)  # empty = no exercises from that date
+    start_date: date | None = None  # default: the patient's today
+
+
+def same(item, new):
+    return (item.exercise_id == new.exercise_id and item.target_reps == new.target.reps
+            and item.target_seconds == new.target.seconds and item.minutes == new.minutes)
+
+
+@router.put("/patients/{patient_id}/plan")
+def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clinician), db=Depends(get_db)):
+    """Replace the plan from start_date on, without rewriting the past.
+
+    Items that stay the same are kept, so today's results still count against them. Starting today,
+    an exercise that stays in the plan also keeps its item when only its target or minutes change
+    (results store the target they were done against, so nothing is lost). Starting later, today's
+    plan is left exactly as it is. Dropped items end the day before start_date, or are removed if
+    they hadn't started yet.
+    """
+    user, patient = own_patient(db, clinician, patient_id)
+    today = patient_api.utcnow().astimezone(ZoneInfo(patient.timezone)).date()
+    start = body.start_date or today
+    if start < today:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "A plan can start today or later, not in the past.", "past_start")
+    if start > today + timedelta(days=365):
+        raise ApiError(HTTPStatus.BAD_REQUEST, "A plan can start at most a year ahead.", "far_start")
+
+    existing = active_items(db, user.id, start)
+    later = list(db.scalars(select(PlanItem).where(PlanItem.patient_id == user.id, PlanItem.start_date > start)))
+    unmatched = list(existing)
+    matches = {}
+    for index, new in enumerate(body.items):  # identical items first, so they keep their own row
+        match = next((item for item in unmatched if same(item, new)), None)
+        if match is not None:
+            unmatched.remove(match)
+            matches[index] = match
+    if start == today:
+        for index, new in enumerate(body.items):
+            if index not in matches:
+                match = next((item for item in unmatched if item.exercise_id == new.exercise_id), None)
+                if match is not None:
+                    unmatched.remove(match)
+                    match.target_reps, match.target_seconds = new.target.reps, new.target.seconds
+                    match.minutes = new.minutes
+                    matches[index] = match
+    for position, new in enumerate(body.items):
+        match = matches.get(position)
+        if match is not None:
+            match.position = position
+            match.end_date = None
+        else:
+            db.add(PlanItem(patient_id=user.id, exercise_id=new.exercise_id, position=position,
+                            target_reps=new.target.reps, target_seconds=new.target.seconds,
+                            minutes=new.minutes, start_date=start))
+    for item in unmatched + later:
+        if item.start_date < start:
+            item.end_date = start - timedelta(days=1)
+        else:
+            db.delete(item)  # never started: nothing to keep (results, if any, keep their data)
+    db.commit()
+    return {"startDate": start.isoformat(),
+            "items": [plan_item_view(i) for i in active_items(db, user.id, start)]}

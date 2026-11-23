@@ -304,8 +304,13 @@ def get_progress(days: int = Query(28, ge=1, le=365), context=Depends(get_patien
     """Planned vs done, day by day, newest last. Days with nothing planned say so (planned 0), and
     nothing is filled in for days with no data."""
     user, patient = context
+    return progress_view(db, user, patient, days, utcnow())
+
+
+def progress_view(db, user, patient, days, now):
+    """The /api/me/progress body for one patient; clinicians' views reuse it."""
     tz = ZoneInfo(patient.timezone)
-    last = utcnow().astimezone(tz).date()
+    last = now.astimezone(tz).date()
     first = last - timedelta(days=days - 1)
     start, _ = day_bounds(first, tz)
     _, end = day_bounds(last, tz)

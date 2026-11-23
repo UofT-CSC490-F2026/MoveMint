@@ -1,0 +1,203 @@
+from datetime import date, datetime, timedelta, timezone
+import uuid
+
+from fastapi.testclient import TestClient
+import pytest
+from sqlalchemy import select
+
+from backend.app import models, patient_api
+
+NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)  # 10:00 in Toronto
+TODAY = date(2026, 11, 23)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    state = {"now": NOW}
+    monkeypatch.setattr(patient_api, "utcnow", lambda: state["now"])
+    return state
+
+
+def make_patient(db, clinician, name, *, plan=True, contact=False):
+    user = models.User(role="patient", first_name=name, cognito_sub=f"sub-{name.lower()}",
+                       participant_id=f"p{uuid.uuid4().hex[:16]}")
+    db.add(user)
+    db.flush()
+    db.add(models.Patient(user_id=user.id, clinician_id=clinician.id if clinician else None,
+                          emergency_contact_name="Sam" if contact else None,
+                          emergency_contact_phone="416-555-0199" if contact else None))
+    if plan:
+        db.add_all([models.PlanItem(patient_id=user.id, exercise_id="calf_raise", position=0, target_reps=10,
+                                    minutes=2, start_date=TODAY - timedelta(days=14)),
+                    models.PlanItem(patient_id=user.id, exercise_id="one_leg_stand", position=1, target_seconds=10,
+                                    minutes=2, start_date=TODAY - timedelta(days=14))])
+    db.commit()
+    return user
+
+
+def items(db, user):
+    return list(db.scalars(select(models.PlanItem).where(models.PlanItem.patient_id == user.id)
+                           .order_by(models.PlanItem.start_date, models.PlanItem.position)))
+
+
+def done(db, user, item, when, feeling=None):
+    db.add(models.ExerciseResult(patient_id=user.id, plan_item_id=item.id, exercise_id=item.exercise_id,
+                                 kind="hold" if item.target_seconds else "reps", mode="manual",
+                                 sides=[{"side": None, "reps": 10, "seconds": 0}], feeling=feeling, created_at=when))
+    db.commit()
+
+
+# ---------------------------------------------------------------------------------------------------- list
+
+def test_list_sorted_by_who_needs_attention(clinician_client, clinician, db, clock):
+    ok = make_patient(db, clinician, "Ok")
+    low = make_patient(db, clinician, "Low")
+    quiet = make_patient(db, clinician, "Quiet")
+    unwell = make_patient(db, clinician, "Unwell")
+    noplan = make_patient(db, clinician, "Noplan", plan=False)
+    for day in range(7):  # Ok: everything, every day
+        for item in items(db, ok):
+            done(db, ok, item, NOW - timedelta(days=day))
+    done(db, low, items(db, low)[0], NOW - timedelta(days=1))  # Low: 1 of 14
+    for day in range(7):
+        for item in items(db, unwell):
+            done(db, unwell, item, NOW - timedelta(days=day))
+    db.add(models.UnwellReport(patient_id=unwell.id, reported_at=NOW - timedelta(days=2)))
+    db.commit()
+
+    body = clinician_client.get("/api/patients").json()
+    assert body["windowDays"] == 7
+    order = [(p["firstName"], p["reasons"]) for p in body["patients"]]
+    assert order == [("Unwell", ["unwell"]), ("Quiet", ["no_activity"]), ("Low", ["low_adherence"]),
+                     ("Noplan", ["no_plan"]), ("Ok", [])]
+    low_row = next(p for p in body["patients"] if p["firstName"] == "Low")
+    assert low_row["last7Days"] == {"planned": 14, "done": 1, "adherence": 0.071, "activeDays": 1, "unwellReports": 0}
+    assert next(p for p in body["patients"] if p["firstName"] == "Quiet")["lastActivityAt"] is None
+
+
+def test_only_own_patients(app, clinician_client, clinician, db, bearer, clock):
+    mine = make_patient(db, clinician, "Mine")
+    other = models.User(role="clinician", first_name="Other", cognito_sub="sub-other-clinician")
+    db.add(other)
+    db.flush()
+    theirs = make_patient(db, other, "Theirs")
+    make_patient(db, None, "Nobody")
+    assert [p["firstName"] for p in clinician_client.get("/api/patients").json()["patients"]] == ["Mine"]
+    assert clinician_client.get(f"/api/patients/{theirs.id}").status_code == 404
+    assert clinician_client.put(f"/api/patients/{theirs.id}/plan", json={"items": []}).status_code == 404
+    assert clinician_client.get(f"/api/patients/{uuid.uuid4()}").status_code == 404
+    other_client = TestClient(app, headers=bearer("sub-other-clinician"))
+    assert other_client.get(f"/api/patients/{mine.id}").status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/api/patients", f"/api/patients/{uuid.uuid4()}"])
+def test_clinicians_only(client, patient_client, path):
+    assert client.get(path).status_code == 401
+    assert patient_client.get(path).status_code == 403
+
+
+# -------------------------------------------------------------------------------------------------- detail
+
+def test_patient_detail(clinician_client, clinician, db, clock):
+    user = make_patient(db, clinician, "Ada", contact=True)
+    first = items(db, user)[0]
+    done(db, user, first, NOW - timedelta(hours=1), feeling="hard")
+    db.add(models.UnwellReport(patient_id=user.id, plan_item_id=first.id, exercise_id="calf_raise",
+                               details={"note": "dizzy"}, reported_at=NOW - timedelta(minutes=30)))
+    db.commit()
+    body = clinician_client.get(f"/api/patients/{user.id}", params={"days": 7}).json()
+    assert body["patient"]["firstName"] == "Ada" and body["patient"]["timezone"] == "America/Toronto"
+    assert body["reasons"] == ["unwell", "low_adherence"]  # 1 of 14 planned in the last 7 days
+    assert body["emergencyContact"]["name"] == "Sam"
+    assert [i["exerciseId"] for i in body["plan"]["current"]] == ["calf_raise", "one_leg_stand"]
+    assert body["plan"]["upcoming"] == [] and body["plan"]["today"] == "2026-11-23"
+    assert len(body["progress"]["days"]) == 7 and body["progress"]["days"][-1]["done"] == 1
+    assert body["recentResults"][0]["feeling"] == "hard" and body["recentResults"][0]["planItemId"] == first.id
+    assert body["unwellReports"][0]["details"] == {"note": "dizzy"}
+
+
+# ---------------------------------------------------------------------------------------------------- plan
+
+def test_new_plan_keeps_unchanged_items_and_todays_progress(clinician_client, clinician, db, clock, bearer, app):
+    user = make_patient(db, clinician, "Ada")
+    calf, hold = items(db, user)
+    done(db, user, calf, NOW - timedelta(hours=1))
+    response = clinician_client.put(f"/api/patients/{user.id}/plan", json={"items": [
+        {"exerciseId": "sit_to_stand", "target": {"reps": 8}, "minutes": 3},
+        {"exerciseId": "calf_raise", "target": {"reps": 10}, "minutes": 2}]})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["startDate"] == "2026-11-23"
+    assert [(i["exerciseId"], i["position"]) for i in body["items"]] == [("sit_to_stand", 0), ("calf_raise", 1)]
+    assert body["items"][1]["id"] == calf.id  # kept, not recreated
+    db.expire_all()
+    assert db.get(models.PlanItem, hold.id).end_date == TODAY - timedelta(days=1)  # dropped: history kept
+    # The patient's Today: calf raise still done, the new exercise is next.
+    today = TestClient(app, headers=bearer(user.cognito_sub)).get("/api/today").json()
+    assert [(i["exerciseId"], i["status"]) for i in today["plan"]] == [("sit_to_stand", "next"), ("calf_raise", "done")]
+
+
+def test_future_plan_leaves_today_alone(clinician_client, clinician, db, clock):
+    user = make_patient(db, clinician, "Ada")
+    monday = TODAY + timedelta(days=7)
+    body = clinician_client.put(f"/api/patients/{user.id}/plan", json={
+        "startDate": monday.isoformat(), "items": [{"exerciseId": "calf_raise", "target": {"reps": 15}, "minutes": 3}]}).json()
+    assert body["startDate"] == monday.isoformat() and body["items"][0]["target"] == {"reps": 15}
+    detail = clinician_client.get(f"/api/patients/{user.id}").json()
+    assert len(detail["plan"]["current"]) == 2  # today unchanged
+    assert [i["startDate"] for i in detail["plan"]["upcoming"]] == [monday.isoformat()]
+    assert all(i["endDate"] == (monday - timedelta(days=1)).isoformat() for i in detail["plan"]["current"])
+    # Changing the future plan again replaces the not-yet-started item rather than stacking another.
+    clinician_client.put(f"/api/patients/{user.id}/plan", json={
+        "startDate": monday.isoformat(), "items": [{"exerciseId": "calf_raise", "target": {"reps": 12}, "minutes": 3}]})
+    upcoming = clinician_client.get(f"/api/patients/{user.id}").json()["plan"]["upcoming"]
+    assert [i["target"] for i in upcoming] == [{"reps": 12}]
+
+
+def test_empty_plan_means_rest(clinician_client, clinician, db, clock, bearer, app):
+    user = make_patient(db, clinician, "Ada")
+    tomorrow = (TODAY + timedelta(days=1)).isoformat()
+    assert clinician_client.put(f"/api/patients/{user.id}/plan", json={"items": [], "startDate": tomorrow}).status_code == 200
+    clock["now"] = NOW + timedelta(days=1)
+    assert TestClient(app, headers=bearer(user.cognito_sub)).get("/api/today").json()["plan"] == []
+    # No plan from today; the week before still shows as missed.
+    assert clinician_client.get("/api/patients").json()["patients"][0]["reasons"] == ["low_adherence", "no_plan"]
+
+
+@pytest.mark.parametrize("body, status, code", [
+    ({"items": [], "startDate": "2026-11-22"}, 400, "past_start"),
+    ({"items": [], "startDate": "2028-01-01"}, 400, "far_start"),
+    ({"items": [{"exerciseId": "calf_raise", "target": {}, "minutes": 2}]}, 422, "invalid_request"),
+    ({"items": [{"exerciseId": "calf_raise", "target": {"reps": 5, "seconds": 5}, "minutes": 2}]}, 422, "invalid_request"),
+    ({"items": [{"exerciseId": "calf_raise", "target": {"reps": 5}, "minutes": 0}]}, 422, "invalid_request"),
+    ({"items": [{"exerciseId": "Calf!", "target": {"reps": 5}, "minutes": 2}]}, 422, "invalid_request"),
+], ids=["past", "far", "no-target", "two-targets", "zero-minutes", "bad-id"])
+def test_plan_validation(clinician_client, clinician, db, clock, body, status, code):
+    user = make_patient(db, clinician, "Ada")
+    response = clinician_client.put(f"/api/patients/{user.id}/plan", json=body)
+    assert response.status_code == status and response.json()["code"] == code
+
+
+def test_changing_a_target_today_keeps_it_done(clinician_client, clinician, db, clock, bearer, app):
+    user = make_patient(db, clinician, "Ada")
+    calf, hold = items(db, user)
+    done(db, user, calf, NOW - timedelta(hours=1))
+    body = clinician_client.put(f"/api/patients/{user.id}/plan", json={"items": [
+        {"exerciseId": "calf_raise", "target": {"reps": 12}, "minutes": 3},
+        {"exerciseId": "one_leg_stand", "target": {"seconds": 10}, "minutes": 2}]}).json()
+    assert body["items"][0]["id"] == calf.id and body["items"][0]["target"] == {"reps": 12}
+    today = TestClient(app, headers=bearer(user.cognito_sub)).get("/api/today").json()
+    assert [(i["exerciseId"], i["target"], i["status"]) for i in today["plan"]] == [
+        ("calf_raise", {"reps": 12}, "done"), ("one_leg_stand", {"seconds": 10}, "next")]
+    # What she actually did is unchanged: the result keeps the target it was done against.
+    assert db.scalar(select(models.ExerciseResult)).sides[0]["reps"] == 10
+
+
+def test_changing_a_target_from_a_later_date_leaves_today_alone(clinician_client, clinician, db, clock):
+    user = make_patient(db, clinician, "Ada")
+    calf, _ = items(db, user)
+    later = (TODAY + timedelta(days=3)).isoformat()
+    clinician_client.put(f"/api/patients/{user.id}/plan", json={"startDate": later, "items": [
+        {"exerciseId": "calf_raise", "target": {"reps": 12}, "minutes": 2}]})
+    db.expire_all()
+    assert db.get(models.PlanItem, calf.id).target_reps == 10

@@ -14,6 +14,8 @@ Done so far:
   sign-in screens and idle timeout are on `movemint-frontend`.
 - Step 4 (backend): the `patients` table (clinician, emergency contact, time zone; migration 0002) and
   the patient endpoints that replace the frontend mocks. See "Patient endpoints".
+- Step 6 (backend): clinician endpoints (patient list by need for attention, patient detail, plan
+  changes), a Lambda handler for migrations and admin tasks, and an optional CloudFront origin check.
 
 ## Run it locally
 
@@ -100,6 +102,34 @@ notified yet (alert delivery is a cloud-track step). The frontend's "We have let
 should change to match until then. `kind: "walk"` isn't accepted yet (the frontend registry allows it,
 but no exercise uses it); it needs a `steps` target first.
 
+## Clinician endpoints
+
+All need a signed-in clinician, and show only their own patients (the ones who redeemed their
+codes); anyone else's patient is a 404. camelCase, ISO 8601 times, patients' own calendar days.
+
+| Endpoint | What |
+|---|---|
+| `GET /api/patients` | `{asOf, windowDays: 7, patients: [{id, firstName, reasons, last7Days, lastActivityAt, lastUnwellAt, ...}]}`, most urgent first |
+| `GET /api/patients/{id}?days=28` | `patient`, `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults` and `unwellReports` |
+| `PUT /api/patients/{id}/plan` | `{items: [{exerciseId, target: {reps} or {seconds}, minutes}], startDate?}` → the plan from `startDate` (default: the patient's today; never in the past, at most a year ahead) |
+
+`reasons`, most urgent first, over the last 7 days: `unwell` (any unwell report), `no_activity`
+(has a plan, did nothing), `low_adherence` (done ÷ planned under 50%), `no_plan` (nothing planned
+today). The list sorts by the most urgent reason, then the latest unwell report, then the longest
+without activity.
+
+Plan changes never rewrite the past. Unchanged items keep their row; starting today, an exercise
+that stays keeps its row even if its target changes, so anything already done today stays done.
+Dropped items end the day before; items that hadn't started are removed.
+
+## Running on Lambda
+
+- API: `backend.app.main.handler`.
+- Admin tasks: a second function from the same image with `backend.app.migrate.handler`, invoked
+  from the console or CLI only: `{"command": "upgrade"}` (default), `"current"`,
+  `{"command": "add-clinician", "firstName": ..., "cognitoSub": ...}`, and `"seed"` (only with
+  `ALLOW_SEED=true`). See `docs/backend-handover.md` for the rest of the deploy.
+
 ## Settings
 
 | Variable | Default | Used for |
@@ -109,6 +139,8 @@ but no exercise uses it); it needs a `steps` target first.
 | `AUTH_MODE` | `cognito` | `dev` = local token stand-in |
 | `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID` | — | Which pool and app client to trust |
 | `COGNITO_JWKS_FILE` | fetched from Cognito | Bundled public keys (for Lambda in the VPC) |
+| `ORIGIN_SECRET` | unset (off) | When set, every request needs this value in `X-Origin-Secret` (CloudFront adds it), so a public function URL only answers CloudFront |
+| `ALLOW_SEED` | unset | `true` lets the migrate handler's `seed` command run (dev only) |
 | `FRONTEND_CONFIG` | `a2/envs/.env.configs.local` | `.env` file with the `FRONTEND_*` paths; `none` = environment only (Lambda) |
 | `FRONTEND_*_URI` | from that file | Override landing / silver / gold locations (local paths or `s3://`) |
 
@@ -153,6 +185,8 @@ run without Docker: `TEST_DATABASE_URL=sqlite:///test.db pytest backend` (Postgr
 app/main.py       FastAPI app, session routes, error handling, Mangum handler
 app/accounts.py   /api/me, patient sign-up, referral codes
 app/patient_api.py  today, results, unwell reports, emergency contact, progress
+app/clinician_api.py  patient list, patient detail, plan changes
+app/migrate.py    Lambda handler for migrations, adding clinicians, dev seed
 app/auth.py       access-token checks (Cognito, or the dev stand-in)
 app/deps.py       database session, signed-in user, role checks
 app/dev_auth.py   local Cognito stand-in: python -m backend.app.dev_auth token <sub>
