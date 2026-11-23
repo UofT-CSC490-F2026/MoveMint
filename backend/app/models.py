@@ -8,7 +8,7 @@ import secrets
 import uuid
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Uuid,
+from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, Uuid,
                         func)
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
@@ -171,4 +171,30 @@ class Session(Base):
     status: Mapped[str] = mapped_column(String(16), default="processed")
     # The exact POST /api/sessions response, returned again by GET /api/sessions.
     summary: Mapped[dict] = mapped_column(JSONType)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClinicianNote(Base):
+    """A clinician's note on a patient. Add-only: never edited or deleted, so the record stays honest;
+    a correction is a new note."""
+
+    __tablename__ = "clinician_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    author_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlanChange(Base):
+    """One saved plan change: who, when, from which day, and the plan as it was sent."""
+
+    __tablename__ = "plan_changes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    author_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    start_date: Mapped[date] = mapped_column(Date)
+    items: Mapped[list] = mapped_column(JSONType)  # [{"exerciseId", "target", "minutes"}] in order
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

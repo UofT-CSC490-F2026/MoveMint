@@ -110,8 +110,10 @@ codes); anyone else's patient is a 404. camelCase, ISO 8601 times, patients' own
 | Endpoint | What |
 |---|---|
 | `GET /api/patients` | `{asOf, windowDays: 7, patients: [{id, firstName, reasons, last7Days, lastActivityAt, lastUnwellAt, ...}]}`, most urgent first |
-| `GET /api/patients/{id}?days=28` | `patient`, `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults` and `unwellReports` |
+| `GET /api/patients/{id}?days=28` | `patient`, `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults`, `unwellReports` and `notes`, last 10 `planHistory` |
 | `POST /api/patients/{id}/unwell-reports/{reportId}/acknowledge` | Mark a report as seen → `{report, unacknowledgedUnwell}`; repeating it keeps the first acknowledgement |
+| `GET` / `POST /api/patients/{id}/notes` | Clinician notes, newest first; `POST {body}` (1–2000 characters) → 201. Add-only: no edit or delete, a correction is a new note |
+| `GET /api/patients/{id}/plan/history` | Every saved plan change, newest first: `{startDate, items, createdAt, author}` |
 | `PUT /api/patients/{id}/plan` | `{items: [{exerciseId, target: {reps} or {seconds}, minutes}], startDate?}` → the plan from `startDate` (default: the patient's today; never in the past, at most a year ahead) |
 
 `reasons`, most urgent first: `unwell` (an unwell report nobody has acknowledged yet, however old),
@@ -152,6 +154,8 @@ Dropped items end the day before; items that hadn't started are removed.
 |---|---|
 | `users` | patients and clinicians; each patient gets a random `participant_id` (never their id or email) |
 | `patients` | per patient: their clinician (who issued their code), emergency contact, time zone |
+| `clinician_notes` | notes on a patient, with author and time; never edited or deleted |
+| `plan_changes` | each saved plan change: author, time, start date, the plan as sent |
 | `referral_codes` | codes a clinician creates and a patient redeems once (step 3) |
 | `plan_items` | one exercise in a patient's plan: target reps *or* seconds, minutes, active dates |
 | `exercise_results` | what `saveExerciseResult()` sends: sides, mode, feeling, optional camera `session_id` |

@@ -276,3 +276,71 @@ def test_acknowledge_is_limited_to_own_patients_and_their_reports(app, clinician
     assert patient_client.post(f"/api/patients/{mine.id}/unwell-reports/{my_report.id}/acknowledge").status_code == 403
     db.expire_all()
     assert db.get(models.UnwellReport, their_report.id).acknowledged_at is None
+
+
+# ---------------------------------------------------------------------------------- notes and plan history
+
+def test_notes_are_added_with_author_and_listed_newest_first(clinician_client, clinician, db, clock):
+    user = make_patient(db, clinician, "Ada")
+    first = clinician_client.post(f"/api/patients/{user.id}/notes", json={"body": "  Knee sore after calf raises.  "})
+    assert first.status_code == 201
+    assert first.json() == {"id": first.json()["id"], "body": "Knee sore after calf raises.",
+                            "createdAt": "2026-11-23T15:00:00+00:00", "author": {"id": str(clinician.id), "firstName": "Lee"}}
+    clock["now"] = NOW + timedelta(days=1)
+    clinician_client.post(f"/api/patients/{user.id}/notes", json={"body": "Called: knee fine now."})
+    notes = clinician_client.get(f"/api/patients/{user.id}/notes").json()
+    assert [n["body"] for n in notes] == ["Called: knee fine now.", "Knee sore after calf raises."]
+    assert [n["body"] for n in clinician_client.get(f"/api/patients/{user.id}").json()["notes"]] == [
+        "Called: knee fine now.", "Knee sore after calf raises."]
+
+
+@pytest.mark.parametrize("body", [{"body": ""}, {"body": "   "}, {"body": "x" * 2001}, {}])
+def test_note_validation(clinician_client, clinician, db, clock, body):
+    user = make_patient(db, clinician, "Ada")
+    response = clinician_client.post(f"/api/patients/{user.id}/notes", json=body)
+    assert response.status_code == 422 and response.json()["code"] == "invalid_request"
+
+
+def test_notes_cannot_be_edited_or_deleted(clinician_client, clinician, db, clock):
+    user = make_patient(db, clinician, "Ada")
+    note = clinician_client.post(f"/api/patients/{user.id}/notes", json={"body": "First"}).json()
+    assert clinician_client.put(f"/api/patients/{user.id}/notes", json={"body": "x"}).status_code == 404
+    assert clinician_client.delete(f"/api/patients/{user.id}/notes").status_code == 404
+    assert clinician_client.get(f"/api/patients/{user.id}/notes").json()[0]["id"] == note["id"]
+
+
+def test_plan_changes_are_recorded(clinician_client, clinician, db, clock):
+    user = make_patient(db, clinician, "Ada")
+    assert clinician_client.get(f"/api/patients/{user.id}/plan/history").json() == []
+    clinician_client.put(f"/api/patients/{user.id}/plan", json={"items": [
+        {"exerciseId": "calf_raise", "target": {"reps": 12}, "minutes": 3}]})
+    clock["now"] = NOW + timedelta(hours=1)
+    later = (TODAY + timedelta(days=7)).isoformat()
+    clinician_client.put(f"/api/patients/{user.id}/plan", json={"startDate": later, "items": []})
+    history = clinician_client.get(f"/api/patients/{user.id}/plan/history").json()
+    assert [(h["startDate"], h["items"]) for h in history] == [
+        (later, []), ("2026-11-23", [{"exerciseId": "calf_raise", "target": {"reps": 12}, "minutes": 3}])]
+    assert history[1]["author"] == {"id": str(clinician.id), "firstName": "Lee"}
+    assert history[1]["createdAt"] == "2026-11-23T15:00:00+00:00"
+    assert len(clinician_client.get(f"/api/patients/{user.id}").json()["planHistory"]) == 2
+
+
+def test_a_refused_plan_change_is_not_recorded(clinician_client, clinician, db, clock):
+    user = make_patient(db, clinician, "Ada")
+    assert clinician_client.put(f"/api/patients/{user.id}/plan", json={"items": [], "startDate": "2026-01-01"}).status_code == 400
+    assert clinician_client.get(f"/api/patients/{user.id}/plan/history").json() == []
+
+
+def test_notes_and_history_are_limited_to_own_patients(app, clinician_client, clinician, db, bearer, clock, patient_client):
+    other = models.User(role="clinician", first_name="Other", cognito_sub="sub-other-clinician")
+    db.add(other)
+    db.flush()
+    theirs = make_patient(db, other, "Theirs")
+    for method, path, body in [("get", "notes", None), ("post", "notes", {"body": "hi"}), ("get", "plan/history", None)]:
+        call = getattr(clinician_client, method)
+        response = call(f"/api/patients/{theirs.id}/{path}", **({"json": body} if body else {}))
+        assert response.status_code == 404
+    mine = make_patient(db, clinician, "Mine")
+    assert patient_client.get(f"/api/patients/{mine.id}/notes").status_code == 403
+    assert patient_client.post(f"/api/patients/{mine.id}/notes", json={"body": "hi"}).status_code == 403
+    assert db.scalars(select(models.ClinicianNote)).all() == []

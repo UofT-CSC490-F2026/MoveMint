@@ -7,6 +7,9 @@ API doesn't reveal who exists.
   PUT /api/patients/{id}/plan          a new plan from a date (today or later) onward
   POST /api/patients/{id}/unwell-reports/{report_id}/acknowledge
                                        mark an unwell report as seen (the "Felt unwell" flag stays until then)
+  GET  /api/patients/{id}/notes        clinicians' notes on the patient, newest first
+  POST /api/patients/{id}/notes        add a note (notes are never edited or deleted)
+  GET  /api/patients/{id}/plan/history every saved plan change: who, when, from which day, the new plan
 
 Responses use camelCase like the patient endpoints. Times are ISO 8601 in UTC; days are the
 patient's calendar days in their own time zone.
@@ -18,11 +21,11 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from sqlalchemy import func, select
 
 from .deps import ApiError, get_db, require_clinician
-from .models import ExerciseResult, Patient, PlanItem, UnwellReport, User
+from .models import ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, UnwellReport, User
 from . import patient_api
 from .patient_api import (EXERCISE_ID, CamelModel, Target, active_items, as_utc, contact_view, progress_view,
                           result_view, target_view)
@@ -71,6 +74,39 @@ def report_view(report, acknowledger=None):
             "planItemId": report.plan_item_id, "details": report.details,
             "acknowledgedAt": as_utc(report.acknowledged_at),
             "acknowledgedBy": {"id": str(acknowledger.id), "firstName": acknowledger.first_name} if acknowledger else None}
+
+
+def authors(db, rows, attribute="author_id"):
+    """{user id: User} for the people who wrote these rows, in one query."""
+    ids = {getattr(row, attribute) for row in rows if getattr(row, attribute)}
+    return {u.id: u for u in db.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
+
+
+def person(user):
+    return {"id": str(user.id), "firstName": user.first_name} if user else None
+
+
+def note_view(note, author):
+    return {"id": note.id, "body": note.body, "createdAt": as_utc(note.created_at), "author": person(author)}
+
+
+def change_view(change, author):
+    return {"id": change.id, "startDate": change.start_date.isoformat(), "items": change.items,
+            "createdAt": as_utc(change.created_at), "author": person(author)}
+
+
+def recent_notes(db, patient_id, limit):
+    rows = list(db.scalars(select(ClinicianNote).where(ClinicianNote.patient_id == patient_id)
+                           .order_by(ClinicianNote.created_at.desc(), ClinicianNote.id.desc()).limit(limit)))
+    names = authors(db, rows)
+    return [note_view(row, names.get(row.author_id)) for row in rows]
+
+
+def recent_changes(db, patient_id, limit):
+    rows = list(db.scalars(select(PlanChange).where(PlanChange.patient_id == patient_id)
+                           .order_by(PlanChange.created_at.desc(), PlanChange.id.desc()).limit(limit)))
+    names = authors(db, rows)
+    return [change_view(row, names.get(row.author_id)) for row in rows]
 
 
 def plan_item_view(item):
@@ -144,6 +180,8 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
         "progress": progress,
         "recentResults": [{**result_view(r), "planItemId": r.plan_item_id} for r in results],
         "unwellReports": [report_view(r, acknowledgers.get(r.acknowledged_by)) for r in report_rows],
+        "notes": recent_notes(db, user.id, 20),
+        "planHistory": recent_changes(db, user.id, 10),
     }
 
 
@@ -219,6 +257,9 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
             item.end_date = start - timedelta(days=1)
         else:
             db.delete(item)  # never started: nothing to keep (results, if any, keep their data)
+    # The history entry goes in the same commit as the change, so the two can't disagree.
+    db.add(PlanChange(patient_id=user.id, author_id=clinician.id, start_date=start, created_at=patient_api.utcnow(),
+                      items=[item.model_dump(by_alias=True, exclude_none=True) for item in body.items]))
     db.commit()
     return {"startDate": start.isoformat(),
             "items": [plan_item_view(i) for i in active_items(db, user.id, start)]}
@@ -238,3 +279,36 @@ def acknowledge_unwell(patient_id: uuid.UUID, report_id: int, clinician=Depends(
         db.commit()
     acknowledger = db.get(User, report.acknowledged_by) if report.acknowledged_by else None
     return {"report": report_view(report, acknowledger), "unacknowledgedUnwell": unacknowledged_count(db, user.id)}
+
+
+class NoteIn(CamelModel):
+    body: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("body")
+    @classmethod
+    def _not_blank(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("body is empty")
+        return value
+
+
+@router.get("/patients/{patient_id}/notes")
+def list_notes(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
+    user, _ = own_patient(db, clinician, patient_id)
+    return recent_notes(db, user.id, 500)
+
+
+@router.post("/patients/{patient_id}/notes", status_code=HTTPStatus.CREATED)
+def add_note(patient_id: uuid.UUID, body: NoteIn, clinician=Depends(require_clinician), db=Depends(get_db)):
+    user, _ = own_patient(db, clinician, patient_id)
+    note = ClinicianNote(patient_id=user.id, author_id=clinician.id, body=body.body, created_at=patient_api.utcnow())
+    db.add(note)
+    db.commit()
+    return note_view(note, clinician)
+
+
+@router.get("/patients/{patient_id}/plan/history")
+def plan_history(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
+    user, _ = own_patient(db, clinician, patient_id)
+    return recent_changes(db, user.id, 500)
