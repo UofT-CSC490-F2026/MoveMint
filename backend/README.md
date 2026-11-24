@@ -54,7 +54,7 @@ from our `users` table, looked up by the token's `sub`.
 | Endpoint | Who | What |
 |---|---|---|
 | `GET /api/me` | anyone signed in | `{id, role, first_name}`; 403 `not_registered` if they haven't signed up |
-| `POST /api/patients` | new Cognito account | `{referral_code, first_name}`: redeems the code, creates the patient with a random `participant_id` |
+| `POST /api/patients` | new Cognito account | `{referral_code, first_name, timezone?}`: redeems the code, creates the patient with a random `participant_id`; `timezone` (the browser's IANA zone) defaults to `America/Toronto` |
 | `POST /api/referral-codes` | clinician | new 8-character code, `{days_valid}` 1–90, default 14 |
 | `GET /api/referral-codes` | clinician | their codes with status (`active` / `redeemed` / `expired`) and patient |
 | `POST /api/referral-codes/{code}/expire` | clinician | stop an unused code from working |
@@ -92,6 +92,7 @@ ISO 8601 in UTC.
 | `saveExerciseResult(result)` | `POST /api/results` → 201 | Same body the mock gets (`exerciseId, kind, mode, target, sides, stoppedEarly, startedAt, endedAt, feeling`) plus `planIndex` **or** `planItemId`, optional `sessionId` (a camera upload of theirs). Returns today's plan, updated, like the mock |
 | `reportUnwell(report)` | `POST /api/alerts/unwell` → 201 | `{exerciseId?, planIndex?/planItemId?, sides?, note?}`. Always saved, even with a stale plan reference. Returns `{id, reportedAt, alertSent: false, careTeam, emergencyContact}` |
 | (new) | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | `{name, phone, relationship?}` or `null`; phone is 7–15 digits |
+| (new) | `PUT /api/me/timezone` | `{timezone}`: an IANA name such as `America/Toronto`. Changes which calendar day results count for; past results keep their exact times |
 | (new) | `GET /api/me/progress?days=28` | `days: [{date, planned, done, extra, unwell}]` oldest first, `totals` (adherence = done ÷ planned, `null` with nothing planned), `byExercise`, `lastActivityAt` |
 
 Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `unknown_session`,

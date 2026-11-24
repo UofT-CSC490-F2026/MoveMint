@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .deps import ApiError, get_claims, get_current_user, get_db, require_clinician
-from .models import Patient, ReferralCode, User, new_participant_id
+from .models import DEFAULT_TIMEZONE, Patient, ReferralCode, User, known_timezone, new_participant_id
 
 router = APIRouter(prefix="/api")
 
@@ -65,6 +65,15 @@ def code_view(code, patient=None):
 class SignupIn(BaseModel):
     referral_code: str = Field(min_length=1, max_length=32)
     first_name: str = Field(min_length=1, max_length=100)
+    # The browser's zone (Intl.DateTimeFormat().resolvedOptions().timeZone), so "today" is their day.
+    timezone: str | None = Field(None, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def _zone(cls, value):
+        if value is not None and not known_timezone(value):
+            raise ValueError("timezone must be an IANA name such as America/Toronto")
+        return value
 
     @field_validator("first_name")
     @classmethod
@@ -107,7 +116,7 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_d
     try:
         db.flush()
         # Their clinician is whoever gave them the code.
-        db.add(Patient(user_id=user.id, clinician_id=code.clinician_id))
+        db.add(Patient(user_id=user.id, clinician_id=code.clinician_id, timezone=body.timezone or DEFAULT_TIMEZONE))
         code.patient_id, code.redeemed_at = user.id, now()
         db.commit()
     except IntegrityError:

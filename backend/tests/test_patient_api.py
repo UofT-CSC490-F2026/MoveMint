@@ -289,3 +289,41 @@ def test_seed_fills_in_a_backfilled_margaret(db):
     row = db.get(models.Patient, margaret.id)
     db.refresh(row)
     assert row.clinician_id is not None and row.emergency_contact_phone == "416-555-0142"
+
+
+# ------------------------------------------------------------------------------------------------ time zone
+
+def test_patient_changes_time_zone(patient_client, plan, clock):
+    clock["now"] = datetime(2026, 11, 24, 5, 0, tzinfo=timezone.utc)  # 00:00 Toronto (24th), 23:00 Regina (23rd)
+    assert patient_client.get("/api/today").json()["date"] == "2026-11-24"
+    response = patient_client.put("/api/me/timezone", json={"timezone": "America/Regina"})
+    assert response.status_code == 200 and response.json() == {"timezone": "America/Regina"}
+    today = patient_client.get("/api/today").json()
+    assert today["date"] == "2026-11-23" and today["timezone"] == "America/Regina"
+    assert patient_client.get("/api/me/progress", params={"days": 1}).json()["timezone"] == "America/Regina"
+
+
+@pytest.mark.parametrize("zone", ["Mars/Olympus", "localtime", "", "America/Toronto; DROP TABLE", "x" * 65])
+def test_time_zone_must_be_a_real_iana_name(patient_client, zone):
+    response = patient_client.put("/api/me/timezone", json={"timezone": zone})
+    assert response.status_code == 422 and response.json()["code"] == "invalid_request"
+
+
+def test_clinicians_cannot_set_a_patient_time_zone(clinician_client, client):
+    assert clinician_client.put("/api/me/timezone", json={"timezone": "UTC"}).status_code == 403
+    assert client.put("/api/me/timezone", json={"timezone": "UTC"}).status_code == 401
+
+
+def test_sign_up_takes_the_browsers_time_zone(client, bearer, db, clinician):
+    import uuid
+    for code in ("ZONE2345", "ZONE6789"):
+        db.add(models.ReferralCode(code=code, clinician_id=clinician.id,
+                                   expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
+    db.commit()
+    me = client.post("/api/patients", json={"referral_code": "ZONE2345", "first_name": "Vic", "timezone": "America/Vancouver"},
+                     headers=bearer("sub-vic")).json()
+    assert db.get(models.Patient, uuid.UUID(me["id"])).timezone == "America/Vancouver"
+    bad = client.post("/api/patients", json={"referral_code": "ZONE6789", "first_name": "Bo", "timezone": "Nowhere/Here"},
+                      headers=bearer("sub-bo2"))
+    assert bad.status_code == 422
+    assert db.scalar(select(models.User).where(models.User.cognito_sub == "sub-bo2")) is None

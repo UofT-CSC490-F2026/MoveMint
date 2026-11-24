@@ -6,7 +6,8 @@ exercise_id is a plain string matching frontend/src/data/exercises.js, so there 
 from datetime import date, datetime
 import secrets
 import uuid
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from functools import cache
+from zoneinfo import available_timezones
 
 from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, Uuid,
                         func)
@@ -20,6 +21,20 @@ KINDS = ("reps", "hold")
 FEELINGS = ("easy", "just_right", "hard")
 # Where "today" is worked out for a patient's plan and progress. The project is in Toronto.
 DEFAULT_TIMEZONE = "America/Toronto"
+
+
+@cache
+def _known_zones():
+    # available_timezones() can include system files that aren't zones ("localtime", "posixrules")
+    # and duplicate trees ("posix/...", "right/..."), depending on the machine.
+    not_zones = {"localtime", "posixrules", "Factory"}
+    return frozenset(name for name in available_timezones()
+                     if name not in not_zones and not name.startswith(("posix/", "right/")))
+
+
+def known_timezone(name):
+    """True for a real IANA zone name such as America/Toronto (not file names like "localtime")."""
+    return isinstance(name, str) and name in _known_zones()
 
 
 def _in(column, values):
@@ -73,10 +88,8 @@ class Patient(Base):
 
     @validates("timezone")
     def _known_timezone(self, key, value):
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise ValueError(f"Unknown time zone: {value!r}") from None
+        if not known_timezone(value):
+            raise ValueError(f"Unknown time zone: {value!r}")
         return value
 
 

@@ -6,6 +6,7 @@
   GET    /api/me/emergency-contact    the patient's emergency contact, or null
   PUT    /api/me/emergency-contact    set it
   DELETE /api/me/emergency-contact    remove it
+  PUT    /api/me/timezone             change the time zone "today" is worked out in
   GET    /api/me/progress?days=28     day by day: planned, done, unwell; totals; per exercise
 
 Requests and responses use the frontend's camelCase names (exerciseId, stoppedEarly...), so each mock in
@@ -26,7 +27,7 @@ from pydantic.alias_generators import to_camel
 from sqlalchemy import or_, select
 
 from .deps import ApiError, get_db, require_patient
-from .models import ExerciseResult, Patient, PlanItem, Session, UnwellReport, User
+from .models import ExerciseResult, Patient, PlanItem, Session, UnwellReport, User, known_timezone
 
 router = APIRouter(prefix="/api")
 
@@ -119,6 +120,17 @@ class EmergencyContactIn(CamelModel):
         digits = sum(ch.isdigit() for ch in value)
         if not PHONE.fullmatch(value) or not 7 <= digits <= 15:
             raise ValueError("phone should be 7 to 15 digits, e.g. 416-555-0142")
+        return value
+
+
+class TimezoneIn(CamelModel):
+    timezone: str = Field(min_length=1, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def _zone(cls, value):
+        if not known_timezone(value):
+            raise ValueError("timezone must be an IANA name such as America/Toronto")
         return value
 
 
@@ -297,6 +309,15 @@ def delete_emergency_contact(context=Depends(get_patient), db=Depends(get_db)):
     patient.emergency_contact_relationship = None
     db.commit()
     return None
+
+
+@router.put("/me/timezone")
+def set_timezone(body: TimezoneIn, context=Depends(get_patient), db=Depends(get_db)):
+    """Past results keep their exact time; only which calendar day they count for follows the new zone."""
+    _, patient = context
+    patient.timezone = body.timezone
+    db.commit()
+    return {"timezone": patient.timezone}
 
 
 @router.get("/me/progress")
