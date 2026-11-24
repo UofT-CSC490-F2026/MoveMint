@@ -147,6 +147,47 @@ export async function uploadSession(payload) {
   return request("/api/sessions", { method: "POST", body: JSON.stringify(payload) });
 }
 
+// -------------------------------------------------------------------------------------------- time zone
+
+/** This browser's IANA zone (e.g. "America/Vancouver"), or null if it can't tell. */
+export function browserTimeZone() {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof zone === "string" && zone.includes("/") ? zone : null;
+  } catch {
+    return null;
+  }
+}
+
+const TZ_KEY = "movemint.mock.timezone";
+
+function readMockTimeZone() {
+  try {
+    return sessionStorage.getItem(TZ_KEY) ?? "America/Toronto";
+  } catch {
+    return "America/Toronto";
+  }
+}
+
+/** The zone the patient's days follow. Real: from GET /api/today. */
+export async function getTimeZone() {
+  if (!USE_MOCKS) return (await request("/api/today")).timezone;
+  await wait(MOCK_DELAY_MS);
+  return readMockTimeZone();
+}
+
+/** Change it. Resolves to the saved zone. Real: PUT /api/me/timezone. */
+export async function setTimeZone(timezone) {
+  if (!USE_MOCKS) return (await request("/api/me/timezone", { method: "PUT", body: { timezone } })).timezone;
+  await wait(MOCK_DELAY_MS);
+  try {
+    sessionStorage.setItem(TZ_KEY, timezone);
+  } catch {
+    // memory only
+  }
+  return timezone;
+}
+
 // --------------------------------------------------------------------------------- emergency contact
 
 const CONTACT_KEY = "movemint.mock.contact";
@@ -231,10 +272,23 @@ const CODE_ERRORS = {
   code_expired: "This code has expired. Ask your care team for a new one.",
 };
 
-/** Finish a new patient's sign-up with their care team's code. Real: POST /api/patients. */
+/**
+ * Finish a new patient's sign-up with their care team's code. Sends this browser's time zone so "today"
+ * is their day; if the server doesn't know that zone, it signs up without it (Toronto) rather than fail.
+ * Real: POST /api/patients.
+ */
 export async function signUpPatient({ referralCode, firstName }) {
   const body = { referral_code: referralCode, first_name: firstName };
-  if (!USE_MOCKS) return request("/api/patients", { method: "POST", body });
+  if (!USE_MOCKS) {
+    const timezone = browserTimeZone();
+    if (!timezone) return request("/api/patients", { method: "POST", body });
+    try {
+      return await request("/api/patients", { method: "POST", body: { ...body, timezone } });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 422) return request("/api/patients", { method: "POST", body });
+      throw error;
+    }
+  }
   const { sub, data } = await mockSignedInProfile();
   if (data.profiles[sub]) throw new ApiError(409, "already_registered", "This account is already set up.");
   const status = MOCK_CODES[referralCode.replace(/[\s-]/g, "").toUpperCase()] ?? "invalid_code";
@@ -257,7 +311,7 @@ function readClinic() {
   } catch {
     // fall through
   }
-  return { codes: structuredClone(MOCK_CODES_FOR_CLINICIAN), plans: {}, acks: {} };
+  return { codes: structuredClone(MOCK_CODES_FOR_CLINICIAN), plans: {}, acks: {}, notes: {}, history: {} };
 }
 
 function writeClinic(data) {
@@ -315,8 +369,11 @@ export async function getPatientDetail(id, days = 28) {
   await wait(MOCK_DELAY_MS);
   const detail = mockPatientDetail(id, days);
   if (!detail) throw new ApiError(404, "not_found", "No such patient.");
-  withAcks(detail, readClinic().acks);
-  const saved = readClinic().plans[id];
+  const clinic = readClinic();
+  withAcks(detail, clinic.acks);
+  detail.notes = [...(clinic.notes?.[id] ?? []), ...detail.notes];
+  detail.planHistory = [...(clinic.history?.[id] ?? []), ...detail.planHistory];
+  const saved = clinic.plans[id];
   if (saved && saved.startDate <= detail.plan.today) detail.plan.current = saved.items;
   else if (saved) detail.plan.upcoming = saved.items;
   return detail;
@@ -333,8 +390,26 @@ export async function savePlan(id, plan) {
   const items = plan.items.map((item, position) => ({ id: position + 100, ...item, position, startDate, endDate: null }));
   const data = readClinic();
   data.plans[id] = { startDate, items };
+  data.history ??= {};
+  data.history[id] = [{ id: Date.now(), startDate, items: plan.items, createdAt: new Date().toISOString(), author: MOCK_CLINICIAN },
+    ...(data.history[id] ?? [])];
   writeClinic(data);
   return { startDate, items };
+}
+
+/**
+ * Add a note on a patient (1–2000 characters). Notes can't be edited or deleted. Resolves to the note
+ * { id, body, createdAt, author }. Real: POST /api/patients/{id}/notes.
+ */
+export async function addNote(patientId, body) {
+  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(patientId)}/notes`, { method: "POST", body: { body } });
+  await wait(MOCK_DELAY_MS);
+  const note = { id: Date.now(), body: body.trim(), createdAt: new Date().toISOString(), author: MOCK_CLINICIAN };
+  const data = readClinic();
+  data.notes ??= {};
+  data.notes[patientId] = [note, ...(data.notes[patientId] ?? [])];
+  writeClinic(data);
+  return note;
 }
 
 /** The clinician's referral codes, newest first. Real: GET /api/referral-codes. */

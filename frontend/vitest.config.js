@@ -3,6 +3,10 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
+// Every machine runs the tests in the same time zone, so dates and the browser's zone (sent at
+// sign-up) don't depend on whose laptop it is. Set before the test workers start, which inherit it.
+process.env.TZ = "America/Toronto";
+
 export default defineConfig({
   plugins: [react()],
   test: {

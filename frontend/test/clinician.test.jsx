@@ -215,3 +215,78 @@ describe("acknowledging unwell reports", () => {
     expect(screen.queryByText("Felt unwell", { selector: "li" })).toBeNull();
   });
 });
+
+describe("notes and plan history", () => {
+  it("add a note: empty is refused, saved notes go on top with the author", async () => {
+    const user = userEvent.setup();
+    await start("/clinician/patients/00000000-0000-4000-8000-000000000011");
+    await h1("Margaret");
+    const notes = screen.getByRole("region", { name: "Notes" });
+    expect(within(notes).getByText(/Started the Otago programme/)).toBeInTheDocument();
+    await user.click(within(notes).getByRole("button", { name: "Save note" }));
+    expect(within(notes).getByRole("alert")).toHaveTextContent("Write something first.");
+    const box = within(notes).getByLabelText("Add a note about Margaret");
+    expect(box).toHaveAccessibleDescription(/can’t be edited or deleted/);
+    const text = "Phoned Margaret.\nDizzy spell passed; keep balance work short.";
+    await user.type(box, text);
+    expect(within(notes).getByText(`${text.length} of 2000 characters`)).toBeInTheDocument();
+    await user.click(within(notes).getByRole("button", { name: "Save note" }));
+    expect(await within(notes).findByText("Note saved.", {}, T)).toBeInTheDocument();
+    expect(box).toHaveValue("");
+    const items = within(within(notes).getByRole("list", { name: "Notes, newest first" })).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent(/Lee ·.*Phoned Margaret\./);
+    expect(items[1]).toHaveTextContent(/Started the Otago programme/);
+  });
+
+  it("saving a plan adds an entry to the plan history", async () => {
+    const user = userEvent.setup();
+    await start("/clinician/patients/00000000-0000-4000-8000-000000000011");
+    await h1("Margaret");
+    expect(screen.getByText("No plan changes recorded yet.")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Change plan" }));
+    await h1("Change Margaret’s plan");
+    await user.click(screen.getByRole("button", { name: "Remove Sit to stand" }));
+    await user.click(screen.getByRole("button", { name: "Save plan" }));
+    await h1("Margaret");
+    await user.click(screen.getByText("Plan history (1)"));
+    const entry = screen.getByText(/Calf raises 10 times, 2 min · One leg stand 10 seconds each side, 2 min/);
+    expect(entry.closest("li")).toHaveTextContent(/Lee · from/);
+  });
+
+  it("real: a note is posted with the token, and a failed save keeps the text", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    const calls = [];
+    const detail = { patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
+      reasons: [], unacknowledgedUnwell: 0, emergencyContact: null, plan: { today: "2026-11-23", current: [], upcoming: [] },
+      progress: { from: "2026-10-27", to: "2026-11-23", timezone: "America/Toronto", days: [], totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 }, byExercise: [], lastActivityAt: null },
+      recentResults: [], unwellReports: [], notes: [], planHistory: [] };
+    let fail = true;
+    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
+      const key = `${init.method ?? "GET"} ${url}`;
+      calls.push({ key, body: init.body && JSON.parse(init.body), auth: init.headers?.Authorization });
+      const answer = {
+        "GET /api/me": [200, { id: "c1", role: "clinician", first_name: "Lee" }],
+        "GET /api/patients/p1?days=28": [200, detail],
+        "POST /api/patients/p1/notes": fail ? [500, { error: "boom" }] : [201, { id: 4, body: "Check in Friday.", createdAt: "2026-11-23T15:00:00+00:00", author: { id: "c1", firstName: "Lee" } }],
+      }[key] ?? [404, {}];
+      return new Response(JSON.stringify(answer[1]), { status: answer[0], headers: { "Content-Type": "application/json" } });
+    }));
+    const user = userEvent.setup();
+    const { default: App } = await import("../src/App.jsx");
+    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    render(<MemoryRouter initialEntries={["/clinician/patients/p1"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await h1("Ada");
+    const box = screen.getByLabelText("Add a note about Ada");
+    await user.type(box, "Check in Friday.");
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+    expect(await screen.findByText(/Couldn’t save the note. Your text is still here/, {}, T)).toBeInTheDocument();
+    expect(box).toHaveValue("Check in Friday.");
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+    expect(await screen.findByText("Note saved.", {}, T)).toBeInTheDocument();
+    const post = calls.filter((c) => c.key === "POST /api/patients/p1/notes").at(-1);
+    expect(post).toEqual({ key: "POST /api/patients/p1/notes", body: { body: "Check in Friday." }, auth: "Bearer tok" });
+  });
+});

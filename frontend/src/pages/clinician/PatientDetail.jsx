@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { acknowledgeUnwellReport, getPatientDetail } from "../../api/index.js";
+import { acknowledgeUnwellReport, addNote, getPatientDetail } from "../../api/index.js";
 import { describeTarget, getExercise } from "../../data/exercises.js";
 import { Flags, LoadState, SmallButton, ago, formatDate, formatDateTime, formatDay, percent } from "../../components/clinician/common.jsx";
 
@@ -33,7 +33,9 @@ export default function PatientDetail() {
   }
   if (state.status !== "ready") return <LoadState status={state.status} what="this patient" onRetry={load} />;
 
-  const { patient, reasons, unacknowledgedUnwell, emergencyContact, plan, progress, recentResults, unwellReports } = state.data;
+  const { patient, reasons, unacknowledgedUnwell, emergencyContact, plan, progress, recentResults, unwellReports, notes = [],
+    planHistory = [] } = state.data;
+  const noteAdded = (note) => setState((s) => ({ ...s, data: { ...s.data, notes: [note, ...(s.data.notes ?? [])] } }));
 
   // An acknowledgement updates this page in place (and the flag clears once none are left).
   const acknowledged = ({ report, unacknowledgedUnwell: left }) =>
@@ -93,7 +95,10 @@ export default function PatientDetail() {
             <PlanTable items={plan.upcoming} showStart />
           </>
         )}
+        <PlanHistory changes={planHistory} />
       </section>
+
+      <Notes patientId={patient.id} firstName={patient.firstName} notes={notes} onAdded={noteAdded} />
 
       <section aria-labelledby="trend-heading" className="flex flex-col gap-3">
         <h2 id="trend-heading" className="text-xl font-bold">
@@ -206,6 +211,116 @@ function PlanTable({ items, empty, showStart }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+const NOTE_MAX = 2000;
+
+/** Clinicians' notes, newest first. Add-only, so the record can be trusted. */
+function Notes({ patientId, firstName, notes, onAdded }) {
+  const [body, setBody] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState("");
+  const id = useId();
+
+  async function save(event) {
+    event.preventDefault();
+    if (!body.trim()) return setError("Write something first.");
+    setError("");
+    setSaved("");
+    setSaving(true);
+    try {
+      onAdded(await addNote(patientId, body.trim()));
+      setBody("");
+      setSaved("Note saved.");
+    } catch {
+      setError("Couldn’t save the note. Your text is still here; try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="notes-heading" className="flex flex-col gap-3">
+      <h2 id="notes-heading" className="text-xl font-bold">
+        Notes
+      </h2>
+      <form onSubmit={save} noValidate className="flex max-w-3xl flex-col gap-2">
+        <label htmlFor={`${id}-body`} className="font-bold">
+          Add a note about {firstName}
+        </label>
+        <p id={`${id}-hint`} className="text-ink-soft">
+          Notes can’t be edited or deleted. To correct one, add a new note.
+        </p>
+        <textarea
+          id={`${id}-body`}
+          rows={3}
+          maxLength={NOTE_MAX}
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={`${id}-hint ${id}-count${error ? ` ${id}-error` : ""}`}
+          className="rounded-control border-2 border-ink bg-ground p-3"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SmallButton type="submit" variant="primary" disabled={saving}>
+            {saving ? "Saving…" : "Save note"}
+          </SmallButton>
+          <span id={`${id}-count`} className="tabular text-ink-soft">
+            {body.length} of {NOTE_MAX} characters
+          </span>
+        </div>
+        {error && (
+          <p id={`${id}-error`} role="alert" className="font-bold">
+            {error}
+          </p>
+        )}
+        <p aria-live="polite" className="font-bold">{saved}</p>
+      </form>
+      {notes.length === 0 ? (
+        <p className="text-ink-soft">No notes yet.</p>
+      ) : (
+        <ol aria-label="Notes, newest first" className="flex max-w-3xl flex-col divide-y divide-ink/15">
+          {notes.map((note) => (
+            <li key={note.id} className="py-3">
+              <p className="text-ink-soft">
+                <span className="font-bold text-ink">{note.author?.firstName ?? "A former clinician"}</span> ·{" "}
+                {formatDateTime(note.createdAt)}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{note.body}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/** Who changed the plan, when, from which day, and to what. */
+function PlanHistory({ changes }) {
+  if (!changes.length) return <p className="text-ink-soft">No plan changes recorded yet.</p>;
+  return (
+    <details>
+      <summary className="min-h-11 cursor-pointer py-2 font-bold text-mint">Plan history ({changes.length})</summary>
+      <ol className="mt-1 flex max-w-3xl flex-col divide-y divide-ink/15">
+        {changes.map((change) => (
+          <li key={change.id} className="py-2">
+            <p>
+              <span className="font-bold">{formatDateTime(change.createdAt)}</span> ·{" "}
+              {change.author?.firstName ?? "A former clinician"} · from {formatDay(change.startDate)}
+            </p>
+            <p className="text-ink-soft">
+              {change.items.length === 0
+                ? "No exercises (rest days)"
+                : change.items
+                    .map((item) => `${exerciseName(item.exerciseId)} ${describeTarget(getExercise(item.exerciseId), item.target)}, ${item.minutes} min`)
+                    .join(" · ")}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

@@ -27,7 +27,9 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 | `reportUnwell()` | `POST /api/alerts/unwell` (saved, nobody notified yet) | mock unless `VITE_USE_MOCKS=false` |
 | `getEmergencyContact()`, `saveEmergencyContact()`, `removeEmergencyContact()` | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | mock unless `VITE_USE_MOCKS=false` |
 | `getProgress(days)` | `GET /api/me/progress` | mock unless `VITE_USE_MOCKS=false` |
+| `getTimeZone()`, `setTimeZone(zone)` | from `GET /api/today`; `PUT /api/me/timezone` | mock unless `VITE_USE_MOCKS=false` |
 | `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)`, `acknowledgeUnwellReport(id, reportId)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan`, `POST .../unwell-reports/{reportId}/acknowledge` | mock unless `VITE_USE_MOCKS=false` |
+| `addNote(patientId, body)` | `POST /api/patients/{id}/notes` (notes and plan history also come with the patient detail) | mock unless `VITE_USE_MOCKS=false` |
 | `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)` | `/api/referral-codes` | mock unless `VITE_USE_MOCKS=false` |
 | `getMe()` | `GET /api/me` | mock unless `VITE_USE_MOCKS=false` |
 | `signUpPatient()` | `POST /api/patients` | mock unless `VITE_USE_MOCKS=false` |
@@ -39,6 +41,10 @@ the API from the repo root with `uvicorn backend.app.main:app --reload --port 80
 Uploads need a signed-in patient: see Sign-in below.
 
 ## Sign-in
+
+Sign-up sends the browser's time zone, so "today" is the patient's own day (if the server doesn't know
+that zone, sign-up goes ahead with Toronto). Help shows the zone in plain words ("Eastern time
+(Toronto, Ottawa)"), offers this computer's zone when it differs, and lets people pick a Canadian zone.
 
 Signed out, people see Welcome → Sign in, or "I have a code" → one question per screen: code, first
 name, email, password, the 6-digit code from the email. Then the referral code is redeemed
@@ -71,15 +77,16 @@ own nav: Patients, Referral codes, Help. Denser than the patient app (16px body,
 - **Patients:** the list sorted by who needs attention, with the reason in words (felt unwell, no
   activity, low adherence, no plan); search by name and sort by column.
 - **Patient detail:** unwell reports, each with an Acknowledge button (the "Felt unwell" flag stays
-  until every report is acknowledged, and shows how many are left), today's and upcoming plan, a 28-day planned-vs-done chart with
+  until every report is acknowledged, and shows how many are left), today's and upcoming plan with
+  its history (who changed it, when, to what), notes (add-only, with author and time), a 28-day planned-vs-done chart with
   "Show as table", recent exercises, emergency contact.
 - **Change plan:** exercises in order (move up/down, remove, add), targets, minutes, a start date
   (today or later), and a preview of what the patient will see.
 - **Referral codes:** create (7–90 days), a large-print handout to copy or print, expire with a
   confirmation. Printing shows only the handout.
 
-Not built (no backend for them yet): patient age, clinician notes, sets/sides/assistance level and
-plan history, week-over-week trend arrows.
+Not built (no backend for them yet): patient age, sets/sides/assistance level, week-over-week trend
+arrows.
 
 ## Tests
 

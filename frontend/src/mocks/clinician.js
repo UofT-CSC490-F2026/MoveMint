@@ -61,6 +61,11 @@ export function mockPatientDetail(id, days = 28) {
             sessionId: null, planItemId: 3 },
         ]
       : [],
+    notes: row.firstName === "Margaret"
+      ? [{ id: 1, body: "Started the Otago programme. Goal: walk to the corner store without her cane by spring.",
+           createdAt: row.joinedAt, author: { id: "00000000-0000-4000-8000-000000000002", firstName: "Lee" } }]
+      : [],
+    planHistory: [],
     unwellReports: row.lastUnwellAt
       ? [{ id: 1, reportedAt: row.lastUnwellAt, exerciseId: "one_leg_stand", planItemId: 3,
            details: { sides: [{ side: "left", reps: 0, seconds: 4 }] }, acknowledgedAt: null, acknowledgedBy: null }]

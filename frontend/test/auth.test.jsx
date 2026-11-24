@@ -224,7 +224,8 @@ describe("real API with a dev token", () => {
     expect(calls.filter((c) => c.url === "/api/me")).toHaveLength(1);
     const post = calls.find((c) => c.init.method === "POST");
     expect(post.init.headers.Authorization).toBe("Bearer tok-new");
-    expect(JSON.parse(post.init.body)).toEqual({ referral_code: "DEMO2026", first_name: "Grace" });
+    // The browser's zone goes with it (the tests run in America/Toronto: see vitest.config.js).
+    expect(JSON.parse(post.init.body)).toEqual({ referral_code: "DEMO2026", first_name: "Grace", timezone: "America/Toronto" });
   });
 
   it("a code error from the backend is shown on the code step", async () => {

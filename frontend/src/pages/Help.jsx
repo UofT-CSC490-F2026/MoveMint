@@ -1,11 +1,24 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { getEmergencyContact } from "../api/index.js";
+import { browserTimeZone, getEmergencyContact, getTimeZone, setTimeZone } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import Button from "../components/Button.jsx";
 import { Notice } from "../components/TextField.jsx";
 
 const SAVED = { contact: "Saved. This is who we will show when you feel unwell.", removed: "Your emergency contact was removed." };
+
+// Canada's zones, by the city people know. Anything else (from the browser) is named by its city.
+const ZONES = [
+  ["America/Vancouver", "Pacific time (Vancouver)"],
+  ["America/Edmonton", "Mountain time (Edmonton, Calgary)"],
+  ["America/Regina", "Saskatchewan time (Regina)"],
+  ["America/Winnipeg", "Central time (Winnipeg)"],
+  ["America/Toronto", "Eastern time (Toronto, Ottawa)"],
+  ["America/Halifax", "Atlantic time (Halifax)"],
+  ["America/St_Johns", "Newfoundland time (St. John’s)"],
+];
+const city = (zone) => zone.split("/").at(-1).replaceAll("_", " ");
+const zoneName = (zone) => ZONES.find(([id]) => id === zone)?.[1] ?? `${city(zone)} time`;
 
 /** Open to everyone. Signed-in patients also see their emergency contact and can sign out here. */
 export default function Help() {
@@ -42,6 +55,7 @@ export default function Help() {
       </section>
 
       {patient && <ContactSection />}
+      {patient && <TimeZoneSection />}
 
       {(signedIn || status === "needsCode") && (
         <section aria-labelledby="account-heading" className="border-t-2 border-ink/15 pt-8">
@@ -70,7 +84,8 @@ function ContactSection() {
   useEffect(() => {
     let current = true;
     getEmergencyContact()
-      .then((contact) => current && setState({ status: "ready", contact }))
+      // Anything without a name and phone counts as no contact, so a bad answer can't break Help.
+      .then((contact) => current && setState({ status: "ready", contact: contact?.name && contact?.phone ? contact : null }))
       .catch(() => current && setState({ status: "error", contact: null }));
     return () => {
       current = false;
@@ -122,6 +137,111 @@ function ContactSection() {
           </Button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Which calendar day counts as "today" for their plan and progress. */
+function TimeZoneSection() {
+  const [zone, setZone] = useState(null);
+  const [status, setStatus] = useState("loading"); // loading | ready | error | saving
+  const [choosing, setChoosing] = useState(false);
+  const [choice, setChoice] = useState("");
+  const [message, setMessage] = useState("");
+  const here = browserTimeZone();
+
+  useEffect(() => {
+    let current = true;
+    getTimeZone()
+      .then((value) => current && (setZone(value), setStatus("ready")))
+      .catch(() => current && setStatus("error"));
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  async function save(next) {
+    setStatus("saving");
+    setMessage("");
+    try {
+      const saved = await setTimeZone(next);
+      setZone(saved);
+      setChoosing(false);
+      setMessage(`Saved. Your days now follow ${zoneName(saved).replace(/ \(.*\)$/, "")}.`);
+      setStatus("ready");
+    } catch {
+      setMessage("We couldn’t save that. Check that your internet is on, then try again.");
+      setStatus("ready");
+    }
+  }
+
+  // The saved zone and this computer's zone are always choices, even when they aren't Canadian.
+  const extra = [...new Set([zone, here])].filter((id) => id && !ZONES.some(([known]) => known === id));
+  const options = [...extra.map((id) => [id, zoneName(id)]), ...ZONES];
+  return (
+    <section aria-labelledby="zone-heading" className="flex flex-col gap-4">
+      <h2 id="zone-heading" className="text-title font-bold">
+        Your time zone
+      </h2>
+      {status === "loading" && (
+        <p aria-live="polite" aria-busy="true" className="text-lead text-ink-soft">
+          Getting your time zone…
+        </p>
+      )}
+      {status === "error" && (
+        <p role="alert" className="text-lead">
+          We could not load your time zone right now.
+        </p>
+      )}
+      {zone && status !== "loading" && (
+        <>
+          <p className="text-lead [text-wrap:pretty]">
+            Your days follow <strong>{zoneName(zone)}</strong>. This decides which day your exercises count for.
+          </p>
+          {here && here !== zone && !choosing && (
+            <div className="flex flex-col items-start gap-3 rounded-control border-4 border-mint bg-mint-pale p-5">
+              <p className="text-lead font-bold [text-wrap:pretty]">This computer is set to {zoneName(here)}.</p>
+              <Button variant="secondary" onClick={() => save(here)} disabled={status === "saving"}>
+                Use {city(here)} time
+              </Button>
+            </div>
+          )}
+          {choosing ? (
+            <form
+              onSubmit={(event) => (event.preventDefault(), save(choice))}
+              className="flex flex-col items-start gap-4"
+            >
+              <label className="flex flex-col gap-2 text-lead font-bold">
+                Choose your time zone
+                <select
+                  value={choice}
+                  onChange={(event) => setChoice(event.target.value)}
+                  className="min-h-16 rounded-control border-4 border-ink bg-ground px-4 text-lead font-normal"
+                >
+                  {options.map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex flex-wrap gap-4">
+                <Button type="submit" disabled={status === "saving"}>
+                  {status === "saving" ? "Saving…" : "Save"}
+                </Button>
+                <Button variant="secondary" onClick={() => setChoosing(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button variant="secondary" className="self-start" onClick={() => (setChoice(zone), setChoosing(true))}>
+              Change time zone
+            </Button>
+          )}
+        </>
+      )}
+      <p aria-live="polite" className="text-lead font-bold">{message}</p>
     </section>
   );
 }

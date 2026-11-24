@@ -21,5 +21,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  vi.restoreAllMocks(); // e.g. a faked browser time zone
   vi.resetModules();
 });

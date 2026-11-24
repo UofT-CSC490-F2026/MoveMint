@@ -134,3 +134,105 @@ describe("forgot password", () => {
     expect(await h1(/Margaret/)).toBeInTheDocument();
   });
 });
+
+describe("time zone", () => {
+  const fakeBrowserZone = (timeZone) => {
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function () {
+      return { ...real.call(this), timeZone };
+    });
+  };
+
+  it("Help names the zone in plain words and offers this computer's zone", async () => {
+    fakeBrowserZone("America/Vancouver");
+    const user = userEvent.setup();
+    await start("/help");
+    const section = await screen.findByRole("region", { name: "Your time zone" }, T);
+    expect(await within(section).findByText("Eastern time (Toronto, Ottawa)", {}, T)).toBeInTheDocument();
+    expect(within(section).getByText(/This computer is set to Pacific time \(Vancouver\)/)).toBeInTheDocument();
+    await user.click(within(section).getByRole("button", { name: "Use Vancouver time" }));
+    expect(await within(section).findByText("Saved. Your days now follow Pacific time.", {}, T)).toBeInTheDocument();
+    expect(within(section).getByText("Pacific time (Vancouver)")).toBeInTheDocument();
+    expect(within(section).queryByRole("button", { name: /Use .* time/ })).toBeNull();
+  });
+
+  it("choose a zone from the list", async () => {
+    fakeBrowserZone("America/Toronto");
+    const user = userEvent.setup();
+    await start("/help");
+    const section = await screen.findByRole("region", { name: "Your time zone" }, T);
+    await within(section).findByText("Eastern time (Toronto, Ottawa)", {}, T);
+    expect(within(section).queryByText(/This computer is set to/)).toBeNull();
+    await user.click(within(section).getByRole("button", { name: "Change time zone" }));
+    await user.selectOptions(within(section).getByLabelText("Choose your time zone"), "America/Regina");
+    await user.click(within(section).getByRole("button", { name: "Save" }));
+    expect(await within(section).findByText("Saved. Your days now follow Saskatchewan time.", {}, T)).toBeInTheDocument();
+  });
+
+  it("real: sign-up sends the browser's zone, and retries without it if the server refuses it", async () => {
+    fakeBrowserZone("Europe/Atlantis");
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok-new");
+    const posts = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
+      if (url === "/api/me") return new Response(JSON.stringify({ code: "not_registered" }), { status: 403 });
+      if (url === "/api/patients") {
+        const body = JSON.parse(init.body);
+        posts.push(body);
+        if (body.timezone) return new Response(JSON.stringify({ error: "bad zone", code: "invalid_request" }), { status: 422 });
+        return new Response(JSON.stringify({ id: "u1", role: "patient", first_name: "Vic" }), { status: 201 });
+      }
+      return new Response("{}", { status: 404 });
+    }));
+    const user = userEvent.setup();
+    const { default: App } = await import("../src/App.jsx");
+    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    render(<MemoryRouter initialEntries={["/"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await user.type(await screen.findByLabelText("Code from your care team", {}, T), "DEMO2026");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Your first name", {}, T), "Vic");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    expect(await h1(/Vic/)).toBeInTheDocument();
+    expect(posts).toEqual([
+      { referral_code: "DEMO2026", first_name: "Vic", timezone: "Europe/Atlantis" },
+      { referral_code: "DEMO2026", first_name: "Vic" },
+    ]);
+  });
+
+  it("real: saving the zone PUTs it", async () => {
+    fakeBrowserZone("America/Halifax");
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    const calls = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
+      calls.push({ key: `${init.method ?? "GET"} ${url}`, body: init.body && JSON.parse(init.body) });
+      const routes = {
+        "GET /api/me": { id: "u", role: "patient", first_name: "Ada" },
+        "GET /api/today": { date: "2026-11-24", timezone: "America/Toronto", patient: { firstName: "Ada" }, plan: [] },
+        "GET /api/me/emergency-contact": null,
+        "PUT /api/me/timezone": { timezone: "America/Halifax" },
+      };
+      const key = `${init.method ?? "GET"} ${url}`;
+      return new Response(JSON.stringify(key in routes ? routes[key] : {}), { status: key in routes ? 200 : 404 });
+    }));
+    const user = userEvent.setup();
+    await start("/help", { signedIn: false });
+    const section = await screen.findByRole("region", { name: "Your time zone" }, T);
+    await user.click(await within(section).findByRole("button", { name: "Use Halifax time" }, T));
+    expect(await within(section).findByText("Saved. Your days now follow Atlantic time.", {}, T)).toBeInTheDocument();
+    expect(calls.find((c) => c.key === "PUT /api/me/timezone").body).toEqual({ timezone: "America/Halifax" });
+  });
+});
+
+it("Help survives a malformed contact answer and offers to add one", async () => {
+  vi.stubEnv("VITE_USE_MOCKS", "false");
+  vi.stubEnv("VITE_DEV_TOKEN", "tok");
+  vi.stubGlobal("fetch", vi.fn(async (url) => {
+    const body = { "/api/me": { id: "u", role: "patient", first_name: "Ada" }, "/api/me/emergency-contact": {},
+      "/api/today": { date: "2026-11-24", timezone: "America/Toronto", patient: { firstName: "Ada" }, plan: [] } }[url];
+    return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404 });
+  }));
+  await start("/help", { signedIn: false });
+  expect(await screen.findByRole("link", { name: "Add someone to call" }, T)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Help" })).toBeInTheDocument();
+});
