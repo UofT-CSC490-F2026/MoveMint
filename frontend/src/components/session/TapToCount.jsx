@@ -342,7 +342,7 @@ function HoldPanel({ exercise, target, side, result, onChange, isLastSide, onNex
   );
 }
 
-function Paused({ kind, onCarryOn }) {
+export function Paused({ kind, onCarryOn }) {
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
   return (
@@ -362,7 +362,7 @@ function Paused({ kind, onCarryOn }) {
   );
 }
 
-function ConfirmStop({ onStop, onKeepGoing }) {
+export function ConfirmStop({ onStop, onKeepGoing }) {
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
   return (

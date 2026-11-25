@@ -6,6 +6,7 @@ import { useCamera } from "../lib/useCamera.js";
 import Button from "../components/Button.jsx";
 import CameraView from "../components/session/CameraView.jsx";
 import CameraSetup from "../components/session/CameraSetup.jsx";
+import LiveSession from "../components/session/LiveSession.jsx";
 import SafetyCheck from "../components/session/SafetyCheck.jsx";
 import Summary, { didAny } from "../components/session/Summary.jsx";
 import TapToCount from "../components/session/TapToCount.jsx";
@@ -13,7 +14,8 @@ import Unwell from "../components/session/Unwell.jsx";
 
 // A session is a fixed sequence of steps. Each step is its own component; this page decides
 // which one is showing, owns the camera (so it stays on from setup to the end), and saves the result.
-// Still to build for camera sessions: count-in and calibration, the live exercise view, landmark upload.
+// Camera sessions: camera setup, then LiveSession (count-in, calibration, live count). Still to build:
+// uploading the recording and showing the server's results (build step 6).
 const STEPS = {
   live: ["Safety check", "Camera setup", "Exercise", "Summary"],
   manual: ["Safety check", "Exercise", "Summary"],
@@ -58,6 +60,14 @@ export default function Session() {
   const steps = STEPS[mode];
   const stepLabel = (name) => `Step ${steps.indexOf(name) + 1} of ${steps.length}`;
 
+  const reportAndShowUnwell = (soFar) => {
+    camera.stop();
+    reportUnwell({ ...soFar, planIndex: stop?.index ?? null, planItemId: stop?.id ?? undefined })
+      .then(setUnwellAnswer)
+      .catch(() => setUnwellAnswer({ failed: true }));
+    setStep("unwell");
+  };
+
   const switchToManual = () => {
     camera.stop();
     setMode("manual");
@@ -84,7 +94,21 @@ export default function Session() {
         />
       );
     case "countin":
-      return <CountInNotBuilt exercise={exercise} camera={camera} onBack={() => setStep("camera")} onManual={switchToManual} />;
+      return (
+        <LiveSession
+          exercise={exercise}
+          target={target}
+          stepLabel={stepLabel("Exercise")}
+          camera={camera}
+          onFinish={(finished) => {
+            camera.stop(); // the camera turns off as soon as the exercise ends
+            setResult(finished);
+            setStep("summary");
+          }}
+          onUnwell={reportAndShowUnwell}
+          onManual={switchToManual}
+        />
+      );
     case "exercise":
       return (
         <TapToCount
@@ -95,12 +119,7 @@ export default function Session() {
             setResult(finished);
             setStep("summary");
           }}
-          onUnwell={(soFar) => {
-            reportUnwell({ ...soFar, planIndex: stop?.index ?? null, planItemId: stop?.id ?? undefined })
-              .then(setUnwellAnswer)
-              .catch(() => setUnwellAnswer({ failed: true }));
-            setStep("unwell");
-          }}
+          onUnwell={reportAndShowUnwell}
         />
       );
     case "summary":
@@ -113,7 +132,9 @@ export default function Session() {
           onSave={async (feeling) => {
             const index = stop?.index ?? null;
             if (didAny(result)) {
-              await saveExerciseResult({ ...result, planIndex: index, planItemId: stop?.id ?? undefined, feeling });
+              // The landmark recording is uploaded separately (build step 6), never inside the result.
+              const { recording, ...saved } = result; // eslint-disable-line no-unused-vars
+              await saveExerciseResult({ ...saved, planIndex: index, planItemId: stop?.id ?? undefined, feeling });
             }
             navigate("/", { state: { justCompleted: index } });
           }}
@@ -122,26 +143,6 @@ export default function Session() {
     default:
       return <Unwell answer={unwellAnswer} />;
   }
-}
-
-// Camera sessions stop here until the count-in and live exercise view are built.
-function CountInNotBuilt({ exercise, camera, onBack, onManual }) {
-  return (
-    <section className="flex max-w-3xl flex-col gap-6">
-      {camera.status === "ready" && <CameraView camera={camera} className="w-full max-w-xl" />}
-      <div>
-        <h1 className="text-display font-bold tracking-[-0.02em]">Get ready</h1>
-        <p className="mt-2 text-lead text-ink-soft">{exercise.name}</p>
-        <p className="mt-4 text-body text-ink-soft">The count-in and camera exercise are being built.</p>
-      </div>
-      <div className="flex flex-wrap gap-4">
-        <Button onClick={onManual}>Use tap-to-count instead</Button>
-        <Button variant="secondary" onClick={onBack}>
-          Back to camera setup
-        </Button>
-      </div>
-    </section>
-  );
 }
 
 function UnknownExercise() {
