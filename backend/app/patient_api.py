@@ -1,6 +1,6 @@
 """Patient endpoints that replace the frontend's mocks (build step 4).
 
-  GET    /api/today                   today's plan with done / next / later   (replaces getToday)
+  GET    /api/today                   today's plan with done / next / later / locked (replaces getToday)
   POST   /api/results                 save a finished exercise                (replaces saveExerciseResult)
   POST   /api/alerts/unwell           "I feel unwell"                         (replaces reportUnwell)
   GET    /api/me/emergency-contact    the patient's emergency contact, or null
@@ -12,6 +12,9 @@
 Requests and responses use the frontend's camelCase names (exerciseId, stoppedEarly...), so each mock in
 frontend/src/api/index.js switches to its endpoint without reshaping data. "Today" is the patient's
 calendar day in their time zone (patients.timezone), not the server's.
+
+An exercise without an approved baseline (baselines.py) is "locked": it shows in today's plan, but saving a
+result for it is refused (403 needs_baseline) until the clinician has introduced it in clinic.
 """
 
 from collections import Counter, defaultdict
@@ -26,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 from sqlalchemy import or_, select
 
+from .baselines import current_baselines, require_baseline
 from .deps import ApiError, get_db, require_patient
 from .models import ExerciseResult, Patient, PlanItem, Session, UnwellReport, User, known_timezone
 
@@ -181,7 +185,10 @@ def contact_view(patient):
 
 
 def today_view(db, user, patient, now):
-    """Same shape as frontend/src/mocks/today.js: the first item not done is "next", the rest "later"."""
+    """Same shape as frontend/src/mocks/today.js: the first item not done is "next", the rest "later".
+
+    An item whose exercise has no baseline yet is "locked" (unless already done today) and is never "next".
+    """
     tz = ZoneInfo(patient.timezone)
     day = now.astimezone(tz).date()
     items = active_items(db, user.id, day)
@@ -192,11 +199,14 @@ def today_view(db, user, patient, now):
                ExerciseResult.created_at >= start, ExerciseResult.created_at < end)
         .order_by(ExerciseResult.created_at, ExerciseResult.id))
     latest = {result.plan_item_id: result for result in results}  # the last one counts
+    introduced = current_baselines(db, user.id)
     plan, next_given = [], False
     for item in items:
         result = latest.get(item.id)
         if result is not None:
             status = "done"
+        elif item.exercise_id not in introduced:
+            status = "locked"
         elif not next_given:
             status, next_given = "next", True
         else:
@@ -246,6 +256,7 @@ def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)
     item = resolve_plan_item(db, user, patient, body, now, strict=True)
     if item is not None and item.exercise_id != body.exercise_id:
         raise ApiError(HTTPStatus.BAD_REQUEST, "That result is for a different exercise.", "wrong_exercise")
+    require_baseline(db, user.id, body.exercise_id)
     if body.session_id is not None:
         session = db.scalar(select(Session).where(Session.session_id == body.session_id))
         if session is None or session.participant_id != user.participant_id:

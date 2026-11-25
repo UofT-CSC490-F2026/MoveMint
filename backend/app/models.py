@@ -19,6 +19,9 @@ ROLES = ("patient", "clinician")
 MODES = ("manual", "live")
 KINDS = ("reps", "hold")
 FEELINGS = ("easy", "just_right", "hard")
+# How an exercise was introduced (see Baseline). carried_over = already being done before baselines existed.
+BASELINE_METHODS = ("camera", "in_person", "carried_over")
+SESSION_PURPOSES = ("home", "baseline")
 # Where "today" is worked out for a patient's plan and progress. The project is in Toronto.
 DEFAULT_TIMEZONE = "America/Toronto"
 
@@ -173,6 +176,7 @@ class Session(Base):
     """Index of uploaded camera sessions. The landmarks live in the landing location (S3 later)."""
 
     __tablename__ = "sessions"
+    __table_args__ = (CheckConstraint(_in("purpose", SESSION_PURPOSES), name="purpose_valid"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)  # insertion order, for newest-first
     session_id: Mapped[str] = mapped_column(String(64), unique=True)
@@ -182,6 +186,10 @@ class Session(Base):
     captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     landed_path: Mapped[str] = mapped_column(String(1024))
     status: Mapped[str] = mapped_column(String(16), default="processed")
+    # "baseline" = recorded by a clinician in clinic, as a candidate baseline (see Baseline); "home" otherwise.
+    purpose: Mapped[str] = mapped_column(String(16), default="home", server_default="home")
+    # The clinician who recorded a baseline session; NULL for the patient's own uploads.
+    recorded_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     # The exact POST /api/sessions response, returned again by GET /api/sessions.
     summary: Mapped[dict] = mapped_column(JSONType)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -211,3 +219,30 @@ class PlanChange(Base):
     start_date: Mapped[date] = mapped_column(Date)
     items: Mapped[list] = mapped_column(JSONType)  # [{"exerciseId", "target", "minutes"}] in order
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Baseline(Base):
+    """A clinician's approved introduction to one exercise for one patient.
+
+    The patient can't do an exercise at home until it has one. With the camera it is a recorded session
+    of at least 3 usable reps that the clinician chose as the patient's ideal; exercises without a camera
+    counter are marked as done together in clinic. Approving again replaces the current one (replaced_at),
+    so earlier baselines are kept as history.
+    """
+
+    __tablename__ = "baselines"
+    __table_args__ = (
+        CheckConstraint(_in("method", BASELINE_METHODS), name="method_valid"),
+        CheckConstraint("(method = 'camera') = (session_id IS NOT NULL)", name="camera_has_session"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    exercise_id: Mapped[str] = mapped_column(String(64))
+    method: Mapped[str] = mapped_column(String(16))
+    session_id: Mapped[str | None] = mapped_column(ForeignKey("sessions.session_id"))
+    usable_reps: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(Text)
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    replaced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

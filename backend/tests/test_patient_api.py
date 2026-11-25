@@ -6,6 +6,8 @@ from sqlalchemy import select
 
 from backend.app import models, patient_api
 
+from .conftest import introduce
+
 # 10:00 in Toronto on Monday 23 November 2026.
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 11, 23)
@@ -28,6 +30,7 @@ def plan(db, patient):
                              minutes=2, start_date=TODAY - timedelta(days=7))]
     db.add_all(items)
     db.commit()
+    introduce(db, patient, "calf_raise", "sit_to_stand", "one_leg_stand")
     return items
 
 

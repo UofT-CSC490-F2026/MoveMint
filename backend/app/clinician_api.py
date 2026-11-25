@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import Field, field_validator, model_validator
 from sqlalchemy import func, select
 
+from .baselines import baselines_overview, current_baselines
 from .deps import ApiError, get_db, require_clinician
 from .models import ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, UnwellReport, User
 from . import patient_api
@@ -33,11 +34,12 @@ from .patient_api import (EXERCISE_ID, CamelModel, Target, active_items, as_utc,
 router = APIRouter(prefix="/api")
 
 # Who needs attention, most urgent first, so the dashboard can say exactly why someone is near the top.
-# "unwell" = any unwell report their clinician hasn't acknowledged yet, however old; the others are
-# rules over the last 7 days.
+# "unwell" = any unwell report their clinician hasn't acknowledged yet, however old; "needs_baseline" =
+# an exercise in today's plan hasn't been introduced in clinic yet (so it's locked at home); the others
+# are rules over the last 7 days.
 ATTENTION_WINDOW_DAYS = 7
 LOW_ADHERENCE = 0.5
-REASONS = ("unwell", "no_activity", "low_adherence", "no_plan")
+REASONS = ("unwell", "needs_baseline", "no_activity", "low_adherence", "no_plan")
 
 
 def own_patient(db, clinician, patient_id):
@@ -49,12 +51,15 @@ def own_patient(db, clinician, patient_id):
     return user, row
 
 
-def attention(progress, has_plan, unacknowledged):
-    """Reasons (most urgent first) from a 7-day progress view and the count of unacknowledged reports."""
+def attention(progress, has_plan, unacknowledged, locked=0):
+    """Reasons (most urgent first) from a 7-day progress view, the count of unacknowledged reports and
+    the number of today's exercises still waiting for a baseline."""
     totals = progress["totals"]
     reasons = []
     if unacknowledged:
         reasons.append("unwell")
+    if locked:
+        reasons.append("needs_baseline")
     if has_plan and totals["activeDays"] == 0:
         reasons.append("no_activity")
     elif totals["adherence"] is not None and totals["adherence"] < LOW_ADHERENCE:
@@ -109,6 +114,11 @@ def recent_changes(db, patient_id, limit):
     return [change_view(row, names.get(row.author_id)) for row in rows]
 
 
+def locked_count(db, patient_id, items):
+    introduced = current_baselines(db, patient_id)
+    return len({item.exercise_id for item in items} - set(introduced))
+
+
 def plan_item_view(item):
     return {"id": item.id, "exerciseId": item.exercise_id, "target": target_view(item), "minutes": item.minutes,
             "position": item.position, "startDate": item.start_date.isoformat(),
@@ -124,15 +134,18 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
     for user, patient in rows:
         today = now.astimezone(ZoneInfo(patient.timezone)).date()
         progress = progress_view(db, user, patient, ATTENTION_WINDOW_DAYS, now)
-        has_plan = bool(active_items(db, user.id, today))
+        current = active_items(db, user.id, today)
+        has_plan = bool(current)
+        locked = locked_count(db, user.id, current)
         last_unwell = db.scalar(select(UnwellReport.reported_at).where(UnwellReport.patient_id == user.id)
                                 .order_by(UnwellReport.reported_at.desc()).limit(1))
         unacknowledged = unacknowledged_count(db, user.id)
         totals = progress["totals"]
         patients.append({
             "id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
-            "reasons": attention(progress, has_plan, unacknowledged),
+            "reasons": attention(progress, has_plan, unacknowledged, locked),
             "unacknowledgedUnwell": unacknowledged,
+            "exercisesNeedingBaseline": locked,
             "lastActivityAt": progress["lastActivityAt"], "lastUnwellAt": as_utc(last_unwell),
             "last7Days": {"planned": totals["planned"], "done": totals["done"], "adherence": totals["adherence"],
                           "activeDays": totals["activeDays"], "unwellReports": totals["unwellReports"]},
@@ -172,7 +185,7 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
     return {
         "patient": {"id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
                     "joinedAt": as_utc(user.created_at)},
-        "reasons": attention(week, bool(current), unacknowledged),
+        "reasons": attention(week, bool(current), unacknowledged, locked_count(db, user.id, current)),
         "unacknowledgedUnwell": unacknowledged,
         "emergencyContact": contact_view(patient),
         "plan": {"today": today.isoformat(), "current": [plan_item_view(i) for i in current],
@@ -182,6 +195,8 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
         "unwellReports": [report_view(r, acknowledgers.get(r.acknowledged_by)) for r in report_rows],
         "notes": recent_notes(db, user.id, 20),
         "planHistory": recent_changes(db, user.id, 10),
+        "baselines": baselines_overview(db, user.id, list(dict.fromkeys(
+            i.exercise_id for i in [*current, *upcoming]))),
     }
 
 

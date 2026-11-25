@@ -114,11 +114,12 @@ codes); anyone else's patient is a 404. camelCase, ISO 8601 times, patients' own
 | `GET /api/patients/{id}?days=28` | `patient`, `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults`, `unwellReports` and `notes`, last 10 `planHistory` |
 | `POST /api/patients/{id}/unwell-reports/{reportId}/acknowledge` | Mark a report as seen → `{report, unacknowledgedUnwell}`; repeating it keeps the first acknowledgement |
 | `GET` / `POST /api/patients/{id}/notes` | Clinician notes, newest first; `POST {body}` (1–2000 characters) → 201. Add-only: no edit or delete, a correction is a new note |
+| `GET /api/patients/{id}/baselines`, `.../baselines/history`, `POST .../baselines`, `POST .../baseline-sessions` | See "Baselines" below |
 | `GET /api/patients/{id}/plan/history` | Every saved plan change, newest first: `{startDate, items, createdAt, author}` |
 | `PUT /api/patients/{id}/plan` | `{items: [{exerciseId, target: {reps} or {seconds}, minutes}], startDate?}` → the plan from `startDate` (default: the patient's today; never in the past, at most a year ahead) |
 
 `reasons`, most urgent first: `unwell` (an unwell report nobody has acknowledged yet, however old),
-then over the last 7 days `no_activity` (has a plan, did nothing), `low_adherence` (done ÷ planned
+`needs_baseline` (an exercise in today's plan isn't introduced yet, so it's locked at home), then over the last 7 days `no_activity` (has a plan, did nothing), `low_adherence` (done ÷ planned
 under 50%), `no_plan` (nothing planned today). The list and detail also give `unacknowledgedUnwell`,
 and each report its `acknowledgedAt` and `acknowledgedBy`. The list sorts by the most urgent reason, then the latest unwell report, then the longest
 without activity.
@@ -126,6 +127,38 @@ without activity.
 Plan changes never rewrite the past. Unchanged items keep their row; starting today, an exercise
 that stays keeps its row even if its target changes, so anything already done today stays done.
 Dropped items end the day before; items that hadn't started are removed.
+
+## Baselines: introduced in clinic first
+
+A patient can't do an exercise at home until their clinician has introduced it in clinic and
+approved a baseline. Normally this happens at the first visit, right after the patient signs up,
+so they never see a locked exercise; the lock is the safety net.
+
+- **Camera exercises** (`sit_to_stand` for now; `CAMERA_EXERCISES` in `app/baselines.py`): the
+  clinician records the patient on their own computer. They upload it with
+  `POST /api/patients/{id}/baseline-sessions`: the same payload as `/api/sessions`, saved as the
+  patient's, `purpose = "baseline"`. The response is the usual summary plus
+  `baselineCheck: {usableReps, needed: 3, ok}`. The clinician then approves the recording they
+  consider the patient's ideal with `POST /api/patients/{id}/baselines {exerciseId, sessionId, note?}`.
+  It needs at least 3 usable reps, or it's refused with `not_enough_reps`; to record again, just
+  upload another.
+- **Other exercises**: `POST /api/patients/{id}/baselines {exerciseId, note?}`, meaning "done
+  together in clinic" (`method: "in_person"`). There's no recording until they get a camera counter.
+- **Approving again** replaces the current baseline (`replacedAt`). Earlier ones are kept, in
+  `GET /api/patients/{id}/baselines/history`.
+- **Patients:** `/api/today` gives the exercise `status: "locked"` (never `next`) unless it's already
+  done today. `POST /api/results` and `POST /api/sessions` for it return 403 `needs_baseline`.
+  "I feel unwell" always works.
+- **Clinicians:** `GET /api/patients/{id}/baselines` and the patient detail's `baselines` give each
+  exercise in the plan (then any others) as `approved` or `needed`. The patient list gives the
+  `needs_baseline` reason and `exercisesNeedingBaseline`.
+- **Migration 0005** gives every exercise a patient had already done a `carried_over` baseline, so
+  existing plans don't lock. The seed does the same for Margaret.
+
+**For the data track:** the pipeline still takes the baseline as the first 3 usable reps across a
+participant's sessions. That now includes recordings the clinician rejected. It should instead read
+the session the clinician approved (`baselines.session_id`, `method = "camera"`, `replaced_at IS
+NULL`), per exercise.
 
 ## Running on Lambda
 
@@ -161,7 +194,8 @@ Dropped items end the day before; items that hadn't started are removed.
 | `plan_items` | one exercise in a patient's plan: target reps *or* seconds, minutes, active dates |
 | `exercise_results` | what `saveExerciseResult()` sends: sides, mode, feeling, optional camera `session_id` |
 | `unwell_reports` | what `reportUnwell()` sends |
-| `sessions` | index of camera uploads; `summary` is the exact `POST /api/sessions` response |
+| `sessions` | index of camera uploads; `summary` is the exact `POST /api/sessions` response; `purpose` home or baseline, `recorded_by` the clinician for baselines |
+| `baselines` | an exercise introduced in clinic: method (camera, in_person, carried_over), the approved session, approver, `replaced_at` |
 
 `exercise_id` is a plain string matching `frontend/src/data/exercises.js`.
 
@@ -193,6 +227,8 @@ app/main.py       FastAPI app, session routes, error handling, Mangum handler
 app/accounts.py   /api/me, patient sign-up, referral codes
 app/patient_api.py  today, results, unwell reports, emergency contact, progress
 app/clinician_api.py  patient list, patient detail, plan changes
+app/baselines.py  baseline rules (3 usable reps, camera exercises, locking)
+app/baseline_api.py  clinician baseline endpoints (the recording upload is in main.py)
 app/migrate.py    Lambda handler for migrations, adding clinicians, dev seed
 app/auth.py       access-token checks (Cognito, or the dev stand-in)
 app/deps.py       database session, signed-in user, role checks
