@@ -1,0 +1,26 @@
+         3122705 function calls (3103505 primitive calls) in 2.779 seconds
+
+   Ordered by: cumulative time
+   List reduced from 35 to 18 due to restriction <18>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        5    0.000    0.000    2.779    0.556 profile_functions.py:83(<lambda>)
+        5    0.014    0.003    2.779    0.556 validation.py:121(validate_pose_frames)
+39605/20405    1.438    0.000    2.674    0.000 validation.py:24(_validate_fields)
+     2400    0.064    0.000    1.373    0.001 validation.py:95(validate_landmarks)
+   508845    0.179    0.000    0.606    0.000 {built-in method builtins.isinstance}
+   272415    0.107    0.000    0.427    0.000 <frozen abc>:117(__instancecheck__)
+   272415    0.153    0.000    0.320    0.000 {built-in method _abc._abc_instancecheck}
+    39605    0.260    0.000    0.260    0.000 validation.py:27(<setcomp>)
+   204010    0.079    0.000    0.168    0.000 <frozen abc>:121(__subclasscheck__)
+   204010    0.088    0.000    0.088    0.000 {built-in method _abc._abc_subclasscheck}
+   236430    0.081    0.000    0.081    0.000 types.py:238(is_string)
+   280845    0.061    0.000    0.061    0.000 {method 'get' of 'dict' objects}
+   235210    0.059    0.000    0.059    0.000 types.py:61(is_boolean)
+   234010    0.058    0.000    0.058    0.000 types.py:66(is_integer)
+   193200    0.052    0.000    0.052    0.000 types.py:121(is_floating)
+   192000    0.033    0.000    0.033    0.000 {built-in method math.isfinite}
+   192000    0.033    0.000    0.033    0.000 {built-in method builtins.abs}
+     1205    0.010    0.000    0.012    0.000 validation.py:70(_unique)
+
+

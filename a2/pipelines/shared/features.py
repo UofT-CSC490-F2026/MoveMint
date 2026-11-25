@@ -17,6 +17,7 @@ from .schema import MIN_VISIBILITY
 
 REQUIRED_JOINTS = (11, 12, 23, 24, 25, 26, 27, 28)
 COMMON_JOINTS = (11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28)
+_COMMON_JOINT_SET = frozenset(COMMON_JOINTS)
 UP = np.array((0.0, -1.0, 0.0))  # y is down in MediaPipe world coordinates
 MIN_DURATION_MS = 500  # duration, not frame count; frame rates vary by source
 MIN_DETECTION_RATE = 0.9
@@ -70,10 +71,14 @@ def landmark_array(frames):
         for landmark in frame.get("world_landmarks") or ():
             joint = landmark["joint_id"]
             visibility = landmark.get("visibility")
-            if joint not in COMMON_JOINTS or (visibility is not None and visibility < MIN_VISIBILITY):
+            if joint not in _COMMON_JOINT_SET or (visibility is not None and visibility < MIN_VISIBILITY):
                 continue
             point = (landmark["x"], landmark["y"], landmark["z"])
-            if all(value is not None and math.isfinite(value) for value in point):
+            # This is the per-landmark hot path. Avoid a generator/all call for
+            # each point, retaining the same null and nonfinite rejection.
+            x, y, z = point
+            if (x is not None and y is not None and z is not None
+                    and math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
                 positions[i, joint] = point
     positions[~detected] = np.nan
     return positions, detected
@@ -83,6 +88,8 @@ def _fill_short_gaps(values):
     """Linearly interpolate interior NaN runs of at most MAX_GAP_FRAMES; never extrapolate."""
     values = values.copy()
     finite = np.flatnonzero(np.isfinite(values))
+    if len(finite) == len(values):
+        return values
     for left, right in zip(finite[:-1], finite[1:]):
         if 1 < right - left <= MAX_GAP_FRAMES + 1:
             values[left + 1:right] = np.interp(np.arange(left + 1, right), (left, right),
@@ -291,7 +298,11 @@ def compute_rep_features(frames, start_ms, end_ms):
                   is_usable=reason is None, exclusion_reason=reason, was_resampled=False)
     if not n_frames:
         return values, False
-    signals, resampled, _ = rep_signals(frames)
+    # Quality checks already built positions and selected the signal leg. Reuse
+    # them rather than converting every landmark a second time via rep_signals.
+    t_s = np.array([frame["timestamp_ms"] for frame in frames], dtype=float) / 1000.0
+    with np.errstate(invalid="ignore", divide="ignore"):
+        signals, resampled = _signals(positions, t_s, leg)
     values.update(features_from_signals(signals, duration_ms))
     values["was_resampled"] = bool(resampled)
     return values, resampled

@@ -1,0 +1,437 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{charter}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{microtype,parskip,booktabs,tabularx,longtable,array,enumitem,listings}
+\usepackage{xcolor,xurl}
+\definecolor{mint}{HTML}{18765F}
+\definecolor{papergray}{HTML}{F3F5F4}
+\usepackage[colorlinks=true,urlcolor=mint,linkcolor=mint]{hyperref}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlist{itemsep=3pt,topsep=4pt,leftmargin=1.4em}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,
+  keepspaces=true,backgroundcolor=\color{papergray},frame=single,rulecolor=\color{gray!30}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\testlink}[2]{\href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/a5/a5/tests/test_a5_training_depth.py\#L#1}{\nolinkurl{#2}}}
+\input{evidence/metrics.tex}
+\input{evidence/tables.tex}
+\title{\textcolor{mint}{\Huge MoveMint}\\[8pt]CSC490 Assignment A5\\Testing the Project: Parts 1--4}
+\author{\begin{tabular}{ll}
+Alessia Ruberto & 1008910680\\
+Emily Shen & 1009055898\\
+Erin Kim & 1008933950\\
+Karyna Lim & 1008846082
+\end{tabular}}
+\date{November 25, 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\textbf{Delivered scope.} This submission profiles five production functions,
+implements and verifies performance improvements, measures Python and React
+coverage, adds an automated GitHub coverage workflow, and deepens tests of the
+training module. Part Five is excluded as requested.
+
+\textbf{Measured result.} The final local suite contains \PythonTests{} Python
+tests, \PythonSubtests{} additional unittest subtests, and \FrontendTests{}
+frontend tests. Python executable-line coverage is \pythonLines\%; frontend
+coverage is \frontendLines\%; the count-weighted total is \combinedLines\%.
+Branch outcomes are reported separately throughout. These are execution-coverage
+measurements, not evidence of clinical accuracy or validated exercise tolerances.
+
+\textbf{Repository boundary.} Application Python under \path{a2/} and
+\path{form-analysis-model/}, plus the root \path{frontend/src/}, is included.
+The older demo frontend under \path{a2/demo/frontend/} has no separate JavaScript
+coverage measurement in this submission and remains an explicit coverage gap;
+its Python backend is included. Tests,
+virtual environments, and generated model artifacts are excluded. No changes
+were made to the data schemas, training datasets, participant labels, stored
+models, or AWS resources.
+
+\textbf{Evidence.} Source is in \path{a5/report.tex}; measured tables and
+normalized coverage are in \path{a5/evidence/}. Raw profiler traces and readable
+call tables are in \path{a5/evidence/profiling/}. Reproduction commands are in
+\path{a5/README.md}. The original handout is preserved as
+\path{a5/assignment.pdf}.
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Part One: Profiling Execution Time}
+
+\subsection{Method and choice of functions}
+The five functions lie on the capture-to-assessment path: input validation,
+standing calibration, repetition segmentation, canonical feature extraction,
+and expanded movement measurement. Reducing their cost improves repeated local
+session processing without changing the model or its decisions.
+
+We used the standard-library \code{cProfile.Profile.runcall} and
+\code{pstats.Stats}, as described in the assignment's Python profiling reference
+\cite{python-profile}. Calls are sorted by cumulative time. Self time measures
+the function body; cumulative time includes callees. Profiling is separate from
+benchmarking: uninstrumented \code{perf_counter} timings determine speedups.
+For each function, one warmup precedes seven batches; the table reports the
+median milliseconds per call. Fixtures and imports are outside measured regions.
+Batch sizes are 20, 10, 10, 20 and 5 calls respectively in the table's order.
+
+The local environment is Windows x86-64, CPython 3.11.1, NumPy 2.2.4, SciPy
+1.15.2 and PyArrow 19.0.1. Model tests use scikit-learn 1.6.1. The runner fixes
+the generated trajectories, not a random sample or a live camera feed.
+\code{before.json} and \code{after.json} record platform information, source
+hashes and every timing sample. The archived original modules identify base
+revision \nolinkurl{c2693a425b74ebf904c029d654178b75fbd6c45a}.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\linewidth}{Yrrr}
+\toprule Function & Before (ms) & After (ms) & Speedup\\\midrule
+\TimingRows
+\bottomrule
+\end{tabularx}
+\caption{Uninstrumented per-call medians on identical synthetic workloads.}
+\end{table}
+
+\begin{enumerate}
+\item \code{compute_rep_features}: 240 frames, 16 observed joints per frame,
+and a 7.92-second sit-to-stand cycle. Originally it converted landmarks and
+selected the signal leg for quality checks, then repeated that work through
+\code{rep_signals}. The optimized path reuses the positions and leg already
+computed, while retaining the same smoothing and feature formulas.
+\item \code{compute_movement_features}: the same rep with heel/toe landmarks,
+exercising 27 optional measurements and timestamped events. It benefits from
+the faster canonical extractor and the complete-signal fast path below.
+Its remaining cost includes signal smoothing and repeated reductions. A future
+change could reuse common prepared signals across legacy and expanded features;
+that requires careful handling of their different occlusion policies.
+\item \code{segment_frames}: 1,200 frames containing five complete cycles.
+The original profile is dominated by converting Python landmark dictionaries,
+not the hysteresis state machine. A private set now accelerates common-joint
+membership, and explicit finite-coordinate checks avoid creating an
+\code{all}/generator pair for every point. Segmentation thresholds are unchanged.
+\item \code{calibrate}: 120 still frames, using the supported world-only
+calibration path. Its profile similarly identifies landmark conversion as the
+largest cost, so the same shared improvement applies. Short standing captures
+make this a smaller absolute saving than session segmentation. Caching a result
+across different sessions would be incorrect because calibration depends on
+camera placement and the observed person.
+\item \code{validate_pose_frames}: 240 frames with 16 landmarks each. Recursive
+Arrow field validation repeatedly enumerated immutable field names and types,
+and landmark types were checked again during semantic validation. A bounded
+128-entry cache now compiles the schema field plan. Full-frame validation runs
+nested type checks once, then applies landmark confidence, identity and size
+checks. Standalone \code{validate_landmarks} still performs both stages.
+\end{enumerate}
+
+The shared \code{_fill_short_gaps} helper now returns its copied input immediately
+when all samples are finite. It preserves short interior interpolation, leaves
+long/edge gaps untouched, and never mutates the caller's array. Caching is limited
+to schema descriptions; patient rows and measured features are not cached.
+
+\subsection{Profiler evidence and correctness checks}
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\linewidth}{Ylrrr}
+\toprule Function & Phase & Calls & Self (s) & Cumulative (s)\\\midrule
+\ProfileRows
+\bottomrule
+\end{tabularx}
+\caption{Instrumented totals for the profiled batch, distinct from wall-time medians.}
+\end{table}
+
+The complete outputs of all five workloads are serialized with nonfinite JSON
+values prohibited. \path{a5/make_report_data.py} checks exact equality of the
+before/after outputs before generating report tables. Existing geometry,
+missing-joint, calibration, segmentation and pipeline integration tests also
+pass. New tests cover finite-coordinate rejection, nondetection masking, gap
+semantics, caller immutability and invalid schema fields after warming the cache.
+
+These measurements demonstrate local CPU improvements on deterministic fixtures.
+They do not include camera inference, network requests, cold imports, file I/O
+or a concurrent cloud workload. Results will vary with hardware and interpreter.
+The largest per-call function in this workload remains visible in the timing
+table; batching column-oriented input is a plausible next experiment, but is
+not claimed as an implemented improvement.
+
+\section{Part Two: Showing Code Coverage}
+
+\subsection{Collection and denominator}
+\path{pytest.ini} collects the existing pipeline, model, infrastructure and form
+analysis suites together with \path{a5/tests/}. \path{.coveragerc} enables branch
+measurement and declares \path{a2} and \path{form-analysis-model} as source roots.
+Namespace-package discovery includes unimported files. Production command-line
+entry points, defensive branches and container smoke code remain in the
+denominator even when uncovered. Test files, virtual environments and generated
+artifacts are omitted.
+
+The root React application uses Vitest, V8 coverage and React Testing Library.
+\path{frontend/vitest.config.js} explicitly includes every JS/JSX source file,
+including unimported files, and generates HTML, LCOV, full JSON and summary JSON.
+DOM tests use jsdom; browser media, speech and network boundaries are mocked.
+The Node worker disables Node's experimental Web Storage global so the test
+environment supplies browser Storage consistently.
+
+Python coverage uses executable statements/lines rather than physical source
+lines. V8's executable-line totals are reported separately from its statement
+and function totals. The combined line rate is:
+\[
+ C_{\mathrm{combined}} = 100\frac{L_{\mathrm{Python,covered}}+L_{\mathrm{JS,covered}}}
+ {L_{\mathrm{Python,total}}+L_{\mathrm{JS,total}}}.
+\]
+It is not an unweighted average of languages or modules. Python's terminal
+\emph{Cover} column with branch measurement enabled combines statements and
+branches; the separate line and branch columns below are computed from their
+actual counts. \path{a5/summarize_coverage.py} performs this normalization.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\linewidth}{Yrrrr}
+\toprule Scope & Lines hit/total & Lines & Branches hit/total & Branches\\\midrule
+\CoverageRows
+\bottomrule
+\end{tabularx}
+\caption{Final local coverage. An uncovered file contributes to its scope's denominator.}
+\end{table}
+
+\subsection{GitHub automation and review visibility}
+\path{.github/workflows/coverage.yml} runs on pushes, pull requests and manual
+dispatch. It installs the pinned Python test requirements and the frontend lock
+file, runs both suites, builds the frontend, generates summaries and checks
+coverage floors. It uploads detailed reports even after test failures.
+\code{pytest-cov} supports the multiple output formats used here
+\cite{pytestcov}; Vitest documents V8 coverage and explicit source inclusion
+\cite{vitest}.
+
+\begin{enumerate}
+\item \textbf{Every tested change:} Python HTML/XML/JSON, JUnit, frontend
+HTML/LCOV/JSON, the normalized coverage table and SVG badges are uploaded as
+\code{coverage-reports}, retained for 30 days. The Actions job summary shows
+the coverage table and test counts.
+\item \textbf{PR review:} same-repository PRs receive one bot comment, updated
+on subsequent runs rather than duplicated. It includes the table and a link
+to the run's reports. Fork PRs retain checks, summaries and downloadable
+artifacts; their restricted token is not asked to post comments.
+\item \textbf{README:} badges embedded in the root README link to the detailed
+summary. A successful default-branch push updates their generated SVG files and
+the coverage summary in a separate bot commit. The workflow avoids recursive
+coverage runs for that commit. Repository rules must permit the bot's generated
+commit; no third-party account or coverage-service secret is needed.
+\end{enumerate}
+
+The test job has read-only repository access. Separate jobs receive only the
+write permissions needed for PR comments or default-branch badge updates, and
+execute no checked-out PR code. This follows GitHub's least-privilege guidance
+\cite{github-security}. Automatic badge commits use the repository token;
+GitHub documents its recursion behavior \cite{github-trigger}.
+
+\textbf{Verification boundary.} Both suites, report generation, coverage gates
+and the production frontend build were executed locally. The workflow is
+provided for the repository's next push/PR; this report does not claim a hosted
+Actions run or a posted PR comment. Branch protection and organization token
+policies can constrain publication independently of the tests.
+
+\section{Part Three: Test Coverage Breadth}
+
+\subsection{What is exercised}
+The final run passes \PythonTests{} Python tests plus \PythonSubtests{} unittest
+subtests and \FrontendTests{} frontend tests. Pytest's JUnit suite total includes
+subtests, so the reporting script counts collected testcase elements separately.
+The production frontend also builds successfully. \path{a5/requirements-test.txt}
+includes the scientific stack, local video dependency, MediaPipe metadata and
+optional feedback SDK needed by existing mocked tests. The local environment
+also passes \code{pip check}.
+
+\begin{description}
+\item[Pose ingestion and geometry.] Existing adapter and end-to-end tests check
+world-coordinate normalization, missing detections, timestamps, segmentation,
+calibration, feature extraction and Arrow/DBML compatibility. New contracts
+exercise invalid coordinates, identity, versions, labels, rotations, probability
+bounds and split roles. A real local PyAV round-trip remains in the suite.
+\item[Model and coaching.] Existing tests exercise classifier fitting,
+participant separation, synthetic augmentation, saved-model inference,
+attribution, comparisons, joint flags, reference checks and coaching validation.
+The new depth tests add explicit invalid partition and calibration defenses.
+Remote coaching responses are mocked; no API key is required or request made.
+\item[Immutable processing and operations.] New sidecar tests use real temporary
+Parquet files, compare frozen tables byte-for-byte, verify input hashes, and
+reject missing keys or overwrites. Operator tests validate dispatch, waiting,
+registration prerequisites, cleanup, and failure isolation with AWS/Docker
+boundaries mocked. Existing infrastructure tests use in-memory storage and
+exercise process/verify/record contracts.
+\item[React behavior.] Tests cover every plan preset, load-error recovery,
+navigation, safety-gate focus and validation, manual completion, count correction,
+pause/stop/unwell paths, timed holds on both sides, save retry and feeling capture.
+Camera tests cover GPU fallback, permission failures, model retry, unplugging,
+preload/unmount races, timestamp gating, framing stability, lighting, drawing,
+subscriptions and track/model disposal. Speech and session serialization are
+tested independently of rendering.
+\end{description}
+
+\subsection{Coverage gaps and regression policy}
+The per-file evidence lists missing Python lines. The lowest covered files in
+the final run are shown below rather than hidden from the denominator.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{Yr}
+\toprule File & Executable lines\\\midrule
+\GapRows
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The remaining gaps include the older demo frontend's JavaScript, native
+inference smoke execution, some command
+entry-point guards, unusual data/error paths and operational recovery branches.
+Mocked operator tests establish command order and failure behavior, not deployed
+service correctness. Browser DOM tests do not establish real webcam performance,
+speech-engine reliability, visual accessibility, screen-reader usability or
+physical exercise safety. The frontend still labels the camera exercise/count-in
+flow as under construction; this assignment does not implement that feature.
+
+Coverage regression gates are 85\% Python executable lines and 75\% Python
+branches, plus 95\% frontend lines and 90\% frontend branches. They apply to the
+full declared source roots, not only the new module. Floors leave room for
+platform differences while preventing a large unreviewed drop. A future increase
+should come from meaningful assertions around the remaining risks. We make no
+100\% coverage claim, and do not infer defect absence from a high line rate.
+
+\section{Part Four: Test Coverage Depth}
+
+\subsection{Complexity and selection}
+We selected \path{a2/models/train.py}. It coordinates reference rebuilding,
+participant-held-out fitting, source/class weighting, threshold calibration,
+selection and report publication. Mistakes at these boundaries can make a model
+look accurate by allowing evaluation data to influence fitting or selection.
+
+For a reproducible structural comparison, \path{a5/make_report_data.py} counts
+\code{if}, conditional expressions, loops, exception handlers, comprehensions
+and extra Boolean operands in each application Python module. Each AST node
+is counted once at module level; the maximum function measure is one plus its
+contained decisions (including nested helpers). This is a transparent decision
+count, not a claimed formal McCabe complexity or a measure of clinical risk.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{Yrr}
+\toprule Module & Decisions & Max. function measure\\\midrule
+\ComplexityRows
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The training module has the largest module decision count in this comparison.
+It also contains the largest individual function measure in the original scan
+(\code{render_markdown}, 65), followed by expanded movement extraction (50).
+We emphasize training decisions and leakage protection rather than using report
+formatting branches as a substitute for depth. Final coverage of this module is
+\TrainingLines\% executable lines and \TrainingBranches\% branch outcomes.
+
+\subsection{Unit tests and rationale}
+\path{a5/tests/test_a5_training_depth.py} adds 22 named test functions, expanding
+to 35 pytest cases through parameterization. The module's opening documentation
+and source comments link these tests to their cases and explain the risk.
+The following links point to their source on the assignment branch. Names below
+omit only the common \code{test_} prefix where needed for readability.
+
+\small
+\begin{longtable}{>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.49\linewidth}}
+\toprule Test(s) & Case and assertion\\\midrule\endhead
+\testlink{54}{threshold_empty_has_documented_fallback} & Empty correct-score input returns 0.5 rather than failing in an order statistic.\\
+\testlink{58}{threshold_ties_never_exceed_false_alarm_budget} & Repeated minimum scores and a 25\% budget; scores equal to the threshold remain correct, so false alarms do not exceed the budget.\\
+\testlink{66}{threshold_extremes_and_order_statistic} & Zero, full and middle budgets choose hand-computed sorted probabilities; input order cannot change the answer.\\
+\testlink{71}{threshold_invalid_budget_raises} & Negative, over-one, NaN and infinity budgets raise an actionable \code{ValueError}.\\
+\testlink{77}{threshold_invalid_probabilities_raise} & NaN, infinity, negative, over-one and two-dimensional scores are rejected before calibration.\\
+\testlink{82}{weights_disabled_preserves_legacy_unweighted_fit} & Disabled person/source weighting returns \code{None}, preserving the unweighted fitting contract.\\
+\testlink{86}{weights_balance_unequal_person_rep_counts} & Participants with eight versus two reps retain equal mass; class masses match and mean weight equals one.\\
+\testlink{95}{weights_renormalize_absent_sources_and_keep_single_class_source_finite} & Missing configured sources and a single-class source still yield finite normalized weights.\\
+\testlink{103}{weights_respect_explicit_source_share} & A configured source contributes exactly one quarter of total fitting weight.\\
+\testlink{110}{selection_ties_prefer_lower_variance_then_simpler_model} & Equal mean accuracy is resolved by lower variance, then model complexity, with explicit expected winner.\\
+\testlink{116}{selection_enforces_active_false_alarm_limit_before_accuracy} & A 0.99-accuracy model exceeding the active false-alarm limit loses to a compliant model.\\
+\testlink{124}{selection_all_fail_limit_reports_fallback} & If none pass the active limit, selection still ranks the eligible set and records why.\\
+\testlink{132}{selection_missing_metric_source_uses_all_cv_participants} & Missing requested source falls back to all CV participants; insufficient false-alarm evidence is reported.\\
+\testlink{140}{selection_empty_eligible_set_raises_clear_error} & An empty eligible set fails explicitly rather than indexing an empty ranking.\\
+\testlink{146}{training_never_fits_test_or_held_out_participants_and_does_not_mutate_input} & Each recorded fitting call has exactly the expected participants; the final fit excludes test people and the caller's DataFrame is unchanged.\\
+\testlink{160}{threshold_calibration_excludes_own_fold_and_all_test_scores} & Every fold's threshold equals the minimum correct out-of-fold score from other folds. Changing only test scores leaves calibration and selection identical.\\
+\testlink{177}{training_fixed_nondefault_threshold_and_no_test_rows} & A nondefault fixed threshold propagates to predictions and a legitimate no-test run has an empty test report.\\
+\testlink{185}{training_unknown_source_fails_before_any_fit} & Unknown fitting source raises before the fitter is called.\\
+\testlink{193}{training_invalid_partition_fails_before_any_fit} & Empty data, no training pool, one fold, missing folds and participant overlap all fail before any fitting call.\\
+\testlink{206}{write_outputs_refuses_overwrite_without_partial_writes} & Existing report collision preserves the old content and creates no predictions file.\\
+\testlink{218}{report_renders_missing_metrics_and_model_explanations} & Resulting report retains comparison, explanation and caveat sections; missing metric formatting remains readable.\\
+\testlink{227}{training_numeric_string_folds_preserve_participant_isolation} & Valid numeric-string fold IDs are normalized before comparison, preserving held-out isolation and the full prediction count.\\
+\bottomrule
+\end{longtable}
+\normalsize
+
+\subsection{Failures found and fixes verified}
+The initial set of 34 new cases produced 15 failures and 19 passes.
+The negative cases revealed three related defect groups:
+\begin{itemize}
+\item \textbf{Invalid calibration input:} negative/out-of-range budgets and
+nonfinite or incorrectly shaped scores were accepted, or failed with incidental
+conversion exceptions. The function now validates finite budgets in $[0,1]$
+and finite one-dimensional probability vectors in $[0,1]$ before sorting.
+\item \textbf{Empty selection:} indexing the first ranked item raised an
+unhelpful \code{IndexError}. Selection now rejects an empty eligible set with
+an explicit \code{ValueError}.
+\item \textbf{Malformed evaluation partitions:} an empty dataset/pool could
+fail later in pandas; incomplete or overlapping folds could proceed to fitting.
+Training now checks nonempty data and pool, participant split isolation,
+nonnegative integer folds, at least two disjoint participant folds, and at least
+two fitting-source participants before fitting.
+\end{itemize}
+
+The error guards do not alter thresholds, weighting or predictions for valid
+inputs. A final boundary review added a numeric-string fold regression: validated
+fold values are normalized before comparison with integer IDs, preventing empty
+held-out groups for that input representation. All 35 depth cases now pass,
+together with the existing fitting and
+integration suites. For leakage tests, a deterministic recording fitter replaces
+only the estimator boundary; source metrics, fold construction, threshold
+calibration and selection execute production code. Existing tests continue to
+fit real logistic/tree/rule models. This combination makes boundary tests fast
+and auditable without replacing model integration coverage with stubs.
+
+\appendix
+\section{Reproducing the Evidence}
+From the repository root, after installing \path{a5/requirements-test.txt} and
+running \code{npm ci --prefix frontend}:
+\begin{lstlisting}
+# Python 3.11; python denotes the chosen virtual environment
+python -m pytest --cov --cov-report=json --cov-report=xml \
+  --cov-report=html --junitxml=a5/build/pytest.xml -q
+npm run test:coverage --prefix frontend -- \
+  --reporter=dot --reporter=json --outputFile=coverage/tests.json
+npm run build --prefix frontend
+python a5/summarize_coverage.py
+
+# Run profiling sequentially, while other tests are idle
+python a5/profile_functions.py --label before --baseline
+python a5/profile_functions.py --label after
+python a5/make_report_data.py
+\end{lstlisting}
+Set \code{OMP_NUM_THREADS}, \code{OPENBLAS_NUM_THREADS} and
+\code{MKL_NUM_THREADS} to 1 for consistent local test resource use. Use PowerShell
+commands in \path{a5/README.md} on Windows. From \path{a5/}, build with:
+\begin{lstlisting}
+latexmk -pdf -interaction=nonstopmode -halt-on-error \
+  -outdir=build -jobname=a5 report.tex
+\end{lstlisting}
+Copy \path{build/a5.pdf} to \path{a5.pdf} in that directory. Detailed generated
+HTML and raw coverage JSON/XML are retained locally under ignored build
+directories and uploaded by CI. The committed normalized evidence retains
+per-file totals and missing Python lines without machine-specific absolute paths.
+
+\begin{thebibliography}{9}
+\bibitem{python-profile} Python Software Foundation. \emph{The Python Profilers},
+Python 3.11 documentation. \url{https://docs.python.org/3.11/library/profile.html}.
+\bibitem{pytestcov} pytest-cov. \emph{Reporting}.
+\url{https://pytest-cov.readthedocs.io/en/latest/reporting.html}.
+\bibitem{vitest} Vitest. \emph{Coverage}.
+\url{https://vitest.dev/guide/coverage.html}.
+\bibitem{github-security} GitHub. \emph{Secure use reference}.
+\url{https://docs.github.com/en/actions/reference/security/secure-use}.
+\bibitem{github-trigger} GitHub. \emph{Triggering a workflow}.
+\url{https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow}.
+\end{thebibliography}
+\end{document}

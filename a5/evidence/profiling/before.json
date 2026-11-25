@@ -1,0 +1,100 @@
+{
+  "label": "before",
+  "python": "3.11.1",
+  "platform": "Windows-10-10.0.26200-SP0",
+  "processor": "Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+  "repeats": 7,
+  "clock": "perf_counter",
+  "functions": {
+    "compute_rep_features": {
+      "workload": "240 frames; 7.92 s",
+      "calls_per_batch": 20,
+      "median_ms": 14.08330999838654,
+      "samples_ms": [
+        13.63734999904409,
+        13.972039998043329,
+        14.157125001656823,
+        13.554755001678132,
+        14.08330999838654,
+        16.572849999647588,
+        14.948925000499003
+      ],
+      "profile_calls": 20,
+      "profile_self_s": 0.0018789000000000002,
+      "profile_cumulative_s": 0.681664
+    },
+    "compute_movement_features": {
+      "workload": "240 frames; 27 optional features",
+      "calls_per_batch": 10,
+      "median_ms": 32.527079997817054,
+      "samples_ms": [
+        27.71426000399515,
+        28.550199995515868,
+        27.66027000034228,
+        32.527079997817054,
+        42.12452000356279,
+        36.63785000098869,
+        40.52067999728024
+      ],
+      "profile_calls": 10,
+      "profile_self_s": 0.05279300000000001,
+      "profile_cumulative_s": 0.7265234
+    },
+    "segment_frames": {
+      "workload": "1,200 frames; five full cycles",
+      "calls_per_batch": 10,
+      "median_ms": 30.398850003257394,
+      "samples_ms": [
+        32.75100000319071,
+        27.511270000832155,
+        31.046240002615377,
+        30.398850003257394,
+        32.823079999070615,
+        28.433970001060516,
+        27.924659999553114
+      ],
+      "profile_calls": 10,
+      "profile_self_s": 0.0008049000000000001,
+      "profile_cumulative_s": 0.760085
+    },
+    "calibrate": {
+      "workload": "120 still frames; world-only calibration",
+      "calls_per_batch": 20,
+      "median_ms": 3.244164999341592,
+      "samples_ms": [
+        3.5451200004899874,
+        2.8295650001382455,
+        3.250309999566525,
+        3.0245750007452443,
+        3.7071700004162267,
+        3.244164999341592,
+        2.8380249976180494
+      ],
+      "profile_calls": 20,
+      "profile_self_s": 0.0036409000000000003,
+      "profile_cumulative_s": 0.1649254
+    },
+    "validate_pose_frames": {
+      "workload": "240 frames; 16 landmarks/frame",
+      "calls_per_batch": 5,
+      "median_ms": 200.6645999965258,
+      "samples_ms": [
+        242.2416399931535,
+        197.53446000395343,
+        188.2774200057611,
+        174.5375599944964,
+        200.6645999965258,
+        212.05491999862716,
+        228.19215999916196
+      ],
+      "profile_calls": 5,
+      "profile_self_s": 0.0138118,
+      "profile_cumulative_s": 2.7789986
+    }
+  },
+  "baseline": true,
+  "source_sha256": {
+    "features": "ec13ac8e0252b80f3d267292257160a610ab089ee9f18e8670142d06367c3019",
+    "validation": "0a159829894ffca50bc04a365d71e405b265bba5a08164aa3193638a542ff640"
+  }
+}

@@ -1,0 +1,23 @@
+[run]
+branch = True
+source =
+    a2
+    form-analysis-model
+omit =
+    */tests/*
+    */.venv/*
+    */artifacts/*
+
+[report]
+precision = 2
+show_missing = True
+include_namespace_packages = True
+
+[html]
+directory = a5/build/python-html
+
+[xml]
+output = a5/build/python-coverage.xml
+
+[json]
+output = a5/build/python-coverage.json

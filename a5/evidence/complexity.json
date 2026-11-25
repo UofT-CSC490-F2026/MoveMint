@@ -1,0 +1,397 @@
+[
+  {
+    "path": "a2/models/train.py",
+    "module_decisions": 193,
+    "max_function_decisions": 65
+  },
+  {
+    "path": "a2/models/eval.py",
+    "module_decisions": 111,
+    "max_function_decisions": 32
+  },
+  {
+    "path": "a2/infra/worker/workflow_worker.py",
+    "module_decisions": 107,
+    "max_function_decisions": 17
+  },
+  {
+    "path": "a2/pipelines/shared/features.py",
+    "module_decisions": 90,
+    "max_function_decisions": 16
+  },
+  {
+    "path": "a2/pipelines/youtube.py",
+    "module_decisions": 89,
+    "max_function_decisions": 33
+  },
+  {
+    "path": "a2/pipelines/shared/validation.py",
+    "module_decisions": 85,
+    "max_function_decisions": 23
+  },
+  {
+    "path": "a2/pipelines/adapters/youtube_pose.py",
+    "module_decisions": 80,
+    "max_function_decisions": 22
+  },
+  {
+    "path": "a2/infra/scripts/workflow.py",
+    "module_decisions": 75,
+    "max_function_decisions": 21
+  },
+  {
+    "path": "a2/demo/server.py",
+    "module_decisions": 73,
+    "max_function_decisions": 18
+  },
+  {
+    "path": "a2/pipelines/adapters/frontend.py",
+    "module_decisions": 71,
+    "max_function_decisions": 31
+  },
+  {
+    "path": "a2/infra/scripts/restore.py",
+    "module_decisions": 66,
+    "max_function_decisions": 18
+  },
+  {
+    "path": "a2/pipelines/frontend.py",
+    "module_decisions": 61,
+    "max_function_decisions": 20
+  },
+  {
+    "path": "form-analysis-model/form_analysis/findings.py",
+    "module_decisions": 58,
+    "max_function_decisions": 18
+  },
+  {
+    "path": "a2/infra/worker/training_worker.py",
+    "module_decisions": 54,
+    "max_function_decisions": 22
+  },
+  {
+    "path": "a2/infra/worker/gold_worker.py",
+    "module_decisions": 52,
+    "max_function_decisions": 18
+  },
+  {
+    "path": "a2/pipelines/shared/movement_features.py",
+    "module_decisions": 52,
+    "max_function_decisions": 50
+  },
+  {
+    "path": "a2/pipelines/gold.py",
+    "module_decisions": 47,
+    "max_function_decisions": 19
+  },
+  {
+    "path": "a2/pipelines/shared/gold_validation.py",
+    "module_decisions": 46,
+    "max_function_decisions": 11
+  },
+  {
+    "path": "form-analysis-model/form_analysis/data.py",
+    "module_decisions": 46,
+    "max_function_decisions": 14
+  },
+  {
+    "path": "a2/models/augment.py",
+    "module_decisions": 45,
+    "max_function_decisions": 13
+  },
+  {
+    "path": "a2/pipelines/shared/coordinates.py",
+    "module_decisions": 39,
+    "max_function_decisions": 16
+  },
+  {
+    "path": "a2/infra/worker/verify_pipeline_s3.py",
+    "module_decisions": 38,
+    "max_function_decisions": 17
+  },
+  {
+    "path": "a2/pipelines/shared/segmentation.py",
+    "module_decisions": 35,
+    "max_function_decisions": 19
+  },
+  {
+    "path": "form-analysis-model/form_analysis/feedback_validation.py",
+    "module_decisions": 35,
+    "max_function_decisions": 24
+  },
+  {
+    "path": "a2/pipelines/shared/calibration.py",
+    "module_decisions": 34,
+    "max_function_decisions": 16
+  },
+  {
+    "path": "form-analysis-model/form_analysis/training.py",
+    "module_decisions": 31,
+    "max_function_decisions": 18
+  },
+  {
+    "path": "form-analysis-model/form_analysis/llm_feedback.py",
+    "module_decisions": 30,
+    "max_function_decisions": 12
+  },
+  {
+    "path": "a2/pipelines/shared/config.py",
+    "module_decisions": 29,
+    "max_function_decisions": 16
+  },
+  {
+    "path": "a2/infra/worker/frontend_worker.py",
+    "module_decisions": 28,
+    "max_function_decisions": 9
+  },
+  {
+    "path": "a2/pipelines/youtube_pose.py",
+    "module_decisions": 27,
+    "max_function_decisions": 20
+  },
+  {
+    "path": "form-analysis-model/form_analysis/synthetic.py",
+    "module_decisions": 27,
+    "max_function_decisions": 9
+  },
+  {
+    "path": "a2/models/experiment.py",
+    "module_decisions": 26,
+    "max_function_decisions": 11
+  },
+  {
+    "path": "a2/pipelines/adapters/ui_prmd.py",
+    "module_decisions": 26,
+    "max_function_decisions": 10
+  },
+  {
+    "path": "form-analysis-model/form_analysis/demo_integration.py",
+    "module_decisions": 26,
+    "max_function_decisions": 11
+  },
+  {
+    "path": "form-analysis-model/form_analysis/joint_flags.py",
+    "module_decisions": 26,
+    "max_function_decisions": 24
+  },
+  {
+    "path": "a2/models/reference.py",
+    "module_decisions": 23,
+    "max_function_decisions": 8
+  },
+  {
+    "path": "a2/models/export.py",
+    "module_decisions": 22,
+    "max_function_decisions": 9
+  },
+  {
+    "path": "a2/pipelines/shared/splits.py",
+    "module_decisions": 22,
+    "max_function_decisions": 23
+  },
+  {
+    "path": "form-analysis-model/form_analysis/comparisons.py",
+    "module_decisions": 21,
+    "max_function_decisions": 14
+  },
+  {
+    "path": "form-analysis-model/form_analysis/replay.py",
+    "module_decisions": 20,
+    "max_function_decisions": 11
+  },
+  {
+    "path": "form-analysis-model/form_analysis/model.py",
+    "module_decisions": 19,
+    "max_function_decisions": 13
+  },
+  {
+    "path": "a2/models/registry.py",
+    "module_decisions": 18,
+    "max_function_decisions": 5
+  },
+  {
+    "path": "a2/pipelines/shared/dataset_mapper.py",
+    "module_decisions": 16,
+    "max_function_decisions": 10
+  },
+  {
+    "path": "form-analysis-model/form_analysis/movement_data.py",
+    "module_decisions": 16,
+    "max_function_decisions": 11
+  },
+  {
+    "path": "a2/models/rules.py",
+    "module_decisions": 14,
+    "max_function_decisions": 9
+  },
+  {
+    "path": "a2/demo/reference_store.py",
+    "module_decisions": 13,
+    "max_function_decisions": 10
+  },
+  {
+    "path": "a2/infra/scripts/s3_runtime.py",
+    "module_decisions": 12,
+    "max_function_decisions": 7
+  },
+  {
+    "path": "form-analysis-model/form_analysis/movement_checks.py",
+    "module_decisions": 12,
+    "max_function_decisions": 13
+  },
+  {
+    "path": "form-analysis-model/form_analysis/feedback_config.py",
+    "module_decisions": 11,
+    "max_function_decisions": 7
+  },
+  {
+    "path": "form-analysis-model/form_analysis/references.py",
+    "module_decisions": 11,
+    "max_function_decisions": 9
+  },
+  {
+    "path": "a2/models/evaluate.py",
+    "module_decisions": 10,
+    "max_function_decisions": 6
+  },
+  {
+    "path": "form-analysis-model/form_analysis/estimators.py",
+    "module_decisions": 10,
+    "max_function_decisions": 7
+  },
+  {
+    "path": "form-analysis-model/check_flags.py",
+    "module_decisions": 9,
+    "max_function_decisions": 9
+  },
+  {
+    "path": "form-analysis-model/form_analysis/evaluation.py",
+    "module_decisions": 8,
+    "max_function_decisions": 8
+  },
+  {
+    "path": "form-analysis-model/form_analysis/reporting.py",
+    "module_decisions": 8,
+    "max_function_decisions": 8
+  },
+  {
+    "path": "form-analysis-model/form_analysis/attribution.py",
+    "module_decisions": 7,
+    "max_function_decisions": 8
+  },
+  {
+    "path": "a2/infra/scripts/publish_image.py",
+    "module_decisions": 6,
+    "max_function_decisions": 6
+  },
+  {
+    "path": "a2/pipelines/clinical.py",
+    "module_decisions": 6,
+    "max_function_decisions": 5
+  },
+  {
+    "path": "form-analysis-model/predict.py",
+    "module_decisions": 6,
+    "max_function_decisions": 6
+  },
+  {
+    "path": "form-analysis-model/train.py",
+    "module_decisions": 5,
+    "max_function_decisions": 5
+  },
+  {
+    "path": "a2/models/fitted.py",
+    "module_decisions": 4,
+    "max_function_decisions": 4
+  },
+  {
+    "path": "a2/models/one_class.py",
+    "module_decisions": 4,
+    "max_function_decisions": 4
+  },
+  {
+    "path": "a2/pipelines/shared/gold_schema.py",
+    "module_decisions": 4,
+    "max_function_decisions": 1
+  },
+  {
+    "path": "form-analysis-model/feedback.py",
+    "module_decisions": 4,
+    "max_function_decisions": 4
+  },
+  {
+    "path": "form-analysis-model/form_analysis/session_data.py",
+    "module_decisions": 3,
+    "max_function_decisions": 4
+  },
+  {
+    "path": "form-analysis-model/form_analysis/artifacts.py",
+    "module_decisions": 2,
+    "max_function_decisions": 3
+  },
+  {
+    "path": "a2/infra/containers/workflow/smoke.py",
+    "module_decisions": 1,
+    "max_function_decisions": 0
+  },
+  {
+    "path": "form-analysis-model/build_movement_data.py",
+    "module_decisions": 1,
+    "max_function_decisions": 0
+  },
+  {
+    "path": "form-analysis-model/replay.py",
+    "module_decisions": 1,
+    "max_function_decisions": 0
+  },
+  {
+    "path": "form-analysis-model/form_analysis/contracts.py",
+    "module_decisions": 1,
+    "max_function_decisions": 2
+  },
+  {
+    "path": "form-analysis-model/form_analysis/__init__.py",
+    "module_decisions": 1,
+    "max_function_decisions": 0
+  },
+  {
+    "path": "a2/models/__init__.py",
+    "module_decisions": 0,
+    "max_function_decisions": 0
+  },
+  {
+    "path": "a2/pipelines/adapters/__init__.py",
+    "module_decisions": 0,
+    "max_function_decisions": 0
+  },
+  {
+    "path": "a2/pipelines/shared/schema.py",
+    "module_decisions": 0,
+    "max_function_decisions": 0
+  },
+  {
+    "path": "a2/pipelines/shared/__init__.py",
+    "module_decisions": 0,
+    "max_function_decisions": 0
+  },
+  {
+    "path": "form-analysis-model/form_analysis/errors.py",
+    "module_decisions": 0,
+    "max_function_decisions": 0
+  },
+  {
+    "path": "form-analysis-model/form_analysis/feedback_prompt.py",
+    "module_decisions": 0,
+    "max_function_decisions": 0
+  },
+  {
+    "path": "form-analysis-model/form_analysis/paths.py",
+    "module_decisions": 0,
+    "max_function_decisions": 1
+  },
+  {
+    "path": "form-analysis-model/form_analysis/storage.py",
+    "module_decisions": 0,
+    "max_function_decisions": 1
+  }
+]

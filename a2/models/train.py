@@ -5,7 +5,43 @@ What is fitted, weighted, selected and saved comes from an experiment config
 the senior YouTube videos on person-relative features, weights every person equally, reports
 every metric per source, and saves the selected model to ``a2/models/registry/``. Test
 participants never reach a fitting call or a threshold.
+
+A5 depth-test map: a5/tests/test_a5_training_depth.py. Each named test asserts
+an observable contract (not merely that a code path executes):
+  threshold_empty / threshold_ties / threshold_extremes: empty fallback, ties
+    and inclusive budget boundaries prevent excess false alarms;
+  threshold_invalid_budget / threshold_invalid_probabilities: reject invalid
+    configuration and nonfinite or non-vector scores before calibrating;
+  weights_disabled / weights_balance / weights_renormalize / weights_respect:
+    preserve legacy fitting and prevent prolific participants dominating;
+  selection_ties / selection_enforces / selection_all_fail / selection_missing:
+    deterministic selection, active safety limits and explicit fallbacks;
+  selection_empty_eligible: configuration errors must not become IndexError;
+  training_never_fits: participant-disjoint folds and immutable caller input;
+  threshold_calibration_excludes: neither held-out nor test scores tune a fold;
+  training_fixed / training_unknown_source / training_invalid_partition:
+    valid no-test runs and rejection before any fit of malformed partitions;
+  write_outputs_refuses_overwrite: no partial publication on a name collision;
+  report_renders: the resulting evidence remains readable and complete.
+Full test function names and the rationale for each group are in a5/report.tex.
 """
+
+# Part Four source links (relative to this module), including why each matters:
+# [Empty calibration](../../a5/tests/test_a5_training_depth.py#L54): documented fallback.
+# [Tied scores](../../a5/tests/test_a5_training_depth.py#L58): strict false-alarm budget.
+# [Budget endpoints](../../a5/tests/test_a5_training_depth.py#L66): zero/all budget.
+# [Invalid budgets](../../a5/tests/test_a5_training_depth.py#L71): reject NaN/inf/out-of-range.
+# [Invalid scores](../../a5/tests/test_a5_training_depth.py#L77): reject bad vectors.
+# [Participant weights](../../a5/tests/test_a5_training_depth.py#L86): unequal rep counts.
+# [Source shares](../../a5/tests/test_a5_training_depth.py#L103): honor explicit weighting.
+# [Selection ties](../../a5/tests/test_a5_training_depth.py#L110): stable tie breaking.
+# [False-alarm limit](../../a5/tests/test_a5_training_depth.py#L116): filter before ranking.
+# [No eligible model](../../a5/tests/test_a5_training_depth.py#L140): actionable rejection.
+# [Fitting isolation](../../a5/tests/test_a5_training_depth.py#L146): no held-out/test leakage.
+# [Threshold isolation](../../a5/tests/test_a5_training_depth.py#L160): no scoring leakage.
+# [Bad partitions](../../a5/tests/test_a5_training_depth.py#L193): reject before fitting.
+# [No overwrite](../../a5/tests/test_a5_training_depth.py#L206): no partial publication.
+# [Fold representations](../../a5/tests/test_a5_training_depth.py#L227): preserve isolation for numeric strings.
 
 import argparse
 from dataclasses import dataclass, replace
@@ -90,7 +126,12 @@ def model_combos(experiment=None):
 
 def calibrate_threshold(proba_correct, target_false_alarm):
     """Lowest threshold that flags at most target_false_alarm of these correct reps."""
-    values = np.sort(np.asarray(proba_correct, dtype=float))
+    if not np.isfinite(target_false_alarm) or not 0 <= target_false_alarm <= 1:
+        raise ValueError("target_false_alarm must be finite and in [0, 1]")
+    values = np.asarray(proba_correct, dtype=float)
+    if values.ndim != 1 or not np.isfinite(values).all() or np.any((values < 0) | (values > 1)):
+        raise ValueError("probabilities must be a finite one-dimensional array in [0, 1]")
+    values = np.sort(values)
     if len(values) == 0:
         return 0.5
     return float(values[min(int(np.floor(target_false_alarm * len(values))), len(values) - 1)])
@@ -256,6 +297,8 @@ def select_combo(combos, experiment, pool):
     rule = experiment.selection
     eligible_sets = rule.get("eligible_feature_sets") or list(experiment.feature_sets)
     eligible = [c for c in combos if c["feature_set"] in eligible_sets]
+    if not eligible:
+        raise ValueError("no eligible model/feature-set combinations to select")
     source = rule.get("metric_source")
     notes = []
     if source and not any(source in c["cv_by_source"] for c in eligible):
@@ -319,7 +362,21 @@ def run_training(data, *, experiment=None, seed=None, train_datasets=None, times
     ai_participants = ai_generated_participants(data)
     excluded = set(experiment.exclude_participants) | (ai_participants if experiment.exclude_ai_generated else set())
     data = apply_reference(data[~data["participant_id"].isin(excluded)], experiment.reference)
+    if data.empty:
+        raise ValueError("training data is empty after participant exclusions")
+    if (data.groupby("participant_id")["split_role"].nunique() > 1).any():
+        raise ValueError("a participant cannot appear in both train_pool and test")
     pool = data[data["split_role"] == "train_pool"]
+    if pool.empty:
+        raise ValueError("train_pool must contain participants")
+    folds_numeric = pd.to_numeric(pool["cv_fold"], errors="coerce").to_numpy(dtype=float)
+    if (not np.isfinite(folds_numeric).all() or np.any(folds_numeric < 0)
+            or np.any(folds_numeric != np.floor(folds_numeric))):
+        raise ValueError("every train_pool row must have a nonnegative integer cv_fold")
+    if (pool["cv_fold"].nunique() < 2
+            or (pool.groupby("cv_fold")["participant_id"].nunique() != 1).any()
+            or (pool.groupby("participant_id")["cv_fold"].nunique() != 1).any()):
+        raise ValueError("leave-one-participant-out CV needs at least two disjoint participant folds")
     available = sorted(pool["source_dataset"].unique())
     train_datasets = available if not experiment.train_datasets else sorted(experiment.train_datasets)
     unknown = set(train_datasets) - set(available)
@@ -328,6 +385,9 @@ def run_training(data, *, experiment=None, seed=None, train_datasets=None, times
     # Every train_pool participant is a CV fold; only train_datasets rows are fitted on. A source
     # left out of training is still scored in CV by fold models that never saw it.
     pool = pool.copy()
+    # Compare validated numeric fold values with integer fold IDs consistently,
+    # including when a caller's DataFrame came from string-valued CSV data.
+    pool["cv_fold"] = folds_numeric.astype(np.int64)
     test = data[data["split_role"] == "test"].copy()
     extra = []
     if experiment.source_onehot and len(train_datasets) > 1:
@@ -340,6 +400,8 @@ def run_training(data, *, experiment=None, seed=None, train_datasets=None, times
     versions = {"feature_set_version": str(data["feature_set_version"].iloc[0]),
                 "split_version": SPLIT_VERSION, "gold_run_id": gold_run_id}
     fit_pool = pool[pool["source_dataset"].isin(train_datasets)]
+    if fit_pool["participant_id"].nunique() < 2:
+        raise ValueError("fitting sources need at least two train_pool participants for held-out folds")
     plan = threshold_plan(experiment, pool)
 
     def weights_for(frame, name):

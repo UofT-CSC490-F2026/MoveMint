@@ -1,0 +1,26 @@
+         642350 function calls in 0.452 seconds
+
+   Ordered by: cumulative time
+   List reduced from 148 to 18 due to restriction <18>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+       10    0.000    0.000    0.452    0.045 profile_functions.py:81(<lambda>)
+       10    0.001    0.000    0.452    0.045 segmentation.py:119(segment_frames)
+       10    0.332    0.033    0.404    0.040 features.py:65(landmark_array)
+   432000    0.048    0.000    0.048    0.000 {built-in method math.isfinite}
+   204120    0.023    0.000    0.023    0.000 {method 'get' of 'dict' objects}
+       10    0.000    0.000    0.021    0.002 segmentation.py:76(segment_reps)
+       10    0.001    0.000    0.021    0.002 features.py:137(knee_signal)
+       10    0.014    0.001    0.014    0.001 segmentation.py:88(<listcomp>)
+       10    0.000    0.000    0.013    0.001 features.py:100(_prepare)
+       10    0.000    0.000    0.010    0.001 _savitzky_golay.py:230(savgol_filter)
+       10    0.000    0.000    0.006    0.001 features.py:145(<listcomp>)
+       20    0.003    0.000    0.006    0.000 features.py:58(angle)
+       10    0.000    0.000    0.005    0.000 _savitzky_golay.py:215(_fit_edges_polyfit)
+       20    0.000    0.000    0.005    0.000 _savitzky_golay.py:171(_fit_edge)
+       10    0.004    0.000    0.004    0.000 segmentation.py:47(_runs)
+       10    0.000    0.000    0.004    0.000 _savitzky_golay.py:8(savgol_coeffs)
+       10    0.004    0.000    0.004    0.000 segmentation.py:129(<listcomp>)
+       20    0.001    0.000    0.003    0.000 _polynomial_impl.py:449(polyfit)
+
+

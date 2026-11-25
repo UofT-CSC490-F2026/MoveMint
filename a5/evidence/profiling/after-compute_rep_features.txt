@@ -1,0 +1,26 @@
+         296680 function calls in 0.282 seconds
+
+   Ordered by: cumulative time
+   List reduced from 181 to 18 due to restriction <18>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+       20    0.000    0.000    0.282    0.014 profile_functions.py:79(<lambda>)
+       20    0.002    0.000    0.282    0.014 features.py:275(compute_rep_features)
+       20    0.140    0.007    0.169    0.008 features.py:65(landmark_array)
+       20    0.002    0.000    0.090    0.004 features.py:153(_signals)
+       20    0.000    0.000    0.070    0.004 features.py:181(<dictcomp>)
+      100    0.002    0.000    0.070    0.001 features.py:100(_prepare)
+      100    0.001    0.000    0.055    0.001 _savitzky_golay.py:230(savgol_filter)
+      100    0.000    0.000    0.035    0.000 _savitzky_golay.py:215(_fit_edges_polyfit)
+      200    0.004    0.000    0.035    0.000 _savitzky_golay.py:171(_fit_edge)
+      200    0.005    0.000    0.023    0.000 _polynomial_impl.py:449(polyfit)
+   173080    0.019    0.000    0.019    0.000 {built-in method math.isfinite}
+      100    0.002    0.000    0.014    0.000 _savitzky_golay.py:8(savgol_coeffs)
+      200    0.008    0.000    0.012    0.000 _linalg.py:2394(lstsq)
+       20    0.002    0.000    0.012    0.001 features.py:227(features_from_signals)
+     1900    0.011    0.000    0.011    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+      100    0.005    0.000    0.011    0.000 _basic.py:1301(lstsq)
+    82800    0.010    0.000    0.010    0.000 {method 'get' of 'dict' objects}
+      100    0.000    0.000    0.009    0.000 _function_base_impl.py:3916(median)
+
+

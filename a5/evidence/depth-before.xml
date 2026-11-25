@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="15" skipped="0" tests="34" time="6.723" timestamp="2026-11-25T15:24:17.025420-05:00" hostname="Alessia"><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_empty_has_documented_fallback" time="0.001" /><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_ties_never_exceed_false_alarm_budget" time="0.001" /><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_extremes_and_order_statistic[0-0.1]" time="0.002" /><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_extremes_and_order_statistic[1-0.9]" time="0.002" /><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_extremes_and_order_statistic[0.5-0.4]" time="0.001" /><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_invalid_budget_raises[-0.01]" time="0.002"><failure message="Failed: DID NOT RAISE ValueError">a5\tests\test_a5_training_depth.py:72: in test_threshold_invalid_budget_raises
+    with pytest.raises(ValueError, match="target_false_alarm"):
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_invalid_budget_raises[1.01]" time="0.002"><failure message="Failed: DID NOT RAISE ValueError">a5\tests\test_a5_training_depth.py:72: in test_threshold_invalid_budget_raises
+    with pytest.raises(ValueError, match="target_false_alarm"):
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_invalid_budget_raises[nan]" time="0.001"><failure message="AssertionError: Regex pattern did not match.&#10;  Expected regex: 'target_false_alarm'&#10;  Actual message: 'cannot convert float NaN to integer'">a5\tests\test_a5_training_depth.py:72: in test_threshold_invalid_budget_raises
+    with pytest.raises(ValueError, match="target_false_alarm"):
+E   AssertionError: Regex pattern did not match.
+E     Expected regex: 'target_false_alarm'
+E     Actual message: 'cannot convert float NaN to integer'</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_invalid_budget_raises[inf]" time="0.001"><failure message="OverflowError: cannot convert float infinity to integer">a5\tests\test_a5_training_depth.py:73: in test_threshold_invalid_budget_raises
+    train.calibrate_threshold([.2, .8], target)
+a2\models\train.py:96: in calibrate_threshold
+    return float(values[min(int(np.floor(target_false_alarm * len(values))), len(values) - 1)])
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OverflowError: cannot convert float infinity to integer</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_invalid_probabilities_raise[values0]" time="0.002"><failure message="Failed: DID NOT RAISE ValueError">a5\tests\test_a5_training_depth.py:78: in test_threshold_invalid_probabilities_raise
+    with pytest.raises(ValueError, match="probabilit"):
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_invalid_probabilities_raise[values1]" time="0.002"><failure message="Failed: DID NOT RAISE ValueError">a5\tests\test_a5_training_depth.py:78: in test_threshold_invalid_probabilities_raise
+    with pytest.raises(ValueError, match="probabilit"):
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_invalid_probabilities_raise[values2]" time="0.001"><failure message="Failed: DID NOT RAISE ValueError">a5\tests\test_a5_training_depth.py:78: in test_threshold_invalid_probabilities_raise
+    with pytest.raises(ValueError, match="probabilit"):
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_invalid_probabilities_raise[values3]" time="0.003"><failure message="Failed: DID NOT RAISE ValueError">a5\tests\test_a5_training_depth.py:78: in test_threshold_invalid_probabilities_raise
+    with pytest.raises(ValueError, match="probabilit"):
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_invalid_probabilities_raise[values4]" time="0.002"><failure message="TypeError: only length-1 arrays can be converted to Python scalars">a5\tests\test_a5_training_depth.py:79: in test_threshold_invalid_probabilities_raise
+    train.calibrate_threshold(values, .2)
+a2\models\train.py:96: in calibrate_threshold
+    return float(values[min(int(np.floor(target_false_alarm * len(values))), len(values) - 1)])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: only length-1 arrays can be converted to Python scalars</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_weights_disabled_preserves_legacy_unweighted_fit" time="0.003" /><testcase classname="a5.tests.test_a5_training_depth" name="test_weights_balance_unequal_person_rep_counts" time="0.004" /><testcase classname="a5.tests.test_a5_training_depth" name="test_weights_renormalize_absent_sources_and_keep_single_class_source_finite" time="0.005" /><testcase classname="a5.tests.test_a5_training_depth" name="test_weights_respect_explicit_source_share" time="0.005" /><testcase classname="a5.tests.test_a5_training_depth" name="test_selection_ties_prefer_lower_variance_then_simpler_model" time="0.002" /><testcase classname="a5.tests.test_a5_training_depth" name="test_selection_enforces_active_false_alarm_limit_before_accuracy" time="0.002" /><testcase classname="a5.tests.test_a5_training_depth" name="test_selection_all_fail_limit_reports_fallback" time="0.004" /><testcase classname="a5.tests.test_a5_training_depth" name="test_selection_missing_metric_source_uses_all_cv_participants" time="0.003" /><testcase classname="a5.tests.test_a5_training_depth" name="test_selection_empty_eligible_set_raises_clear_error" time="0.003"><failure message="IndexError: list index out of range">a5\tests\test_a5_training_depth.py:143: in test_selection_empty_eligible_set_raises_clear_error
+    train.select_combo([combo()], config, dataset())
+a2\models\train.py:294: in select_combo
+    return ranked[0], explanation
+           ^^^^^^^^^
+E   IndexError: list index out of range</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_training_never_fits_test_or_held_out_participants_and_does_not_mutate_input" time="0.102" /><testcase classname="a5.tests.test_a5_training_depth" name="test_threshold_calibration_excludes_own_fold_and_all_test_scores" time="0.180" /><testcase classname="a5.tests.test_a5_training_depth" name="test_training_fixed_nondefault_threshold_and_no_test_rows" time="0.081" /><testcase classname="a5.tests.test_a5_training_depth" name="test_training_unknown_source_fails_before_any_fit" time="0.007" /><testcase classname="a5.tests.test_a5_training_depth" name="test_training_invalid_partition_fails_before_any_fit[empty]" time="0.008"><failure message="IndexError: single positional indexer is out-of-bounds">a5\tests\test_a5_training_depth.py:202: in test_training_invalid_partition_fails_before_any_fit
+    train.run_training(data, experiment=experiment(), fit=recording_fit(calls))
+a2\models\train.py:339: in run_training
+    gold_run_id = str(data["gold_run_id"].iloc[0])
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+form-analysis-model\.venv\Lib\site-packages\pandas\core\indexing.py:1191: in __getitem__
+    return self._getitem_axis(maybe_callable, axis=axis)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+form-analysis-model\.venv\Lib\site-packages\pandas\core\indexing.py:1752: in _getitem_axis
+    self._validate_integer(key, axis)
+form-analysis-model\.venv\Lib\site-packages\pandas\core\indexing.py:1685: in _validate_integer
+    raise IndexError("single positional indexer is out-of-bounds")
+E   IndexError: single positional indexer is out-of-bounds</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_training_invalid_partition_fails_before_any_fit[no_pool]" time="0.010"><failure message="KeyError: 'participant_id'">a5\tests\test_a5_training_depth.py:202: in test_training_invalid_partition_fails_before_any_fit
+    train.run_training(data, experiment=experiment(), fit=recording_fit(calls))
+a2\models\train.py:385: in run_training
+    reports.append(_combo_report(name, feature_set, run_id, cv_rows, test_rows, data, final, calibration,
+a2\models\train.py:441: in _combo_report
+    cv_summary, cv_per_participant = summarise(cv_frame)
+                                     ^^^^^^^^^^^^^^^^^^^
+a2\models\evaluate.py:31: in summarise
+    for participant_id, group in predictions.groupby("participant_id", sort=True):
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+form-analysis-model\.venv\Lib\site-packages\pandas\core\frame.py:9183: in groupby
+    return DataFrameGroupBy(
+form-analysis-model\.venv\Lib\site-packages\pandas\core\groupby\groupby.py:1329: in __init__
+    grouper, exclusions, obj = get_grouper(
+form-analysis-model\.venv\Lib\site-packages\pandas\core\groupby\grouper.py:1043: in get_grouper
+    raise KeyError(gpr)
+E   KeyError: 'participant_id'</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_training_invalid_partition_fails_before_any_fit[one_fold]" time="0.094"><failure message="Failed: DID NOT RAISE ValueError">a5\tests\test_a5_training_depth.py:201: in test_training_invalid_partition_fails_before_any_fit
+    with pytest.raises(ValueError, match="training data|train_pool|fold|participant"):
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_training_invalid_partition_fails_before_any_fit[missing_fold]" time="0.080"><failure message="Failed: DID NOT RAISE ValueError">a5\tests\test_a5_training_depth.py:201: in test_training_invalid_partition_fails_before_any_fit
+    with pytest.raises(ValueError, match="training data|train_pool|fold|participant"):
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_training_invalid_partition_fails_before_any_fit[participant_overlap]" time="0.074"><failure message="Failed: DID NOT RAISE ValueError">a5\tests\test_a5_training_depth.py:201: in test_training_invalid_partition_fails_before_any_fit
+    with pytest.raises(ValueError, match="training data|train_pool|fold|participant"):
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="a5.tests.test_a5_training_depth" name="test_write_outputs_refuses_overwrite_without_partial_writes" time="0.098" /><testcase classname="a5.tests.test_a5_training_depth" name="test_report_renders_missing_metrics_and_model_explanations" time="0.134" /></testsuite></testsuites>

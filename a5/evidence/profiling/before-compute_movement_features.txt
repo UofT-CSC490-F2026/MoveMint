@@ -1,0 +1,26 @@
+         684940 function calls in 0.727 seconds
+
+   Ordered by: cumulative time
+   List reduced from 240 to 18 due to restriction <18>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+       10    0.000    0.000    0.727    0.073 profile_functions.py:80(<lambda>)
+       10    0.053    0.005    0.727    0.073 movement_features.py:54(compute_movement_features)
+       10    0.001    0.000    0.383    0.038 features.py:268(compute_rep_features)
+       20    0.148    0.007    0.316    0.016 features.py:64(landmark_array)
+       10    0.000    0.000    0.223    0.022 features.py:205(rep_signals)
+      230    0.006    0.000    0.210    0.001 features.py:93(_prepare)
+      180    0.002    0.000    0.182    0.001 movement_features.py:84(signal)
+    57600    0.052    0.000    0.156    0.000 {built-in method builtins.all}
+      230    0.002    0.000    0.155    0.001 _savitzky_golay.py:230(savgol_filter)
+   230400    0.083    0.000    0.105    0.000 features.py:76(<genexpr>)
+      230    0.001    0.000    0.080    0.000 _savitzky_golay.py:215(_fit_edges_polyfit)
+      460    0.007    0.000    0.079    0.000 _savitzky_golay.py:171(_fit_edge)
+      230    0.004    0.000    0.061    0.000 _savitzky_golay.py:8(savgol_coeffs)
+      230    0.011    0.000    0.055    0.000 _basic.py:1301(lstsq)
+      460    0.012    0.000    0.054    0.000 _polynomial_impl.py:449(polyfit)
+       10    0.001    0.000    0.051    0.005 features.py:146(_signals)
+      270    0.041    0.000    0.042    0.000 movement_features.py:95(put)
+       10    0.000    0.000    0.041    0.004 features.py:174(<dictcomp>)
+
+

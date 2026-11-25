@@ -6,6 +6,7 @@ only cover the supplied rows, not previously written files or a live registry.
 """
 
 import math
+from functools import lru_cache
 from collections.abc import Mapping, Sequence
 from numbers import Integral, Real
 
@@ -21,13 +22,29 @@ def _fail(path, message):
     raise ValueError(f"{path}: {message}")
 
 
+@lru_cache(maxsize=128)
+def _field_plan(fields):
+    """Compile immutable Arrow fields once, not for every joint in every frame."""
+    plan = []
+    for field in fields:
+        dtype = field.type
+        kind = next((name for name, check in (
+            ("string", pa.types.is_string), ("boolean", pa.types.is_boolean),
+            ("integer", pa.types.is_integer), ("floating", pa.types.is_floating),
+            ("list", pa.types.is_list), ("struct", pa.types.is_struct),
+        ) if check(dtype)), None)
+        plan.append((field, kind))
+    return frozenset(field.name for field in fields), tuple(plan)
+
+
 def _validate_fields(row, fields, path):
     if not isinstance(row, Mapping):
         _fail(path, "expected a mapping of field names to values")
-    unknown = set(row) - {field.name for field in fields}
+    names, plan = _field_plan(tuple(fields))
+    unknown = set(row) - names
     if unknown:
         _fail(path, f"unexpected fields {sorted(unknown, key=str)}")
-    for field in fields:
+    for field, kind in plan:
         value = row.get(field.name)
         field_path = f"{path}.{field.name}"
         if value is None:
@@ -35,29 +52,29 @@ def _validate_fields(row, fields, path):
                 _fail(field_path, "required value is missing or null")
             continue
         dtype = field.type
-        if pa.types.is_string(dtype):
+        if kind == "string":
             if not isinstance(value, str):
                 _fail(field_path, "expected a string")
-        elif pa.types.is_boolean(dtype):
+        elif kind == "boolean":
             if type(value) is not bool:
                 _fail(field_path, "expected a boolean")
-        elif pa.types.is_integer(dtype):
+        elif kind == "integer":
             if isinstance(value, bool) or not isinstance(value, Integral):
                 _fail(field_path, "expected an integer")
             limit = 2 ** (dtype.bit_width - 1)
             if not -limit <= value < limit:
                 _fail(field_path, f"outside {dtype} range")
-        elif pa.types.is_floating(dtype):
+        elif kind == "floating":
             if isinstance(value, bool) or not isinstance(value, Real):
                 _fail(field_path, "expected a finite number")
             if not math.isfinite(value) or abs(value) > 3.4028234663852886e38:
                 _fail(field_path, "expected a finite value within float32 range")
-        elif pa.types.is_list(dtype):
+        elif kind == "list":
             if not isinstance(value, (list, tuple)):
                 _fail(field_path, "expected a list or tuple")
             for index, item in enumerate(value):
                 _validate_fields(item, dtype.value_type, f"{field_path}[{index}]")
-        elif pa.types.is_struct(dtype):
+        elif kind == "struct":
             _validate_fields(value, list(dtype), field_path)
 
 
@@ -101,6 +118,17 @@ def validate_landmarks(landmarks, *, path="landmarks"):
     for index, landmark in enumerate(landmarks):
         landmark_path = f"{path}[{index}]"
         _validate_fields(landmark, LANDMARK_STRUCT, landmark_path)
+    _validate_landmark_values(landmarks, path=path)
+
+
+def _validate_landmark_values(landmarks, *, path):
+    """Semantic checks after recursive Arrow field validation, once per list."""
+    if landmarks is None:
+        return
+    if not 1 <= len(landmarks) <= 33:
+        _fail(path, "expected between 1 and 33 landmarks")
+    for index, landmark in enumerate(landmarks):
+        landmark_path = f"{path}[{index}]"
         for name in ("visibility", "presence"):
             value = landmark.get(name)
             if value is not None and not 0 <= value <= 1:
@@ -144,8 +172,9 @@ def validate_pose_frames(frames, recordings, *, require_complete=True):
         if not row["pose_detected"] and (image is not None or world is not None
                                          or row.get("hip_world_offset") is not None):
             _fail(path, "failed detection requires landmark lists and hip_world_offset to be null")
-        validate_landmarks(image, path=f"{path}.image_landmarks")
-        validate_landmarks(world, path=f"{path}.world_landmarks")
+        # _validate_fields above already checked nested landmark field types.
+        _validate_landmark_values(image, path=f"{path}.image_landmarks")
+        _validate_landmark_values(world, path=f"{path}.world_landmarks")
         timestamps[row["recording_id"]][row["frame_index"]] = row["timestamp_ms"]
 
     for recording_id, frame_times in timestamps.items():

@@ -1,0 +1,26 @@
+         289460 function calls in 0.165 seconds
+
+   Ordered by: cumulative time
+   List reduced from 94 to 18 due to restriction <18>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+       20    0.000    0.000    0.165    0.008 profile_functions.py:82(<lambda>)
+       20    0.004    0.000    0.165    0.008 calibration.py:99(calibrate)
+       20    0.062    0.003    0.135    0.007 features.py:64(landmark_array)
+    28800    0.022    0.000    0.068    0.000 {built-in method builtins.all}
+   115200    0.036    0.000    0.046    0.000 features.py:76(<genexpr>)
+    86480    0.010    0.000    0.010    0.000 {built-in method math.isfinite}
+      100    0.000    0.000    0.006    0.000 _function_base_impl.py:3916(median)
+      100    0.000    0.000    0.006    0.000 _function_base_impl.py:3834(_ureduce)
+      100    0.001    0.000    0.005    0.000 _function_base_impl.py:4005(_median)
+    43400    0.005    0.000    0.005    0.000 {method 'get' of 'dict' objects}
+      600    0.005    0.000    0.005    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+       40    0.000    0.000    0.004    0.000 calibration.py:71(_median_length)
+       40    0.000    0.000    0.004    0.000 {method 'std' of 'numpy.ndarray' objects}
+       40    0.000    0.000    0.004    0.000 _methods.py:221(_std)
+      300    0.002    0.000    0.003    0.000 _linalg.py:2575(norm)
+       40    0.001    0.000    0.003    0.000 _methods.py:151(_var)
+      180    0.001    0.000    0.003    0.000 _methods.py:118(_mean)
+       20    0.001    0.000    0.003    0.000 calibration.py:122(<listcomp>)
+
+

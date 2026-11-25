@@ -1,0 +1,1720 @@
+{
+  "generated_at": "2026-11-25T20:57:09.926694+00:00",
+  "commit": "local working tree",
+  "definition": "Executable-line totals; branch outcomes reported separately; see .coveragerc and frontend/vitest.config.js",
+  "tests": {
+    "python": {
+      "tests": 362,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "subtests": 122
+    },
+    "frontend": {
+      "tests": 73,
+      "passed": 73,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "totals": {
+    "python": {
+      "lines": 6431,
+      "covered_lines": 5802,
+      "line_percent": 90.21925050536464,
+      "branches": 2318,
+      "covered_branches": 1882,
+      "branch_percent": 81.19068162208801
+    },
+    "frontend": {
+      "lines": 739,
+      "covered_lines": 730,
+      "line_percent": 98.78213802435724,
+      "branches": 582,
+      "covered_branches": 543,
+      "branch_percent": 93.29896907216495
+    },
+    "combined": {
+      "lines": 7170,
+      "covered_lines": 6532,
+      "line_percent": 91.10181311018131,
+      "branches": 2900,
+      "covered_branches": 2425,
+      "branch_percent": 83.62068965517241
+    }
+  },
+  "groups": {
+    "a2/pipelines/": {
+      "lines": 2251,
+      "covered_lines": 2085,
+      "line_percent": 92.6254997778765,
+      "branches": 920,
+      "covered_branches": 763,
+      "branch_percent": 82.93478260869566
+    },
+    "a2/models/": {
+      "lines": 1285,
+      "covered_lines": 1192,
+      "line_percent": 92.76264591439688,
+      "branches": 426,
+      "covered_branches": 362,
+      "branch_percent": 84.97652582159624
+    },
+    "a2/demo/": {
+      "lines": 278,
+      "covered_lines": 234,
+      "line_percent": 84.1726618705036,
+      "branches": 60,
+      "covered_branches": 39,
+      "branch_percent": 65.0
+    },
+    "a2/infra/": {
+      "lines": 1323,
+      "covered_lines": 1136,
+      "line_percent": 85.86545729402873,
+      "branches": 504,
+      "covered_branches": 387,
+      "branch_percent": 76.78571428571429
+    },
+    "form-analysis-model/": {
+      "lines": 1294,
+      "covered_lines": 1155,
+      "line_percent": 89.25811437403401,
+      "branches": 408,
+      "covered_branches": 331,
+      "branch_percent": 81.12745098039215
+    },
+    "frontend/src/": {
+      "lines": 739,
+      "covered_lines": 730,
+      "line_percent": 98.78213802435724,
+      "branches": 582,
+      "covered_branches": 543,
+      "branch_percent": 93.29896907216495
+    }
+  },
+  "files": {
+    "a2/demo/reference_store.py": {
+      "lines": 23,
+      "covered_lines": 22,
+      "line_percent": 95.65217391304348,
+      "branches": 4,
+      "covered_branches": 3,
+      "branch_percent": 75.0,
+      "missing_lines": [
+        21
+      ]
+    },
+    "a2/demo/server.py": {
+      "lines": 255,
+      "covered_lines": 212,
+      "line_percent": 83.13725490196079,
+      "branches": 56,
+      "covered_branches": 36,
+      "branch_percent": 64.28571428571429,
+      "missing_lines": [
+        104,
+        107,
+        108,
+        137,
+        138,
+        139,
+        144,
+        147,
+        148,
+        150,
+        179,
+        180,
+        181,
+        182,
+        183,
+        184,
+        185,
+        186,
+        198,
+        202,
+        206,
+        211,
+        212,
+        226,
+        234,
+        235,
+        237,
+        269,
+        270,
+        271,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297,
+        298,
+        299,
+        300,
+        321,
+        322,
+        333,
+        371
+      ]
+    },
+    "a2/infra/containers/workflow/smoke.py": {
+      "lines": 21,
+      "covered_lines": 0,
+      "line_percent": 0.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": [
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        17,
+        18,
+        19,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28
+      ]
+    },
+    "a2/infra/scripts/publish_image.py": {
+      "lines": 41,
+      "covered_lines": 40,
+      "line_percent": 97.5609756097561,
+      "branches": 6,
+      "covered_branches": 5,
+      "branch_percent": 83.33333333333333,
+      "missing_lines": [
+        65
+      ]
+    },
+    "a2/infra/scripts/restore.py": {
+      "lines": 187,
+      "covered_lines": 168,
+      "line_percent": 89.83957219251337,
+      "branches": 98,
+      "covered_branches": 85,
+      "branch_percent": 86.73469387755102,
+      "missing_lines": [
+        36,
+        37,
+        38,
+        39,
+        40,
+        54,
+        97,
+        108,
+        130,
+        135,
+        168,
+        174,
+        193,
+        238,
+        239,
+        240,
+        241,
+        242,
+        246
+      ]
+    },
+    "a2/infra/scripts/s3_runtime.py": {
+      "lines": 49,
+      "covered_lines": 48,
+      "line_percent": 97.95918367346938,
+      "branches": 14,
+      "covered_branches": 14,
+      "branch_percent": 100.0,
+      "missing_lines": [
+        13
+      ]
+    },
+    "a2/infra/scripts/workflow.py": {
+      "lines": 225,
+      "covered_lines": 188,
+      "line_percent": 83.55555555555556,
+      "branches": 82,
+      "covered_branches": 59,
+      "branch_percent": 71.95121951219512,
+      "missing_lines": [
+        41,
+        42,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        76,
+        113,
+        117,
+        119,
+        122,
+        130,
+        137,
+        139,
+        153,
+        158,
+        169,
+        187,
+        193,
+        194,
+        195,
+        196,
+        197,
+        198,
+        203,
+        204,
+        205,
+        206,
+        224,
+        226,
+        309
+      ]
+    },
+    "a2/infra/worker/frontend_worker.py": {
+      "lines": 98,
+      "covered_lines": 90,
+      "line_percent": 91.83673469387755,
+      "branches": 32,
+      "covered_branches": 24,
+      "branch_percent": 75.0,
+      "missing_lines": [
+        30,
+        60,
+        104,
+        118,
+        121,
+        126,
+        132,
+        134
+      ]
+    },
+    "a2/infra/worker/gold_worker.py": {
+      "lines": 133,
+      "covered_lines": 122,
+      "line_percent": 91.72932330827068,
+      "branches": 60,
+      "covered_branches": 49,
+      "branch_percent": 81.66666666666667,
+      "missing_lines": [
+        26,
+        29,
+        32,
+        34,
+        61,
+        72,
+        115,
+        122,
+        126,
+        146,
+        154
+      ]
+    },
+    "a2/infra/worker/training_worker.py": {
+      "lines": 174,
+      "covered_lines": 159,
+      "line_percent": 91.37931034482759,
+      "branches": 52,
+      "covered_branches": 36,
+      "branch_percent": 69.23076923076923,
+      "missing_lines": [
+        39,
+        44,
+        55,
+        65,
+        82,
+        85,
+        128,
+        188,
+        198,
+        211,
+        215,
+        217,
+        227,
+        234,
+        246
+      ]
+    },
+    "a2/infra/worker/verify_pipeline_s3.py": {
+      "lines": 112,
+      "covered_lines": 103,
+      "line_percent": 91.96428571428571,
+      "branches": 50,
+      "covered_branches": 40,
+      "branch_percent": 80.0,
+      "missing_lines": [
+        41,
+        58,
+        77,
+        84,
+        118,
+        124,
+        126,
+        130,
+        164
+      ]
+    },
+    "a2/infra/worker/workflow_worker.py": {
+      "lines": 283,
+      "covered_lines": 218,
+      "line_percent": 77.03180212014134,
+      "branches": 110,
+      "covered_branches": 75,
+      "branch_percent": 68.18181818181819,
+      "missing_lines": [
+        56,
+        67,
+        74,
+        78,
+        83,
+        98,
+        124,
+        126,
+        129,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        185,
+        202,
+        207,
+        213,
+        271,
+        274,
+        280,
+        281,
+        282,
+        283,
+        284,
+        285,
+        287,
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297,
+        298,
+        299,
+        300,
+        302,
+        303,
+        304,
+        305,
+        320,
+        321,
+        322,
+        323,
+        324,
+        325,
+        326,
+        328,
+        330,
+        350,
+        371,
+        372,
+        373,
+        376,
+        377,
+        378,
+        380,
+        381,
+        390
+      ]
+    },
+    "a2/models/__init__.py": {
+      "lines": 0,
+      "covered_lines": 0,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "a2/models/augment.py": {
+      "lines": 166,
+      "covered_lines": 128,
+      "line_percent": 77.10843373493977,
+      "branches": 56,
+      "covered_branches": 42,
+      "branch_percent": 75.0,
+      "missing_lines": [
+        59,
+        127,
+        128,
+        129,
+        130,
+        141,
+        152,
+        164,
+        168,
+        182,
+        196,
+        224,
+        226,
+        227,
+        228,
+        230,
+        231,
+        232,
+        233,
+        237,
+        238,
+        239,
+        240,
+        241,
+        242,
+        243,
+        244,
+        245,
+        247,
+        248,
+        249,
+        250,
+        251,
+        252,
+        255,
+        256,
+        257,
+        261
+      ]
+    },
+    "a2/models/eval.py": {
+      "lines": 257,
+      "covered_lines": 246,
+      "line_percent": 95.71984435797665,
+      "branches": 82,
+      "covered_branches": 72,
+      "branch_percent": 87.8048780487805,
+      "missing_lines": [
+        54,
+        59,
+        69,
+        129,
+        232,
+        296,
+        360,
+        361,
+        362,
+        363,
+        428
+      ]
+    },
+    "a2/models/evaluate.py": {
+      "lines": 33,
+      "covered_lines": 32,
+      "line_percent": 96.96969696969697,
+      "branches": 8,
+      "covered_branches": 6,
+      "branch_percent": 75.0,
+      "missing_lines": [
+        52
+      ]
+    },
+    "a2/models/experiment.py": {
+      "lines": 82,
+      "covered_lines": 76,
+      "line_percent": 92.6829268292683,
+      "branches": 32,
+      "covered_branches": 26,
+      "branch_percent": 81.25,
+      "missing_lines": [
+        95,
+        98,
+        100,
+        103,
+        115,
+        135
+      ]
+    },
+    "a2/models/export.py": {
+      "lines": 74,
+      "covered_lines": 70,
+      "line_percent": 94.5945945945946,
+      "branches": 22,
+      "covered_branches": 18,
+      "branch_percent": 81.81818181818181,
+      "missing_lines": [
+        49,
+        66,
+        89,
+        121
+      ]
+    },
+    "a2/models/fitted.py": {
+      "lines": 19,
+      "covered_lines": 19,
+      "line_percent": 100.0,
+      "branches": 8,
+      "covered_branches": 8,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "a2/models/one_class.py": {
+      "lines": 34,
+      "covered_lines": 33,
+      "line_percent": 97.05882352941177,
+      "branches": 6,
+      "covered_branches": 5,
+      "branch_percent": 83.33333333333333,
+      "missing_lines": [
+        30
+      ]
+    },
+    "a2/models/reference.py": {
+      "lines": 47,
+      "covered_lines": 46,
+      "line_percent": 97.87234042553192,
+      "branches": 8,
+      "covered_branches": 7,
+      "branch_percent": 87.5,
+      "missing_lines": [
+        92
+      ]
+    },
+    "a2/models/registry.py": {
+      "lines": 76,
+      "covered_lines": 68,
+      "line_percent": 89.47368421052632,
+      "branches": 18,
+      "covered_branches": 13,
+      "branch_percent": 72.22222222222223,
+      "missing_lines": [
+        39,
+        41,
+        42,
+        43,
+        51,
+        52,
+        123,
+        144
+      ]
+    },
+    "a2/models/rules.py": {
+      "lines": 47,
+      "covered_lines": 47,
+      "line_percent": 100.0,
+      "branches": 14,
+      "covered_branches": 14,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "a2/models/train.py": {
+      "lines": 450,
+      "covered_lines": 427,
+      "line_percent": 94.88888888888889,
+      "branches": 172,
+      "covered_branches": 151,
+      "branch_percent": 87.79069767441861,
+      "missing_lines": [
+        208,
+        212,
+        213,
+        214,
+        215,
+        216,
+        217,
+        218,
+        228,
+        282,
+        352,
+        394,
+        395,
+        396,
+        397,
+        398,
+        404,
+        540,
+        559,
+        577,
+        578,
+        623,
+        740
+      ]
+    },
+    "a2/pipelines/adapters/__init__.py": {
+      "lines": 0,
+      "covered_lines": 0,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "a2/pipelines/adapters/frontend.py": {
+      "lines": 151,
+      "covered_lines": 138,
+      "line_percent": 91.3907284768212,
+      "branches": 76,
+      "covered_branches": 64,
+      "branch_percent": 84.21052631578948,
+      "missing_lines": [
+        40,
+        41,
+        50,
+        55,
+        58,
+        66,
+        82,
+        88,
+        92,
+        97,
+        107,
+        170,
+        195
+      ]
+    },
+    "a2/pipelines/adapters/ui_prmd.py": {
+      "lines": 81,
+      "covered_lines": 73,
+      "line_percent": 90.12345679012346,
+      "branches": 34,
+      "covered_branches": 28,
+      "branch_percent": 82.3529411764706,
+      "missing_lines": [
+        35,
+        37,
+        54,
+        57,
+        58,
+        63,
+        83,
+        97
+      ]
+    },
+    "a2/pipelines/adapters/youtube_pose.py": {
+      "lines": 179,
+      "covered_lines": 161,
+      "line_percent": 89.94413407821229,
+      "branches": 78,
+      "covered_branches": 64,
+      "branch_percent": 82.05128205128206,
+      "missing_lines": [
+        37,
+        43,
+        47,
+        49,
+        56,
+        58,
+        63,
+        64,
+        86,
+        116,
+        120,
+        122,
+        127,
+        140,
+        150,
+        163,
+        186,
+        252
+      ]
+    },
+    "a2/pipelines/clinical.py": {
+      "lines": 35,
+      "covered_lines": 34,
+      "line_percent": 97.14285714285714,
+      "branches": 4,
+      "covered_branches": 3,
+      "branch_percent": 75.0,
+      "missing_lines": [
+        62
+      ]
+    },
+    "a2/pipelines/frontend.py": {
+      "lines": 176,
+      "covered_lines": 164,
+      "line_percent": 93.18181818181819,
+      "branches": 56,
+      "covered_branches": 43,
+      "branch_percent": 76.78571428571429,
+      "missing_lines": [
+        72,
+        87,
+        92,
+        116,
+        179,
+        195,
+        272,
+        273,
+        274,
+        276,
+        280,
+        291
+      ]
+    },
+    "a2/pipelines/gold.py": {
+      "lines": 167,
+      "covered_lines": 159,
+      "line_percent": 95.20958083832335,
+      "branches": 52,
+      "covered_branches": 44,
+      "branch_percent": 84.61538461538461,
+      "missing_lines": [
+        59,
+        67,
+        97,
+        100,
+        139,
+        170,
+        182,
+        257
+      ]
+    },
+    "a2/pipelines/shared/__init__.py": {
+      "lines": 0,
+      "covered_lines": 0,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "a2/pipelines/shared/calibration.py": {
+      "lines": 103,
+      "covered_lines": 98,
+      "line_percent": 95.14563106796116,
+      "branches": 30,
+      "covered_branches": 24,
+      "branch_percent": 80.0,
+      "missing_lines": [
+        56,
+        57,
+        58,
+        66,
+        163
+      ]
+    },
+    "a2/pipelines/shared/config.py": {
+      "lines": 98,
+      "covered_lines": 91,
+      "line_percent": 92.85714285714286,
+      "branches": 42,
+      "covered_branches": 37,
+      "branch_percent": 88.0952380952381,
+      "missing_lines": [
+        31,
+        35,
+        38,
+        46,
+        54,
+        55,
+        111
+      ]
+    },
+    "a2/pipelines/shared/coordinates.py": {
+      "lines": 63,
+      "covered_lines": 56,
+      "line_percent": 88.88888888888889,
+      "branches": 30,
+      "covered_branches": 23,
+      "branch_percent": 76.66666666666667,
+      "missing_lines": [
+        11,
+        69,
+        71,
+        76,
+        86,
+        117,
+        129
+      ]
+    },
+    "a2/pipelines/shared/dataset_mapper.py": {
+      "lines": 80,
+      "covered_lines": 75,
+      "line_percent": 93.75,
+      "branches": 20,
+      "covered_branches": 20,
+      "branch_percent": 100.0,
+      "missing_lines": [
+        62,
+        67,
+        77,
+        86,
+        119
+      ]
+    },
+    "a2/pipelines/shared/features.py": {
+      "lines": 225,
+      "covered_lines": 223,
+      "line_percent": 99.11111111111111,
+      "branches": 68,
+      "covered_branches": 61,
+      "branch_percent": 89.70588235294117,
+      "missing_lines": [
+        188,
+        300
+      ]
+    },
+    "a2/pipelines/shared/gold_schema.py": {
+      "lines": 30,
+      "covered_lines": 30,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "a2/pipelines/shared/gold_validation.py": {
+      "lines": 109,
+      "covered_lines": 103,
+      "line_percent": 94.4954128440367,
+      "branches": 76,
+      "covered_branches": 70,
+      "branch_percent": 92.10526315789474,
+      "missing_lines": [
+        91,
+        93,
+        95,
+        97,
+        128,
+        135
+      ]
+    },
+    "a2/pipelines/shared/movement_features.py": {
+      "lines": 149,
+      "covered_lines": 145,
+      "line_percent": 97.31543624161074,
+      "branches": 66,
+      "covered_branches": 53,
+      "branch_percent": 80.3030303030303,
+      "missing_lines": [
+        65,
+        72,
+        91,
+        97
+      ]
+    },
+    "a2/pipelines/shared/schema.py": {
+      "lines": 16,
+      "covered_lines": 16,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "a2/pipelines/shared/segmentation.py": {
+      "lines": 76,
+      "covered_lines": 73,
+      "line_percent": 96.05263157894737,
+      "branches": 36,
+      "covered_branches": 32,
+      "branch_percent": 88.88888888888889,
+      "missing_lines": [
+        87,
+        92,
+        127
+      ]
+    },
+    "a2/pipelines/shared/splits.py": {
+      "lines": 36,
+      "covered_lines": 35,
+      "line_percent": 97.22222222222223,
+      "branches": 16,
+      "covered_branches": 15,
+      "branch_percent": 93.75,
+      "missing_lines": [
+        28
+      ]
+    },
+    "a2/pipelines/shared/validation.py": {
+      "lines": 176,
+      "covered_lines": 154,
+      "line_percent": 87.5,
+      "branches": 116,
+      "covered_branches": 93,
+      "branch_percent": 80.17241379310344,
+      "missing_lines": [
+        42,
+        52,
+        57,
+        60,
+        74,
+        84,
+        90,
+        103,
+        109,
+        115,
+        117,
+        129,
+        138,
+        145,
+        166,
+        168,
+        174,
+        185,
+        200,
+        202,
+        204,
+        236
+      ]
+    },
+    "a2/pipelines/youtube.py": {
+      "lines": 185,
+      "covered_lines": 165,
+      "line_percent": 89.1891891891892,
+      "branches": 90,
+      "covered_branches": 69,
+      "branch_percent": 76.66666666666667,
+      "missing_lines": [
+        23,
+        44,
+        56,
+        58,
+        61,
+        66,
+        68,
+        72,
+        78,
+        86,
+        89,
+        93,
+        105,
+        138,
+        139,
+        142,
+        229,
+        231,
+        233,
+        258
+      ]
+    },
+    "a2/pipelines/youtube_pose.py": {
+      "lines": 116,
+      "covered_lines": 92,
+      "line_percent": 79.3103448275862,
+      "branches": 30,
+      "covered_branches": 20,
+      "branch_percent": 66.66666666666667,
+      "missing_lines": [
+        61,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        104,
+        155,
+        159
+      ]
+    },
+    "form-analysis-model/build_movement_data.py": {
+      "lines": 4,
+      "covered_lines": 0,
+      "line_percent": 0.0,
+      "branches": 2,
+      "covered_branches": 0,
+      "branch_percent": 0.0,
+      "missing_lines": [
+        3,
+        5,
+        7,
+        8
+      ]
+    },
+    "form-analysis-model/check_flags.py": {
+      "lines": 47,
+      "covered_lines": 0,
+      "line_percent": 0.0,
+      "branches": 10,
+      "covered_branches": 0,
+      "branch_percent": 0.0,
+      "missing_lines": [
+        11,
+        12,
+        14,
+        16,
+        17,
+        18,
+        21,
+        24,
+        25,
+        26,
+        27,
+        28,
+        30,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        44,
+        45,
+        46,
+        47,
+        49,
+        50,
+        51,
+        52,
+        54,
+        55,
+        56,
+        57,
+        59,
+        60,
+        61,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        74,
+        75
+      ]
+    },
+    "form-analysis-model/feedback.py": {
+      "lines": 27,
+      "covered_lines": 26,
+      "line_percent": 96.29629629629629,
+      "branches": 4,
+      "covered_branches": 3,
+      "branch_percent": 75.0,
+      "missing_lines": [
+        35
+      ]
+    },
+    "form-analysis-model/form_analysis/__init__.py": {
+      "lines": 4,
+      "covered_lines": 3,
+      "line_percent": 75.0,
+      "branches": 2,
+      "covered_branches": 1,
+      "branch_percent": 50.0,
+      "missing_lines": [
+        10
+      ]
+    },
+    "form-analysis-model/form_analysis/artifacts.py": {
+      "lines": 9,
+      "covered_lines": 9,
+      "line_percent": 100.0,
+      "branches": 2,
+      "covered_branches": 2,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/attribution.py": {
+      "lines": 45,
+      "covered_lines": 44,
+      "line_percent": 97.77777777777777,
+      "branches": 8,
+      "covered_branches": 7,
+      "branch_percent": 87.5,
+      "missing_lines": [
+        63
+      ]
+    },
+    "form-analysis-model/form_analysis/comparisons.py": {
+      "lines": 37,
+      "covered_lines": 37,
+      "line_percent": 100.0,
+      "branches": 8,
+      "covered_branches": 8,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/contracts.py": {
+      "lines": 16,
+      "covered_lines": 16,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/data.py": {
+      "lines": 106,
+      "covered_lines": 96,
+      "line_percent": 90.56603773584905,
+      "branches": 60,
+      "covered_branches": 50,
+      "branch_percent": 83.33333333333333,
+      "missing_lines": [
+        78,
+        80,
+        82,
+        86,
+        108,
+        110,
+        112,
+        116,
+        122,
+        132
+      ]
+    },
+    "form-analysis-model/form_analysis/demo_integration.py": {
+      "lines": 88,
+      "covered_lines": 79,
+      "line_percent": 89.77272727272727,
+      "branches": 24,
+      "covered_branches": 21,
+      "branch_percent": 87.5,
+      "missing_lines": [
+        116,
+        128,
+        133,
+        140,
+        141,
+        174,
+        177,
+        178,
+        179
+      ]
+    },
+    "form-analysis-model/form_analysis/errors.py": {
+      "lines": 1,
+      "covered_lines": 1,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/estimators.py": {
+      "lines": 42,
+      "covered_lines": 39,
+      "line_percent": 92.85714285714286,
+      "branches": 18,
+      "covered_branches": 15,
+      "branch_percent": 83.33333333333333,
+      "missing_lines": [
+        25,
+        56,
+        67
+      ]
+    },
+    "form-analysis-model/form_analysis/evaluation.py": {
+      "lines": 17,
+      "covered_lines": 17,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/feedback_config.py": {
+      "lines": 31,
+      "covered_lines": 28,
+      "line_percent": 90.3225806451613,
+      "branches": 6,
+      "covered_branches": 3,
+      "branch_percent": 50.0,
+      "missing_lines": [
+        25,
+        27,
+        29
+      ]
+    },
+    "form-analysis-model/form_analysis/feedback_prompt.py": {
+      "lines": 2,
+      "covered_lines": 2,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/feedback_validation.py": {
+      "lines": 46,
+      "covered_lines": 42,
+      "line_percent": 91.30434782608695,
+      "branches": 30,
+      "covered_branches": 26,
+      "branch_percent": 86.66666666666667,
+      "missing_lines": [
+        25,
+        56,
+        60,
+        66
+      ]
+    },
+    "form-analysis-model/form_analysis/findings.py": {
+      "lines": 99,
+      "covered_lines": 86,
+      "line_percent": 86.86868686868686,
+      "branches": 60,
+      "covered_branches": 47,
+      "branch_percent": 78.33333333333333,
+      "missing_lines": [
+        35,
+        40,
+        48,
+        56,
+        58,
+        79,
+        86,
+        89,
+        132,
+        134,
+        137,
+        142,
+        148
+      ]
+    },
+    "form-analysis-model/form_analysis/joint_flags.py": {
+      "lines": 56,
+      "covered_lines": 54,
+      "line_percent": 96.42857142857143,
+      "branches": 24,
+      "covered_branches": 22,
+      "branch_percent": 91.66666666666667,
+      "missing_lines": [
+        47,
+        66
+      ]
+    },
+    "form-analysis-model/form_analysis/llm_feedback.py": {
+      "lines": 71,
+      "covered_lines": 65,
+      "line_percent": 91.54929577464789,
+      "branches": 26,
+      "covered_branches": 21,
+      "branch_percent": 80.76923076923077,
+      "missing_lines": [
+        80,
+        82,
+        95,
+        97,
+        109,
+        122
+      ]
+    },
+    "form-analysis-model/form_analysis/model.py": {
+      "lines": 56,
+      "covered_lines": 56,
+      "line_percent": 100.0,
+      "branches": 10,
+      "covered_branches": 10,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/movement_checks.py": {
+      "lines": 25,
+      "covered_lines": 25,
+      "line_percent": 100.0,
+      "branches": 10,
+      "covered_branches": 10,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/movement_data.py": {
+      "lines": 67,
+      "covered_lines": 67,
+      "line_percent": 100.0,
+      "branches": 18,
+      "covered_branches": 18,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/paths.py": {
+      "lines": 9,
+      "covered_lines": 9,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/references.py": {
+      "lines": 12,
+      "covered_lines": 12,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/replay.py": {
+      "lines": 72,
+      "covered_lines": 55,
+      "line_percent": 76.38888888888889,
+      "branches": 14,
+      "covered_branches": 11,
+      "branch_percent": 78.57142857142857,
+      "missing_lines": [
+        33,
+        38,
+        67,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121
+      ]
+    },
+    "form-analysis-model/form_analysis/reporting.py": {
+      "lines": 25,
+      "covered_lines": 25,
+      "line_percent": 100.0,
+      "branches": 8,
+      "covered_branches": 8,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/session_data.py": {
+      "lines": 12,
+      "covered_lines": 12,
+      "line_percent": 100.0,
+      "branches": 4,
+      "covered_branches": 4,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/storage.py": {
+      "lines": 9,
+      "covered_lines": 9,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0,
+      "missing_lines": []
+    },
+    "form-analysis-model/form_analysis/synthetic.py": {
+      "lines": 67,
+      "covered_lines": 61,
+      "line_percent": 91.04477611940298,
+      "branches": 18,
+      "covered_branches": 12,
+      "branch_percent": 66.66666666666667,
+      "missing_lines": [
+        35,
+        37,
+        59,
+        61,
+        63,
+        97
+      ]
+    },
+    "form-analysis-model/form_analysis/training.py": {
+      "lines": 119,
+      "covered_lines": 114,
+      "line_percent": 95.7983193277311,
+      "branches": 30,
+      "covered_branches": 25,
+      "branch_percent": 83.33333333333333,
+      "missing_lines": [
+        116,
+        157,
+        159,
+        162,
+        168
+      ]
+    },
+    "form-analysis-model/predict.py": {
+      "lines": 38,
+      "covered_lines": 33,
+      "line_percent": 86.84210526315789,
+      "branches": 6,
+      "covered_branches": 3,
+      "branch_percent": 50.0,
+      "missing_lines": [
+        41,
+        42,
+        43,
+        44,
+        48
+      ]
+    },
+    "form-analysis-model/replay.py": {
+      "lines": 4,
+      "covered_lines": 3,
+      "line_percent": 75.0,
+      "branches": 2,
+      "covered_branches": 1,
+      "branch_percent": 50.0,
+      "missing_lines": [
+        8
+      ]
+    },
+    "form-analysis-model/train.py": {
+      "lines": 31,
+      "covered_lines": 30,
+      "line_percent": 96.7741935483871,
+      "branches": 4,
+      "covered_branches": 3,
+      "branch_percent": 75.0,
+      "missing_lines": [
+        43
+      ]
+    },
+    "frontend/src/App.jsx": {
+      "lines": 1,
+      "covered_lines": 1,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0
+    },
+    "frontend/src/main.jsx": {
+      "lines": 1,
+      "covered_lines": 0,
+      "line_percent": 0.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0
+    },
+    "frontend/src/api/index.js": {
+      "lines": 45,
+      "covered_lines": 45,
+      "line_percent": 100.0,
+      "branches": 24,
+      "covered_branches": 24,
+      "branch_percent": 100.0
+    },
+    "frontend/src/components/AppShell.jsx": {
+      "lines": 16,
+      "covered_lines": 16,
+      "line_percent": 100.0,
+      "branches": 14,
+      "covered_branches": 14,
+      "branch_percent": 100.0
+    },
+    "frontend/src/components/Button.jsx": {
+      "lines": 7,
+      "covered_lines": 7,
+      "line_percent": 100.0,
+      "branches": 5,
+      "covered_branches": 5,
+      "branch_percent": 100.0
+    },
+    "frontend/src/components/Icons.jsx": {
+      "lines": 22,
+      "covered_lines": 21,
+      "line_percent": 95.45454545454545,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0
+    },
+    "frontend/src/components/Logo.jsx": {
+      "lines": 1,
+      "covered_lines": 1,
+      "line_percent": 100.0,
+      "branches": 7,
+      "covered_branches": 4,
+      "branch_percent": 57.142857142857146
+    },
+    "frontend/src/components/Pictogram.jsx": {
+      "lines": 4,
+      "covered_lines": 4,
+      "line_percent": 100.0,
+      "branches": 9,
+      "covered_branches": 5,
+      "branch_percent": 55.55555555555556
+    },
+    "frontend/src/components/RouteLine.jsx": {
+      "lines": 24,
+      "covered_lines": 24,
+      "line_percent": 100.0,
+      "branches": 34,
+      "covered_branches": 34,
+      "branch_percent": 100.0
+    },
+    "frontend/src/components/session/CameraSetup.jsx": {
+      "lines": 71,
+      "covered_lines": 71,
+      "line_percent": 100.0,
+      "branches": 55,
+      "covered_branches": 55,
+      "branch_percent": 100.0
+    },
+    "frontend/src/components/session/CameraView.jsx": {
+      "lines": 43,
+      "covered_lines": 43,
+      "line_percent": 100.0,
+      "branches": 27,
+      "covered_branches": 26,
+      "branch_percent": 96.29629629629629
+    },
+    "frontend/src/components/session/ReadAloudButton.jsx": {
+      "lines": 11,
+      "covered_lines": 11,
+      "line_percent": 100.0,
+      "branches": 7,
+      "covered_branches": 7,
+      "branch_percent": 100.0
+    },
+    "frontend/src/components/session/SafetyCheck.jsx": {
+      "lines": 28,
+      "covered_lines": 28,
+      "line_percent": 100.0,
+      "branches": 14,
+      "covered_branches": 14,
+      "branch_percent": 100.0
+    },
+    "frontend/src/components/session/SessionBar.jsx": {
+      "lines": 1,
+      "covered_lines": 1,
+      "line_percent": 100.0,
+      "branches": 4,
+      "covered_branches": 4,
+      "branch_percent": 100.0
+    },
+    "frontend/src/components/session/SoundToggle.jsx": {
+      "lines": 6,
+      "covered_lines": 4,
+      "line_percent": 66.66666666666667,
+      "branches": 7,
+      "covered_branches": 5,
+      "branch_percent": 71.42857142857143
+    },
+    "frontend/src/components/session/Summary.jsx": {
+      "lines": 32,
+      "covered_lines": 32,
+      "line_percent": 100.0,
+      "branches": 52,
+      "covered_branches": 52,
+      "branch_percent": 100.0
+    },
+    "frontend/src/components/session/TapToCount.jsx": {
+      "lines": 136,
+      "covered_lines": 136,
+      "line_percent": 100.0,
+      "branches": 113,
+      "covered_branches": 98,
+      "branch_percent": 86.72566371681415
+    },
+    "frontend/src/components/session/Unwell.jsx": {
+      "lines": 6,
+      "covered_lines": 6,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0
+    },
+    "frontend/src/data/exercises.js": {
+      "lines": 7,
+      "covered_lines": 7,
+      "line_percent": 100.0,
+      "branches": 12,
+      "covered_branches": 12,
+      "branch_percent": 100.0
+    },
+    "frontend/src/lib/framing.js": {
+      "lines": 34,
+      "covered_lines": 34,
+      "line_percent": 100.0,
+      "branches": 30,
+      "covered_branches": 30,
+      "branch_percent": 100.0
+    },
+    "frontend/src/lib/pose.js": {
+      "lines": 41,
+      "covered_lines": 41,
+      "line_percent": 100.0,
+      "branches": 32,
+      "covered_branches": 32,
+      "branch_percent": 100.0
+    },
+    "frontend/src/lib/speech.js": {
+      "lines": 27,
+      "covered_lines": 27,
+      "line_percent": 100.0,
+      "branches": 25,
+      "covered_branches": 25,
+      "branch_percent": 100.0
+    },
+    "frontend/src/lib/useCamera.js": {
+      "lines": 87,
+      "covered_lines": 87,
+      "line_percent": 100.0,
+      "branches": 39,
+      "covered_branches": 36,
+      "branch_percent": 92.3076923076923
+    },
+    "frontend/src/mocks/today.js": {
+      "lines": 4,
+      "covered_lines": 4,
+      "line_percent": 100.0,
+      "branches": 4,
+      "covered_branches": 4,
+      "branch_percent": 100.0
+    },
+    "frontend/src/pages/Help.jsx": {
+      "lines": 1,
+      "covered_lines": 1,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0
+    },
+    "frontend/src/pages/Progress.jsx": {
+      "lines": 1,
+      "covered_lines": 1,
+      "line_percent": 100.0,
+      "branches": 0,
+      "covered_branches": 0,
+      "branch_percent": 100.0
+    },
+    "frontend/src/pages/Session.jsx": {
+      "lines": 45,
+      "covered_lines": 41,
+      "line_percent": 91.11111111111111,
+      "branches": 30,
+      "covered_branches": 24,
+      "branch_percent": 80.0
+    },
+    "frontend/src/pages/Today.jsx": {
+      "lines": 37,
+      "covered_lines": 36,
+      "line_percent": 97.29729729729729,
+      "branches": 38,
+      "covered_branches": 33,
+      "branch_percent": 86.84210526315789
+    }
+  }
+}
