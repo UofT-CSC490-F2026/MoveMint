@@ -33,7 +33,13 @@ def _select_findings(prediction: dict) -> tuple[list[dict], str]:
     assessed = prediction.get("status") == "assessed"
     needs_coaching = not prediction.get("predicted_correct") or prediction.get("movement_findings")
     findings = collect_findings(prediction) if assessed and needs_coaching else []
-    basis = "movement_checks" if prediction.get("movement_findings") else "thresholded_findings"
+    sources = {source for finding in findings for source in finding["sources"]}
+    if {"reference_relative_check", "model_attribution"} <= sources:
+        basis = "combined_findings"
+    elif "reference_relative_check" in sources:
+        basis = "movement_checks"
+    else:
+        basis = "thresholded_findings"
     if assessed and not findings and prediction.get("feedback_mode") == "observed_measurements":
         return collect_observed_comparisons(prediction), "measurement_comparisons"
     return findings, basis

@@ -131,3 +131,20 @@ def calibrated_rep(rep: dict, calibration: list[dict]) -> dict:
            or row["rep_duration_ms"] is None or row["rep_duration_ms"] <= 0 for row in calibration):
         raise ValueError("calibration needs measurable knee range and positive duration")
     return apply_baselines([dict(rep)], build_baselines(calibration))[0]
+
+
+def reference_feature_values(calibration: list[dict]) -> dict:
+    """Build a median feature profile for comparison, not a measured/scored rep.
+
+    Use the canonical person-relative formulas for the original features and
+    observed reference medians for optional movement measurements. Missing
+    reference observations stay null.
+    """
+    profile = dict(calibration[0])
+    for name in (*RAW_COLUMNS, *MOVEMENT_FEATURES):
+        observed = [
+            float(row[name]) for row in calibration
+            if row.get(name) is not None and np.isfinite(float(row[name]))
+        ]
+        profile[name] = float(np.median(observed)) if observed else None
+    return apply_baselines([profile], build_baselines(calibration))[0]

@@ -182,13 +182,15 @@ def train(
     tested = predictions(estimator, test)
     model = FormModel(winner, estimator, input_features=features,
                       model_input_version=VERSION if expanded else LEGACY_INPUT_VERSION,
-                      untrained_features=tuple(name for name in features if fitting[name].nunique() < 2))
+                      untrained_features=tuple(name for name in features if fitting[name].nunique() < 2),
+                      tree_attribution_enabled=winner == "boosted_trees")
     report = {
         "created_at": datetime.now(timezone.utc).isoformat(), "status": "research_candidate",
         "selected_model": winner, "selection_source": selection_source,
         "selection_rule": "highest participant-mean CV balanced accuracy; logistic wins exact ties",
         "train_sources": list(train_sources), "seed": seed, "threshold": 0.5,
         "features": list(features), "model_input_version": model.model_input_version,
+        "tree_attribution_enabled": model.tree_attribution_enabled,
         "feature_coverage_training": {name: {"observed_reps": int(fitting[name].notna().sum()),
             "total_reps": len(fitting), "distinct_values": int(fitting[name].nunique())} for name in features}, "feature_set_version": "fs_v1", "split_version": "split_v1",
         "calibration_policy": "first 3 usable reviewed reps per participant in recording_id, rep_index order; label-free; excluded from fitting and scoring",

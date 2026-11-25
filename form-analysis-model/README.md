@@ -42,6 +42,71 @@ Use the existing unittest command below to check behavior. The suite covers
 participant separation, logistic/tree explanations, partial-attempt coaching,
 real demo/replay processing, artifact validation and optional dependencies.
 
+## Synthetic training and combined coaching
+
+Synthetic training and reference-relative movement checks use the same inference
+and coaching path. `train.py --synthetic PATH` adds faults only to fitting folds
+for their own training participants. Calibration, validation, model selection and
+test scoring use real reps. `--synthetic-weight` optionally controls synthetic
+reps' share of the incorrect class's fitting weight. These options work with both
+the original six features and expanded movement inputs; missing expanded
+synthetic observations are imputed during fitting, not fabricated as landmarks.
+
+The synthetic labels teach the binary classifier. At inference, the model uses
+measured features and personal references; it does not require `synthetic_fault`
+or send training labels to GPT. Reference-relative depth/extension checks still
+request coaching when the learned classifier passes a rep.
+
+Newly trained boosted trees save `tree_attribution_enabled: true`, including
+six-feature trees selected during synthetic training. Their
+`attribution_method: "person_reference_replacement"` replaces one input at a time
+with its personal-reference value and measures the correct-class log-odds change.
+Original relative features use the canonical baseline formulas; optional movement
+measurements use observed calibration medians. Features missing a reference do
+not produce these effects. This avoids using a faulty training-population mean
+as the comparison. Effects remain conditional sensitivity, not additive or causal
+explanations. Existing logistic artifacts and older tree explanation contracts
+remain compatible; retrain an older six-feature tree to enable the new policy.
+
+Coaching findings carry a sanitized `sources` list:
+
+| Source | Meaning |
+|---|---|
+| `model_attribution` | A thresholded feature effect from the classifier |
+| `reference_relative_check` | A measured depth, extension or range shortfall |
+| `observation` | An observed comparison requested for replay review |
+| `provided_measurement` | A caller-supplied structured measurement |
+
+If model findings and movement checks are both present, GPT receives both with
+`feedback_basis: "combined_findings"`. It chooses useful distinct cues without
+counting a correlated depth/range issue twice. When both paths identify the same
+feature, a single finding retains both sources. Pure model feedback keeps
+`thresholded_findings`; check-only feedback uses `movement_checks`. The existing
+deferred feedback endpoint and caching behavior apply to every case.
+
+`score_flags` now preserves knee endpoints and optional movement observations.
+Its `detected` metric still measures the classifier alone; `needs_review`,
+`movement_check_detected`, `coaching_available`, `coaching_sources` and
+`coaching_features` show how the combined feedback path behaves.
+
+An isolated local compatibility candidate is at
+`artifacts/movement-synthetic-feedback-check/trained/model.joblib`. Its
+`feedback-check.json` audit covers 128 synthetic faults from frozen test
+participants: 100 produced model-only findings and 28 produced both model and
+reference-check findings. Deferred coaching was tested with mocked responses;
+the audit made no live GPT requests. These synthetic checks establish execution
+and feedback availability, not webcam or clinical accuracy. The candidate remains
+experimental; inspect its real-data metrics in `trained/report.json` before
+choosing a model for a session. On the 34 UI-PRMD test reps, its balanced accuracy
+is 0.764 versus the initial model's 0.799, with four false alarms versus two among
+16 correct reps. The demo's existing default is unchanged.
+
+To try that candidate, restart the backend from the repository root:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-synthetic-feedback-check/trained/model.joblib
+```
+
 ## Coaching and partial attempts (November 25, 2026)
 
 The frontend pipeline now retains returned partial attempts: a shallow bend
@@ -385,7 +450,8 @@ and, for logistic regression, per-feature contributions to the correct-class log
 odds. Negative contributions push toward incorrect, positive toward correct.
 Contributions include scaling and can be affected by correlated features. They
 are associations in the fitted model, not demonstrated physical mistakes or
-causal evidence. Boosted trees currently return no per-rep attribution.
+causal evidence. Newly trained boosted trees return personal-reference replacement
+effects; older expanded artifacts retain their training-mean replacement effects.
 
 ### Flagging joints and compound movement groups
 
@@ -407,8 +473,10 @@ been classified as incorrect. The unit is a contribution to log odds, not a
 probability or confidence. Increasing the threshold reduces the flags without
 changing the classification. Correct and insufficient-data reps return empty
 flag lists. An incorrect rep can also have no qualifying localized evidence.
-Imputed measurements do not generate evidence or flags. Boosted-tree models
-return `joint_flagging_status: "unsupported_model"` with empty flags.
+Imputed measurements do not generate evidence or flags. Older six-feature
+boosted-tree artifacts without attribution enabled return
+`joint_flagging_status: "unsupported_model"` with empty flags. Newly trained trees
+use adverse personal-reference replacement effects with the same flag threshold.
 
 | Group | Supporting features | Compound measurement chain |
 |---|---|---|

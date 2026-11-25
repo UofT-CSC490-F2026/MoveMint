@@ -48,6 +48,8 @@ def validate_response(text: str, findings: list[dict]) -> dict:
 
 def grounding_pattern(feature: str) -> str | None:
     """Reject known generic substitutions; this is not full semantic validation."""
+    if feature == "rep_duration_ratio_to_baseline":
+        return r"\b(pace|rhythm|time|stead\w*|unhurried|slow\w*|smooth\w*|rush\w*|pause\w*|control\w*)\b"
     if feature == "knee_angle_min_deg":
         return r"\b(sit(?:ting)?|lower(?:ing)?|bend(?:ing)?|bent)\b"
     if feature == "knee_angle_max_deg" or feature == "standing_knee_deg":

@@ -20,19 +20,19 @@ def _records(value: object, message: str) -> list[dict]:
     return value
 
 
-def _candidates(prediction: dict) -> Iterator[tuple[dict, list[int]]]:
+def _candidates(prediction: dict) -> Iterator[tuple[dict, list[int], str]]:
     if "findings" in prediction:
         for item in _records(prediction["findings"], "Findings must be a list of structured measurements."):
-            yield item, item.get("joint_ids", [])
+            yield item, item.get("joint_ids", []), "provided_measurement"
         return
 
     for item in _records(prediction.get("movement_findings", []), "Movement findings must be a list of structured measurements."):
-        yield item, item.get("joint_ids", [])
+        yield item, item.get("joint_ids", []), "reference_relative_check"
     for group in _records(prediction.get("flagged_joint_groups", []), "Joint groups must be a list of structured groups."):
         for item in _records(group.get("supporting_features", []), "Supporting features must be structured measurements."):
-            yield item, group.get("joint_ids", [])
+            yield item, group.get("joint_ids", []), "model_attribution"
     for item in _records(prediction.get("unlocalized_flags", []), "Unlocalized flags must be structured measurements."):
-        yield item, []
+        yield item, [], "model_attribution"
 
 
 def _comparison_values(comparison: dict) -> dict:
@@ -72,22 +72,30 @@ def _measurement_label(feature: str, item: dict) -> str:
 
 def collect_findings(prediction: dict) -> list[dict]:
     """Return only approved measurement fields, excluding identity and raw poses."""
-    findings, seen = [], set()
-    for item, joints in _candidates(prediction):
+    findings, seen = [], {}
+    for item, joints, source in _candidates(prediction):
         feature, comparison = item.get("feature"), item.get("comparison", {})
         if not isinstance(feature, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,95}", feature):
             raise FeedbackError("Finding feature must be a valid measurement identifier.")
         if not isinstance(comparison, dict):
             raise FeedbackError("Finding comparison must be a structured measurement.")
-        if feature in seen or not comparison or comparison.get("direction") == "unavailable":
+        if not comparison or comparison.get("direction") == "unavailable":
             continue
-
         numeric = _comparison_values(comparison)
         if numeric["observed_value"] is None or numeric["reference_value"] is None:
             continue
         _validate_units(comparison)
         if not isinstance(joints, (list, tuple)) or any(type(joint) is not int or not 0 <= joint <= 32 for joint in joints):
             raise FeedbackError("Finding contains an unsupported joint ID.")
+        if feature in seen:
+            existing = findings[seen[feature]]
+            same_measurement = all(
+                existing[key] == comparison.get(key)
+                for key in ("observed_value", "reference_value", "direction", "unit", "reference_kind")
+            ) and existing["joint_ids"] == sorted(set(joints))
+            if same_measurement and source not in existing["sources"]:
+                existing["sources"].append(source)
+            continue
         findings.append({
             "finding_id": f"finding_{len(findings) + 1}",
             "feature": feature,
@@ -96,9 +104,10 @@ def collect_findings(prediction: dict) -> list[dict]:
             "direction": comparison["direction"],
             "unit": comparison["unit"],
             "reference_kind": comparison["reference_kind"],
+            "sources": [source],
             **numeric,
         })
-        seen.add(feature)
+        seen[feature] = len(findings) - 1
     return findings
 
 
@@ -110,7 +119,10 @@ def collect_observed_comparisons(prediction: dict) -> list[dict]:
         "Observed measurements must be a list of structured findings.",
     )
     selected = [item for item in observed if item.get("feature") not in untrained]
-    return collect_findings({"findings": selected})[:6]
+    return [
+        {**finding, "sources": ["observation"]}
+        for finding in collect_findings({"findings": selected})[:6]
+    ]
 
 
 def exercise_context(prediction: dict) -> dict:

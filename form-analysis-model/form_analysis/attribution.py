@@ -25,10 +25,15 @@ def _logit(probability):
     return np.log(probability / (1 - probability))
 
 
-def _replacement_effects(estimator: Pipeline, transformed: np.ndarray, probability: float) -> np.ndarray:
-    """Replace one standardized input with its training mean, holding others fixed."""
+def _replacement_effects(
+    estimator: Pipeline,
+    transformed: np.ndarray,
+    probability: float,
+    reference: np.ndarray | float = 0.0,
+) -> np.ndarray:
+    """Replace one standardized input at a time, holding all others fixed."""
     replacements = np.tile(transformed, (len(transformed), 1))
-    np.fill_diagonal(replacements, 0.0)
+    np.fill_diagonal(replacements, reference)
     alternate = estimator.named_steps["classifier"].predict_proba(replacements)[:, 1]
     return _logit(probability) - _logit(alternate)
 
@@ -40,6 +45,8 @@ def explain_prediction(
     model_name: str,
     input_version: str,
     probability_correct: float,
+    tree_attribution_enabled: bool = False,
+    reference_frame: pd.DataFrame | None = None,
 ) -> Attribution:
     """Return ordered effects for observed inputs; never explain imputed joints."""
     replacement_note = (
@@ -51,6 +58,17 @@ def explain_prediction(
         effects = transformed * estimator.named_steps["classifier"].coef_[0]
         method = "additive_logistic"
         note = "Feature contributions describe the model decision, not a diagnosis or a validated mistake type."
+    elif tree_attribution_enabled:
+        if reference_frame is None:
+            raise ValueError("Tree coaching attribution requires a personal reference profile")
+        transformed = estimator[:-1].transform(frame)[0]
+        reference = estimator[:-1].transform(reference_frame)[0]
+        effects = _replacement_effects(estimator, transformed, probability_correct, reference)
+        method = "person_reference_replacement"
+        note = (
+            "Feature replacement effects compare one input with the person's reference profile while holding others fixed. "
+            "They are not additive, causal, calibrated confidence, or validated mistake types."
+        )
     elif input_version == MOVEMENT_INPUT_VERSION:
         transformed = estimator[:-1].transform(frame)[0]
         effects = _replacement_effects(estimator, transformed, probability_correct)
@@ -68,5 +86,6 @@ def explain_prediction(
         }
         for index in np.argsort(np.abs(effects))[::-1]
         if np.isfinite(values[index])
+        and (not tree_attribution_enabled or np.isfinite(reference_frame.iloc[0, index]))
     ]
     return Attribution(method, evidence, note)

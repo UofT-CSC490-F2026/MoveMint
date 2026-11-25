@@ -10,7 +10,7 @@ from a2.pipelines.shared.movement_features import VERSION as MOVEMENT_INPUT_VERS
 
 from .attribution import explain_prediction
 from .contracts import LEGACY_INPUT_VERSION, REQUIRED_FEATURES, exercise_metadata, movement_events
-from .data import FEATURES, calibrated_rep
+from .data import FEATURES, calibrated_rep, reference_feature_values
 from .comparisons import add_comparisons
 from .estimators import MODEL_NAMES, fit_estimator, make_estimator, validate_synthetic_weight
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, flag_joints, validate_joint_flag_threshold
@@ -45,6 +45,8 @@ class FormModel:
     input_features: tuple[str, ...] = FEATURES
     model_input_version: str = LEGACY_INPUT_VERSION
     untrained_features: tuple[str, ...] = ()
+    # Explicit opt-in keeps old tree artifacts' explanation contract unchanged.
+    tree_attribution_enabled: bool = False
 
     def predict(self, rep: dict, calibration: list[dict], *,
                 joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD) -> dict:
@@ -62,9 +64,17 @@ class FormModel:
         frame = pd.DataFrame(values, columns=features)
         probability = float(self.estimator.predict_proba(frame)[0, 1])
         correct = probability >= self.threshold
+        reference_frame = None
+        if self.tree_attribution_enabled:
+            reference = reference_feature_values(calibration)
+            reference_frame = pd.DataFrame(
+                [[reference.get(name) for name in features]], columns=features, dtype=float,
+            )
         attribution = explain_prediction(
             self.estimator, frame, model_name=self.name,
             input_version=self.model_input_version, probability_correct=probability,
+            tree_attribution_enabled=self.tree_attribution_enabled,
+            reference_frame=reference_frame,
         )
         evidence = add_comparisons(attribution.evidence, row, calibration)
         flags = flag_joints(evidence, predicted_correct=bool(correct), threshold=joint_flag_threshold,

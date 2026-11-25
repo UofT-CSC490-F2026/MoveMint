@@ -117,6 +117,7 @@ class SyntheticTrainingTests(unittest.TestCase):
             scored = pd.read_csv(output / "test.csv")
             self.assertFalse(scored.recording_id.str.startswith("synthetic:").any())
             model = joblib.load(output / "model.joblib")
+            self.assertEqual(model.tree_attribution_enabled, report["selected_model"] == "boosted_trees")
             payload = json.loads((output / "example-input.json").read_text())
             self.assertEqual(model.predict(**payload)["status"], "assessed")
 
