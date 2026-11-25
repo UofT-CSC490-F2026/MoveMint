@@ -26,7 +26,7 @@ from sqlalchemy import func, select
 
 from .baselines import baselines_overview, current_baselines
 from .deps import ApiError, get_db, require_clinician
-from .models import ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, UnwellReport, User
+from .models import ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport, User
 from . import patient_api
 from .patient_api import (EXERCISE_ID, CamelModel, Target, active_items, as_utc, contact_view, progress_view,
                           result_view, target_view)
@@ -119,6 +119,27 @@ def locked_count(db, patient_id, items):
     return len({item.exercise_id for item in items} - set(introduced))
 
 
+def measured_view(summary):
+    """The pipeline's measures for one uploaded session, each rep next to the patient's baseline as it was
+    when the session was processed. None if the session hasn't arrived."""
+    if not summary:
+        return None
+    baseline = summary.get("baseline")
+    return {
+        "calibrationStatus": (summary.get("calibration") or {}).get("calibration_status"),
+        "reps": [{"repIndex": rep["rep_index"], "usable": rep["is_usable"], "exclusionReason": rep["exclusion_reason"],
+                  "durationMs": rep["rep_duration_ms"], "kneeRomDeg": rep["knee_rom_deg"],
+                  "trunkLeanDeg": rep["trunk_lean_max_deg"],
+                  "kneeRomRatio": rep["knee_rom_ratio_to_baseline"],
+                  "durationRatio": rep["rep_duration_ratio_to_baseline"],
+                  "trunkLeanDeltaDeg": rep["trunk_lean_delta_deg"]}
+                 for rep in summary.get("reps") or []],
+        "baseline": {"method": baseline["baseline_method"], "repsUsed": baseline["n_reps_used"],
+                     "kneeRomDeg": baseline["knee_rom_ref_deg"], "durationMs": baseline["rep_duration_ref_ms"],
+                     "trunkLeanDeg": baseline["trunk_lean_ref_deg"]} if baseline else None,
+    }
+
+
 def plan_item_view(item):
     return {"id": item.id, "exerciseId": item.exercise_id, "target": target_view(item), "minutes": item.minutes,
             "position": item.position, "startDate": item.start_date.isoformat(),
@@ -172,8 +193,11 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
     current = active_items(db, user.id, today)
     upcoming = list(db.scalars(select(PlanItem).where(PlanItem.patient_id == user.id, PlanItem.start_date > today)
                               .order_by(PlanItem.start_date, PlanItem.position, PlanItem.id)))
-    results = db.scalars(select(ExerciseResult).where(ExerciseResult.patient_id == user.id)
-                         .order_by(ExerciseResult.created_at.desc(), ExerciseResult.id.desc()).limit(20))
+    results = list(db.scalars(select(ExerciseResult).where(ExerciseResult.patient_id == user.id)
+                              .order_by(ExerciseResult.created_at.desc(), ExerciseResult.id.desc()).limit(20)))
+    linked = {r.session_id for r in results if r.session_id}
+    summaries = dict(db.execute(select(Session.session_id, Session.summary)
+                                .where(Session.session_id.in_(linked))).all()) if linked else {}
     reports = db.scalars(select(UnwellReport).where(UnwellReport.patient_id == user.id)
                          .order_by(UnwellReport.reported_at.desc(), UnwellReport.id.desc()).limit(20))
     progress = progress_view(db, user, patient, days, now)
@@ -191,7 +215,8 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
         "plan": {"today": today.isoformat(), "current": [plan_item_view(i) for i in current],
                  "upcoming": [plan_item_view(i) for i in upcoming]},
         "progress": progress,
-        "recentResults": [{**result_view(r), "planItemId": r.plan_item_id} for r in results],
+        "recentResults": [{**result_view(r), "planItemId": r.plan_item_id,
+                           "measured": measured_view(summaries.get(r.session_id))} for r in results],
         "unwellReports": [report_view(r, acknowledgers.get(r.acknowledged_by)) for r in report_rows],
         "notes": recent_notes(db, user.id, 20),
         "planHistory": recent_changes(db, user.id, 10),

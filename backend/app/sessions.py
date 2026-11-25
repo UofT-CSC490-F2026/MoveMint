@@ -1,8 +1,11 @@
 """Run posted frontend sessions through land -> silver -> gold.
 
 Ported from a2/demo/server.py with the same response shape. Each upload reprocesses all of that
-participant's landed sessions, so their baseline is always their first usable reps across sessions
-in time order. The response describes the new session. Every summary is also written to
+participant's landed sessions, so their baseline is their first usable reps across sessions in time
+order. (Clinic attempts the clinician didn't approve can be among them until the pipeline can take the
+approved session instead: see baselines.pipeline_baseline_sessions and backend/README.md.)
+
+The response describes the new session. Every summary is also written to
 <FRONTEND_GOLD_URI>/../debug/<session_id>.json for debugging. Processing is serialized with a lock
 so run IDs and LATEST never race.
 

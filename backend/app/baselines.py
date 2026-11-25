@@ -13,7 +13,7 @@ from http import HTTPStatus
 from sqlalchemy import select
 
 from .deps import ApiError
-from .models import Baseline, User
+from .models import Baseline, Session, User
 
 BASELINE_REPS = 3
 # Exercises the camera can count (frontend/src/lib/liveSession.js) and the pipeline can process.
@@ -42,6 +42,22 @@ def introduced_since(db, patient_id, tz):
 def require_baseline(db, patient_id, exercise_id):
     if exercise_id not in current_baselines(db, patient_id):
         raise ApiError(HTTPStatus.FORBIDDEN, "Your care team will show you this exercise first.", "needs_baseline")
+
+
+def pipeline_baseline_sessions(db, patient_id, participant_id, candidate=None):
+    """(approved, excluded) session ids: the approved camera baselines, and every other clinic recording
+    (attempts not approved, and replaced baselines). `candidate` is a clinic recording being uploaded
+    right now: not approved yet, so excluded too.
+
+    Not passed to the pipeline yet: a2/pipelines is changing on the data track. Once its run_gold can take
+    the approved session as the baseline, the session uploads pass these (see backend/README.md).
+    """
+    approved = {b.session_id for b in current_baselines(db, patient_id).values() if b.method == "camera"}
+    clinic = set(db.scalars(select(Session.session_id).where(Session.participant_id == participant_id,
+                                                             Session.purpose == "baseline")))
+    if candidate:
+        clinic.add(candidate)
+    return sorted(approved), sorted(clinic - approved)
 
 
 def usable_reps(summary):

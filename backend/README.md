@@ -155,10 +155,23 @@ so they never see a locked exercise; the lock is the safety net.
 - **Migration 0005** gives every exercise a patient had already done a `carried_over` baseline, so
   existing plans don't lock. The seed does the same for Margaret.
 
-**For the data track:** the pipeline still takes the baseline as the first 3 usable reps across a
-participant's sessions. That now includes recordings the clinician rejected. It should instead read
-the session the clinician approved (`baselines.session_id`, `method = "camera"`, `replaced_at IS
-NULL`), per exercise.
+The patient detail's `recentResults[].measured` gives each rep's measures and its comparison with the
+pipeline's baseline, as it was when the session was processed, or `null` if the upload hasn't arrived.
+
+**Handoff to the data track (not wired up yet).** `a2/pipelines` still takes the baseline as the first
+3 usable reps across a participant's sessions. Those can include clinic attempts the clinician
+rejected, and they ignore the recording the clinician approved. The backend already knows which is
+which: `baselines.pipeline_baseline_sessions(db, patient_id, participant_id)` returns
+`(approved, excluded)` session ids. What the pipeline needs, in whatever shape suits the data track:
+
+1. `run_gold(..., approved_sessions=[...], excluded_sessions=[...])`, or equivalent.
+2. For each participant and exercise with an approved session, build the baseline from that session's
+   usable reps (all of them; the clinician approved the whole recording). Mark it, for example
+   `baseline_method = "approved_session"`. It should win over a carried-forward `--baselines` row.
+3. Otherwise keep `first_n_reps`, but skip reps from excluded sessions.
+
+Once that's in, `SessionProcessor.process` passes the two lists through. That's two lines in
+`app/sessions.py` and `app/main.py`.
 
 ## Running on Lambda
 

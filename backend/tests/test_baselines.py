@@ -193,3 +193,42 @@ def test_overview_and_attention(clinician_client, ada, db, clock):
     assert [(e["exerciseId"], e["status"]) for e in overview["exercises"]] == [
         ("sit_to_stand", "needed"), ("calf_raise", "approved"), ("one_leg_stand", "approved")]
     assert clinician_client.get("/api/patients").json()["patients"][0]["exercisesNeedingBaseline"] == 1
+
+
+# ------------------------------------------------------------------------------- the pipeline's baseline
+
+def test_the_sessions_the_pipeline_should_use_and_leave_out(clinician_client, patient_client, ada, db, clock):
+    """Ready for the data track: approved camera baselines, and every other clinic recording."""
+    from backend.app.baselines import pipeline_baseline_sessions
+
+    record(clinician_client, ada, "clinic-1")
+    approve(clinician_client, ada, exerciseId="sit_to_stand", sessionId="clinic-1")
+    record(clinician_client, ada, "clinic-2")  # a later attempt, never approved
+    upload(patient_client, "/api/sessions", session_id="home-1")  # home sessions are neither
+    assert pipeline_baseline_sessions(db, ada.id, ada.participant_id) == (["clinic-1"], ["clinic-2"])
+    assert pipeline_baseline_sessions(db, ada.id, ada.participant_id, "clinic-3") == (
+        ["clinic-1"], ["clinic-2", "clinic-3"])  # one being uploaded now isn't approved yet
+    # Replaced by "done together in clinic": nothing approved, every clinic recording left out.
+    for baseline in db.scalars(select(models.Baseline)):
+        baseline.replaced_at = NOW
+    db.add(models.Baseline(patient_id=ada.id, exercise_id="sit_to_stand", method="in_person"))
+    db.commit()
+    assert pipeline_baseline_sessions(db, ada.id, ada.participant_id) == ([], ["clinic-1", "clinic-2"])
+
+
+def test_the_clinician_sees_each_home_rep_against_the_baseline(clinician_client, patient_client, ada, db, clock):
+    introduce(db, ada, "sit_to_stand")
+    upload(patient_client, "/api/sessions", session_id="home-1", captured_at="2026-11-24T14:00:00Z")
+    patient_client.post("/api/results", json={**RESULT, "exerciseId": "sit_to_stand", "planIndex": 0,
+                                              "sessionId": "home-1", "recordingId": "home-1"})
+    patient_client.post("/api/results", json={**RESULT, "exerciseId": "sit_to_stand", "planIndex": 0,
+                                              "recordingId": "home-2"})  # its upload hasn't arrived
+    results = clinician_client.get(f"/api/patients/{ada.id}").json()["recentResults"]
+    assert results[0]["measured"] is None
+    measured = results[1]["measured"]
+    assert measured["calibrationStatus"] == "ok"
+    assert measured["baseline"]["method"] == "first_n_reps" and measured["baseline"]["repsUsed"] == 3
+    assert len(measured["reps"]) == 3
+    assert set(measured["reps"][0]) == {"repIndex", "usable", "exclusionReason", "durationMs", "kneeRomDeg",
+                                        "trunkLeanDeg", "kneeRomRatio", "durationRatio", "trunkLeanDeltaDeg"}
+    assert all(rep["usable"] and rep["kneeRomRatio"] is not None for rep in measured["reps"])
