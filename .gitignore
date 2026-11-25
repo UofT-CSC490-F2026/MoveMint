@@ -18,8 +18,12 @@ a2/infra/.requests/
 __pycache__
 
 # Local demo reference reset state.
+# Generated experimental movement models, expanded data, and isolated replay runs.
+/form-analysis-model/artifacts/movement-*/
+/form-analysis-model/artifacts/replay-*/
 a2/data/frontend/reference-resets.json
 a2/data/frontend/reference-resets.tmp
+/a2/data/frontend/replays/
 
 # Generated YouTube assets stay local; curated inputs live in a2/data/sample-raw-data/manifests.
 a2/data/sample-raw-data/youtube/*
@@ -38,3 +42,5 @@ a2/models/*.download
 !.env.example
 
 
+
+a2/data/frontend/debug/80df5d62-3047-47ff-824c-a7d186c9a5f8.json

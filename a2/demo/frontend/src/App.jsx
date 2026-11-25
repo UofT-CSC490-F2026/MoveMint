@@ -52,6 +52,9 @@ export default function App() {
   const [analysisSettings, setAnalysisSettings] = useState(null);
   const [resettingReferences, setResettingReferences] = useState(false);
   const [resetMessage, setResetMessage] = useState(null);
+  const [cameraLogs, setCameraLogs] = useState([]);
+  const [logsError, setLogsError] = useState(null);
+  const [replaying, setReplaying] = useState(null);
 
   const setPhase = (next) => {
     phaseRef.current = next;
@@ -66,6 +69,45 @@ export default function App() {
     fetch("/api/health").then((r) => r.ok ? r.json() : null)
       .then((body) => setAnalysisSettings(body?.form_analysis ?? null)).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLogsError(null);
+    setCameraLogs([]);
+    fetch(`/api/camera-logs?${new URLSearchParams({ participant_id: participantId })}`, { signal: controller.signal })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? "Camera log could not be loaded");
+        setCameraLogs(body);
+      }).catch((err) => { if (err.name !== "AbortError") setLogsError(err.message); });
+    return () => controller.abort();
+  }, [participantId, result]);
+
+  async function replayLog(log) {
+    setReplaying(log.session_id);
+    setError(null);
+    setResult(null);
+    feedbackSessionRef.current = null;
+    setFeedbackLoading(false);
+    setFeedbackError(null);
+    try {
+      const options = new URLSearchParams({ joint_flag_threshold: jointThreshold, llm: String(useAiFeedback) });
+      const response = await fetch(`/api/replays?${options}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ participant_id: log.participant_id, session_id: log.session_id }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Replay failed");
+      setResult(body);
+      if (body.reps.some((rep) => rep.assessment?.llm_feedback?.status === "pending")) {
+        loadFeedback(body.session_id);
+      }
+    } catch (err) {
+      setError(`Replay failed: ${err.message}`);
+    } finally {
+      setReplaying(null);
+    }
+  }
 
   async function startCamera() {
     setError(null);
@@ -285,7 +327,7 @@ export default function App() {
   const cameraOn = !["off", "loading"].includes(phase) && landmarkerRef.current;
   const recording = phase === "calibrating" || phase === "exercising";
   const thresholdValid = jointThreshold.trim() !== "" && Number.isFinite(Number(jointThreshold)) && Number(jointThreshold) >= 0;
-  const controlsLocked = recording || phase === "countdown" || phase === "uploading" || resettingReferences;
+  const controlsLocked = recording || phase === "countdown" || phase === "uploading" || resettingReferences || Boolean(replaying);
 
   return (
     <main>
@@ -319,9 +361,9 @@ export default function App() {
           <input type="checkbox" checked={useAiFeedback} onChange={(e) => setUseAiFeedback(e.target.checked)} disabled={controlsLocked} />
           Generate AI feedback
         </label>
-        {!cameraOn && <button onClick={startCamera} disabled={phase === "loading"}>Start camera</button>}
+        {!cameraOn && <button onClick={startCamera} disabled={phase === "loading" || controlsLocked}>Start camera</button>}
         {cameraOn && !recording && phase !== "countdown" && phase !== "uploading" && (
-          <button onClick={startSession} disabled={!thresholdValid || resettingReferences}>Start session</button>
+          <button onClick={startSession} disabled={!thresholdValid || controlsLocked}>Start session</button>
         )}
         {(recording || phase === "countdown") && <button className="danger" onClick={cancelSession}>Cancel</button>}
         {phase === "exercising" && <button className="primary" onClick={stopAndUpload} disabled={!thresholdValid}>Stop &amp; upload</button>}
@@ -358,6 +400,27 @@ export default function App() {
         </aside>
       </section>
 
+      <section aria-labelledby="camera-log-title">
+        <h2 id="camera-log-title">Camera log</h2>
+        <p className="muted">Replay a saved capture for {participantId} with the expanded 33-feature model. Leave Generate AI feedback checked to test GPT without recording again.</p>
+        <p className="muted small">References come from earlier saved captures in the same camera view. Live reference resets do not apply to replay.</p>
+        <p className="muted small">For replay testing, GPT also reviews available reference comparisons when no findings pass the threshold. Those observations do not explain the classifier decision or establish form errors.</p>
+        {logsError && <p role="alert" className="notice">{logsError}</p>}
+        {replaying && <p role="status">Reprocessing the saved camera log…</p>}
+        {!cameraLogs.length && !logsError && <p className="muted">No saved captures for this participant.</p>}
+        {cameraLogs.length > 0 && <table>
+          <thead><tr><th>Captured</th><th>Session</th><th>View</th><th>Frames</th><th>Replay</th></tr></thead>
+          <tbody>{cameraLogs.map((log) => <tr key={log.session_id}>
+            <td>{new Date(log.captured_at).toLocaleString()}</td>
+            <td className="mono">{log.session_id.slice(0, 8)}</td>
+            <td>{log.camera_view}</td><td>{log.frames}</td>
+            <td><button onClick={() => replayLog(log)} disabled={controlsLocked || phase === "loading" || !thresholdValid}>
+              {replaying === log.session_id ? "Replaying…" : useAiFeedback ? "Replay & get feedback" : "Replay"}
+            </button></td>
+          </tr>)}</tbody>
+        </table>}
+      </section>
+
       {result && <Results result={result} feedbackLoading={feedbackLoading} feedbackError={feedbackError} />}
 
       {history.length > 0 && (
@@ -389,6 +452,7 @@ function Results({ result, feedbackLoading, feedbackError }) {
   return (
     <section className="results">
       <h2>Results</h2>
+      {result.replay_source_session_id && <p className="notice">Replay of {result.replay_source_session_id.slice(0, 8)} using the expanded 33-feature model. {result.replay_reference_policy}</p>}
       {!calOk && <p className="error" role="alert">
         Camera calibration did not pass ({calibration.calibration_status.replaceAll("_", " ")}).
         Movement tracking may still be usable, but these reps cannot become references or receive form assessments.
@@ -470,7 +534,7 @@ function RepAssessments({ reps, analysis, feedbackLoading, feedbackError }) {
   if (!analysis) return null;
   const jointName = (name) => name.replaceAll("_", " ");
   const title = (assessment) => {
-    if (assessment.status === "assessed") return assessment.predicted_correct ? "Looks correct" : "Flagged for review";
+    if (assessment.status === "assessed") return (assessment.needs_review ?? !assessment.predicted_correct) ? "Flagged for review" : "Looks correct";
     return ({ calibration_reference: "Reference rep", awaiting_reference: "Needs reference reps",
       insufficient_data: "Insufficient movement data", unavailable: "Assessment unavailable", error: "Assessment unavailable" })[assessment.status] ?? "Assessment unavailable";
   };
@@ -478,7 +542,6 @@ function RepAssessments({ reps, analysis, feedbackLoading, feedbackError }) {
     <div className="form-assessments">
       <h3>Movement feedback</h3>
       <p className="muted">Reference reps collected: {analysis.reference_reps_used ?? 0} / {analysis.reference_reps_required ?? 3} for this participant and camera view.</p>
-      <p className="muted small">Research model: flags describe measured differences and do not establish a specific correction.</p>
       {analysis.status === "unavailable" && <p className="notice">{analysis.error}</p>}
       {feedbackLoading && <p role="status" className="notice">Writing your AI feedback. Your movement assessments are ready below.</p>}
       {feedbackError && <p role="alert" className="notice">{feedbackError}</p>}
@@ -487,29 +550,37 @@ function RepAssessments({ reps, analysis, feedbackLoading, feedbackError }) {
           const assessment = rep.assessment;
           if (!assessment) return null;
           const ai = assessment.llm_feedback;
-          const flagged = assessment.status === "assessed" && !assessment.predicted_correct;
+          const flagged = assessment.status === "assessed" && (assessment.needs_review ?? !assessment.predicted_correct);
           return (
             <article key={rep.rep_index} className={`card assessment-card ${flagged ? "assessment-flagged" : ""}`}>
               <h4>Rep {rep.rep_index + 1} <span className="assessment-status">{title(assessment)}</span></h4>
-              <p>{assessment.message}</p>
-              {assessment.flagged_joints?.length > 0 && <p><strong>Joints involved: </strong>{assessment.flagged_joints.map((joint) => jointName(joint.name)).join(", ")}.</p>}
-              {(assessment.flagged_joint_groups ?? []).map((group) => (
-                <div className="movement-finding" key={group.group}>
-                  <strong>{jointName(group.group)}</strong>
-                  <ul>{(group.descriptions ?? []).map((description, index) => <li key={index}>{description}</li>)}</ul>
-                </div>
-              ))}
-              {(assessment.unlocalized_flags ?? []).map((finding) => (
-                <p className="movement-finding" key={finding.feature}>{finding.comparison?.description}</p>
-              ))}
-              {flagged && !assessment.flagged_joint_ids?.length && !assessment.unlocalized_flags?.length && <p className="muted">No measured differences passed the current joint flag threshold.</p>}
+              {assessment.status !== "assessed" && <p>{assessment.message}</p>}
               {ai && <div className="ai-feedback">
-                <strong>{ai.status === "generated" ? "AI explanation" : "Feedback"}</strong>
+                <strong>Coaching feedback</strong>
                 {ai.status === "pending" && <p>{feedbackError ? "AI feedback is unavailable for this request." : "Waiting for AI feedback…"}</p>}
                 {ai.status === "error" && <p role="status">{ai.message}</p>}
                 {ai.summary && <p>{ai.summary}</p>}
-                {ai.feedback?.length > 0 && <ul>{ai.feedback.map((finding) => <li key={finding.finding_id}>{finding.explanation}</li>)}</ul>}
               </div>}
+              {assessment.status === "assessed" && <details>
+                <summary>Movement details</summary>
+                <p>{assessment.message}</p>
+                {(assessment.movement_findings ?? []).map((finding) => (
+                  <p className="movement-finding" key={finding.feature}>{finding.comparison.description}</p>
+                ))}
+                {assessment.flagged_joints?.length > 0 && <p><strong>Joints involved: </strong>{assessment.flagged_joints.map((joint) => jointName(joint.name)).join(", ")}.</p>}
+                {(assessment.flagged_joint_groups ?? []).map((group) => (
+                  <div className="movement-finding" key={group.group}>
+                    <strong>{jointName(group.group)}</strong>
+                    <ul>{(group.descriptions ?? []).map((description, index) => <li key={index}>{description}</li>)}</ul>
+                  </div>
+                ))}
+                {(assessment.unlocalized_flags ?? []).map((finding) => (
+                  <p className="movement-finding" key={finding.feature}>{finding.comparison?.description}</p>
+                ))}
+                {flagged && !assessment.flagged_joint_ids?.length && !assessment.unlocalized_flags?.length && !assessment.movement_findings?.length && <p className="muted">No feature effects passed the current joint flag threshold.</p>}
+                {ai?.feedback_basis === "measurement_comparisons" && <p className="muted small">Replay coaching uses measured comparisons rather than model-attributed findings.</p>}
+                <p className="muted small">Research model: measurements and flags do not establish a specific mistake.</p>
+              </details>}
             </article>
           );
         })}

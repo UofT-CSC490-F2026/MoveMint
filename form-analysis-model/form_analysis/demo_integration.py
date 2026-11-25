@@ -1,111 +1,180 @@
-"""Assess demo gold reps with disjoint movement references and optional GPT text."""
+"""Coordinate session assessment and deferred coaching at the demo boundary."""
 
-from datetime import datetime
-import math
+from collections.abc import Callable
+import logging
 from pathlib import Path
+from typing import Protocol
 
-import joblib
-import pyarrow.parquet as pq
+from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES
 
+from .artifacts import load_model
+from .contracts import exercise_metadata, movement_events, rep_key
+from .errors import FeedbackError
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, validate_joint_flag_threshold
-from .model import FormModel
+from .paths import DEFAULT_MODEL_PATH
+from .references import REFERENCE_REPS, reference_eligible, reference_order, select_references
+from .session_data import load_session_features
+
+LOGGER = logging.getLogger(__name__)
+FeedbackGenerator = Callable[[dict], dict]
+
+# Keep these reference helpers available to existing demo/replay integrations.
+__all__ = [
+    "DEFAULT_MODEL_PATH", "DemoAnalysis", "REFERENCE_REPS",
+    "reference_eligible", "reference_order", "select_references",
+]
 
 
-DEFAULT_MODEL_PATH = Path(__file__).resolve().parents[1] / "artifacts/initial/model.joblib"
-REFERENCE_REPS = 3
+class AssessmentModel(Protocol):
+    """The inference capability required by the demo, independent of estimator type."""
 
-
-def reference_eligible(row: dict) -> bool:
-    """Camera calibration and movement quality must both support a reference."""
-    return (row.get("is_usable") is True and row.get("calibration_status") == "ok"
-            and all(row.get(name) is not None and math.isfinite(row[name])
-                    for name in ("knee_rom_deg", "rep_duration_ms", "trunk_lean_max_deg", "knee_peak_velocity_norm"))
-            and row["knee_rom_deg"] >= 1 and row["rep_duration_ms"] > 0)
+    def predict(
+        self, rep: dict, calibration: list[dict], *, joint_flag_threshold: float
+    ) -> dict: ...
 
 
 class DemoAnalysis:
-    """Load the candidate once; never send landmarks or credentials to the browser."""
+    """Load once, assess locally, and defer optional network feedback."""
 
-    def __init__(self, model_path: Path = DEFAULT_MODEL_PATH, *, model=None, feedback_generator=None):
+    def __init__(
+        self,
+        model_path: Path = DEFAULT_MODEL_PATH,
+        *,
+        model: AssessmentModel | None = None,
+        feedback_generator: FeedbackGenerator | None = None,
+    ):
         self.model = model
         self.error = None
         self.feedback_generator = feedback_generator
         if self.model is None:
             try:
-                candidate = joblib.load(model_path)
-                if not isinstance(candidate, FormModel) or candidate.feature_set_version != "fs_v1":
-                    raise ValueError("unsupported model artifact")
-                self.model = candidate
-            except Exception:
-                self.error = "Form model unavailable. Train a candidate or start the backend with --form-model pointing to its model.joblib."
+                self.model = load_model(model_path)
+            except Exception as error:
+                # Loading pickle artifacts is a service boundary: preserve demo
+                # availability while keeping filesystem/configuration details local.
+                LOGGER.warning("Form model unavailable (%s)", type(error).__name__)
+                self.error = (
+                    "Form model unavailable. Train a candidate or start the backend "
+                    "with --form-model pointing to its model.joblib."
+                )
 
     def settings(self) -> dict:
-        return {"status": "ready" if self.model is not None else "unavailable",
-                "error": self.error, "reference_reps_required": REFERENCE_REPS,
-                "joint_flag_threshold": DEFAULT_JOINT_FLAG_THRESHOLD, "llm_enabled": True}
+        return {
+            "status": "ready" if self.model is not None else "unavailable",
+            "model_input_version": getattr(self.model, "model_input_version", None),
+            "untrained_features": list(getattr(self.model, "untrained_features", ())),
+            "error": self.error,
+            "reference_reps_required": REFERENCE_REPS,
+            "joint_flag_threshold": DEFAULT_JOINT_FLAG_THRESHOLD,
+            "llm_enabled": True,
+        }
 
-    def assess(self, summary: dict, gold_paths: dict, sources: dict, *,
-               joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD, llm: bool = True) -> None:
-        """Attach assessments using full-precision features from the participant's history.
-
-        Camera view is part of reference identity. Order by capture time and rep
-        start, not filenames, and reserve reference reps from scoring forever.
-        """
+    def assess(
+        self,
+        summary: dict,
+        gold_paths: dict,
+        sources: dict,
+        *,
+        joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD,
+        llm: bool = True,
+    ) -> None:
+        """Attach full-precision assessments using disjoint chronological references."""
         threshold = validate_joint_flag_threshold(joint_flag_threshold)
-        rows = pq.read_table(gold_paths["session_rep_features"]).to_pylist()
+        rows = load_session_features(gold_paths)
         current = [row for row in rows if row["recording_id"] == summary["recording_id"]]
         view = summary.get("camera_view", current[0].get("camera_view") if current else None)
-        candidates = [row for row in rows if row["participant_id"] == summary["participant_id"]
-                      and row.get("camera_view") == view and reference_eligible(row)]
-        def order(row):
-            return (datetime.fromisoformat(sources[row["recording_id"]]["captured_at"]).timestamp(),
-                    row["start_ms"], row["recording_id"], row["rep_index"])
-
-        references = sorted(candidates, key=order)[:REFERENCE_REPS]
-        reference_keys = {(row["recording_id"], row["rep_index"]) for row in references}
+        references = select_references(rows, sources, summary["participant_id"], view)
         by_index = {row["rep_index"]: row for row in current}
-        summary["form_analysis"] = {**self.settings(), "reference_reps_used": len(references),
-                                    "joint_flag_threshold": threshold, "llm_enabled": llm,
-                                    "reference_scope": "participant_and_camera_view"}
+        summary["form_analysis"] = {
+            **self.settings(),
+            "reference_reps_used": len(references),
+            "joint_flag_threshold": threshold,
+            "llm_enabled": llm,
+            "reference_scope": "participant_and_camera_view",
+        }
         for rep in summary["reps"]:
             row = by_index[rep["rep_index"]]
-            if self.model is None:
-                assessment = {"status": "unavailable", "message": self.error}
-            elif row.get("calibration_status") != "ok" or not row["is_usable"]:
-                assessment = {"status": "insufficient_data", "message": "This rep could not be assessed because camera calibration or movement tracking was unreliable."}
-            elif (row["recording_id"], row["rep_index"]) in reference_keys:
-                assessment = {"status": "calibration_reference", "message": "This movement rep is reserved as a reference and is not scored."}
-            elif len(references) < REFERENCE_REPS:
-                assessment = {"status": "awaiting_reference", "message": "Three usable movement reference reps are needed before assessment."}
-            elif order(row) <= order(references[-1]):
-                assessment = {"status": "insufficient_data", "message": "This rep preceded completion of the movement reference set."}
-            else:
-                try:
-                    assessment = self.model.predict(row, references, joint_flag_threshold=threshold)
-                except (ValueError, TypeError, KeyError):
-                    assessment = {"status": "insufficient_data", "message": "Required movement measurements or reference values were unavailable."}
-                if assessment["status"] == "assessed" and llm:
-                    assessment["llm_feedback"] = {"status": "pending"}
+            assessment = self._assess_rep(
+                row, references, sources, threshold=threshold, llm=llm
+            )
+            if row.get("exercise_id"):
+                assessment.setdefault("exercise_id", row["exercise_id"])
+                assessment.setdefault("exercise", exercise_metadata(row))
             rep["assessment"] = assessment
+            self._attach_movement_observations(rep, row)
+
+    def _assess_rep(
+        self,
+        row: dict,
+        references: list[dict],
+        sources: dict,
+        *,
+        threshold: float,
+        llm: bool,
+    ) -> dict:
+        if self.model is None:
+            return {"status": "unavailable", "message": self.error}
+        if row.get("calibration_status") != "ok" or not row["is_usable"]:
+            return {
+                "status": "insufficient_data",
+                "message": "This rep could not be assessed because camera calibration or movement tracking was unreliable.",
+            }
+        if rep_key(row) in {rep_key(reference) for reference in references}:
+            return {
+                "status": "calibration_reference",
+                "message": "This movement rep is reserved as a reference and is not scored.",
+            }
+        if len(references) < REFERENCE_REPS:
+            return {
+                "status": "awaiting_reference",
+                "message": "Three usable movement reference reps are needed before assessment.",
+            }
+        if reference_order(row, sources) <= reference_order(references[-1], sources):
+            return {
+                "status": "insufficient_data",
+                "message": "This rep preceded completion of the movement reference set.",
+            }
+
+        try:
+            assessment = self.model.predict(row, references, joint_flag_threshold=threshold)
+        except (ValueError, TypeError, KeyError):
+            return {
+                "status": "insufficient_data",
+                "message": "Required movement measurements or reference values were unavailable.",
+            }
+        if assessment["status"] == "assessed" and llm:
+            assessment["llm_feedback"] = {"status": "pending"}
+        return assessment
+
+    @staticmethod
+    def _attach_movement_observations(rep: dict, row: dict) -> None:
+        # Keep observations for references and unassessable reps too.
+        if "movement_feature_version" in row:
+            rep["movement_measurements"] = {
+                name: row.get(name) for name in MOVEMENT_FEATURES
+            }
+            rep["movement_events"] = movement_events(row)
 
     def complete_feedback(self, summary: dict) -> None:
-        """Generate only pending feedback. Completed results are cached in the summary."""
-        from .llm_feedback import FeedbackError
+        """Generate only pending feedback; completed results stay cached in the summary."""
+        from .llm_feedback import generate_feedback
 
-        if self.feedback_generator is None:
-            from .llm_feedback import generate_feedback
-            generator = generate_feedback
-        else:
-            generator = self.feedback_generator
+        generator = self.feedback_generator or generate_feedback
         for rep in summary["reps"]:
             assessment = rep.get("assessment", {})
             if assessment.get("llm_feedback", {}).get("status") != "pending":
                 continue
-            try:
-                assessment["llm_feedback"] = generator(assessment)
-            except ImportError:
-                assessment["llm_feedback"] = {"status": "error", "message": "AI feedback dependencies are missing. Install form-analysis-model/requirements-llm.txt on the backend."}
-            except FeedbackError as error:
-                assessment["llm_feedback"] = {"status": "error", "message": str(error)}
-            except Exception:
-                assessment["llm_feedback"] = {"status": "error", "message": "AI feedback could not be generated. The movement assessment is still available."}
+            assessment["llm_feedback"] = self._generate_feedback(assessment, generator)
+
+    @staticmethod
+    def _generate_feedback(assessment: dict, generator: FeedbackGenerator) -> dict:
+        try:
+            return generator(assessment)
+        except ImportError:
+            message = "AI feedback dependencies are missing. Install form-analysis-model/requirements-llm.txt on the backend."
+        except FeedbackError as error:
+            message = str(error)
+        except Exception as error:
+            LOGGER.warning("Unexpected feedback failure (%s)", type(error).__name__)
+            message = "AI feedback could not be generated. The movement assessment is still available."
+        return {"status": "error", "message": message}

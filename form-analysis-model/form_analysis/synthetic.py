@@ -5,14 +5,14 @@ evaluation. Their person-relative features are rebuilt from the same person's re
 calibration reps, so a synthetic rep is never part of anyone's reference.
 """
 
-import math
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from .data import FEATURES, KEYS, RAW_COLUMNS, apply_baselines, build_baselines, require_columns
+from .data import FEATURES, KEYS, RAW_COLUMNS, apply_baselines, build_baselines, model_input, require_columns
+from .findings import collect_findings
 
 
 SYNTHETIC_COLUMNS = ("synthetic_fault", "magnitude", "source_rep_id")
@@ -52,22 +52,6 @@ def training_rows(synthetic: pd.DataFrame, *, participants, sources) -> pd.DataF
                      & synthetic.source_dataset.isin(sources)]
 
 
-def _plain(value):
-    if isinstance(value, (np.bool_,)):
-        return bool(value)
-    if isinstance(value, np.generic):
-        value = value.item()
-    if isinstance(value, float) and not math.isfinite(value):
-        return None
-    return value
-
-
-def model_input(row) -> dict:
-    """The prediction contract's rep dict, with JSON-style nulls and Python booleans."""
-    columns = [*KEYS, *RAW_COLUMNS, "participant_id", "exercise_id", "is_usable", "signal_leg"]
-    return {name: _plain(row[name]) for name in columns if name in row}
-
-
 def top_flag(result: dict):
     """(top group name, all flagged names) from FormModel.predict; duration is 'rep_duration'."""
     scored = [(group["score"], group["group"]) for group in result.get("flagged_joint_groups", [])]
@@ -91,6 +75,7 @@ def score_flags(model, synthetic: pd.DataFrame, calibration: pd.DataFrame) -> pd
             continue
         result = model.predict(model_input(row), calib)
         top, flagged = top_flag(result)
+        findings = collect_findings(result)
         expected = EXPECTED_GROUP[row.synthetic_fault]
         out.append({
             "recording_id": row.recording_id, "rep_index": row.rep_index,
@@ -98,6 +83,12 @@ def score_flags(model, synthetic: pd.DataFrame, calibration: pd.DataFrame) -> pd
             "synthetic_fault": row.synthetic_fault, "magnitude": row.magnitude,
             "status": result["status"], "detected": result.get("predicted_correct") is False,
             "probability_correct": result.get("probability_correct"),
+            "needs_review": result.get("needs_review", result.get("predicted_correct") is False),
+            "movement_check_detected": bool(result.get("movement_findings")),
+            "pace_check_detected": bool(result.get("pace_findings")),
+            "coaching_available": bool(findings),
+            "coaching_sources": ",".join(sorted({source for item in findings for source in item["sources"]})),
+            "coaching_features": ",".join(item["feature"] for item in findings),
             "top_flag": top, "flags": ",".join(flagged), "expected": expected,
             "top_matches": top == expected, "any_matches": expected in flagged,
         })
@@ -115,6 +106,10 @@ def flag_summary(scored: pd.DataFrame, by=("synthetic_fault",)) -> pd.DataFrame:
         groups.append({
             **dict(zip(by, key if isinstance(key, tuple) else (key,))),
             "n": len(group), "detected": float(group.detected.mean()),
+            "review_rate": float(group.get("needs_review", group.detected).mean()),
+            "movement_check_rate": float(group.movement_check_detected.mean()) if "movement_check_detected" in group else None,
+            "pace_check_rate": float(group.pace_check_detected.mean()) if "pace_check_detected" in group else None,
+            "coaching_available_rate": float(group.coaching_available.mean()) if "coaching_available" in group else None,
             "top_matches_if_detected": float(hits.top_matches.mean()) if len(hits) else None,
             "any_matches_if_detected": float(hits.any_matches.mean()) if len(hits) else None,
             "top_matches_overall": float(group.top_matches.mean()),

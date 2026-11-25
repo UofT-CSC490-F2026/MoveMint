@@ -1,6 +1,7 @@
 """Map adverse feature contributions to measurement chains, without causal claims."""
 
 import math
+from a2.pipelines.shared.movement_features import SPECS
 
 
 DEFAULT_JOINT_FLAG_THRESHOLD = 0.5
@@ -9,6 +10,8 @@ JOINT_NAMES = {
     23: "left_hip", 24: "right_hip", 25: "left_knee", 26: "right_knee",
     27: "left_ankle", 28: "right_ankle",
 }
+JOINT_NAMES.update({13: "left_elbow", 14: "right_elbow", 15: "left_wrist", 16: "right_wrist",
+                    29: "left_heel", 30: "right_heel", 31: "left_foot_index", 32: "right_foot_index"})
 LEG_CHAINS = {"left": (23, 25, 27), "right": (24, 26, 28)}
 FEATURE_GROUPS = {
     "knee_rom_ratio_to_baseline": "knee_range",
@@ -55,19 +58,20 @@ def flag_joints(evidence: list[dict], *, predicted_correct: bool,
             continue
         feature = item["feature"]
         finding = {**item, "incorrectness_contribution": score}
-        if feature == "rep_duration_ratio_to_baseline":
+        if feature == "rep_duration_ratio_to_baseline" or (feature in SPECS and not SPECS[feature][2]):
             result["unlocalized_flags"].append(finding)
             continue
-        group_name = FEATURE_GROUPS.get(feature)
+        group_name = feature if feature in SPECS else FEATURE_GROUPS.get(feature)
         if group_name is None:
             continue
         if group_name == "knee_asymmetry" and signal_leg != "both":
             continue  # Asymmetry cannot be localized from a one-leg measurement.
-        joints = (11, 12, 23, 24) if group_name == "trunk_lean" else chains
+        joints = SPECS[feature][2] if feature in SPECS else ((11, 12, 23, 24) if group_name == "trunk_lean" else chains)
+        side = (feature.split("_")[0] if feature.startswith(("left_", "right_")) else "both_or_unresolved") if feature in SPECS else ("both_or_unresolved" if group_name == "trunk_lean" or signal_leg == "both" else signal_leg)
         group = groups.setdefault(group_name, {
             "group": group_name, "joint_ids": list(joints),
             "localization": "measurement_chain",
-            "side": "both_or_unresolved" if group_name == "trunk_lean" or signal_leg == "both" else signal_leg,
+            "side": side,
             "score": 0.0, "supporting_features": [], "descriptions": [],
         })
         group["score"] = max(group["score"], score)

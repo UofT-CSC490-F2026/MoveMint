@@ -253,7 +253,7 @@ def main(argv=None):
     sources, synthetic = run(gold_run, args.silver, args.output, seed=args.seed, per_fault=args.per_fault,
                              faults=tuple(args.faults), roles=tuple(args.roles), datasets=args.datasets,
                              manifest=args.manifest)
-    LOGGER.info("%d synthetic reps from %d correct source reps -> %s", len(synthetic), len(sources), args.output)
+    LOGGER.info("%d synthetic reps from %d eligible source reps -> %s", len(synthetic), len(sources), args.output)
     print(summary(sources, synthetic))
     return 0
 

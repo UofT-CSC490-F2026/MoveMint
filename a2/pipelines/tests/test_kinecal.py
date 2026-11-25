@@ -5,6 +5,7 @@ import math
 import sys
 import tempfile
 import unittest
+from copy import deepcopy
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -12,6 +13,7 @@ from a2.pipelines import kinecal
 from a2.pipelines.adapters.kinecal import KINECALMapper, KINECT_V2_JOINTS
 from a2.pipelines.shared.features import compute_rep_features
 from a2.pipelines.shared.splits import assign_splits
+from a2.pipelines.shared.validation import validate_rep_annotations
 
 
 CYCLE_S, FPS, CYCLES = 2.0, 30, 2
@@ -104,6 +106,15 @@ class KINECALMapperTests(unittest.TestCase):
         self.assertEqual(len(reps), 2 * CYCLES)
         self.assertTrue(all(r["correct"] and r["label_source"] == "assumed_normal" and r["reviewed"] is None
                             for r in reps))
+
+    def test_cohort_assumptions_cannot_claim_a_reviewed_or_incorrect_label(self):
+        recordings = self.tables.recordings.to_pylist()
+        for field, value in (("reviewed", True), ("correct", False)):
+            with self.subTest(field=field):
+                reps = deepcopy(self.tables.rep_annotations.to_pylist())
+                reps[0][field] = value
+                with self.assertRaisesRegex(ValueError, "assumed_normal"):
+                    validate_rep_annotations(reps, recordings)
 
     def test_features_match_the_simulated_movement(self):
         frames = [f for f in self.tables.pose_frames.to_pylist() if f["recording_id"] == "kinecal:2:sts-5"]

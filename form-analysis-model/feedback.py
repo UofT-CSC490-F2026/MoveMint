@@ -8,12 +8,12 @@ from pathlib import Path
 from form_analysis.llm_feedback import DEFAULT_ENV, FeedbackConfig, FeedbackError, collect_findings, generate_feedback
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path, help="Prediction JSON from predict.py")
     parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV)
     parser.add_argument("--dry-run", action="store_true", help="Preview selected findings without an API request")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
         prediction = json.loads(args.input.read_text(encoding="utf-8-sig"))

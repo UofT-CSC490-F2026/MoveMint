@@ -16,6 +16,7 @@ Processing is serialized with a lock so run IDs and LATEST never race.
 """
 
 import argparse
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -25,6 +26,7 @@ import sys
 import threading
 import time
 import traceback
+import uuid
 from urllib.parse import parse_qs, urlsplit
 
 import pyarrow.parquet as pq
@@ -32,6 +34,7 @@ import pyarrow.parquet as pq
 from a2.pipelines.frontend import land_payload, run_gold, run_silver
 from a2.pipelines.shared.config import LOCAL_CONFIG, PROJECT_ROOT, FrontendConfig
 from a2.demo.reference_store import ReferenceStore
+from a2.pipelines.adapters.frontend import ID_PATTERN
 
 
 LOGGER = logging.getLogger("movemint.demo")
@@ -121,6 +124,13 @@ class Handler(BaseHTTPRequestHandler):
         LOGGER.info("%s %s", self.address_string(), format % args)
 
     def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path == "/api/camera-logs":
+            participant = parse_qs(url.query).get("participant_id", ["demo-user"])[0]
+            try:
+                return self._send(HTTPStatus.OK, self.server.camera_logs(participant))
+            except ValueError as exc:
+                return self._send(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         if self.path == "/api/health":
             return self._send(HTTPStatus.OK, {"ok": True, "form_analysis": self.server.analysis.settings()
                                              if self.server.analysis else {"status": "unavailable"}})
@@ -130,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlsplit(self.path)
-        if url.path not in ("/api/sessions", "/api/feedback", "/api/references/reset"):
+        if url.path not in ("/api/sessions", "/api/replays", "/api/feedback", "/api/references/reset"):
             return self._send(HTTPStatus.NOT_FOUND, {"error": f"unknown path {self.path}"})
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -152,17 +162,19 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
             except ValueError:
                 return self._send(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "Use a finite nonnegative joint_flag_threshold and llm=true or false"})
-            status, response = self.server.process(body, joint_flag_threshold=threshold, llm=llm_value == "true")
+            operation = self.server.replay if url.path == "/api/replays" else self.server.process
+            status, response = operation(body, joint_flag_threshold=threshold, llm=llm_value == "true")
         self._send(status, response)
 
 
 class DemoServer(ThreadingHTTPServer):
-    def __init__(self, address, config, *, model_path=None, analysis=None):
+    def __init__(self, address, config, *, model_path=None, analysis=None, replay_analysis=None):
         super().__init__(address, Handler)
         self.config = config
         self.lock = threading.Lock()
         self.feedback_lock = threading.Lock()
         self.analysis = analysis
+        self.replay_analysis = replay_analysis
         if self.analysis is None:
             model_root = str(PROJECT_ROOT / "form-analysis-model")
             if model_root not in sys.path:
@@ -175,6 +187,88 @@ class DemoServer(ThreadingHTTPServer):
         self.summaries = []
         self.debug_dir = Path(config.gold_uri).parent / "debug"
         self.references = ReferenceStore(Path(config.gold_uri).parent / "reference-resets.json")
+
+    def camera_logs(self, participant):
+        """List saved capture metadata; do not expose frames or accept file paths."""
+        if not isinstance(participant, str) or not ID_PATTERN.fullmatch(participant):
+            raise ValueError("Provide a valid participant ID")
+        landing = Path(self.config.landing_uri).resolve()
+        directory = (landing / participant).resolve()
+        if not directory.is_relative_to(landing):
+            raise ValueError("Invalid capture directory")
+        logs = []
+        for path in directory.glob("*.json"):
+            if not path.resolve().is_relative_to(landing):
+                continue
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                if payload["participant_id"] != participant or payload["session_id"] != path.stem:
+                    continue
+                datetime.fromisoformat(payload["captured_at"])
+                logs.append({"session_id": payload["session_id"], "participant_id": participant,
+                             "captured_at": payload["captured_at"], "camera_view": payload.get("camera_view"),
+                             "frames": len(payload["frames"])})
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return sorted(logs, key=lambda log: datetime.fromisoformat(log["captured_at"]).timestamp(), reverse=True)
+
+    def replay(self, body, *, joint_flag_threshold=.5, llm=True):
+        """Replay a saved log using the expanded model and isolated references.
+
+        GPT remains deferred to /api/feedback, matching the capture UI flow.
+        Every replay gets a fresh result ID so a previous response is not reused.
+        """
+        try:
+            request = json.loads(body)
+            participant, session_id = request["participant_id"], request["session_id"]
+            logs = self.camera_logs(participant)
+            if not isinstance(session_id, str) or not ID_PATTERN.fullmatch(session_id):
+                raise ValueError("Provide a valid saved session ID")
+            if not any(log["session_id"] == session_id for log in logs):
+                return HTTPStatus.NOT_FOUND, {"error": "Saved camera log not found"}
+        except (ValueError, KeyError, TypeError):
+            return HTTPStatus.BAD_REQUEST, {"error": "Provide a valid participant_id and saved session_id"}
+        with self.lock:
+            try:
+                if self.replay_analysis is None:
+                    from form_analysis.demo_integration import DemoAnalysis
+                    self.replay_analysis = DemoAnalysis(PROJECT_ROOT / "form-analysis-model/artifacts/movement-v2-final/model.joblib")
+                if self.replay_analysis.model is None:
+                    return HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "Expanded replay model is unavailable. Train or restore artifacts/movement-v2-final/model.joblib."}
+                directory = Path(self.config.landing_uri) / participant
+                path = directory / f"{session_id}.json"
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                replay_id = "replay-" + uuid.uuid4().hex
+                output = Path(self.config.gold_uri).parent / "replays" / replay_id
+                # Use saved history from this view up to the selected capture.
+                # Live reference reset state is deliberately not consulted.
+                locations = [str(directory / f"{log['session_id']}.json") for log in logs
+                             if log["camera_view"] == payload.get("camera_view")
+                             and datetime.fromisoformat(log["captured_at"]).timestamp()
+                             <= datetime.fromisoformat(payload["captured_at"]).timestamp()]
+                started = time.perf_counter()
+                silver, _ = run_silver(locations, str(output / "silver"))
+                gold = run_gold(silver, str(output / "gold"))
+                summary = summarize(payload, str(path), silver, gold,
+                                    {"replay": round(time.perf_counter()-started, 3)},
+                                    analysis=self.replay_analysis, joint_flag_threshold=joint_flag_threshold, llm=llm)
+                summary.update(session_id=replay_id, replay_source_session_id=session_id,
+                               replay_reference_policy="Saved earlier sessions from the same participant and camera view; live resets are not applied.")
+                if llm:
+                    # Replay is also a GPT integration test. If no adverse
+                    # findings exist, permit a clearly labeled observation
+                    # review without changing predictions or inventing flags.
+                    summary["replay_feedback_mode"] = "measurements_when_unexplained"
+                    for rep in summary["reps"]:
+                        if rep["assessment"]["status"] == "assessed":
+                            rep["assessment"]["feedback_mode"] = "observed_measurements"
+                summary["paths"]["replay_output"] = str(output)
+                self.summaries.append(summary)
+                (output / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False), encoding="utf-8")
+                return HTTPStatus.OK, summary
+            except Exception:
+                LOGGER.exception("Camera log replay failed")
+                return HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Camera log replay failed. Check the backend log for details."}
 
     def process(self, body, *, joint_flag_threshold=0.5, llm=True):
         stage, timings, landed = "land", {}, None
@@ -244,9 +338,12 @@ class DemoServer(ThreadingHTTPServer):
             summary = next((item for item in self.summaries if item["session_id"] == session_id), None)
             if summary is None:
                 return HTTPStatus.NOT_FOUND, {"error": "Session not found on this server"}
-            if self.analysis is not None:
-                self.analysis.complete_feedback(summary)
-            (self.debug_dir / f"{session_id}.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
+            analysis = self.replay_analysis if "replay_source_session_id" in summary else self.analysis
+            if analysis is not None:
+                analysis.complete_feedback(summary)
+            destination = (Path(summary["paths"]["replay_output"]) / "summary.json"
+                           if "replay_source_session_id" in summary else self.debug_dir / f"{session_id}.json")
+            destination.write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
             return HTTPStatus.OK, summary
 
 

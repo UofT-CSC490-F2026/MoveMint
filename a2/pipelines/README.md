@@ -1,16 +1,19 @@
 # Data pipelines
 
-Three runnable entry points live at the top level. Shared code and source adapters
+Runnable entry points live at the top level. Shared code and source adapters
 are implementation modules, not additional commands:
 
 ```text
 a2/pipelines/
   clinical.py           # clean a clinical dataset at a supplied path
+  kinecal.py            # download/clean Kinect v2 five-times sit-to-stand recordings
+  gold.py               # silver measurements -> gold features and frozen participant splits
   frontend.py           # app webcam sessions: landing JSON -> silver -> inference gold
   youtube.py            # download YouTube videos and source metadata
   youtube_pose.py       # extract MediaPipe poses from annotated raw videos
   adapters/
     ui_prmd.py          # UI-PRMD reading, joint mapping, and labels
+    kinecal.py          # KINECAL source clocks, measured Kinect joints and cohort assumptions
     frontend.py         # frontend payload contract and session cleaning
     youtube_pose.py     # video decoding, MediaPipe, clip and rep mapping
   shared/
@@ -40,7 +43,7 @@ python -m a2.pipelines.clinical "a2/data/sample-raw-data/UI-PRMD/Segmented" --se
 python -m a2.pipelines.clinical "C:/datasets/UI-PRMD/Unsegmented" --no-segmented --output "a2/data/clean-new-run"
 ```
 
-UI-PRMD is the only supported adapter today, with sit-to-stand (`m05`) selected.
+The `clinical` command selects UI-PRMD, with sit-to-stand (`m05`) selected.
 This is a dataset directory, not an arbitrary joint-data file: the adapter needs
 paired `Kinect/Positions` and `Kinect/Angles` files. Add future datasets as new
 adapters, then register their selection in `clinical.py`; keep their source
@@ -52,6 +55,42 @@ overrides are `--source-unit m|cm|mm`, `--sample-rate-hz`, and
 `--segmented` / `--no-segmented`. Without a path, the command uses the configured
 input. A fully explicit run can use `--env-only` plus a path and `--output` to
 avoid reading a settings file.
+
+## KINECAL sit-to-stands
+
+KINECAL has a separate command because its skeleton-frame files and register
+have a different layout from UI-PRMD:
+
+```powershell
+python -m a2.pipelines.kinecal download
+python -m a2.pipelines.kinecal clean
+python -m a2.pipelines.kinecal clean --groups FHs FHm --dataset-name kinecal_fallers
+python -m a2.pipelines.gold
+```
+
+Cleaning defaults to healthy adults (`HA`) and older non-fallers (`NF`). The
+adapter uses source millisecond clocks, maps measured Kinect v2 limb joints to
+MediaPipe axes in metres and centres them on the measured hip midpoint. It omits
+NotTracked joints, retains inferred joints and uses the shared sit-to-stand
+segmentation and canonical silver schema. Raw frames are ignored by Git.
+
+The protocol has no reviewed form labels. `assumed_normal` records that its
+`correct=True` value is a cohort assumption, with `reviewed=None`. This must not
+be interpreted as ground-truth form quality, including for faller recordings.
+Gold preserves that provenance. `kinecal` participants are split equally between
+train_pool and test on first assignment; previous assignments are retained.
+Fallers stay a separate source, held out by the single-class default.
+
+The form-analysis trainer uses these reps for reference calibration and flag-rate
+checks; it excludes them from supervised form fitting. Experimental synthetic
+faults can use train-pool source reps after reserving the first three references:
+
+```powershell
+python -X utf8 -m a2.models.augment --datasets kinecal --roles train_pool --output form-analysis-model/artifacts/movement-kinecal-diagnostics/synthetic.parquet
+```
+
+Generating diagnostics does not enable synthetic training. See the
+[current real-only form training policy](../../form-analysis-model/README.md#kinecal-and-separate-pace-coaching).
 
 ## Download YouTube videos
 

@@ -37,6 +37,79 @@ panel; form-model references are selected separately as described below.
 
 ## Form assessments and AI feedback
 
+### Replay the camera log in the browser with GPT feedback
+
+Start the Python backend and this demo's Vite frontend using the commands at the
+top of this README, then open **http://localhost:5173**. In **Camera log**, choose
+a saved capture for the entered Participant ID and click **Replay & get feedback**.
+Leave **Generate AI feedback** checked. No camera is needed. Replay automatically
+uses `artifacts/movement-v2-final/model.joblib`, even when live capture uses the
+original model. GPT uses the existing backend `.env` configuration.
+
+For the saved `demo-user` logs, replay session **4c0bdafd** with the default
+**0.5** joint threshold. When a rep has no usable thresholded findings, replay
+instead sends up to six observed reference comparisons to GPT, including for
+correct-like reps. The UI displays **Coaching feedback** as one or two brief
+sentences with the most useful practice cues. Exercise context is included in
+the request; numerical values, calibration wording and per-feature explanations
+are excluded from the displayed coaching. **Movement details** can be expanded
+for the underlying measurements and replay interpretation.
+Classification and joint flags are unchanged. A rep without usable reference
+comparisons still receives local feedback; insufficient-data/reference reps are
+not sent. This fallback applies only to browser replay, not ordinary capture or
+the prediction CLI. Rep 2 of `4c0bdafd` was successfully tested with a live GPT
+request; its response is saved locally at
+`form-analysis-model/artifacts/replay-gpt-check/result.json`.
+
+The replay returns classifier results first, then the frontend requests GPT text
+and updates the existing movement-feedback cards. Every replay gets a fresh ID
+so you can retry feedback after changing configuration. Original capture files
+and live reference-reset state remain intact. Replay references come from saved
+captures up to the selected session, for the same participant and camera view;
+live reset exclusions do not apply. Outputs, including completed feedback, are
+saved to `a2/data/frontend/replays/<replay-id>/summary.json`.
+
+API: `GET /api/camera-logs?participant_id=demo-user` lists capture metadata;
+`POST /api/replays?joint_flag_threshold=0.5&llm=true` accepts
+`{"participant_id":"demo-user","session_id":"<saved-id>"}` and returns a
+fresh replay result with `feedback_mode: "observed_measurements"` on assessed reps.
+Its new `session_id` is used with `POST /api/feedback`.
+Replay only accepts existing capture IDs, not arbitrary file paths.
+Replay does not select a separate prompt: all feedback uses the same general
+coaching instructions with exercise context supplied as input.
+
+An experimental expanded model is available with 33 inputs (standing posture,
+separate leg signals, timing/smoothness, lateral lean, foot setup, and arm/heel
+measurements). To try it, start the backend with:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-v2-final/model.joblib
+```
+
+The original six-feature model remains the default. The expanded model falsely
+flags all four correct webcam test reps, and its training set has no heel/toe
+landmarks to learn heel-lift or foot-angle detections. Measurements and timestamped
+events appear in the raw response; flags remain evidence for a binary decision,
+not confirmed mistake diagnoses.
+
+Replay saved landmark sessions without a camera or GPT requests:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/replay.py a2/data/frontend/landing/demo-user
+```
+
+Replay defaults to the expanded model and creates a fresh directory under
+`form-analysis-model/artifacts/replay-runs/`. It writes session summaries,
+movement measurements/events, and `inputs/<session-id>/rep-<index>.json` files
+usable with `predict.py`. Supply original landmark payloads, not old per-rep
+summaries. References are selected from the supplied sessions, separately per
+participant/view, without applying live reference-reset exclusions. Replay
+outputs and references are isolated from the live demo. The checked run in
+`artifacts/replay-expanded-v2` assessed 15 reps from 14 saved sessions, reserved
+six references and rejected nine reps for insufficient data. See the
+[expanded-model instructions](../../form-analysis-model/README.md#expanded-movement-candidate-november-22-2026)
+for training, interpretation and limitations.
+
 The capture results now include a form assessment for each rep: reference rep,
 correct-like, flagged, or insufficient data. Flagged reps show joint names,
 compound joint groups and measured differences from their references. The

@@ -4,75 +4,35 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingClassifier
-from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
 
-from .data import FEATURES, calibrated_rep
+from a2.pipelines.shared.movement_features import VERSION as MOVEMENT_INPUT_VERSION
+
+from .attribution import explain_prediction
+from .contracts import LEGACY_INPUT_VERSION, REQUIRED_FEATURES, exercise_metadata, movement_events
+from .data import FEATURES, calibrated_rep, reference_feature_values
 from .comparisons import add_comparisons
+from .estimators import MODEL_NAMES, fit_estimator, make_estimator, validate_synthetic_weight
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, flag_joints, validate_joint_flag_threshold
+from .movement_checks import check_movement
+from .pace_checks import MIN_DURATION_RATIO, check_pace
 
 
-MODEL_NAMES = ("logistic", "boosted_trees")
+# Preserve established imports and FormModel's pickle path.
+__all__ = ["FormModel", "MODEL_NAMES", "fit_estimator", "make_estimator", "validate_synthetic_weight"]
 
 
-def make_estimator(name: str, seed: int) -> Pipeline:
-    """All learned preprocessing lives inside each fold's estimator."""
-    if name == "logistic":
-        classifier = LogisticRegression(C=1.0, max_iter=2000, random_state=seed)
-    elif name == "boosted_trees":
-        classifier = HistGradientBoostingClassifier(
-            max_iter=100, max_leaf_nodes=7, min_samples_leaf=10,
-            l2_regularization=1.0, early_stopping=False, random_state=seed,
-        )
-    else:
-        raise ValueError(f"unknown model: {name}")
-    return Pipeline([
-        ("impute", SimpleImputer(strategy="median", keep_empty_features=True)),
-        ("scale", StandardScaler()), ("classifier", classifier),
-    ])
-
-
-def validate_synthetic_weight(value):
-    if value is None:
-        return None
-    value = float(value)
-    if not 0 < value < 1:
-        raise ValueError("synthetic_weight must be strictly between 0 and 1")
-    return value
-
-
-def fit_estimator(name: str, rows: pd.DataFrame, seed: int, *,
-                  synthetic_weight: float | None = None) -> Pipeline:
-    """Fit with balanced weights.
-
-    synthetic_weight, when set, fixes the share of the incorrect class's weight held by
-    synthetic reps (label_source == "synthetic"); real mistakes keep the rest, however
-    many synthetic reps there are. None keeps the original weighting.
-    """
-    synthetic_weight = validate_synthetic_weight(synthetic_weight)
-    if set(rows.label_correct.astype(int)) != {0, 1}:
-        raise ValueError("each training fold must contain both correct and incorrect reps")
-    # Equal participant mass first, then equal class mass; compute on training rows only.
-    weights = 1.0 / rows.groupby("participant_id").participant_id.transform("size")
-    for label in (False, True):
-        mask = rows.label_correct == label
-        weights.loc[mask] /= weights.loc[mask].sum()
-    if synthetic_weight is not None and "label_source" in rows:
-        synthetic = rows.label_source.eq("synthetic").to_numpy()
-        real_incorrect = (~rows.label_correct.astype(bool)).to_numpy() & ~synthetic
-        if synthetic.any():
-            if not real_incorrect.any():
-                raise ValueError("synthetic_weight needs real incorrect reps in the training fold")
-            weights.loc[synthetic] *= synthetic_weight / weights.loc[synthetic].sum()
-            weights.loc[real_incorrect] *= (1 - synthetic_weight) / weights.loc[real_incorrect].sum()
-    weights *= len(rows) / weights.sum()
-    estimator = make_estimator(name, seed)
-    estimator.fit(rows[list(FEATURES)].astype(float), rows.label_correct.astype(int),
-                  classifier__sample_weight=weights.to_numpy())
-    return estimator
+def _has_required_signals(row: dict, features: tuple, input_version: str) -> bool:
+    required = np.array([row.get(name) for name in REQUIRED_FEATURES if name in features], dtype=float)
+    if not np.isfinite(required).all():
+        return False
+    if input_version != MOVEMENT_INPUT_VERSION:
+        return True
+    extra_features = tuple(name for name in features if name not in FEATURES)
+    extra_values = np.array([row.get(name) for name in extra_features], dtype=float)
+    return (row.get("movement_feature_version") == MOVEMENT_INPUT_VERSION
+            and all(name in row for name in extra_features)
+            and bool(np.isfinite(extra_values).any()))
 
 
 @dataclass
@@ -83,45 +43,76 @@ class FormModel:
     estimator: Pipeline
     feature_set_version: str = "fs_v1"
     threshold: float = 0.5
+    input_features: tuple[str, ...] = FEATURES
+    model_input_version: str = LEGACY_INPUT_VERSION
+    untrained_features: tuple[str, ...] = ()
+    # Explicit opt-in keeps old tree artifacts' explanation contract unchanged.
+    tree_attribution_enabled: bool = False
+    pace_checks_enabled: bool = False
+    pace_minimum_duration_ratio: float = MIN_DURATION_RATIO
 
     def predict(self, rep: dict, calibration: list[dict], *,
                 joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD) -> dict:
         joint_flag_threshold = validate_joint_flag_threshold(joint_flag_threshold)
         empty_flags = flag_joints([], predicted_correct=True, threshold=joint_flag_threshold)
         row = calibrated_rep(rep, calibration)
-        values = np.array([[row.get(name) for name in FEATURES]], dtype=float)
+        features = self.input_features
+        values = np.array([[row.get(name) for name in features]], dtype=float)
         # Missing asymmetry is expected with a hidden leg, but key movement signals are required.
-        if not np.isfinite(values[0, [0, 1, 2, 3, 4]]).all():
+        if not _has_required_signals(row, features, self.model_input_version):
             return {"status": "insufficient_data", "predicted_correct": None,
                     "probability_correct": None, "corrections": [],
                     **empty_flags, "joint_flagging_status": "insufficient_data",
                     "message": "There is not enough reliable movement data to assess this rep."}
-        frame = pd.DataFrame(values, columns=FEATURES)
+        frame = pd.DataFrame(values, columns=features)
         probability = float(self.estimator.predict_proba(frame)[0, 1])
         correct = probability >= self.threshold
-        evidence = []
-        if self.name == "logistic":
-            transformed = self.estimator[:-1].transform(frame)[0]
-            contributions = transformed * self.estimator.named_steps["classifier"].coef_[0]
-            for index in np.argsort(np.abs(contributions))[::-1]:
-                if not np.isfinite(values[0, index]):
-                    continue
-                evidence.append({
-                    "feature": FEATURES[index], "value": float(values[0, index]),
-                    "contribution_to_correct_log_odds": float(contributions[index]),
-                })
-        evidence = add_comparisons(evidence, row, calibration)
+        reference_frame = None
+        if self.tree_attribution_enabled:
+            reference = reference_feature_values(calibration)
+            reference_frame = pd.DataFrame(
+                [[reference.get(name) for name in features]], columns=features, dtype=float,
+            )
+        attribution = explain_prediction(
+            self.estimator, frame, model_name=self.name,
+            input_version=self.model_input_version, probability_correct=probability,
+            tree_attribution_enabled=self.tree_attribution_enabled,
+            reference_frame=reference_frame,
+        )
+        evidence = add_comparisons(attribution.evidence, row, calibration)
         flags = flag_joints(evidence, predicted_correct=bool(correct), threshold=joint_flag_threshold,
                             signal_leg=rep.get("signal_leg", "both"))
+        movement_findings = check_movement(rep, calibration)
+        pace_findings = (check_pace(rep, calibration, minimum_duration_ratio=self.pace_minimum_duration_ratio)
+                         if self.pace_checks_enabled else [])
+        events = movement_events(rep)
+        for group in flags["flagged_joint_groups"]:
+            names = {item["feature"] for item in group["supporting_features"]}
+            group["measurement_events"] = [event for event in events if event["feature"] in names]
         return {
             "status": "assessed", "predicted_correct": bool(correct),
+            "exercise_id": rep["exercise_id"],
+            "exercise": exercise_metadata(rep),
             "probability_correct": probability, "threshold": self.threshold,
+            "needs_review": not bool(correct) or bool(movement_findings) or bool(pace_findings),
+            "form_needs_review": not bool(correct) or bool(movement_findings),
+            "pace_needs_review": bool(pace_findings),
+            "movement_findings": movement_findings,
+            "pace_findings": pace_findings,
+            "movement_check_note": "Prototype checks compare knee depth, extension and range with three reference reps; they do not confirm chair contact or a clinical error.",
             "message": ("This rep resembles the correctly performed reps in the training data."
                         if correct else "This rep differs from the correctly performed reps in the training data. "
                         "The model cannot yet identify a specific correction."),
             "evidence": evidence, "corrections": [],
+            "model_input_version": self.model_input_version,
+            "input_features": list(features),
+            "missing_features": [name for i, name in enumerate(features) if not np.isfinite(values[0,i])],
+            "untrained_features": list(self.untrained_features),
+            "movement_measurements": {name: row.get(name) for name in features if name not in FEATURES},
+            "movement_events": events,
+            "attribution_method": attribution.method,
             **flags,
-            "joint_flagging_status": "available" if self.name == "logistic" else "unsupported_model",
+            "joint_flagging_status": "available" if attribution.supported else "unsupported_model",
             "joint_flagging_note": "Flagged joints belong to the measurement chains supporting an incorrect prediction; individual causal joints and mistake types are unresolved.",
-            "evidence_note": "Feature contributions describe the model decision, not a diagnosis or a validated mistake type.",
+            "evidence_note": attribution.note,
         }

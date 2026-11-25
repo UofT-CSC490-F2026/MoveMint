@@ -1,7 +1,9 @@
 """Synthetic reps: training-only, fold-local, real-calibration baselines, flag scoring."""
 
 from pathlib import Path
+import json
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,13 +11,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 import pandas as pd
+import joblib
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from form_analysis.data import FEATURES, prepare_references
+from form_analysis.contracts import FORM_FEATURES
 from form_analysis.model import FormModel, fit_estimator
 from form_analysis.synthetic import (
     flag_summary, score_flags, top_flag, training_rows, with_real_baselines,
 )
-from form_analysis.training import cross_validate
+from form_analysis.training import cross_validate, train
+from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
 from test_form_analysis import synthetic_rows as real_rows
 
 
@@ -77,10 +84,48 @@ class SyntheticTrainingTests(unittest.TestCase):
         self.assertEqual(set(kept.participant_id), {"person-0"})
         self.assertTrue(training_rows(self.synthetic, participants=["person-0"], sources=("other",)).empty)
 
+    def test_expanded_training_preserves_synthetic_options_and_real_only_evaluation(self):
+        real = real_rows()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gold = root / "gold"
+            gold.mkdir()
+            splits = real[["participant_id", "source_dataset", "split_role"]].drop_duplicates()
+            splits["split_version"] = "split_v1"
+            pq.write_table(pa.Table.from_pandas(real.drop(columns="split_role")), gold / "rep_features.parquet")
+            pq.write_table(pa.Table.from_pandas(splits), gold / "participant_splits.parquet")
+            movement = real[["recording_id", "rep_index"]].copy()
+            for feature in MOVEMENT_FEATURES:
+                movement[feature] = np.where(real.label_correct, 1., 4.)
+            movement["movement_feature_version"] = VERSION
+            movement["movement_events_json"] = "[]"
+            pq.write_table(pa.Table.from_pandas(movement), gold / "movement_features.parquet")
+            synthetic_path = root / "synthetic.parquet"
+            pq.write_table(pa.Table.from_pandas(fake_synthetic(real)), synthetic_path)
+            manifest = root / "manifest.json"
+            manifest.write_text('{"sources": []}', encoding="utf-8")
+            output = root / "trained"
+            report = train(
+                gold, output, train_sources=("example",), selection_source="example",
+                manifest=manifest, synthetic_path=synthetic_path, synthetic_weight=.25,
+            )
+            self.assertEqual(report["model_input_version"], VERSION)
+            self.assertEqual(report["features"], list(FORM_FEATURES + MOVEMENT_FEATURES))
+            self.assertEqual(report["synthetic_training"]["synthetic_weight"], .25)
+            self.assertGreater(report["counts"]["synthetic_fitted_reps"], 0)
+            self.assertNotIn("person-4", report["final_training_participants"])
+            self.assertTrue(all(fold["synthetic_training_reps"] > 0 for fold in report["fold_audit"]))
+            scored = pd.read_csv(output / "test.csv")
+            self.assertFalse(scored.recording_id.str.startswith("synthetic:").any())
+            model = joblib.load(output / "model.joblib")
+            self.assertEqual(model.tree_attribution_enabled, report["selected_model"] == "boosted_trees")
+            payload = json.loads((output / "example-input.json").read_text())
+            self.assertEqual(model.predict(**payload)["status"], "assessed")
+
 
 class SyntheticWeightTests(unittest.TestCase):
     def fit_weights(self, rows, **options):
-        with patch("form_analysis.model.make_estimator") as make:
+        with patch("form_analysis.estimators.make_estimator") as make:
             fit_estimator("logistic", rows, 490, **options)
         return make.return_value.fit.call_args.kwargs["classifier__sample_weight"]
 

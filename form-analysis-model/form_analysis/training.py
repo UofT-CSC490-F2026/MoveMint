@@ -1,177 +1,236 @@
 """Participant-held-out model selection and one final evaluation of the winner."""
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
-import hashlib
 import importlib.metadata
 import json
 from pathlib import Path
 
-import joblib
 import numpy as np
 import pandas as pd
-from sklearn.metrics import balanced_accuracy_score, confusion_matrix, roc_auc_score
 
-from .data import FEATURES, KEYS, RAW_COLUMNS, ROOT, load_gold, prepare_references
-from .model import FormModel, MODEL_NAMES, fit_estimator, validate_synthetic_weight
+from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
+
+from .contracts import FORM_FEATURES, FORM_INPUT_VERSION, REQUIRED_FEATURES
+from .cohort_checks import cohort_predictions, summarize_cohorts
+from .data import FEATURES, KEYS, RAW_COLUMNS, load_gold, prepare_references
+from .estimators import MODEL_NAMES, fit_estimator, validate_synthetic_weight
+from .evaluation import metrics, predictions, source_metrics
+from .model import FormModel
+from .paths import DEFAULT_MANIFEST
+from .reporting import write_training_outputs
+from .storage import sha256
 from .synthetic import load_synthetic, training_rows, with_real_baselines
 
-
-def metrics(rows: pd.DataFrame) -> dict:
-    """Incorrect is the positive class; single-class groups have no balanced accuracy."""
-    y = ~rows.label_correct.to_numpy(dtype=bool)
-    predicted = rows.probability_correct.to_numpy() < 0.5
-    tn, fp, fn, tp = confusion_matrix(y, predicted, labels=[False, True]).ravel()
-    both = len(set(y)) == 2
-    per_person = [float(balanced_accuracy_score(~group.label_correct.astype(bool),
-                  group.probability_correct < 0.5))
-                  for _, group in rows.groupby("participant_id") if group.label_correct.nunique() == 2]
-    return {
-        "n_reps": len(rows), "n_participants": int(rows.participant_id.nunique()),
-        "balanced_accuracy": float(balanced_accuracy_score(y, predicted)) if both else None,
-        "participant_mean_balanced_accuracy": float(np.mean(per_person)) if per_person else None,
-        "participant_std_balanced_accuracy": float(np.std(per_person)) if per_person else None,
-        "false_alarm_rate": float(fp / (fp + tn)) if fp + tn else None,
-        "incorrect_detection_rate": float(tp / (tp + fn)) if tp + fn else None,
-        "roc_auc": float(roc_auc_score(y, 1 - rows.probability_correct)) if both else None,
-        "confusion_matrix": [[int(tn), int(fp)], [int(fn), int(tp)]],
-    }
+__all__ = ["cross_validate", "eligible_rows", "fitting_rows", "metrics", "predictions", "sha256", "source_metrics", "train"]
 
 
-def source_metrics(rows: pd.DataFrame) -> dict:
-    return {str(source): metrics(group) for source, group in rows.groupby("source_dataset")}
-
-
-def predictions(estimator, rows: pd.DataFrame) -> pd.DataFrame:
-    result = rows[KEYS + ["participant_id", "source_dataset", "label_correct"]].copy()
-    result["probability_correct"] = estimator.predict_proba(rows[list(FEATURES)].astype(float))[:, 1]
-    return result
-
-
-def cross_validate(pool: pd.DataFrame, *, train_sources: tuple[str, ...], seed: int,
-                   synthetic: pd.DataFrame | None = None,
-                   synthetic_weight: float | None = None) -> tuple[dict, list]:
-    """Validate every pool participant; fit only requested sources, excluding that person.
-
-    Synthetic reps, when given, join a fold's fit only for that fold's training people,
-    and are never scored.
-    """
+def cross_validate(
+    pool: pd.DataFrame,
+    *,
+    train_sources: tuple[str, ...],
+    seed: int,
+    features: tuple[str, ...] = FEATURES,
+    synthetic: pd.DataFrame | None = None,
+    synthetic_weight: float | None = None,
+) -> tuple[dict[str, pd.DataFrame], list[dict]]:
+    """Fit on fold-local real/synthetic reps and score only real held-out reps."""
     results = {name: [] for name in MODEL_NAMES}
     audit = []
     for person, validation in pool.groupby("participant_id", sort=True):
-        train = pool[(pool.participant_id != person) & pool.source_dataset.isin(train_sources)]
+        candidates = pool[pool.participant_id != person]
+        train = fitting_rows(candidates, train_sources, synthetic)
         people = sorted(train.participant_id.unique().tolist())
-        if synthetic is not None:
-            train = pd.concat([train, training_rows(synthetic, participants=people, sources=train_sources)])
-        audit.append({"validation_participant": person, "training_participants": people,
-                      "synthetic_training_reps": 0 if synthetic is None else int((train.label_source == "synthetic").sum())})
+        audit.append({
+            "validation_participant": person,
+            "training_participants": people,
+            "synthetic_training_reps": 0 if synthetic is None else int(train.label_source.eq("synthetic").sum()),
+        })
         for name in MODEL_NAMES:
-            estimator = fit_estimator(name, train, seed, **_weight_option(synthetic_weight))
+            estimator = fit_estimator(name, train, seed, **_fit_options(features, synthetic_weight))
             result = predictions(estimator, validation)
             result["held_out_participant"] = person
             results[name].append(result)
     return {name: pd.concat(parts, ignore_index=True) for name, parts in results.items()}, audit
 
 
-def _weight_option(synthetic_weight):
-    return {} if synthetic_weight is None else {"synthetic_weight": synthetic_weight}
+def _fit_options(features: tuple[str, ...], synthetic_weight: float | None) -> dict:
+    options = {} if features == FEATURES else {"features": features}
+    if synthetic_weight is not None:
+        options["synthetic_weight"] = synthetic_weight
+    return options
 
 
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def eligible_rows(raw: pd.DataFrame, manifest: Path) -> tuple[pd.DataFrame, set]:
-    """Usable, reviewed reps of people whose videos are not AI-generated; and those people."""
+def eligible_rows(raw: pd.DataFrame, manifest: Path) -> tuple[pd.DataFrame, set[str]]:
+    """Keep reviewed reps and cohort checks; fitting has a stricter label policy."""
     manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
-    ai_videos = [s["video_id"] for s in manifest_data["sources"] if s.get("ai_generated")]
-    ai_hit = raw.recording_id.map(lambda name: any(name.startswith(f"youtube:{v}_") for v in ai_videos))
+    ai_videos = [item["video_id"] for item in manifest_data["sources"] if item.get("ai_generated")]
+    ai_hit = raw.recording_id.map(
+        lambda name: any(name.startswith(f"youtube:{video}_") for video in ai_videos)
+    )
     ai_people = set(raw.loc[ai_hit, "participant_id"])
     eligible = raw[raw.is_usable & ~raw.participant_id.isin(ai_people)].copy()
-    # Dataset labels are supplied by UI-PRMD; web/manual labels need an explicit review.
-    # assumed_normal (KINECAL) reps are cohort-assumed correct: scored for false alarms,
-    # fitted only if their source is passed in train_sources.
+    # assumed_normal supports calibration and false-alarm checks, not form labels.
     reviewed = (eligible.label_source.isin(["dataset", "assumed_normal"])
                 | eligible.label_reviewed.eq(True))
     return eligible[reviewed].copy(), ai_people
 
 
-def train(gold_run: Path, output: Path, *, seed: int = 490,
-          train_sources: tuple[str, ...] = ("ui_prmd",),
-          selection_source: str = "ui_prmd",
-          manifest: Path = ROOT / "a2/data/sample-raw-data/manifests/youtube.json",
-          synthetic_path: Path | None = None,
-          synthetic_weight: float | None = None) -> dict:
-    """Write an immutable candidate model, split audit, real-rep predictions and report.
+def fitting_rows(pool: pd.DataFrame, sources: tuple[str, ...], synthetic: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Cohort assumptions never become supervised labels, even with explicit sources.
 
-    synthetic_path opts in to training-only synthetic reps from a2/models/augment.py.
-    They are limited to training-pool people, rebuilt against real calibration reps,
-    added inside each fold's fit, and never scored or used for selection.
-    synthetic_weight caps their share of the incorrect class's training weight
-    (default: weighted like any other rep).
+    An explicitly supplied synthetic file may use train-pool KINECAL participants;
+    their original assumed-normal reps still stay outside estimator fitting.
+    """
+    candidates = pool[pool.source_dataset.isin(sources)]
+    real = candidates[~candidates.label_source.eq("assumed_normal")]
+    if synthetic is None:
+        return real
+    extra = training_rows(
+        synthetic, participants=candidates.participant_id.unique(), sources=sources,
+    )
+    return pd.concat([real, extra]) if not extra.empty else real
+
+
+@dataclass(frozen=True)
+class PreparedTrainingData:
+    raw: pd.DataFrame
+    eligible: pd.DataFrame
+    rows: pd.DataFrame
+    calibration: pd.DataFrame
+    features: tuple[str, ...]
+    excluded_ai_participants: set[str]
+    missing_signal_reps: int
+
+    @property
+    def expanded(self) -> bool:
+        return len(self.features) > len(FEATURES)
+
+
+def _prepare_training_data(gold_run: Path, manifest: Path) -> PreparedTrainingData:
+    raw = load_gold(gold_run)
+    expanded = "movement_feature_version" in raw.columns
+    features = FORM_FEATURES + MOVEMENT_FEATURES if expanded else FORM_FEATURES
+    eligible, ai_people = eligible_rows(raw, manifest)
+    rows, calibration = prepare_references(eligible)
+    # Match inference: asymmetry may be unavailable with a hidden leg.
+    required = [name for name in REQUIRED_FEATURES if name in features]
+    complete = np.isfinite(rows[required].to_numpy(dtype=float)).all(axis=1)
+    if expanded:
+        complete &= np.isfinite(rows[list(MOVEMENT_FEATURES)].to_numpy(dtype=float)).any(axis=1)
+    return PreparedTrainingData(
+        raw=raw, eligible=eligible, rows=rows[complete].copy(),
+        calibration=calibration, features=features,
+        excluded_ai_participants=ai_people, missing_signal_reps=int((~complete).sum()),
+    )
+
+
+def _select_winner(summaries: dict, selection_source: str) -> str:
+    def selection_score(name: str) -> float:
+        value = summaries[name].get(selection_source, {}).get("participant_mean_balanced_accuracy")
+        if value is None:
+            raise ValueError(f"{selection_source}: selection needs CV participants with both labels")
+        return value
+
+    # Stable iteration favours logistic on an exact tie. Test never enters here.
+    return max(MODEL_NAMES, key=selection_score)
+
+
+def _prediction_example(prepared: PreparedTrainingData) -> dict:
+    row = prepared.rows[prepared.rows.split_role == "test"].iloc[0]
+    calibration = prepared.calibration
+    references = calibration[calibration.participant_id == row.participant_id].head(3)
+    columns = KEYS + list(RAW_COLUMNS) + ["participant_id", "exercise_id", "is_usable"]
+    if prepared.expanded:
+        columns += list(MOVEMENT_FEATURES) + ["movement_feature_version", "movement_events_json"]
+    return {"rep": row[columns].to_dict(), "calibration": references[columns].to_dict("records")}
+
+
+def train(
+    gold_run: Path,
+    output: Path,
+    *,
+    seed: int = 490,
+    train_sources: tuple[str, ...] = ("ui_prmd",),
+    selection_source: str = "ui_prmd",
+    manifest: Path = DEFAULT_MANIFEST,
+    synthetic_path: Path | None = None,
+    synthetic_weight: float | None = None,
+) -> dict:
+    """Train a candidate with optional training-only synthetic faults.
+
+    Synthetic reps use real calibration and join only their participants' fitting
+    folds. Validation, selection and final evaluation always use real reps.
     """
     if output.exists():
         raise ValueError(f"{output}: refusing to overwrite an existing run")
-    raw = load_gold(gold_run)
-    eligible, ai_people = eligible_rows(raw, manifest)
-    rows, calibration = prepare_references(eligible)
-    # Match the inference gate: missing asymmetry is allowed, other signals are required.
-    complete = np.isfinite(rows[list(FEATURES[:5])].to_numpy(dtype=float)).all(axis=1)
-    rows = rows[complete].copy()
-    pool, test = rows[rows.split_role == "train_pool"], rows[rows.split_role == "test"]
+    prepared = _prepare_training_data(gold_run, manifest)
+    features = prepared.features
+    expanded = prepared.expanded
+    pool = prepared.rows[prepared.rows.split_role == "train_pool"]
+    test = prepared.rows[prepared.rows.split_role == "test"]
     if pool.participant_id.nunique() < 2 or test.empty:
         raise ValueError("need at least two training-pool participants and a nonempty frozen test set")
     if not set(train_sources).issubset(set(pool.source_dataset)):
         raise ValueError("a requested training source has no eligible training reps")
+    labeled = fitting_rows(pool, train_sources)
+    if labeled.empty or labeled.label_correct.nunique() < 2:
+        raise ValueError("training needs real form labels from both classes; assumed_normal is evaluation-only")
     synthetic_weight = validate_synthetic_weight(synthetic_weight)
     if synthetic_weight is not None and synthetic_path is None:
         raise ValueError("synthetic_weight needs synthetic_path")
     synthetic = None
     if synthetic_path is not None:
-        synthetic = with_real_baselines(load_synthetic(synthetic_path), calibration)
+        synthetic = with_real_baselines(load_synthetic(synthetic_path), prepared.calibration)
         synthetic = synthetic[synthetic.participant_id.isin(set(pool.participant_id))]
         if synthetic.empty:
             raise ValueError(f"{synthetic_path}: no synthetic reps from training-pool participants")
-    cv, audit = cross_validate(pool, train_sources=train_sources, seed=seed, synthetic=synthetic,
-                               synthetic_weight=synthetic_weight)
+    cv, audit = cross_validate(
+        pool, train_sources=train_sources, seed=seed, features=features,
+        synthetic=synthetic, synthetic_weight=synthetic_weight,
+    )
     summaries = {name: source_metrics(frame) for name, frame in cv.items()}
-    def selection_score(name):
-        value = summaries[name].get(selection_source, {}).get("participant_mean_balanced_accuracy")
-        if value is None:
-            raise ValueError(f"{selection_source}: selection needs CV participants with both labels")
-        return value
-    # Stable iteration favours logistic regression on an exact tie. Test is never used here.
-    winner = max(MODEL_NAMES, key=selection_score)
-    fitting = pool[pool.source_dataset.isin(train_sources)]
-    if synthetic is not None:
-        fitting = pd.concat([fitting, training_rows(synthetic, participants=fitting.participant_id.unique(),
-                                                    sources=train_sources)])
-    estimator = fit_estimator(winner, fitting, seed, **_weight_option(synthetic_weight))
+    winner = _select_winner(summaries, selection_source)
+    fitting = fitting_rows(pool, train_sources, synthetic)
+    estimator = fit_estimator(winner, fitting, seed, **_fit_options(features, synthetic_weight))
     tested = predictions(estimator, test)
-    model = FormModel(winner, estimator)
+    model = FormModel(winner, estimator, input_features=features,
+                      model_input_version=VERSION if expanded else FORM_INPUT_VERSION,
+                      untrained_features=tuple(name for name in features if fitting[name].nunique() < 2),
+                      tree_attribution_enabled=winner == "boosted_trees", pace_checks_enabled=True)
+    cohort_results = cohort_predictions(model, prepared.rows, prepared.calibration)
     report = {
         "created_at": datetime.now(timezone.utc).isoformat(), "status": "research_candidate",
         "selected_model": winner, "selection_source": selection_source,
         "selection_rule": "highest participant-mean CV balanced accuracy; logistic wins exact ties",
         "train_sources": list(train_sources), "seed": seed, "threshold": 0.5,
-        "features": list(FEATURES), "feature_set_version": "fs_v1", "split_version": "split_v1",
-        "calibration_policy": "first 3 usable reviewed reps per participant in recording_id, rep_index order; label-free; excluded from fitting and scoring",
+        "features": list(features), "model_input_version": model.model_input_version,
+        "tree_attribution_enabled": model.tree_attribution_enabled,
+        "pace_policy": "duration excluded from the form classifier; separate too-fast reference rule; no too-slow flag",
+        "pace_minimum_duration_ratio": model.pace_minimum_duration_ratio,
+        "label_policy": "dataset/reviewed labels for supervised fitting; assumed_normal only for calibration and cohort flag-rate checks",
+        "cohort_checks": summarize_cohorts(cohort_results),
+        "feature_coverage_training": {name: {"observed_reps": int(fitting[name].notna().sum()),
+            "total_reps": len(fitting), "distinct_values": int(fitting[name].nunique())} for name in features}, "feature_set_version": "fs_v1", "split_version": "split_v1",
+        "calibration_policy": "first 3 usable eligible reps per participant in recording_id, rep_index order; label-free; excluded from fitting and scoring",
         "gold_run": str(gold_run.resolve()),
         "input_sha256": {name: sha256(gold_run / name) for name in
                          ("rep_features.parquet", "participant_splits.parquet")},
         "manifest_sha256": sha256(manifest),
         "versions": {name: importlib.metadata.version(name) for name in
                      ("numpy", "pandas", "scipy", "scikit-learn", "pyarrow", "joblib")},
-        "counts": {"input_reps": len(raw), "eligible_reps": len(eligible),
-                   "calibration_reps": len(calibration), "missing_signal_reps": int((~complete).sum()),
+        "counts": {"input_reps": len(prepared.raw), "eligible_reps": len(prepared.eligible),
+                   "calibration_reps": len(prepared.calibration), "missing_signal_reps": prepared.missing_signal_reps,
                    "cv_reps": len(pool), "fitted_reps": len(fitting), "test_reps": len(test),
-                   "synthetic_fitted_reps": int((fitting.label_source == "synthetic").sum())},
+                   "synthetic_fitted_reps": int(fitting.label_source.eq("synthetic").sum())},
         "synthetic_training": None if synthetic_path is None else {
             "path": str(synthetic_path), "sha256": sha256(synthetic_path),
             "faults": sorted(synthetic.synthetic_fault.unique().tolist()),
             "synthetic_weight": synthetic_weight,
-            "policy": "training-pool people only; baselines from real calibration; added inside each fold's fit; never scored"},
-        "excluded_ai_participants": sorted(ai_people),
-        "calibration_keys": calibration[KEYS + ["participant_id"]].to_dict("records"),
+            "policy": "training-pool people only; baselines from real calibration; added inside each fold's fit; never scored",
+        },
+        "excluded_ai_participants": sorted(prepared.excluded_ai_participants),
+        "calibration_keys": prepared.calibration[KEYS + ["participant_id"]].to_dict("records"),
         "cv": summaries, "test": source_metrics(tested), "fold_audit": audit,
         "final_training_participants": sorted(fitting.participant_id.unique().tolist()),
         "test_participants": sorted(test.participant_id.unique().tolist()),
@@ -182,31 +241,16 @@ def train(gold_run: Path, output: Path, *, seed: int = 490,
             "Existing test data has been used in prior project experiments; this is not a new independent benchmark.",
             "No structured mistake-type labels; feature evidence cannot establish a specific correction.",
             "Probability scores are not calibrated confidence estimates. Tiny per-source test sets have high uncertainty.",
+            "KINECAL has no form labels: its false-alarm rates are cohort-assumption proxies, not verified errors. Healthy-adult/non-faller and faller datasets are reported separately; the cohort is not exclusively seniors.",
+            "The separate too-fast rule uses a prototype relative-duration tolerance, not a clinically validated speed target; longer duration alone never triggers it.",
         ],
     }
-    output.mkdir(parents=True, exist_ok=False)
-    joblib.dump(model, output / "model.joblib")
-    for name, frame in cv.items():
-        frame.to_csv(output / f"cv-{name}.csv", index=False)
-    tested.to_csv(output / "test.csv", index=False)
-    (output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    lines = [f"# Form analysis: {winner}", "", "Research candidate; threshold = 0.5.", "",
-             "| Evaluation | Model | Source | Reps | Person mean BA | False alarms | Incorrect detection |",
-             "|---|---|---|---:|---:|---:|---:|"]
-    for role, models in (("CV", summaries), ("Test", {winner: report["test"]})):
-        for name, sources in models.items():
-            for source, scores in sources.items():
-                values = [scores[key] for key in ("participant_mean_balanced_accuracy", "false_alarm_rate", "incorrect_detection_rate")]
-                formatted = ["n/a" if v is None else f"{v:.3f}" for v in values]
-                lines.append(f"| {role} | {name} | {source} | {scores['n_reps']} | " + " | ".join(formatted) + " |")
-    lines.extend(["", *[f"- {note}" for note in report["caveats"]]])
-    (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    # A complete, label-free input example for checking the separate prediction CLI.
-    example_row = rows[rows.split_role == "test"].iloc[0]
-    person = example_row.participant_id
-    example_calibration = calibration[calibration.participant_id == person].head(3)
-    columns = KEYS + list(RAW_COLUMNS) + ["participant_id", "exercise_id", "is_usable"]
-    payload = {"rep": example_row[columns].to_dict(), "calibration": example_calibration[columns].to_dict("records")}
-    # Pandas serializes NaN as JSON null, as required by the prediction contract.
-    (output / "example-input.json").write_text(pd.Series(payload).to_json(indent=2), encoding="utf-8")
+    if expanded:
+        report["input_sha256"]["movement_features.parquet"] = sha256(gold_run / "movement_features.parquet")
+        report["caveats"].append("Features absent or constant in fitting data cannot learn a detector; replay measurements remain observations. Standing windows and phase events are kinematic proxies, not seat-off or contact measurements.")
+    write_training_outputs(
+        output, model=model, report=report, cross_validation=cv,
+        tested=tested, example=_prediction_example(prepared),
+        cohort_results=cohort_results,
+    )
     return report

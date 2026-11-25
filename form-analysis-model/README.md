@@ -7,6 +7,356 @@ artifacts. It reuses the canonical geometry and baseline functions in
 existing `a2/models` registry or AWS deployment. The local capture demo integrates
 these classifiers and optional GPT feedback; see [demo setup](../a2/demo/README.md).
 
+## Package organization
+
+The scripts at this directory's root remain the command entry points. Reusable
+workflows live in `form_analysis`; they return results, while commands handle
+argument parsing and console output.
+
+| Responsibility | Modules |
+|---|---|
+| Input contracts and validated gold data | `contracts.py`, `data.py` |
+| Estimator fitting and versioned inference | `estimators.py`, `model.py` |
+| Model explanations and measured review checks | `attribution.py`, `comparisons.py`, `joint_flags.py`, `movement_checks.py`, `pace_checks.py` |
+| Cohort-assumed-normal evaluation | `cohort_checks.py` |
+| Training, evaluation and report persistence | `training.py`, `evaluation.py`, `reporting.py` |
+| Live reference policy and demo orchestration | `references.py`, `session_data.py`, `demo_integration.py` |
+| Coaching configuration, prompt and validation | `feedback_config.py`, `feedback_prompt.py`, `findings.py`, `feedback_validation.py` |
+| Coaching requests and displayable errors | `llm_feedback.py`, `errors.py` |
+| Offline replay and movement sidecar building | `replay.py`, `movement_data.py` |
+| Trusted model loading and local file defaults | `artifacts.py`, `storage.py`, `paths.py` |
+
+`FormModel` stays at `form_analysis.model.FormModel` for existing joblib files.
+The established estimator helpers, feedback imports and demo reference helpers
+are re-exported from their original modules. CLI arguments and prediction JSON
+fields are preserved; model scores, reference ordering and movement-check
+tolerances are unchanged by the refactor.
+
+The demo accepts any object implementing the small `AssessmentModel` protocol
+and an optional feedback callable. Network requests remain deferred and cached.
+Pure finding/response validation has no SDK dependency; OpenAI and dotenv are
+loaded only when remote coaching/configuration is requested. Invalid finding
+containers raise `FeedbackError` at that boundary. Repository path adaptation
+for the sibling `a2` package is isolated in `form_analysis/__init__.py`.
+
+Use the existing unittest command below to check behavior. The suite covers
+participant separation, logistic/tree explanations, partial-attempt coaching,
+real demo/replay processing, artifact validation and optional dependencies.
+
+## KINECAL and separate pace coaching
+
+The current training policy is **real form labels only**, with duration excluded
+from the form classifier. New basic models use five inputs (`FORM_FEATURES`) and
+`model_input_version: "form_without_duration_v1"`; expanded models use those five
+plus the 27 movement measurements. The canonical gold schema still stores all
+six original measurements, so old artifacts and existing data remain readable.
+Existing saved models retain their feature lists and scoring behavior.
+
+New artifacts enable an independent pace check: a rep shorter than 65% of the
+median of three reference durations supplies an unhurried, steady-pace coaching
+finding. This is a prototype coaching tolerance, not a clinical speed limit.
+There is no too-slow rule; longer duration alone cannot change a new classifier's
+probability or trigger the pace check. Duration-normalized movement shape and
+optional within-rep timing measurements remain available to the form model.
+
+Predictions separate `form_needs_review`, `pace_needs_review`, `movement_findings`
+and `pace_findings`. `needs_review` includes either kind of review, while
+`predicted_correct` and `probability_correct` remain classifier-only. Pace
+findings have no joint IDs and reach the existing deferred/cached coaching path,
+including when the classifier passes the rep.
+
+KINECAL supplies `assumed_normal` cohort assumptions, **not reviewed form labels**.
+Its first three usable eligible reps are calibration only. Later reps are scored
+for cohort flag rates, with no balanced accuracy or incorrect-detection claim.
+They are never fitted as supervised form labels, even if `kinecal` is included
+in `--train-sources`. Reports retain `label_source` and distinguish cohort
+assumptions from actual form labels. The default `kinecal` cohort contains
+healthy adults and older non-fallers; `kinecal_fallers` is reported separately.
+These sources are not equivalent to a dataset exclusively of seniors with
+verified good form.
+
+Training reports include classifier metrics and a separate `cohort_checks`
+section for app-level form review, pace cues, overall review and available
+coaching findings. `cohort-checks.csv` preserves individual assessed reps.
+No LLM requests are made during training or these checks.
+
+From the repository root, train a fresh candidate without synthetic data:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --output form-analysis-model/artifacts/movement-kinecal-real-only-new
+```
+
+The local `artifacts/movement-kinecal-real-only/trained` run reproduced the initial
+model's KINECAL classifier counts of 20/57 train-pool and 21/58 test flags.
+Removing duration gave 21/57 and 17/58; including the separate pace rule gave
+22/57 and 20/58 overall reviews. UI-PRMD test balanced accuracy fell from 0.799
+to 0.740. This implements pace/form separation, but **does not establish a
+solution to senior false alarms**. The parent directory's `comparison.json` records both saved
+models on the same merged gold data. No thresholds were tuned on these results.
+The demo default remains the original model; to inspect the candidate, restart:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-kinecal-real-only/trained/model.joblib
+```
+
+## Experimental synthetic training and combined coaching
+
+Synthetic fitting is an explicit research option; it is not enabled by the
+current real-only training method. Generation and diagnostic scoring remain
+available for testing detection and coaching on senior movement sources.
+
+Synthetic training and reference-relative movement checks use the same inference
+and coaching path. `train.py --synthetic PATH` adds faults only to fitting folds
+for their own training participants. Calibration, validation, model selection and
+test scoring use real reps. `--synthetic-weight` optionally controls synthetic
+reps' share of the incorrect class's fitting weight. These options work with both
+the current form features and expanded movement inputs; missing expanded
+synthetic observations are imputed during fitting, not fabricated as landmarks.
+
+The synthetic labels teach the binary classifier. At inference, the model uses
+measured features and personal references; it does not require `synthetic_fault`
+or send training labels to GPT. Reference-relative depth/extension checks still
+request coaching when the learned classifier passes a rep.
+
+Newly trained boosted trees save `tree_attribution_enabled: true`, including
+trees selected during synthetic training. Their
+`attribution_method: "person_reference_replacement"` replaces one input at a time
+with its personal-reference value and measures the correct-class log-odds change.
+Original relative features use the canonical baseline formulas; optional movement
+measurements use observed calibration medians. Features missing a reference do
+not produce these effects. This avoids using a faulty training-population mean
+as the comparison. Effects remain conditional sensitivity, not additive or causal
+explanations. Existing logistic artifacts and older tree explanation contracts
+remain compatible; retrain an older six-feature tree to enable the new policy.
+
+Coaching findings carry a sanitized `sources` list:
+
+| Source | Meaning |
+|---|---|
+| `model_attribution` | A thresholded feature effect from the classifier |
+| `reference_relative_check` | A measured depth, extension, range or shorter-duration pace check |
+| `observation` | An observed comparison requested for replay review |
+| `provided_measurement` | A caller-supplied structured measurement |
+
+If model findings and movement checks are both present, GPT receives both with
+`feedback_basis: "combined_findings"`. It chooses useful distinct cues without
+counting a correlated depth/range issue twice. When both paths identify the same
+feature, a single finding retains both sources. Pure model feedback keeps
+`thresholded_findings`; check-only feedback uses `movement_checks`. The existing
+deferred feedback endpoint and caching behavior apply to every case.
+
+`score_flags` now preserves knee endpoints and optional movement observations.
+Its `detected` metric still measures the classifier alone; `needs_review`,
+`movement_check_detected`, `coaching_available`, `coaching_sources` and
+`coaching_features` show how the combined feedback path behaves.
+
+An isolated local compatibility candidate is at
+`artifacts/movement-synthetic-feedback-check/trained/model.joblib`. Its
+`feedback-check.json` audit covers 128 synthetic faults from frozen test
+participants: 100 produced model-only findings and 28 produced both model and
+reference-check findings. Deferred coaching was tested with mocked responses;
+the audit made no live GPT requests. These synthetic checks establish execution
+and feedback availability, not webcam or clinical accuracy. The candidate remains
+historical and experimental; it predates duration separation. Inspect its real-data metrics in `trained/report.json` before
+choosing a model for a session. On the 34 UI-PRMD test reps, its balanced accuracy
+is 0.764 versus the initial model's 0.799, with four false alarms versus two among
+16 correct reps. The demo's existing default is unchanged.
+
+To try that candidate, restart the backend from the repository root:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-synthetic-feedback-check/trained/model.joblib
+```
+
+## Coaching and partial attempts (November 25, 2026)
+
+The frontend pipeline now retains returned partial attempts: a shallow bend
+followed by standing, or an incomplete rise followed by sitting. Detection
+relaxes the opposite endpoint of the existing hysteresis cycle, requires a
+20-degree excursion and the existing 0.2-second dwell, and rejects missing
+samples/time gaps in the segmented signal. A final half cycle that never
+returns to its starting posture is still omitted. The browser's rough live
+counter still counts full stand-ups; the backend also assesses partial attempts.
+Default `segment_reps` behavior and training datasets are unchanged.
+
+Predictions include **`movement_findings` and `needs_review`**, separately from
+the learned `predicted_correct` and `probability_correct`. Transparent prototype
+checks compare existing gold knee minimum/maximum angles and range with three
+reference reps. A shortfall must reach the greater of 15 degrees or 25% of the
+median reference range. A higher minimum knee angle identifies a shallower
+bend; a lower maximum identifies less extension. With no endpoint finding,
+reduced range produces a phase-neutral finding. These checks do not need
+retraining, do not change the classifier probability, and are independent of
+the model attribution threshold. The demo shows "Flagged for review" when
+either the classifier or the checks request review. Shallow attempts whose
+minimum knee angle never falls below the existing seated threshold cannot
+supply movement references.
+
+Coaching sends measured checks and thresholded model findings to GPT, including
+shortfalls the classifier passed. The prompt prioritizes specific movement
+cues in plain language. Response validation rejects generic pace/support text
+for known depth, extension, range, trunk, symmetry, foot or arm findings, and
+retries once before reporting a feedback error. This keyword check catches
+generic substitutions; it is not a complete semantic verifier. Caller-supplied
+measurements and exercises still work. No landmarks are sent to GPT.
+
+These tolerances are engineering defaults for review, not validated clinical
+limits. Reliable reference reps from the same camera setup remain essential;
+unreviewed references can themselves contain poor form. Knee bending does not
+confirm chair contact or measure physical seat depth. Restart the backend to
+load these changes; replay saved camera logs to regenerate older assessments.
+
+## Expanded movement candidate (November 22, 2026)
+
+The original model below uses six features. The new experimental `movement_v2`
+candidate described here accepted **33 inputs: those six plus 27 movement measurements**.
+New training excludes duration and uses 32 expanded inputs. The historical candidate is
+saved locally at `artifacts/movement-v2-final/model.joblib`. The demo keeps the
+original model as its default because the expanded model's webcam transfer is poor.
+This remains a binary classifier; it has no new mistake-type training labels.
+
+The additional measurements are defined in
+[`movement_features.py`](../a2/pipelines/shared/movement_features.py):
+
+| Category | Additional measurements |
+|---|---|
+| Standing posture | Knee angle, hip angle, trunk lean in a near-maximum knee-extension window |
+| Lateral lean | Maximum trunk lean along the body's horizontal left/right axis |
+| Timing | Rise-time fraction; difference between trunk and knee peak-speed times during the estimated rise |
+| Smoothness | Rise knee-speed peak count, low-speed fraction, normalized pelvis jerk |
+| Standing-window stability | Shoulder-midpoint movement relative to the ankle midpoint, normalized by torso length |
+| Foot setup/movement | Initial stance width, initial forward/backward foot offset, maximum change in relative foot spacing |
+| Each leg separately | Knee range, normalized peak knee speed, peak-speed time within the rep |
+| Each foot separately | Initial heel-to-toe direction relative to body forward; heel-to-toe height increase from rep start |
+| Each arm separately | Wrist excursion relative to shoulder; minimum wrist-to-thigh-segment distance |
+
+These are observations, not diagnoses. Heel movement is a foot-geometry proxy,
+not confirmed loss of floor contact. Wrist proximity cannot establish pushing
+force. Relative foot spacing cannot identify which foot moved or detect both
+feet translating together. The standing window can occur at the beginning of a
+standing-start rep; sway is not a validated post-rise balance test. Existing rep
+segmentation still omits unfinished movements. Phase timing is estimated from
+kinematics, without measured seat-off or chair contact.
+
+New signals require at least 90% usable samples, visible endpoints, and no
+missing run longer than three frames. Missing joints remain null. Extrema and
+estimated intervals carry session timestamps in `movement_events`; these locate
+measurements, not the exact onset of a validated form error. Laterality belongs
+to an explicitly measured side; bilateral features still have unresolved sides.
+
+### Training and evaluation
+
+Expanded measurements are stored in a versioned `movement_features.parquet`
+sidecar. Existing gold/silver schemas, frozen labels, participant splits and the
+old artifact are preserved. Training uses the same three separate calibration
+reps and participant-held-out validation. New numeric features enter as raw
+measurements in their documented units; fold-local imputation and scaling are
+learned from fitting participants. Their displayed comparisons use calibration
+medians. They are not all person-relative classifier inputs.
+
+| Evaluation | Expanded candidate |
+|---|---:|
+| Selected model | Boosted trees |
+| UI-PRMD participant-mean CV balanced accuracy | 0.957 |
+| UI-PRMD test balanced accuracy | 0.851 |
+| UI-PRMD incorrect detection | 16/18 |
+| UI-PRMD false alarms | 3/16 |
+| Webcam CV incorrect detection | 1/3 |
+| Webcam CV false alarms | 0/1 |
+| Webcam test false alarms | 4/4 |
+
+The run fits 136 UI-PRMD reps and scores 34 UI-PRMD plus four webcam test reps.
+The original model's UI-PRMD test balanced accuracy was 0.799. These repeatedly
+examined test participants are not a new independent benchmark, and four webcam
+reps do not establish deployment accuracy. The expanded candidate falsely flags
+all four correct webcam test reps.
+
+UI-PRMD supplies no heel/toe landmarks, so **both heel-rise and both foot-angle
+features have zero fitting coverage**. They are accepted and measured for webcam
+replay, but the current model cannot learn detections from them. Check
+`feature_coverage_training` in `report.json`, and `untrained_features` in prediction
+outputs. Entirely absent columns are imputed to constant zero inside fitting;
+they do not provide learned discrimination or flags.
+
+Expanded boosted trees support flags using **single-feature replacement
+sensitivity**: replace one standardized feature by zero (its imputed training
+mean), hold the others fixed, and compare correct-class log odds. These effects
+are not additive explanations, SHAP values, causal effects, or confidence. Their
+threshold controls displayed sensitivity evidence, not the classification.
+Logistic models retain their additive coefficient contributions. Legacy tree
+artifacts retain their previous unsupported-flagging behavior. New flagged
+groups carry `measurement_events` where an event is available. Optional GPT
+feedback accepts the new structured comparisons without receiving joint streams.
+
+To reproduce the expanded run, use fresh output directories:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/build_movement_data.py --output form-analysis-model/artifacts/movement-data-new
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --gold-run form-analysis-model/artifacts/movement-data-new --output form-analysis-model/artifacts/movement-new
+```
+
+The builder requires matching silver rep keys for every frozen gold rep. It copies
+the original gold tables unchanged and records silver input hashes. The model
+report hashes the sidecar too. Expanded prediction requires all new field names
+(null is allowed), `movement_feature_version: "movement_v2"`, and at least one
+observed additional measurement, as well as the original five required signals.
+Old six-feature JSON cannot reconstruct the additional measurements.
+
+### Try the saved replay data
+
+For **frontend camera-log replay with GPT feedback**, start the backend and
+`a2/demo/frontend`, open http://localhost:5173, and use the **Camera log** panel.
+Leave **Generate AI feedback** enabled and try saved `demo-user` session
+**4c0bdafd** at the default **0.5** threshold. Browser replay automatically uses
+the expanded model and calls the existing deferred feedback endpoint. When no
+thresholded findings exist, it sends up to six observed reference comparisons
+for a clearly labeled **GPT observation review (replay test)**. These observations
+do not explain the classifier decision or establish form errors. Rep 2 was tested
+successfully with a live request; `artifacts/replay-gpt-check/result.json` holds
+that response. This mode preserves predictions/flags and includes correct-like
+reps with usable comparisons. Missing-data/reference reps remain local. See the
+[browser replay instructions](../a2/demo/README.md#replay-the-camera-log-in-the-browser-with-gpt-feedback).
+
+From the repository root:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/replay.py a2/data/frontend/landing/demo-user
+```
+
+This defaults to `artifacts/movement-v2-final/model.joblib`. Supply `--model` to
+select another trusted candidate, `--output` for a fresh destination, or
+`--joint-flag-threshold 1.0` to change the flags. Inputs can be original session
+JSON files or a participant's landing directory. Include enough eligible reps
+to reserve three references per participant and camera view; a single three-rep
+session supplies only references. Existing `artifacts/replays/.../rep-*.json`
+files contain old summaries, so use the original landmark payloads to rebuild.
+
+Replay writes isolated silver/gold outputs, a `replay-report.json`, session
+results with measurements/events/assessments, and reusable
+`inputs/<session-id>/rep-<index>.json` files for every assessed rep. Those inputs
+work with `predict.py --input ... --model ...`, including adjustable thresholds
+and optional `--llm`. Replay itself makes no GPT requests. It does not modify
+live references or apply live reference-reset exclusions: references come only
+from supplied sessions. Select compatible camera setups when combining history.
+
+The checked local replay at `artifacts/replay-expanded-v2` processes 14 sessions:
+15 assessed reps, six reference reps across camera views, and nine reps with
+insufficient data. This verifies execution, not correctness of those predictions;
+the replay sessions have no reviewed correctness labels.
+
+To use the expanded model in the capture demo:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-v2-final/model.joblib
+```
+
+Restart the backend to switch models. The existing movement-feedback cards show
+supported flags; expanded measurements and event timestamps are included in the
+raw response. All 39 model/package tests and 45 frontend/gold tests pass, including
+synthetic heel movement, occlusion, translation invariance, side-specific flags,
+tree sensitivity, and replay-to-prediction parity. No live webcam or GPT call was
+used for this validation.
+
 ## Model choice
 
 Start with **regularized logistic regression on per-rep movement features**, and
@@ -17,7 +367,7 @@ A temporal CNN, GRU or transformer is a later experiment when substantially more
 independent people and labelled sequences are available. An LLM is not needed
 to learn the binary label.
 
-The two candidates here use the same six features: knee range relative to the
+The original two candidates use the same six features: knee range relative to the
 person's reference, duration relative to the reference, normalized knee velocity,
 range as a percentage of reference maximum, trunk-lean delta and knee-asymmetry
 delta. Participant IDs, labels, filenames, dataset names and camera views never
@@ -59,6 +409,7 @@ An existing output directory is refused. Each run saves:
 - `report.json` / `report.md`: candidate comparison, final test metrics, input
   hashes, dependency versions, calibration keys and participant audit.
 - `cv-logistic.csv`, `cv-boosted_trees.csv`, `test.csv`: individual predictions.
+- `cohort-checks.csv`: app-level cohort flags, when assumed-normal reps exist.
 - `example-input.json`: a complete input for the prediction command.
 
 The initial trained model is available locally at `artifacts/initial/model.joblib`.
@@ -69,7 +420,8 @@ output path for a new experiment; no registration or production promotion occurs
 
 1. Load frozen `split_v1` participant assignments. Refuse duplicate keys,
    conflicting assignments, unsupported exercise/features and synthetic rows.
-2. Keep usable reps with dataset-supplied or explicitly reviewed labels. Exclude
+2. Keep usable reps with dataset-supplied or explicitly reviewed labels, plus
+   assumed-normal cohort checks. Exclude
    entire participants whose videos the curated manifest marks as AI-generated.
 3. Reserve each participant's first three eligible reps in
    `(recording_id, rep_index)` order as calibration. Recompute the relative
@@ -78,7 +430,9 @@ output path for a new experiment; no registration or production promotion occurs
    held-out participants. This is a personalized assessment protocol: a new user
    must also provide a separate calibration set.
 4. Leave one training-pool participant out. Fit only UI-PRMD by default; other
-   training-pool sources are scored as external CV checks. Median imputation,
+   training-pool sources are scored as external CV checks. Cohort assumptions
+   never enter supervised fitting; they may seed explicitly requested research
+   augmentation using training-pool participants only. Median imputation,
    scaling and classifier parameters are learned inside each fitting fold.
    Training weights balance participant contribution and class mass.
 5. Select the highest participant-mean balanced accuracy on UI-PRMD CV, with
@@ -87,7 +441,8 @@ output path for a new experiment; no registration or production promotion occurs
    stays at 0.5; test scores never choose it or the model.
 
 Missing measurements remain null until fold-local median imputation. A hidden
-leg may leave asymmetry unavailable. Reps missing any of the other five features
+leg may leave asymmetry unavailable. New models require the other four form
+features; legacy six-input models require their other five. Such missing reps
 are excluded from training/scoring and yield `insufficient_data` at prediction.
 Participants with three or fewer eligible reps contribute only calibration.
 An entirely missing training column is retained as a constant zero by the
@@ -162,7 +517,8 @@ and, for logistic regression, per-feature contributions to the correct-class log
 odds. Negative contributions push toward incorrect, positive toward correct.
 Contributions include scaling and can be affected by correlated features. They
 are associations in the fitted model, not demonstrated physical mistakes or
-causal evidence. Boosted trees currently return no per-rep attribution.
+causal evidence. Newly trained boosted trees return personal-reference replacement
+effects; older expanded artifacts retain their training-mean replacement effects.
 
 ### Flagging joints and compound movement groups
 
@@ -184,8 +540,10 @@ been classified as incorrect. The unit is a contribution to log odds, not a
 probability or confidence. Increasing the threshold reduces the flags without
 changing the classification. Correct and insufficient-data reps return empty
 flag lists. An incorrect rep can also have no qualifying localized evidence.
-Imputed measurements do not generate evidence or flags. Boosted-tree models
-return `joint_flagging_status: "unsupported_model"` with empty flags.
+Imputed measurements do not generate evidence or flags. Older six-feature
+boosted-tree artifacts without attribution enabled return
+`joint_flagging_status: "unsupported_model"` with empty flags. Newly trained trees
+use adverse personal-reference replacement effects with the same flag threshold.
 
 | Group | Supporting features | Compound measurement chain |
 |---|---|---|
@@ -271,8 +629,24 @@ work without retraining, using the same API and CLI.
 
 ## Optional GPT feedback
 
-The feedback layer turns thresholded findings into a short natural-language
-summary and explanations linked to the original measurements. It uses the
+The feedback layer produces **one or two short coaching sentences**, prioritizing
+the most useful one or two findings. Prompt version `coaching_v4` is shared by
+all callers, with no replay-specific or exercise-specific instructions. Exercise
+ID, name and optional description/instructions are supplied as input. The feedback
+layer has no fixed exercise registry or implicit sit-to-stand default. Output contains
+no numerical values, calibration/reference language, technical feature names,
+or per-feature explanation list. For example: "Try sitting back onto the chair
+and standing tall through a fuller, comfortable movement. Keep both legs working
+evenly as you rise." Reduced knee range alone does not identify whether sitting
+depth or standing extension is incomplete, so it supports a fuller-movement cue,
+not a definitive phase-specific diagnosis. Normalized peak speed alone does not
+establish that a person moved too fast, and longer duration is not a reason to hurry.
+
+The demo displays the coaching summary and keeps numeric explanations inside
+collapsed **Movement details** and raw output. Restart the backend, refresh the
+frontend and replay again to replace an older cached response. Live tests of
+the supplied reduced-range/asymmetry example and `4c0bdafd` Rep 2 produced concise
+coaching; results are in `artifacts/replay-coaching-check/`. It uses the
 [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 and [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
 through the official Python SDK.
@@ -303,8 +677,10 @@ for current pricing and availability. The model is configurable in `.env`.
    ```
 
    Existing classification fields are preserved and `llm_feedback` is added.
-   The result includes `summary`, `feedback` entries containing `finding_id` and
-   `explanation`, the source `findings`, the actual API model name and token usage.
+   The result includes `summary`, one or two selected `finding_ids` for traceability,
+   canonical `exercise` context, source `findings`, the API model name and token
+   usage. `feedback` remains an empty array for compatibility; it no longer holds
+   numerical explanations for every finding.
    On feedback failure, the classifier result is still printed with an error
    status under `llm_feedback`, and the command exits with status 1.
 
@@ -332,23 +708,60 @@ prediction["llm_feedback"] = generate_feedback(prediction)
 to 30 seconds with one SDK retry; changing to another model may require adjusting
 its supported reasoning effort. The JSON format and finding references are
 validated before accepting a completed response. Refusals, truncated output,
-malformed responses, missing/extra finding references and API errors are rejected.
+malformed responses, unknown/duplicate finding references, more than two selected
+findings, numerical/jargon-heavy or overlong summaries and API errors are rejected.
 
-The request contains only selected feature names, joint chains and numeric
-comparisons. It excludes participant IDs, recordings, raw landmarks, images,
+The request contains caller-supplied exercise context, selected feature names, joint
+chains and numeric comparisons. Numbers are evidence for the model, not text
+to repeat to the user. It excludes participant IDs, recordings, raw landmarks, images,
 video, arbitrary input descriptions and unrelated fields. Duration findings
 remain unlocalized. Requests set `store=False`; this does not imply zero retention
-under every API account policy. Correct reps, insufficient data, and incorrect
-reps without usable thresholded comparisons receive local wording without an API
-request. Running prediction without `--llm` never invokes the LLM.
+under every API account policy. In ordinary capture/CLI use, correct reps,
+insufficient data, and incorrect reps without usable thresholded comparisons
+receive local wording without an API request. Browser replay explicitly sets
+`feedback_mode: "observed_measurements"`: assessed reps without thresholded findings
+can use observed comparisons instead, with `feedback_basis: "measurement_comparisons"`
+and the same coaching prompt used for every request. Input `feedback_basis`
+distinguishes observations from thresholded findings without referring to a replay.
+It does not fabricate flags or mistake labels. Running prediction without `--llm`
+never invokes the LLM.
 
-The prompt asks the LLM to explain observed differences, preserve uncertainty and
-avoid unsupported corrective advice. Finding-ID validation provides traceability;
-it does not prove that every generated sentence is factually grounded. Review
-generated wording against real examples before using it with end users. The new
-integration has been tested with a mocked HTTP transport, including actual SDK
-serialization/parsing; live model access and feedback quality remain unverified
-until an API key is supplied.
+The feedback API also accepts exercise-independent structured `findings`, so it
+can be reused by future exercise detectors without editing the prompt. Supply
+an `exercise` object with `id`, `name`, and optional `description`/`instructions`;
+an ID alone can alternatively be supplied as `exercise_id` (a readable name is
+derived). For example:
+
+```python
+prediction = {
+    "status": "assessed", "predicted_correct": False,
+    "exercise": {"id": "calf_raise", "name": "Calf raises",
+                 "instructions": "Hold a chair for support, lift your heels, then lower slowly."},
+    "findings": [{
+        "feature": "heel_height_m", "measurement": "Heel lift height",
+        "comparison": {"direction": "below_reference", "observed_value": 0.03,
+                       "reference_value": 0.06, "signed_difference": -0.03,
+                       "absolute_difference": 0.03, "percent_difference": -50.0,
+                       "unit": "m", "reference_kind": "calibration_median"},
+    }],
+}
+feedback = generate_feedback(prediction)
+```
+
+New measurement identifiers require readable `measurement` labels; existing model
+flags retain their canonical labels. Tests cover calf raises, one-leg standing,
+and shoulder raises with identical prompts, including the observation path. This
+generalizes the feedback interface, not the current sit-to-stand-only classifier
+or pose-feature extraction.
+
+The prompt maps supported observations to gentle exercise practice cues, without
+claiming a validated mistake type or inferring a specific weak side or missing
+movement phase. Finding-ID validation provides traceability for a selected subset;
+it does not prove every sentence is factually grounded. Review generated wording
+against real examples before using it with end users. Tests cover actual SDK
+serialization/parsing with a mocked transport, and the new wording was also
+checked with two live requests. These wording checks do not validate clinical
+effectiveness or the classifier's camera accuracy.
 
 ## Moving toward specific natural-language corrections
 
