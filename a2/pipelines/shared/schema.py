@@ -27,7 +27,9 @@ REQUIRED_METADATA_KEYS = (
 TIMESTAMP_SOURCES = frozenset({"derived_fixed_rate", "source_pts"})  # derived_fixed_rate also needs nominal_fps
 SEGMENTATIONS = frozenset({"dataset_segmented", "manual_review", "auto", "none"})
 # video_level: an automatically segmented rep inherits its clip's reviewed label.
-LABEL_SOURCES = frozenset({"dataset", "manual_review", "video_level"})
+# assumed_normal: no form label exists; the rep is treated as correct because of the cohort
+# and protocol (e.g. KINECAL healthy adults). Never counts as a reviewed label.
+LABEL_SOURCES = frozenset({"dataset", "manual_review", "video_level", "assumed_normal"})
 CAMERA_VIEWS = frozenset({"front", "oblique", "side"})
 
 LANDMARK_STRUCT = pa.struct(

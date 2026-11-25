@@ -23,6 +23,8 @@ a2/data/frontend/reference-resets.tmp
 
 # Generated YouTube assets stay local; curated inputs live in a2/data/sample-raw-data/manifests.
 a2/data/sample-raw-data/youtube/*
+# KINECAL skeleton frames are downloaded by python -m a2.pipelines.kinecal download.
+a2/data/sample-raw-data/kinecal/
 
 # Downloaded MediaPipe models and generated YouTube pose tables.
 a2/models/*.task

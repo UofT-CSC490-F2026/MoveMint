@@ -88,7 +88,10 @@ def eligible_rows(raw: pd.DataFrame, manifest: Path) -> tuple[pd.DataFrame, set]
     ai_people = set(raw.loc[ai_hit, "participant_id"])
     eligible = raw[raw.is_usable & ~raw.participant_id.isin(ai_people)].copy()
     # Dataset labels are supplied by UI-PRMD; web/manual labels need an explicit review.
-    reviewed = eligible.label_source.eq("dataset") | eligible.label_reviewed.eq(True)
+    # assumed_normal (KINECAL) reps are cohort-assumed correct: scored for false alarms,
+    # fitted only if their source is passed in train_sources.
+    reviewed = (eligible.label_source.isin(["dataset", "assumed_normal"])
+                | eligible.label_reviewed.eq(True))
     return eligible[reviewed].copy(), ai_people
 
 
