@@ -86,7 +86,13 @@ runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame 
   `recording` (`payload_version` 1 landmarks + `live_rep_estimate`) that is not uploaded yet and is
   left out of `POST /api/results`.
 
-Not built yet: the locked state on the patient's Today screen (step 5), uploading home recordings
+Exercises not introduced in clinic yet (`status: "locked"` from `/api/today`) show on Today as
+dashed stops with a lock and "In clinic first". They aren't counted in "X of N done" and are never
+the next one to start. If nothing is ready, Today says the care team will show them first. Opening
+one directly, or the server refusing its result (`needs_baseline`), shows "Your care team will show
+you this one first". Preview in mock mode with `?state=someLocked` or `?state=newPatient`.
+
+Not built yet: uploading home recordings
 and showing the server's count (step 6), form feedback (step 7).
 
 ## Clinician screens

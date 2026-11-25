@@ -6,7 +6,7 @@ import { describeTarget, getExercise } from "../data/exercises.js";
 import Button from "../components/Button.jsx";
 import Pictogram from "../components/Pictogram.jsx";
 import RouteLine from "../components/RouteLine.jsx";
-import { ArrowIcon } from "../components/Icons.jsx";
+import { ArrowIcon, LockIcon } from "../components/Icons.jsx";
 
 function greeting(date) {
   const hour = date.getHours();
@@ -66,6 +66,8 @@ export default function Today() {
   const name = user?.firstName ?? state.data?.patient.firstName;
   const plan = state.data?.plan ?? [];
   const done = plan.filter((item) => item.status === "done").length;
+  // Exercises waiting for the care team aren't counted as today's to-do: they can't be done yet.
+  const open = plan.filter((item) => item.status !== "locked").length;
 
   return (
     <div className="flex flex-col gap-6 md:gap-10">
@@ -76,15 +78,15 @@ export default function Today() {
             {name ? `, ${name}` : ""}
           </h1>
           <p className="mt-2 text-lead text-ink-soft">{formatDate(now)}</p>
-          {plan.length > 0 && (
+          {open > 0 && (
             <div className="md:hidden">
-              <Count done={done} total={plan.length} size="inline" />
+              <Count done={done} total={open} size="inline" />
             </div>
           )}
         </header>
-        {plan.length > 0 && (
+        {open > 0 && (
           <div className="hidden md:block">
-            <Count done={done} total={plan.length} />
+            <Count done={done} total={open} />
           </div>
         )}
       </div>
@@ -95,12 +97,12 @@ export default function Today() {
         </p>
       )}
       {state.status === "error" && <LoadError onRetry={load} />}
-      {state.status === "ready" && <Plan plan={plan} done={done} name={name} />}
+      {state.status === "ready" && <Plan plan={plan} done={done} open={open} name={name} />}
     </div>
   );
 }
 
-function Plan({ plan, done, name }) {
+function Plan({ plan, done, open, name }) {
   const justCompleted = useJustCompleted();
   if (plan.length === 0) {
     return (
@@ -118,7 +120,8 @@ function Plan({ plan, done, name }) {
 
   const next = plan.find((item) => item.status === "next");
   const nextExercise = next ? getExercise(next.exerciseId) : null;
-  const allDone = done === plan.length;
+  const locked = plan.filter((item) => item.status === "locked");
+  const allDone = open > 0 && done === open;
 
   return (
     <section aria-labelledby="plan-heading" className="flex flex-col gap-8 md:gap-10">
@@ -128,10 +131,13 @@ function Plan({ plan, done, name }) {
 
       <RouteLine plan={plan} justCompleted={justCompleted} />
 
-      {allDone ? (
+      {open === 0 ? (
+        <WaitingForCareTeam count={locked.length} />
+      ) : allDone ? (
         <div>
           <p className="max-w-4xl text-display font-bold tracking-[-0.02em] text-mint [text-wrap:balance]">
-            Well done{name ? `, ${name}` : ""}. You finished every exercise today.
+            Well done{name ? `, ${name}` : ""}. You finished{" "}
+            {locked.length ? "everything you can do today" : "every exercise today"}.
           </p>
           <p className="mt-3 text-lead text-ink-soft">Your clinician will see today’s session.</p>
           <Button to="/progress" variant="secondary" className="mt-8">
@@ -155,7 +161,41 @@ function Plan({ plan, done, name }) {
           </div>
         )
       )}
+
+      {open > 0 && locked.length > 0 && <LockedNote items={locked} />}
     </section>
+  );
+}
+
+/** Nothing can be done at home yet: every exercise today is waiting to be introduced in clinic. */
+function WaitingForCareTeam({ count }) {
+  return (
+    <div className="flex max-w-3xl flex-col gap-3">
+      <p className="flex items-start gap-4 text-title font-bold [text-wrap:balance]">
+        <LockIcon className="mt-1 size-10 shrink-0 text-ink-soft" />
+        Your care team will show you {count === 1 ? "this exercise" : "these exercises"} first
+      </p>
+      <p className="text-lead [text-wrap:pretty]">
+        At your next visit, your clinician will do {count === 1 ? "it" : "each one"} with you. After that,{" "}
+        {count === 1 ? "it will be" : "they will be"} ready to start here.
+      </p>
+      <p className="text-body text-ink-soft">There is nothing you need to do at home until then.</p>
+    </div>
+  );
+}
+
+/** Some exercises are ready, some wait for the care team: say which, and why, in words. */
+function LockedNote({ items }) {
+  const names = items.map((item) => getExercise(item.exerciseId)?.name ?? item.exerciseId);
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return (
+    <p className="flex max-w-3xl items-start gap-3 text-body text-ink-soft [text-wrap:pretty]">
+      <LockIcon className="mt-0.5 size-6 shrink-0" />
+      <span>
+        {list} {names.length === 1 ? "is" : "are"} not ready yet. Your care team will show you{" "}
+        {names.length === 1 ? "it" : "them"} first, at your next visit.
+      </span>
+    </p>
   );
 }
 

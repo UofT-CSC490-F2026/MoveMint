@@ -13,12 +13,25 @@ const withStatus = (doneCount) =>
     status: index < doneCount ? "done" : index === doneCount ? "next" : "later",
   }));
 
+// "locked": not introduced in clinic yet (GET /api/today), so it can't be started at home.
+const withLocked = (lockedIds) => {
+  let nextGiven = false;
+  return baseItems.map((item) => {
+    if (lockedIds.includes(item.exerciseId)) return { ...item, status: "locked" };
+    const status = nextGiven ? "later" : "next";
+    nextGiven = true;
+    return { ...item, status };
+  });
+};
+
 // Pick a state with ?state=... in the address bar while designing.
 export const TODAY_STATES = {
   inProgress: { patient: { firstName: "Margaret" }, plan: withStatus(1) },
   notStarted: { patient: { firstName: "Margaret" }, plan: withStatus(0) },
   allDone: { patient: { firstName: "Margaret" }, plan: withStatus(3) },
   restDay: { patient: { firstName: "Margaret" }, plan: [] },
+  someLocked: { patient: { firstName: "Margaret" }, plan: withLocked(["sit_to_stand"]) },
+  newPatient: { patient: { firstName: "Margaret" }, plan: withLocked(baseItems.map((item) => item.exerciseId)) },
 };
 
 // What POST /api/alerts/unwell answers in mock mode (fictional people; 555-01xx is a reserved fictional number).

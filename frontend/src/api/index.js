@@ -82,7 +82,7 @@ function writeStore(data) {
 function restatus(plan) {
   let nextGiven = false;
   return plan.map((item) => {
-    if (item.status === "done") return item;
+    if (item.status === "done" || item.status === "locked") return item;
     if (nextGiven) return { ...item, status: "later" };
     nextGiven = true;
     return { ...item, status: "next" };
@@ -91,7 +91,9 @@ function restatus(plan) {
 
 /**
  * Today's plan for the signed-in patient: { date, patient: { firstName }, plan: [{ id, exerciseId, target,
- * minutes, status: "done" | "next" | "later", result? }] }. Real: GET /api/today (the patient's own day).
+ * minutes, status: "done" | "next" | "later" | "locked", result? }] }. Real: GET /api/today (the patient's
+ * own day). "locked": their care team hasn't introduced it in clinic yet, so it can't be done at home
+ * (saving it is refused with code "needs_baseline"). ?state=someLocked or newPatient previews it.
  */
 export async function getToday() {
   if (!USE_MOCKS) return request("/api/today");
@@ -112,6 +114,9 @@ export async function saveExerciseResult(result) {
   await wait(MOCK_DELAY_MS);
   const data = structuredClone(readStore());
   const item = data.plan[result.planIndex];
+  if (item?.status === "locked") {
+    throw new ApiError(403, "needs_baseline", "Your care team will show you this exercise first.");
+  }
   if (item && item.exerciseId === result.exerciseId) {
     item.status = "done";
     item.result = result;

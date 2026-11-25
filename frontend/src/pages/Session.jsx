@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { getToday, reportUnwell, saveExerciseResult } from "../api/index.js";
+import { ApiError, getToday, reportUnwell, saveExerciseResult } from "../api/index.js";
 import { getExercise } from "../data/exercises.js";
+import { LockIcon } from "../components/Icons.jsx";
 import { useCamera } from "../lib/useCamera.js";
 import Button from "../components/Button.jsx";
 import CameraView from "../components/session/CameraView.jsx";
@@ -46,6 +47,8 @@ export default function Session() {
         const index = findStop(today.plan, exerciseId);
         if (current && index >= 0) {
           setStop({ index, id: today.plan[index].id ?? null, target: today.plan[index].target });
+          // Opened directly (a bookmark, the back button) before it was introduced in clinic.
+          if (today.plan[index].status === "locked") setStep((s) => (s === "safety" ? "locked" : s));
         }
       })
       .catch(() => {}); // the registry's default target is used instead
@@ -75,6 +78,8 @@ export default function Session() {
   };
 
   switch (step) {
+    case "locked":
+      return <NotIntroduced exercise={exercise} />;
     case "safety":
       return (
         <SafetyCheck
@@ -134,7 +139,15 @@ export default function Session() {
             if (didAny(result)) {
               // The landmark recording is uploaded separately (build step 6), never inside the result.
               const { recording, ...saved } = result; // eslint-disable-line no-unused-vars
-              await saveExerciseResult({ ...saved, planIndex: index, planItemId: stop?.id ?? undefined, feeling });
+              try {
+                await saveExerciseResult({ ...saved, planIndex: index, planItemId: stop?.id ?? undefined, feeling });
+              } catch (error) {
+                if (error instanceof ApiError && error.code === "needs_baseline") {
+                  setStep("locked");
+                  return;
+                }
+                throw error; // the summary offers "Try again"
+              }
             }
             navigate("/", { state: { justCompleted: index } });
           }}
@@ -143,6 +156,25 @@ export default function Session() {
     default:
       return <Unwell answer={unwellAnswer} />;
   }
+}
+
+/** Not introduced in clinic yet, so it can't be done at home. Calm, and says what happens next. */
+function NotIntroduced({ exercise }) {
+  return (
+    <section aria-labelledby="locked-heading" className="flex max-w-3xl flex-col gap-4">
+      <LockIcon className="size-14 text-ink-soft" />
+      <h1 id="locked-heading" className="text-display font-bold tracking-[-0.02em] [text-wrap:balance]">
+        Your care team will show you this one first
+      </h1>
+      <p className="text-lead [text-wrap:pretty]">
+        {exercise.name} isn’t ready to do at home yet. At your next visit, your clinician will do it with you. After
+        that, it will be ready on Today.
+      </p>
+      <Button to="/" size="hero" className="mt-4 self-start">
+        Back to Today
+      </Button>
+    </section>
+  );
 }
 
 function UnknownExercise() {

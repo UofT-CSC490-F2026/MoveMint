@@ -1,19 +1,20 @@
 import Pictogram from "./Pictogram.jsx";
-import { CheckIcon } from "./Icons.jsx";
+import { CheckIcon, LockIcon } from "./Icons.jsx";
 import { describeTarget, getExercise } from "../data/exercises.js";
 
-const STATUS_TEXT = { done: "Done", next: "Next", later: "Later" };
+const STATUS_TEXT = { done: "Done", next: "Next", later: "Later", locked: "In clinic first" };
 
 const STOP_STYLES = {
   done: "bg-mint text-ground border-mint",
   next: "bg-mint-pale text-mint border-mint outline-4 outline-offset-4 outline-mint",
   later: "bg-ground text-ink-soft border-ink-soft",
+  locked: "bg-ground text-ink-soft border-ink-soft border-dashed",
 };
 
 /**
  * Today's plan drawn as a transit route: each exercise is a stop with its pictogram.
- * Done stops are solid, the next stop is ringed, later stops are open. Status is always
- * also written in words, so nothing depends on colour.
+ * Done stops are solid, the next stop is ringed, later stops are open, and stops waiting for the care
+ * team (locked) are dashed with a lock. Status is always also written in words, so nothing depends on colour.
  */
 export default function RouteLine({ plan, justCompleted = null }) {
   const count = plan.length;
@@ -115,6 +116,14 @@ function StatusLabel({ status }) {
   if (status === "next") {
     return (
       <span className="mt-2 rounded-full bg-mint px-4 py-0.5 text-body font-bold text-ground">Next</span>
+    );
+  }
+  if (status === "locked") {
+    return (
+      <span className="mt-2 inline-flex items-center gap-1.5 text-body font-bold text-ink-soft">
+        <LockIcon className="size-5" />
+        {STATUS_TEXT.locked}
+      </span>
     );
   }
   return <span className="mt-2 text-body font-bold text-ink-soft">{STATUS_TEXT[status]}</span>;
