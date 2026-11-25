@@ -19,6 +19,7 @@ function drawSkeleton(canvas, video, result) {
     canvas.height = video.videoHeight;
   }
   const context = canvas.getContext("2d");
+  if (!context) return; // no 2D canvas (e.g. tests)
   const { width, height } = canvas;
   context.clearRect(0, 0, width, height);
   if (result.landmarks.length !== 1) return;

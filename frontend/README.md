@@ -68,6 +68,27 @@ always comes from `GET /api/me`; a clinician account sees a "dashboard not ready
 "Forgot your password?" on Sign in emails a code and sets a new password (Cognito `ForgotPassword`;
 in mock mode any 6 digits work). Not built yet: the clinician MFA step.
 
+## Camera exercise
+
+Sit to stand can be done with the camera (the other exercises are counted by tapping until they
+have a live counter). After the safety check and camera setup, `components/session/LiveSession.jsx`
+runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame by frame).
+
+- **Count-in:** 5 to 1, shown large and spoken. Pause holds it; Carry on starts again from 5.
+- **Calibration:** 3 s standing tall and still (one person, whole body in frame, knees straight,
+  hips not drifting). If they move, sit or step out, it says why and starts again. These 3 s are
+  the start of the recording, as the pipeline expects (`calibration: {start_ms: 0, end_ms: 3000}`).
+- **Live view:** the count in 96px "X of N" with a pulse and the number spoken; one message at a
+  time with a Good/Adjust word and icon; "Camera on" always shown; Pause, Stop (asks first),
+  "I feel unwell", sound on/off and "Turn camera off" (switches to tapping) always there. If no one
+  is seen for 1.5 s it stops counting and says so; a camera failure offers tapping instead.
+- **Finishing:** 4 s after the target it ends by itself. The result has `mode: "live"` and a
+  `recording` (`payload_version` 1 landmarks + `live_rep_estimate`) that is not uploaded yet and is
+  left out of `POST /api/results`.
+
+Not built yet: uploading the recording and showing the server's count (build step 6), the
+clinician-led baseline and gating home sessions on it (steps 3–5), form feedback (step 7).
+
 ## Clinician screens
 
 Clinician accounts land on `/clinician/patients` (mock: lee@example.com, any password), with their

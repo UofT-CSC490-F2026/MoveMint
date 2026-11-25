@@ -9,8 +9,8 @@ const MODEL_URL =
 export const NUM_POSES = 2; // a frame counts only when exactly one pose is found
 
 // Same thresholds as a2/pipelines/shared/segmentation.py, for a rough live count only.
-const SEATED_MAX_DEG = 120;
-const STANDING_MIN_DEG = 150;
+export const SEATED_MAX_DEG = 120;
+export const STANDING_MIN_DEG = 150;
 const MIN_DWELL_MS = 200;
 
 export async function createLandmarker() {
@@ -75,12 +75,19 @@ export function createRepCounter() {
   };
 }
 
-export function buildPayload({ sessionId, participantId, cameraView, capturedAt, calibrationMs, frames, video, delegate, timeSource }) {
+// The server replaces participant_id with the signed-in patient's own (see backend/README.md), but the
+// payload contract still needs a valid placeholder.
+export const PLACEHOLDER_PARTICIPANT = "patient";
+
+export function buildPayload({
+  sessionId, participantId = PLACEHOLDER_PARTICIPANT, exerciseId = "sit_to_stand", cameraView, capturedAt,
+  calibrationMs, frames, video, delegate, timeSource, liveRepEstimate,
+}) {
   return {
     payload_version: "1",
     session_id: sessionId,
     participant_id: participantId,
-    exercise_id: "sit_to_stand",
+    exercise_id: exerciseId,
     captured_at: capturedAt,
     camera_view: cameraView || null,
     calibration: calibrationMs ? { start_ms: 0, end_ms: calibrationMs } : null,
@@ -93,6 +100,7 @@ export function buildPayload({ sessionId, participantId, cameraView, capturedAt,
       video_width: video.videoWidth,
       video_height: video.videoHeight,
       user_agent: navigator.userAgent,
+      ...(Number.isFinite(liveRepEstimate) ? { live_rep_estimate: liveRepEstimate } : {}),
     },
     frames,
   };
