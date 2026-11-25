@@ -150,6 +150,33 @@ own nav: Patients, Referral codes, Help. Denser than the patient app (16px body,
 Not built (no backend for them yet): patient age, sets/sides/assistance level, week-over-week trend
 arrows.
 
+## Text size, colours and accessibility
+
+**Help > Text size and colours** (everyone, signed in or not):
+- **Text size:** Standard, Large (112.5%) or Largest (125%). Every size is in `rem`, so the whole
+  layout scales evenly, on top of the browser's own text size.
+- **Colours:** Standard, or **High contrast**: brighter background, near-black ink, solid lines, never
+  pure black on pure white. Until the person chooses, colours follow the computer's "increase
+  contrast" setting (`prefers-contrast: more`).
+- Choices apply at once, are kept on this device (`localStorage`, `lib/display.js`), and are applied
+  before the first paint.
+
+**Checked by `test/a11y.test.jsx`** (`npm test`):
+- Every text and background colour pair the screens use is at least 7:1 (WCAG AAA) in both themes.
+  Mint and vermilion were darkened slightly to get there: mint `#055443`, vermilion `#942c0e`.
+- axe-core finds no problems on every patient and clinician screen, including a whole session and the
+  unwell screen. Colour contrast is left to the check above, because jsdom can't render.
+- The settings apply, are saved, and follow the computer's setting.
+
+**Still to check by hand** before a demo or release:
+1. **200% zoom** (Ctrl/Cmd +) and **Largest** text on every patient screen: nothing cut off, no
+   sideways scrolling.
+2. **Keyboard only:** Tab through Today, a tap-to-count session and the unwell screen. Focus is always
+   visible, and everything can be reached and used.
+3. **A real screen reader** (VoiceOver: Cmd+F5): headings make sense, counts and messages are announced.
+4. **On a tablet or phone:** every button is easy to hit, at least 48 px.
+5. **Reduce motion** turned on in the OS: no animations; the route line and count pulse are still.
+
 ## Tests
 
 ```bash

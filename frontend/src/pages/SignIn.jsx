@@ -84,7 +84,7 @@ export default function SignIn() {
             error={errors.password}
           />
           {auth.canResetPassword && (
-            <Link to="/forgot-password" className="self-start text-lead font-bold text-mint">
+            <Link to="/forgot-password" className="inline-flex min-h-12 items-center self-start text-lead font-bold text-mint underline">
               Forgot your password?
             </Link>
           )}
@@ -105,7 +105,7 @@ export default function SignIn() {
       {auth.canSignUp && (
         <p className="text-lead [text-wrap:pretty]">
           New to MoveMint?{" "}
-          <Link to="/join" className="font-bold text-mint">
+          <Link to="/join" className="font-bold text-mint underline">
             Start with the code from your care team
           </Link>
           .

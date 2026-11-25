@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { browserTimeZone, getEmergencyContact, getTimeZone, setTimeZone } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import Button from "../components/Button.jsx";
+import DisplaySettings from "../components/DisplaySettings.jsx";
 import { Notice } from "../components/TextField.jsx";
 
 const SAVED = { contact: "Saved. This is who we will show when you feel unwell.", removed: "Your emergency contact was removed." };
@@ -55,6 +56,7 @@ export default function Help() {
       </section>
 
       {patient && <ContactSection />}
+      <DisplaySettings />
       {patient && <TimeZoneSection />}
 
       {(signedIn || status === "needsCode") && (
