@@ -86,8 +86,8 @@ runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame 
   `recording` (`payload_version` 1 landmarks + `live_rep_estimate`) that is not uploaded yet and is
   left out of `POST /api/results`.
 
-Not built yet: uploading the recording and showing the server's count (build step 6), the
-clinician-led baseline and gating home sessions on it (steps 3–5), form feedback (step 7).
+Not built yet: the locked state on the patient's Today screen (step 5), uploading home recordings
+and showing the server's count (step 6), form feedback (step 7).
 
 ## Clinician screens
 
@@ -101,6 +101,13 @@ own nav: Patients, Referral codes, Help. Denser than the patient app (16px body,
   until every report is acknowledged, and shows how many are left), today's and upcoming plan with
   its history (who changed it, when, to what), notes (add-only, with author and time), a 28-day planned-vs-done chart with
   "Show as table", recent exercises, emergency contact.
+- **First session in clinic** (on the patient's page): each exercise in the plan, introduced or
+  locked at home. Camera exercises get **Record baseline**
+  (`/clinician/patients/:id/baseline/:exerciseId`). The patient does the exercise on the clinician's
+  computer with the same camera screens as at home, aiming for 3 good reps. The clinician then sees
+  each rep as measured and chooses **Use as baseline** (needs 3 usable reps) or **Record again**.
+  Other exercises get **Mark as done together**, with an optional note. Mock patient Ruth has
+  nothing introduced yet.
 - **Change plan:** exercises in order (move up/down, remove, add), targets, minutes, a start date
   (today or later), and a preview of what the patient will see.
 - **Referral codes:** create (7–90 days), a large-print handout to copy or print, expire with a

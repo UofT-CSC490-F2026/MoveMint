@@ -2,7 +2,8 @@
 // endpoint yet) or real (calls /api). Swap a function to real when its endpoint exists.
 import { MOCK_CODES } from "../mocks/accounts.js";
 import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
-import { MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, mockPatientDetail } from "../mocks/clinician.js";
+import { BASELINE_REPS, CAMERA_EXERCISES, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, mockPatientDetail,
+  mockStartingBaselines } from "../mocks/clinician.js";
 import { mockProgress } from "../mocks/progress.js";
 import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
 import { getAccessToken } from "../auth/tokens.js";
@@ -311,7 +312,8 @@ function readClinic() {
   } catch {
     // fall through
   }
-  return { codes: structuredClone(MOCK_CODES_FOR_CLINICIAN), plans: {}, acks: {}, notes: {}, history: {} };
+  return { codes: structuredClone(MOCK_CODES_FOR_CLINICIAN), plans: {}, acks: {}, notes: {}, history: {}, baselines: {},
+    baselineSessions: {} };
 }
 
 function writeClinic(data) {
@@ -332,14 +334,40 @@ function withAcks(detail, acks) {
   return detail;
 }
 
+// Mock baselines: each patient's starting ones (mocks/clinician.js) plus any approved in this tab.
+function mockCurrentBaselines(clinic, patientId) {
+  return { ...mockStartingBaselines(patientId), ...(clinic.baselines?.[patientId] ?? {}) };
+}
+
+function mockOverview(clinic, detail) {
+  const current = mockCurrentBaselines(clinic, detail.patient.id);
+  const ids = [...new Set([...detail.plan.current, ...detail.plan.upcoming].map((i) => i.exerciseId))];
+  const all = [...ids, ...Object.keys(current).filter((id) => !ids.includes(id)).sort()];
+  return all.map((exerciseId) => ({ exerciseId, camera: CAMERA_EXERCISES.includes(exerciseId),
+    status: current[exerciseId] ? "approved" : "needed", baseline: current[exerciseId] ?? null }));
+}
+
+/** Same as the backend: "needs_baseline" right after "unwell" when today's plan has an exercise not introduced. */
+function withBaselineReason(detail, clinic) {
+  const current = mockCurrentBaselines(clinic, detail.patient.id);
+  const locked = new Set(detail.plan.current.map((i) => i.exerciseId).filter((id) => !current[id])).size;
+  const others = detail.reasons.filter((r) => r !== "needs_baseline");
+  const at = others[0] === "unwell" ? 1 : 0;
+  detail.reasons = locked ? [...others.slice(0, at), "needs_baseline", ...others.slice(at)] : others;
+  detail.exercisesNeedingBaseline = locked;
+  detail.baselines = mockOverview(clinic, detail);
+  return detail;
+}
+
 /** Own patients, most urgent first: { asOf, windowDays, patients: [...] }. Real: GET /api/patients. */
 export async function listPatients() {
   if (!USE_MOCKS) return request("/api/patients");
   await wait(MOCK_DELAY_MS);
-  const { acks } = readClinic();
+  const clinic = readClinic();
   const patients = structuredClone(MOCK_PATIENTS).map((p) => {
-    const { unacknowledgedUnwell, reasons } = withAcks(mockPatientDetail(p.id), acks);
-    return { ...p, unacknowledgedUnwell, reasons };
+    const detail = withBaselineReason(withAcks(mockPatientDetail(p.id), clinic.acks), clinic);
+    return { ...p, unacknowledgedUnwell: detail.unacknowledgedUnwell, reasons: detail.reasons,
+      exercisesNeedingBaseline: detail.exercisesNeedingBaseline };
   });
   return { asOf: new Date().toISOString(), windowDays: 7, patients };
 }
@@ -376,7 +404,78 @@ export async function getPatientDetail(id, days = 28) {
   const saved = clinic.plans[id];
   if (saved && saved.startDate <= detail.plan.today) detail.plan.current = saved.items;
   else if (saved) detail.plan.upcoming = saved.items;
-  return detail;
+  return withBaselineReason(detail, clinic);
+}
+
+// ----------------------------------------------------------------------------------------- baselines
+
+const patientPath = (id) => `/api/patients/${encodeURIComponent(id)}`;
+
+/**
+ * Each exercise in the patient's plan (then any others), approved or needed:
+ * { neededReps: 3, cameraExercises, exercises: [{ exerciseId, camera, status, baseline }] }.
+ * Real: GET /api/patients/{id}/baselines.
+ */
+export async function getBaselines(patientId) {
+  if (!USE_MOCKS) return request(`${patientPath(patientId)}/baselines`);
+  await wait(MOCK_DELAY_MS);
+  const detail = await getPatientDetail(patientId);
+  return { neededReps: BASELINE_REPS, cameraExercises: CAMERA_EXERCISES, exercises: detail.baselines };
+}
+
+/**
+ * Upload a session recorded in clinic as a candidate baseline (same payload as uploadSession). Resolves to
+ * the processing summary plus baselineCheck { usableReps, needed, ok }. It isn't the baseline until
+ * approveBaseline(). Real: POST /api/patients/{id}/baseline-sessions.
+ */
+export async function uploadBaselineSession(patientId, payload) {
+  if (!USE_MOCKS) {
+    return request(`${patientPath(patientId)}/baseline-sessions`, { method: "POST", body: JSON.stringify(payload) });
+  }
+  await wait(MOCK_DELAY_MS * 3);
+  if (!MOCK_PATIENTS.some((p) => p.id === patientId)) throw new ApiError(404, "not_found", "No such patient.");
+  // The mock trusts the live count; the real pipeline judges each rep itself.
+  const usable = payload.client?.live_rep_estimate ?? 0;
+  const reps = Array.from({ length: usable }, (_, i) => ({ rep_index: i, rep_duration_ms: 2600 + 150 * i,
+    knee_rom_deg: 84 - 2 * i, trunk_lean_max_deg: 28 + i, is_usable: true, exclusion_reason: null }));
+  const clinic = readClinic();
+  clinic.baselineSessions ??= {};
+  clinic.baselineSessions[payload.session_id] = { patientId, exerciseId: payload.exercise_id, usableReps: usable };
+  writeClinic(clinic);
+  return { session_id: payload.session_id, calibration: { calibration_status: "ok" }, reps,
+    baselineCheck: { usableReps: usable, needed: BASELINE_REPS, ok: usable >= BASELINE_REPS } };
+}
+
+/**
+ * Approve a baseline, replacing the current one for that exercise. Camera exercises: { exerciseId, sessionId,
+ * note? } (a recording from uploadBaselineSession with enough usable reps); others: { exerciseId, note? }
+ * (done together in clinic). Resolves to the baseline. Real: POST /api/patients/{id}/baselines.
+ */
+export async function approveBaseline(patientId, body) {
+  if (!USE_MOCKS) return request(`${patientPath(patientId)}/baselines`, { method: "POST", body });
+  await wait(MOCK_DELAY_MS);
+  const clinic = readClinic();
+  const camera = CAMERA_EXERCISES.includes(body.exerciseId);
+  let usableReps = null;
+  if (camera) {
+    const session = clinic.baselineSessions?.[body.sessionId];
+    if (!body.sessionId) throw new ApiError(400, "needs_recording", "Record this exercise with the camera first.");
+    if (!session || session.patientId !== patientId || session.exerciseId !== body.exerciseId) {
+      throw new ApiError(400, "unknown_session", "That recording wasn't found for this patient and exercise.");
+    }
+    if (session.usableReps < BASELINE_REPS) {
+      throw new ApiError(400, "not_enough_reps",
+        `That recording has ${session.usableReps} usable reps; ${BASELINE_REPS} are needed. Record again.`);
+    }
+    usableReps = session.usableReps;
+  }
+  const baseline = { id: Date.now(), exerciseId: body.exerciseId, method: camera ? "camera" : "in_person",
+    sessionId: camera ? body.sessionId : null, usableReps, note: body.note?.trim() || null,
+    approvedAt: new Date().toISOString(), approvedBy: MOCK_CLINICIAN, replacedAt: null };
+  clinic.baselines ??= {};
+  clinic.baselines[patientId] = { ...(clinic.baselines[patientId] ?? {}), [body.exerciseId]: baseline };
+  writeClinic(clinic);
+  return baseline;
 }
 
 /**

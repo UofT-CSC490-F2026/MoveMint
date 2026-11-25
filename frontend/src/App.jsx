@@ -15,6 +15,7 @@ import Welcome from "./pages/Welcome.jsx";
 import PatientDetail from "./pages/clinician/PatientDetail.jsx";
 import PatientList from "./pages/clinician/PatientList.jsx";
 import PlanEditor from "./pages/clinician/PlanEditor.jsx";
+import RecordBaseline from "./pages/clinician/RecordBaseline.jsx";
 import ReferralCodes from "./pages/clinician/ReferralCodes.jsx";
 
 /**
@@ -69,6 +70,7 @@ export default function App() {
         <Route path="/clinician/patients" element={clinicianOnly(<PatientList />)} />
         <Route path="/clinician/patients/:patientId" element={clinicianOnly(<PatientDetail />)} />
         <Route path="/clinician/patients/:patientId/plan" element={clinicianOnly(<PlanEditor />)} />
+        <Route path="/clinician/patients/:patientId/baseline/:exerciseId" element={clinicianOnly(<RecordBaseline />)} />
         <Route path="/clinician/codes" element={clinicianOnly(<ReferralCodes />)} />
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>

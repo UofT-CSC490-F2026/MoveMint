@@ -15,6 +15,9 @@ export const MOCK_PATIENTS = [
   { id: "00000000-0000-4000-8000-000000000011", firstName: "Margaret", reasons: ["unwell"], unacknowledgedUnwell: 1, lastActivityAt: iso(daysAgo(0)),
     lastUnwellAt: iso(daysAgo(1, 14)), last7Days: { planned: 21, done: 17, adherence: 0.81, activeDays: 6, unwellReports: 1 },
     joinedAt: iso(daysAgo(40)), timezone: "America/Toronto" },
+  { id: "00000000-0000-4000-8000-000000000016", firstName: "Ruth", unacknowledgedUnwell: 0, reasons: ["needs_baseline"],
+    lastActivityAt: null, lastUnwellAt: null, last7Days: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 },
+    joinedAt: iso(daysAgo(0, 14)), timezone: "America/Toronto", exercisesNeedingBaseline: 3 },
   { id: "00000000-0000-4000-8000-000000000012", firstName: "Harold", unacknowledgedUnwell: 0, reasons: ["no_activity"], lastActivityAt: iso(daysAgo(11)),
     lastUnwellAt: null, last7Days: { planned: 21, done: 0, adherence: 0, activeDays: 0, unwellReports: 0 },
     joinedAt: iso(daysAgo(30)), timezone: "America/Toronto" },
@@ -34,6 +37,19 @@ const PLAN = [
   { exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3 },
   { exerciseId: "one_leg_stand", target: { seconds: 10 }, minutes: 2 },
 ];
+
+// Which exercises each mock patient has been introduced to: everyone but Ruth (who just joined) already
+// did theirs before baselines existed. Shapes match GET /api/patients/{id}/baselines.
+export const CAMERA_EXERCISES = ["sit_to_stand"];
+export const BASELINE_REPS = 3;
+
+export function mockStartingBaselines(id) {
+  const row = MOCK_PATIENTS.find((p) => p.id === id);
+  if (!row || row.firstName === "Ruth") return {};
+  return Object.fromEntries(PLAN.map(({ exerciseId }, index) => [exerciseId, {
+    id: index + 1, exerciseId, method: "carried_over", sessionId: null, usableReps: null,
+    note: "Already doing this exercise before baselines", approvedAt: row.joinedAt, approvedBy: null, replacedAt: null }]));
+}
 
 export function mockPatientDetail(id, days = 28) {
   const row = MOCK_PATIENTS.find((p) => p.id === id);

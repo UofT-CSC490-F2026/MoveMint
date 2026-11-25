@@ -20,17 +20,18 @@ describe("patient list", () => {
     await start("/");
     await h1("Patients");
     await screen.findByRole("table", {}, T);
-    expect(rowNames()).toEqual(["Margaret", "Harold", "Priya", "Walter", "Joan"]);
+    expect(rowNames()).toEqual(["Margaret", "Ruth", "Harold", "Priya", "Walter", "Joan"]);
+    expect(screen.getByRole("row", { name: /Ruth/ })).toHaveTextContent("Needs first session");
     const margaret = screen.getByRole("row", { name: /Margaret/ });
     expect(margaret).toHaveTextContent("Felt unwell");
     expect(screen.getByRole("row", { name: /Harold/ })).toHaveTextContent("No activity");
     expect(screen.getByRole("row", { name: /Joan/ })).toHaveTextContent("None");
     expect(screen.getByRole("row", { name: /Priya/ })).toHaveTextContent("5 of 14");
     await user.click(screen.getByRole("button", { name: /^Patient/ }));
-    expect(rowNames()).toEqual(["Harold", "Joan", "Margaret", "Priya", "Walter"]);
+    expect(rowNames()).toEqual(["Harold", "Joan", "Margaret", "Priya", "Ruth", "Walter"]);
     await user.type(screen.getByLabelText("Find a patient"), "pri");
     expect(rowNames()).toEqual(["Priya"]);
-    expect(screen.getByText("1 of 5 patients")).toBeInTheDocument();
+    expect(screen.getByText("1 of 6 patients")).toBeInTheDocument();
   });
 
   it("patients can't open clinician pages", async () => {

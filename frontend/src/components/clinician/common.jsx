@@ -4,6 +4,10 @@ import { AlertIcon } from "../Icons.jsx";
 
 export const REASONS = {
   unwell: { label: "Felt unwell", detail: "Has unwell reports nobody has acknowledged yet", urgent: true },
+  needs_baseline: {
+    label: "Needs first session",
+    detail: "An exercise in today’s plan hasn’t been introduced in clinic yet, so it’s locked at home",
+  },
   no_activity: { label: "No activity", detail: "Has a plan but did nothing in the last 7 days", urgent: true },
   low_adherence: { label: "Low adherence", detail: "Did under half of the planned exercises in the last 7 days" },
   no_plan: { label: "No plan", detail: "Nothing is planned for today" },

@@ -17,8 +17,9 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * live counting. Hands-free: everything is shown large and spoken. Pause, Stop and "I feel unwell"
  * are always there. onFinish gets the same result shape as tap-to-count (mode "live"), plus
  * `recording` = { payload, liveReps } for upload (payload is null if calibration never finished).
+ * leaveLabel: where tap-to-count isn't an option (a baseline in clinic), the camera-error button says this.
  */
-export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual }) {
+export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, leaveLabel }) {
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const headingRef = useRef(null);
   const sessionRef = useRef(null);
@@ -136,9 +137,11 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         <h1 ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
           The camera stopped
         </h1>
-        <p className="max-w-2xl text-lead text-ink-soft">You can carry on by tapping a button for each one.</p>
+        <p className="max-w-2xl text-lead text-ink-soft">
+          {leaveLabel ? "Nothing was recorded. Check the camera, then try again." : "You can carry on by tapping a button for each one."}
+        </p>
         <Button size="hero" onClick={onManual} className="self-start">
-          Count by tapping instead
+          {leaveLabel ?? "Count by tapping instead"}
         </Button>
       </section>
     );
