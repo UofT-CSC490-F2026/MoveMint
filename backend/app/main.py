@@ -11,11 +11,16 @@ Endpoints:
   GET  /api/referral-codes                 clinician: their codes
   POST /api/referral-codes/{code}/expire   clinician: stop a code from working
   POST /api/sessions                       patient: upload a session; returns the processing summary
+                                           (403 needs_baseline until that exercise has a baseline)
+  POST /api/patients/{id}/baseline-sessions
+                                           clinician: upload a session recorded in clinic as a candidate
+                                           baseline; the summary plus baselineCheck {usableReps, needed, ok}
   GET  /api/sessions                       saved summaries, newest first (patients: their own)
   GET  /api/today, POST /api/results, POST /api/alerts/unwell, /api/me/emergency-contact,
   GET  /api/me/progress                    patient endpoints: see patient_api.py
   GET  /api/patients, GET /api/patients/{id}, PUT /api/patients/{id}/plan
                                            clinician endpoints: see clinician_api.py
+  GET/POST /api/patients/{id}/baselines    clinician: see baseline_api.py
 
 Errors are {"error": <plain-language message>, "code": <for the frontend>}. The session endpoints
 keep a2/demo/server.py's response shapes.
@@ -26,6 +31,7 @@ import hmac
 from http import HTTPStatus
 import json
 import logging
+import uuid
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
@@ -40,12 +46,14 @@ from a2.pipelines.shared.config import FrontendConfig
 
 from . import models
 from .accounts import router as accounts_router
-from .clinician_api import router as clinician_router
+from .baseline_api import router as baseline_router
+from .baselines import CAMERA_EXERCISES, baseline_check, require_baseline
+from .clinician_api import own_patient, router as clinician_router
 from .patient_api import router as patient_router
 from .auth import Auth
 from .config import Settings
 from .db import make_sessionmaker
-from .deps import ApiError, get_current_user, get_db, require_patient
+from .deps import ApiError, get_current_user, get_db, require_clinician, require_patient
 from .sessions import MAX_BODY_BYTES, SessionProcessor
 
 LOGGER = logging.getLogger("movemint.api")
@@ -64,9 +72,11 @@ class DemoJSONResponse(Response):
         return _dumps(content).encode("utf-8")
 
 
-def save_session(db, summary, payload):
+def save_session(db, summary, payload, purpose="home", recorded_by=None):
     """Index one processed upload. The stored summary is exactly what POST returned."""
     db.add(models.Session(
+        purpose=purpose,
+        recorded_by=recorded_by,
         session_id=payload["session_id"],
         participant_id=payload["participant_id"],
         exercise_id=payload["exercise_id"],
@@ -88,6 +98,26 @@ def with_participant(body, participant_id):
         return body
     payload["participant_id"] = participant_id
     return json.dumps(payload).encode("utf-8")
+
+
+def read_payload(body):
+    """The upload as a dict, or None if it isn't a JSON object (the pipeline then rejects it)."""
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def body_size_error(request):
+    try:
+        length = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        length = 0
+    if not 0 < length <= MAX_BODY_BYTES:
+        return DemoJSONResponse({"error": f"body must be 1..{MAX_BODY_BYTES} bytes"},
+                                status_code=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+    return None
 
 
 def create_app(settings=None, processor=None, engine=None):
@@ -138,6 +168,7 @@ def create_app(settings=None, processor=None, engine=None):
     app.include_router(accounts_router)
     app.include_router(patient_router)
     app.include_router(clinician_router)
+    app.include_router(baseline_router)
 
     @app.get("/api/sessions")
     def list_sessions(user=Depends(get_current_user), db=Depends(get_db)):
@@ -146,25 +177,49 @@ def create_app(settings=None, processor=None, engine=None):
             query = query.where(models.Session.participant_id == user.participant_id)
         return list(db.scalars(query))
 
-    @app.post("/api/sessions")
-    async def create_session(request: Request, patient=Depends(require_patient), db=Depends(get_db)):
-        try:
-            length = int(request.headers.get("content-length") or 0)
-        except ValueError:
-            length = 0
-        if not 0 < length <= MAX_BODY_BYTES:
-            return DemoJSONResponse({"error": f"body must be 1..{MAX_BODY_BYTES} bytes"},
-                                    status_code=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
-        body = with_participant(await request.body(), patient.participant_id)
+    async def process_and_save(db, body, **saved_as):
+        """(status, response) for one upload: run the pipeline, then index the session."""
         status, response, payload = await run_in_threadpool(get_processor().process, body)
         if status == HTTPStatus.OK:
             try:
-                await run_in_threadpool(save_session, db, response, payload)
+                await run_in_threadpool(save_session, db, response, payload, **saved_as)
             except IntegrityError:
                 db.rollback()
                 LOGGER.warning("Session %s is already in the database", payload["session_id"])
-                return DemoJSONResponse({"error": f"session {payload['session_id']} was already uploaded",
-                                         "stage": "save"}, status_code=HTTPStatus.CONFLICT)
+                return HTTPStatus.CONFLICT, {"error": f"session {payload['session_id']} was already uploaded",
+                                             "stage": "save"}
+        return status, response
+
+    @app.post("/api/sessions")
+    async def create_session(request: Request, patient=Depends(require_patient), db=Depends(get_db)):
+        if (error := body_size_error(request)) is not None:
+            return error
+        body = with_participant(await request.body(), patient.participant_id)
+        payload = read_payload(body)
+        if payload is not None and isinstance(payload.get("exercise_id"), str):
+            await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
+        status, response = await process_and_save(db, body)
+        return DemoJSONResponse(response, status_code=status)
+
+    @app.post("/api/patients/{patient_id}/baseline-sessions")
+    async def create_baseline_session(patient_id: uuid.UUID, request: Request,
+                                      clinician=Depends(require_clinician), db=Depends(get_db)):
+        """A session recorded on the clinician's computer, saved as the patient's (purpose "baseline").
+
+        It isn't the baseline until the clinician approves it (POST /api/patients/{id}/baselines);
+        baselineCheck says whether it has enough usable reps to be approved.
+        """
+        user, _ = await run_in_threadpool(own_patient, db, clinician, patient_id)
+        if (error := body_size_error(request)) is not None:
+            return error
+        body = with_participant(await request.body(), user.participant_id)
+        payload = read_payload(body)
+        exercise_id = payload.get("exercise_id") if payload else None
+        if isinstance(exercise_id, str) and exercise_id not in CAMERA_EXERCISES:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "The camera can't record this exercise yet.", "no_camera_counter")
+        status, response = await process_and_save(db, body, purpose="baseline", recorded_by=clinician.id)
+        if status == HTTPStatus.OK:
+            response = {**response, "baselineCheck": baseline_check(response)}
         return DemoJSONResponse(response, status_code=status)
 
     return app

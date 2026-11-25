@@ -21,7 +21,7 @@ from backend.app.config import Settings
 from backend.app.db import Base, make_engine, make_sessionmaker
 from backend.app.dev_auth import issue_token
 from backend.app.main import create_app
-from backend.app.models import User, new_participant_id
+from backend.app.models import Baseline, User, new_participant_id
 from backend.app.sessions import SessionProcessor
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -151,3 +151,10 @@ def patient_client(app, patient, bearer):
 @pytest.fixture
 def clinician_client(app, clinician, bearer):
     return TestClient(app, headers=bearer(clinician.cognito_sub))
+
+
+def introduce(db, user, *exercise_ids):
+    """Give a patient "in clinic" baselines, so those exercises are unlocked at home."""
+    for exercise_id in exercise_ids:
+        db.add(Baseline(patient_id=user.id, exercise_id=exercise_id, method="in_person"))
+    db.commit()

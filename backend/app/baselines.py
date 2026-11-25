@@ -1,0 +1,64 @@
+"""Baselines: the rules, shared by the patient, clinician and session endpoints.
+
+Before a patient can do an exercise at home, their clinician introduces it in clinic and approves a
+baseline (models.Baseline):
+  - exercises with a camera counter: a session recorded on the clinician's computer, with at least
+    BASELINE_REPS usable reps (as the pipeline judged them), that the clinician chose as the ideal;
+  - the others: marked as done together in clinic (no recording until they get a camera counter).
+"""
+
+from http import HTTPStatus
+
+from sqlalchemy import select
+
+from .deps import ApiError
+from .models import Baseline, User
+
+BASELINE_REPS = 3
+# Exercises the camera can count (frontend/src/lib/liveSession.js) and the pipeline can process.
+CAMERA_EXERCISES = frozenset({"sit_to_stand"})
+
+
+def current_baselines(db, patient_id):
+    """{exercise_id: Baseline} for the patient's approved, not replaced, baselines."""
+    rows = db.scalars(select(Baseline).where(Baseline.patient_id == patient_id, Baseline.replaced_at.is_(None))
+                      .order_by(Baseline.approved_at, Baseline.id))
+    return {row.exercise_id: row for row in rows}  # the newest wins, if two ever slipped in
+
+
+def require_baseline(db, patient_id, exercise_id):
+    if exercise_id not in current_baselines(db, patient_id):
+        raise ApiError(HTTPStatus.FORBIDDEN, "Your care team will show you this exercise first.", "needs_baseline")
+
+
+def usable_reps(summary):
+    """Usable reps in one processed session (POST /api/sessions response)."""
+    return sum(1 for rep in summary.get("reps") or [] if rep.get("is_usable"))
+
+
+def baseline_check(summary):
+    count = usable_reps(summary)
+    return {"usableReps": count, "needed": BASELINE_REPS, "ok": count >= BASELINE_REPS}
+
+
+def baseline_view(baseline, approver=None):
+    from .patient_api import as_utc  # here to avoid an import cycle
+
+    return {"id": baseline.id, "exerciseId": baseline.exercise_id, "method": baseline.method,
+            "sessionId": baseline.session_id, "usableReps": baseline.usable_reps, "note": baseline.note,
+            "approvedAt": as_utc(baseline.approved_at),
+            "approvedBy": {"id": str(approver.id), "firstName": approver.first_name} if approver else None,
+            "replacedAt": as_utc(baseline.replaced_at)}
+
+
+def baselines_overview(db, patient_id, exercise_ids):
+    """One entry per exercise (the plan's, then any others with a baseline), for the clinician."""
+    current = current_baselines(db, patient_id)
+    ordered = list(dict.fromkeys([*exercise_ids, *sorted(current)]))
+    approvers = {u.id: u for u in db.scalars(select(User).where(
+        User.id.in_({b.approved_by for b in current.values() if b.approved_by})))}
+    return [{"exerciseId": exercise_id, "camera": exercise_id in CAMERA_EXERCISES,
+             "status": "approved" if exercise_id in current else "needed",
+             "baseline": baseline_view(current[exercise_id], approvers.get(current[exercise_id].approved_by))
+             if exercise_id in current else None}
+            for exercise_id in ordered]

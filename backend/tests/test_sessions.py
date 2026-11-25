@@ -11,6 +11,15 @@ from backend.app import models
 from backend.app.main import create_app
 from backend.app.sessions import MAX_BODY_BYTES, SessionProcessor
 
+from .conftest import introduce
+
+
+@pytest.fixture(autouse=True)
+def introduced(request):
+    """Sit to stand is introduced for the patient, so these tests can upload (baselines: test_baselines.py)."""
+    if "patient" in request.fixturenames:
+        introduce(request.getfixturevalue("db"), request.getfixturevalue("patient"), "sit_to_stand")
+
 SUMMARY_KEYS = {"session_id", "recording_id", "participant_id", "timings_s", "silver", "calibration",
                 "reps", "baseline", "sessions_in_run", "paths"}
 SILVER_KEYS = {"frames_received", "frames_kept", "frames_detected", "detection_rate",
@@ -61,6 +70,7 @@ def test_patients_see_only_their_sessions_clinicians_see_all(app, patient_client
     other = models.User(role="patient", first_name="Bo", cognito_sub="sub-bo", participant_id="pbo0000000000000")
     db.add(other)
     db.commit()
+    introduce(db, other, "sit_to_stand")
     bo = TestClient(app, headers=bearer("sub-bo"))
     post(bo, session_payload(session_id="sess-bo"))
     assert [s["session_id"] for s in bo.get("/api/sessions").json()] == ["sess-bo"]
@@ -89,7 +99,8 @@ def test_duplicate_session_conflicts(patient_client):
     assert response.json()["stage"] == "land"
 
 
-def test_invalid_payload_is_unprocessable(patient_client):
+def test_invalid_payload_is_unprocessable(patient_client, patient, db):
+    introduce(db, patient, "squat")  # past the baseline check, to reach the pipeline's own check
     payload = session_payload()
     payload["exercise_id"] = "squat"
     response = post(patient_client, payload)
@@ -129,7 +140,8 @@ def test_sessions_survive_a_restart(settings, data_dirs, engine, patient, bearer
     assert restarted.get("/api/sessions").json() == [posted]
 
 
-def test_failed_uploads_are_not_saved(patient_client, db):
+def test_failed_uploads_are_not_saved(patient_client, patient, db):
+    introduce(db, patient, "squat")  # past the baseline check, to reach the pipeline's own check
     payload = session_payload()
     payload["exercise_id"] = "squat"
     assert post(patient_client, payload).status_code == 422

@@ -3,7 +3,8 @@
     python -m backend.app.seed
 
 - Patient Margaret (cognito_sub dev-margaret) with the plan from frontend/src/mocks/today.js,
-  clinician Lee and a fictional emergency contact
+  clinician Lee and a fictional emergency contact. Her exercises have "carried_over" baselines so
+  she can try them at home; delete her sit_to_stand baseline to try recording one as Lee.
 - Clinician Lee (cognito_sub dev-clinician)
 - Referral code DEMO2026 from Lee, unused, to try patient sign-up
 
@@ -17,7 +18,7 @@ from sqlalchemy import select
 
 from .config import Settings
 from .db import make_engine, make_sessionmaker
-from .models import Patient, PlanItem, ReferralCode, User, new_participant_id
+from .models import Baseline, Patient, PlanItem, ReferralCode, User, new_participant_id
 
 MARGARET_SUB = "dev-margaret"
 CLINICIAN_SUB = "dev-clinician"
@@ -38,6 +39,8 @@ def seed(db):
         db.flush()
         for position, item in enumerate(MARGARET_PLAN):
             db.add(PlanItem(patient_id=margaret.id, position=position, **item))
+            db.add(Baseline(patient_id=margaret.id, exercise_id=item["exercise_id"], method="carried_over",
+                            note="Dev data: introduced before the app"))
     if margaret.cognito_sub is None:  # seeded before step 3
         margaret.cognito_sub = MARGARET_SUB
     clinician = db.scalar(select(User).where(User.cognito_sub == CLINICIAN_SUB))

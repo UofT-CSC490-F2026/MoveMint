@@ -7,6 +7,8 @@ from sqlalchemy import select
 
 from backend.app import models, patient_api
 
+from .conftest import introduce
+
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)  # 10:00 in Toronto
 TODAY = date(2026, 11, 23)
 
@@ -18,7 +20,7 @@ def clock(monkeypatch):
     return state
 
 
-def make_patient(db, clinician, name, *, plan=True, contact=False):
+def make_patient(db, clinician, name, *, plan=True, contact=False, introduced=True):
     user = models.User(role="patient", first_name=name, cognito_sub=f"sub-{name.lower()}",
                        participant_id=f"p{uuid.uuid4().hex[:16]}")
     db.add(user)
@@ -32,6 +34,8 @@ def make_patient(db, clinician, name, *, plan=True, contact=False):
                     models.PlanItem(patient_id=user.id, exercise_id="one_leg_stand", position=1, target_seconds=10,
                                     minutes=2, start_date=TODAY - timedelta(days=14))])
     db.commit()
+    if plan and introduced:
+        introduce(db, user, "calf_raise", "one_leg_stand")
     return user
 
 
@@ -132,9 +136,9 @@ def test_new_plan_keeps_unchanged_items_and_todays_progress(clinician_client, cl
     assert body["items"][1]["id"] == calf.id  # kept, not recreated
     db.expire_all()
     assert db.get(models.PlanItem, hold.id).end_date == TODAY - timedelta(days=1)  # dropped: history kept
-    # The patient's Today: calf raise still done, the new exercise is next.
+    # The patient's Today: calf raise still done; the new exercise waits until it's introduced in clinic.
     today = TestClient(app, headers=bearer(user.cognito_sub)).get("/api/today").json()
-    assert [(i["exerciseId"], i["status"]) for i in today["plan"]] == [("sit_to_stand", "next"), ("calf_raise", "done")]
+    assert [(i["exerciseId"], i["status"]) for i in today["plan"]] == [("sit_to_stand", "locked"), ("calf_raise", "done")]
 
 
 def test_future_plan_leaves_today_alone(clinician_client, clinician, db, clock):
