@@ -380,27 +380,6 @@ export default function App() {
       </div>
       {error && <div className="error">{error}</div>}
 
-      <section aria-labelledby="camera-log-title">
-        <h2 id="camera-log-title">Camera log</h2>
-        <p className="muted">Replay a saved capture for {participantId} with the expanded 33-feature model. Leave Generate AI feedback checked to test GPT without recording again.</p>
-        <p className="muted small">References come from earlier saved captures in the same camera view. Live reference resets do not apply to replay.</p>
-        <p className="muted small">GPT explains flagged findings above the joint threshold. Reps without those findings use local feedback; lowering the threshold can reveal smaller differences.</p>
-        {logsError && <p role="alert" className="notice">{logsError}</p>}
-        {replaying && <p role="status">Reprocessing the saved camera log…</p>}
-        {!cameraLogs.length && !logsError && <p className="muted">No saved captures for this participant.</p>}
-        {cameraLogs.length > 0 && <table>
-          <thead><tr><th>Captured</th><th>Session</th><th>View</th><th>Frames</th><th>Replay</th></tr></thead>
-          <tbody>{cameraLogs.map((log) => <tr key={log.session_id}>
-            <td>{new Date(log.captured_at).toLocaleString()}</td>
-            <td className="mono">{log.session_id.slice(0, 8)}</td>
-            <td>{log.camera_view}</td><td>{log.frames}</td>
-            <td><button onClick={() => replayLog(log)} disabled={controlsLocked || phase === "loading" || !thresholdValid}>
-              {replaying === log.session_id ? "Replaying…" : useAiFeedback ? "Replay & get feedback" : "Replay"}
-            </button></td>
-          </tr>)}</tbody>
-        </table>}
-      </section>
-
       <section className="stage">
         <div className="mirror">
           <video ref={videoRef} playsInline muted />
@@ -419,6 +398,27 @@ export default function App() {
             Green skeleton = exactly one person (frame is used). Red = zero or several people (frame is dropped).
           </p>
         </aside>
+      </section>
+
+      <section aria-labelledby="camera-log-title">
+        <h2 id="camera-log-title">Camera log</h2>
+        <p className="muted">Replay a saved capture for {participantId} with the expanded 33-feature model. Leave Generate AI feedback checked to test GPT without recording again.</p>
+        <p className="muted small">References come from earlier saved captures in the same camera view. Live reference resets do not apply to replay.</p>
+        <p className="muted small">For replay testing, GPT also reviews available reference comparisons when no findings pass the threshold. Those observations do not explain the classifier decision or establish form errors.</p>
+        {logsError && <p role="alert" className="notice">{logsError}</p>}
+        {replaying && <p role="status">Reprocessing the saved camera log…</p>}
+        {!cameraLogs.length && !logsError && <p className="muted">No saved captures for this participant.</p>}
+        {cameraLogs.length > 0 && <table>
+          <thead><tr><th>Captured</th><th>Session</th><th>View</th><th>Frames</th><th>Replay</th></tr></thead>
+          <tbody>{cameraLogs.map((log) => <tr key={log.session_id}>
+            <td>{new Date(log.captured_at).toLocaleString()}</td>
+            <td className="mono">{log.session_id.slice(0, 8)}</td>
+            <td>{log.camera_view}</td><td>{log.frames}</td>
+            <td><button onClick={() => replayLog(log)} disabled={controlsLocked || phase === "loading" || !thresholdValid}>
+              {replaying === log.session_id ? "Replaying…" : useAiFeedback ? "Replay & get feedback" : "Replay"}
+            </button></td>
+          </tr>)}</tbody>
+        </table>}
       </section>
 
       {result && <Results result={result} feedbackLoading={feedbackLoading} feedbackError={feedbackError} />}
@@ -542,7 +542,6 @@ function RepAssessments({ reps, analysis, feedbackLoading, feedbackError }) {
     <div className="form-assessments">
       <h3>Movement feedback</h3>
       <p className="muted">Reference reps collected: {analysis.reference_reps_used ?? 0} / {analysis.reference_reps_required ?? 3} for this participant and camera view.</p>
-      <p className="muted small">Research model: flags describe measured differences and do not establish a specific correction.</p>
       {analysis.status === "unavailable" && <p className="notice">{analysis.error}</p>}
       {feedbackLoading && <p role="status" className="notice">Writing your AI feedback. Your movement assessments are ready below.</p>}
       {feedbackError && <p role="alert" className="notice">{feedbackError}</p>}
@@ -555,25 +554,30 @@ function RepAssessments({ reps, analysis, feedbackLoading, feedbackError }) {
           return (
             <article key={rep.rep_index} className={`card assessment-card ${flagged ? "assessment-flagged" : ""}`}>
               <h4>Rep {rep.rep_index + 1} <span className="assessment-status">{title(assessment)}</span></h4>
-              <p>{assessment.message}</p>
-              {assessment.flagged_joints?.length > 0 && <p><strong>Joints involved: </strong>{assessment.flagged_joints.map((joint) => jointName(joint.name)).join(", ")}.</p>}
-              {(assessment.flagged_joint_groups ?? []).map((group) => (
-                <div className="movement-finding" key={group.group}>
-                  <strong>{jointName(group.group)}</strong>
-                  <ul>{(group.descriptions ?? []).map((description, index) => <li key={index}>{description}</li>)}</ul>
-                </div>
-              ))}
-              {(assessment.unlocalized_flags ?? []).map((finding) => (
-                <p className="movement-finding" key={finding.feature}>{finding.comparison?.description}</p>
-              ))}
-              {flagged && !assessment.flagged_joint_ids?.length && !assessment.unlocalized_flags?.length && <p className="muted">No measured differences passed the current joint flag threshold.</p>}
+              {assessment.status !== "assessed" && <p>{assessment.message}</p>}
               {ai && <div className="ai-feedback">
-                <strong>{ai.status === "generated" ? "AI explanation" : "Feedback"}</strong>
+                <strong>Coaching feedback</strong>
                 {ai.status === "pending" && <p>{feedbackError ? "AI feedback is unavailable for this request." : "Waiting for AI feedback…"}</p>}
                 {ai.status === "error" && <p role="status">{ai.message}</p>}
                 {ai.summary && <p>{ai.summary}</p>}
-                {ai.feedback?.length > 0 && <ul>{ai.feedback.map((finding) => <li key={finding.finding_id}>{finding.explanation}</li>)}</ul>}
               </div>}
+              {assessment.status === "assessed" && <details>
+                <summary>Movement details</summary>
+                <p>{assessment.message}</p>
+                {assessment.flagged_joints?.length > 0 && <p><strong>Joints involved: </strong>{assessment.flagged_joints.map((joint) => jointName(joint.name)).join(", ")}.</p>}
+                {(assessment.flagged_joint_groups ?? []).map((group) => (
+                  <div className="movement-finding" key={group.group}>
+                    <strong>{jointName(group.group)}</strong>
+                    <ul>{(group.descriptions ?? []).map((description, index) => <li key={index}>{description}</li>)}</ul>
+                  </div>
+                ))}
+                {(assessment.unlocalized_flags ?? []).map((finding) => (
+                  <p className="movement-finding" key={finding.feature}>{finding.comparison?.description}</p>
+                ))}
+                {flagged && !assessment.flagged_joint_ids?.length && !assessment.unlocalized_flags?.length && <p className="muted">No feature effects passed the current joint flag threshold.</p>}
+                {ai?.feedback_basis === "measurement_comparisons" && <p className="muted small">Replay coaching uses measured comparisons rather than model-attributed findings.</p>}
+                <p className="muted small">Research model: measurements and flags do not establish a specific mistake.</p>
+              </details>}
             </article>
           );
         })}

@@ -102,6 +102,10 @@ class DemoAnalysis:
                 if assessment["status"] == "assessed" and llm:
                     assessment["llm_feedback"] = {"status": "pending"}
             rep["assessment"] = assessment
+            if row.get("exercise_id"):
+                assessment.setdefault("exercise_id", row["exercise_id"])
+                assessment.setdefault("exercise", {"id": row["exercise_id"],
+                                                     "name": row["exercise_id"].replace("_", " ").capitalize()})
             # Include optional measurements for references and rejected reps too.
             if "movement_feature_version" in row:
                 import json

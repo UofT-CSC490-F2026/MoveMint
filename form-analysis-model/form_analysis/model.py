@@ -119,6 +119,11 @@ class FormModel:
             group["measurement_events"] = [event for event in events if event["feature"] in names]
         return {
             "status": "assessed", "predicted_correct": bool(correct),
+            "exercise_id": rep["exercise_id"],
+            "exercise": rep.get("exercise", {
+                "id": rep["exercise_id"],
+                "name": rep.get("exercise_name", rep["exercise_id"].replace("_", " ").capitalize()),
+            }),
             "probability_correct": probability, "threshold": self.threshold,
             "message": ("This rep resembles the correctly performed reps in the training data."
                         if correct else "This rep differs from the correctly performed reps in the training data. "

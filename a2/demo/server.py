@@ -254,6 +254,14 @@ class DemoServer(ThreadingHTTPServer):
                                     analysis=self.replay_analysis, joint_flag_threshold=joint_flag_threshold, llm=llm)
                 summary.update(session_id=replay_id, replay_source_session_id=session_id,
                                replay_reference_policy="Saved earlier sessions from the same participant and camera view; live resets are not applied.")
+                if llm:
+                    # Replay is also a GPT integration test. If no adverse
+                    # findings exist, permit a clearly labeled observation
+                    # review without changing predictions or inventing flags.
+                    summary["replay_feedback_mode"] = "measurements_when_unexplained"
+                    for rep in summary["reps"]:
+                        if rep["assessment"]["status"] == "assessed":
+                            rep["assessment"]["feedback_mode"] = "observed_measurements"
                 summary["paths"]["replay_output"] = str(output)
                 self.summaries.append(summary)
                 (output / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False), encoding="utf-8")

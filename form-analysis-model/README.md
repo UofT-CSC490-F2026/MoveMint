@@ -106,11 +106,15 @@ Old six-feature JSON cannot reconstruct the additional measurements.
 
 For **frontend camera-log replay with GPT feedback**, start the backend and
 `a2/demo/frontend`, open http://localhost:5173, and use the **Camera log** panel.
-Leave **Generate AI feedback** enabled, set **Joint flag threshold** to **0.3**,
-and try saved `demo-user` session **a8781b81**. Browser replay automatically uses
-the expanded model and calls the existing deferred feedback endpoint. Two of
-that session's reps have findings suitable for GPT at this threshold; reps
-without findings use local feedback. See the
+Leave **Generate AI feedback** enabled and try saved `demo-user` session
+**4c0bdafd** at the default **0.5** threshold. Browser replay automatically uses
+the expanded model and calls the existing deferred feedback endpoint. When no
+thresholded findings exist, it sends up to six observed reference comparisons
+for a clearly labeled **GPT observation review (replay test)**. These observations
+do not explain the classifier decision or establish form errors. Rep 2 was tested
+successfully with a live request; `artifacts/replay-gpt-check/result.json` holds
+that response. This mode preserves predictions/flags and includes correct-like
+reps with usable comparisons. Missing-data/reference reps remain local. See the
 [browser replay instructions](../a2/demo/README.md#replay-the-camera-log-in-the-browser-with-gpt-feedback).
 
 From the repository root:
@@ -417,8 +421,24 @@ work without retraining, using the same API and CLI.
 
 ## Optional GPT feedback
 
-The feedback layer turns thresholded findings into a short natural-language
-summary and explanations linked to the original measurements. It uses the
+The feedback layer produces **one or two short coaching sentences**, prioritizing
+the most useful one or two findings. Prompt version `coaching_v4` is shared by
+all callers, with no replay-specific or exercise-specific instructions. Exercise
+ID, name and optional description/instructions are supplied as input. The feedback
+layer has no fixed exercise registry or implicit sit-to-stand default. Output contains
+no numerical values, calibration/reference language, technical feature names,
+or per-feature explanation list. For example: "Try sitting back onto the chair
+and standing tall through a fuller, comfortable movement. Keep both legs working
+evenly as you rise." Reduced knee range alone does not identify whether sitting
+depth or standing extension is incomplete, so it supports a fuller-movement cue,
+not a definitive phase-specific diagnosis. Normalized peak speed alone does not
+establish that a person moved too fast, and longer duration is not a reason to hurry.
+
+The demo displays the coaching summary and keeps numeric explanations inside
+collapsed **Movement details** and raw output. Restart the backend, refresh the
+frontend and replay again to replace an older cached response. Live tests of
+the supplied reduced-range/asymmetry example and `4c0bdafd` Rep 2 produced concise
+coaching; results are in `artifacts/replay-coaching-check/`. It uses the
 [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 and [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
 through the official Python SDK.
@@ -449,8 +469,10 @@ for current pricing and availability. The model is configurable in `.env`.
    ```
 
    Existing classification fields are preserved and `llm_feedback` is added.
-   The result includes `summary`, `feedback` entries containing `finding_id` and
-   `explanation`, the source `findings`, the actual API model name and token usage.
+   The result includes `summary`, one or two selected `finding_ids` for traceability,
+   canonical `exercise` context, source `findings`, the API model name and token
+   usage. `feedback` remains an empty array for compatibility; it no longer holds
+   numerical explanations for every finding.
    On feedback failure, the classifier result is still printed with an error
    status under `llm_feedback`, and the command exits with status 1.
 
@@ -478,23 +500,60 @@ prediction["llm_feedback"] = generate_feedback(prediction)
 to 30 seconds with one SDK retry; changing to another model may require adjusting
 its supported reasoning effort. The JSON format and finding references are
 validated before accepting a completed response. Refusals, truncated output,
-malformed responses, missing/extra finding references and API errors are rejected.
+malformed responses, unknown/duplicate finding references, more than two selected
+findings, numerical/jargon-heavy or overlong summaries and API errors are rejected.
 
-The request contains only selected feature names, joint chains and numeric
-comparisons. It excludes participant IDs, recordings, raw landmarks, images,
+The request contains caller-supplied exercise context, selected feature names, joint
+chains and numeric comparisons. Numbers are evidence for the model, not text
+to repeat to the user. It excludes participant IDs, recordings, raw landmarks, images,
 video, arbitrary input descriptions and unrelated fields. Duration findings
 remain unlocalized. Requests set `store=False`; this does not imply zero retention
-under every API account policy. Correct reps, insufficient data, and incorrect
-reps without usable thresholded comparisons receive local wording without an API
-request. Running prediction without `--llm` never invokes the LLM.
+under every API account policy. In ordinary capture/CLI use, correct reps,
+insufficient data, and incorrect reps without usable thresholded comparisons
+receive local wording without an API request. Browser replay explicitly sets
+`feedback_mode: "observed_measurements"`: assessed reps without thresholded findings
+can use observed comparisons instead, with `feedback_basis: "measurement_comparisons"`
+and the same coaching prompt used for every request. Input `feedback_basis`
+distinguishes observations from thresholded findings without referring to a replay.
+It does not fabricate flags or mistake labels. Running prediction without `--llm`
+never invokes the LLM.
 
-The prompt asks the LLM to explain observed differences, preserve uncertainty and
-avoid unsupported corrective advice. Finding-ID validation provides traceability;
-it does not prove that every generated sentence is factually grounded. Review
-generated wording against real examples before using it with end users. The new
-integration has been tested with a mocked HTTP transport, including actual SDK
-serialization/parsing; live model access and feedback quality remain unverified
-until an API key is supplied.
+The feedback API also accepts exercise-independent structured `findings`, so it
+can be reused by future exercise detectors without editing the prompt. Supply
+an `exercise` object with `id`, `name`, and optional `description`/`instructions`;
+an ID alone can alternatively be supplied as `exercise_id` (a readable name is
+derived). For example:
+
+```python
+prediction = {
+    "status": "assessed", "predicted_correct": False,
+    "exercise": {"id": "calf_raise", "name": "Calf raises",
+                 "instructions": "Hold a chair for support, lift your heels, then lower slowly."},
+    "findings": [{
+        "feature": "heel_height_m", "measurement": "Heel lift height",
+        "comparison": {"direction": "below_reference", "observed_value": 0.03,
+                       "reference_value": 0.06, "signed_difference": -0.03,
+                       "absolute_difference": 0.03, "percent_difference": -50.0,
+                       "unit": "m", "reference_kind": "calibration_median"},
+    }],
+}
+feedback = generate_feedback(prediction)
+```
+
+New measurement identifiers require readable `measurement` labels; existing model
+flags retain their canonical labels. Tests cover calf raises, one-leg standing,
+and shoulder raises with identical prompts, including the observation path. This
+generalizes the feedback interface, not the current sit-to-stand-only classifier
+or pose-feature extraction.
+
+The prompt maps supported observations to gentle exercise practice cues, without
+claiming a validated mistake type or inferring a specific weak side or missing
+movement phase. Finding-ID validation provides traceability for a selected subset;
+it does not prove every sentence is factually grounded. Review generated wording
+against real examples before using it with end users. Tests cover actual SDK
+serialization/parsing with a mocked transport, and the new wording was also
+checked with two live requests. These wording checks do not validate clinical
+effectiveness or the classifier's camera accuracy.
 
 ## Moving toward specific natural-language corrections
 

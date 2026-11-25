@@ -46,11 +46,20 @@ Leave **Generate AI feedback** checked. No camera is needed. Replay automaticall
 uses `artifacts/movement-v2-final/model.joblib`, even when live capture uses the
 original model. GPT uses the existing backend `.env` configuration.
 
-For the saved `demo-user` logs, set **Joint flag threshold** to **0.3** and replay
-session **a8781b81**. Its three reps are assessable; two reps have thresholded
-findings that can be sent to GPT. A rep without usable thresholded findings uses
-local feedback instead of an API call. Lowering this display threshold does not
-change the binary prediction or establish that a finding is a true form error.
+For the saved `demo-user` logs, replay session **4c0bdafd** with the default
+**0.5** joint threshold. When a rep has no usable thresholded findings, replay
+instead sends up to six observed reference comparisons to GPT, including for
+correct-like reps. The UI displays **Coaching feedback** as one or two brief
+sentences with the most useful practice cues. Exercise context is included in
+the request; numerical values, calibration wording and per-feature explanations
+are excluded from the displayed coaching. **Movement details** can be expanded
+for the underlying measurements and replay interpretation.
+Classification and joint flags are unchanged. A rep without usable reference
+comparisons still receives local feedback; insufficient-data/reference reps are
+not sent. This fallback applies only to browser replay, not ordinary capture or
+the prediction CLI. Rep 2 of `4c0bdafd` was successfully tested with a live GPT
+request; its response is saved locally at
+`form-analysis-model/artifacts/replay-gpt-check/result.json`.
 
 The replay returns classifier results first, then the frontend requests GPT text
 and updates the existing movement-feedback cards. Every replay gets a fresh ID
@@ -61,10 +70,13 @@ live reset exclusions do not apply. Outputs, including completed feedback, are
 saved to `a2/data/frontend/replays/<replay-id>/summary.json`.
 
 API: `GET /api/camera-logs?participant_id=demo-user` lists capture metadata;
-`POST /api/replays?joint_flag_threshold=0.3&llm=true` accepts
+`POST /api/replays?joint_flag_threshold=0.5&llm=true` accepts
 `{"participant_id":"demo-user","session_id":"<saved-id>"}` and returns a
-fresh replay result. Its new `session_id` is used with `POST /api/feedback`.
+fresh replay result with `feedback_mode: "observed_measurements"` on assessed reps.
+Its new `session_id` is used with `POST /api/feedback`.
 Replay only accepts existing capture IDs, not arbitrary file paths.
+Replay does not select a separate prompt: all feedback uses the same general
+coaching instructions with exercise context supplied as input.
 
 An experimental expanded model is available with 33 inputs (standing posture,
 separate leg signals, timing/smoothness, lateral lean, foot setup, and arm/heel

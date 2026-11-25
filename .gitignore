@@ -40,3 +40,5 @@ a2/models/*.download
 !.env.example
 
 
+
+a2/data/frontend/debug/80df5d62-3047-47ff-824c-a7d186c9a5f8.json
