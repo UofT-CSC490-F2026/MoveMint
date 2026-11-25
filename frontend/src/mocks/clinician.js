@@ -68,6 +68,18 @@ export function mockPatientDetail(id, days = 28) {
     progress: mockProgress(days),
     recentResults: row.lastActivityAt
       ? [
+          { id: 4, exerciseId: "sit_to_stand", kind: "reps", mode: "live", target: { reps: 10 },
+            sides: [{ side: null, reps: 4, seconds: 0 }], stoppedEarly: true, feeling: "hard",
+            startedAt: row.lastActivityAt, endedAt: row.lastActivityAt, savedAt: row.lastActivityAt,
+            sessionId: "mock-rec-1", recordingId: "mock-rec-1", planItemId: 2,
+            liveSummary: { version: 1, recordingId: "mock-rec-1", calibrationMs: 3000, liveReps: 4,
+              reps: [{ rep: 1, atMs: 5600, durationMs: 2600 }, { rep: 2, atMs: 8500, durationMs: 2900 },
+                { rep: 3, atMs: 14900, durationMs: 6400 }, { rep: 4, atMs: 18300, durationMs: 3400 }],
+              feedback: [{ atMs: 3000, text: "Now begin", tone: "good" }, { atMs: 5600, text: "1", tone: "good" },
+                { atMs: 8500, text: "2", tone: "good" },
+                { atMs: 10200, text: "I can’t see you. Step back into view.", tone: "adjust" },
+                { atMs: 12800, text: "I can see you again", tone: "good" }, { atMs: 14900, text: "3", tone: "good" },
+                { atMs: 18300, text: "4", tone: "good" }] } },
           { id: 3, exerciseId: "calf_raise", kind: "reps", mode: "manual", target: { reps: 10 },
             sides: [{ side: null, reps: 10, seconds: 0 }], stoppedEarly: false, feeling: "just_right",
             startedAt: row.lastActivityAt, endedAt: row.lastActivityAt, savedAt: row.lastActivityAt, sessionId: null, planItemId: 1 },

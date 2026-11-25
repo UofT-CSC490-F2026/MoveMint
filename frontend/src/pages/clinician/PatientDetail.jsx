@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail } from "../../api/index.js";
 import { describeTarget, getExercise } from "../../data/exercises.js";
@@ -164,16 +164,7 @@ export default function PatientDetail() {
               </thead>
               <tbody>
                 {recentResults.map((r) => (
-                  <tr key={r.id} className="border-b border-ink/15">
-                    <td className="px-3 py-2">{formatDateTime(r.savedAt)}</td>
-                    <td className="px-3 py-2">{exerciseName(r.exerciseId)}</td>
-                    <td className="tabular px-3 py-2">
-                      {amount(r)}
-                      {r.stoppedEarly && <span className="block text-ink-soft">stopped early</span>}
-                    </td>
-                    <td className="px-3 py-2">{FEELINGS[r.feeling] ?? "—"}</td>
-                    <td className="px-3 py-2">{r.mode === "live" ? "Camera" : "Patient tapped"}</td>
-                  </tr>
+                  <ResultRow key={r.id} result={r} />
                 ))}
               </tbody>
             </table>
@@ -326,6 +317,121 @@ function BaselineRow({ patientId, entry, onApproved }) {
         </div>
       )}
     </li>
+  );
+}
+
+/** One saved exercise; a camera one can open its session summary underneath. */
+function ResultRow({ result: r }) {
+  const [open, setOpen] = useState(false);
+  const detailsId = useId();
+  const summary = r.liveSummary;
+  return (
+    <Fragment>
+      <tr className={open ? "" : "border-b border-ink/15"}>
+        <td className="px-3 py-2">{formatDateTime(r.savedAt)}</td>
+        <td className="px-3 py-2">{exerciseName(r.exerciseId)}</td>
+        <td className="tabular px-3 py-2">
+          {amount(r)}
+          {r.stoppedEarly && <span className="block text-ink-soft">stopped early</span>}
+        </td>
+        <td className="px-3 py-2">{FEELINGS[r.feeling] ?? "—"}</td>
+        <td className="px-3 py-2">
+          {r.mode === "live" ? "Camera" : "Patient tapped"}
+          {summary && (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={detailsId}
+              onClick={() => setOpen((o) => !o)}
+              className="ml-2 min-h-11 font-bold text-mint underline underline-offset-4"
+            >
+              {open ? "Hide session" : "Show session"}
+            </button>
+          )}
+        </td>
+      </tr>
+      {summary && open && (
+        <tr id={detailsId} className="border-b border-ink/15">
+          <td colSpan={5} className="px-3 pb-4">
+            <SessionSummary summary={summary} uploaded={Boolean(r.sessionId)} />
+          </td>
+        </tr>
+      )}
+    </Fragment>
+  );
+}
+
+const clock = (ms) => {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+};
+const TONES = { good: "Good", adjust: "Adjust", stop: "Stop" };
+
+/** What the browser counted and told the patient, from the session's start (after the standing check). */
+function SessionSummary({ summary, uploaded }) {
+  const start = summary.calibrationMs ?? 0;
+  const since = (ms) => clock(ms - start);
+  const lost = summary.feedback.filter((f) => f.text.startsWith("I can’t see you")).length;
+  const times = summary.reps.map((r) => r.durationMs / 1000);
+  const average = times.length ? times.reduce((a, b) => a + b, 0) / times.length : null;
+  return (
+    <div className="grid gap-4 rounded-control bg-ground-deep p-4 md:grid-cols-2">
+      <div>
+        <h3 className="font-bold">Reps, as counted live</h3>
+        {summary.reps.length === 0 ? (
+          <p className="text-ink-soft">None counted.</p>
+        ) : (
+          <>
+            <p className="text-ink-soft">
+              {summary.reps.length} reps · about {average.toFixed(1)} s each
+              {times.length > 1 && ` (fastest ${Math.min(...times).toFixed(1)} s, slowest ${Math.max(...times).toFixed(1)} s)`}
+            </p>
+            <table className="mt-2 border-collapse text-left">
+              <caption className="sr-only">Each rep</caption>
+              <thead>
+                <tr className="border-b border-ink">
+                  <th scope="col" className="py-1 pr-4">Rep</th>
+                  <th scope="col" className="py-1 pr-4">At</th>
+                  <th scope="col" className="py-1">Took</th>
+                </tr>
+              </thead>
+              <tbody className="tabular">
+                {summary.reps.map((rep) => (
+                  <tr key={rep.rep}>
+                    <td className="py-0.5 pr-4">{rep.rep}</td>
+                    <td className="py-0.5 pr-4">{since(rep.atMs)}</td>
+                    <td className="py-0.5">{(rep.durationMs / 1000).toFixed(1)} s</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+      </div>
+      <div>
+        <h3 className="font-bold">What the patient was told</h3>
+        {lost > 0 && (
+          <p className="text-ink-soft">
+            Lost sight of them {lost === 1 ? "once" : `${lost} times`}; counting paused until they were back.
+          </p>
+        )}
+        <ol className="mt-2 flex flex-col gap-1">
+          {summary.feedback.map((f, index) => (
+            <li key={index} className="flex gap-3">
+              <span className="tabular w-12 shrink-0 text-ink-soft">{since(f.atMs)}</span>
+              <span className="w-16 shrink-0 font-bold">{TONES[f.tone] ?? f.tone}</span>
+              <span>{f.text}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <p className="text-ink-soft md:col-span-2">
+        {uploaded
+          ? "Joint positions were uploaded for measuring."
+          : "Joint positions haven’t arrived yet, so this session hasn’t been measured."}{" "}
+        Times are from when counting started.
+      </p>
+    </div>
   );
 }
 

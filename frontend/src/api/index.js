@@ -26,7 +26,9 @@ export function setSignedOutHandler(handler) {
   onSignedOut = handler;
 }
 
-async function request(path, { method = "GET", body } = {}) {
+const isBytes = (body) => body instanceof Uint8Array || body instanceof ArrayBuffer || body instanceof Blob;
+
+async function request(path, { method = "GET", body, headers = {} } = {}) {
   const token = await getAccessToken();
   let response;
   try {
@@ -35,8 +37,9 @@ async function request(path, { method = "GET", body } = {}) {
       headers: {
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
       },
-      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+      body: body === undefined ? undefined : typeof body === "string" || isBytes(body) ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "network", "We couldn't reach MoveMint. Check that your internet is on, then try again.");
@@ -143,7 +146,24 @@ export async function reportUnwell(report) {
 }
 
 /**
- * Upload one recorded session (payload_version "1", built by pose.js).
+ * A recording as a request body: gzipped JSON when the browser can compress (about 5 MB a minute
+ * shrinks several times, under Lambda's 6 MB request limit), else plain JSON. The backend unpacks
+ * Content-Encoding: gzip on the session uploads.
+ */
+export async function recordingBody(payload) {
+  const json = JSON.stringify(payload);
+  if (typeof CompressionStream !== "function") return { body: json, headers: {} };
+  try {
+    const stream = new Response(json).body.pipeThrough(new CompressionStream("gzip"));
+    const body = new Uint8Array(await new Response(stream).arrayBuffer());
+    return { body, headers: { "Content-Encoding": "gzip" } };
+  } catch {
+    return { body: json, headers: {} };
+  }
+}
+
+/**
+ * Upload one recorded session (payload_version "1", built by pose.js), gzipped (recordingBody).
  * Real endpoint: POST /api/sessions on the FastAPI backend (backend/). Needs a signed-in patient;
  * the server sets participant_id from the account, whatever the payload says.
  */
@@ -152,7 +172,7 @@ export async function uploadSession(payload) {
     await wait(MOCK_DELAY_MS);
     return { session_id: payload.session_id, reps: [], calibration: { calibration_status: "ok" } };
   }
-  return request("/api/sessions", { method: "POST", body: JSON.stringify(payload) });
+  return request("/api/sessions", { method: "POST", ...(await recordingBody(payload)) });
 }
 
 // -------------------------------------------------------------------------------------------- time zone
@@ -437,7 +457,7 @@ export async function getBaselines(patientId) {
  */
 export async function uploadBaselineSession(patientId, payload) {
   if (!USE_MOCKS) {
-    return request(`${patientPath(patientId)}/baseline-sessions`, { method: "POST", body: JSON.stringify(payload) });
+    return request(`${patientPath(patientId)}/baseline-sessions`, { method: "POST", ...(await recordingBody(payload)) });
   }
   await wait(MOCK_DELAY_MS * 3);
   if (!MOCK_PATIENTS.some((p) => p.id === patientId)) throw new ApiError(404, "not_found", "No such patient.");

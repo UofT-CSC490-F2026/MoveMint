@@ -83,8 +83,9 @@ runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame 
   "I feel unwell", sound on/off and "Turn camera off" (switches to tapping) always there. If no one
   is seen for 1.5 s it stops counting and says so; a camera failure offers tapping instead.
 - **Finishing:** 4 s after the target it ends by itself. The camera turns off.
-- **What's sent:** never video. The joint positions (`payload_version` 1, about 5 MB a minute)
-  upload to `POST /api/sessions` in the background while the patient answers "How did that feel?".
+- **What's sent:** never video. The joint positions (`payload_version` 1, about 5 MB a minute as
+  JSON, gzipped by the browser to stay under Lambda's 6 MB request limit) upload to
+  `POST /api/sessions` in the background while the patient answers "How did that feel?".
   The result (`POST /api/results`) then carries:
   - `liveSummary`: each rep (`rep`, `atMs`, `durationMs`) and each message shown (`atMs`, `text`,
     `tone`), on the recording's clock
@@ -123,6 +124,9 @@ own nav: Patients, Referral codes, Help. Denser than the patient app (16px body,
   each rep as measured and chooses **Use as baseline** (needs 3 usable reps) or **Record again**.
   Other exercises get **Mark as done together**, with an optional note. Mock patient Ruth has
   nothing introduced yet.
+- **Recent exercises:** a camera result has **Show session**. It lists each rep as counted live
+  (when, how long it took, the average and range), every message the patient was told (with
+  Good/Adjust), how often tracking was lost, and whether the joint positions have arrived yet.
 - **Change plan:** exercises in order (move up/down, remove, add), targets, minutes, a start date
   (today or later), and a preview of what the patient will see.
 - **Referral codes:** create (7–90 days), a large-print handout to copy or print, expire with a

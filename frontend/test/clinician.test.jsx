@@ -291,3 +291,23 @@ describe("notes and plan history", () => {
     expect(post).toEqual({ key: "POST /api/patients/p1/notes", body: { body: "Check in Friday." }, auth: "Bearer tok" });
   });
 });
+
+describe("camera session summaries", () => {
+  it("a camera result opens what was counted and what the patient was told", async () => {
+    const user = userEvent.setup();
+    await start("/clinician/patients/00000000-0000-4000-8000-000000000011");
+    await h1("Margaret");
+    const toggle = await screen.findByRole("button", { name: "Show session" }, T);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/4 reps · about 3.8 s each \(fastest 2.6 s, slowest 6.4 s\)/)).toBeInTheDocument();
+    expect(screen.getByText("Lost sight of them once; counting paused until they were back.")).toBeInTheDocument();
+    const told = screen.getByRole("heading", { name: "What the patient was told" }).nextElementSibling.nextElementSibling;
+    expect(within(told).getAllByRole("listitem")[0]).toHaveTextContent("0:00GoodNow begin");
+    expect(within(told).getAllByRole("listitem")[3]).toHaveTextContent("0:07AdjustI can’t see you. Step back into view.");
+    expect(screen.getByText(/Joint positions were uploaded for measuring/)).toBeInTheDocument();
+    await user.click(toggle);
+    expect(screen.queryByText("What the patient was told")).not.toBeInTheDocument();
+  });
+});

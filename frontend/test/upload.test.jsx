@@ -1,5 +1,6 @@
 // After a camera session: the landmarks upload in the background, and the result is saved with the
 // session summary and linked to the upload. Camera steps are stand-ins (they have their own tests).
+import { gunzipSync } from "node:zlib";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -36,7 +37,9 @@ function realBackend(sessions) {
   const answers = [...sessions];
   vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
     const method = init.method ?? "GET";
-    calls.push({ url, method, body: init.body && JSON.parse(init.body) });
+    const gzipped = init.headers?.["Content-Encoding"] === "gzip";
+    const text = gzipped ? gunzipSync(Buffer.from(init.body)).toString() : init.body;
+    calls.push({ url, method, gzipped, body: text && JSON.parse(text) });
     let reply = [404, { error: "nope" }];
     if (url === "/api/me") reply = [200, { id: "u1", role: "patient", first_name: "Ada" }];
     if (url === "/api/today") reply = [200, PLAN];
@@ -68,6 +71,7 @@ describe("after a camera session", () => {
     await doSession(userEvent.setup());
     expect(posts(calls, "/api/sessions")).toHaveLength(1);
     expect(posts(calls, "/api/sessions")[0].body.session_id).toBe("rec-1");
+    expect(posts(calls, "/api/sessions")[0].gzipped).toBe(true); // compressed: recordings are ~5 MB a minute
     const [saved] = posts(calls, "/api/results");
     expect(saved.body).toMatchObject({ exerciseId: "sit_to_stand", mode: "live", planItemId: 42, sessionId: "rec-1",
       recordingId: "rec-1", liveSummary: SUMMARY });
@@ -93,5 +97,18 @@ describe("after a camera session", () => {
     const { pendingCount } = await import("../src/lib/pendingUploads.js");
     expect(pendingCount()).toBe(0);
     expect(posts(calls, "/api/sessions")).toHaveLength(1);
+  });
+});
+
+describe("recording bodies", () => {
+  it("gzipped JSON that unpacks to the payload; plain JSON where the browser can't compress", async () => {
+    const { recordingBody } = await import("../src/api/index.js");
+    const payload = { payload_version: "1", session_id: "rec-9", frames: Array.from({ length: 300 }, (_, i) => ({ t_ms: i })) };
+    const packed = await recordingBody(payload);
+    expect(packed.headers).toEqual({ "Content-Encoding": "gzip" });
+    expect(JSON.parse(gunzipSync(Buffer.from(packed.body)).toString())).toEqual(payload);
+    expect(packed.body.length).toBeLessThan(JSON.stringify(payload).length / 3);
+    vi.stubGlobal("CompressionStream", undefined);
+    expect(await recordingBody(payload)).toEqual({ body: JSON.stringify(payload), headers: {} });
   });
 });
