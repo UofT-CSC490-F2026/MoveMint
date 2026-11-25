@@ -1,52 +1,35 @@
 """Participant-held-out model selection and one final evaluation of the winner."""
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
-import hashlib
 import importlib.metadata
 import json
 from pathlib import Path
 
-import joblib
 import numpy as np
 import pandas as pd
-from sklearn.metrics import balanced_accuracy_score, confusion_matrix, roc_auc_score
 
-from .data import FEATURES, KEYS, RAW_COLUMNS, ROOT, load_gold, prepare_references
-from .model import FormModel, MODEL_NAMES, fit_estimator
+from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
 
+from .contracts import LEGACY_INPUT_VERSION, REQUIRED_FEATURES
+from .data import FEATURES, KEYS, RAW_COLUMNS, load_gold, prepare_references
+from .estimators import MODEL_NAMES, fit_estimator
+from .evaluation import metrics, predictions, source_metrics
+from .model import FormModel
+from .paths import DEFAULT_MANIFEST
+from .reporting import write_training_outputs
+from .storage import sha256
 
-def metrics(rows: pd.DataFrame) -> dict:
-    """Incorrect is the positive class; single-class groups have no balanced accuracy."""
-    y = ~rows.label_correct.to_numpy(dtype=bool)
-    predicted = rows.probability_correct.to_numpy() < 0.5
-    tn, fp, fn, tp = confusion_matrix(y, predicted, labels=[False, True]).ravel()
-    both = len(set(y)) == 2
-    per_person = [float(balanced_accuracy_score(~group.label_correct.astype(bool),
-                  group.probability_correct < 0.5))
-                  for _, group in rows.groupby("participant_id") if group.label_correct.nunique() == 2]
-    return {
-        "n_reps": len(rows), "n_participants": int(rows.participant_id.nunique()),
-        "balanced_accuracy": float(balanced_accuracy_score(y, predicted)) if both else None,
-        "participant_mean_balanced_accuracy": float(np.mean(per_person)) if per_person else None,
-        "participant_std_balanced_accuracy": float(np.std(per_person)) if per_person else None,
-        "false_alarm_rate": float(fp / (fp + tn)) if fp + tn else None,
-        "incorrect_detection_rate": float(tp / (tp + fn)) if tp + fn else None,
-        "roc_auc": float(roc_auc_score(y, 1 - rows.probability_correct)) if both else None,
-        "confusion_matrix": [[int(tn), int(fp)], [int(fn), int(tp)]],
-    }
+__all__ = ["cross_validate", "metrics", "predictions", "sha256", "source_metrics", "train"]
 
 
-def source_metrics(rows: pd.DataFrame) -> dict:
-    return {str(source): metrics(group) for source, group in rows.groupby("source_dataset")}
-
-
-def predictions(estimator, rows: pd.DataFrame) -> pd.DataFrame:
-    result = rows[KEYS + ["participant_id", "source_dataset", "label_correct"]].copy()
-    result["probability_correct"] = estimator.predict_proba(rows[list(estimator.feature_names_in_)].astype(float))[:, 1]
-    return result
-
-
-def cross_validate(pool: pd.DataFrame, *, train_sources: tuple[str, ...], seed: int, features=FEATURES) -> tuple[dict, list]:
+def cross_validate(
+    pool: pd.DataFrame,
+    *,
+    train_sources: tuple[str, ...],
+    seed: int,
+    features: tuple[str, ...] = FEATURES,
+) -> tuple[dict[str, pd.DataFrame], list[dict]]:
     """Validate every pool participant; fit only requested sources, excluding that person."""
     results = {name: [] for name in MODEL_NAMES}
     audit = []
@@ -63,54 +46,97 @@ def cross_validate(pool: pd.DataFrame, *, train_sources: tuple[str, ...], seed: 
     return {name: pd.concat(parts, ignore_index=True) for name, parts in results.items()}, audit
 
 
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+@dataclass(frozen=True)
+class PreparedTrainingData:
+    raw: pd.DataFrame
+    eligible: pd.DataFrame
+    rows: pd.DataFrame
+    calibration: pd.DataFrame
+    features: tuple[str, ...]
+    excluded_ai_participants: set[str]
+    missing_signal_reps: int
+
+    @property
+    def expanded(self) -> bool:
+        return len(self.features) > len(FEATURES)
 
 
-def train(gold_run: Path, output: Path, *, seed: int = 490,
-          train_sources: tuple[str, ...] = ("ui_prmd",),
-          selection_source: str = "ui_prmd",
-          manifest: Path = ROOT / "a2/data/sample-raw-data/manifests/youtube.json") -> dict:
-    """Write an immutable candidate model, split audit, real-rep predictions and report."""
-    if output.exists():
-        raise ValueError(f"{output}: refusing to overwrite an existing run")
+def _prepare_training_data(gold_run: Path, manifest: Path) -> PreparedTrainingData:
     raw = load_gold(gold_run)
-    from a2.pipelines.shared.movement_features import FEATURES as EXTRA, VERSION
     expanded = "movement_feature_version" in raw.columns
-    features = FEATURES + EXTRA if expanded else FEATURES
+    features = FEATURES + MOVEMENT_FEATURES if expanded else FEATURES
     manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
-    ai_videos = [s["video_id"] for s in manifest_data["sources"] if s.get("ai_generated")]
-    ai_hit = raw.recording_id.map(lambda name: any(name.startswith(f"youtube:{v}_") for v in ai_videos))
+    ai_videos = [item["video_id"] for item in manifest_data["sources"] if item.get("ai_generated")]
+    ai_hit = raw.recording_id.map(
+        lambda name: any(name.startswith(f"youtube:{video}_") for video in ai_videos)
+    )
     ai_people = set(raw.loc[ai_hit, "participant_id"])
     eligible = raw[raw.is_usable & ~raw.participant_id.isin(ai_people)].copy()
-    # Dataset labels are supplied by UI-PRMD; web/manual labels need an explicit review.
+    # Dataset labels are supplied by UI-PRMD; web/manual labels require review.
     reviewed = eligible.label_source.eq("dataset") | eligible.label_reviewed.eq(True)
     eligible = eligible[reviewed].copy()
     rows, calibration = prepare_references(eligible)
-    # Match the inference gate: missing asymmetry is allowed, other signals are required.
-    complete = np.isfinite(rows[list(FEATURES[:5])].to_numpy(dtype=float)).all(axis=1)
+    # Match inference: asymmetry may be unavailable with a hidden leg.
+    complete = np.isfinite(rows[list(REQUIRED_FEATURES)].to_numpy(dtype=float)).all(axis=1)
     if expanded:
-        complete &= np.isfinite(rows[list(EXTRA)].to_numpy(dtype=float)).any(axis=1)
-    rows = rows[complete].copy()
-    pool, test = rows[rows.split_role == "train_pool"], rows[rows.split_role == "test"]
+        complete &= np.isfinite(rows[list(MOVEMENT_FEATURES)].to_numpy(dtype=float)).any(axis=1)
+    return PreparedTrainingData(
+        raw=raw, eligible=eligible, rows=rows[complete].copy(),
+        calibration=calibration, features=features,
+        excluded_ai_participants=ai_people, missing_signal_reps=int((~complete).sum()),
+    )
+
+
+def _select_winner(summaries: dict, selection_source: str) -> str:
+    def selection_score(name: str) -> float:
+        value = summaries[name].get(selection_source, {}).get("participant_mean_balanced_accuracy")
+        if value is None:
+            raise ValueError(f"{selection_source}: selection needs CV participants with both labels")
+        return value
+
+    # Stable iteration favours logistic on an exact tie. Test never enters here.
+    return max(MODEL_NAMES, key=selection_score)
+
+
+def _prediction_example(prepared: PreparedTrainingData) -> dict:
+    row = prepared.rows[prepared.rows.split_role == "test"].iloc[0]
+    calibration = prepared.calibration
+    references = calibration[calibration.participant_id == row.participant_id].head(3)
+    columns = KEYS + list(RAW_COLUMNS) + ["participant_id", "exercise_id", "is_usable"]
+    if prepared.expanded:
+        columns += list(MOVEMENT_FEATURES) + ["movement_feature_version", "movement_events_json"]
+    return {"rep": row[columns].to_dict(), "calibration": references[columns].to_dict("records")}
+
+
+def train(
+    gold_run: Path,
+    output: Path,
+    *,
+    seed: int = 490,
+    train_sources: tuple[str, ...] = ("ui_prmd",),
+    selection_source: str = "ui_prmd",
+    manifest: Path = DEFAULT_MANIFEST,
+) -> dict:
+    """Write an immutable candidate model, split audit, real-rep predictions and report."""
+    if output.exists():
+        raise ValueError(f"{output}: refusing to overwrite an existing run")
+    prepared = _prepare_training_data(gold_run, manifest)
+    features = prepared.features
+    expanded = prepared.expanded
+    pool = prepared.rows[prepared.rows.split_role == "train_pool"]
+    test = prepared.rows[prepared.rows.split_role == "test"]
     if pool.participant_id.nunique() < 2 or test.empty:
         raise ValueError("need at least two training-pool participants and a nonempty frozen test set")
     if not set(train_sources).issubset(set(pool.source_dataset)):
         raise ValueError("a requested training source has no eligible training reps")
     cv, audit = cross_validate(pool, train_sources=train_sources, seed=seed, features=features)
     summaries = {name: source_metrics(frame) for name, frame in cv.items()}
-    def selection_score(name):
-        value = summaries[name].get(selection_source, {}).get("participant_mean_balanced_accuracy")
-        if value is None:
-            raise ValueError(f"{selection_source}: selection needs CV participants with both labels")
-        return value
-    # Stable iteration favours logistic regression on an exact tie. Test is never used here.
-    winner = max(MODEL_NAMES, key=selection_score)
+    winner = _select_winner(summaries, selection_source)
     fitting = pool[pool.source_dataset.isin(train_sources)]
     estimator = fit_estimator(winner, fitting, seed, features=features)
     tested = predictions(estimator, test)
     model = FormModel(winner, estimator, input_features=features,
-                      model_input_version=VERSION if expanded else "six_features_v1",
+                      model_input_version=VERSION if expanded else LEGACY_INPUT_VERSION,
                       untrained_features=tuple(name for name in features if fitting[name].nunique() < 2))
     report = {
         "created_at": datetime.now(timezone.utc).isoformat(), "status": "research_candidate",
@@ -127,11 +153,11 @@ def train(gold_run: Path, output: Path, *, seed: int = 490,
         "manifest_sha256": sha256(manifest),
         "versions": {name: importlib.metadata.version(name) for name in
                      ("numpy", "pandas", "scipy", "scikit-learn", "pyarrow", "joblib")},
-        "counts": {"input_reps": len(raw), "eligible_reps": len(eligible),
-                   "calibration_reps": len(calibration), "missing_signal_reps": int((~complete).sum()),
+        "counts": {"input_reps": len(prepared.raw), "eligible_reps": len(prepared.eligible),
+                   "calibration_reps": len(prepared.calibration), "missing_signal_reps": prepared.missing_signal_reps,
                    "cv_reps": len(pool), "fitted_reps": len(fitting), "test_reps": len(test)},
-        "excluded_ai_participants": sorted(ai_people),
-        "calibration_keys": calibration[KEYS + ["participant_id"]].to_dict("records"),
+        "excluded_ai_participants": sorted(prepared.excluded_ai_participants),
+        "calibration_keys": prepared.calibration[KEYS + ["participant_id"]].to_dict("records"),
         "cv": summaries, "test": source_metrics(tested), "fold_audit": audit,
         "final_training_participants": sorted(fitting.participant_id.unique().tolist()),
         "test_participants": sorted(test.participant_id.unique().tolist()),
@@ -147,31 +173,8 @@ def train(gold_run: Path, output: Path, *, seed: int = 490,
     if expanded:
         report["input_sha256"]["movement_features.parquet"] = sha256(gold_run / "movement_features.parquet")
         report["caveats"].append("Features absent or constant in fitting data cannot learn a detector; replay measurements remain observations. Standing windows and phase events are kinematic proxies, not seat-off or contact measurements.")
-    output.mkdir(parents=True, exist_ok=False)
-    joblib.dump(model, output / "model.joblib")
-    for name, frame in cv.items():
-        frame.to_csv(output / f"cv-{name}.csv", index=False)
-    tested.to_csv(output / "test.csv", index=False)
-    (output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    lines = [f"# Form analysis: {winner}", "", "Research candidate; threshold = 0.5.", "",
-             "| Evaluation | Model | Source | Reps | Person mean BA | False alarms | Incorrect detection |",
-             "|---|---|---|---:|---:|---:|---:|"]
-    for role, models in (("CV", summaries), ("Test", {winner: report["test"]})):
-        for name, sources in models.items():
-            for source, scores in sources.items():
-                values = [scores[key] for key in ("participant_mean_balanced_accuracy", "false_alarm_rate", "incorrect_detection_rate")]
-                formatted = ["n/a" if v is None else f"{v:.3f}" for v in values]
-                lines.append(f"| {role} | {name} | {source} | {scores['n_reps']} | " + " | ".join(formatted) + " |")
-    lines.extend(["", *[f"- {note}" for note in report["caveats"]]])
-    (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    # A complete, label-free input example for checking the separate prediction CLI.
-    example_row = rows[rows.split_role == "test"].iloc[0]
-    person = example_row.participant_id
-    example_calibration = calibration[calibration.participant_id == person].head(3)
-    columns = KEYS + list(RAW_COLUMNS) + ["participant_id", "exercise_id", "is_usable"]
-    if expanded:
-        columns += list(EXTRA) + ["movement_feature_version", "movement_events_json"]
-    payload = {"rep": example_row[columns].to_dict(), "calibration": example_calibration[columns].to_dict("records")}
-    # Pandas serializes NaN as JSON null, as required by the prediction contract.
-    (output / "example-input.json").write_text(pd.Series(payload).to_json(indent=2), encoding="utf-8")
+    write_training_outputs(
+        output, model=model, report=report, cross_validation=cv,
+        tested=tested, example=_prediction_example(prepared),
+    )
     return report

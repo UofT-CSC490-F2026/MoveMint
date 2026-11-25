@@ -5,25 +5,21 @@ import json
 import logging
 from pathlib import Path
 
-import joblib
-
-from form_analysis.model import FormModel
+from form_analysis.artifacts import load_model
 from form_analysis.joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, type=Path, help="Trusted local model.joblib")
     parser.add_argument("--input", required=True, type=Path, help="JSON containing rep and calibration")
     parser.add_argument("--joint-flag-threshold", type=float, default=DEFAULT_JOINT_FLAG_THRESHOLD,
                         help="Flag adverse feature contributions strictly above this log-odds value (default: 0.5)")
     parser.add_argument("--llm", action="store_true", help="Add OpenAI feedback using form-analysis-model/.env")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
-        model = joblib.load(args.model)
-        if not isinstance(model, FormModel) or model.feature_set_version != "fs_v1":
-            raise ValueError("unsupported model artifact")
+        model = load_model(args.model)
         payload = json.loads(args.input.read_text(encoding="utf-8"))
         result = model.predict(payload["rep"], payload["calibration"],
                                joint_flag_threshold=args.joint_flag_threshold)

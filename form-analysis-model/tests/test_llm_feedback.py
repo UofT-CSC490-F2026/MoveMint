@@ -281,7 +281,7 @@ class FeedbackTests(unittest.TestCase):
             path.write_text('{"rep": {}, "calibration": []}', encoding="utf-8")
             stdout = io.StringIO()
             with patch.object(sys, "argv", ["predict.py", "--model", "unused.joblib", "--input", str(path), "--llm"]), \
-                    patch.object(predict.joblib, "load", return_value=FormModel("logistic", None)), \
+                    patch.object(predict, "load_model", return_value=FormModel("logistic", None)), \
                     patch.object(FormModel, "predict", return_value=prediction()), \
                     patch("form_analysis.llm_feedback.generate_feedback", side_effect=FeedbackError("Test API failure")), \
                     redirect_stdout(stdout):

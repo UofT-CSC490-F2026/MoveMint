@@ -7,6 +7,41 @@ artifacts. It reuses the canonical geometry and baseline functions in
 existing `a2/models` registry or AWS deployment. The local capture demo integrates
 these classifiers and optional GPT feedback; see [demo setup](../a2/demo/README.md).
 
+## Package organization
+
+The scripts at this directory's root remain the command entry points. Reusable
+workflows live in `form_analysis`; they return results, while commands handle
+argument parsing and console output.
+
+| Responsibility | Modules |
+|---|---|
+| Input contracts and validated gold data | `contracts.py`, `data.py` |
+| Estimator fitting and versioned inference | `estimators.py`, `model.py` |
+| Model explanations and measured review checks | `attribution.py`, `comparisons.py`, `joint_flags.py`, `movement_checks.py` |
+| Training, evaluation and report persistence | `training.py`, `evaluation.py`, `reporting.py` |
+| Live reference policy and demo orchestration | `references.py`, `session_data.py`, `demo_integration.py` |
+| Coaching configuration, prompt and validation | `feedback_config.py`, `feedback_prompt.py`, `findings.py`, `feedback_validation.py` |
+| Coaching requests and displayable errors | `llm_feedback.py`, `errors.py` |
+| Offline replay and movement sidecar building | `replay.py`, `movement_data.py` |
+| Trusted model loading and local file defaults | `artifacts.py`, `storage.py`, `paths.py` |
+
+`FormModel` stays at `form_analysis.model.FormModel` for existing joblib files.
+The established estimator helpers, feedback imports and demo reference helpers
+are re-exported from their original modules. CLI arguments and prediction JSON
+fields are preserved; model scores, reference ordering and movement-check
+tolerances are unchanged by the refactor.
+
+The demo accepts any object implementing the small `AssessmentModel` protocol
+and an optional feedback callable. Network requests remain deferred and cached.
+Pure finding/response validation has no SDK dependency; OpenAI and dotenv are
+loaded only when remote coaching/configuration is requested. Invalid finding
+containers raise `FeedbackError` at that boundary. Repository path adaptation
+for the sibling `a2` package is isolated in `form_analysis/__init__.py`.
+
+Use the existing unittest command below to check behavior. The suite covers
+participant separation, logistic/tree explanations, partial-attempt coaching,
+real demo/replay processing, artifact validation and optional dependencies.
+
 ## Coaching and partial attempts (November 25, 2026)
 
 The frontend pipeline now retains returned partial attempts: a shallow bend

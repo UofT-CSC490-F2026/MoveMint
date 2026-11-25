@@ -1,34 +1,27 @@
 """Validate gold inputs and create label-free, disjoint calibration references."""
 
+from collections.abc import Iterable
 from pathlib import Path
-import sys
 
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-# Reuse the canonical geometry and baseline formulas; do not fork feature code.
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from a2.pipelines.shared.features import apply_baselines, build_baselines
+from a2.pipelines.shared.features import N_CALIBRATION_REPS, apply_baselines, build_baselines
 from a2.pipelines.shared.gold_schema import FEATURE_SET_VERSION, SPLIT_VERSION
+from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
+
+# Re-export established imports used by the command scripts and integrations.
+from .contracts import FEATURES, KEYS, RAW_COLUMNS
+from .paths import ROOT
+
+__all__ = [
+    "FEATURES", "KEYS", "RAW_COLUMNS", "ROOT", "build_baselines",
+    "calibrated_rep", "load_gold", "prepare_references", "require_columns",
+]
 
 
-FEATURES = (
-    "knee_rom_ratio_to_baseline", "rep_duration_ratio_to_baseline",
-    "knee_peak_velocity_norm", "knee_rom_pct_of_person_max",
-    "trunk_lean_delta_deg", "knee_asymmetry_delta_deg",
-)
-RAW_COLUMNS = (
-    "knee_rom_deg", "rep_duration_ms", "hip_rom_deg",
-    "trunk_lean_max_deg", "knee_asymmetry_max_deg", "knee_peak_velocity_norm",
-)
-KEYS = ["recording_id", "rep_index"]
-
-
-def require_columns(frame: pd.DataFrame, columns, context: str) -> None:
+def require_columns(frame: pd.DataFrame, columns: Iterable[str], context: str) -> None:
     missing = set(columns) - set(frame.columns)
     if missing:
         raise ValueError(f"{context}: missing columns {sorted(missing)}")
@@ -73,31 +66,33 @@ def load_gold(path: Path) -> pd.DataFrame:
         rows[column] = pd.to_numeric(rows[column], errors="raise")
         if np.isinf(rows[column].to_numpy(dtype=float)).any():
             raise ValueError(f"{path}: infinite feature {column}")
-    movement = path / "movement_features.parquet"
-    if movement.exists():
-        from a2.pipelines.shared.movement_features import FEATURES as EXTRA, VERSION
-        extra = pq.read_table(movement).to_pandas()
-        require_columns(extra, [*KEYS, *EXTRA, "movement_feature_version"], str(movement))
-        if set(extra.movement_feature_version) != {VERSION}:
-            raise ValueError("unsupported movement feature version")
-        if extra[KEYS].isna().any().any() or extra.duplicated(KEYS).any():
-            raise ValueError("movement feature keys must be unique and non-null")
-        if set(map(tuple, extra[KEYS].values)) != set(map(tuple, rows[KEYS].values)):
-            raise ValueError("movement feature keys must match gold")
-        for name in EXTRA:
-            extra[name] = pd.to_numeric(extra[name], errors="raise")
-            if np.isinf(extra[name].to_numpy(dtype=float)).any():
-                raise ValueError(f"infinite movement feature {name}")
-        rows = rows.merge(extra, on=KEYS, validate="one_to_one")
-    return rows
+    return _attach_movement_features(rows, path / "movement_features.parquet")
+
+
+def _attach_movement_features(rows: pd.DataFrame, path: Path) -> pd.DataFrame:
+    if not path.exists():
+        return rows
+    extra = pq.read_table(path).to_pandas()
+    require_columns(extra, [*KEYS, *MOVEMENT_FEATURES, "movement_feature_version"], str(path))
+    if set(extra.movement_feature_version) != {VERSION}:
+        raise ValueError("unsupported movement feature version")
+    if extra[KEYS].isna().any().any() or extra.duplicated(KEYS).any():
+        raise ValueError("movement feature keys must be unique and non-null")
+    if set(map(tuple, extra[KEYS].values)) != set(map(tuple, rows[KEYS].values)):
+        raise ValueError("movement feature keys must match gold")
+    for name in MOVEMENT_FEATURES:
+        extra[name] = pd.to_numeric(extra[name], errors="raise")
+        if np.isinf(extra[name].to_numpy(dtype=float)).any():
+            raise ValueError(f"infinite movement feature {name}")
+    return rows.merge(extra, on=KEYS, validate="one_to_one")
 
 
 def prepare_references(rows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """First three usable reps per person are calibration only; labels are never read."""
     rows = rows.sort_values(["participant_id", "exercise_id", *KEYS]).copy()
     ordinal = rows.groupby(["participant_id", "exercise_id"]).cumcount()
-    calibration = rows[ordinal < 3].copy()
-    evaluation = rows[ordinal >= 3].copy()
+    calibration = rows[ordinal < N_CALIBRATION_REPS].copy()
+    evaluation = rows[ordinal >= N_CALIBRATION_REPS].copy()
     baselines = build_baselines(calibration.to_dict("records"))
     rebuilt = apply_baselines(evaluation.to_dict("records"), baselines)
     evaluation = pd.DataFrame(rebuilt, columns=evaluation.columns)
@@ -106,24 +101,31 @@ def prepare_references(rows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     return evaluation, calibration
 
 
+def _validate_rep(row: dict) -> None:
+    required = [*KEYS, *RAW_COLUMNS, "participant_id", "exercise_id", "is_usable"]
+    missing = set(required) - row.keys()
+    if missing:
+        raise ValueError(f"rep: missing columns {sorted(missing)}")
+    if row["exercise_id"] != "sit_to_stand" or row["is_usable"] is not True:
+        raise ValueError("rep and calibration must be usable sit_to_stand reps")
+    if not row["participant_id"] or any(row[key] is None for key in KEYS):
+        raise ValueError("rep identity must be non-null")
+    for name in RAW_COLUMNS:
+        value = row[name]
+        if value is not None and not np.isfinite(float(value)):
+            raise ValueError(f"{name}: use null for missing measurements")
+
+
 def calibrated_rep(rep: dict, calibration: list[dict]) -> dict:
     """Prepare one future rep using three separate, same-person calibration reps."""
-    if len(calibration) != 3:
+    if len(calibration) != N_CALIBRATION_REPS:
         raise ValueError("exactly three separate calibration reps are required")
     rows = [*calibration, rep]
     for row in rows:
-        require_columns(pd.DataFrame([row]), [*KEYS, *RAW_COLUMNS, "participant_id", "exercise_id", "is_usable"], "rep")
-        if row["exercise_id"] != "sit_to_stand" or row["is_usable"] is not True:
-            raise ValueError("rep and calibration must be usable sit_to_stand reps")
-        if not row["participant_id"] or any(row[key] is None for key in KEYS):
-            raise ValueError("rep identity must be non-null")
-        for name in RAW_COLUMNS:
-            value = row[name]
-            if value is not None and not np.isfinite(float(value)):
-                raise ValueError(f"{name}: use null for missing measurements")
+        _validate_rep(row)
     if len({row["participant_id"] for row in rows}) != 1:
         raise ValueError("calibration must belong to the same participant")
-    if len({tuple(row[key] for key in KEYS) for row in rows}) != 4:
+    if len({tuple(row[key] for key in KEYS) for row in rows}) != N_CALIBRATION_REPS + 1:
         raise ValueError("calibration reps and scored rep must have distinct keys")
     if any(row["knee_rom_deg"] is None or row["knee_rom_deg"] < 1
            or row["rep_duration_ms"] is None or row["rep_duration_ms"] <= 0 for row in calibration):
