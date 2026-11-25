@@ -5,8 +5,8 @@ import { speak, stopSpeaking } from "../../lib/speech.js";
 /**
  * The "I feel unwell" path: the exercise has already stopped. Calm, short, and clear about when to
  * call 911. answer = what POST /api/alerts/unwell said: null while it is being saved, then
- * { alertSent, careTeam, emergencyContact } or { failed: true }. Nobody is alerted yet (alertSent
- * false), so the screen says the report is saved, not that anyone was told.
+ * { alertSent, alerts, careTeam, emergencyContact } or { failed: true }. The screen says exactly who was
+ * told (each alert's status), and never claims someone was told when they weren't.
  */
 export default function Unwell({ answer = null }) {
   const headingRef = useRef(null);
@@ -35,7 +35,7 @@ export default function Unwell({ answer = null }) {
         </ul>
       </div>
 
-      {answer?.emergencyContact && <Contact contact={answer.emergencyContact} />}
+      {answer?.emergencyContact && <Contact contact={answer.emergencyContact} texted={sentTo(answer, "emergency_contact")} />}
 
       <p className="text-lead [text-wrap:pretty]">If you just feel a little unwell, rest and try again another day.</p>
       <p aria-live="polite" className="text-lead text-ink-soft [text-wrap:pretty]">
@@ -54,19 +54,26 @@ export default function Unwell({ answer = null }) {
   );
 }
 
-/** Plain words for whether the stop was saved, without claiming anyone was told. */
+const sentTo = (answer, to) => Boolean(answer?.alerts?.some((a) => a.to === to && a.status === "sent"));
+
+/** Plain words for who was told, from each alert's status. Never claims someone was told when they weren't. */
 function ReportStatus({ answer }) {
   if (answer === null) return "Saving that you stopped…";
   if (answer.failed) return "We could not save this. Please tell your care team that you stopped.";
   const who = answer.careTeam?.clinicianFirstName;
+  const clinician = who ? `${who}, your clinician` : "your care team";
+  const alert = answer.alerts?.find((a) => a.to === "clinician");
+  // "Lee, your clinician," needs its closing comma mid-sentence.
+  if (sentTo(answer, "clinician")) return `We emailed ${who ? `${clinician},` : clinician} to say you stopped because you felt unwell.`;
+  if (alert?.status === "failed" || alert?.status === "pending") {
+    return `We saved that you stopped. We are still trying to tell ${clinician}.`;
+  }
   const seen = who ? `${who}, your clinician, will see it` : "Your care team will see it";
-  return answer.alertSent
-    ? `We have let ${who ?? "your care team"} know that you stopped.`
-    : `We saved that you stopped. ${seen}, but they are not told right away.`;
+  return `We saved that you stopped. ${seen}, but they are not told right away.`;
 }
 
 /** The person they chose to call, with a phone link that works on phones and tablets. */
-function Contact({ contact }) {
+function Contact({ contact, texted }) {
   const dial = contact.phone.replace(/[^\d+]/g, "");
   return (
     <div className="rounded-control border-4 border-mint bg-mint-pale p-6">
@@ -78,6 +85,7 @@ function Contact({ contact }) {
       <a href={`tel:${dial}`} className="tabular mt-1 inline-flex min-h-14 items-center text-display font-bold text-mint">
         {contact.phone}
       </a>
+      {texted && <p className="mt-2 text-lead">We sent {contact.name} a text asking them to check on you.</p>}
     </div>
   );
 }

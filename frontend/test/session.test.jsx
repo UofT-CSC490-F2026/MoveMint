@@ -103,3 +103,36 @@ describe("mock mode still works", () => {
     expect(await screen.findByRole("link", { name: "416-555-0142" }, T)).toBeInTheDocument();
   });
 });
+
+describe("unwell alerts", () => {
+  const ANSWER_SENT = { id: 7, reportedAt: "2026-11-23T15:00:00+00:00", alertSent: true,
+    alerts: [{ to: "clinician", channel: "email", status: "sent", sentAt: "2026-11-23T15:00:00+00:00", error: null },
+      { to: "emergency_contact", channel: "sms", status: "sent", sentAt: "2026-11-23T15:00:00+00:00", error: null }],
+    careTeam: { clinicianFirstName: "Lee" }, emergencyContact: { name: "Daniel", phone: "416-555-0142", relationship: "Son",
+      textWhenUnwell: true } };
+
+  it("says who was emailed and texted", async () => {
+    realBackend({ "POST /api/alerts/unwell": [201, ANSWER_SENT] });
+    const user = userEvent.setup();
+    await start("/session/calf_raise");
+    await passSafetyCheck(user);
+    await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
+    expect(await screen.findByText("We emailed Lee, your clinician, to say you stopped because you felt unwell.", {}, T))
+      .toBeInTheDocument();
+    expect(screen.getByText("We sent Daniel a text asking them to check on you.")).toBeInTheDocument();
+  });
+
+  it("a failed email is 'still trying', and an untexted contact isn't claimed", async () => {
+    realBackend({ "POST /api/alerts/unwell": [201, { ...ANSWER_SENT, alertSent: false, alerts: [
+      { to: "clinician", channel: "email", status: "failed", sentAt: null, error: "Throttling" },
+      { to: "emergency_contact", channel: "sms", status: "skipped", sentAt: null, error: "can't be texted" }] }] });
+    const user = userEvent.setup();
+    await start("/session/calf_raise");
+    await passSafetyCheck(user);
+    await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
+    expect(await screen.findByText("We saved that you stopped. We are still trying to tell Lee, your clinician.", {}, T))
+      .toBeInTheDocument();
+    expect(screen.queryByText(/We sent Daniel a text/)).toBeNull();
+    expect(screen.queryByText(/We emailed/)).toBeNull();
+  });
+});

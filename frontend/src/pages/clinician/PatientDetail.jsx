@@ -619,6 +619,7 @@ function UnwellReports({ patientId, reports, onAcknowledged }) {
               <span className="font-bold">{formatDateTime(r.reportedAt)}</span>
               {r.exerciseId && ` · during ${exerciseName(r.exerciseId).toLowerCase()}`}
               {r.details?.note && ` · “${r.details.note}”`}
+              <AlertsSent alerts={r.alerts} />
             </span>
             {r.acknowledgedAt ? (
               <span className="text-ink-soft">
@@ -638,9 +639,35 @@ function UnwellReports({ patientId, reports, onAcknowledged }) {
       </ul>
       <p aria-live="polite" className="mt-2 font-bold">{message}</p>
       <p className="mt-1 text-ink-soft">
-        The patient was shown their emergency contact and when to call 911. Nobody was alerted automatically.
+        The patient was shown their emergency contact and when to call 911. Alerts go to your alert email, and
+        to the emergency contact by text if the patient agreed.
       </p>
     </section>
+  );
+}
+
+const ALERT_TO = { clinician: "Email to you", emergency_contact: "Text to their emergency contact" };
+const ALERT_STATUS = {
+  sent: () => "sent",
+  logged: () => "not sent (test mode: logged only)",
+  pending: () => "not sent yet",
+  failed: (a) => `failed, retrying${a.error ? ` (${a.error})` : ""}`,
+  skipped: (a) => `not sent${a.error ? `: ${a.error}` : ""}`,
+};
+
+/** What was sent about one report, in words (sent / not sent and why), never colour alone. */
+function AlertsSent({ alerts = [] }) {
+  if (!alerts.length) return <span className="block text-ink-soft">No alerts were sent for this report.</span>;
+  return (
+    <span className="mt-1 flex flex-col">
+      {alerts.map((a, index) => (
+        <span key={index} className={`flex items-center gap-1.5 ${a.status === "sent" ? "" : "font-bold"}`}>
+          {a.status === "sent" ? <CheckIcon className="size-5 shrink-0 text-mint" /> : <AlertIcon className="size-5 shrink-0" />}
+          {ALERT_TO[a.to] ?? a.to}: {(ALERT_STATUS[a.status] ?? (() => a.status))(a)}
+          {a.status === "sent" && a.sentAt && <span className="text-ink-soft"> · {formatDateTime(a.sentAt)}</span>}
+        </span>
+      ))}
+    </span>
   );
 }
 

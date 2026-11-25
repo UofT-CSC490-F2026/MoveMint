@@ -50,7 +50,9 @@ describe("patient detail and plan", () => {
     await user.click(await screen.findByRole("link", { name: "Margaret" }, T));
     await h1("Margaret");
     expect(screen.getByRole("heading", { name: /Felt unwell \(1\)/ })).toBeInTheDocument();
-    expect(screen.getByText(/Nobody was alerted automatically/)).toBeInTheDocument();
+    const unwell = screen.getByRole("region", { name: /Felt unwell/ });
+    expect(unwell).toHaveTextContent("Email to you: sent");
+    expect(unwell).toHaveTextContent("Text to their emergency contact: not sent: The emergency contact's number can't be texted.");
     expect(screen.getByRole("img", { name: /planned and done each day/ })).toBeInTheDocument();
     await user.click(screen.getByText("Show as table"));
     const dayTable = within(screen.getByText("Show as table").closest("details")).getByRole("table");

@@ -96,7 +96,10 @@ export function mockPatientDetail(id, days = 28) {
     planHistory: [],
     unwellReports: row.lastUnwellAt
       ? [{ id: 1, reportedAt: row.lastUnwellAt, exerciseId: "one_leg_stand", planItemId: 3,
-           details: { sides: [{ side: "left", reps: 0, seconds: 4 }] }, acknowledgedAt: null, acknowledgedBy: null }]
+           details: { sides: [{ side: "left", reps: 0, seconds: 4 }] }, acknowledgedAt: null, acknowledgedBy: null,
+           alerts: [{ to: "clinician", channel: "email", status: "sent", sentAt: row.lastUnwellAt, error: null },
+             { to: "emergency_contact", channel: "sms", status: "skipped", sentAt: null,
+               error: "The emergency contact's number can't be texted." }] }]
       : [],
   };
 }

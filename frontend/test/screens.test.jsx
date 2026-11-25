@@ -236,3 +236,23 @@ it("Help survives a malformed contact answer and offers to add one", async () =>
   expect(await screen.findByRole("link", { name: "Add someone to call" }, T)).toBeInTheDocument();
   expect(screen.getByRole("heading", { level: 1, name: "Help" })).toBeInTheDocument();
 });
+
+describe("texting the emergency contact", () => {
+  it("off until chosen; shows the exact text; saves the choice; Help says so", async () => {
+    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
+    const { default: App } = await import("../src/App.jsx");
+    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/help/contact"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    const box = await screen.findByRole("checkbox", { name: /Yes, text Daniel when I press “I feel unwell”/ }, { timeout: 5000 });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/Margaret reported feeling unwell during their exercises at 10:05 a.m. Please check on Margaret./))
+      .toBeInTheDocument();
+    expect(screen.getByText(/Nothing else about your health is sent/)).toBeInTheDocument();
+    await user.click(box);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("We text them if you press “I feel unwell”.", {}, { timeout: 5000 })).toBeInTheDocument();
+    const { getEmergencyContact } = await import("../src/api/index.js");
+    expect((await getEmergencyContact()).textWhenUnwell).toBe(true);
+  });
+});

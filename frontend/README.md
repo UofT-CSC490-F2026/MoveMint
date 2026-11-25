@@ -24,7 +24,7 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 |---|---|---|
 | `getToday()` | `GET /api/today` | mock unless `VITE_USE_MOCKS=false` |
 | `saveExerciseResult()` | `POST /api/results` | mock unless `VITE_USE_MOCKS=false` |
-| `reportUnwell()` | `POST /api/alerts/unwell` (saved, nobody notified yet) | mock unless `VITE_USE_MOCKS=false` |
+| `reportUnwell()` | `POST /api/alerts/unwell` (saved; the clinician is emailed, and the emergency contact texted if the patient agreed) | mock unless `VITE_USE_MOCKS=false` |
 | `getEmergencyContact()`, `saveEmergencyContact()`, `removeEmergencyContact()` | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | mock unless `VITE_USE_MOCKS=false` |
 | `getProgress(days)` | `GET /api/me/progress` | mock unless `VITE_USE_MOCKS=false` |
 | `getTimeZone()`, `setTimeZone(zone)` | from `GET /api/today`; `PUT /api/me/timezone` | mock unless `VITE_USE_MOCKS=false` |
@@ -105,6 +105,20 @@ you this one first". Preview in mock mode with `?state=someLocked` or `?state=ne
 
 Not built yet: form feedback (step 7).
 
+## "I feel unwell" alerts
+
+- **The emergency contact page** has a switch: "Yes, text Daniel when I press 'I feel unwell'". It's
+  off until the patient chooses it. The page shows the exact text that would be sent, and says nothing
+  else about their health is sent. Help says whether the contact will be texted.
+- **The "Stop and sit down" screen** says exactly who was told, from each alert's status. For example:
+  - "We emailed Lee, your clinician, ..."
+  - "We sent Daniel a text ..."
+  - "We are still trying to tell Lee" when the email failed
+  - "will see it, but they are not told right away" when nothing was sent
+
+  It never claims someone was told when they weren't.
+- **Mock mode** behaves as if sending is on.
+
 ## Clinician screens
 
 Clinician accounts land on `/clinician/patients` (mock: lee@example.com, any password), with their
@@ -113,7 +127,8 @@ own nav: Patients, Referral codes, Help. Denser than the patient app (16px body,
 
 - **Patients:** the list sorted by who needs attention, with the reason in words (felt unwell, no
   activity, low adherence, no plan); search by name and sort by column.
-- **Patient detail:** unwell reports, each with an Acknowledge button (the "Felt unwell" flag stays
+- **Patient detail:** unwell reports, each saying what was sent: the email to the clinician and the
+  text to the emergency contact, each sent, or not sent and why. Each has an Acknowledge button (the "Felt unwell" flag stays
   until every report is acknowledged, and shows how many are left), today's and upcoming plan with
   its history (who changed it, when, to what), notes (add-only, with author and time), a 28-day planned-vs-done chart with
   "Show as table", recent exercises, emergency contact.

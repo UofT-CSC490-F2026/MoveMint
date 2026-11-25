@@ -142,7 +142,12 @@ export async function reportUnwell(report) {
   const data = structuredClone(readStore());
   data.unwellReports = [...(data.unwellReports ?? []), { ...report, reportedAt: new Date().toISOString() }];
   writeStore(data);
-  return { ...structuredClone(MOCK_UNWELL_ANSWER), emergencyContact: readMockContact() };
+  // Like the backend with NOTIFY_MODE=aws: the clinician is emailed; the contact is texted if agreed to.
+  const emergencyContact = readMockContact();
+  const sentAt = new Date().toISOString();
+  const alerts = [{ to: "clinician", channel: "email", status: "sent", sentAt, error: null }];
+  if (emergencyContact?.textWhenUnwell) alerts.push({ to: "emergency_contact", channel: "sms", status: "sent", sentAt, error: null });
+  return { ...structuredClone(MOCK_UNWELL_ANSWER), alertSent: true, alerts, emergencyContact };
 }
 
 /**
@@ -245,11 +250,15 @@ export async function getEmergencyContact() {
   return readMockContact();
 }
 
-/** Save { name, phone, relationship? }. Resolves to the saved contact. Real: PUT /api/me/emergency-contact. */
+/**
+ * Save { name, phone, relationship?, textWhenUnwell? }. textWhenUnwell: the patient agrees their contact is
+ * texted when they say they feel unwell. Resolves to the saved contact. Real: PUT /api/me/emergency-contact.
+ */
 export async function saveEmergencyContact(contact) {
   if (!USE_MOCKS) return request("/api/me/emergency-contact", { method: "PUT", body: contact });
   await wait(MOCK_DELAY_MS);
-  const saved = { name: contact.name.trim(), phone: contact.phone.trim(), relationship: contact.relationship?.trim() || null };
+  const saved = { name: contact.name.trim(), phone: contact.phone.trim(), relationship: contact.relationship?.trim() || null,
+    textWhenUnwell: contact.textWhenUnwell ?? readMockContact()?.textWhenUnwell ?? false };
   writeMockContact(saved);
   return saved;
 }

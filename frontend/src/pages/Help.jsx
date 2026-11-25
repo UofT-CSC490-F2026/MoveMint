@@ -121,6 +121,11 @@ function ContactSection() {
             >
               {contact.phone}
             </a>
+            <p className="text-body text-ink-soft">
+              {contact.textWhenUnwell
+                ? "We text them if you press “I feel unwell”."
+                : "We don’t text them. You can change this."}
+            </p>
           </div>
           <Button to="/help/contact" variant="secondary">
             Change
