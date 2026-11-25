@@ -29,7 +29,29 @@ def make_estimator(name: str, seed: int) -> Pipeline:
     ])
 
 
-def fit_estimator(name: str, rows: pd.DataFrame, seed: int, *, features=FEATURES) -> Pipeline:
+def validate_synthetic_weight(value: float | None) -> float | None:
+    if value is None:
+        return None
+    value = float(value)
+    if not 0 < value < 1:
+        raise ValueError("synthetic_weight must be strictly between 0 and 1")
+    return value
+
+
+def fit_estimator(
+    name: str,
+    rows: pd.DataFrame,
+    seed: int,
+    *,
+    features=FEATURES,
+    synthetic_weight: float | None = None,
+) -> Pipeline:
+    """Fit with balanced participant/class weights and an optional synthetic share.
+
+    The share controls synthetic reps' total weight within the incorrect class,
+    independently of how many synthetic examples are supplied.
+    """
+    synthetic_weight = validate_synthetic_weight(synthetic_weight)
     if set(rows.label_correct.astype(int)) != {0, 1}:
         raise ValueError("each training fold must contain both correct and incorrect reps")
     # Equal participant mass first, then equal class mass; compute on training rows only.
@@ -37,6 +59,14 @@ def fit_estimator(name: str, rows: pd.DataFrame, seed: int, *, features=FEATURES
     for label in (False, True):
         mask = rows.label_correct == label
         weights.loc[mask] /= weights.loc[mask].sum()
+    if synthetic_weight is not None and "label_source" in rows:
+        synthetic = rows.label_source.eq("synthetic").to_numpy()
+        real_incorrect = (~rows.label_correct.astype(bool)).to_numpy() & ~synthetic
+        if synthetic.any():
+            if not real_incorrect.any():
+                raise ValueError("synthetic_weight needs real incorrect reps in the training fold")
+            weights.loc[synthetic] *= synthetic_weight / weights.loc[synthetic].sum()
+            weights.loc[real_incorrect] *= (1 - synthetic_weight) / weights.loc[real_incorrect].sum()
     weights *= len(rows) / weights.sum()
     estimator = make_estimator(name, seed)
     estimator.fit(rows[list(features)].astype(float), rows.label_correct.astype(int),

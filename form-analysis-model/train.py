@@ -17,6 +17,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--train-sources", nargs="+", default=["ui_prmd"])
     parser.add_argument("--selection-source", default="ui_prmd")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--synthetic", type=Path,
+                        help="training-only synthetic reps from a2/models/augment.py (never scored)")
+    parser.add_argument("--synthetic-weight", type=float,
+                        help="share of the incorrect class's weight given to synthetic reps, 0-1 "
+                             "(default: weighted like real reps)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
@@ -25,7 +30,8 @@ def main(argv: list[str] | None = None) -> int:
         gold = args.gold_run if args.gold_run is not None else latest_gold_run()
         output = args.output or PACKAGE_ROOT / "artifacts" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         report = train(gold, output, seed=args.seed, train_sources=tuple(args.train_sources),
-                       selection_source=args.selection_source, manifest=args.manifest)
+                       selection_source=args.selection_source, manifest=args.manifest,
+                       synthetic_path=args.synthetic, synthetic_weight=args.synthetic_weight)
         logging.info("Selected %s; model and report: %s", report["selected_model"], output)
     except (ValueError, OSError, KeyError) as error:
         logging.error("%s", error)

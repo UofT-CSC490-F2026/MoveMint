@@ -13,14 +13,15 @@ from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES,
 
 from .contracts import LEGACY_INPUT_VERSION, REQUIRED_FEATURES
 from .data import FEATURES, KEYS, RAW_COLUMNS, load_gold, prepare_references
-from .estimators import MODEL_NAMES, fit_estimator
+from .estimators import MODEL_NAMES, fit_estimator, validate_synthetic_weight
 from .evaluation import metrics, predictions, source_metrics
 from .model import FormModel
 from .paths import DEFAULT_MANIFEST
 from .reporting import write_training_outputs
 from .storage import sha256
+from .synthetic import load_synthetic, training_rows, with_real_baselines
 
-__all__ = ["cross_validate", "metrics", "predictions", "sha256", "source_metrics", "train"]
+__all__ = ["cross_validate", "eligible_rows", "metrics", "predictions", "sha256", "source_metrics", "train"]
 
 
 def cross_validate(
@@ -29,21 +30,51 @@ def cross_validate(
     train_sources: tuple[str, ...],
     seed: int,
     features: tuple[str, ...] = FEATURES,
+    synthetic: pd.DataFrame | None = None,
+    synthetic_weight: float | None = None,
 ) -> tuple[dict[str, pd.DataFrame], list[dict]]:
-    """Validate every pool participant; fit only requested sources, excluding that person."""
+    """Fit on fold-local real/synthetic reps and score only real held-out reps."""
     results = {name: [] for name in MODEL_NAMES}
     audit = []
     for person, validation in pool.groupby("participant_id", sort=True):
         train = pool[(pool.participant_id != person) & pool.source_dataset.isin(train_sources)]
-        audit.append({"validation_participant": person,
-                      "training_participants": sorted(train.participant_id.unique().tolist())})
+        people = sorted(train.participant_id.unique().tolist())
+        if synthetic is not None:
+            train = pd.concat([
+                train, training_rows(synthetic, participants=people, sources=train_sources),
+            ])
+        audit.append({
+            "validation_participant": person,
+            "training_participants": people,
+            "synthetic_training_reps": 0 if synthetic is None else int(train.label_source.eq("synthetic").sum()),
+        })
         for name in MODEL_NAMES:
-            estimator = (fit_estimator(name, train, seed) if features == FEATURES else
-                         fit_estimator(name, train, seed, features=features))
+            estimator = fit_estimator(name, train, seed, **_fit_options(features, synthetic_weight))
             result = predictions(estimator, validation)
             result["held_out_participant"] = person
             results[name].append(result)
     return {name: pd.concat(parts, ignore_index=True) for name, parts in results.items()}, audit
+
+
+def _fit_options(features: tuple[str, ...], synthetic_weight: float | None) -> dict:
+    options = {} if features == FEATURES else {"features": features}
+    if synthetic_weight is not None:
+        options["synthetic_weight"] = synthetic_weight
+    return options
+
+
+def eligible_rows(raw: pd.DataFrame, manifest: Path) -> tuple[pd.DataFrame, set[str]]:
+    """Keep usable reviewed real reps, excluding people with AI-generated videos."""
+    manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+    ai_videos = [item["video_id"] for item in manifest_data["sources"] if item.get("ai_generated")]
+    ai_hit = raw.recording_id.map(
+        lambda name: any(name.startswith(f"youtube:{video}_") for video in ai_videos)
+    )
+    ai_people = set(raw.loc[ai_hit, "participant_id"])
+    eligible = raw[raw.is_usable & ~raw.participant_id.isin(ai_people)].copy()
+    # Dataset labels are supplied by UI-PRMD; web/manual labels require review.
+    reviewed = eligible.label_source.eq("dataset") | eligible.label_reviewed.eq(True)
+    return eligible[reviewed].copy(), ai_people
 
 
 @dataclass(frozen=True)
@@ -65,16 +96,7 @@ def _prepare_training_data(gold_run: Path, manifest: Path) -> PreparedTrainingDa
     raw = load_gold(gold_run)
     expanded = "movement_feature_version" in raw.columns
     features = FEATURES + MOVEMENT_FEATURES if expanded else FEATURES
-    manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
-    ai_videos = [item["video_id"] for item in manifest_data["sources"] if item.get("ai_generated")]
-    ai_hit = raw.recording_id.map(
-        lambda name: any(name.startswith(f"youtube:{video}_") for video in ai_videos)
-    )
-    ai_people = set(raw.loc[ai_hit, "participant_id"])
-    eligible = raw[raw.is_usable & ~raw.participant_id.isin(ai_people)].copy()
-    # Dataset labels are supplied by UI-PRMD; web/manual labels require review.
-    reviewed = eligible.label_source.eq("dataset") | eligible.label_reviewed.eq(True)
-    eligible = eligible[reviewed].copy()
+    eligible, ai_people = eligible_rows(raw, manifest)
     rows, calibration = prepare_references(eligible)
     # Match inference: asymmetry may be unavailable with a hidden leg.
     complete = np.isfinite(rows[list(REQUIRED_FEATURES)].to_numpy(dtype=float)).all(axis=1)
@@ -116,8 +138,14 @@ def train(
     train_sources: tuple[str, ...] = ("ui_prmd",),
     selection_source: str = "ui_prmd",
     manifest: Path = DEFAULT_MANIFEST,
+    synthetic_path: Path | None = None,
+    synthetic_weight: float | None = None,
 ) -> dict:
-    """Write an immutable candidate model, split audit, real-rep predictions and report."""
+    """Train a candidate with optional training-only synthetic faults.
+
+    Synthetic reps use real calibration and join only their participants' fitting
+    folds. Validation, selection and final evaluation always use real reps.
+    """
     if output.exists():
         raise ValueError(f"{output}: refusing to overwrite an existing run")
     prepared = _prepare_training_data(gold_run, manifest)
@@ -129,11 +157,28 @@ def train(
         raise ValueError("need at least two training-pool participants and a nonempty frozen test set")
     if not set(train_sources).issubset(set(pool.source_dataset)):
         raise ValueError("a requested training source has no eligible training reps")
-    cv, audit = cross_validate(pool, train_sources=train_sources, seed=seed, features=features)
+    synthetic_weight = validate_synthetic_weight(synthetic_weight)
+    if synthetic_weight is not None and synthetic_path is None:
+        raise ValueError("synthetic_weight needs synthetic_path")
+    synthetic = None
+    if synthetic_path is not None:
+        synthetic = with_real_baselines(load_synthetic(synthetic_path), prepared.calibration)
+        synthetic = synthetic[synthetic.participant_id.isin(set(pool.participant_id))]
+        if synthetic.empty:
+            raise ValueError(f"{synthetic_path}: no synthetic reps from training-pool participants")
+    cv, audit = cross_validate(
+        pool, train_sources=train_sources, seed=seed, features=features,
+        synthetic=synthetic, synthetic_weight=synthetic_weight,
+    )
     summaries = {name: source_metrics(frame) for name, frame in cv.items()}
     winner = _select_winner(summaries, selection_source)
     fitting = pool[pool.source_dataset.isin(train_sources)]
-    estimator = fit_estimator(winner, fitting, seed, features=features)
+    if synthetic is not None:
+        fitting = pd.concat([
+            fitting,
+            training_rows(synthetic, participants=fitting.participant_id.unique(), sources=train_sources),
+        ])
+    estimator = fit_estimator(winner, fitting, seed, **_fit_options(features, synthetic_weight))
     tested = predictions(estimator, test)
     model = FormModel(winner, estimator, input_features=features,
                       model_input_version=VERSION if expanded else LEGACY_INPUT_VERSION,
@@ -155,7 +200,14 @@ def train(
                      ("numpy", "pandas", "scipy", "scikit-learn", "pyarrow", "joblib")},
         "counts": {"input_reps": len(prepared.raw), "eligible_reps": len(prepared.eligible),
                    "calibration_reps": len(prepared.calibration), "missing_signal_reps": prepared.missing_signal_reps,
-                   "cv_reps": len(pool), "fitted_reps": len(fitting), "test_reps": len(test)},
+                   "cv_reps": len(pool), "fitted_reps": len(fitting), "test_reps": len(test),
+                   "synthetic_fitted_reps": int(fitting.label_source.eq("synthetic").sum())},
+        "synthetic_training": None if synthetic_path is None else {
+            "path": str(synthetic_path), "sha256": sha256(synthetic_path),
+            "faults": sorted(synthetic.synthetic_fault.unique().tolist()),
+            "synthetic_weight": synthetic_weight,
+            "policy": "training-pool people only; baselines from real calibration; added inside each fold's fit; never scored",
+        },
         "excluded_ai_participants": sorted(prepared.excluded_ai_participants),
         "calibration_keys": prepared.calibration[KEYS + ["participant_id"]].to_dict("records"),
         "cv": summaries, "test": source_metrics(tested), "fold_audit": audit,

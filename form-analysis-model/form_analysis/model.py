@@ -12,13 +12,13 @@ from .attribution import explain_prediction
 from .contracts import LEGACY_INPUT_VERSION, REQUIRED_FEATURES, exercise_metadata, movement_events
 from .data import FEATURES, calibrated_rep
 from .comparisons import add_comparisons
-from .estimators import MODEL_NAMES, fit_estimator, make_estimator
+from .estimators import MODEL_NAMES, fit_estimator, make_estimator, validate_synthetic_weight
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, flag_joints, validate_joint_flag_threshold
 from .movement_checks import check_movement
 
 
 # Preserve established imports and FormModel's pickle path.
-__all__ = ["FormModel", "MODEL_NAMES", "fit_estimator", "make_estimator"]
+__all__ = ["FormModel", "MODEL_NAMES", "fit_estimator", "make_estimator", "validate_synthetic_weight"]
 
 
 def _has_required_signals(row: dict, features: tuple, input_version: str) -> bool:
