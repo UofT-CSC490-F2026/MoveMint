@@ -10,12 +10,13 @@ import { COUNT_IN_S, createLiveSession } from "../../lib/liveSession.js";
 import { speak, stopSpeaking } from "../../lib/speech.js";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
+const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown"]);
 const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this often
 
 /**
  * The camera exercise: a 5 s count-in, a 3 s standing calibration (the start of the recording), then
- * live counting. Hands-free: everything is shown large and spoken. Pause, Stop and "I feel unwell"
- * are always there. onFinish gets the same result shape as tap-to-count (mode "live"), plus
+ * live counting. Hands-free: everything is shown large and spoken, and a hand held above the head stops
+ * it as well as the Stop button. Pause, Stop and "I feel unwell" are always there. onFinish gets the same result shape as tap-to-count (mode "live"), plus
  * `recording` = { payload, liveReps, summary }: payload is the landmark upload (null if calibration never
  * finished); summary is each rep and message as plain data (see liveSession.js summary()).
  * leaveLabel: where tap-to-count isn't an option (a baseline in clinic), the camera-error button says this.
@@ -115,20 +116,21 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       if (!session || finished.current) return;
       const next = session.frame(result, now, meta);
       for (const event of next.events) {
-        if (event === "calibrated") say("Good. Now begin.", { always: true });
+        if (event === "calibrated") say("Good. Now begin. To stop, raise one hand above your head.", { always: true });
         if (event === "rep") say(next.reps >= total ? `${next.reps}. That's all ${total}. Well done!` : String(next.reps), { always: true });
         if (event === "lost") say("I can't see you. Step back into view.", { always: true });
         if (event === "found") say("I can see you again.", { always: true });
-        if (event === "recalibrate") say(next.message);
+        if (event === "recalibrate" || event === "moved") say(next.message);
+        if (event === "hand" || event === "handdown") say(next.message, { always: true });
       }
-      const urgent = next.events.some((e) => e === "lost" || e === "found" || e === "rep" || e === "calibrated");
+      const urgent = next.events.some((e) => URGENT.has(e));
       show(next.message, next.tone, urgent);
       const key = `${next.phase}|${next.reps}|${next.lost}|${Math.round(next.calibration * 10)}`;
       if (key !== last) {
         last = key;
         setView(next);
       }
-      if (next.phase === "done") finish(false);
+      if (next.phase === "done") finish(next.handStopped && next.reps < total);
     });
   }, [stage, subscribe, say, show, total, finish]);
 
@@ -192,7 +194,12 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       ) : (
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="flex min-h-56 items-center justify-center [container-type:size]">
-            <CameraView camera={camera} className="w-[min(100cqw,calc(100cqh*16/9))]" />
+            <CameraView
+              camera={camera}
+              guide={stage === "countin" || view.phase === "calibrating"}
+              good={view.calibration > 0}
+              className="w-[min(100cqw,calc(100cqh*16/9))]"
+            />
           </div>
           <StatusPanel
             stage={stage}
@@ -248,6 +255,7 @@ function StatusPanel({ stage, count, reps, total, view, shown, onCameraOff }) {
           <p className="sr-only" aria-live="polite">
             {reps} of {total}
           </p>
+          <p className="mt-3 text-lead text-ink-soft [text-wrap:balance]">To stop, raise one hand above your head.</p>
         </div>
       )}
 

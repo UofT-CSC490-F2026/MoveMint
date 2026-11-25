@@ -63,6 +63,14 @@ describe("calibration", () => {
     }
   });
 
+  it("starts again while they are still walking in, even straight toward the camera", () => {
+    const session = createLiveSession({ exerciseId: "sit_to_stand", target: 3 });
+    session.startCalibration();
+    const { events, view } = run(session, { from: 0, ms: 2500, make: (t) => pose({ size: 0.8 + t / 10000 }) });
+    expect(events).toContain("recalibrate");
+    expect(view.phase).toBe("calibrating");
+  });
+
   it("refuses an exercise with no live counter", () => {
     expect(() => createLiveSession({ exerciseId: "calf_raise", target: 10 })).toThrow(/No live counter/);
   });
@@ -110,6 +118,70 @@ describe("counting", () => {
     expect(session.frameCount).toBe(before);
     session.resume();
     expect(rep(session, during.t).view.reps).toBe(1);
+  });
+});
+
+describe("walking", () => {
+  it("doesn't count bending knees while walking up to the laptop", () => {
+    const { session, t } = calibrated();
+    const near = run(session, { from: t, ms: 400, make: () => pose({ knee: 90, size: 1.2 }) });
+    const at = run(session, { from: near.t, ms: 400, make: () => pose({ knee: 170, size: 1.6 }) });
+    expect(at.view.reps).toBe(0);
+    expect(at.events).toEqual(["moved"]);
+    expect(at.view).toMatchObject({ message: "Go back to your spot, so I can count", tone: "adjust" });
+    const again = run(session, { from: at.t, ms: 400, make: () => pose({ knee: 90, size: 1.6 }) });
+    expect(run(session, { from: again.t, ms: 400, make: () => pose({ size: 1.6 }) }).view.reps).toBe(0); // still at the laptop
+  });
+
+  it("doesn't count walking across, and counts again back at the spot", () => {
+    const { session, t } = calibrated();
+    const away = run(session, { from: t, ms: 400, make: () => pose({ knee: 90, hipX: 0.4 }) });
+    const there = run(session, { from: away.t, ms: 400, make: () => pose({ hipX: 0.25 }) });
+    expect(there.events).toEqual(["moved"]);
+    const back = run(session, { from: there.t, ms: 400, make: () => pose() });
+    const one = rep(session, back.t);
+    expect(one.view.reps).toBe(1);
+    expect(session.summary().reps).toHaveLength(1);
+  });
+
+  it("still counts a rep that leans, looks smaller while seated, or shifts a little", () => {
+    const { session, t } = calibrated();
+    const down = run(session, { from: t, ms: 400, make: () => pose({ knee: 90, hipY: 0.6, hipX: 0.52, size: 0.8 }) });
+    expect(run(session, { from: down.t, ms: 400, make: () => pose({ hipX: 0.52 }) }).view.reps).toBe(1);
+  });
+});
+
+describe("raised hand", () => {
+  it("held above the head, stops the session and leaves the hand out of the recording", () => {
+    const { session, t } = calibrated();
+    const one = rep(session, t);
+    const before = session.frameCount;
+    const up = run(session, { from: one.t, ms: 2000, make: () => pose({ hand: true }) });
+    expect(up.events).toEqual(["hand"]);
+    expect(up.view).toMatchObject({ phase: "done", handStopped: true, reps: 1 });
+    expect(session.frameCount).toBe(before);
+    expect(session.payload({ videoWidth: 1, videoHeight: 1 }, "CPU").client.live_rep_estimate).toBe(1);
+  });
+
+  it("lowered again, it carries on; and it does nothing during calibration", () => {
+    const { session, t } = calibrated();
+    const up = run(session, { from: t, ms: 800, make: () => pose({ hand: true }) });
+    expect(up.view).toMatchObject({ phase: "exercising", message: "Keep your hand up to stop" });
+    const down = run(session, { from: up.t, ms: 600, make: () => pose() });
+    expect(down.events).toEqual(["handdown"]);
+    expect(rep(session, down.t).view.reps).toBe(1);
+
+    const other = createLiveSession({ exerciseId: "sit_to_stand", target: 3 });
+    other.startCalibration();
+    expect(run(other, { from: 0, ms: 2500, make: () => pose({ hand: true }) }).view.phase).toBe("calibrating");
+  });
+
+  it("starts again after a pause", () => {
+    const { session, t } = calibrated();
+    const up = run(session, { from: t, ms: 1000, make: () => pose({ hand: true }) });
+    session.pause();
+    session.resume();
+    expect(run(session, { from: up.t, ms: 1000, make: () => pose({ hand: true }) }).view.phase).toBe("exercising");
   });
 });
 

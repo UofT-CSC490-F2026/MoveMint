@@ -74,14 +74,27 @@ Sit to stand can be done with the camera (the other exercises are counted by tap
 have a live counter). After the safety check and camera setup, `components/session/LiveSession.jsx`
 runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame by frame).
 
+- **Finding the spot:** a body outline follows the person left and right, dashed until they are in
+  place, then solid. Anywhere across the picture is fine while the whole body is in view. One
+  instruction at a time (`lib/framing.js`): step back, come closer, step left/right, or change the
+  laptop angle (screen forward/back when the body would fit but is cut off, or when the camera looks
+  more than 20° up or down; a level table when it leans sideways).
 - **Count-in:** 5 to 1, shown large and spoken. Pause holds it; Carry on starts again from 5.
 - **Calibration:** 3 s standing tall and still (one person, whole body in frame, knees straight,
-  hips not drifting). If they move, sit or step out, it says why and starts again. These 3 s are
+  hips not drifting, not getting bigger or smaller in the picture). If they move, sit or step out, it says why and starts again. These 3 s are
   the start of the recording, as the pipeline expects (`calibration: {start_ms: 0, end_ms: 3000}`).
 - **Live view:** the count in 96px "X of N" with a pulse and the number spoken; one message at a
   time with a Good/Adjust word and icon; "Camera on" always shown; Pause, Stop (asks first),
   "I feel unwell", sound on/off and "Turn camera off" (switches to tapping) always there. If no one
   is seen for 1.5 s it stops counting and says so; a camera failure offers tapping instead.
+- **Walking doesn't count:** a stand-up is counted only if it ends where it began (same size and place
+  in the picture) and not right up at the laptop; otherwise "Go back to your spot, so I can count". The
+  pipeline checks each rep the same way (`a2/pipelines/shared/rep_screen.py`): walking is kept but
+  marked `moved_from_spot` and not usable. Neither tells a squat from a sit-to-stand.
+- **Raised hand:** one hand held above the head for 1.5 s stops the session, as well as the Stop button
+  (never instead of it). Lowering it carries on. The raised hand is left out of the recording.
+- The outline, angle, walking and hand limits are prototype values, not yet tried with different
+  people, rooms or laptops.
 - **Finishing:** 4 s after the target it ends by itself. The camera turns off.
 - **What's sent:** never video. The joint positions (`payload_version` 1, about 5 MB a minute as
   JSON, gzipped by the browser to stay under Lambda's 6 MB request limit) upload to
@@ -193,6 +206,7 @@ field, nothing relies on colour alone.
 | File | Covers |
 |---|---|
 | `auth.test.jsx` | sign in, joining with a code, idle timeout, expired sign-in |
+| `framing.test.jsx` | where to stand, laptop angle, the outline, the raised hand |
 | `session.test.jsx` | an exercise session saving to `/api/results`, "I feel unwell" |
 | `screens.test.jsx` | Help and the emergency contact, Progress, forgot password |
 | `clinician.test.jsx` | patient list, patient detail, plan editor, referral codes |

@@ -5,16 +5,19 @@
 // The first CALIBRATION_MS of the recording is the standing calibration the pipeline expects, so
 // recording starts (or restarts) with calibration: if the person moves, sits or leaves the frame,
 // the calibration and the recording begin again.
-import { checkFraming } from "./framing.js";
+import { checkFraming, spotOf, stoodStill } from "./framing.js";
+import { HAND_NOTICE_MS, createHandStop, handRaised } from "./handStop.js";
 import { STANDING_MIN_DEG, buildPayload, createRepCounter, kneeAngle, landmarkRows } from "./pose.js";
 
 export const COUNT_IN_S = 5;
 export const CALIBRATION_MS = 3000;
 export const LOST_AFTER_MS = 1500; // no single person this long = "I can't see you"
 export const FINISH_AFTER_TARGET_MS = 4000; // reached the target: finish by itself after this
-const STILL_LIMIT = 0.04; // how far the hips may drift during calibration (fraction of the picture)
-
-const HIPS = [23, 24];
+// Walking bends the knees too. A sit-to-stand ends where it began; same limits as
+// a2/pipelines/shared/rep_screen.py (torso lengths). Prototype values.
+const MAX_SIZE_RATIO = 1.3;
+const MAX_RETURN_TORSOS = 0.5;
+const DEFAULT_ASPECT = 16 / 9;
 
 /** Rep counters by exercise. Only exercises with a live counter can be tracked by camera. */
 const COUNTERS = { sit_to_stand: createRepCounter };
@@ -32,7 +35,14 @@ function frameTime(source, now, meta) {
   return now;
 }
 
-const hipMiddle = (points) => ({ x: (points[HIPS[0]].x + points[HIPS[1]].x) / 2, y: (points[HIPS[0]].y + points[HIPS[1]].y) / 2 });
+const roundMs = (ms) => Math.round(ms * 1000) / 1000; // frame times
+
+function sameSpot(before, after, calibrated, aspect) {
+  const ratio = after.torso / before.torso;
+  const moved = Math.hypot((after.x - before.x) * aspect, after.y - before.y) / before.torso;
+  return ratio <= MAX_SIZE_RATIO && ratio >= 1 / MAX_SIZE_RATIO && moved <= MAX_RETURN_TORSOS
+    && after.torso / calibrated.torso <= MAX_SIZE_RATIO; // not right up at the laptop
+}
 
 /**
  * createLiveSession({ exerciseId, target, clock? }) → session with:
@@ -41,10 +51,11 @@ const hipMiddle = (points) => ({ x: (points[HIPS[0]].x + points[HIPS[1]].x) / 2,
  *   pause() / resume()               paused frames are not recorded or counted
  *   payload(video, delegate)         the upload body, from the frames recorded so far
  *   summary()                        what happened, as plain data: each rep and each message shown (below)
- *   view                             { phase, reps, target, message, tone, calibration (0–1), lost, events }
+ *   view                             { phase, reps, target, message, tone, calibration (0–1), lost, handStopped, events }
  * phase: "calibrating" | "exercising" | "done". tone: "good" | "adjust" (never colour alone: the screen
  * also shows a word and an icon). events (this frame only): "calibrated", "rep", "lost", "found",
- * "target", "recalibrate".
+ * "target", "recalibrate", "moved" (a stand-up that was really walking: not counted), "hand" (a hand is
+ * up: keep holding to stop), "handdown" (lowered before that).
  */
 export function createLiveSession({ exerciseId, target, clock = () => new Date() }) {
   if (!canTrackLive(exerciseId)) throw new Error(`No live counter for ${exerciseId}`);
@@ -60,6 +71,12 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
   let paused = false;
   let reps = 0;
   let targetAt = null;
+  let spot = null; // calibrated standing place
+  let standing = null; // where they last stood, before this rep
+  let standUps = 0; // every stand-up the counter saw, counted or not
+  let hand = createHandStop();
+  let handNoticed = false;
+  let handStopped = false;
   let sessionId = null;
   let message = "Stand tall and still beside your chair";
   let tone = "adjust";
@@ -76,7 +93,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
     feedbackLog.push({ atMs: at(t), text, tone: noteTone });
   }
 
-  const view = (events = []) => ({ phase, reps, target, message, tone, calibration, lost, paused, events });
+  const view = (events = []) => ({ phase, reps, target, message, tone, calibration, lost, paused, handStopped, events });
 
   function restartCalibration(reason) {
     frames = [];
@@ -90,7 +107,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
   function record(result, t) {
     const single = result.landmarks.length === 1;
     frames.push({
-      t_ms: Math.round((t - t0) * 1000) / 1000,
+      t_ms: roundMs(t - t0),
       n_poses: result.landmarks.length,
       image: single ? landmarkRows(result.landmarks[0]) : null,
       world: single ? landmarkRows(result.worldLandmarks[0]) : null,
@@ -135,13 +152,13 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
           restartCalibration("Stand up tall and stay still");
           return view(events);
         }
-        const hips = hipMiddle(result.landmarks[0]);
-        if (stillFrom && Math.hypot(hips.x - stillFrom.x, hips.y - stillFrom.y) > STILL_LIMIT) {
+        const here = spotOf(result.landmarks[0]);
+        if (stillFrom && !stoodStill(stillFrom, here)) {
           events.push("recalibrate");
           restartCalibration("Stay still for a moment");
           return view(events);
         }
-        stillFrom ??= hips;
+        stillFrom ??= here;
         if (t0 === null) {
           t0 = t;
           capturedAt = clock().toISOString(); // when these frames began (calibration may have restarted)
@@ -152,6 +169,8 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         tone = "good";
         if (t - t0 >= CALIBRATION_MS) {
           phase = "exercising";
+          spot = here;
+          standing = here;
           message = "Now begin";
           calibratedAt = at(t);
           note(t, message, tone);
@@ -181,9 +200,44 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         note(t, message, tone);
         events.push("found");
       }
-      const before = reps;
-      reps = counter.current.update(knee, t - t0);
-      if (reps > before) {
+      const points = result.landmarks[0];
+      const raised = hand.update(handRaised(points), t);
+      if (raised.done) {
+        // Leave out the raised hand and whatever follows, such as walking back to the laptop.
+        const cut = roundMs(raised.startedAt - t0);
+        frames = frames.filter((frame) => frame.t_ms < cut);
+        handStopped = true;
+        phase = "done";
+        return view(events);
+      }
+      if (!handNoticed && raised.held >= HAND_NOTICE_MS) {
+        handNoticed = true;
+        message = "Keep your hand up to stop";
+        tone = "adjust";
+        note(t, message, tone);
+        events.push("hand");
+      } else if (handNoticed && raised.startedAt === null) {
+        handNoticed = false;
+        message = "Keep going";
+        tone = "good";
+        note(t, message, tone);
+        events.push("handdown");
+      }
+
+      const here = spotOf(points);
+      const aspect = meta.width > 0 && meta.height > 0 ? meta.width / meta.height : DEFAULT_ASPECT;
+      const seenBefore = standUps;
+      standUps = counter.current.update(knee, t - t0);
+      const stoodUp = standUps > seenBefore;
+      const inPlace = !stoodUp || sameSpot(standing, here, spot, aspect);
+      if (counter.current.state === "standing" && knee > STANDING_MIN_DEG) standing = here;
+      if (!inPlace) {
+        message = "Go back to your spot, so I can count";
+        tone = "adjust";
+        note(t, message, tone);
+        events.push("moved");
+      } else if (stoodUp) {
+        reps += 1;
         events.push("rep");
         message = reps >= target ? `${reps}. That’s all ${target}. Well done!` : `${reps}`;
         tone = "good";
@@ -206,6 +260,8 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
     resume() {
       paused = false;
       lostSince = null;
+      hand = createHandStop();
+      handNoticed = false;
       return view();
     },
     finish() {

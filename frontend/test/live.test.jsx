@@ -89,6 +89,22 @@ describe("live camera session", () => {
     expect(onFinish.mock.calls[0][0]).toMatchObject({ stoppedEarly: true, recording: { payload: null, liveReps: 0 } });
   });
 
+  it("a hand held above the head finishes early; the Stop button is still there", () => {
+    vi.useFakeTimers();
+    const camera = fakeCamera();
+    const { onFinish } = show(camera);
+    countIn();
+    camera.feed(3100, () => pose());
+    expect(screen.getByText("To stop, raise one hand above your head.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /stop/i })).toBeInTheDocument();
+    sitThenStand(camera);
+    camera.feed(800, () => pose({ hand: true }));
+    expect(screen.getByText("Keep your hand up to stop")).toBeInTheDocument();
+    camera.feed(1200, () => pose({ hand: true }));
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(onFinish.mock.calls[0][0]).toMatchObject({ stoppedEarly: true, sides: [{ side: null, reps: 1, seconds: 0 }] });
+  });
+
   it("Pause holds the count-in; Carry on starts it again from 5", () => {
     vi.useFakeTimers();
     const camera = fakeCamera();

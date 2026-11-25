@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { PoseLandmarker } from "@mediapipe/tasks-vision";
 import { CameraIcon } from "../Icons.jsx";
+import { bodyOutline, outlineCentre } from "../../lib/bodyOutline.js";
 
 // Body joints only: shoulders, elbows, wrists, hips, knees, ankles (no face, hand or foot detail).
 const BODY_POINTS = new Set([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]);
@@ -8,11 +9,40 @@ const BODY_LINES = PoseLandmarker.POSE_CONNECTIONS.filter(({ start, end }) => BO
 const INK = "#102341"; // --color-ink
 const GROUND = "#f5f1e6"; // --color-ground
 const VISIBLE = 0.5;
+const FOLLOW = 0.2; // how quickly the outline follows the person, per frame
 
 const shown = (point) => (point.visibility ?? 1) >= VISIBLE;
 
-/** Ground-coloured skeleton with an ink edge, so it reads on light and dark rooms alike. */
-function drawSkeleton(canvas, video, result) {
+/**
+ * Where to stand: a body outline that follows the person left and right. Dashed until they are in place,
+ * then solid (never colour alone). Ink under ground, like the skeleton.
+ */
+function drawOutline(context, centre, good) {
+  const { width, height } = context.canvas;
+  const { head, body } = bodyOutline(centre, width, height);
+  const line = Math.max(4, height / 110);
+  context.save();
+  context.lineJoin = "round";
+  context.beginPath();
+  body.forEach(([x, y], index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+  context.closePath();
+  context.moveTo(head.x + head.radius, head.y);
+  context.arc(head.x, head.y, head.radius, 0, Math.PI * 2);
+  context.globalAlpha = 0.6;
+  context.strokeStyle = INK;
+  context.lineWidth = line * 2;
+  context.stroke();
+  context.globalAlpha = 1;
+  context.strokeStyle = GROUND;
+  context.lineWidth = line;
+  if (!good) context.setLineDash([line * 4, line * 2.5]);
+  context.stroke();
+  context.restore();
+}
+
+/** The outline (when there is a guide), then a ground-coloured skeleton with an ink edge, so it reads on
+ * light and dark rooms alike. */
+function draw(canvas, video, result, guide) {
   if (!canvas || !video?.videoWidth) return;
   if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
     canvas.width = video.videoWidth;
@@ -22,6 +52,7 @@ function drawSkeleton(canvas, video, result) {
   if (!context) return; // no 2D canvas (e.g. tests)
   const { width, height } = canvas;
   context.clearRect(0, 0, width, height);
+  if (guide) drawOutline(context, guide.centre, guide.good);
   if (result.landmarks.length !== 1) return;
 
   const points = result.landmarks[0];
@@ -59,41 +90,23 @@ function drawSkeleton(canvas, video, result) {
   }
 }
 
-/** Where to stand: a tall frame in the middle of the view. Solid when the body is in place. */
-function StandHere({ good }) {
-  return (
-    <svg
-      viewBox="0 0 160 90"
-      preserveAspectRatio="xMidYMid meet"
-      className="pointer-events-none absolute inset-0 size-full"
-      aria-hidden="true"
-    >
-      <rect x="56" y="4" width="48" height="82" rx="10" fill="none" stroke={INK} strokeOpacity="0.6" strokeWidth="2.6" />
-      <rect
-        x="56"
-        y="4"
-        width="48"
-        height="82"
-        rx="10"
-        fill="none"
-        stroke={GROUND}
-        strokeWidth="1.3"
-        strokeDasharray={good ? undefined : "5 3.5"}
-      />
-    </svg>
-  );
-}
-
 /**
- * The live camera, mirrored like a mirror, with the skeleton drawn over it.
+ * The live camera, mirrored like a mirror, with the skeleton (and, with guide, the outline) drawn over it.
  * The "Camera on" badge is always shown while the view is on screen.
  */
 export default function CameraView({ camera, guide = false, good = false, className = "w-full" }) {
   const canvasRef = useRef(null);
+  const guideRef = useRef({ centre: 0.5 });
+  Object.assign(guideRef.current, { on: guide, good }); // read on every frame
   const { attach, subscribe, videoRef } = camera;
 
   useEffect(
-    () => subscribe((result) => drawSkeleton(canvasRef.current, videoRef.current, result)),
+    () =>
+      subscribe((result) => {
+        const outline = guideRef.current;
+        outline.centre += (outlineCentre(result) - outline.centre) * FOLLOW;
+        draw(canvasRef.current, videoRef.current, result, outline.on ? outline : null);
+      }),
     [subscribe, videoRef],
   );
 
@@ -104,7 +117,6 @@ export default function CameraView({ camera, guide = false, good = false, classN
     >
       <video ref={attach} playsInline muted className="absolute inset-0 size-full -scale-x-100 object-cover" />
       <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 size-full -scale-x-100 object-cover" />
-      {guide && <StandHere good={good} />}
       <figcaption className="absolute left-4 top-4 flex items-center gap-2 rounded-control bg-ink px-4 py-2 text-body font-bold text-ground">
         <CameraIcon className="size-7" />
         Camera on

@@ -5,10 +5,10 @@ import CameraView from "./CameraView.jsx";
 import ReadAloudButton from "./ReadAloudButton.jsx";
 import SoundToggle from "./SoundToggle.jsx";
 import { ArrowIcon, CameraIcon, CheckIcon, ClearSpaceIcon, HelpIcon, LockIcon } from "../Icons.jsx";
-import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness } from "../../lib/framing.js";
+import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodStill } from "../../lib/framing.js";
 import { speak, stopSpeaking } from "../../lib/speech.js";
 
-const SEEN_HOLD_MS = 1500; // the body must be in place this long before we confirm
+const SEEN_HOLD_MS = 1500; // the body must be in place and still this long before we confirm
 const SETTLE_MS = 800; // a new instruction must hold this long before it replaces the one on screen
 const REPEAT_MS = 8000; // repeat an unchanged instruction aloud this often (the patient is across the room)
 const ADVANCE_MS = 2500; // after "I can see you", move on to the count-in
@@ -154,7 +154,7 @@ function SetupPicture({ className = "" }) {
   );
 }
 
-const INITIAL = { ok: false, code: "start", message: "Step back and stand in the frame" };
+const INITIAL = { ok: false, code: "start", message: "Step back and stand in the outline" };
 
 function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, leaveLabel }) {
   const [status, setStatus] = useState(INITIAL);
@@ -173,6 +173,7 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, leaveLab
     let pendingSince = 0;
     let shown = INITIAL.code;
     let okSince = null;
+    let stillFrom = null;
     let lastLightCheck = -Infinity;
     let dark = false;
     let done = false;
@@ -193,7 +194,12 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, leaveLab
         shown = framing.code;
         setStatus(framing);
       }
-      okSince = framing.ok ? (okSince ?? now) : null;
+      const here = framing.ok ? spotOf(result.landmarks[0]) : null;
+      if (!here || !stillFrom || !stoodStill(stillFrom, here)) {
+        // Not in place yet, or still walking in: start waiting again.
+        okSince = framing.ok ? now : null;
+        stillFrom = here;
+      }
       if (okSince !== null && now - okSince >= SEEN_HOLD_MS) {
         done = true;
         setConfirmed(true);

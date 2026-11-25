@@ -20,6 +20,7 @@ from a2.pipelines.shared.calibration import apply_rotation, calibrate, reject_im
 from a2.pipelines.shared.config import FrontendConfig, GoldConfig, PROJECT_ROOT, PipelineConfig
 from a2.pipelines.shared.features import REQUIRED_JOINTS
 from a2.pipelines.shared.gold_schema import LABEL_COLUMNS, REP_FEATURES_SCHEMA, SESSION_REP_FEATURES_SCHEMA
+from a2.pipelines.shared.rep_screen import NOT_IN_PLACE, aspect_ratio, stays_in_place
 from a2.pipelines.shared.segmentation import segment_frames, segment_reps, standing_threshold
 from a2.pipelines.tests.frontend_fixtures import session_payload
 from a2.pipelines.tests.gold_fixtures import write_silver
@@ -211,6 +212,54 @@ class SegmentationTests(unittest.TestCase):
         self.assertEqual(standing_threshold(120.0), 130.0)
 
 
+def image_frames(path, *, seconds=2.0, fps=30):
+    """Frames from path(progress) -> (hip_x, hip_y, torso, ankle_x) in image units; ankles below the hips."""
+    frames = []
+    for i in range(int(seconds * fps)):
+        hip_x, hip_y, torso, ankle_x = path(i / (seconds * fps - 1))
+        joints = {11: (hip_x, hip_y - torso), 12: (hip_x, hip_y - torso), 23: (hip_x, hip_y), 24: (hip_x, hip_y),
+                  27: (ankle_x, hip_y + torso), 28: (ankle_x, hip_y + torso)}
+        frames.append({"timestamp_ms": round(i * 1000 / fps), "image_landmarks": [
+            {"joint_id": j, "x": x, "y": y, "visibility": 0.9} for j, (x, y) in joints.items()]})
+    return frames
+
+
+class RepScreenTests(unittest.TestCase):
+    @staticmethod
+    def dip(progress):
+        return float(np.sin(np.pi * progress))
+
+    def test_sitting_and_leaning_in_place_is_kept(self):
+        # The hips drop and move back, the torso looks shorter, and a foot shifts a little.
+        for back, shift in ((0.0, 0.0), (0.25, 0.0), (0.0, 0.1)):
+            frames = image_frames(lambda p: (0.5 - back * self.dip(p), 0.5 + 0.15 * self.dip(p),
+                                             0.3 - 0.1 * self.dip(p), 0.5 + shift * self.dip(p)))
+            self.assertIs(stays_in_place(frames), True)
+
+    def test_walking_is_not_a_rep(self):
+        for path in (lambda p: (0.5, 0.5, 0.3 + 0.25 * p, 0.5),  # to the camera
+                     lambda p: (0.5, 0.5, 0.3 - 0.12 * p, 0.5),  # away from it
+                     lambda p: (0.2 + 0.5 * p, 0.5, 0.3, 0.2 + 0.5 * p),  # across the picture
+                     lambda p: (0.5, 0.5, 0.3 + 0.25 * self.dip(p), 0.5),  # to the camera and back
+                     lambda p: (0.2 + 0.5 * self.dip(p), 0.5, 0.3, 0.2 + 0.5 * self.dip(p))):  # across and back
+            self.assertIs(stays_in_place(image_frames(path)), False)
+
+    def test_seated_start_is_not_mistaken_for_approaching(self):
+        frames = image_frames(lambda p: (0.5, 0.65 - 0.15 * self.dip(p), 0.2 + 0.1 * self.dip(p), 0.5))
+        self.assertIs(stays_in_place(frames, standing_start=False), True)
+
+    def test_unknown_without_image_landmarks(self):
+        self.assertIsNone(stays_in_place([{"timestamp_ms": 0, "image_landmarks": None}]))
+        hidden = image_frames(lambda p: (0.5, 0.5, 0.3, 0.5))
+        for frame in hidden:
+            for point in frame["image_landmarks"]:
+                point["visibility"] = 0.1
+        self.assertIsNone(stays_in_place(hidden))
+        self.assertEqual(aspect_ratio({"video_width": 1280, "video_height": 720}), 1280 / 720)
+        for client in (None, {}, {"video_width": True, "video_height": 1}, {"video_width": 0, "video_height": 0}):
+            self.assertEqual(aspect_ratio(client), 1.0)
+
+
 class FrontendGoldTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -240,6 +289,20 @@ class FrontendGoldTests(unittest.TestCase):
         self.assertEqual(self.read(paths, "rep_baselines")[0]["n_reps_used"], 3)
         self.assertEqual(len(self.read(paths, "session_calibrations")), 2)
         self.assertEqual((self.root / "gold/LATEST").read_text().strip(), Path(paths["rep_baselines"]).parent.name)
+
+    def test_walking_is_kept_but_flagged_and_never_a_baseline(self):
+        payload = session_payload(3, session_id="sess-walk", participant_id="user-2")
+        for frame in payload["frames"]:  # the second rep grows in the picture, as if approaching
+            grow = 1 + max(0.0, (frame["t_ms"] - 9000) / 1500)
+            frame["image"] = [[0.5 + (x - 0.5) * grow, 0.45 + (y - 0.45) * grow, *rest]
+                              for x, y, *rest in frame["image"]]
+        land_payload(json.dumps(payload), self.root / "walk")
+        run_dir, _ = run_silver([self.root / "walk"], self.root / "silver", now=NOW)
+        paths = run_gold(run_dir, self.root / "gold", now=NOW)
+        rows = self.read(paths, "session_rep_features")
+        self.assertEqual([row["exclusion_reason"] for row in rows], [None, NOT_IN_PLACE, NOT_IN_PLACE])
+        self.assertEqual([row["is_usable"] for row in rows], [True, False, False])
+        self.assertEqual(self.read(paths, "rep_baselines")[0]["n_reps_used"], 1)
 
     def test_feature_columns_match_training_gold(self):
         training = [f for f in REP_FEATURES_SCHEMA if f.name not in LABEL_COLUMNS]

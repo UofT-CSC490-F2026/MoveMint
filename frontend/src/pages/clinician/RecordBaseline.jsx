@@ -14,6 +14,7 @@ const EXCLUSIONS = {
   too_short: "Too quick to measure",
   low_detection_rate: "Body not seen well enough",
   missing_joint: "Part of the body out of view",
+  moved_from_spot: "Moved away from their spot",
 };
 
 /**

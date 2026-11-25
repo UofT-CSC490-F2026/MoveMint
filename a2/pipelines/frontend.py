@@ -35,6 +35,7 @@ from .shared.gold_schema import (
     REP_BASELINE_SCHEMA, SEGMENTATION_METHOD, SESSION_CALIBRATION_SCHEMA, SESSION_REP_FEATURES_SCHEMA,
 )
 from .shared.gold_validation import validate_baselines, validate_calibrations, validate_session_features
+from .shared.rep_screen import NOT_IN_PLACE, SCREEN_CONSTANTS, aspect_ratio, stays_in_place
 from .shared.segmentation import SEGMENTATION_CONSTANTS, segment_frames, standing_threshold
 
 
@@ -114,11 +115,15 @@ def _recording_rows(recording, frames, source, metadata, gold_run_id):
     if exercise_id is None:
         raise ValueError(f"{recording['recording_id']}: unknown exercise_id {recording['exercise_id']!r}")
     pose_model_version = f"{metadata['pose_model_version']}|silver_v{metadata['schema_version']}"
+    aspect = aspect_ratio(source.get("client"))
     rows = []
     for rep_index, segment in enumerate(segments):
         rep = [frame for frame in rotated
                if segment["start_frame"] <= frame["frame_index"] < segment["end_frame"]]
         values, _ = compute_rep_features(rep, segment["start_ms"], segment["end_ms"])
+        # Keep the row but flag it: walking to the camera is not a sit-to-stand.
+        if stays_in_place(rep, aspect=aspect, standing_start=values["start_posture"] != "seated") is False:
+            values.update(is_usable=False, exclusion_reason=NOT_IN_PLACE)
         rows.append({
             "recording_id": recording["recording_id"],
             "rep_index": rep_index,
@@ -210,6 +215,7 @@ def run_gold(silver_run_dir, gold_uri, *, baselines=None, filesystem=None, now=N
         "baselines_source": "carried forward + first_n_reps" if baselines else "first_n_reps",
         **{f"feature_{key}": value for key, value in FEATURE_CONSTANTS.items()},
         **{f"segmentation_{key}": value for key, value in SEGMENTATION_CONSTANTS.items()},
+        **{f"screen_{key}": value for key, value in SCREEN_CONSTANTS.items()},
         **{f"calibration_{key}": value for key, value in CALIBRATION_CONSTANTS.items()},
     }
     out_fs, output = resolve_filesystem(gold_uri, filesystem)
