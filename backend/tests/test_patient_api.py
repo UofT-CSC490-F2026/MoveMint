@@ -205,7 +205,8 @@ def test_emergency_contact(patient_client):
     saved = patient_client.put("/api/me/emergency-contact",
                                json={"name": "  Daniel ", "phone": "+1 (416) 555-0142", "relationship": "Son"})
     assert saved.status_code == 200
-    assert saved.json() == {"name": "Daniel", "phone": "+1 (416) 555-0142", "relationship": "Son"}
+    assert saved.json() == {"name": "Daniel", "phone": "+1 (416) 555-0142", "relationship": "Son",
+                            "textWhenUnwell": False}  # off until the patient agrees
     assert patient_client.get("/api/me/emergency-contact").json()["relationship"] == "Son"
     assert patient_client.delete("/api/me/emergency-contact").json() is None
     assert patient_client.get("/api/me/emergency-contact").json() is None

@@ -90,17 +90,50 @@ ISO 8601 in UTC.
 |---|---|---|
 | `getToday()` | `GET /api/today` | `{date, timezone, patient: {firstName}, plan: [{id, exerciseId, target, minutes, status, result?}]}`, the mock's shape plus `id`, `date`, `timezone` |
 | `saveExerciseResult(result)` | `POST /api/results` → 201 | Same body the mock gets (`exerciseId, kind, mode, target, sides, stoppedEarly, startedAt, endedAt, feeling`) plus `planIndex` **or** `planItemId`. Camera results also send:<br>• `sessionId`: an upload of theirs, once it has gone through<br>• `recordingId`: the recording's own id. If the upload arrives first or later, it is linked to this result by that id<br>• `liveSummary`: `{version: 1, recordingId, calibrationMs, liveReps, reps: [{rep, atMs, durationMs}], feedback: [{atMs, text, tone}]}`, what the browser counted and said<br>Returns today's plan, updated, like the mock |
-| `reportUnwell(report)` | `POST /api/alerts/unwell` → 201 | `{exerciseId?, planIndex?/planItemId?, sides?, note?}`. Always saved, even with a stale plan reference. Returns `{id, reportedAt, alertSent: false, careTeam, emergencyContact}` |
-| (new) | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | `{name, phone, relationship?}` or `null`; phone is 7–15 digits |
+| `reportUnwell(report)` | `POST /api/alerts/unwell` → 201 | `{exerciseId?, planIndex?/planItemId?, sides?, note?}`. Always saved, even with a stale plan reference. Then alerts go out (below). Returns `{id, reportedAt, alertSent, alerts: [{to, channel, status, sentAt, error}], careTeam, emergencyContact}` |
+| (new) | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | `{name, phone, relationship?, textWhenUnwell?}` or `null`; phone is 7–15 digits. `textWhenUnwell` is the patient's consent to text the contact when they feel unwell. It's off for a new contact, left unchanged when not sent, and reset when the contact is removed |
 | (new) | `PUT /api/me/timezone` | `{timezone}`: an IANA name such as `America/Toronto`. Changes which calendar day results count for; past results keep their exact times |
 | (new) | `GET /api/me/progress?days=28` | `days: [{date, planned, done, extra, unwell}]` oldest first, `totals` (adherence = done ÷ planned, `null` with nothing planned), `byExercise`, `lastActivityAt`. An exercise counts as planned only from the day it was introduced in clinic (see Baselines) |
 
 Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `unknown_session`,
 `invalid_request` (422).
 
-`alertSent` is honestly `false`: unwell reports are recorded for the care team, but nobody is
-notified yet (alert delivery is a cloud-track step). The frontend's "We have let your care team know"
-should change to match until then. `kind: "walk"` isn't accepted yet (the frontend registry allows it,
+**"I feel unwell" alerts** (`app/notify.py`):
+- **Who is told:**
+  - The patient's clinician, by email to `users.alert_email`. It's set with
+    `admin add-clinician ... --email`; running that again updates it.
+  - The emergency contact, by text, only if the patient agreed (`textWhenUnwell`).
+- **What they're told:** the clinician's email says when it happened, during which exercise, the
+  patient's note, the emergency contact's details, and to acknowledge it in MoveMint. The text only
+  says the patient reported feeling unwell, and when.
+- **How it's sent:** alerts are written to the `alerts` table (an outbox) and sent straight away. A
+  sending failure never fails the report.
+- **`NOTIFY_MODE`:**
+  - `off` (default): recorded, nothing sent
+  - `log`: written to the log
+  - `aws`: SES email from `NOTIFY_FROM_EMAIL`, and SNS texts
+- **Statuses:**
+  - `sent`: handed to SES or SNS
+  - `logged`: written to the log only
+  - `pending`: off mode, or not tried yet
+  - `failed`: tried and failed; retried later
+  - `skipped`: no clinician email, or a number that can't be texted. North American 10-digit numbers
+    and `+` international numbers are textable.
+- **`alertSent`** is `true` only if something was really `sent`.
+- **Retries:** failed and pending alerts are retried by the migrate handler's
+  `{"command": "send-alerts"}`, up to 5 tries and for 24 hours. Run it every few minutes on a schedule.
+- **Clinicians:** each report in the patient detail lists its `alerts`.
+
+**For the cloud track:**
+- Verify the `NOTIFY_FROM_EMAIL` sender in SES, and request production access, or SES only sends to
+  verified addresses.
+- Allow `ses:SendEmail` and `sns:Publish` for the Lambda role.
+- Give the Lambda (in the VPC) a route to SES and SNS: VPC endpoints or a NAT.
+- Schedule `send-alerts`, for example with an EventBridge rule every 5 minutes.
+- SMS in Canada may need an origination number registered in SNS.
+- boto3 comes with the Lambda Python runtime; add it to the image if yours is custom.
+
+`kind: "walk"` isn't accepted yet (the frontend registry allows it,
 but no exercise uses it); it needs a `steps` target first.
 
 ## Clinician endpoints
@@ -191,6 +224,8 @@ Once that's in, `SessionProcessor.process` passes the two lists through. That's 
 | `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID` | — | Which pool and app client to trust |
 | `COGNITO_JWKS_FILE` | fetched from Cognito | Bundled public keys (for Lambda in the VPC) |
 | `ORIGIN_SECRET` | unset (off) | When set, every request needs this value in `X-Origin-Secret` (CloudFront adds it), so a public function URL only answers CloudFront |
+| `NOTIFY_MODE` | `off` | Unwell alerts: `off` (recorded only), `log` (written to the log), `aws` (SES + SNS) |
+| `NOTIFY_FROM_EMAIL` | — | The SES-verified sender, for `NOTIFY_MODE=aws` |
 | `ALLOW_SEED` | unset | `true` lets the migrate handler's `seed` command run (dev only) |
 | `FRONTEND_CONFIG` | `a2/envs/.env.configs.local` | `.env` file with the `FRONTEND_*` paths; `none` = environment only (Lambda) |
 | `FRONTEND_*_URI` | from that file | Override landing / silver / gold locations (local paths or `s3://`) |
@@ -207,6 +242,7 @@ Once that's in, `SessionProcessor.process` passes the two lists through. That's 
 | `plan_items` | one exercise in a patient's plan: target reps *or* seconds, minutes, active dates |
 | `exercise_results` | what `saveExerciseResult()` sends: sides, mode, feeling. Camera results also have `session_id` (the upload), `recording_id` and `live_summary` |
 | `unwell_reports` | what `reportUnwell()` sends |
+| `alerts` | each email or text about an unwell report: recipient, channel, destination, the exact text, status, attempts, last error |
 | `sessions` | index of camera uploads; `summary` is the exact `POST /api/sessions` response; `purpose` home or baseline, `recorded_by` the clinician for baselines |
 | `baselines` | an exercise introduced in clinic: method (camera, in_person, carried_over), the approved session, approver, `replaced_at` |
 

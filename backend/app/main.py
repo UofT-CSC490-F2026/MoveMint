@@ -56,6 +56,7 @@ from .auth import Auth
 from .config import Settings
 from .db import make_sessionmaker
 from .deps import ApiError, get_current_user, get_db, require_clinician, require_patient
+from .notify import make_sender
 from .sessions import MAX_BODY_BYTES, SessionProcessor
 
 LOGGER = logging.getLogger("movemint.api")
@@ -164,6 +165,7 @@ def create_app(settings=None, processor=None, engine=None):
     app.state.settings = settings
     app.state.auth = Auth(settings)
     app.state.processor = processor
+    app.state.sender = make_sender(settings)  # how "I feel unwell" alerts go out (notify.py)
     # Built on first use (see deps.get_db), so a Lambda cold start opens no connection.
     app.state.sessionmaker = make_sessionmaker(engine) if engine is not None else None
 

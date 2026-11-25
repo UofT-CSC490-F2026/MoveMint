@@ -26,7 +26,9 @@ from sqlalchemy import func, select
 
 from .baselines import baselines_overview, current_baselines
 from .deps import ApiError, get_db, require_clinician
-from .models import ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport, User
+from .models import (Alert, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
+                     User)
+from .notify import alert_view
 from . import patient_api
 from .patient_api import (EXERCISE_ID, CamelModel, Target, active_items, as_utc, contact_view, progress_view,
                           result_view, target_view)
@@ -74,11 +76,20 @@ def unacknowledged_count(db, patient_id):
                      .where(UnwellReport.patient_id == patient_id, UnwellReport.acknowledged_at.is_(None)))
 
 
-def report_view(report, acknowledger=None):
+def report_view(report, acknowledger=None, alerts=()):
     return {"id": report.id, "reportedAt": as_utc(report.reported_at), "exerciseId": report.exercise_id,
             "planItemId": report.plan_item_id, "details": report.details,
             "acknowledgedAt": as_utc(report.acknowledged_at),
-            "acknowledgedBy": {"id": str(acknowledger.id), "firstName": acknowledger.first_name} if acknowledger else None}
+            "acknowledgedBy": {"id": str(acknowledger.id), "firstName": acknowledger.first_name} if acknowledger else None,
+            "alerts": [alert_view(a) for a in alerts]}
+
+
+def alerts_by_report(db, report_ids):
+    rows = db.scalars(select(Alert).where(Alert.unwell_report_id.in_(report_ids)).order_by(Alert.id)) if report_ids else []
+    grouped = {}
+    for alert in rows:
+        grouped.setdefault(alert.unwell_report_id, []).append(alert)
+    return grouped
 
 
 def authors(db, rows, attribute="author_id"):
@@ -206,6 +217,7 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
     acknowledgers = {u.id: u for u in db.scalars(select(User).where(
         User.id.in_({r.acknowledged_by for r in report_rows if r.acknowledged_by})))}
     unacknowledged = unacknowledged_count(db, user.id)
+    alerts = alerts_by_report(db, [r.id for r in report_rows])
     return {
         "patient": {"id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
                     "joinedAt": as_utc(user.created_at)},
@@ -217,7 +229,8 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
         "progress": progress,
         "recentResults": [{**result_view(r), "planItemId": r.plan_item_id,
                            "measured": measured_view(summaries.get(r.session_id))} for r in results],
-        "unwellReports": [report_view(r, acknowledgers.get(r.acknowledged_by)) for r in report_rows],
+        "unwellReports": [report_view(r, acknowledgers.get(r.acknowledged_by), alerts.get(r.id, ()))
+                          for r in report_rows],
         "notes": recent_notes(db, user.id, 20),
         "planHistory": recent_changes(db, user.id, 10),
         "baselines": baselines_overview(db, user.id, list(dict.fromkeys(
@@ -318,7 +331,7 @@ def acknowledge_unwell(patient_id: uuid.UUID, report_id: int, clinician=Depends(
         report.acknowledged_by = clinician.id
         db.commit()
     acknowledger = db.get(User, report.acknowledged_by) if report.acknowledged_by else None
-    return {"report": report_view(report, acknowledger), "unacknowledgedUnwell": unacknowledged_count(db, user.id)}
+    return {"report": report_view(report, acknowledger, alerts_by_report(db, [report.id]).get(report.id, ())), "unacknowledgedUnwell": unacknowledged_count(db, user.id)}
 
 
 class NoteIn(CamelModel):

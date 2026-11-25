@@ -1,0 +1,219 @@
+"""'I feel unwell' alerts: who is told, what they're told, and how it's sent.
+
+When a patient reports feeling unwell (patient_api.report_unwell), alerts are written to the alerts
+table (an outbox) and sent straight away:
+  - their clinician, by email (users.alert_email), always if they have one;
+  - their emergency contact, by text, only if the patient agreed (patients.text_contact_when_unwell).
+
+How they're sent is NOTIFY_MODE (config.py):
+  off  record them only; nothing leaves the server (the default, so nothing is sent by accident)
+  log  write each message to the log instead of sending it (local development)
+  aws  email with Amazon SES (from NOTIFY_FROM_EMAIL) and text with Amazon SNS
+
+Failed alerts are retried by the "send-alerts" command (migrate.py), for a schedule to run. Messages
+carry no more health detail than needed: the clinician gets what was reported; the emergency contact
+only that the patient said they feel unwell and the time.
+"""
+
+from datetime import timedelta
+import logging
+import re
+from zoneinfo import ZoneInfo
+
+from fastapi import Request
+from sqlalchemy import select
+
+from .models import Alert, User
+
+LOGGER = logging.getLogger("movemint.notify")
+MAX_ATTEMPTS = 5
+RETRY_WINDOW = timedelta(hours=24)  # older alerts aren't retried: the moment has passed
+
+
+# ------------------------------------------------------------------------------------------------ senders
+
+class SendError(Exception):
+    pass
+
+
+class OffSender:
+    """NOTIFY_MODE=off: nothing is sent; alerts stay pending (and are honestly reported as not sent)."""
+
+    mode = "off"
+
+    def send(self, alert):
+        return None
+
+
+class LogSender:
+    mode = "log"
+
+    def send(self, alert):
+        LOGGER.info("ALERT (not sent, NOTIFY_MODE=log) %s by %s to %s: %s%s", alert.recipient, alert.channel,
+                    alert.destination, f"[{alert.subject}] " if alert.subject else "", alert.body)
+        return "logged"
+
+
+class AwsSender:
+    """SES for email, SNS for text. Clients are made on first use (boto3 comes with the Lambda runtime)."""
+
+    mode = "aws"
+
+    def __init__(self, from_email, *, ses=None, sns=None):
+        if not from_email:
+            raise ValueError("NOTIFY_MODE=aws needs NOTIFY_FROM_EMAIL (a verified SES sender)")
+        self.from_email = from_email
+        self._ses, self._sns = ses, sns
+
+    def _client(self, name):
+        import boto3
+        from botocore.config import Config
+
+        return boto3.client(name, config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 2}))
+
+    def send(self, alert):
+        try:
+            if alert.channel == "email":
+                self._ses = self._ses or self._client("ses")
+                self._ses.send_email(
+                    Source=self.from_email, Destination={"ToAddresses": [alert.destination]},
+                    Message={"Subject": {"Data": alert.subject or "MoveMint", "Charset": "UTF-8"},
+                             "Body": {"Text": {"Data": alert.body, "Charset": "UTF-8"}}})
+            else:
+                self._sns = self._sns or self._client("sns")
+                self._sns.publish(PhoneNumber=alert.destination, Message=alert.body, MessageAttributes={
+                    "AWS.SNS.SMS.SMSType": {"DataType": "String", "StringValue": "Transactional"}})
+        except Exception as exc:  # boto3/botocore errors, timeouts: retried later
+            raise SendError(f"{type(exc).__name__}: {exc}") from exc
+        return "sent"
+
+
+def make_sender(settings):
+    if settings.notify_mode == "aws":
+        return AwsSender(settings.notify_from_email)
+    if settings.notify_mode == "log":
+        return LogSender()
+    return OffSender()
+
+
+def get_sender(request: Request):
+    return request.app.state.sender
+
+
+# ----------------------------------------------------------------------------------------------- messages
+
+def textable(phone):
+    """A phone number as E.164 for texting (+14165550142), or None. Plain 10-digit numbers are North American."""
+    if not phone:
+        return None
+    digits = re.sub(r"\D", "", phone)
+    if phone.strip().startswith("+"):
+        return f"+{digits}" if 8 <= len(digits) <= 15 else None
+    if len(digits) == 10:
+        return f"+1{digits}"
+    if len(digits) == 11 and digits.startswith("1"):
+        return f"+{digits}"
+    return None
+
+
+def exercise_name(exercise_id):
+    return exercise_id.replace("_", " ").capitalize() if exercise_id else None
+
+
+def _local(moment, tz):
+    from .patient_api import as_utc  # here to avoid an import cycle
+
+    return as_utc(moment).astimezone(tz)
+
+
+def _when(report, tz):
+    local = _local(report.reported_at, tz)
+    hour = local.strftime("%I").lstrip("0")
+    return f"{hour}:{local:%M} {'a.m.' if local.hour < 12 else 'p.m.'} on {local:%A, %B} {local.day}"
+
+
+def clinician_message(report, user, patient, tz):
+    """(subject, body) for the clinician: what was reported, and how to reach the emergency contact."""
+    exercise = exercise_name(report.exercise_id)
+    lines = [f"{user.first_name} reported feeling unwell at {_when(report, tz)} ({patient.timezone})"
+             + (f", during {exercise}." if exercise else ".")]
+    note = (report.details or {}).get("note")
+    if note:
+        lines.append(f"Their note: “{note}”")
+    if patient.emergency_contact_name:
+        relation = f" ({patient.emergency_contact_relationship})" if patient.emergency_contact_relationship else ""
+        lines.append(f"Emergency contact: {patient.emergency_contact_name}{relation}, "
+                     f"{patient.emergency_contact_phone}.")
+    lines.append("Open MoveMint to see the report and acknowledge it.")
+    return f"MoveMint: {user.first_name} felt unwell", "\n\n".join(lines)
+
+
+def contact_message(report, user, tz):
+    """A short text for the emergency contact: no health details beyond the report itself."""
+    local = _local(report.reported_at, tz)
+    hour = local.strftime("%I").lstrip("0")
+    # "a.m." ends the sentence too, so no second full stop.
+    return (f"MoveMint: {user.first_name} reported feeling unwell during their exercises at "
+            f"{hour}:{local:%M} {'a.m.' if local.hour < 12 else 'p.m.'} Please check on {user.first_name}.")
+
+
+# --------------------------------------------------------------------------------------- queue and deliver
+
+def queue_unwell_alerts(db, report, user, patient):
+    """Write the alerts for one unwell report (not committed). Returns them."""
+    tz = ZoneInfo(patient.timezone)
+    alerts = []
+    clinician = db.get(User, patient.clinician_id) if patient.clinician_id else None
+    if clinician is not None:
+        subject, body = clinician_message(report, user, patient, tz)
+        alerts.append(Alert(unwell_report_id=report.id, patient_id=user.id, recipient="clinician", channel="email",
+                            destination=clinician.alert_email, subject=subject, body=body,
+                            status="pending" if clinician.alert_email else "skipped",
+                            last_error=None if clinician.alert_email else "The clinician has no alert email.",
+                            attempts=0))
+    if patient.text_contact_when_unwell and patient.emergency_contact_phone:
+        phone = textable(patient.emergency_contact_phone)
+        alerts.append(Alert(unwell_report_id=report.id, patient_id=user.id, recipient="emergency_contact",
+                            channel="sms", destination=phone, body=contact_message(report, user, tz),
+                            status="pending" if phone else "skipped",
+                            last_error=None if phone else "The emergency contact's number can't be texted.",
+                            attempts=0))
+    db.add_all(alerts)
+    return alerts
+
+
+def deliver(db, alerts, sender, now):
+    """Try to send each pending or failed alert once, and commit. A failure never raises: it's recorded."""
+    for alert in alerts:
+        if alert.status not in ("pending", "failed"):
+            continue
+        try:
+            outcome = sender.send(alert)
+        except SendError as exc:
+            alert.attempts += 1
+            alert.status, alert.last_error = "failed", str(exc)[:1000]
+            LOGGER.warning("Alert %s to %s failed: %s", alert.id, alert.recipient, exc)
+            continue
+        if outcome is None:  # NOTIFY_MODE=off
+            continue
+        alert.attempts += 1
+        alert.status, alert.sent_at, alert.last_error = outcome, now, None
+    db.commit()
+    return alerts
+
+
+def retry_alerts(db, sender, now):
+    """Try failed and pending alerts again (the "send-alerts" command). Returns how many were tried."""
+    due = list(db.scalars(select(Alert).where(Alert.status.in_(("pending", "failed")),
+                                              Alert.attempts < MAX_ATTEMPTS,
+                                              Alert.created_at >= now - RETRY_WINDOW)
+                          .order_by(Alert.id)))
+    deliver(db, due, sender, now)
+    return len(due)
+
+
+def alert_view(alert):
+    from .patient_api import as_utc  # here to avoid an import cycle
+
+    return {"to": alert.recipient, "channel": alert.channel, "status": alert.status,
+            "sentAt": as_utc(alert.sent_at), "error": alert.last_error}

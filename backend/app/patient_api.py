@@ -31,6 +31,7 @@ from sqlalchemy import or_, select
 
 from .baselines import current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_db, require_patient
+from .notify import alert_view, deliver, get_sender, queue_unwell_alerts
 from .models import ExerciseResult, Patient, PlanItem, Session, UnwellReport, User, known_timezone
 
 router = APIRouter(prefix="/api")
@@ -129,6 +130,8 @@ class EmergencyContactIn(CamelModel):
     name: str = Field(min_length=1, max_length=100)
     phone: str = Field(min_length=1, max_length=32)
     relationship: str | None = Field(None, max_length=50)
+    # Text them when I report feeling unwell. Left out: unchanged (off for a new contact).
+    text_when_unwell: bool | None = None
 
     @field_validator("name", "relationship")
     @classmethod
@@ -207,7 +210,8 @@ def contact_view(patient):
     if not patient.emergency_contact_name:
         return None
     return {"name": patient.emergency_contact_name, "phone": patient.emergency_contact_phone,
-            "relationship": patient.emergency_contact_relationship}
+            "relationship": patient.emergency_contact_relationship,
+            "textWhenUnwell": bool(patient.text_contact_when_unwell)}
 
 
 def today_view(db, user, patient, now):
@@ -306,11 +310,12 @@ def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)
 
 
 @router.post("/alerts/unwell", status_code=HTTPStatus.CREATED)
-def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_db)):
+def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_db), sender=Depends(get_sender)):
     """Always saved, even if the plan reference is out of date: a safety report must never be lost.
 
-    Recorded for the care team; nobody is notified yet (alert delivery is a later cloud-track step),
-    which the response says plainly in alertSent.
+    Then alerts go out (notify.py): an email to their clinician, and a text to their emergency contact
+    if they agreed. alertSent is true only if at least one really went out; alerts says each one's status.
+    A failure to send never fails the report.
     """
     user, patient = context
     now = utcnow()
@@ -325,8 +330,12 @@ def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_d
                           details=details or None, reported_at=now)
     db.add(report)
     db.commit()
+    alerts = queue_unwell_alerts(db, report, user, patient)
+    db.commit()
+    deliver(db, alerts, sender, now)
     clinician = db.get(User, patient.clinician_id) if patient.clinician_id else None
-    return {"id": report.id, "reportedAt": now, "alertSent": False,
+    return {"id": report.id, "reportedAt": now, "alertSent": any(a.status == "sent" for a in alerts),
+            "alerts": [alert_view(a) for a in alerts],
             "careTeam": {"clinicianFirstName": clinician.first_name} if clinician else None,
             "emergencyContact": contact_view(patient)}
 
@@ -342,6 +351,8 @@ def set_emergency_contact(body: EmergencyContactIn, context=Depends(get_patient)
     patient.emergency_contact_name = body.name
     patient.emergency_contact_phone = body.phone
     patient.emergency_contact_relationship = body.relationship or None
+    if body.text_when_unwell is not None:
+        patient.text_contact_when_unwell = body.text_when_unwell
     db.commit()
     return contact_view(patient)
 
@@ -351,6 +362,7 @@ def delete_emergency_contact(context=Depends(get_patient), db=Depends(get_db)):
     _, patient = context
     patient.emergency_contact_name = patient.emergency_contact_phone = None
     patient.emergency_contact_relationship = None
+    patient.text_contact_when_unwell = False  # a new contact must be agreed to again
     db.commit()
     return None
 

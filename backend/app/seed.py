@@ -45,7 +45,8 @@ def seed(db):
         margaret.cognito_sub = MARGARET_SUB
     clinician = db.scalar(select(User).where(User.cognito_sub == CLINICIAN_SUB))
     if clinician is None:
-        clinician = User(role="clinician", first_name="Lee", cognito_sub=CLINICIAN_SUB)
+        clinician = User(role="clinician", first_name="Lee", cognito_sub=CLINICIAN_SUB,
+                         alert_email="lee@clinic.example")  # .example: never delivered
         db.add(clinician)
         db.flush()
     # Margaret seeded before migration 0002 already has a backfilled row with no clinician: fill it in.

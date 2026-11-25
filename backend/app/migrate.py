@@ -5,13 +5,16 @@ same DATABASE_URL. Invoke it from the console or the CLI only; never put it behi
 
     {"command": "upgrade"}                    alembic upgrade head (the default)
     {"command": "current"}                    the database's migration revision
-    {"command": "add-clinician", "firstName": "Lee", "cognitoSub": "<sub from Cognito>"}
+    {"command": "add-clinician", "firstName": "Lee", "cognitoSub": "<sub from Cognito>", "email": "<optional>"}
     {"command": "seed"}                       fictional dev data; refused unless ALLOW_SEED=true
+    {"command": "send-alerts"}                retry unwell alerts that failed (run every few minutes on a
+                                              schedule, e.g. an EventBridge rule; uses NOTIFY_MODE)
 
     aws lambda invoke --function-name movemint-dev-migrate --payload '{"command":"upgrade"}' \\
         --cli-binary-format raw-in-base64-out out.json
 """
 
+from datetime import datetime, timezone
 import logging
 import os
 from pathlib import Path
@@ -23,6 +26,7 @@ from alembic.migration import MigrationContext
 from .admin import add_clinician
 from .config import Settings
 from .db import make_engine, make_sessionmaker
+from .notify import make_sender, retry_alerts
 
 LOGGER = logging.getLogger("movemint.migrate")
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
@@ -58,8 +62,8 @@ def handler(event, context=None, *, environ=None):
                 return {"ok": False, "command": name, "error": "firstName and cognitoSub are required"}
             with make_sessionmaker(engine)() as db:
                 try:
-                    user = add_clinician(db, first, sub)
-                except SystemExit as exc:  # the sub belongs to a patient
+                    user = add_clinician(db, first, sub, event.get("email") or None)
+                except SystemExit as exc:  # the sub belongs to a patient, or the email isn't one
                     return {"ok": False, "command": name, "error": str(exc)}
                 return {"ok": True, "command": name, "userId": str(user.id)}
         if name == "seed":
@@ -69,6 +73,10 @@ def handler(event, context=None, *, environ=None):
             with make_sessionmaker(engine)() as db:
                 margaret = seed(db)
                 return {"ok": True, "command": name, "margaretId": str(margaret.id)}
+        if name == "send-alerts":
+            with make_sessionmaker(engine)() as db:
+                tried = retry_alerts(db, make_sender(settings), datetime.now(timezone.utc))
+                return {"ok": True, "command": name, "tried": tried, "mode": settings.notify_mode}
         return {"ok": False, "command": name, "error": "unknown command"}
     finally:
         engine.dispose()

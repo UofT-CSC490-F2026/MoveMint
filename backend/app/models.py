@@ -10,7 +10,7 @@ from functools import cache
 from zoneinfo import available_timezones
 
 from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, Uuid,
-                        func)
+                        false, func)
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from .db import Base, JSONType
@@ -22,6 +22,11 @@ FEELINGS = ("easy", "just_right", "hard")
 # How an exercise was introduced (see Baseline). carried_over = already being done before baselines existed.
 BASELINE_METHODS = ("camera", "in_person", "carried_over")
 SESSION_PURPOSES = ("home", "baseline")
+ALERT_RECIPIENTS = ("clinician", "emergency_contact")
+ALERT_CHANNELS = ("email", "sms")
+# pending: not tried yet. sent: handed to the email/text service. logged: written to the log only (dev).
+# failed: tried and failed (retried later). skipped: couldn't be sent (no address, number not textable).
+ALERT_STATUSES = ("pending", "sent", "logged", "failed", "skipped")
 # Where "today" is worked out for a patient's plan and progress. The project is in Toronto.
 DEFAULT_TIMEZONE = "America/Toronto"
 
@@ -67,6 +72,8 @@ class User(Base):
     first_name: Mapped[str] = mapped_column(String(100))
     # Cognito's user ID ("sub"). Filled in by build step 3.
     cognito_sub: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # Clinicians: where "felt unwell" alerts are emailed. Set when the clinician is added (admin.py).
+    alert_email: Mapped[str | None] = mapped_column(String(254))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -85,6 +92,8 @@ class Patient(Base):
     emergency_contact_name: Mapped[str | None] = mapped_column(String(100))
     emergency_contact_phone: Mapped[str | None] = mapped_column(String(32))
     emergency_contact_relationship: Mapped[str | None] = mapped_column(String(50))
+    # The patient agreed that their emergency contact gets a text when they report feeling unwell.
+    text_contact_when_unwell: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now())
@@ -252,3 +261,32 @@ class Baseline(Base):
     approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     replaced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Alert(Base):
+    """One message about an unwell report, to the clinician (email) or the emergency contact (text).
+
+    An outbox: written when the report is saved, then sent straight away; ones that failed are retried
+    by the "send-alerts" command (migrate.py). The text is stored as sent, so it can be shown and audited.
+    """
+
+    __tablename__ = "alerts"
+    __table_args__ = (
+        CheckConstraint(_in("recipient", ALERT_RECIPIENTS), name="recipient_valid"),
+        CheckConstraint(_in("channel", ALERT_CHANNELS), name="channel_valid"),
+        CheckConstraint(_in("status", ALERT_STATUSES), name="status_valid"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    unwell_report_id: Mapped[int] = mapped_column(ForeignKey("unwell_reports.id", ondelete="CASCADE"), index=True)
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    recipient: Mapped[str] = mapped_column(String(32))
+    channel: Mapped[str] = mapped_column(String(8))
+    destination: Mapped[str | None] = mapped_column(String(254))  # email address or E.164 phone number
+    subject: Mapped[str | None] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

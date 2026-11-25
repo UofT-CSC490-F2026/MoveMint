@@ -10,6 +10,7 @@ from a2.pipelines.shared.config import LOCAL_CONFIG
 LOCAL_DATABASE_URL = "postgresql+psycopg://movemint:movemint@localhost:5432/movemint"
 DEV_KEYS_DIR = Path(__file__).resolve().parents[1] / ".dev-keys"
 AUTH_MODES = ("cognito", "dev")
+NOTIFY_MODES = ("off", "log", "aws")
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,10 @@ class Settings:
     # When set, every request must carry this value in the X-Origin-Secret header. CloudFront adds it,
     # so a public Lambda function URL only answers requests that came through CloudFront.
     origin_secret: str | None = None
+    # "I feel unwell" alerts (notify.py): off = recorded only, log = written to the log (dev),
+    # aws = SES email from notify_from_email and SNS texts. Off by default, so nothing is sent by accident.
+    notify_mode: str = "off"
+    notify_from_email: str | None = None
 
     @classmethod
     def from_env(cls, environ=None):
@@ -45,6 +50,9 @@ class Settings:
         auth_mode = env.get("AUTH_MODE", "cognito").strip().lower()
         if auth_mode not in AUTH_MODES:
             raise ValueError(f"AUTH_MODE must be one of {AUTH_MODES}, not {auth_mode!r}")
+        notify_mode = env.get("NOTIFY_MODE", "off").strip().lower()
+        if notify_mode not in NOTIFY_MODES:
+            raise ValueError(f"NOTIFY_MODE must be one of {NOTIFY_MODES}, not {notify_mode!r}")
         jwks_file = env.get("COGNITO_JWKS_FILE")
         return cls(
             database_url=env.get("DATABASE_URL", LOCAL_DATABASE_URL),
@@ -56,4 +64,6 @@ class Settings:
             cognito_jwks_file=Path(jwks_file) if jwks_file else None,
             dev_keys_dir=Path(env["DEV_KEYS_DIR"]) if env.get("DEV_KEYS_DIR") else DEV_KEYS_DIR,
             origin_secret=env.get("ORIGIN_SECRET") or None,
+            notify_mode=notify_mode,
+            notify_from_email=env.get("NOTIFY_FROM_EMAIL") or None,
         )
