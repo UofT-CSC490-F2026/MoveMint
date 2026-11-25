@@ -23,6 +23,7 @@ from sqlalchemy import select
 from . import patient_api
 from .baselines import (BASELINE_REPS, CAMERA_EXERCISES, baseline_view, baselines_overview, current_baselines,
                         usable_reps)
+from .audit import record
 from .clinician_api import own_patient
 from .deps import ApiError, get_db, require_clinician
 from .models import Baseline, PlanItem, Session, User
@@ -49,6 +50,7 @@ def plan_exercises(db, patient_id, today):
 def list_baselines(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
     user, patient = own_patient(db, clinician, patient_id)
     today = patient_api.utcnow().astimezone(ZoneInfo(patient.timezone)).date()
+    record(db, clinician, "baselines.viewed", user.id, commit=True)
     return {"neededReps": BASELINE_REPS, "cameraExercises": sorted(CAMERA_EXERCISES),
             "exercises": baselines_overview(db, user.id, plan_exercises(db, user.id, today))}
 
@@ -56,6 +58,7 @@ def list_baselines(patient_id: uuid.UUID, clinician=Depends(require_clinician), 
 @router.get("/patients/{patient_id}/baselines/history")
 def baseline_history(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
     user, _ = own_patient(db, clinician, patient_id)
+    record(db, clinician, "baselines.viewed", user.id, commit=True, history=True)
     rows = list(db.scalars(select(Baseline).where(Baseline.patient_id == user.id)
                            .order_by(Baseline.approved_at.desc(), Baseline.id.desc())))
     approvers = {u.id: u for u in db.scalars(select(User).where(
@@ -94,5 +97,7 @@ def approve_baseline(patient_id: uuid.UUID, body: BaselineIn, clinician=Depends(
                         usable_reps=count, note=(body.note or "").strip() or None,
                         approved_by=clinician.id, approved_at=now)
     db.add(baseline)
+    record(db, clinician, "baseline.approved", user.id, exerciseId=body.exercise_id, method=baseline.method,
+           sessionId=baseline.session_id)
     db.commit()
     return baseline_view(baseline, clinician)

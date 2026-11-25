@@ -9,6 +9,7 @@ same DATABASE_URL. Invoke it from the console or the CLI only; never put it behi
     {"command": "seed"}                       fictional dev data; refused unless ALLOW_SEED=true
     {"command": "send-alerts"}                retry unwell alerts that failed (run every few minutes on a
                                               schedule, e.g. an EventBridge rule; uses NOTIFY_MODE)
+    {"command": "send-reminders"}             send the daily reminders that are due (every 15 minutes)
 
     aws lambda invoke --function-name movemint-dev-migrate --payload '{"command":"upgrade"}' \\
         --cli-binary-format raw-in-base64-out out.json
@@ -77,6 +78,11 @@ def handler(event, context=None, *, environ=None):
             with make_sessionmaker(engine)() as db:
                 tried = retry_alerts(db, make_sender(settings), datetime.now(timezone.utc))
                 return {"ok": True, "command": name, "tried": tried, "mode": settings.notify_mode}
+        if name == "send-reminders":
+            from .reminders import send_reminders
+            with make_sessionmaker(engine)() as db:
+                counts = send_reminders(db, make_sender(settings), datetime.now(timezone.utc))
+                return {"ok": True, "command": name, "mode": settings.notify_mode, **counts}
         return {"ok": False, "command": name, "error": "unknown command"}
     finally:
         engine.dispose()

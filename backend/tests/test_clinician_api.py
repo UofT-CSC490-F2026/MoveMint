@@ -348,3 +348,36 @@ def test_notes_and_history_are_limited_to_own_patients(app, clinician_client, cl
     assert patient_client.get(f"/api/patients/{mine.id}/notes").status_code == 403
     assert patient_client.post(f"/api/patients/{mine.id}/notes", json={"body": "hi"}).status_code == 403
     assert db.scalars(select(models.ClinicianNote)).all() == []
+
+
+# --------------------------------------------------------------------------------------------------- trends
+
+def test_week_over_week_trend(clinician_client, clinician, db, clock):
+    up = make_patient(db, clinician, "Up")
+    down = make_patient(db, clinician, "Down")
+    steady = make_patient(db, clinician, "Steady")
+    for day in range(7, 14):  # the week before: Up did one a day, Down and Steady both every day
+        done(db, up, items(db, up)[0], NOW - timedelta(days=day))
+        for user in (down, steady):
+            for item in items(db, user):
+                done(db, user, item, NOW - timedelta(days=day))
+    for day in range(7):  # this week: Up and Steady everything, Down one a day
+        for user in (up, steady):
+            for item in items(db, user):
+                done(db, user, item, NOW - timedelta(days=day))
+        done(db, down, items(db, down)[0], NOW - timedelta(days=day))
+    body = clinician_client.get("/api/patients").json()
+    by_name = {p["firstName"]: p for p in body["patients"]}
+    assert {name: p["trend"] for name, p in by_name.items()} == {"Up": "up", "Down": "down", "Steady": "steady"}
+    assert by_name["Up"]["previous7Days"] == {"planned": 14, "done": 7, "adherence": 0.5}
+    assert by_name["Up"]["last7Days"]["adherence"] == 1.0
+
+
+def test_no_trend_without_two_weeks_to_compare(clinician_client, clinician, db, clock):
+    fresh = make_patient(db, clinician, "Fresh")
+    for item in items(db, fresh):
+        item.start_date = TODAY - timedelta(days=2)
+    db.commit()
+    listed = clinician_client.get("/api/patients").json()["patients"][0]
+    assert listed["previous7Days"]["adherence"] is None and listed["trend"] is None
+    assert clinician_client.get(f"/api/patients/{fresh.id}").json()["asOf"] == "2026-11-23T15:00:00+00:00"

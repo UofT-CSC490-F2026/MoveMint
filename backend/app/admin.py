@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from .config import Settings
 from .db import make_engine, make_sessionmaker
+from .audit import record
 from .models import User
 
 
@@ -33,6 +34,8 @@ def add_clinician(db, first_name, cognito_sub, email=None):
         return existing
     user = User(role="clinician", first_name=first_name, cognito_sub=cognito_sub, alert_email=email)
     db.add(user)
+    db.flush()
+    record(db, None, "clinician.added", clinicianId=str(user.id))
     db.commit()
     return user
 
