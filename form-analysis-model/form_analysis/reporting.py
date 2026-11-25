@@ -27,6 +27,14 @@ def render_report(report: dict) -> str:
                     f"| {role} | {name} | {source} | {scores['n_reps']} | "
                     + " | ".join(formatted) + " |"
                 )
+    if report.get("cohort_checks"):
+        lines.extend(["", "Cohort-assumed-normal flag rates (not verified form errors). Calibration reps are excluded.", "",
+                      "| Source | Role | Reps assessed | Classifier flags | Form review | Pace cues | Any review |",
+                      "|---|---|---:|---:|---:|---:|---:|"])
+        for check in report["cohort_checks"]:
+            lines.append(f"| {check['source_dataset']} | {check['split_role']} | {check['n_assessed']} | "
+                         f"{check['classifier_flagged_count']} | {check['form_flagged_count']} | "
+                         f"{check['pace_flagged_count']} | {check['review_flagged_count']} |")
     lines.extend(["", *[f"- {note}" for note in report["caveats"]]])
     return "\n".join(lines) + "\n"
 
@@ -39,6 +47,7 @@ def write_training_outputs(
     cross_validation: dict[str, pd.DataFrame],
     tested: pd.DataFrame,
     example: dict,
+    cohort_results: pd.DataFrame | None = None,
 ) -> None:
     """Create an immutable run directory only after selection and scoring finish."""
     output.mkdir(parents=True, exist_ok=False)
@@ -46,6 +55,8 @@ def write_training_outputs(
     for name, frame in cross_validation.items():
         frame.to_csv(output / f"cv-{name}.csv", index=False)
     tested.to_csv(output / "test.csv", index=False)
+    if cohort_results is not None and not cohort_results.empty:
+        cohort_results.to_csv(output / "cohort-checks.csv", index=False)
     write_json(output / "report.json", report)
     (output / "report.md").write_text(render_report(report), encoding="utf-8")
     # Pandas serializes missing numeric measurements as JSON null.

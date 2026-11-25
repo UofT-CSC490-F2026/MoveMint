@@ -134,8 +134,8 @@ Table RepAnnotation {
   end_frame int32 [not null, note: 'Exclusive boundary: first PoseFrame.frame_index after the rep (zero-based, clip-local)']
   start_ms int64 [not null, note: 'Inclusive elapsed-time boundary in milliseconds']
   end_ms int64 [not null, note: 'Exclusive elapsed-time boundary in milliseconds']
-  label_source string [not null, note: 'Where the correct label came from: dataset, manual_review, or video_level (an automatically segmented rep inherits its reviewed clip label)']
-  reviewed boolean [null, note: 'Reviewer confirmed the label; required for manual_review and video_level, NULL for dataset labels']
+  label_source string [not null, note: 'dataset, manual_review, video_level (inherits reviewed clip label), or assumed_normal (cohort assumption without a form label; evaluation/augmentation source only)']
+  reviewed boolean [null, note: 'Reviewer confirmed the label; required for manual_review and video_level, NULL for dataset and assumed_normal labels']
 
   indexes {
     (recording_id, rep_index) [pk]

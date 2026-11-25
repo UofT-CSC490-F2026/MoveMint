@@ -1,6 +1,7 @@
 """Validate gold inputs and create label-free, disjoint calibration references."""
 
 from collections.abc import Iterable
+import math
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +19,7 @@ from .paths import ROOT
 __all__ = [
     "FEATURES", "KEYS", "RAW_COLUMNS", "ROOT", "build_baselines",
     "calibrated_rep", "load_gold", "prepare_references", "require_columns",
+    "model_input",
 ]
 
 
@@ -25,6 +27,20 @@ def require_columns(frame: pd.DataFrame, columns: Iterable[str], context: str) -
     missing = set(columns) - set(frame.columns)
     if missing:
         raise ValueError(f"{context}: missing columns {sorted(missing)}")
+
+
+def model_input(row) -> dict:
+    """Prediction measurements with JSON-style nulls; labels never enter inference."""
+    columns = [
+        *KEYS, *RAW_COLUMNS, "participant_id", "exercise_id", "is_usable", "signal_leg",
+        "knee_angle_min_deg", "knee_angle_max_deg", *MOVEMENT_FEATURES,
+        "movement_feature_version", "movement_events_json",
+    ]
+    def plain(value):
+        if isinstance(value, np.generic):
+            value = value.item()
+        return None if isinstance(value, float) and not math.isfinite(value) else value
+    return {name: plain(row[name]) for name in columns if name in row}
 
 
 def load_gold(path: Path) -> pd.DataFrame:
@@ -51,6 +67,9 @@ def load_gold(path: Path) -> pd.DataFrame:
         raise ValueError(f"{path}: is_usable must contain booleans, without nulls")
     if rows.label_source.eq("synthetic").any():
         raise ValueError(f"{path}: synthetic data is not supported in this real-data evaluation")
+    assumed = rows.label_source.eq("assumed_normal")
+    if (~rows.loc[assumed, "label_correct"]).any() or rows.loc[assumed, "label_reviewed"].eq(True).any():
+        raise ValueError(f"{path}: assumed_normal must be unreviewed and cohort-assumed correct")
     splits = splits[splits.split_version == SPLIT_VERSION]
     if splits.participant_id.duplicated().any():
         raise ValueError(f"{path}: participant has multiple split assignments")

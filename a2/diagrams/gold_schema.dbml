@@ -146,7 +146,7 @@ Table GoldRepFeatures {
   camera_view string [null, note: 'From silver Recording.camera_view: front, oblique or side. For per-view reporting, not a default model feature']
 
   label_correct boolean [not null, note: 'Target. Copied from RepAnnotation.correct. True = correct, false = incorrect']
-  label_source string [not null, note: 'Copied from RepAnnotation.label_source: dataset, manual_review or video_level']
+  label_source string [not null, note: 'Copied from RepAnnotation.label_source: dataset, manual_review, video_level or assumed_normal. Cohort-assumed labels support flag-rate checks and experimental augmentation, not supervised form fitting.']
   label_reviewed boolean [null, note: 'Copied from RepAnnotation.reviewed; NULL for dataset labels']
 
   // Timing

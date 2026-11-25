@@ -17,7 +17,8 @@ argument parsing and console output.
 |---|---|
 | Input contracts and validated gold data | `contracts.py`, `data.py` |
 | Estimator fitting and versioned inference | `estimators.py`, `model.py` |
-| Model explanations and measured review checks | `attribution.py`, `comparisons.py`, `joint_flags.py`, `movement_checks.py` |
+| Model explanations and measured review checks | `attribution.py`, `comparisons.py`, `joint_flags.py`, `movement_checks.py`, `pace_checks.py` |
+| Cohort-assumed-normal evaluation | `cohort_checks.py` |
 | Training, evaluation and report persistence | `training.py`, `evaluation.py`, `reporting.py` |
 | Live reference policy and demo orchestration | `references.py`, `session_data.py`, `demo_integration.py` |
 | Coaching configuration, prompt and validation | `feedback_config.py`, `feedback_prompt.py`, `findings.py`, `feedback_validation.py` |
@@ -42,14 +43,74 @@ Use the existing unittest command below to check behavior. The suite covers
 participant separation, logistic/tree explanations, partial-attempt coaching,
 real demo/replay processing, artifact validation and optional dependencies.
 
-## Synthetic training and combined coaching
+## KINECAL and separate pace coaching
+
+The current training policy is **real form labels only**, with duration excluded
+from the form classifier. New basic models use five inputs (`FORM_FEATURES`) and
+`model_input_version: "form_without_duration_v1"`; expanded models use those five
+plus the 27 movement measurements. The canonical gold schema still stores all
+six original measurements, so old artifacts and existing data remain readable.
+Existing saved models retain their feature lists and scoring behavior.
+
+New artifacts enable an independent pace check: a rep shorter than 65% of the
+median of three reference durations supplies an unhurried, steady-pace coaching
+finding. This is a prototype coaching tolerance, not a clinical speed limit.
+There is no too-slow rule; longer duration alone cannot change a new classifier's
+probability or trigger the pace check. Duration-normalized movement shape and
+optional within-rep timing measurements remain available to the form model.
+
+Predictions separate `form_needs_review`, `pace_needs_review`, `movement_findings`
+and `pace_findings`. `needs_review` includes either kind of review, while
+`predicted_correct` and `probability_correct` remain classifier-only. Pace
+findings have no joint IDs and reach the existing deferred/cached coaching path,
+including when the classifier passes the rep.
+
+KINECAL supplies `assumed_normal` cohort assumptions, **not reviewed form labels**.
+Its first three usable eligible reps are calibration only. Later reps are scored
+for cohort flag rates, with no balanced accuracy or incorrect-detection claim.
+They are never fitted as supervised form labels, even if `kinecal` is included
+in `--train-sources`. Reports retain `label_source` and distinguish cohort
+assumptions from actual form labels. The default `kinecal` cohort contains
+healthy adults and older non-fallers; `kinecal_fallers` is reported separately.
+These sources are not equivalent to a dataset exclusively of seniors with
+verified good form.
+
+Training reports include classifier metrics and a separate `cohort_checks`
+section for app-level form review, pace cues, overall review and available
+coaching findings. `cohort-checks.csv` preserves individual assessed reps.
+No LLM requests are made during training or these checks.
+
+From the repository root, train a fresh candidate without synthetic data:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --output form-analysis-model/artifacts/movement-kinecal-real-only-new
+```
+
+The local `artifacts/movement-kinecal-real-only/trained` run reproduced the initial
+model's KINECAL classifier counts of 20/57 train-pool and 21/58 test flags.
+Removing duration gave 21/57 and 17/58; including the separate pace rule gave
+22/57 and 20/58 overall reviews. UI-PRMD test balanced accuracy fell from 0.799
+to 0.740. This implements pace/form separation, but **does not establish a
+solution to senior false alarms**. The parent directory's `comparison.json` records both saved
+models on the same merged gold data. No thresholds were tuned on these results.
+The demo default remains the original model; to inspect the candidate, restart:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-kinecal-real-only/trained/model.joblib
+```
+
+## Experimental synthetic training and combined coaching
+
+Synthetic fitting is an explicit research option; it is not enabled by the
+current real-only training method. Generation and diagnostic scoring remain
+available for testing detection and coaching on senior movement sources.
 
 Synthetic training and reference-relative movement checks use the same inference
 and coaching path. `train.py --synthetic PATH` adds faults only to fitting folds
 for their own training participants. Calibration, validation, model selection and
 test scoring use real reps. `--synthetic-weight` optionally controls synthetic
 reps' share of the incorrect class's fitting weight. These options work with both
-the original six features and expanded movement inputs; missing expanded
+the current form features and expanded movement inputs; missing expanded
 synthetic observations are imputed during fitting, not fabricated as landmarks.
 
 The synthetic labels teach the binary classifier. At inference, the model uses
@@ -58,7 +119,7 @@ or send training labels to GPT. Reference-relative depth/extension checks still
 request coaching when the learned classifier passes a rep.
 
 Newly trained boosted trees save `tree_attribution_enabled: true`, including
-six-feature trees selected during synthetic training. Their
+trees selected during synthetic training. Their
 `attribution_method: "person_reference_replacement"` replaces one input at a time
 with its personal-reference value and measures the correct-class log-odds change.
 Original relative features use the canonical baseline formulas; optional movement
@@ -73,7 +134,7 @@ Coaching findings carry a sanitized `sources` list:
 | Source | Meaning |
 |---|---|
 | `model_attribution` | A thresholded feature effect from the classifier |
-| `reference_relative_check` | A measured depth, extension or range shortfall |
+| `reference_relative_check` | A measured depth, extension, range or shorter-duration pace check |
 | `observation` | An observed comparison requested for replay review |
 | `provided_measurement` | A caller-supplied structured measurement |
 
@@ -96,7 +157,7 @@ participants: 100 produced model-only findings and 28 produced both model and
 reference-check findings. Deferred coaching was tested with mocked responses;
 the audit made no live GPT requests. These synthetic checks establish execution
 and feedback availability, not webcam or clinical accuracy. The candidate remains
-experimental; inspect its real-data metrics in `trained/report.json` before
+historical and experimental; it predates duration separation. Inspect its real-data metrics in `trained/report.json` before
 choosing a model for a session. On the 34 UI-PRMD test reps, its balanced accuracy
 is 0.764 versus the initial model's 0.799, with four false alarms versus two among
 16 correct reps. The demo's existing default is unchanged.
@@ -148,7 +209,8 @@ load these changes; replay saved camera logs to regenerate older assessments.
 ## Expanded movement candidate (November 22, 2026)
 
 The original model below uses six features. The new experimental `movement_v2`
-candidate accepts **33 inputs: those six plus 27 movement measurements**. It is
+candidate described here accepted **33 inputs: those six plus 27 movement measurements**.
+New training excludes duration and uses 32 expanded inputs. The historical candidate is
 saved locally at `artifacts/movement-v2-final/model.joblib`. The demo keeps the
 original model as its default because the expanded model's webcam transfer is poor.
 This remains a binary classifier; it has no new mistake-type training labels.
@@ -347,6 +409,7 @@ An existing output directory is refused. Each run saves:
 - `report.json` / `report.md`: candidate comparison, final test metrics, input
   hashes, dependency versions, calibration keys and participant audit.
 - `cv-logistic.csv`, `cv-boosted_trees.csv`, `test.csv`: individual predictions.
+- `cohort-checks.csv`: app-level cohort flags, when assumed-normal reps exist.
 - `example-input.json`: a complete input for the prediction command.
 
 The initial trained model is available locally at `artifacts/initial/model.joblib`.
@@ -357,7 +420,8 @@ output path for a new experiment; no registration or production promotion occurs
 
 1. Load frozen `split_v1` participant assignments. Refuse duplicate keys,
    conflicting assignments, unsupported exercise/features and synthetic rows.
-2. Keep usable reps with dataset-supplied or explicitly reviewed labels. Exclude
+2. Keep usable reps with dataset-supplied or explicitly reviewed labels, plus
+   assumed-normal cohort checks. Exclude
    entire participants whose videos the curated manifest marks as AI-generated.
 3. Reserve each participant's first three eligible reps in
    `(recording_id, rep_index)` order as calibration. Recompute the relative
@@ -366,7 +430,9 @@ output path for a new experiment; no registration or production promotion occurs
    held-out participants. This is a personalized assessment protocol: a new user
    must also provide a separate calibration set.
 4. Leave one training-pool participant out. Fit only UI-PRMD by default; other
-   training-pool sources are scored as external CV checks. Median imputation,
+   training-pool sources are scored as external CV checks. Cohort assumptions
+   never enter supervised fitting; they may seed explicitly requested research
+   augmentation using training-pool participants only. Median imputation,
    scaling and classifier parameters are learned inside each fitting fold.
    Training weights balance participant contribution and class mass.
 5. Select the highest participant-mean balanced accuracy on UI-PRMD CV, with
@@ -375,7 +441,8 @@ output path for a new experiment; no registration or production promotion occurs
    stays at 0.5; test scores never choose it or the model.
 
 Missing measurements remain null until fold-local median imputation. A hidden
-leg may leave asymmetry unavailable. Reps missing any of the other five features
+leg may leave asymmetry unavailable. New models require the other four form
+features; legacy six-input models require their other five. Such missing reps
 are excluded from training/scoring and yield `insufficient_data` at prediction.
 Participants with three or fewer eligible reps contribute only calibration.
 An entirely missing training column is retained as a constant zero by the

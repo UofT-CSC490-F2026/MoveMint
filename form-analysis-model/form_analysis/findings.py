@@ -28,6 +28,8 @@ def _candidates(prediction: dict) -> Iterator[tuple[dict, list[int], str]]:
 
     for item in _records(prediction.get("movement_findings", []), "Movement findings must be a list of structured measurements."):
         yield item, item.get("joint_ids", []), "reference_relative_check"
+    for item in _records(prediction.get("pace_findings", []), "Pace findings must be a list of structured measurements."):
+        yield item, [], "reference_relative_check"
     for group in _records(prediction.get("flagged_joint_groups", []), "Joint groups must be a list of structured groups."):
         for item in _records(group.get("supporting_features", []), "Supporting features must be structured measurements."):
             yield item, group.get("joint_ids", []), "model_attribution"

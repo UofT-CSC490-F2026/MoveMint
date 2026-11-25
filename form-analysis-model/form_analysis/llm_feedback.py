@@ -31,7 +31,8 @@ MAX_RESPONSE_ATTEMPTS = 2
 
 def _select_findings(prediction: dict) -> tuple[list[dict], str]:
     assessed = prediction.get("status") == "assessed"
-    needs_coaching = not prediction.get("predicted_correct") or prediction.get("movement_findings")
+    needs_coaching = (not prediction.get("predicted_correct") or prediction.get("movement_findings")
+                      or prediction.get("pace_findings"))
     findings = collect_findings(prediction) if assessed and needs_coaching else []
     sources = {source for finding in findings for source in finding["sources"]}
     if {"reference_relative_check", "model_attribution"} <= sources:

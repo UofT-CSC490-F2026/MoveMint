@@ -175,6 +175,8 @@ def validate_rep_annotations(annotations, recordings):
             _fail(f"{path}.label_source", f"must be one of {sorted(LABEL_SOURCES)}")
         if row["label_source"] in ("manual_review", "video_level") and row.get("reviewed") is None:
             _fail(f"{path}.reviewed", f"required when label_source is {row['label_source']}")
+        if row["label_source"] == "assumed_normal" and (not row["correct"] or row.get("reviewed") is True):
+            _fail(path, "assumed_normal must be cohort-assumed correct and unreviewed")
 
 
 def validate_metadata(metadata):

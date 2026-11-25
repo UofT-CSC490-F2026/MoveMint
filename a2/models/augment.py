@@ -134,7 +134,7 @@ def select_sources(rows, splits, *, roles=("train_pool",), datasets=None, manife
     """Correct reps eligible as sources, and the calibration reps they must never be.
 
     Eligibility mirrors form-analysis-model training: usable, not an AI-generated
-    participant, dataset-labelled or reviewed. The first N_CALIBRATION_REPS eligible reps
+    participant, and dataset-labelled, assumed normal (KINECAL) or reviewed. The first N_CALIBRATION_REPS eligible reps
     per person in (recording_id, rep_index) order are calibration and are never perturbed.
     """
     if rows.label_source.eq("synthetic").any():
@@ -142,7 +142,8 @@ def select_sources(rows, splits, *, roles=("train_pool",), datasets=None, manife
     rows = rows.merge(splits[["participant_id", "source_dataset", "split_role"]],
                       on=["participant_id", "source_dataset"], how="left", validate="many_to_one")
     eligible = rows[rows.is_usable.astype(bool) & ~rows.participant_id.isin(ai_participants(rows, manifest))]
-    eligible = eligible[eligible.label_source.eq("dataset") | eligible.label_reviewed.eq(True)]
+    eligible = eligible[eligible.label_source.isin(["dataset", "assumed_normal"])
+                        | eligible.label_reviewed.eq(True)]
     eligible = eligible.sort_values(["participant_id", "exercise_id", *KEYS])
     ordinal = eligible.groupby(["participant_id", "exercise_id"]).cumcount()
     calibration = eligible[ordinal < N_CALIBRATION_REPS]
@@ -252,7 +253,7 @@ def main(argv=None):
     sources, synthetic = run(gold_run, args.silver, args.output, seed=args.seed, per_fault=args.per_fault,
                              faults=tuple(args.faults), roles=tuple(args.roles), datasets=args.datasets,
                              manifest=args.manifest)
-    LOGGER.info("%d synthetic reps from %d correct source reps -> %s", len(synthetic), len(sources), args.output)
+    LOGGER.info("%d synthetic reps from %d eligible source reps -> %s", len(synthetic), len(sources), args.output)
     print(summary(sources, synthetic))
     return 0
 

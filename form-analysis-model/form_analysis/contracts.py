@@ -28,6 +28,8 @@ RAW_COLUMNS = (
 )
 KEYS = ["recording_id", "rep_index"]
 LEGACY_INPUT_VERSION = "six_features_v1"
+FORM_FEATURES = tuple(name for name in FEATURES if name != "rep_duration_ratio_to_baseline")
+FORM_INPUT_VERSION = "form_without_duration_v1"
 RepKey: TypeAlias = tuple[str, int]
 
 

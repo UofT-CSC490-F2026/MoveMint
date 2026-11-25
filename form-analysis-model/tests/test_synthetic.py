@@ -16,6 +16,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from form_analysis.data import FEATURES, prepare_references
+from form_analysis.contracts import FORM_FEATURES
 from form_analysis.model import FormModel, fit_estimator
 from form_analysis.synthetic import (
     flag_summary, score_flags, top_flag, training_rows, with_real_baselines,
@@ -109,7 +110,7 @@ class SyntheticTrainingTests(unittest.TestCase):
                 manifest=manifest, synthetic_path=synthetic_path, synthetic_weight=.25,
             )
             self.assertEqual(report["model_input_version"], VERSION)
-            self.assertEqual(report["features"], list(FEATURES + MOVEMENT_FEATURES))
+            self.assertEqual(report["features"], list(FORM_FEATURES + MOVEMENT_FEATURES))
             self.assertEqual(report["synthetic_training"]["synthetic_weight"], .25)
             self.assertGreater(report["counts"]["synthetic_fitted_reps"], 0)
             self.assertNotIn("person-4", report["final_training_participants"])
