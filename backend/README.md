@@ -58,8 +58,8 @@ from our `users` table, looked up by the token's `sub`.
 | `POST /api/referral-codes` | clinician | new 8-character code, `{days_valid}` 1–90, default 14 |
 | `GET /api/referral-codes` | clinician | their codes with status (`active` / `redeemed` / `expired`) and patient |
 | `POST /api/referral-codes/{code}/expire` | clinician | stop an unused code from working |
-| `POST /api/sessions` | patient | upload; `participant_id` in the payload is replaced by theirs |
-| `GET /api/sessions` | signed in | patients see their own; clinicians see all (per-patient views come later) |
+| `POST /api/sessions` | patient | upload; `participant_id` in the payload is replaced by theirs. May be gzipped (`Content-Encoding: gzip`): a minute of recording is about 5 MB of JSON, and Lambda takes at most 6 MB per request. Unpacked, it must still be under 100 MB |
+| `GET /api/sessions` | signed in | patients see their own; clinicians see their own patients' |
 
 Errors are `{"error": "<plain-language message>", "code": "<code>"}`. The frontend should switch on
 `code`: `signed_out`, `expired` (session ended: show sign-in again), `invalid_token`, `not_registered`
@@ -89,11 +89,11 @@ ISO 8601 in UTC.
 | Frontend mock | Endpoint | Notes |
 |---|---|---|
 | `getToday()` | `GET /api/today` | `{date, timezone, patient: {firstName}, plan: [{id, exerciseId, target, minutes, status, result?}]}`, the mock's shape plus `id`, `date`, `timezone` |
-| `saveExerciseResult(result)` | `POST /api/results` → 201 | Same body the mock gets (`exerciseId, kind, mode, target, sides, stoppedEarly, startedAt, endedAt, feeling`) plus `planIndex` **or** `planItemId`, optional `sessionId` (a camera upload of theirs). Returns today's plan, updated, like the mock |
+| `saveExerciseResult(result)` | `POST /api/results` → 201 | Same body the mock gets (`exerciseId, kind, mode, target, sides, stoppedEarly, startedAt, endedAt, feeling`) plus `planIndex` **or** `planItemId`. Camera results also send:<br>• `sessionId`: an upload of theirs, once it has gone through<br>• `recordingId`: the recording's own id. If the upload arrives first or later, it is linked to this result by that id<br>• `liveSummary`: `{version: 1, recordingId, calibrationMs, liveReps, reps: [{rep, atMs, durationMs}], feedback: [{atMs, text, tone}]}`, what the browser counted and said<br>Returns today's plan, updated, like the mock |
 | `reportUnwell(report)` | `POST /api/alerts/unwell` → 201 | `{exerciseId?, planIndex?/planItemId?, sides?, note?}`. Always saved, even with a stale plan reference. Returns `{id, reportedAt, alertSent: false, careTeam, emergencyContact}` |
 | (new) | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | `{name, phone, relationship?}` or `null`; phone is 7–15 digits |
 | (new) | `PUT /api/me/timezone` | `{timezone}`: an IANA name such as `America/Toronto`. Changes which calendar day results count for; past results keep their exact times |
-| (new) | `GET /api/me/progress?days=28` | `days: [{date, planned, done, extra, unwell}]` oldest first, `totals` (adherence = done ÷ planned, `null` with nothing planned), `byExercise`, `lastActivityAt` |
+| (new) | `GET /api/me/progress?days=28` | `days: [{date, planned, done, extra, unwell}]` oldest first, `totals` (adherence = done ÷ planned, `null` with nothing planned), `byExercise`, `lastActivityAt`. An exercise counts as planned only from the day it was introduced in clinic (see Baselines) |
 
 Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `unknown_session`,
 `invalid_request` (422).
@@ -192,7 +192,7 @@ NULL`), per exercise.
 | `plan_changes` | each saved plan change: author, time, start date, the plan as sent |
 | `referral_codes` | codes a clinician creates and a patient redeems once (step 3) |
 | `plan_items` | one exercise in a patient's plan: target reps *or* seconds, minutes, active dates |
-| `exercise_results` | what `saveExerciseResult()` sends: sides, mode, feeling, optional camera `session_id` |
+| `exercise_results` | what `saveExerciseResult()` sends: sides, mode, feeling. Camera results also have `session_id` (the upload), `recording_id` and `live_summary` |
 | `unwell_reports` | what `reportUnwell()` sends |
 | `sessions` | index of camera uploads; `summary` is the exact `POST /api/sessions` response; `purpose` home or baseline, `recorded_by` the clinician for baselines |
 | `baselines` | an exercise introduced in clinic: method (camera, in_person, carried_over), the approved session, approver, `replaced_at` |

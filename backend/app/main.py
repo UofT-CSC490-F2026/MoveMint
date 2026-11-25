@@ -11,7 +11,8 @@ Endpoints:
   GET  /api/referral-codes                 clinician: their codes
   POST /api/referral-codes/{code}/expire   clinician: stop a code from working
   POST /api/sessions                       patient: upload a session; returns the processing summary
-                                           (403 needs_baseline until that exercise has a baseline)
+                                           (403 needs_baseline until that exercise has a baseline). May be
+                                           sent gzipped (Content-Encoding: gzip), like baseline-sessions
   POST /api/patients/{id}/baseline-sessions
                                            clinician: upload a session recorded in clinic as a candidate
                                            baseline; the summary plus baselineCheck {usableReps, needed, ok}
@@ -32,13 +33,14 @@ from http import HTTPStatus
 import json
 import logging
 import uuid
+import zlib
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from mangum import Mangum
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -73,7 +75,11 @@ class DemoJSONResponse(Response):
 
 
 def save_session(db, summary, payload, purpose="home", recorded_by=None):
-    """Index one processed upload. The stored summary is exactly what POST returned."""
+    """Index one processed upload. The stored summary is exactly what POST returned.
+
+    A home session that arrives after its result was saved (the browser stopped waiting, or retried
+    later) is linked to that result here, by the recording id the result carries.
+    """
     db.add(models.Session(
         purpose=purpose,
         recorded_by=recorded_by,
@@ -84,6 +90,15 @@ def save_session(db, summary, payload, purpose="home", recorded_by=None):
         landed_path=str(summary["paths"]["landed"]),
         summary=json.loads(_dumps(summary)),
     ))
+    if purpose == "home":
+        db.flush()
+        patient_id = (select(models.User.id).where(models.User.participant_id == payload["participant_id"])
+                      .scalar_subquery())
+        db.execute(update(models.ExerciseResult)
+                   .where(models.ExerciseResult.patient_id == patient_id,
+                          models.ExerciseResult.recording_id == payload["session_id"],
+                          models.ExerciseResult.session_id.is_(None))
+                   .values(session_id=payload["session_id"]))
     db.commit()
 
 
@@ -107,6 +122,29 @@ def read_payload(body):
     except ValueError:
         return None
     return payload if isinstance(payload, dict) else None
+
+
+def gunzip(data):
+    """A gzipped upload's bytes, refusing anything that unpacks to more than MAX_BODY_BYTES."""
+    inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    try:
+        body = inflater.decompress(data, MAX_BODY_BYTES + 1)
+    except zlib.error:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "The upload wasn't valid gzip.", "bad_gzip") from None
+    if inflater.unconsumed_tail or len(body) > MAX_BODY_BYTES:
+        raise ApiError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"body must be 1..{MAX_BODY_BYTES} bytes", "too_large")
+    if not inflater.eof:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "The upload wasn't valid gzip.", "bad_gzip")
+    return body
+
+
+async def read_upload(request):
+    """The upload's bytes; gzip-compressed when sent with Content-Encoding: gzip (recordings are about
+    5 MB a minute as JSON, and Lambda takes at most 6 MB per request)."""
+    body = await request.body()
+    if request.headers.get("content-encoding", "").strip().lower() == "gzip":
+        body = gunzip(body)
+    return body
 
 
 def body_size_error(request):
@@ -172,9 +210,14 @@ def create_app(settings=None, processor=None, engine=None):
 
     @app.get("/api/sessions")
     def list_sessions(user=Depends(get_current_user), db=Depends(get_db)):
+        """Patients: their own. Clinicians: their own patients' (like every other clinician endpoint)."""
         query = select(models.Session.summary).order_by(models.Session.id.desc())
         if user.role == "patient":
             query = query.where(models.Session.participant_id == user.participant_id)
+        else:
+            own = (select(models.User.participant_id).join(models.Patient, models.Patient.user_id == models.User.id)
+                   .where(models.Patient.clinician_id == user.id))
+            query = query.where(models.Session.participant_id.in_(own))
         return list(db.scalars(query))
 
     async def process_and_save(db, body, **saved_as):
@@ -194,7 +237,7 @@ def create_app(settings=None, processor=None, engine=None):
     async def create_session(request: Request, patient=Depends(require_patient), db=Depends(get_db)):
         if (error := body_size_error(request)) is not None:
             return error
-        body = with_participant(await request.body(), patient.participant_id)
+        body = with_participant(await read_upload(request), patient.participant_id)
         payload = read_payload(body)
         if payload is not None and isinstance(payload.get("exercise_id"), str):
             await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
@@ -212,7 +255,7 @@ def create_app(settings=None, processor=None, engine=None):
         user, _ = await run_in_threadpool(own_patient, db, clinician, patient_id)
         if (error := body_size_error(request)) is not None:
             return error
-        body = with_participant(await request.body(), user.participant_id)
+        body = with_participant(await read_upload(request), user.participant_id)
         payload = read_payload(body)
         exercise_id = payload.get("exercise_id") if payload else None
         if isinstance(exercise_id, str) and exercise_id not in CAMERA_EXERCISES:

@@ -65,7 +65,11 @@ def test_list_is_newest_first_and_baseline_spans_sessions(patient_client):
     assert [s["session_id"] for s in patient_client.get("/api/sessions").json()] == ["sess-2", "sess-1"]
 
 
-def test_patients_see_only_their_sessions_clinicians_see_all(app, patient_client, bearer, db, clinician_client):
+def test_everyone_sees_only_their_own_sessions(app, patient_client, patient, clinician, bearer, db,
+                                              clinician_client):
+    """Patients see their own; clinicians see only their own patients' (Ada is Lee's, Bo isn't)."""
+    db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id))
+    db.commit()
     post(patient_client, session_payload(session_id="sess-ada"))
     other = models.User(role="patient", first_name="Bo", cognito_sub="sub-bo", participant_id="pbo0000000000000")
     db.add(other)
@@ -75,7 +79,7 @@ def test_patients_see_only_their_sessions_clinicians_see_all(app, patient_client
     post(bo, session_payload(session_id="sess-bo"))
     assert [s["session_id"] for s in bo.get("/api/sessions").json()] == ["sess-bo"]
     assert [s["session_id"] for s in patient_client.get("/api/sessions").json()] == ["sess-ada"]
-    assert {s["session_id"] for s in clinician_client.get("/api/sessions").json()} == {"sess-ada", "sess-bo"}
+    assert [s["session_id"] for s in clinician_client.get("/api/sessions").json()] == ["sess-ada"]
 
 
 def test_sessions_need_sign_in(client):

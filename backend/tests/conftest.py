@@ -154,7 +154,8 @@ def clinician_client(app, clinician, bearer):
 
 
 def introduce(db, user, *exercise_ids):
-    """Give a patient "in clinic" baselines, so those exercises are unlocked at home."""
+    """Unlock exercises for a patient, as if introduced before any test day ("carried_over" counts from
+    the start, so adherence over earlier days is unchanged)."""
     for exercise_id in exercise_ids:
-        db.add(Baseline(patient_id=user.id, exercise_id=exercise_id, method="in_person"))
+        db.add(Baseline(patient_id=user.id, exercise_id=exercise_id, method="carried_over"))
     db.commit()

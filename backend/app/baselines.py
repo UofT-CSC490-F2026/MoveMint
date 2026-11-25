@@ -7,6 +7,7 @@ baseline (models.Baseline):
   - the others: marked as done together in clinic (no recording until they get a camera counter).
 """
 
+from datetime import date
 from http import HTTPStatus
 
 from sqlalchemy import select
@@ -24,6 +25,18 @@ def current_baselines(db, patient_id):
     rows = db.scalars(select(Baseline).where(Baseline.patient_id == patient_id, Baseline.replaced_at.is_(None))
                       .order_by(Baseline.approved_at, Baseline.id))
     return {row.exercise_id: row for row in rows}  # the newest wins, if two ever slipped in
+
+
+def introduced_since(db, patient_id, tz):
+    """{exercise_id: the patient's first calendar day it was introduced}. Exercises carried over from
+    before baselines count as always introduced. Used so adherence only counts what could be done."""
+    from .patient_api import as_utc  # here to avoid an import cycle
+
+    days = {}
+    for row in db.scalars(select(Baseline).where(Baseline.patient_id == patient_id)):
+        day = date.min if row.method == "carried_over" else as_utc(row.approved_at).astimezone(tz).date()
+        days[row.exercise_id] = min(day, days.get(row.exercise_id, date.max))
+    return days
 
 
 def require_baseline(db, patient_id, exercise_id):

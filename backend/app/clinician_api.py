@@ -60,7 +60,7 @@ def attention(progress, has_plan, unacknowledged, locked=0):
         reasons.append("unwell")
     if locked:
         reasons.append("needs_baseline")
-    if has_plan and totals["activeDays"] == 0:
+    if has_plan and totals["planned"] and totals["activeDays"] == 0:  # locked-only plans can't be done yet
         reasons.append("no_activity")
     elif totals["adherence"] is not None and totals["adherence"] < LOW_ADHERENCE:
         reasons.append("low_adherence")

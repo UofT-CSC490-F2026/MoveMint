@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 from sqlalchemy import or_, select
 
-from .baselines import current_baselines, require_baseline
+from .baselines import current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_db, require_patient
 from .models import ExerciseResult, Patient, PlanItem, Session, UnwellReport, User, known_timezone
 
@@ -81,6 +81,29 @@ class PlanRef(CamelModel):
     plan_index: int | None = Field(None, ge=0)
 
 
+class RepEntry(CamelModel):
+    rep: int = Field(ge=1, le=1000)
+    at_ms: int = Field(ge=0, le=24 * 3600 * 1000)
+    duration_ms: int = Field(ge=0, le=24 * 3600 * 1000)
+
+
+class FeedbackEntry(CamelModel):
+    at_ms: int = Field(ge=0, le=24 * 3600 * 1000)
+    text: str = Field(min_length=1, max_length=200)
+    tone: Literal["good", "adjust", "stop"]
+
+
+class LiveSummary(CamelModel):
+    """What the browser saw during a camera session (frontend lib/liveSession.js summary())."""
+
+    version: Literal[1]
+    recording_id: str | None = Field(None, max_length=64)
+    calibration_ms: int | None = Field(None, ge=0, le=60000)
+    live_reps: int = Field(0, ge=0, le=1000)
+    reps: list[RepEntry] = Field(default_factory=list, max_length=1000)
+    feedback: list[FeedbackEntry] = Field(default_factory=list, max_length=1000)
+
+
 class ResultIn(PlanRef):
     exercise_id: str = Field(pattern=EXERCISE_ID)
     kind: Literal["reps", "hold"]
@@ -92,6 +115,8 @@ class ResultIn(PlanRef):
     ended_at: datetime | None = None
     feeling: Literal["easy", "just_right", "hard"] | None = None
     session_id: str | None = Field(None, max_length=64)
+    recording_id: str | None = Field(None, max_length=64)
+    live_summary: LiveSummary | None = None
 
 
 class UnwellIn(PlanRef):
@@ -173,7 +198,8 @@ def result_view(result):
         "id": result.id, "exerciseId": result.exercise_id, "kind": result.kind, "mode": result.mode,
         "target": result.target, "sides": result.sides, "stoppedEarly": result.stopped_early,
         "startedAt": as_utc(result.started_at), "endedAt": as_utc(result.ended_at), "feeling": result.feeling,
-        "sessionId": result.session_id, "savedAt": as_utc(result.created_at),
+        "sessionId": result.session_id, "recordingId": result.recording_id, "liveSummary": result.live_summary,
+        "savedAt": as_utc(result.created_at),
     }
 
 
@@ -261,11 +287,18 @@ def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)
         session = db.scalar(select(Session).where(Session.session_id == body.session_id))
         if session is None or session.participant_id != user.participant_id:
             raise ApiError(HTTPStatus.BAD_REQUEST, "That camera session wasn't found.", "unknown_session")
+    session_id = body.session_id
+    if session_id is None and body.recording_id is not None:
+        # The upload may have arrived after the browser stopped waiting for it: link it now.
+        session_id = db.scalar(select(Session.session_id).where(Session.session_id == body.recording_id,
+                                                                Session.participant_id == user.participant_id))
     db.add(ExerciseResult(
         patient_id=user.id, plan_item_id=item.id if item else None, exercise_id=body.exercise_id,
         kind=body.kind, mode=body.mode, target=body.target.model_dump(exclude_none=True) if body.target else None,
         sides=[side.model_dump() for side in body.sides], stopped_early=body.stopped_early,
-        feeling=body.feeling, session_id=body.session_id, started_at=body.started_at, ended_at=body.ended_at,
+        feeling=body.feeling, session_id=session_id, started_at=body.started_at, ended_at=body.ended_at,
+        recording_id=body.recording_id or body.session_id,
+        live_summary=body.live_summary.model_dump(by_alias=True) if body.live_summary else None,
         created_at=now,
     ))
     db.commit()
@@ -334,7 +367,8 @@ def set_timezone(body: TimezoneIn, context=Depends(get_patient), db=Depends(get_
 @router.get("/me/progress")
 def get_progress(days: int = Query(28, ge=1, le=365), context=Depends(get_patient), db=Depends(get_db)):
     """Planned vs done, day by day, newest last. Days with nothing planned say so (planned 0), and
-    nothing is filled in for days with no data."""
+    nothing is filled in for days with no data. An exercise counts as planned only from the day it was
+    introduced in clinic: before that it was locked, so it couldn't be done."""
     user, patient = context
     return progress_view(db, user, patient, days, utcnow())
 
@@ -360,11 +394,13 @@ def progress_view(db, user, patient, days, now):
     for result in results:
         results_by_day[local_day(result.created_at)].append(result)
     unwell_by_day = Counter(local_day(moment) for moment in reports)
+    introduced = introduced_since(db, user.id, tz)
 
     day_rows = []
     for offset in range(days):
         day = first + timedelta(days=offset)
-        planned_ids = {item.id for item in items if is_active(item, day)}
+        planned_ids = {item.id for item in items
+                       if is_active(item, day) and introduced.get(item.exercise_id, date.max) <= day}
         done_ids = {r.plan_item_id for r in results_by_day[day] if r.plan_item_id in planned_ids}
         extra = sum(1 for r in results_by_day[day] if r.plan_item_id not in planned_ids)
         day_rows.append({"date": day.isoformat(), "planned": len(planned_ids), "done": len(done_ids),

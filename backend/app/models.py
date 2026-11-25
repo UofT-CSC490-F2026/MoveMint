@@ -151,6 +151,12 @@ class ExerciseResult(Base):
     feeling: Mapped[str | None] = mapped_column(String(16))
     # The camera upload this result came from, if any.
     session_id: Mapped[str | None] = mapped_column(ForeignKey("sessions.session_id", ondelete="SET NULL"))
+    # The camera recording's own id (its session_id), sent even when the upload hasn't arrived yet: a late
+    # upload is linked to this result by it (session_id is filled in then).
+    recording_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    # What the browser saw during a camera session, as plain data: each rep and each message shown
+    # ({version, recordingId, calibrationMs, liveReps, reps: [{rep, atMs, durationMs}], feedback: [{atMs, text, tone}]}).
+    live_summary: Mapped[dict | None] = mapped_column(JSONType)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
