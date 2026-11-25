@@ -22,6 +22,10 @@ Endpoints:
   GET  /api/patients, GET /api/patients/{id}, PUT /api/patients/{id}/plan
                                            clinician endpoints: see clinician_api.py
   GET/POST /api/patients/{id}/baselines    clinician: see baseline_api.py
+  /api/patients/{id}/audit, /api/me/audit  the audit log: see audit.py
+  /api/me/reminder                         daily reminder settings: see reminders.py
+  pause / resume / discharge / transfer, /api/clinicians, /api/me/export, DELETE /api/me: see lifecycle.py
+  /api/me/display                          text size and colours: see accounts.py
 
 Errors are {"error": <plain-language message>, "code": <for the frontend>}. The session endpoints
 keep a2/demo/server.py's response shapes.
@@ -49,6 +53,9 @@ from a2.pipelines.shared.config import FrontendConfig
 from . import models
 from .accounts import router as accounts_router
 from .baseline_api import router as baseline_router
+from .audit import record, router as audit_router
+from .lifecycle import router as lifecycle_router
+from .reminders import router as reminders_router
 from .baselines import CAMERA_EXERCISES, baseline_check, require_baseline
 from .clinician_api import own_patient, router as clinician_router
 from .patient_api import router as patient_router
@@ -57,6 +64,7 @@ from .config import Settings
 from .db import make_sessionmaker
 from .deps import ApiError, get_current_user, get_db, require_clinician, require_patient
 from .notify import make_sender
+from .patient_api import require_active
 from .sessions import MAX_BODY_BYTES, SessionProcessor
 
 LOGGER = logging.getLogger("movemint.api")
@@ -209,6 +217,9 @@ def create_app(settings=None, processor=None, engine=None):
     app.include_router(patient_router)
     app.include_router(clinician_router)
     app.include_router(baseline_router)
+    app.include_router(audit_router)
+    app.include_router(reminders_router)
+    app.include_router(lifecycle_router)
 
     @app.get("/api/sessions")
     def list_sessions(user=Depends(get_current_user), db=Depends(get_db)):
@@ -220,7 +231,10 @@ def create_app(settings=None, processor=None, engine=None):
             own = (select(models.User.participant_id).join(models.Patient, models.Patient.user_id == models.User.id)
                    .where(models.Patient.clinician_id == user.id))
             query = query.where(models.Session.participant_id.in_(own))
-        return list(db.scalars(query))
+        sessions = list(db.scalars(query))
+        if user.role != "patient":
+            record(db, user, "sessions.listed", commit=True, count=len(sessions))
+        return sessions
 
     async def process_and_save(db, body, **saved_as):
         """(status, response) for one upload: run the pipeline, then index the session."""
@@ -241,6 +255,9 @@ def create_app(settings=None, processor=None, engine=None):
             return error
         body = with_participant(await read_upload(request), patient.participant_id)
         payload = read_payload(body)
+        details = await run_in_threadpool(db.get, models.Patient, patient.id)
+        if details is not None:
+            require_active(details)
         if payload is not None and isinstance(payload.get("exercise_id"), str):
             await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
         status, response = await process_and_save(db, body)
@@ -264,6 +281,8 @@ def create_app(settings=None, processor=None, engine=None):
             raise ApiError(HTTPStatus.BAD_REQUEST, "The camera can't record this exercise yet.", "no_camera_counter")
         status, response = await process_and_save(db, body, purpose="baseline", recorded_by=clinician.id)
         if status == HTTPStatus.OK:
+            await run_in_threadpool(record, db, clinician, "baseline.recorded", user.id, True,
+                                    sessionId=response["session_id"], exerciseId=exercise_id)
             response = {**response, "baselineCheck": baseline_check(response)}
         return DemoJSONResponse(response, status_code=status)
 

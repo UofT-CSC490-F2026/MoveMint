@@ -2,7 +2,8 @@
 set when the patient redeemed that clinician's referral code. Anyone else's patient is a 404, so the
 API doesn't reveal who exists.
 
-  GET /api/patients                    own patients, the ones needing attention first, with the reasons
+  GET /api/patients                    own patients, the ones needing attention first, with the reasons,
+                                       and adherence this week vs last (trend: up / down / steady)
   GET /api/patients/{id}?days=28       one patient: plan, progress, recent results and unwell reports
   PUT /api/patients/{id}/plan          a new plan from a date (today or later) onward
   POST /api/patients/{id}/unwell-reports/{report_id}/acknowledge
@@ -24,6 +25,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import Field, field_validator, model_validator
 from sqlalchemy import func, select
 
+from .audit import record
 from .baselines import baselines_overview, current_baselines
 from .deps import ApiError, get_db, require_clinician
 from .models import (Alert, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
@@ -42,6 +44,24 @@ router = APIRouter(prefix="/api")
 ATTENTION_WINDOW_DAYS = 7
 LOW_ADHERENCE = 0.5
 REASONS = ("unwell", "needs_baseline", "no_activity", "low_adherence", "no_plan")
+# Week-over-week: adherence this week vs the week before, "up"/"down" when it moved by at least this much.
+TREND_STEP = 0.1
+
+
+def week_before(db, user, patient, now):
+    """{planned, done, adherence} for the 7 days before the last 7."""
+    days = progress_view(db, user, patient, 2 * ATTENTION_WINDOW_DAYS, now)["days"][:ATTENTION_WINDOW_DAYS]
+    planned = sum(day["planned"] for day in days)
+    done = sum(day["done"] for day in days)
+    return {"planned": planned, "done": done, "adherence": round(done / planned, 3) if planned else None}
+
+
+def trend(this_week, last_week):
+    """"up", "down", "steady", or None when either week had nothing planned (no fair comparison)."""
+    if this_week is None or last_week is None:
+        return None
+    change = this_week - last_week
+    return "up" if change >= TREND_STEP else "down" if change <= -TREND_STEP else "steady"
 
 
 def own_patient(db, clinician, patient_id):
@@ -173,25 +193,35 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
                                 .order_by(UnwellReport.reported_at.desc()).limit(1))
         unacknowledged = unacknowledged_count(db, user.id)
         totals = progress["totals"]
+        before = week_before(db, user, patient, now)
         patients.append({
             "id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
-            "reasons": attention(progress, has_plan, unacknowledged, locked),
+            # Paused or discharged: no attention reasons (nothing is expected of them), but an unwell report
+            # still counts, since they can still report one.
+            "reasons": attention(progress, has_plan, unacknowledged, locked) if patient.status == "active"
+            else (["unwell"] if unacknowledged else []),
+            "status": patient.status,
             "unacknowledgedUnwell": unacknowledged,
             "exercisesNeedingBaseline": locked,
             "lastActivityAt": progress["lastActivityAt"], "lastUnwellAt": as_utc(last_unwell),
             "last7Days": {"planned": totals["planned"], "done": totals["done"], "adherence": totals["adherence"],
                           "activeDays": totals["activeDays"], "unwellReports": totals["unwellReports"]},
+            "previous7Days": before,
+            "trend": trend(totals["adherence"], before["adherence"]),
             "joinedAt": as_utc(user.created_at),
         })
 
     def order(entry):
         rank = min((REASONS.index(r) for r in entry["reasons"]), default=len(REASONS))
+        if entry["status"] != "active" and not entry["reasons"]:
+            rank = len(REASONS) + 1  # after everyone active
         # Within a reason: most recent unwell first, then longest without activity (never = first).
         unwell = -(entry["lastUnwellAt"].timestamp()) if entry["lastUnwellAt"] else 0
         active = entry["lastActivityAt"].timestamp() if entry["lastActivityAt"] else float("-inf")
         return (rank, unwell, active, entry["firstName"].lower())
 
     patients.sort(key=order)
+    record(db, clinician, "patients.listed", commit=True, count=len(patients))
     return {"asOf": now, "windowDays": ATTENTION_WINDOW_DAYS, "patients": patients}
 
 
@@ -218,10 +248,14 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
         User.id.in_({r.acknowledged_by for r in report_rows if r.acknowledged_by})))}
     unacknowledged = unacknowledged_count(db, user.id)
     alerts = alerts_by_report(db, [r.id for r in report_rows])
+    record(db, clinician, "patient.viewed", user.id, commit=True, days=days)
     return {
+        "asOf": now,  # when this was read: the page can say how fresh it is
         "patient": {"id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
-                    "joinedAt": as_utc(user.created_at)},
-        "reasons": attention(week, bool(current), unacknowledged, locked_count(db, user.id, current)),
+                    "joinedAt": as_utc(user.created_at), "status": patient.status,
+                    "statusChangedAt": as_utc(patient.status_changed_at), "statusReason": patient.status_reason},
+        "reasons": attention(week, bool(current), unacknowledged, locked_count(db, user.id, current))
+        if patient.status == "active" else (["unwell"] if unacknowledged else []),
         "unacknowledgedUnwell": unacknowledged,
         "emergencyContact": contact_view(patient),
         "plan": {"today": today.isoformat(), "current": [plan_item_view(i) for i in current],
@@ -313,6 +347,7 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
     # The history entry goes in the same commit as the change, so the two can't disagree.
     db.add(PlanChange(patient_id=user.id, author_id=clinician.id, start_date=start, created_at=patient_api.utcnow(),
                       items=[item.model_dump(by_alias=True, exclude_none=True) for item in body.items]))
+    record(db, clinician, "plan.changed", user.id, startDate=start.isoformat(), exercises=len(body.items))
     db.commit()
     return {"startDate": start.isoformat(),
             "items": [plan_item_view(i) for i in active_items(db, user.id, start)]}
@@ -329,6 +364,7 @@ def acknowledge_unwell(patient_id: uuid.UUID, report_id: int, clinician=Depends(
     if report.acknowledged_at is None:
         report.acknowledged_at = patient_api.utcnow()
         report.acknowledged_by = clinician.id
+        record(db, clinician, "unwell.acknowledged", user.id, reportId=report.id)
         db.commit()
     acknowledger = db.get(User, report.acknowledged_by) if report.acknowledged_by else None
     return {"report": report_view(report, acknowledger, alerts_by_report(db, [report.id]).get(report.id, ())), "unacknowledgedUnwell": unacknowledged_count(db, user.id)}
@@ -349,6 +385,7 @@ class NoteIn(CamelModel):
 @router.get("/patients/{patient_id}/notes")
 def list_notes(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
     user, _ = own_patient(db, clinician, patient_id)
+    record(db, clinician, "notes.viewed", user.id, commit=True)
     return recent_notes(db, user.id, 500)
 
 
@@ -357,6 +394,8 @@ def add_note(patient_id: uuid.UUID, body: NoteIn, clinician=Depends(require_clin
     user, _ = own_patient(db, clinician, patient_id)
     note = ClinicianNote(patient_id=user.id, author_id=clinician.id, body=body.body, created_at=patient_api.utcnow())
     db.add(note)
+    db.flush()
+    record(db, clinician, "note.added", user.id, noteId=note.id)
     db.commit()
     return note_view(note, clinician)
 
@@ -364,4 +403,5 @@ def add_note(patient_id: uuid.UUID, body: NoteIn, clinician=Depends(require_clin
 @router.get("/patients/{patient_id}/plan/history")
 def plan_history(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
     user, _ = own_patient(db, clinician, patient_id)
+    record(db, clinician, "plan_history.viewed", user.id, commit=True)
     return recent_changes(db, user.id, 500)

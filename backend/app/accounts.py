@@ -11,11 +11,14 @@ from http import HTTPStatus
 import re
 import secrets
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from .audit import record
 from .deps import ApiError, get_claims, get_current_user, get_db, require_clinician
 from .models import DEFAULT_TIMEZONE, Patient, ReferralCode, User, known_timezone, new_participant_id
 
@@ -45,9 +48,22 @@ def new_code():
     return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
 
 
+def display_view(user):
+    return {"textSize": user.display_text_size, "contrast": user.display_contrast}
+
+
 def me_view(user):
     # participant_id stays server-side: the server sets it on uploads, the browser never needs it.
-    return {"id": str(user.id), "role": user.role, "first_name": user.first_name}
+    # display: their text size and colours, so the app can apply them as soon as they sign in.
+    return {"id": str(user.id), "role": user.role, "first_name": user.first_name, "display": display_view(user)}
+
+
+class DisplayIn(BaseModel):
+    """null = not chosen (standard size; colours follow the device). Fields left out are unchanged."""
+
+    model_config = {"extra": "forbid"}
+    textSize: Literal["standard", "large", "largest"] | None = None
+    contrast: Literal["standard", "high"] | None = None
 
 
 def code_status(code):
@@ -93,6 +109,25 @@ def me(user=Depends(get_current_user)):
     return me_view(user)
 
 
+@router.get("/me/display")
+def get_display(user=Depends(get_current_user)):
+    return display_view(user)
+
+
+@router.put("/me/display")
+def set_display(body: DisplayIn, user=Depends(get_current_user), db=Depends(get_db)):
+    """Patients and clinicians alike. Only the fields sent change."""
+    sent = body.model_fields_set
+    if "textSize" in sent:
+        user.display_text_size = body.textSize
+    if "contrast" in sent:
+        user.display_contrast = body.contrast
+    record(db, user, "display.changed", user.id if user.role == "patient" else None,
+           textSize=user.display_text_size, contrast=user.display_contrast)
+    db.commit()
+    return display_view(user)
+
+
 @router.post("/patients", status_code=HTTPStatus.CREATED)
 def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_db)):
     if "clinician" in claims.get("cognito:groups", []):
@@ -118,6 +153,7 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_d
         # Their clinician is whoever gave them the code.
         db.add(Patient(user_id=user.id, clinician_id=code.clinician_id, timezone=body.timezone or DEFAULT_TIMEZONE))
         code.patient_id, code.redeemed_at = user.id, now()
+        record(db, user, "account.created", user.id, code=code.code)
         db.commit()
     except IntegrityError:
         # Lost a race: the same account signed up twice, or the code was redeemed meanwhile.
@@ -137,6 +173,7 @@ def create_code(body: CodeIn = CodeIn(), clinician=Depends(require_clinician), d
         raise ApiError(HTTPStatus.INTERNAL_SERVER_ERROR, "Couldn't make a unique code. Try again.", "code_collision")
     code = ReferralCode(code=value, clinician_id=clinician.id, expires_at=now() + timedelta(days=body.days_valid))
     db.add(code)
+    record(db, clinician, "code.created", code=value)
     db.commit()
     db.refresh(code)
     return code_view(code)
@@ -159,5 +196,6 @@ def expire_code(code: str, clinician=Depends(require_clinician), db=Depends(get_
         raise ApiError(HTTPStatus.CONFLICT, "This code was already used, so it can't be expired.", "code_used")
     if aware(row.expires_at) > now():
         row.expires_at = now()
+        record(db, clinician, "code.expired", code=row.code)
         db.commit()
     return code_view(row)

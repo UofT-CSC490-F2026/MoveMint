@@ -129,7 +129,8 @@ Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `un
   verified addresses.
 - Allow `ses:SendEmail` and `sns:Publish` for the Lambda role.
 - Give the Lambda (in the VPC) a route to SES and SNS: VPC endpoints or a NAT.
-- Schedule `send-alerts`, for example with an EventBridge rule every 5 minutes.
+- Schedule `send-alerts` (every 5 minutes) and `send-reminders` (every 15 minutes), for example with
+  EventBridge rules invoking the migrate function.
 - SMS in Canada may need an origination number registered in SNS.
 - boto3 comes with the Lambda Python runtime; add it to the image if yours is custom.
 
@@ -206,6 +207,58 @@ which: `baselines.pipeline_baseline_sessions(db, patient_id, participant_id)` re
 Once that's in, `SessionProcessor.process` passes the two lists through. That's two lines in
 `app/sessions.py` and `app/main.py`.
 
+## Audit log, reminders, patient lifecycle, display settings
+
+**Audit log** (`app/audit.py`, table `audit_events`):
+- **What's recorded:** every time a clinician opens a patient, their notes, plan history, baselines or
+  access history; every list of patients or sessions; every change by anyone (plan, note, baseline,
+  acknowledgement, clinic recording, referral codes, contact, time zone, reminder, display settings,
+  status, transfer, export, account deletion); unwell reports; admin commands.
+- **Not recorded:** a patient reading their own Today or progress.
+- **What each event holds:** who (id and role), whose data, the action (for example `patient.viewed`,
+  with plain words in `ACTIONS`), when, and small ids. Never health details.
+- **Never edited or deleted.** It survives account deletion: the ids are plain ids, not foreign keys.
+- **Who can read it:**
+  - `GET /api/patients/{id}/audit`: the patient's clinician. Reading it is itself recorded.
+  - `GET /api/me/audit`: the patient, to see who looked at their information.
+
+**Daily reminders** (`app/reminders.py`):
+- `GET`/`PUT /api/me/reminder` `{enabled, time: "09:00", channel: "email"|"sms", destination}`.
+  Phone numbers are stored as E.164.
+- The migrate handler's `{"command": "send-reminders"}` sends what's due. Schedule it every 15 minutes.
+- **When:** at most one a day, from the patient's time (in their time zone) up to 3 hours after it.
+- **Only with something to do:** no reminder on a rest day, once everything is done, for locked
+  exercises, or while paused or discharged.
+- Uses `NOTIFY_MODE` like alerts; with it off, nothing is sent or marked sent. A failed send is tried
+  again on the next run.
+
+**Patient lifecycle** (`app/lifecycle.py`):
+- **Status:** `POST /api/patients/{id}/pause|resume|discharge` with an optional `{reason}`. Patients
+  have `status` `active`/`paused`/`discharged`, with when and why.
+- **Paused or discharged:**
+  - `/api/today` returns `plan: []` and `programme: {status, message}`.
+  - Results and uploads return 403 `programme_paused` / `programme_discharged`.
+  - No reminders.
+  - "I feel unwell" still works.
+  - The clinician list puts them last with no reasons, unless there's an unacknowledged unwell report.
+- **Moving a patient:** `GET /api/clinicians` lists the other clinicians, and
+  `POST /api/patients/{id}/transfer {clinicianId}` moves the patient. The old clinician then gets a 404.
+- **Export:** `GET /api/me/export` gives the patient everything as JSON: account, contact, reminder,
+  plan, results, unwell reports with the alerts sent, baselines, camera-session summaries, clinician
+  notes, plan changes, access history.
+- **Deletion:** `DELETE /api/me {confirm: "DELETE"}` deletes the patient and all their rows. It works
+  with or without database cascades, and the audit log is kept.
+  - **Still needed:** the frontend deletes the Cognito login with the user's own token, and the data
+    track deletes the landed landmark files (`<landing>/<participant_id>/`).
+
+**Display settings:** `GET`/`PUT /api/me/display` `{textSize: standard|large|largest|null, contrast:
+standard|high|null}`, for patients and clinicians. Only the fields sent change, and `null` means not
+chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
+
+**Patient list trends:** each patient has `previous7Days` and a `trend` (`up`/`down`/`steady`, or
+`null` without two weeks to compare). The trend is up or down when adherence moved by at least
+10 points. The patient detail has `asOf` (when it was read).
+
 ## Running on Lambda
 
 - API: `backend.app.main.handler`.
@@ -243,6 +296,7 @@ Once that's in, `SessionProcessor.process` passes the two lists through. That's 
 | `exercise_results` | what `saveExerciseResult()` sends: sides, mode, feeling. Camera results also have `session_id` (the upload), `recording_id` and `live_summary` |
 | `unwell_reports` | what `reportUnwell()` sends |
 | `alerts` | each email or text about an unwell report: recipient, channel, destination, the exact text, status, attempts, last error |
+| `audit_events` | who viewed or changed whose data, and when (kept after accounts are deleted) |
 | `sessions` | index of camera uploads; `summary` is the exact `POST /api/sessions` response; `purpose` home or baseline, `recorded_by` the clinician for baselines |
 | `baselines` | an exercise introduced in clinic: method (camera, in_person, carried_over), the approved session, approver, `replaced_at` |
 
@@ -278,6 +332,10 @@ app/patient_api.py  today, results, unwell reports, emergency contact, progress
 app/clinician_api.py  patient list, patient detail, plan changes
 app/baselines.py  baseline rules (3 usable reps, camera exercises, locking)
 app/baseline_api.py  clinician baseline endpoints (the recording upload is in main.py)
+app/notify.py     unwell alerts: who is told, the messages, senders (off / log / aws), retries
+app/audit.py      the audit log and its endpoints
+app/reminders.py  daily reminders: settings and sending
+app/lifecycle.py  pause / resume / discharge, transfer, patient export and deletion
 app/migrate.py    Lambda handler for migrations, adding clinicians, dev seed
 app/auth.py       access-token checks (Cognito, or the dev stand-in)
 app/deps.py       database session, signed-in user, role checks

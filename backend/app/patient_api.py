@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 from sqlalchemy import or_, select
 
+from .audit import record
 from .baselines import current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_db, require_patient
 from .notify import alert_view, deliver, get_sender, queue_unwell_alerts
@@ -221,6 +222,9 @@ def today_view(db, user, patient, now):
     """
     tz = ZoneInfo(patient.timezone)
     day = now.astimezone(tz).date()
+    if patient.status != "active":  # paused or discharged: nothing to do, and Today says why
+        return {"date": day.isoformat(), "timezone": patient.timezone, "patient": {"firstName": user.first_name},
+                "plan": [], "programme": {"status": patient.status, "message": STATUS_MESSAGES[patient.status]}}
     items = active_items(db, user.id, day)
     start, end = day_bounds(day, tz)
     results = db.scalars(
@@ -248,6 +252,18 @@ def today_view(db, user, patient, now):
         plan.append(entry)
     return {"date": day.isoformat(), "timezone": patient.timezone,
             "patient": {"firstName": user.first_name}, "plan": plan}
+
+
+STATUS_MESSAGES = {
+    "paused": "Your programme is paused. Your care team will let you know when to start again.",
+    "discharged": "You have finished your programme with your care team.",
+}
+
+
+def require_active(patient):
+    """Paused or discharged patients don't exercise in the app (lifecycle.py); unwell reports still work."""
+    if patient.status != "active":
+        raise ApiError(HTTPStatus.FORBIDDEN, STATUS_MESSAGES[patient.status], f"programme_{patient.status}")
 
 
 def resolve_plan_item(db, user, patient, ref, now, *, strict):
@@ -282,6 +298,7 @@ def get_today(context=Depends(get_patient), db=Depends(get_db)):
 def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)):
     """Saves one finished exercise and returns today's plan, updated (like the mock)."""
     user, patient = context
+    require_active(patient)
     now = utcnow()
     item = resolve_plan_item(db, user, patient, body, now, strict=True)
     if item is not None and item.exercise_id != body.exercise_id:
@@ -329,6 +346,8 @@ def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_d
                           exercise_id=body.exercise_id or (item.exercise_id if item else None),
                           details=details or None, reported_at=now)
     db.add(report)
+    db.flush()
+    record(db, user, "unwell.reported", user.id, reportId=report.id)
     db.commit()
     alerts = queue_unwell_alerts(db, report, user, patient)
     db.commit()
@@ -347,12 +366,13 @@ def get_emergency_contact(context=Depends(get_patient)):
 
 @router.put("/me/emergency-contact")
 def set_emergency_contact(body: EmergencyContactIn, context=Depends(get_patient), db=Depends(get_db)):
-    _, patient = context
+    user, patient = context
     patient.emergency_contact_name = body.name
     patient.emergency_contact_phone = body.phone
     patient.emergency_contact_relationship = body.relationship or None
     if body.text_when_unwell is not None:
         patient.text_contact_when_unwell = body.text_when_unwell
+    record(db, user, "contact.changed", user.id, textWhenUnwell=bool(patient.text_contact_when_unwell))
     db.commit()
     return contact_view(patient)
 
@@ -363,6 +383,7 @@ def delete_emergency_contact(context=Depends(get_patient), db=Depends(get_db)):
     patient.emergency_contact_name = patient.emergency_contact_phone = None
     patient.emergency_contact_relationship = None
     patient.text_contact_when_unwell = False  # a new contact must be agreed to again
+    record(db, context[0], "contact.removed", context[0].id)
     db.commit()
     return None
 
@@ -370,8 +391,9 @@ def delete_emergency_contact(context=Depends(get_patient), db=Depends(get_db)):
 @router.put("/me/timezone")
 def set_timezone(body: TimezoneIn, context=Depends(get_patient), db=Depends(get_db)):
     """Past results keep their exact time; only which calendar day they count for follows the new zone."""
-    _, patient = context
+    user, patient = context
     patient.timezone = body.timezone
+    record(db, user, "timezone.changed", user.id, timezone=body.timezone)
     db.commit()
     return {"timezone": patient.timezone}
 

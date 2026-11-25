@@ -3,13 +3,13 @@
 exercise_id is a plain string matching frontend/src/data/exercises.js, so there is no exercises table.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 import secrets
 import uuid
 from functools import cache
 from zoneinfo import available_timezones
 
-from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, Uuid,
+from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, Time, Uuid,
                         false, func)
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
@@ -22,6 +22,11 @@ FEELINGS = ("easy", "just_right", "hard")
 # How an exercise was introduced (see Baseline). carried_over = already being done before baselines existed.
 BASELINE_METHODS = ("camera", "in_person", "carried_over")
 SESSION_PURPOSES = ("home", "baseline")
+# active: doing the programme. paused: on hold (e.g. a hospital stay); discharged: finished. Neither paused
+# nor discharged patients see exercises or get reminders; "I feel unwell" always works.
+PATIENT_STATUSES = ("active", "paused", "discharged")
+TEXT_SIZES = ("standard", "large", "largest")
+CONTRASTS = ("standard", "high")
 ALERT_RECIPIENTS = ("clinician", "emergency_contact")
 ALERT_CHANNELS = ("email", "sms")
 # pending: not tried yet. sent: handed to the email/text service. logged: written to the log only (dev).
@@ -74,6 +79,10 @@ class User(Base):
     cognito_sub: Mapped[str | None] = mapped_column(String(64), unique=True)
     # Clinicians: where "felt unwell" alerts are emailed. Set when the clinician is added (admin.py).
     alert_email: Mapped[str | None] = mapped_column(String(254))
+    # Text size and colours (frontend lib/display.js), so they follow the person to any device.
+    # NULL = not chosen (contrast then follows the device's own setting).
+    display_text_size: Mapped[str | None] = mapped_column(String(16))
+    display_contrast: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -84,6 +93,7 @@ class Patient(Base):
     """
 
     __tablename__ = "patients"
+    __table_args__ = (CheckConstraint(_in("status", PATIENT_STATUSES), name="status_valid"),)
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     clinician_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
@@ -94,6 +104,15 @@ class Patient(Base):
     emergency_contact_relationship: Mapped[str | None] = mapped_column(String(50))
     # The patient agreed that their emergency contact gets a text when they report feeling unwell.
     text_contact_when_unwell: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Daily reminder (reminders.py): at this local time, by email or text, to this address. NULL time = off.
+    reminder_time: Mapped[time | None] = mapped_column(Time)
+    reminder_channel: Mapped[str | None] = mapped_column(String(8))
+    reminder_destination: Mapped[str | None] = mapped_column(String(254))
+    reminder_last_sent_on: Mapped[date | None] = mapped_column(Date)  # the patient's calendar day
+    # Where they are in the programme (lifecycle.py), when that last changed, and the clinician's reason.
+    status: Mapped[str] = mapped_column(String(16), default="active", server_default="active")
+    status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status_reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now())
@@ -290,3 +309,21 @@ class Alert(Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuditEvent(Base):
+    """Who did what to whose data, and when: every clinician view of a patient, and every change.
+
+    Kept even when the people involved are deleted, so patient_id and actor_id are plain ids, not foreign
+    keys. Never edited or deleted by the app. action is a short dotted name (audit.py ACTIONS).
+    """
+
+    __tablename__ = "audit_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
+    actor_role: Mapped[str] = mapped_column(String(16))  # patient, clinician, or system/admin
+    patient_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)  # whose data, if one patient's
+    action: Mapped[str] = mapped_column(String(64))
+    detail: Mapped[dict | None] = mapped_column(JSONType)  # ids and small facts, never health details
