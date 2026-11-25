@@ -14,6 +14,7 @@ from sklearn.preprocessing import StandardScaler
 from .data import FEATURES, calibrated_rep
 from .comparisons import add_comparisons
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, flag_joints, validate_joint_flag_threshold
+from .movement_checks import check_movement
 
 
 MODEL_NAMES = ("logistic", "boosted_trees")
@@ -113,6 +114,7 @@ class FormModel:
         evidence = add_comparisons(evidence, row, calibration)
         flags = flag_joints(evidence, predicted_correct=bool(correct), threshold=joint_flag_threshold,
                             signal_leg=rep.get("signal_leg", "both"))
+        movement_findings = check_movement(rep, calibration)
         events = json.loads(rep.get("movement_events_json") or "[]")
         for group in flags["flagged_joint_groups"]:
             names = {item["feature"] for item in group["supporting_features"]}
@@ -125,6 +127,9 @@ class FormModel:
                 "name": rep.get("exercise_name", rep["exercise_id"].replace("_", " ").capitalize()),
             }),
             "probability_correct": probability, "threshold": self.threshold,
+            "needs_review": not bool(correct) or bool(movement_findings),
+            "movement_findings": movement_findings,
+            "movement_check_note": "Prototype checks compare knee depth, extension and range with three reference reps; they do not confirm chair contact or a clinical error.",
             "message": ("This rep resembles the correctly performed reps in the training data."
                         if correct else "This rep differs from the correctly performed reps in the training data. "
                         "The model cannot yet identify a specific correction."),

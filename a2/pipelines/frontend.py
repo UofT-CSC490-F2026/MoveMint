@@ -110,7 +110,7 @@ def _recording_rows(recording, frames, source, metadata, gold_run_id):
         rotated = [frame for frame in rotated
                    if not window["start_ms"] <= frame["timestamp_ms"] < window["end_ms"]]
     segments = segment_frames(rotated, standing_deg=standing_threshold(
-        calibration["knee_stand_ref_deg"] if ok else None))
+        calibration["knee_stand_ref_deg"] if ok else None), include_partial=True)
     exercise_id = EXERCISE_ALIASES.get(recording["exercise_id"])
     if exercise_id is None:
         raise ValueError(f"{recording['recording_id']}: unknown exercise_id {recording['exercise_id']!r}")
@@ -213,6 +213,7 @@ def run_gold(silver_run_dir, gold_uri, *, baselines=None, filesystem=None, now=N
         "baselines_source": "carried forward + first_n_reps" if baselines else "first_n_reps",
         **{f"feature_{key}": value for key, value in FEATURE_CONSTANTS.items()},
         **{f"segmentation_{key}": value for key, value in SEGMENTATION_CONSTANTS.items()},
+        "segmentation_include_partial": "true",
         **{f"calibration_{key}": value for key, value in CALIBRATION_CONSTANTS.items()},
     }
     out_fs, output = resolve_filesystem(gold_uri, filesystem)

@@ -9,6 +9,7 @@ import pyarrow.parquet as pq
 
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, validate_joint_flag_threshold
 from .model import FormModel
+from a2.pipelines.shared.segmentation import SEATED_MAX_DEG
 
 
 DEFAULT_MODEL_PATH = Path(__file__).resolve().parents[1] / "artifacts/initial/model.joblib"
@@ -20,7 +21,9 @@ def reference_eligible(row: dict) -> bool:
     return (row.get("is_usable") is True and row.get("calibration_status") == "ok"
             and all(row.get(name) is not None and math.isfinite(row[name])
                     for name in ("knee_rom_deg", "rep_duration_ms", "trunk_lean_max_deg", "knee_peak_velocity_norm"))
-            and row["knee_rom_deg"] >= 1 and row["rep_duration_ms"] > 0)
+            and row["knee_rom_deg"] >= 1 and row["rep_duration_ms"] > 0
+            # Shallow attempts are assessable, but must not become references.
+            and (row.get("knee_angle_min_deg") is None or row["knee_angle_min_deg"] < SEATED_MAX_DEG))
 
 
 def reference_order(row, sources):

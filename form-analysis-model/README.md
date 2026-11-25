@@ -7,6 +7,44 @@ artifacts. It reuses the canonical geometry and baseline functions in
 existing `a2/models` registry or AWS deployment. The local capture demo integrates
 these classifiers and optional GPT feedback; see [demo setup](../a2/demo/README.md).
 
+## Coaching and partial attempts (November 25, 2026)
+
+The frontend pipeline now retains returned partial attempts: a shallow bend
+followed by standing, or an incomplete rise followed by sitting. Detection
+relaxes the opposite endpoint of the existing hysteresis cycle, requires a
+20-degree excursion and the existing 0.2-second dwell, and rejects missing
+samples/time gaps in the segmented signal. A final half cycle that never
+returns to its starting posture is still omitted. The browser's rough live
+counter still counts full stand-ups; the backend also assesses partial attempts.
+Default `segment_reps` behavior and training datasets are unchanged.
+
+Predictions include **`movement_findings` and `needs_review`**, separately from
+the learned `predicted_correct` and `probability_correct`. Transparent prototype
+checks compare existing gold knee minimum/maximum angles and range with three
+reference reps. A shortfall must reach the greater of 15 degrees or 25% of the
+median reference range. A higher minimum knee angle identifies a shallower
+bend; a lower maximum identifies less extension. With no endpoint finding,
+reduced range produces a phase-neutral finding. These checks do not need
+retraining, do not change the classifier probability, and are independent of
+the model attribution threshold. The demo shows "Flagged for review" when
+either the classifier or the checks request review. Shallow attempts whose
+minimum knee angle never falls below the existing seated threshold cannot
+supply movement references.
+
+Coaching sends measured checks and thresholded model findings to GPT, including
+shortfalls the classifier passed. The prompt prioritizes specific movement
+cues in plain language. Response validation rejects generic pace/support text
+for known depth, extension, range, trunk, symmetry, foot or arm findings, and
+retries once before reporting a feedback error. This keyword check catches
+generic substitutions; it is not a complete semantic verifier. Caller-supplied
+measurements and exercises still work. No landmarks are sent to GPT.
+
+These tolerances are engineering defaults for review, not validated clinical
+limits. Reliable reference reps from the same camera setup remain essential;
+unreviewed references can themselves contain poor form. Knee bending does not
+confirm chair contact or measure physical seat depth. Restart the backend to
+load these changes; replay saved camera logs to regenerate older assessments.
+
 ## Expanded movement candidate (November 22, 2026)
 
 The original model below uses six features. The new experimental `movement_v2`

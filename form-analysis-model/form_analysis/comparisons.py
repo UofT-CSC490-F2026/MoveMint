@@ -9,6 +9,10 @@ from a2.pipelines.shared.movement_features import SPECS
 
 # feature -> (raw measurement, baseline field, readable measurement, unit, reference kind)
 COMPARISONS = {
+    "knee_angle_min_deg": (
+        "knee_angle_min_deg", "knee_angle_min_deg_ref", "Knee angle at the deepest bend", "deg", "calibration_median"),
+    "knee_angle_max_deg": (
+        "knee_angle_max_deg", "knee_angle_max_deg_ref", "Greatest knee extension", "deg", "calibration_median"),
     "knee_rom_ratio_to_baseline": (
         "knee_rom_deg", "knee_rom_ref_deg", "Knee range of motion", "deg", "calibration_median"),
     "knee_rom_pct_of_person_max": (

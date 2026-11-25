@@ -49,6 +49,41 @@ def completion(status="completed", text=None):
 
 
 class FeedbackTests(unittest.TestCase):
+    def test_generic_cue_with_real_finding_id_is_rejected_and_retried(self):
+        findings = collect_findings(prediction())
+        generic = json.dumps({"summary": "Take it slow and hold onto something.", "finding_ids": ["finding_1"]})
+        with self.assertRaisesRegex(FeedbackError, "cited movement"):
+            validate_response(generic, findings)
+        requests = []
+        def handler(request):
+            requests.append(json.loads(request.content))
+            return httpx2.Response(200, json=completion(text=generic) if len(requests) == 1 else completion())
+        with OpenAI(api_key="test-no-network", http_client=httpx2.Client(transport=httpx2.MockTransport(handler))) as client:
+            result = generate_feedback(prediction(), FeedbackConfig(), client=client)
+        self.assertEqual(len(requests), 2)
+        self.assertIn("retry_instruction", json.loads(requests[-1]["input"]))
+        self.assertIn("fuller", result["summary"])
+
+    def test_measured_depth_is_sent_even_when_classifier_passes(self):
+        item = prediction()
+        finding = deepcopy(item["flagged_joint_groups"][0]["supporting_features"][0])
+        finding.update(feature="knee_angle_min_deg", joint_ids=[23, 25, 27])
+        finding["comparison"].update(direction="above_reference", observed_value=135., reference_value=90.,
+                                     signed_difference=45., absolute_difference=45., percent_difference=50.)
+        item.update(predicted_correct=True, needs_review=True, flagged_joint_groups=[], movement_findings=[finding])
+        requests = []
+        def handler(request):
+            requests.append(json.loads(request.content))
+            return httpx2.Response(200, json=completion(text=json.dumps({
+                "summary": "Try lowering back toward the chair a little more, within a comfortable range.",
+                "finding_ids": ["finding_1"]})))
+        with OpenAI(api_key="test-no-network", http_client=httpx2.Client(transport=httpx2.MockTransport(handler))) as client:
+            result = generate_feedback(item, FeedbackConfig(), client=client)
+        body = json.loads(requests[0]["input"])
+        self.assertEqual(body["feedback_basis"], "movement_checks")
+        self.assertEqual(body["findings"][0]["feature"], "knee_angle_min_deg")
+        self.assertEqual(result["status"], "generated")
+
     def test_one_prompt_supports_caller_supplied_exercises_and_measurements(self):
         from form_analysis.llm_feedback import INSTRUCTIONS
         for exercise_id, name, feature, label, unit in (
@@ -68,7 +103,10 @@ class FeedbackTests(unittest.TestCase):
             def handler(request):
                 requests.append(json.loads(request.content))
                 return httpx2.Response(200, json=completion(text=json.dumps({
-                    "summary": "Keep the movement smooth and controlled.", "finding_ids": ["finding_1"]})))
+                    "summary": "Keep your heel lift smooth and comfortable." if feature == "heel_height_m" else
+                               "Keep your body steady as you practise." if feature == "balance_sway_m" else
+                               "Keep your shoulder movement smooth and comfortable.",
+                    "finding_ids": ["finding_1"]})))
             with OpenAI(api_key="test-no-network", http_client=httpx2.Client(transport=httpx2.MockTransport(handler))) as client:
                 result = generate_feedback(item, FeedbackConfig(), client=client)
             body = json.loads(requests[0]["input"])

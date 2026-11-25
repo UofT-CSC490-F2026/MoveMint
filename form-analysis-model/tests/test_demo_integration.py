@@ -9,6 +9,8 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import Mock, patch
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -46,6 +48,41 @@ def row(recording, index, *, view="front", participant="p", usable=True):
 
 
 class DemoIntegrationTests(unittest.TestCase):
+    def test_shallow_camera_attempt_reaches_feedback_despite_classifier_pass(self):
+        from form_analysis.model import FormModel
+
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            config = FrontendConfig(str(base / "landing"), str(base / "silver"), str(base / "gold"))
+            land_payload(json.dumps(session_payload(3, fps=15)), config.landing_uri)
+            with patch("a2.pipelines.tests.frontend_fixtures.SEATED_BEND", 45.):
+                shallow = session_payload(2, fps=15, session_id="shallow-attempt",
+                                          captured_at="2026-10-24T14:00:00Z")
+            estimator = Mock()
+            estimator.predict_proba.return_value = np.array([[.01, .99]])
+            generated = []
+            def feedback(prediction):
+                generated.append(prediction)
+                return {"status": "generated", "summary": "Try lowering back toward the chair comfortably."}
+            analysis = DemoAnalysis(model=FormModel("boosted_trees", estimator), feedback_generator=feedback)
+            server = DemoServer(("127.0.0.1", 0), config, analysis=analysis)
+            try:
+                status, result = server.process(json.dumps(shallow).encode())
+                self.assertEqual(status, HTTPStatus.OK, result)
+                self.assertEqual(len(result["reps"]), 2)
+                self.assertEqual(result["form_analysis"]["reference_reps_used"], 3)
+                for rep in result["reps"]:
+                    assessment = rep["assessment"]
+                    self.assertTrue(assessment["predicted_correct"])
+                    self.assertTrue(assessment["needs_review"])
+                    self.assertEqual(assessment["movement_findings"][0]["issue"], "shallower_knee_bend")
+                    self.assertEqual(assessment["llm_feedback"]["status"], "pending")
+                server.feedback(json.dumps({"session_id": shallow["session_id"]}).encode())
+                self.assertEqual(len(generated), 2)
+                self.assertTrue(all(p["movement_findings"] for p in generated))
+            finally:
+                server.server_close()
+
     def test_camera_log_replay_isolated_references_and_deferred_feedback(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

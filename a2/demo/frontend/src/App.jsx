@@ -534,7 +534,7 @@ function RepAssessments({ reps, analysis, feedbackLoading, feedbackError }) {
   if (!analysis) return null;
   const jointName = (name) => name.replaceAll("_", " ");
   const title = (assessment) => {
-    if (assessment.status === "assessed") return assessment.predicted_correct ? "Looks correct" : "Flagged for review";
+    if (assessment.status === "assessed") return (assessment.needs_review ?? !assessment.predicted_correct) ? "Flagged for review" : "Looks correct";
     return ({ calibration_reference: "Reference rep", awaiting_reference: "Needs reference reps",
       insufficient_data: "Insufficient movement data", unavailable: "Assessment unavailable", error: "Assessment unavailable" })[assessment.status] ?? "Assessment unavailable";
   };
@@ -550,7 +550,7 @@ function RepAssessments({ reps, analysis, feedbackLoading, feedbackError }) {
           const assessment = rep.assessment;
           if (!assessment) return null;
           const ai = assessment.llm_feedback;
-          const flagged = assessment.status === "assessed" && !assessment.predicted_correct;
+          const flagged = assessment.status === "assessed" && (assessment.needs_review ?? !assessment.predicted_correct);
           return (
             <article key={rep.rep_index} className={`card assessment-card ${flagged ? "assessment-flagged" : ""}`}>
               <h4>Rep {rep.rep_index + 1} <span className="assessment-status">{title(assessment)}</span></h4>
@@ -564,6 +564,9 @@ function RepAssessments({ reps, analysis, feedbackLoading, feedbackError }) {
               {assessment.status === "assessed" && <details>
                 <summary>Movement details</summary>
                 <p>{assessment.message}</p>
+                {(assessment.movement_findings ?? []).map((finding) => (
+                  <p className="movement-finding" key={finding.feature}>{finding.comparison.description}</p>
+                ))}
                 {assessment.flagged_joints?.length > 0 && <p><strong>Joints involved: </strong>{assessment.flagged_joints.map((joint) => jointName(joint.name)).join(", ")}.</p>}
                 {(assessment.flagged_joint_groups ?? []).map((group) => (
                   <div className="movement-finding" key={group.group}>
@@ -574,7 +577,7 @@ function RepAssessments({ reps, analysis, feedbackLoading, feedbackError }) {
                 {(assessment.unlocalized_flags ?? []).map((finding) => (
                   <p className="movement-finding" key={finding.feature}>{finding.comparison?.description}</p>
                 ))}
-                {flagged && !assessment.flagged_joint_ids?.length && !assessment.unlocalized_flags?.length && <p className="muted">No feature effects passed the current joint flag threshold.</p>}
+                {flagged && !assessment.flagged_joint_ids?.length && !assessment.unlocalized_flags?.length && !assessment.movement_findings?.length && <p className="muted">No feature effects passed the current joint flag threshold.</p>}
                 {ai?.feedback_basis === "measurement_comparisons" && <p className="muted small">Replay coaching uses measured comparisons rather than model-attributed findings.</p>}
                 <p className="muted small">Research model: measurements and flags do not establish a specific mistake.</p>
               </details>}
