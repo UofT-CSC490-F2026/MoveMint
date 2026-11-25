@@ -66,7 +66,16 @@ Tokens are kept in sessionStorage (gone when the browser closes, never in the UR
 always comes from `GET /api/me`; a clinician account sees a "dashboard not ready" page for now.
 
 "Forgot your password?" on Sign in emails a code and sets a new password (Cognito `ForgotPassword`;
-in mock mode any 6 digits work). Not built yet: the clinician MFA step.
+in mock mode any 6 digits work).
+
+**Second sign-in step (MFA), for clinicians:** after the password, Cognito may ask for a code.
+- `SOFTWARE_TOKEN_MFA`: the 6-digit code from an authenticator app.
+- `SMS_MFA`: a texted code. The screen says where it was sent.
+- `MFA_SETUP`, the first time: the screen shows the key to add MoveMint to an authenticator app
+  (`AssociateSoftwareToken`), checks the first code (`VerifySoftwareToken`), then finishes.
+- If it takes longer than Cognito's 3 minutes, it goes back to the password and says so.
+- In mock mode, lee@example.com has this step, and any 6 digits work.
+- The cloud track turns MFA on in the user pool, required for the clinician group.
 
 ## Camera exercise
 
@@ -104,6 +113,33 @@ one directly, or the server refusing its result (`needs_baseline`), shows "Your 
 you this one first". Preview in mock mode with `?state=someLocked` or `?state=newPatient`.
 
 Not built yet: form feedback (step 7).
+
+## Privacy and programme screens
+
+**Patients, in Help:**
+- **Daily reminder:** one message a day at a chosen time (6 a.m. to 9 p.m.), by text or email.
+- **Your information:**
+  - **Who has seen your information** (`/help/history`): every look or change, in plain words, for
+    example "Lee, your clinician, looked at your exercises and progress".
+  - **Download my information:** everything as a JSON file.
+  - **Delete my account** (`/help/delete`): says what goes and what's kept, and needs a tick. It
+    deletes the MoveMint data first, then the Cognito login (`DeleteUser`, with their own token),
+    then shows Welcome with a message. If the first step fails, nothing is deleted.
+- **Text size and colours** are saved to the account when signed in, and the account's choices apply
+  at sign-in, so they follow the person to other computers.
+
+**Patients, on Today:** a paused or discharged patient sees why, from the server, and nothing to start.
+Preview in mock mode with `?state=paused`.
+
+**Clinicians:**
+- **Patient list:** "Up from 62%", "Down from 71%" or "Same as last week" under This week, as an arrow
+  plus words. Paused and discharged patients are labelled.
+- **Patient page:**
+  - **Programme:** pause or discharge (each with an optional reason), resume, or move to another
+    clinician. Each asks first. After a move, the patient leaves your list.
+  - **Access history:** who opened or changed this patient's information. It loads only when opened,
+    because opening it is recorded too.
+  - **"Updated …"** shows when the page's data was read.
 
 ## "I feel unwell" alerts
 

@@ -395,16 +395,33 @@ function withBaselineReason(detail, clinic) {
   return detail;
 }
 
-/** Own patients, most urgent first: { asOf, windowDays, patients: [...] }. Real: GET /api/patients. */
+// Last week's adherence in mock mode, for the trend arrows (Ruth and Walter have no week to compare).
+const MOCK_LAST_WEEK = { Margaret: 0.62, Harold: 0.71, Priya: 0.38, Joan: 1 };
+function mockTrend(now, before) {
+  if (now === null || now === undefined || before === null || before === undefined) return null;
+  return now - before >= 0.1 ? "up" : now - before <= -0.1 ? "down" : "steady";
+}
+
+/**
+ * Own patients, most urgent first: { asOf, windowDays, patients: [...] }. Each has previous7Days and a
+ * trend ("up" / "down" / "steady" / null), and status (active / paused / discharged). Real: GET /api/patients.
+ */
 export async function listPatients() {
   if (!USE_MOCKS) return request("/api/patients");
   await wait(MOCK_DELAY_MS);
   const clinic = readClinic();
-  const patients = structuredClone(MOCK_PATIENTS).map((p) => {
-    const detail = withBaselineReason(withAcks(mockPatientDetail(p.id), clinic.acks), clinic);
-    return { ...p, unacknowledgedUnwell: detail.unacknowledgedUnwell, reasons: detail.reasons,
-      exercisesNeedingBaseline: detail.exercisesNeedingBaseline };
-  });
+  const patients = structuredClone(MOCK_PATIENTS)
+    .filter((p) => !(clinic.transferred ?? []).includes(p.id))
+    .map((p) => {
+      const detail = withBaselineReason(withAcks(mockPatientDetail(p.id), clinic.acks), clinic);
+      const status = clinic.statuses?.[p.id]?.status ?? "active";
+      const previous = MOCK_LAST_WEEK[p.firstName] ?? null;
+      return { ...p, unacknowledgedUnwell: detail.unacknowledgedUnwell, status,
+        reasons: status === "active" ? detail.reasons : detail.unacknowledgedUnwell ? ["unwell"] : [],
+        exercisesNeedingBaseline: detail.exercisesNeedingBaseline,
+        previous7Days: previous === null ? { planned: 0, done: 0, adherence: null } : { planned: 21, done: Math.round(previous * 21), adherence: previous },
+        trend: mockTrend(p.last7Days.adherence, previous) };
+    });
   return { asOf: new Date().toISOString(), windowDays: 7, patients };
 }
 
@@ -432,15 +449,20 @@ export async function getPatientDetail(id, days = 28) {
   if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(id)}?days=${days}`);
   await wait(MOCK_DELAY_MS);
   const detail = mockPatientDetail(id, days);
-  if (!detail) throw new ApiError(404, "not_found", "No such patient.");
   const clinic = readClinic();
+  if (!detail || (clinic.transferred ?? []).includes(id)) throw new ApiError(404, "not_found", "No such patient.");
   withAcks(detail, clinic.acks);
+  detail.asOf = new Date().toISOString();
+  const status = clinic.statuses?.[id] ?? { status: "active", statusChangedAt: null, statusReason: null };
+  detail.patient = { ...detail.patient, ...status };
   detail.notes = [...(clinic.notes?.[id] ?? []), ...detail.notes];
   detail.planHistory = [...(clinic.history?.[id] ?? []), ...detail.planHistory];
   const saved = clinic.plans[id];
   if (saved && saved.startDate <= detail.plan.today) detail.plan.current = saved.items;
   else if (saved) detail.plan.upcoming = saved.items;
-  return withBaselineReason(detail, clinic);
+  withBaselineReason(detail, clinic);
+  if (status.status !== "active") detail.reasons = detail.unacknowledgedUnwell ? ["unwell"] : [];
+  return detail;
 }
 
 // ----------------------------------------------------------------------------------------- baselines
@@ -580,4 +602,130 @@ export async function expireReferralCode(code) {
   entry.expires_at = new Date().toISOString();
   writeClinic(data);
   return entry;
+}
+
+// ------------------------------------------------------------------------------------- access history
+
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+const LEE = { id: MOCK_CLINICIAN.id, role: "clinician", firstName: "Lee" };
+const MARGARET = { id: "00000000-0000-4000-8000-000000000001", role: "patient", firstName: "Margaret" };
+function mockAudit() {
+  return [
+    { id: 4, at: minutesAgo(120), action: "patient.viewed", what: "Opened the patient's page", actor: LEE, detail: { days: 28 } },
+    { id: 3, at: minutesAgo(60 * 24), action: "plan.changed", what: "Changed the plan", actor: LEE, detail: { exercises: 3 } },
+    { id: 2, at: minutesAgo(60 * 24 + 5), action: "note.added", what: "Added a note", actor: LEE, detail: { noteId: 1 } },
+    { id: 1, at: minutesAgo(60 * 72), action: "contact.changed", what: "Changed the emergency contact", actor: MARGARET,
+      detail: { textWhenUnwell: false } },
+  ];
+}
+
+/**
+ * Who viewed or changed one patient's data, newest first: [{ id, at, action, what, actor: { id, role,
+ * firstName }, detail }]. Reading it is itself recorded. Real: GET /api/patients/{id}/audit.
+ */
+export async function getPatientAudit(patientId) {
+  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(patientId)}/audit`);
+  await wait(MOCK_DELAY_MS);
+  return [{ id: 5, at: new Date().toISOString(), action: "audit.viewed", what: "Looked at the access history", actor: LEE,
+    detail: null }, ...mockAudit()];
+}
+
+/** Who looked at or changed the signed-in patient's information. Real: GET /api/me/audit. */
+export async function getMyAudit() {
+  if (!USE_MOCKS) return request("/api/me/audit");
+  await wait(MOCK_DELAY_MS);
+  return mockAudit();
+}
+
+// --------------------------------------------------------------------------------------- daily reminder
+
+const REMINDER_KEY = "movemint.mock.reminder";
+const REMINDER_OFF = { enabled: false, time: null, channel: null, destination: null };
+
+/** { enabled, time: "09:00", channel: "email" | "sms", destination }. Real: GET /api/me/reminder. */
+export async function getReminder() {
+  if (!USE_MOCKS) return request("/api/me/reminder");
+  await wait(MOCK_DELAY_MS);
+  try {
+    return JSON.parse(sessionStorage.getItem(REMINDER_KEY)) ?? { ...REMINDER_OFF };
+  } catch {
+    return { ...REMINDER_OFF };
+  }
+}
+
+/** Save the reminder ({ enabled: false } turns it off). Resolves to the saved reminder. Real: PUT /api/me/reminder. */
+export async function saveReminder(reminder) {
+  if (!USE_MOCKS) return request("/api/me/reminder", { method: "PUT", body: reminder });
+  await wait(MOCK_DELAY_MS);
+  const digits = (reminder.destination ?? "").replace(/\D/g, "");
+  const saved = reminder.enabled
+    ? { ...reminder, destination: reminder.channel === "sms" && digits.length === 10 ? `+1${digits}` : reminder.destination }
+    : { ...REMINDER_OFF };
+  try {
+    sessionStorage.setItem(REMINDER_KEY, JSON.stringify(saved));
+  } catch {
+    // keep going
+  }
+  return saved;
+}
+
+// --------------------------------------------------------------------------------------------- lifecycle
+
+/** Pause, resume or discharge one of the clinician's patients. Resolves to { status, statusChangedAt, statusReason }. */
+export async function setPatientStatus(patientId, action, reason) {
+  if (!USE_MOCKS) {
+    return request(`/api/patients/${encodeURIComponent(patientId)}/${action}`, {
+      method: "POST",
+      body: action === "resume" ? {} : { reason: reason?.trim() || null },
+    });
+  }
+  await wait(MOCK_DELAY_MS);
+  const status = { pause: "paused", resume: "active", discharge: "discharged" }[action];
+  const saved = { status, statusChangedAt: new Date().toISOString(), statusReason: status === "active" ? null : reason?.trim() || null };
+  const data = readClinic();
+  data.statuses = { ...(data.statuses ?? {}), [patientId]: saved };
+  writeClinic(data);
+  return saved;
+}
+
+/** The other clinicians a patient can be moved to: [{ id, firstName }]. Real: GET /api/clinicians. */
+export async function listClinicians() {
+  if (!USE_MOCKS) return request("/api/clinicians");
+  await wait(MOCK_DELAY_MS);
+  return [{ id: "00000000-0000-4000-8000-000000000003", firstName: "Priya" }];
+}
+
+/** Move a patient to another clinician; the current one loses access. Real: POST /api/patients/{id}/transfer. */
+export async function transferPatient(patientId, clinicianId) {
+  if (!USE_MOCKS) {
+    return request(`/api/patients/${encodeURIComponent(patientId)}/transfer`, { method: "POST", body: { clinicianId } });
+  }
+  await wait(MOCK_DELAY_MS);
+  const data = readClinic();
+  data.transferred = [...(data.transferred ?? []), patientId];
+  writeClinic(data);
+  return { patientId, clinician: (await listClinicians()).find((c) => c.id === clinicianId) };
+}
+
+/** Everything MoveMint holds about the signed-in patient, as one object. Real: GET /api/me/export. */
+export async function exportMyData() {
+  if (!USE_MOCKS) return request("/api/me/export");
+  await wait(MOCK_DELAY_MS);
+  return { exportedAt: new Date().toISOString(), account: { firstName: "Margaret", status: "active" },
+    emergencyContact: readMockContact(), plan: structuredClone(readStore().plan), accessHistory: mockAudit() };
+}
+
+/** Delete the signed-in patient's account and data (the access log is kept). Real: DELETE /api/me. */
+export async function deleteMyAccount() {
+  if (!USE_MOCKS) return request("/api/me", { method: "DELETE", body: { confirm: "DELETE" } });
+  await wait(MOCK_DELAY_MS);
+  return { deleted: true };
+}
+
+// ---------------------------------------------------------------------------------------------- display
+
+/** Save text size and colours to the account: { textSize?, contrast? } (null = not chosen). Real: PUT /api/me/display. */
+export async function saveDisplaySettings(settings) {
+  if (!USE_MOCKS) return request("/api/me/display", { method: "PUT", body: settings });
+  return settings;
 }

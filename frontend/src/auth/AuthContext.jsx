@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ApiError, getMe, setSignedOutHandler, signUpPatient } from "../api/index.js";
+import { ApiError, deleteMyAccount, getMe, setSignedOutHandler, signUpPatient } from "../api/index.js";
 import { provider } from "./providers.js";
+import { adoptAccountDisplay } from "../lib/display.js";
 import { hasTokens } from "./tokens.js";
 
 /**
@@ -19,6 +20,7 @@ export const NOTICES = {
   expired: "You were signed out to keep your information safe. Please sign in again.",
   idle: "You were signed out because the app was not used for a while. Please sign in again.",
   signedOut: "You are signed out.",
+  deleted: "Your account and information were deleted. Thank you for using MoveMint.",
 };
 
 const toUser = (me) => ({ id: me.id, role: me.role, firstName: me.first_name });
@@ -49,6 +51,7 @@ export function AuthProvider({ children }) {
     }
     try {
       const me = await getMe();
+      adoptAccountDisplay(me.display); // text size and colours follow the person
       setState({ status: "signedIn", user: toUser(me), notice: null });
       return "signedIn";
     } catch (error) {
@@ -82,9 +85,17 @@ export function AuthProvider({ children }) {
       canResetPassword: provider.canResetPassword,
       providerKind: provider.kind,
       retry: check,
-      /** Email + password. Resolves to the new status; throws AuthFailure. */
+      /** Email + password. Resolves to the new status, or { challenge } for the MFA step; throws AuthFailure. */
       async signIn(credentials) {
-        await provider.signIn(credentials);
+        const result = await provider.signIn(credentials);
+        if (result?.challenge) return result;
+        return check();
+      },
+      /** First-time MFA: resolves to the challenge with the key to add to an authenticator app. */
+      setupMfa: (challenge) => provider.setupMfa(challenge),
+      /** The 6-digit code for the MFA step. Resolves to the new status; throws AuthFailure. */
+      async answerChallenge(challenge, code) {
+        await provider.answerChallenge(challenge, code);
         return check();
       },
       signUp: (details) => provider.signUp(details),
@@ -106,6 +117,20 @@ export function AuthProvider({ children }) {
         }
       },
       signOut: (notice = NOTICES.signedOut) => signedOut(notice),
+      /**
+       * Delete the patient's account: their MoveMint data first (throws ApiError if that fails, so nothing
+       * is half-done), then their login. If removing the login fails, the data is still gone; they're
+       * signed out either way, and signing in again would only ask for a new care-team code.
+       */
+      async deleteAccount() {
+        await deleteMyAccount();
+        try {
+          await provider.deleteLogin?.();
+        } catch {
+          // the data is deleted; the leftover login has nothing behind it
+        }
+        signedOut(NOTICES.deleted);
+      },
       clearNotice: () => setState((s) => ({ ...s, notice: null })),
     }),
     [state, check, signedOut],

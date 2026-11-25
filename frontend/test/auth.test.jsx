@@ -129,6 +129,9 @@ describe("mock mode", () => {
     const user = userEvent.setup();
     await start();
     await signIn(user, "lee@example.com");
+    await heading("Enter your sign-in code"); // clinicians have a second step
+    await user.type(screen.getByLabelText("6-digit code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await heading("Patients")).toBeInTheDocument();
     const nav = screen.getAllByRole("navigation", { name: "Main" })[0];
     expect(within(nav).getByRole("link", { name: /Referral codes/ })).toBeInTheDocument();

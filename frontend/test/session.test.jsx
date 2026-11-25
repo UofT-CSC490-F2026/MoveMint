@@ -45,7 +45,8 @@ describe("real endpoints", () => {
     const calls = realBackend();
     await start("/");
     expect(await screen.findByRole("heading", { level: 1, name: /Margaret/ }, T)).toBeInTheDocument();
-    const today = calls.find((c) => c.url === "/api/today");
+    // The greeting can show before Today's own request goes out: wait for the request.
+    const today = await vi.waitFor(() => calls.find((c) => c.url === "/api/today") ?? Promise.reject(new Error("not yet")));
     expect(today.headers.Authorization).toBe("Bearer tok");
     expect(await screen.findByText(/Start: Calf raises|Start: Calf raise/i, {}, T)).toBeInTheDocument();
   });

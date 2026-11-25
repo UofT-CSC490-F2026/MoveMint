@@ -6,6 +6,8 @@ import Button from "./components/Button.jsx";
 import EmergencyContact from "./pages/EmergencyContact.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Help from "./pages/Help.jsx";
+import MyHistory from "./pages/MyHistory.jsx";
+import DeleteAccount from "./pages/DeleteAccount.jsx";
 import Join from "./pages/Join.jsx";
 import Progress from "./pages/Progress.jsx";
 import Session from "./pages/Session.jsx";
@@ -64,6 +66,8 @@ export default function App() {
         <Route path="/join" element={only(["signedOut", "needsCode"], <Join />)} />
         <Route path="/help" element={<Help />} />
         <Route path="/help/contact" element={patientOnly(<EmergencyContact />)} />
+        <Route path="/help/history" element={patientOnly(<MyHistory />)} />
+        <Route path="/help/delete" element={patientOnly(<DeleteAccount />)} />
         <Route path="/" element={patientOnly(<Today />)} />
         <Route path="/progress" element={patientOnly(<Progress />)} />
         <Route path="/session/:exerciseId" element={patientOnly(<Session />)} />

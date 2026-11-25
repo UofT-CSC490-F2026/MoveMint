@@ -32,6 +32,9 @@ export const TODAY_STATES = {
   restDay: { patient: { firstName: "Margaret" }, plan: [] },
   someLocked: { patient: { firstName: "Margaret" }, plan: withLocked(["sit_to_stand"]) },
   newPatient: { patient: { firstName: "Margaret" }, plan: withLocked(baseItems.map((item) => item.exerciseId)) },
+  // Paused by the care team (GET /api/today returns no plan and says why).
+  paused: { patient: { firstName: "Margaret" }, plan: [],
+    programme: { status: "paused", message: "Your programme is paused. Your care team will let you know when to start again." } },
 };
 
 // What POST /api/alerts/unwell answers in mock mode (fictional people; 555-01xx is a reserved fictional number).
