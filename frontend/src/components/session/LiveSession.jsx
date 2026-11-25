@@ -16,7 +16,8 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * The camera exercise: a 5 s count-in, a 3 s standing calibration (the start of the recording), then
  * live counting. Hands-free: everything is shown large and spoken. Pause, Stop and "I feel unwell"
  * are always there. onFinish gets the same result shape as tap-to-count (mode "live"), plus
- * `recording` = { payload, liveReps } for upload (payload is null if calibration never finished).
+ * `recording` = { payload, liveReps, summary }: payload is the landmark upload (null if calibration never
+ * finished); summary is each rep and message as plain data (see liveSession.js summary()).
  * leaveLabel: where tap-to-count isn't an option (a baseline in clinic), the camera-error button says this.
  */
 export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, leaveLabel }) {
@@ -73,6 +74,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         recording: {
           liveReps: reps,
           payload: recorded ? session.payload(camera.videoRef.current, camera.delegate()) : null,
+          summary: session ? session.summary() : null,
         },
       });
     },

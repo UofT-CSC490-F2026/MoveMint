@@ -82,9 +82,19 @@ runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame 
   time with a Good/Adjust word and icon; "Camera on" always shown; Pause, Stop (asks first),
   "I feel unwell", sound on/off and "Turn camera off" (switches to tapping) always there. If no one
   is seen for 1.5 s it stops counting and says so; a camera failure offers tapping instead.
-- **Finishing:** 4 s after the target it ends by itself. The result has `mode: "live"` and a
-  `recording` (`payload_version` 1 landmarks + `live_rep_estimate`) that is not uploaded yet and is
-  left out of `POST /api/results`.
+- **Finishing:** 4 s after the target it ends by itself. The camera turns off.
+- **What's sent:** never video. The joint positions (`payload_version` 1, about 5 MB a minute)
+  upload to `POST /api/sessions` in the background while the patient answers "How did that feel?".
+  The result (`POST /api/results`) then carries:
+  - `liveSummary`: each rep (`rep`, `atMs`, `durationMs`) and each message shown (`atMs`, `text`,
+    `tone`), on the recording's clock
+  - `recordingId`: the recording's `session_id`
+  - `sessionId`: once the upload has gone through
+
+  Save waits up to 15 s for the upload. If it fails or is slow, the result is saved anyway and the
+  upload is tried again when Today opens (`lib/pendingUploads.js`). That's in memory only, so a
+  recording still waiting when the tab closes is lost; the count and summary never are. The patient
+  sees their live count, not the server's measures: those are for the care team.
 
 Exercises not introduced in clinic yet (`status: "locked"` from `/api/today`) show on Today as
 dashed stops with a lock and "In clinic first". They aren't counted in "X of N done" and are never
@@ -92,8 +102,7 @@ the next one to start. If nothing is ready, Today says the care team will show t
 one directly, or the server refusing its result (`needs_baseline`), shows "Your care team will show
 you this one first". Preview in mock mode with `?state=someLocked` or `?state=newPatient`.
 
-Not built yet: uploading home recordings
-and showing the server's count (step 6), form feedback (step 7).
+Not built yet: form feedback (step 7).
 
 ## Clinician screens
 

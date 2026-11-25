@@ -113,6 +113,36 @@ describe("counting", () => {
   });
 });
 
+describe("session summary", () => {
+  it("logs each rep and each message on the recording's clock, without calibration", () => {
+    const { session, t } = calibrated(2);
+    const one = rep(session, t);
+    const gone = run(session, { from: one.t, ms: LOST_AFTER_MS + 100, make: () => nobody() });
+    const back = run(session, { from: gone.t, ms: 100, make: () => pose() });
+    rep(session, back.t);
+    const summary = session.summary();
+    expect(summary).toMatchObject({ version: 1, calibrationMs: 3000, liveReps: 2 });
+    expect(summary.recordingId).toBe(session.payload({ videoWidth: 1, videoHeight: 1 }, "CPU").session_id);
+    expect(summary.reps.map((r) => r.rep)).toEqual([1, 2]);
+    const [first, second] = summary.reps;
+    expect(first.atMs).toBeGreaterThan(3000);
+    expect(first.durationMs).toBe(first.atMs - 3000); // the first is timed from when counting started
+    expect(second.durationMs).toBe(second.atMs - first.atMs);
+    expect(summary.feedback.map((f) => f.text)).toEqual([
+      "Now begin", "1", "I can’t see you. Step back into view.", "I can see you again", "2. That’s all 2. Well done!"]);
+    expect(summary.feedback.map((f) => f.tone)).toEqual(["good", "good", "adjust", "good", "good"]);
+    const times = summary.feedback.map((f) => f.atMs);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
+  it("stopped during calibration: nothing counted, nothing logged", () => {
+    const session = createLiveSession({ exerciseId: "sit_to_stand", target: 3 });
+    session.startCalibration();
+    run(session, { from: 0, ms: 1000, make: () => pose() });
+    expect(session.summary()).toMatchObject({ calibrationMs: null, liveReps: 0, reps: [], feedback: [] });
+  });
+});
+
 describe("recording", () => {
   it("builds the payload_version 1 body the pipeline expects", () => {
     const { session, t } = calibrated(3);

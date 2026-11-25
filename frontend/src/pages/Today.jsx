@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { getToday } from "../api/index.js";
+import { retryPendingUploads } from "../lib/pendingUploads.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { describeTarget, getExercise } from "../data/exercises.js";
 import Button from "../components/Button.jsx";
@@ -60,6 +61,9 @@ export default function Today() {
   }, []);
 
   useEffect(load, [load]);
+  useEffect(() => {
+    retryPendingUploads(); // recordings that didn't upload after an earlier session
+  }, []);
 
   const { user } = useAuth();
   // The signed-in name wins over the (still mocked) plan's.

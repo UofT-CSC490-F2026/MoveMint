@@ -107,7 +107,9 @@ export async function getToday() {
 /**
  * Save one finished exercise (tap-to-count or camera) and mark its stop done. Send planItemId (from
  * getToday) when known, else planIndex. Resolves to today's updated plan. Real: POST /api/results.
- * Camera sessions also upload landmarks with uploadSession().
+ * Camera sessions also upload landmarks with uploadSession(), and their result carries recordingId (the
+ * recording's session_id), sessionId once the upload has gone through, and liveSummary: { version,
+ * recordingId, calibrationMs, liveReps, reps: [{ rep, atMs, durationMs }], feedback: [{ atMs, text, tone }] }.
  */
 export async function saveExerciseResult(result) {
   if (!USE_MOCKS) return request("/api/results", { method: "POST", body: result });

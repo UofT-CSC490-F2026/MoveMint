@@ -40,6 +40,7 @@ const hipMiddle = (points) => ({ x: (points[HIPS[0]].x + points[HIPS[1]].x) / 2,
  *   frame(result, now, meta)         every pose result; returns the current view (below)
  *   pause() / resume()               paused frames are not recorded or counted
  *   payload(video, delegate)         the upload body, from the frames recorded so far
+ *   summary()                        what happened, as plain data: each rep and each message shown (below)
  *   view                             { phase, reps, target, message, tone, calibration (0–1), lost, events }
  * phase: "calibrating" | "exercising" | "done". tone: "good" | "adjust" (never colour alone: the screen
  * also shows a word and an icon). events (this frame only): "calibrated", "rep", "lost", "found",
@@ -63,6 +64,17 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
   let message = "Stand tall and still beside your chair";
   let tone = "adjust";
   let calibration = 0;
+  // The session as plain data, on the recording's clock (ms since its first frame, like the frames' t_ms).
+  let calibratedAt = null;
+  let repLog = [];
+  let feedbackLog = [];
+
+  const at = (t) => Math.round(t - t0);
+  function note(t, text, noteTone) {
+    const last = feedbackLog.at(-1);
+    if (last?.text === text) return;
+    feedbackLog.push({ atMs: at(t), text, tone: noteTone });
+  }
 
   const view = (events = []) => ({ phase, reps, target, message, tone, calibration, lost, paused, events });
 
@@ -141,6 +153,8 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         if (t - t0 >= CALIBRATION_MS) {
           phase = "exercising";
           message = "Now begin";
+          calibratedAt = at(t);
+          note(t, message, tone);
           events.push("calibrated");
         }
         return view(events);
@@ -154,6 +168,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
           lost = true;
           message = "I can’t see you. Step back into view.";
           tone = "adjust";
+          note(t, message, tone);
           events.push("lost");
         }
         return view(events);
@@ -163,6 +178,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         lost = false;
         message = "I can see you again";
         tone = "good";
+        note(t, message, tone);
         events.push("found");
       }
       const before = reps;
@@ -171,6 +187,9 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         events.push("rep");
         message = reps >= target ? `${reps}. That’s all ${target}. Well done!` : `${reps}`;
         tone = "good";
+        const previous = repLog.at(-1)?.atMs ?? calibratedAt;
+        repLog.push({ rep: reps, atMs: at(t), durationMs: at(t) - previous });
+        note(t, message, tone);
       }
       if (reps >= target && targetAt === null) {
         targetAt = t;
@@ -192,6 +211,23 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
     finish() {
       phase = "done";
       return view();
+    },
+
+    /**
+     * What happened, as plain data (saved with the result, small enough to keep and show anywhere):
+     * { version: 1, recordingId, calibrationMs, liveReps, reps: [{ rep, atMs, durationMs }],
+     *   feedback: [{ atMs, text, tone }] }. Times are on the recording's clock; durationMs is since the
+     * previous rep (the first: since counting started). Only the exercise itself, not calibration.
+     */
+    summary() {
+      return {
+        version: 1,
+        recordingId: sessionId,
+        calibrationMs: calibratedAt === null ? null : CALIBRATION_MS,
+        liveReps: reps,
+        reps: repLog.map((entry) => ({ ...entry })),
+        feedback: feedbackLog.map((entry) => ({ ...entry })),
+      };
     },
 
     /** The POST /api/sessions body. calibrationMs only when calibration finished. */

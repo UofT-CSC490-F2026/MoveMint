@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ApiError, getToday, reportUnwell, saveExerciseResult } from "../api/index.js";
+import { ApiError, getToday, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
+import { queueUpload, shouldRetry } from "../lib/pendingUploads.js";
 import { getExercise } from "../data/exercises.js";
 import { LockIcon } from "../components/Icons.jsx";
 import { useCamera } from "../lib/useCamera.js";
@@ -15,8 +16,12 @@ import Unwell from "../components/session/Unwell.jsx";
 
 // A session is a fixed sequence of steps. Each step is its own component; this page decides
 // which one is showing, owns the camera (so it stays on from setup to the end), and saves the result.
-// Camera sessions: camera setup, then LiveSession (count-in, calibration, live count). Still to build:
-// uploading the recording and showing the server's results (build step 6).
+// Camera sessions: camera setup, then LiveSession (count-in, calibration, live count). When it ends, the
+// joint positions upload in the background while the patient answers "How did that feel?"; the result is
+// then saved with the session summary (each rep and message) and linked to the upload. If the upload
+// fails, the result is saved anyway and the upload is tried again later (lib/pendingUploads.js).
+const UPLOAD_WAIT_MS = 15000; // how long Save waits for the upload before saving without it
+
 const STEPS = {
   live: ["Safety check", "Camera setup", "Exercise", "Summary"],
   manual: ["Safety check", "Exercise", "Summary"],
@@ -39,6 +44,7 @@ export default function Session() {
   const [unwellAnswer, setUnwellAnswer] = useState(null); // null while saving, then the answer or { failed }
   const [result, setResult] = useState(null);
   const camera = useCamera();
+  const upload = useRef(null); // the background landmark upload: resolves to { sessionId } or { error }
 
   useEffect(() => {
     let current = true;
@@ -107,6 +113,10 @@ export default function Session() {
           camera={camera}
           onFinish={(finished) => {
             camera.stop(); // the camera turns off as soon as the exercise ends
+            const payload = finished.recording?.payload;
+            upload.current = payload
+              ? uploadSession(payload).then((answer) => ({ sessionId: answer.session_id }), (error) => ({ error }))
+              : null;
             setResult(finished);
             setStep("summary");
           }}
@@ -137,10 +147,11 @@ export default function Session() {
           onSave={async (feeling) => {
             const index = stop?.index ?? null;
             if (didAny(result)) {
-              // The landmark recording is uploaded separately (build step 6), never inside the result.
-              const { recording, ...saved } = result; // eslint-disable-line no-unused-vars
+              // The landmarks go to /api/sessions (uploaded above), never inside the result.
+              const { recording, ...saved } = result;
+              const linked = await sessionLink(recording, upload.current);
               try {
-                await saveExerciseResult({ ...saved, planIndex: index, planItemId: stop?.id ?? undefined, feeling });
+                await saveExerciseResult({ ...saved, ...linked, planIndex: index, planItemId: stop?.id ?? undefined, feeling });
               } catch (error) {
                 if (error instanceof ApiError && error.code === "needs_baseline") {
                   setStep("locked");
@@ -156,6 +167,23 @@ export default function Session() {
     default:
       return <Unwell answer={unwellAnswer} />;
   }
+}
+
+/**
+ * What a camera result carries about its recording: the summary, the recording's id, and the uploaded
+ * session's id once the upload has gone through. A failed or slow upload is queued to try again; the
+ * server links it to this result by recordingId when it arrives.
+ */
+async function sessionLink(recording, pendingUpload) {
+  if (!recording) return {};
+  const { payload, summary } = recording;
+  const link = { liveSummary: summary ?? undefined, recordingId: payload?.session_id };
+  if (!payload || !pendingUpload) return link;
+  const timeout = new Promise((resolve) => setTimeout(() => resolve({ error: new Error("timeout") }), UPLOAD_WAIT_MS));
+  const outcome = await Promise.race([pendingUpload, timeout]);
+  if (outcome.sessionId) return { ...link, sessionId: outcome.sessionId };
+  if (shouldRetry(outcome.error)) queueUpload(payload);
+  return link;
 }
 
 /** Not introduced in clinic yet, so it can't be done at home. Calm, and says what happens next. */
