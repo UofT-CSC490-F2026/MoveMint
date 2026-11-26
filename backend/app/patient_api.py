@@ -15,6 +15,10 @@ calendar day in their time zone (patients.timezone), not the server's.
 
 An exercise without an approved baseline (baselines.py) is "locked": it shows in today's plan, but saving a
 result for it is refused (403 needs_baseline) until the clinician has introduced it in clinic.
+
+Each plan item carries its prescription (prescription_view): target per set (and per side), sets, side,
+position, load, rest and days of the week. Today lists only the items scheduled for that day, and
+progress counts an exercise as planned only on its days.
 """
 
 from collections import Counter, defaultdict
@@ -25,7 +29,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 from sqlalchemy import or_, select
 
@@ -33,7 +37,7 @@ from .audit import record
 from .baselines import current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_db, require_patient
 from .notify import alert_view, deliver, get_sender, queue_unwell_alerts
-from .models import ExerciseResult, Patient, PlanItem, Session, UnwellReport, User, known_timezone
+from .models import DAYS, MAX_SETS, ExerciseResult, Patient, PlanItem, Session, UnwellReport, User, known_timezone
 
 router = APIRouter(prefix="/api")
 
@@ -76,6 +80,11 @@ class Target(CamelModel):
     seconds: int | None = Field(None, ge=1, le=3600)
 
 
+class SetIn(CamelModel):
+    set: int = Field(ge=1, le=MAX_SETS)
+    sides: list[Side] = Field(min_length=1, max_length=2)
+
+
 class PlanRef(CamelModel):
     # Either the plan item's id (from GET /api/today) or its position in today's plan (what the
     # frontend has called planIndex). Neither: an exercise done on top of the plan.
@@ -111,7 +120,9 @@ class ResultIn(PlanRef):
     kind: Literal["reps", "hold"]
     mode: Literal["manual", "live"]
     target: Target | None = None
-    sides: list[Side] = Field(min_length=1, max_length=2)
+    # Set by set (newer apps), or only the totals per side. With sets, sides is worked out from them.
+    sets: list[SetIn] | None = Field(None, min_length=1, max_length=MAX_SETS)
+    sides: list[Side] | None = Field(None, min_length=1, max_length=2)
     stopped_early: bool = False
     started_at: datetime | None = None
     ended_at: datetime | None = None
@@ -119,6 +130,28 @@ class ResultIn(PlanRef):
     session_id: str | None = Field(None, max_length=64)
     recording_id: str | None = Field(None, max_length=64)
     live_summary: LiveSummary | None = None
+
+    @model_validator(mode="after")
+    def _sets_or_sides(self):
+        if self.sets is None and self.sides is None:
+            raise ValueError("send sets, or sides")
+        if self.sets is not None:
+            numbers = [entry.set for entry in self.sets]
+            if numbers != list(range(1, len(numbers) + 1)):
+                raise ValueError("sets must be numbered 1, 2, 3... in order")
+            self.sides = side_totals(self.sets)
+        return self
+
+
+def side_totals(sets):
+    """Each side's reps and seconds over all sets, in the order the sides first appear."""
+    totals = {}
+    for entry in sets:
+        for side in entry.sides:
+            total = totals.setdefault(side.side, Side(side=side.side))
+            total.reps += side.reps
+            total.seconds += side.seconds
+    return list(totals.values())
 
 
 class UnwellIn(PlanRef):
@@ -193,14 +226,42 @@ def is_active(item, day):
     return item.start_date <= day and (item.end_date is None or item.end_date >= day)
 
 
+def is_scheduled(item, day):
+    """In the plan that day and on one of its days of the week (no days chosen = every day)."""
+    return is_active(item, day) and (not item.days_of_week or DAYS[day.weekday()] in item.days_of_week)
+
+
+def scheduled_items(db, patient_id, day):
+    """Today's plan: the items scheduled for this day, in plan order."""
+    return [item for item in active_items(db, patient_id, day) if is_scheduled(item, day)]
+
+
 def target_view(item):
     return {"reps": item.target_reps} if item.target_reps is not None else {"seconds": item.target_seconds}
+
+
+def prescription_view(item):
+    """What the clinician prescribed, as the API shows it. target is per set (and per side when the
+    exercise is done on each side); side null = both sides; daysOfWeek null = every day."""
+    return {"target": target_view(item), "sets": item.sets, "side": item.side, "position": item.body_position,
+            "load": item.load, "restSeconds": item.rest_seconds, "daysOfWeek": item.days_of_week}
+
+
+def prescription_snapshot(item):
+    """Saved with a result, so its history stays right after the plan changes: the target plus whatever
+    else was prescribed, e.g. {"reps": 10, "sets": 2, "side": "left", "load": {...}}."""
+    snapshot = {**target_view(item), "sets": item.sets}
+    for key, value in (("side", item.side), ("position", item.body_position), ("load", item.load),
+                       ("restSeconds", item.rest_seconds), ("daysOfWeek", item.days_of_week)):
+        if value is not None:
+            snapshot[key] = value
+    return snapshot
 
 
 def result_view(result):
     return {
         "id": result.id, "exerciseId": result.exercise_id, "kind": result.kind, "mode": result.mode,
-        "target": result.target, "sides": result.sides, "stoppedEarly": result.stopped_early,
+        "target": result.target, "sets": result.sets, "sides": result.sides, "stoppedEarly": result.stopped_early,
         "startedAt": as_utc(result.started_at), "endedAt": as_utc(result.ended_at), "feeling": result.feeling,
         "sessionId": result.session_id, "recordingId": result.recording_id, "liveSummary": result.live_summary,
         "savedAt": as_utc(result.created_at),
@@ -225,7 +286,7 @@ def today_view(db, user, patient, now):
     if patient.status != "active":  # paused or discharged: nothing to do, and Today says why
         return {"date": day.isoformat(), "timezone": patient.timezone, "patient": {"firstName": user.first_name},
                 "plan": [], "programme": {"status": patient.status, "message": STATUS_MESSAGES[patient.status]}}
-    items = active_items(db, user.id, day)
+    items = scheduled_items(db, user.id, day)
     start, end = day_bounds(day, tz)
     results = db.scalars(
         select(ExerciseResult)
@@ -245,7 +306,7 @@ def today_view(db, user, patient, now):
             status, next_given = "next", True
         else:
             status = "later"
-        entry = {"id": item.id, "exerciseId": item.exercise_id, "target": target_view(item),
+        entry = {"id": item.id, "exerciseId": item.exercise_id, **prescription_view(item),
                  "minutes": item.minutes, "status": status}
         if result is not None:
             entry["result"] = result_view(result)
@@ -277,7 +338,7 @@ def resolve_plan_item(db, user, patient, ref, now, *, strict):
         return item
     if ref.plan_index is not None:
         day = now.astimezone(ZoneInfo(patient.timezone)).date()
-        items = active_items(db, user.id, day)
+        items = scheduled_items(db, user.id, day)  # the same list, in the same order, as GET /api/today
         if ref.plan_index >= len(items):
             if strict:
                 raise ApiError(HTTPStatus.BAD_REQUEST, "That exercise isn't in today's plan.", "unknown_plan_item")
@@ -315,8 +376,11 @@ def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)
                                                                 Session.participant_id == user.participant_id))
     db.add(ExerciseResult(
         patient_id=user.id, plan_item_id=item.id if item else None, exercise_id=body.exercise_id,
-        kind=body.kind, mode=body.mode, target=body.target.model_dump(exclude_none=True) if body.target else None,
+        kind=body.kind, mode=body.mode,
+        # The prescription as it is now, from the plan (the app's copy may be out of date).
+        target=prescription_snapshot(item) if item else (body.target.model_dump(exclude_none=True) if body.target else None),
         sides=[side.model_dump() for side in body.sides], stopped_early=body.stopped_early,
+        sets=[entry.model_dump() for entry in body.sets] if body.sets else None,
         feeling=body.feeling, session_id=session_id, started_at=body.started_at, ended_at=body.ended_at,
         recording_id=body.recording_id or body.session_id,
         live_summary=body.live_summary.model_dump(by_alias=True) if body.live_summary else None,
@@ -401,8 +465,9 @@ def set_timezone(body: TimezoneIn, context=Depends(get_patient), db=Depends(get_
 @router.get("/me/progress")
 def get_progress(days: int = Query(28, ge=1, le=365), context=Depends(get_patient), db=Depends(get_db)):
     """Planned vs done, day by day, newest last. Days with nothing planned say so (planned 0), and
-    nothing is filled in for days with no data. An exercise counts as planned only from the day it was
-    introduced in clinic: before that it was locked, so it couldn't be done."""
+    nothing is filled in for days with no data. An exercise counts as planned only on its days of the
+    week, and only from the day it was introduced in clinic: before that it was locked, so it couldn't
+    be done. One done on another day counts as extra."""
     user, patient = context
     return progress_view(db, user, patient, days, utcnow())
 
@@ -434,7 +499,7 @@ def progress_view(db, user, patient, days, now):
     for offset in range(days):
         day = first + timedelta(days=offset)
         planned_ids = {item.id for item in items
-                       if is_active(item, day) and introduced.get(item.exercise_id, date.max) <= day}
+                       if is_scheduled(item, day) and introduced.get(item.exercise_id, date.max) <= day}
         done_ids = {r.plan_item_id for r in results_by_day[day] if r.plan_item_id in planned_ids}
         extra = sum(1 for r in results_by_day[day] if r.plan_item_id not in planned_ids)
         day_rows.append({"date": day.isoformat(), "planned": len(planned_ids), "done": len(done_ids),

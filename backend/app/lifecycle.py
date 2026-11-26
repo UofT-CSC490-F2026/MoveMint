@@ -124,7 +124,7 @@ def export_my_data(context=Depends(get_patient), db=Depends(get_db)):
         "emergencyContact": contact_view(patient),
         "reminder": {"time": patient.reminder_time.strftime("%H:%M") if patient.reminder_time else None,
                      "channel": patient.reminder_channel, "destination": patient.reminder_destination},
-        "plan": [{"exerciseId": i.exercise_id, "target": patient_api.target_view(i), "minutes": i.minutes,
+        "plan": [{"exerciseId": i.exercise_id, **patient_api.prescription_view(i), "minutes": i.minutes,
                   "startDate": i.start_date.isoformat(), "endDate": i.end_date.isoformat() if i.end_date else None}
                  for i in _rows(db, PlanItem, PlanItem.patient_id == user.id, order=PlanItem.start_date)],
         "results": [result_view(r) for r in _rows(db, ExerciseResult, ExerciseResult.patient_id == user.id,

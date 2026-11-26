@@ -83,6 +83,18 @@ class DemoJSONResponse(Response):
         return _dumps(content).encode("utf-8")
 
 
+def recording_part(payload):
+    """Which set and side a recording is (optional, from apps that record one set at a time):
+    set_index 1-5, side "left" / "right" / null. Anything else is refused before processing."""
+    if payload is None:
+        return
+    set_index, side = payload.get("set_index"), payload.get("side")
+    if set_index is not None and (type(set_index) is not int or not 1 <= set_index <= models.MAX_SETS):
+        raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, f"set_index must be 1 to {models.MAX_SETS}.", "invalid_request")
+    if side is not None and side not in models.SIDES:
+        raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "side must be left, right or null.", "invalid_request")
+
+
 def save_session(db, summary, payload, purpose="home", recorded_by=None):
     """Index one processed upload. The stored summary is exactly what POST returned.
 
@@ -95,6 +107,8 @@ def save_session(db, summary, payload, purpose="home", recorded_by=None):
         session_id=payload["session_id"],
         participant_id=payload["participant_id"],
         exercise_id=payload["exercise_id"],
+        set_index=payload.get("set_index"),
+        side=payload.get("side"),
         captured_at=datetime.fromisoformat(payload["captured_at"]),
         landed_path=str(summary["paths"]["landed"]),
         summary=json.loads(_dumps(summary)),
@@ -255,6 +269,7 @@ def create_app(settings=None, processor=None, engine=None):
             return error
         body = with_participant(await read_upload(request), patient.participant_id)
         payload = read_payload(body)
+        recording_part(payload)
         details = await run_in_threadpool(db.get, models.Patient, patient.id)
         if details is not None:
             require_active(details)
@@ -276,6 +291,7 @@ def create_app(settings=None, processor=None, engine=None):
             return error
         body = with_participant(await read_upload(request), user.participant_id)
         payload = read_payload(body)
+        recording_part(payload)
         exercise_id = payload.get("exercise_id") if payload else None
         if isinstance(exercise_id, str) and exercise_id not in CAMERA_EXERCISES:
             raise ApiError(HTTPStatus.BAD_REQUEST, "The camera can't record this exercise yet.", "no_camera_counter")

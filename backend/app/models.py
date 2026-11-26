@@ -14,11 +14,18 @@ from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, In
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from .db import Base, JSONType
+from .exercises import POSITIONS as _REGISTRY_POSITIONS
 
 ROLES = ("patient", "clinician")
 MODES = ("manual", "live")
 KINDS = ("reps", "hold")
 FEELINGS = ("easy", "just_right", "hard")
+# The prescription (plan_items): which side, where they are, which days. POSITIONS is the registry's list.
+SIDES = ("left", "right")  # NULL: both sides (exercises done on each side), or not applicable
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")  # date.weekday() order
+POSITIONS = tuple(sorted(_REGISTRY_POSITIONS))  # seated, standing, standing_with_support
+MAX_SETS = 5
+MAX_REST_SECONDS = 300
 # How an exercise was introduced (see Baseline). carried_over = already being done before baselines existed.
 BASELINE_METHODS = ("camera", "in_person", "carried_over")
 SESSION_PURPOSES = ("home", "baseline")
@@ -143,6 +150,10 @@ class PlanItem(Base):
     __table_args__ = (
         CheckConstraint("(target_reps IS NULL) <> (target_seconds IS NULL)", name="one_target"),
         CheckConstraint("end_date IS NULL OR end_date >= start_date", name="dates_in_order"),
+        CheckConstraint(f"sets BETWEEN 1 AND {MAX_SETS}", name="sets_in_range"),
+        CheckConstraint(f"side IS NULL OR {_in('side', SIDES)}", name="side_valid"),
+        CheckConstraint(f"body_position IS NULL OR {_in('body_position', POSITIONS)}", name="body_position_valid"),
+        CheckConstraint(f"rest_seconds IS NULL OR rest_seconds BETWEEN 0 AND {MAX_REST_SECONDS}", name="rest_in_range"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -152,6 +163,17 @@ class PlanItem(Base):
     target_reps: Mapped[int | None] = mapped_column(Integer)
     target_seconds: Mapped[int | None] = mapped_column(Integer)
     minutes: Mapped[int] = mapped_column(Integer)
+    # The prescription. target_reps / target_seconds are per set (and per side, for exercises done on
+    # each side). Which values an exercise allows comes from the registry (exercises/<id>.json); the
+    # API checks that, the database only what it can on its own.
+    sets: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    side: Mapped[str | None] = mapped_column(String(8))  # "left" | "right"; NULL = both (or not applicable)
+    # Where the patient is: seated | standing_with_support | standing (the API calls it "position";
+    # the column "position" above is the item's place in the plan).
+    body_position: Mapped[str | None] = mapped_column(String(32))
+    load: Mapped[dict | None] = mapped_column(JSONType)  # {"description": "Red band", "kg"?: 0.5}
+    rest_seconds: Mapped[int | None] = mapped_column(Integer)  # between sets; NULL = the app's default
+    days_of_week: Mapped[list | None] = mapped_column(JSONType)  # ["mon", "wed", "fri"]; NULL = every day
     start_date: Mapped[date] = mapped_column(Date, default=date.today)
     end_date: Mapped[date | None] = mapped_column(Date)  # NULL = open-ended
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -174,7 +196,10 @@ class ExerciseResult(Base):
     kind: Mapped[str] = mapped_column(String(8))
     mode: Mapped[str] = mapped_column(String(8))
     target: Mapped[dict | None] = mapped_column(JSONType)       # e.g. {"reps": 10}
+    # target: the prescription it was done against, as it was then ({"reps": 10, "sets": 2, "side": ...}).
     sides: Mapped[list] = mapped_column(JSONType)               # [{"side": null|"left"|"right", "reps", "seconds"}]
+    # Set by set, when the app sends it: [{"set": 1, "sides": [...]}, ...]. sides holds the totals.
+    sets: Mapped[list | None] = mapped_column(JSONType)
     stopped_early: Mapped[bool] = mapped_column(Boolean, default=False)
     feeling: Mapped[str | None] = mapped_column(String(16))
     # The camera upload this result came from, if any.
@@ -217,6 +242,9 @@ class Session(Base):
     # As sent in the payload. From step 3 the server sets it from the signed-in user.
     participant_id: Mapped[str] = mapped_column(String(64), index=True)
     exercise_id: Mapped[str] = mapped_column(String(64))
+    # Which set (1-5) and side ("left" / "right") this recording is, when the app says: one recording per set.
+    set_index: Mapped[int | None] = mapped_column(Integer)
+    side: Mapped[str | None] = mapped_column(String(8))
     captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     landed_path: Mapped[str] = mapped_column(String(1024))
     status: Mapped[str] = mapped_column(String(16), default="processed")

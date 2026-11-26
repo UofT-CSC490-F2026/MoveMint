@@ -56,7 +56,8 @@ def test_today_matches_the_mock_shape(patient_client, plan, clock):
     today = patient_client.get("/api/today").json()
     assert statuses(today) == ["next", "later", "later"]
     assert today["plan"][0] == {"id": plan[0].id, "exerciseId": "calf_raise", "target": {"reps": 10}, "minutes": 2,
-                                "status": "next"}
+                                "status": "next", "sets": 1, "side": None, "position": None, "load": None,
+                                "restSeconds": None, "daysOfWeek": None}
     assert today["plan"][2]["target"] == {"seconds": 10}
 
 
@@ -80,7 +81,7 @@ def test_save_by_plan_index_like_the_mock(patient_client, plan, clock, db):
     assert saved["sides"] == [{"side": None, "reps": 10, "seconds": 0}] and saved["feeling"] == "just_right"
     assert saved["savedAt"] == "2026-11-23T15:00:00+00:00"  # ISO 8601, readable by JS Date
     row = db.scalar(select(models.ExerciseResult))
-    assert row.plan_item_id == plan[0].id and row.mode == "manual" and row.target == {"reps": 10}
+    assert row.plan_item_id == plan[0].id and row.mode == "manual" and row.target == {"reps": 10, "sets": 1}
 
 
 def test_save_by_plan_item_id_out_of_order(patient_client, plan, clock):

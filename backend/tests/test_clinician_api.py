@@ -132,7 +132,7 @@ def test_new_plan_keeps_unchanged_items_and_todays_progress(clinician_client, cl
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["startDate"] == "2026-11-23"
-    assert [(i["exerciseId"], i["position"]) for i in body["items"]] == [("sit_to_stand", 0), ("calf_raise", 1)]
+    assert [(i["exerciseId"], i["order"]) for i in body["items"]] == [("sit_to_stand", 0), ("calf_raise", 1)]
     assert body["items"][1]["id"] == calf.id  # kept, not recreated
     db.expire_all()
     assert db.get(models.PlanItem, hold.id).end_date == TODAY - timedelta(days=1)  # dropped: history kept
@@ -327,7 +327,7 @@ def test_plan_changes_are_recorded(clinician_client, clinician, db, clock):
     clinician_client.put(f"/api/patients/{user.id}/plan", json={"startDate": later, "items": []})
     history = clinician_client.get(f"/api/patients/{user.id}/plan/history").json()
     assert [(h["startDate"], h["items"]) for h in history] == [
-        (later, []), ("2026-11-23", [{"exerciseId": "calf_raise", "target": {"reps": 12}, "minutes": 3}])]
+        (later, []), ("2026-11-23", [{"exerciseId": "calf_raise", "target": {"reps": 12}, "minutes": 3, "sets": 1}])]
     assert history[1]["author"] == {"id": str(clinician.id), "firstName": "Lee"}
     assert history[1]["createdAt"] == "2026-11-23T15:00:00+00:00"
     assert len(clinician_client.get(f"/api/patients/{user.id}").json()["planHistory"]) == 2

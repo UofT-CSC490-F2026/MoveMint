@@ -5,7 +5,8 @@ API doesn't reveal who exists.
   GET /api/patients                    own patients, the ones needing attention first, with the reasons,
                                        and adherence this week vs last (trend: up / down / steady)
   GET /api/patients/{id}?days=28       one patient: plan, progress, recent results and unwell reports
-  PUT /api/patients/{id}/plan          a new plan from a date (today or later) onward
+  PUT /api/patients/{id}/plan          a new plan from a date (today or later) onward, each item with its
+                                       prescription: sets, side, position, load, rest and days of the week
   POST /api/patients/{id}/unwell-reports/{report_id}/acknowledge
                                        mark an unwell report as seen (the "Felt unwell" flag stays until then)
   GET  /api/patients/{id}/notes        clinicians' notes on the patient, newest first
@@ -18,6 +19,7 @@ patient's calendar days in their own time zone.
 
 from datetime import date, timedelta
 from http import HTTPStatus
+from typing import Literal
 import uuid
 from zoneinfo import ZoneInfo
 
@@ -29,12 +31,12 @@ from .audit import record
 from .baselines import baselines_overview, current_baselines
 from .deps import ApiError, get_db, require_clinician
 from .exercises import EXERCISES, target_key
-from .models import (Alert, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
+from .models import (DAYS, MAX_REST_SECONDS, MAX_SETS, Alert, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
                      User)
 from .notify import alert_view
 from . import patient_api
-from .patient_api import (EXERCISE_ID, CamelModel, Target, active_items, as_utc, contact_view, progress_view,
-                          result_view, target_view)
+from .patient_api import (EXERCISE_ID, CamelModel, Target, active_items, as_utc, contact_view, prescription_view,
+                          progress_view, result_view)
 
 router = APIRouter(prefix="/api")
 
@@ -173,8 +175,9 @@ def measured_view(summary):
 
 
 def plan_item_view(item):
-    return {"id": item.id, "exerciseId": item.exercise_id, "target": target_view(item), "minutes": item.minutes,
-            "position": item.position, "startDate": item.start_date.isoformat(),
+    # "order" is its place in the plan (0 first); "position" is where the patient is (seated, standing...).
+    return {"id": item.id, "exerciseId": item.exercise_id, **prescription_view(item), "minutes": item.minutes,
+            "order": item.position, "startDate": item.start_date.isoformat(),
             "endDate": item.end_date.isoformat() if item.end_date else None}
 
 
@@ -273,22 +276,66 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
     }
 
 
+class LoadIn(CamelModel):
+    """Something to hold or wear, in the clinician's words ("Red band", "500 ml water bottle"). kg is
+    optional, for charts of load over time."""
+
+    description: str = Field(min_length=1, max_length=60)
+    kg: float | None = Field(None, gt=0, le=50)
+
+    @field_validator("description")
+    @classmethod
+    def _strip(cls, value):
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("load description is empty")
+        return value
+
+
 class PlanItemIn(CamelModel):
     exercise_id: str = Field(pattern=EXERCISE_ID)
-    target: Target
+    target: Target  # per set, and per side for exercises done on each side
     minutes: int = Field(ge=1, le=60)
+    sets: int = Field(1, ge=1, le=MAX_SETS)
+    side: Literal["left", "right"] | None = None  # None: both sides (or not applicable)
+    position: Literal["seated", "standing_with_support", "standing"] | None = None
+    load: LoadIn | None = None
+    rest_seconds: int | None = Field(None, ge=0, le=MAX_REST_SECONDS)
+    days_of_week: list[Literal[DAYS]] | None = Field(None, min_length=1, max_length=7)  # None: every day
 
     @model_validator(mode="after")
-    def _one_target(self):
+    def _fits_the_exercise(self):
         if (self.target.reps is None) == (self.target.seconds is None):
             raise ValueError("target needs exactly one of reps or seconds")
-        # Only exercises in the registry (exercises/*.json), measured the way it says (reps or seconds).
-        if self.exercise_id not in EXERCISES:
+        # Only exercises in the registry (exercises/*.json), prescribed the way it allows.
+        exercise = EXERCISES.get(self.exercise_id)
+        if exercise is None:
             raise ValueError(f"unknown exercise {self.exercise_id!r}")
         key = target_key(self.exercise_id)
         if getattr(self.target, key, None) is None:
             raise ValueError(f"{self.exercise_id} is measured in {key}")
+        if self.side is not None and exercise["sides"] != "each":
+            raise ValueError(f"{self.exercise_id} isn't done on one side at a time, so it has no side")
+        if self.position is not None and self.position not in exercise["positions"]:
+            allowed = ", ".join(exercise["positions"]) or "none (it has its own)"
+            raise ValueError(f"{self.exercise_id} positions: {allowed}")
+        if self.load is not None and not exercise["loads"]:
+            raise ValueError(f"{self.exercise_id} doesn't take a load")
+        if self.rest_seconds is not None and self.sets == 1:
+            self.rest_seconds = None  # nothing to rest between
+        if self.days_of_week is not None:
+            if len(set(self.days_of_week)) != len(self.days_of_week):
+                raise ValueError("each day once")
+            # Mon..Sun order; all seven is the same as every day.
+            self.days_of_week = None if len(self.days_of_week) == 7 else sorted(self.days_of_week, key=DAYS.index)
         return self
+
+    def prescription(self):
+        """The plan_items columns for this item, besides exercise_id and dates."""
+        return {"target_reps": self.target.reps, "target_seconds": self.target.seconds, "minutes": self.minutes,
+                "sets": self.sets, "side": self.side, "body_position": self.position,
+                "load": self.load.model_dump(exclude_none=True) if self.load else None,
+                "rest_seconds": self.rest_seconds, "days_of_week": self.days_of_week}
 
 
 class PlanIn(CamelModel):
@@ -297,8 +344,8 @@ class PlanIn(CamelModel):
 
 
 def same(item, new):
-    return (item.exercise_id == new.exercise_id and item.target_reps == new.target.reps
-            and item.target_seconds == new.target.seconds and item.minutes == new.minutes)
+    return item.exercise_id == new.exercise_id and all(
+        getattr(item, column) == value for column, value in new.prescription().items())
 
 
 @router.put("/patients/{patient_id}/plan")
@@ -306,8 +353,8 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
     """Replace the plan from start_date on, without rewriting the past.
 
     Items that stay the same are kept, so today's results still count against them. Starting today,
-    an exercise that stays in the plan also keeps its item when only its target or minutes change
-    (results store the target they were done against, so nothing is lost). Starting later, today's
+    an exercise that stays in the plan also keeps its item when only its prescription changes (results
+    store the prescription they were done against, so nothing is lost). Starting later, today's
     plan is left exactly as it is. Dropped items end the day before start_date, or are removed if
     they hadn't started yet.
     """
@@ -334,8 +381,8 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
                 match = next((item for item in unmatched if item.exercise_id == new.exercise_id), None)
                 if match is not None:
                     unmatched.remove(match)
-                    match.target_reps, match.target_seconds = new.target.reps, new.target.seconds
-                    match.minutes = new.minutes
+                    for column, value in new.prescription().items():
+                        setattr(match, column, value)
                     matches[index] = match
     for position, new in enumerate(body.items):
         match = matches.get(position)
@@ -343,9 +390,8 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
             match.position = position
             match.end_date = None
         else:
-            db.add(PlanItem(patient_id=user.id, exercise_id=new.exercise_id, position=position,
-                            target_reps=new.target.reps, target_seconds=new.target.seconds,
-                            minutes=new.minutes, start_date=start))
+            db.add(PlanItem(patient_id=user.id, exercise_id=new.exercise_id, position=position, start_date=start,
+                            **new.prescription()))
     for item in unmatched + later:
         if item.start_date < start:
             item.end_date = start - timedelta(days=1)

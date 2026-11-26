@@ -58,7 +58,7 @@ from our `users` table, looked up by the token's `sub`.
 | `POST /api/referral-codes` | clinician | new 8-character code, `{days_valid}` 1–90, default 14 |
 | `GET /api/referral-codes` | clinician | their codes with status (`active` / `redeemed` / `expired`) and patient |
 | `POST /api/referral-codes/{code}/expire` | clinician | stop an unused code from working |
-| `POST /api/sessions` | patient | upload; `participant_id` in the payload is replaced by theirs. May be gzipped (`Content-Encoding: gzip`): a minute of recording is about 5 MB of JSON, and Lambda takes at most 6 MB per request. Unpacked, it must still be under 100 MB |
+| `POST /api/sessions` | patient | upload; `participant_id` in the payload is replaced by theirs. Optional `set_index` (1–5) and `side` (`left` / `right` / `null`) say which set and side the recording is; anything else is a 422 before processing. May be gzipped (`Content-Encoding: gzip`): a minute of recording is about 5 MB of JSON, and Lambda takes at most 6 MB per request. Unpacked, it must still be under 100 MB |
 | `GET /api/sessions` | signed in | patients see their own; clinicians see their own patients' |
 
 Errors are `{"error": "<plain-language message>", "code": "<code>"}`. The frontend should switch on
@@ -88,12 +88,12 @@ ISO 8601 in UTC.
 
 | Frontend mock | Endpoint | Notes |
 |---|---|---|
-| `getToday()` | `GET /api/today` | `{date, timezone, patient: {firstName}, plan: [{id, exerciseId, target, minutes, status, result?}]}`, the mock's shape plus `id`, `date`, `timezone` |
-| `saveExerciseResult(result)` | `POST /api/results` → 201 | Same body the mock gets (`exerciseId, kind, mode, target, sides, stoppedEarly, startedAt, endedAt, feeling`) plus `planIndex` **or** `planItemId`. Camera results also send:<br>• `sessionId`: an upload of theirs, once it has gone through<br>• `recordingId`: the recording's own id. If the upload arrives first or later, it is linked to this result by that id<br>• `liveSummary`: `{version: 1, recordingId, calibrationMs, liveReps, reps: [{rep, atMs, durationMs}], feedback: [{atMs, text, tone}]}`, what the browser counted and said<br>Returns today's plan, updated, like the mock |
+| `getToday()` | `GET /api/today` | `{date, timezone, patient: {firstName}, plan: [{id, exerciseId, target, sets, side, position, load, restSeconds, daysOfWeek, minutes, status, result?}]}`, the mock's shape plus `id`, `date`, `timezone` and the prescription (see "Prescriptions"). Only the exercises scheduled for that day |
+| `saveExerciseResult(result)` | `POST /api/results` → 201 | Same body the mock gets (`exerciseId, kind, mode, target, sides, stoppedEarly, startedAt, endedAt, feeling`) plus `planIndex` (its place in **today's** list) **or** `planItemId`. Instead of `sides`, send `sets: [{set: 1, sides: [...]}, ...]` (numbered 1, 2, 3...); `sides` is then worked out as each side's total. For a plan item, the saved `target` is the prescription as it is now (`{reps or seconds, sets, side?, position?, load?, restSeconds?, daysOfWeek?}`), whatever the app sent. Camera results also send:<br>• `sessionId`: an upload of theirs, once it has gone through<br>• `recordingId`: the recording's own id. If the upload arrives first or later, it is linked to this result by that id<br>• `liveSummary`: `{version: 1, recordingId, calibrationMs, liveReps, reps: [{rep, atMs, durationMs}], feedback: [{atMs, text, tone}]}`, what the browser counted and said<br>Returns today's plan, updated, like the mock |
 | `reportUnwell(report)` | `POST /api/alerts/unwell` → 201 | `{exerciseId?, planIndex?/planItemId?, sides?, note?}`. Always saved, even with a stale plan reference. Then alerts go out (below). Returns `{id, reportedAt, alertSent, alerts: [{to, channel, status, sentAt, error}], careTeam, emergencyContact}` |
 | (new) | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | `{name, phone, relationship?, textWhenUnwell?}` or `null`; phone is 7–15 digits. `textWhenUnwell` is the patient's consent to text the contact when they feel unwell. It's off for a new contact, left unchanged when not sent, and reset when the contact is removed |
 | (new) | `PUT /api/me/timezone` | `{timezone}`: an IANA name such as `America/Toronto`. Changes which calendar day results count for; past results keep their exact times |
-| (new) | `GET /api/me/progress?days=28` | `days: [{date, planned, done, extra, unwell}]` oldest first, `totals` (adherence = done ÷ planned, `null` with nothing planned), `byExercise`, `lastActivityAt`. An exercise counts as planned only from the day it was introduced in clinic (see Baselines) |
+| (new) | `GET /api/me/progress?days=28` | `days: [{date, planned, done, extra, unwell}]` oldest first, `totals` (adherence = done ÷ planned, `null` with nothing planned), `byExercise`, `lastActivityAt`. An exercise counts as planned only on its days of the week, and only from the day it was introduced in clinic (see Baselines); done on another day, it counts as `extra` |
 
 Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `unknown_session`,
 `invalid_request` (422).
@@ -152,7 +152,25 @@ codes); anyone else's patient is a 404. camelCase, ISO 8601 times, patients' own
 | `GET` / `POST /api/patients/{id}/notes` | Clinician notes, newest first; `POST {body}` (1–2000 characters) → 201. Add-only: no edit or delete, a correction is a new note |
 | `GET /api/patients/{id}/baselines`, `.../baselines/history`, `POST .../baselines`, `POST .../baseline-sessions` | See "Baselines" below |
 | `GET /api/patients/{id}/plan/history` | Every saved plan change, newest first: `{startDate, items, createdAt, author}` |
-| `PUT /api/patients/{id}/plan` | `{items: [{exerciseId, target: {reps} or {seconds}, minutes}], startDate?}` → the plan from `startDate` (default: the patient's today; never in the past, at most a year ahead) |
+| `PUT /api/patients/{id}/plan` | `{items: [{exerciseId, target: {reps} or {seconds}, minutes, sets?, side?, position?, load?, restSeconds?, daysOfWeek?}], startDate?}` → the plan from `startDate` (default: the patient's today; never in the past, at most a year ahead). Each item comes back with its prescription and `order` (its place in the plan). See "Prescriptions" |
+
+**Prescriptions** (`plan_items`, migration `0012`). What each exercise allows comes from its file in
+`exercises/` (see `exercises/README.md`); anything else is a 422.
+
+| Field | Values | Default |
+|---|---|---|
+| `target` | `{reps}` or `{seconds}`, matching the exercise's `kind`: **per set**, and per side for exercises done on each side | required |
+| `sets` | 1–5 | 1 |
+| `side` | `left` / `right` for exercises with `sides: "each"`; `null` = both sides | `null` |
+| `position` | one of the exercise's `positions` (`seated`, `standing_with_support`, `standing`); `null` = not set | `null` |
+| `load` | `{description, kg?}`: anything to hold or wear, in the clinician's words (1–60 characters, e.g. "Red band", "500 ml water bottle"); `kg` (up to 50) is optional, for charts. Only for exercises with `loads: true` | `null` |
+| `restSeconds` | 0–300 between sets; `null` = the app's default (always `null` with one set) | `null` |
+| `daysOfWeek` | e.g. `["mon", "wed", "fri"]`, stored Monday first; `null` (or all seven) = every day | `null` |
+
+Plans made before 0012 read as 1 set, both sides, every day, nothing else set. An exercise stays on
+its item when only its prescription changes from today (results keep the prescription they were
+done against), and keeps its item from a later date when nothing changes. The column for `position`
+is `body_position`, because `plan_items.position` was already the item's place in the plan.
 
 `reasons`, most urgent first: `unwell` (an unwell report nobody has acknowledged yet, however old),
 `needs_baseline` (an exercise in today's plan isn't introduced yet, so it's locked at home), then over the last 7 days `no_activity` (has a plan, did nothing), `low_adherence` (done ÷ planned
@@ -294,12 +312,12 @@ chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
 | `clinician_notes` | notes on a patient, with author and time; never edited or deleted |
 | `plan_changes` | each saved plan change: author, time, start date, the plan as sent |
 | `referral_codes` | codes a clinician creates and a patient redeems once (step 3) |
-| `plan_items` | one exercise in a patient's plan: target reps *or* seconds, minutes, active dates |
-| `exercise_results` | what `saveExerciseResult()` sends: sides, mode, feeling. Camera results also have `session_id` (the upload), `recording_id` and `live_summary` |
+| `plan_items` | one exercise in a patient's plan: target reps *or* seconds (per set), minutes, active dates, and the prescription: sets, side, body_position, load, rest_seconds, days_of_week |
+| `exercise_results` | what `saveExerciseResult()` sends: sides (totals), sets (set by set, when sent), mode, feeling, and `target`, the prescription it was done against. Camera results also have `session_id` (the upload), `recording_id` and `live_summary` |
 | `unwell_reports` | what `reportUnwell()` sends |
 | `alerts` | each email or text about an unwell report: recipient, channel, destination, the exact text, status, attempts, last error |
 | `audit_events` | who viewed or changed whose data, and when (kept after accounts are deleted) |
-| `sessions` | index of camera uploads; `summary` is the exact `POST /api/sessions` response; `purpose` home or baseline, `recorded_by` the clinician for baselines |
+| `sessions` | index of camera uploads; `set_index` and `side` when the app says; `summary` is the exact `POST /api/sessions` response; `purpose` home or baseline, `recorded_by` the clinician for baselines |
 | `baselines` | an exercise introduced in clinic: method (camera, in_person, carried_over), the approved session, approver, `replaced_at` |
 
 `exercise_id` is a plain string matching `frontend/src/data/exercises.js`.
