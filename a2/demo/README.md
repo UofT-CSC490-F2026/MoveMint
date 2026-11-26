@@ -143,7 +143,7 @@ form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form
 ```
 
 The existing local setup already has dependencies and a trained model. By default,
-the backend loads `form-analysis-model/artifacts/initial/model.joblib` once at
+the backend loads `form-analysis-model/artifacts/kinecal-v2/model.joblib` once at
 startup. `--form-model` selects another trusted candidate. Restart the backend to
 load a replacement model. See the [model README](../../form-analysis-model/README.md)
 for training and GPT configuration. A missing model or ML dependency leaves the
