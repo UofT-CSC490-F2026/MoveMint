@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 from form_analysis.paths import DEFAULT_MANIFEST, PACKAGE_ROOT, latest_gold_run
+from form_analysis.data import MOVEMENT_REFERENCES
 from form_analysis.estimators import MODEL_NAMES
 from form_analysis.training import train
 
@@ -28,6 +29,9 @@ def main(argv: list[str] | None = None) -> int:
                              "examples; default keeps them evaluation-only")
     parser.add_argument("--model", choices=MODEL_NAMES,
                         help="train this estimator instead of selecting the best CV score")
+    parser.add_argument("--movement-reference", choices=MOVEMENT_REFERENCES, default="person_relative",
+                        help="with a movement sidecar: use movement features as differences from each "
+                             "person's reference reps (default) or as raw measurements")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
@@ -38,7 +42,8 @@ def main(argv: list[str] | None = None) -> int:
         report = train(gold, output, seed=args.seed, train_sources=tuple(args.train_sources),
                        selection_source=args.selection_source, manifest=args.manifest,
                        synthetic_path=args.synthetic, synthetic_weight=args.synthetic_weight,
-                       fit_assumed_normal=args.fit_assumed_normal, model_name=args.model)
+                       fit_assumed_normal=args.fit_assumed_normal, model_name=args.model,
+                       movement_reference=args.movement_reference)
         logging.info("Selected %s; model and report: %s", report["selected_model"], output)
     except (ValueError, OSError, KeyError) as error:
         logging.error("%s", error)

@@ -10,7 +10,7 @@ from a2.pipelines.shared.movement_features import VERSION as MOVEMENT_INPUT_VERS
 
 from .attribution import explain_prediction
 from .contracts import LEGACY_INPUT_VERSION, REQUIRED_FEATURES, exercise_metadata, movement_events
-from .data import FEATURES, calibrated_rep, reference_feature_values
+from .data import FEATURES, MOVEMENT_REFERENCES, calibrated_rep, reference_feature_values, relative_movement
 from .comparisons import add_comparisons
 from .estimators import MODEL_NAMES, fit_estimator, make_estimator, validate_synthetic_weight
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, flag_joints, validate_joint_flag_threshold
@@ -50,16 +50,22 @@ class FormModel:
     tree_attribution_enabled: bool = False
     pace_checks_enabled: bool = False
     pace_minimum_duration_ratio: float = MIN_DURATION_RATIO
+    # Artifacts saved before this field existed used raw movement measurements.
+    movement_reference: str = "raw"
 
     def predict(self, rep: dict, calibration: list[dict], *,
                 joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD) -> dict:
         joint_flag_threshold = validate_joint_flag_threshold(joint_flag_threshold)
         empty_flags = flag_joints([], predicted_correct=True, threshold=joint_flag_threshold)
+        if self.movement_reference not in MOVEMENT_REFERENCES:
+            raise ValueError(f"movement_reference must be one of {MOVEMENT_REFERENCES}")
         row = calibrated_rep(rep, calibration)
+        relative = self.movement_reference == "person_relative"
+        scored = relative_movement(row, calibration) if relative else row
         features = self.input_features
-        values = np.array([[row.get(name) for name in features]], dtype=float)
+        values = np.array([[scored.get(name) for name in features]], dtype=float)
         # Missing asymmetry is expected with a hidden leg, but key movement signals are required.
-        if not _has_required_signals(row, features, self.model_input_version):
+        if not _has_required_signals(scored, features, self.model_input_version):
             return {"status": "insufficient_data", "predicted_correct": None,
                     "probability_correct": None, "corrections": [],
                     **empty_flags, "joint_flagging_status": "insufficient_data",
@@ -70,6 +76,8 @@ class FormModel:
         reference_frame = None
         if self.tree_attribution_enabled:
             reference = reference_feature_values(calibration)
+            if relative:
+                reference = relative_movement(reference, calibration)
             reference_frame = pd.DataFrame(
                 [[reference.get(name) for name in features]], columns=features, dtype=float,
             )
@@ -105,6 +113,7 @@ class FormModel:
                         "The model cannot yet identify a specific correction."),
             "evidence": evidence, "corrections": [],
             "model_input_version": self.model_input_version,
+            "movement_reference": self.movement_reference,
             "input_features": list(features),
             "missing_features": [name for i, name in enumerate(features) if not np.isfinite(values[0,i])],
             "untrained_features": list(self.untrained_features),

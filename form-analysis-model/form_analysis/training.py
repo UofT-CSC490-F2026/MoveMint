@@ -13,7 +13,9 @@ from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES,
 
 from .contracts import FORM_FEATURES, FORM_INPUT_VERSION, REQUIRED_FEATURES
 from .cohort_checks import cohort_predictions, summarize_cohorts
-from .data import FEATURES, KEYS, RAW_COLUMNS, load_gold, prepare_references
+from .data import (
+    FEATURES, KEYS, MOVEMENT_REFERENCES, RAW_COLUMNS, load_gold, prepare_references, relative_movement_frame,
+)
 from .estimators import MODEL_NAMES, fit_estimator, validate_synthetic_weight
 from .evaluation import metrics, predictions, source_metrics
 from .model import FormModel
@@ -130,6 +132,16 @@ def _prepare_training_data(gold_run: Path, manifest: Path) -> PreparedTrainingDa
     )
 
 
+def _model_rows(prepared: PreparedTrainingData, movement_reference: str) -> pd.DataFrame:
+    """Rows in the model's input space; prepared.rows stay raw for inference-path checks."""
+    if movement_reference != "person_relative":
+        return prepared.rows
+    rows = relative_movement_frame(prepared.rows, prepared.calibration)
+    # Match inference: at least one movement measurement must have a personal reference.
+    observed = np.isfinite(rows[list(MOVEMENT_FEATURES)].to_numpy(dtype=float)).any(axis=1)
+    return rows[observed].copy()
+
+
 def _select_winner(summaries: dict, selection_source: str, model_names: tuple[str, ...]) -> str:
     if len(model_names) == 1:
         return model_names[0]  # chosen by the caller, not by CV
@@ -166,6 +178,7 @@ def train(
     synthetic_weight: float | None = None,
     fit_assumed_normal: bool = False,
     model_name: str | None = None,
+    movement_reference: str = "person_relative",
 ) -> dict:
     """Train a candidate with optional training-only synthetic faults.
 
@@ -173,17 +186,23 @@ def train(
     folds. Validation, selection and final evaluation always use real reps.
     fit_assumed_normal fits train-pool assumed-normal reps of listed sources as
     correct examples. model_name fixes the estimator instead of selecting by CV.
+    movement_reference applies to gold with movement features: person_relative
+    fits and scores them as differences from each person's reference reps.
     """
     if output.exists():
         raise ValueError(f"{output}: refusing to overwrite an existing run")
     if model_name is not None and model_name not in MODEL_NAMES:
         raise ValueError(f"model must be one of {MODEL_NAMES}")
     model_names = MODEL_NAMES if model_name is None else (model_name,)
+    if movement_reference not in MOVEMENT_REFERENCES:
+        raise ValueError(f"movement_reference must be one of {MOVEMENT_REFERENCES}")
     prepared = _prepare_training_data(gold_run, manifest)
     features = prepared.features
     expanded = prepared.expanded
-    pool = prepared.rows[prepared.rows.split_role == "train_pool"]
-    test = prepared.rows[prepared.rows.split_role == "test"]
+    movement_reference = movement_reference if expanded else "raw"
+    rows = _model_rows(prepared, movement_reference)
+    pool = rows[rows.split_role == "train_pool"]
+    test = rows[rows.split_role == "test"]
     if pool.participant_id.nunique() < 2 or test.empty:
         raise ValueError("need at least two training-pool participants and a nonempty frozen test set")
     if not set(train_sources).issubset(set(pool.source_dataset)):
@@ -197,6 +216,8 @@ def train(
     synthetic = None
     if synthetic_path is not None:
         synthetic = with_real_baselines(load_synthetic(synthetic_path), prepared.calibration)
+        if movement_reference == "person_relative":
+            synthetic = relative_movement_frame(synthetic, prepared.calibration)
         synthetic = synthetic[synthetic.participant_id.isin(set(pool.participant_id))]
         if synthetic.empty:
             raise ValueError(f"{synthetic_path}: no synthetic reps from training-pool participants")
@@ -213,7 +234,8 @@ def train(
     model = FormModel(winner, estimator, input_features=features,
                       model_input_version=VERSION if expanded else FORM_INPUT_VERSION,
                       untrained_features=tuple(name for name in features if fitting[name].nunique() < 2),
-                      tree_attribution_enabled=winner == "boosted_trees", pace_checks_enabled=True)
+                      tree_attribution_enabled=winner == "boosted_trees", pace_checks_enabled=True,
+                      movement_reference=movement_reference)
     cohort_results = cohort_predictions(model, prepared.rows, prepared.calibration)
     report = {
         "created_at": datetime.now(timezone.utc).isoformat(), "status": "research_candidate",
@@ -222,6 +244,7 @@ def train(
                            "highest participant-mean CV balanced accuracy; logistic wins exact ties"),
         "train_sources": list(train_sources), "seed": seed, "threshold": 0.5,
         "features": list(features), "model_input_version": model.model_input_version,
+        "movement_reference": model.movement_reference,
         "tree_attribution_enabled": model.tree_attribution_enabled,
         "pace_policy": "duration excluded from the form classifier; separate too-fast reference rule; no too-slow flag",
         "pace_minimum_duration_ratio": model.pace_minimum_duration_ratio,
