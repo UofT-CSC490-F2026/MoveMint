@@ -92,6 +92,7 @@ ISO 8601 in UTC.
 | `saveExerciseResult(result)` | `POST /api/results` → 201 | Same body the mock gets (`exerciseId, kind, mode, target, sides, stoppedEarly, startedAt, endedAt, feeling`) plus `planIndex` (its place in **today's** list) **or** `planItemId`. Instead of `sides`, send `sets: [{set: 1, sides: [...]}, ...]` (numbered 1, 2, 3...); `sides` is then worked out as each side's total. For a plan item, the saved `target` is the prescription as it is now (`{reps or seconds, sets, side?, position?, load?, restSeconds?, daysOfWeek?}`), whatever the app sent. Camera results also send:<br>• `sessionId`: an upload of theirs, once it has gone through<br>• `recordingId`: the recording's own id. If the upload arrives first or later, it is linked to this result by that id<br>• `liveSummary`: `{version: 1, recordingId, calibrationMs, liveReps, reps: [{rep, atMs, durationMs}], feedback: [{atMs, text, tone}]}`, what the browser counted and said<br>Returns today's plan, updated, like the mock |
 | `reportUnwell(report)` | `POST /api/alerts/unwell` → 201 | `{exerciseId?, planIndex?/planItemId?, sides?, note?}`. Always saved, even with a stale plan reference. Then alerts go out (below). Returns `{id, reportedAt, alertSent, alerts: [{to, channel, status, sentAt, error}], careTeam, emergencyContact}` |
 | (new) | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | `{name, phone, relationship?, textWhenUnwell?}` or `null`; phone is 7–15 digits. `textWhenUnwell` is the patient's consent to text the contact when they feel unwell. It's off for a new contact, left unchanged when not sent, and reset when the contact is removed |
+| (new) | `GET`/`PUT /api/me/birth-year` | `{birthYear, age}`; `PUT {birthYear}` adds or changes it (for patients who joined before it was asked, or to fix a mistake). Same check as sign-up; audit-logged |
 | (new) | `PUT /api/me/timezone` | `{timezone}`: an IANA name such as `America/Toronto`. Changes which calendar day results count for; past results keep their exact times |
 | (new) | `GET /api/me/progress?days=28` | `days: [{date, planned, done, extra, unwell}]` oldest first, `totals` (adherence = done ÷ planned, `null` with nothing planned), `byExercise`, `lastActivityAt`. An exercise counts as planned only on its days of the week, and only from the day it was introduced in clinic (see Baselines); done on another day, it counts as `extra` |
 
@@ -152,6 +153,7 @@ codes); anyone else's patient is a 404. camelCase, ISO 8601 times, patients' own
 | `GET` / `POST /api/patients/{id}/notes` | Clinician notes, newest first; `POST {body}` (1–2000 characters) → 201. Add-only: no edit or delete, a correction is a new note |
 | `GET /api/patients/{id}/baselines`, `.../baselines/history`, `POST .../baselines`, `POST .../baseline-sessions` | See "Baselines" below |
 | `GET /api/patients/{id}/exercise-trends?weeks=12` | Each exercise week by week (1–52 weeks; Monday first, this week last; every week listed, empty ones with `sessions: 0` and null values): `{from, to, timezone, weeks, exercises: [{exerciseId, unit: reps or seconds, perSide, weeks: [{weekStart, sessions, sets, total, perSet, bestSet, sides: {left, right} or null, loadKg}]}]}`. `bestSet` is the most in one set on one side; `loadKg` the heaviest load prescribed that week, when given in kg; a result saved before set by set counts as one set. Current plan first, then anything else done. Audit-logged (`trends.viewed`); see `app/trends.py` |
+| `PUT /api/patients/{id}/birth-year` | `{birthYear}` → `{birthYear, age}`: add or fix one of your patients' year of birth (same 18–120 check as sign-up, 400 `invalid_birth_year`). Audit-logged on the patient's record |
 | `GET /api/patients/{id}/plan/history` | Every saved plan change, newest first: `{startDate, items, createdAt, author}` |
 | `PUT /api/patients/{id}/plan` | `{items: [{exerciseId, target: {reps} or {seconds}, minutes, sets?, side?, position?, load?, restSeconds?, daysOfWeek?}], startDate?}` → the plan from `startDate` (default: the patient's today; never in the past, at most a year ahead). Each item comes back with its prescription and `order` (its place in the plan). See "Prescriptions" |
 
@@ -359,6 +361,7 @@ app/audit.py      the audit log and its endpoints
 app/reminders.py  daily reminders: settings and sending
 app/lifecycle.py  pause / resume / discharge, transfer, patient export and deletion
 app/trends.py     each exercise over time, week by week, for the patient page
+app/birth_year.py year of birth: the sign-up check, and changing it later (patient or clinician)
 app/migrate.py    Lambda handler for migrations, adding clinicians, dev seed
 app/auth.py       access-token checks (Cognito, or the dev stand-in)
 app/deps.py       database session, signed-in user, role checks

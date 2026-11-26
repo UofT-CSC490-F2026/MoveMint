@@ -791,3 +791,62 @@ export async function setAlertEmail(email) {
   }
   return { email: saved };
 }
+
+// ------------------------------------------------------------------------------------------ year of birth
+
+const BIRTH_YEAR_KEY = "movemint.mock.birthYear";
+const BIRTH_YEAR_PROBLEM = (year) => {
+  const age = new Date().getFullYear() - year;
+  if (age < 18) return "MoveMint is for adults. Check the year, or ask your care team.";
+  if (age > 120) return "Check the year you were born. It looks like 1948.";
+  return null;
+};
+const yearView = (birthYear) => ({ birthYear, age: birthYear ? new Date().getFullYear() - birthYear : null });
+
+function readMockBirthYear() {
+  try {
+    const saved = sessionStorage.getItem(BIRTH_YEAR_KEY);
+    if (saved !== null) return JSON.parse(saved);
+  } catch {
+    // fall through
+  }
+  return 1948; // Margaret gave hers at sign-up; ?state=noBirthYear on Today previews one who didn't
+}
+
+/** The signed-in patient's { birthYear, age } (both null if not given). Real: GET /api/me/birth-year. */
+export async function getMyBirthYear() {
+  if (!USE_MOCKS) return request("/api/me/birth-year");
+  await wait(MOCK_DELAY_MS);
+  if (new URLSearchParams(window.location.search).get("state") === "noBirthYear") writeMockBirthYear(null);
+  return yearView(readMockBirthYear());
+}
+
+function writeMockBirthYear(year) {
+  try {
+    sessionStorage.setItem(BIRTH_YEAR_KEY, JSON.stringify(year));
+  } catch {
+    // memory only
+  }
+}
+
+/** Add or change it. Resolves to { birthYear, age }; ApiError invalid_birth_year with a plain message. Real: PUT /api/me/birth-year. */
+export async function setMyBirthYear(birthYear) {
+  if (!USE_MOCKS) return request("/api/me/birth-year", { method: "PUT", body: { birthYear } });
+  await wait(MOCK_DELAY_MS);
+  const problem = BIRTH_YEAR_PROBLEM(birthYear);
+  if (problem) throw new ApiError(400, "invalid_birth_year", problem);
+  writeMockBirthYear(birthYear);
+  return yearView(birthYear);
+}
+
+/** A clinician adds or fixes a patient's year of birth. Resolves to { birthYear, age }. Real: PUT /api/patients/{id}/birth-year. */
+export async function setPatientBirthYear(patientId, birthYear) {
+  if (!USE_MOCKS) return request(`${patientPath(patientId)}/birth-year`, { method: "PUT", body: { birthYear } });
+  await wait(MOCK_DELAY_MS);
+  const problem = BIRTH_YEAR_PROBLEM(birthYear);
+  if (problem) throw new ApiError(400, "invalid_birth_year", problem);
+  const clinic = readClinic();
+  clinic.birthYears = { ...(clinic.birthYears ?? {}), [patientId]: birthYear };
+  writeClinic(clinic);
+  return yearView(birthYear);
+}

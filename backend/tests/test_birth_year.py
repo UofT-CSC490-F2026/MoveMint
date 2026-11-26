@@ -60,3 +60,52 @@ def test_patients_from_before_have_none(clinician_client, clinician, db):
     db.commit()
     detail = clinician_client.get(f"/api/patients/{user.id}").json()["patient"]
     assert (detail["birthYear"], detail["age"]) == (None, None)
+
+
+# ---------------------------------------------------------------------------------- changing it later
+
+@pytest.fixture
+def old_timer(db, clinician):
+    """A patient who joined before the year of birth was asked."""
+    user = User(role="patient", first_name="Olive", cognito_sub="sub-olive", participant_id="p-olive")
+    db.add(user)
+    db.flush()
+    db.add(Patient(user_id=user.id, clinician_id=clinician.id))
+    db.commit()
+    return user
+
+
+def test_a_patient_adds_their_own_and_it_is_audited(app, old_timer, bearer, db, clinician_client, monkeypatch):
+    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    olive = TestClient(app, headers=bearer("sub-olive"))
+    assert olive.get("/api/me/birth-year").json() == {"birthYear": None, "age": None}
+    assert olive.put("/api/me/birth-year", json={"birthYear": 1950}).json() == {"birthYear": 1950, "age": 76}
+    assert olive.get("/api/me/birth-year").json() == {"birthYear": 1950, "age": 76}
+    assert clinician_client.get(f"/api/patients/{old_timer.id}").json()["patient"]["age"] == 76
+    event = db.scalar(select(models.AuditEvent).where(models.AuditEvent.action == "birth_year.changed"))
+    assert (event.actor_role, event.patient_id, event.detail) == ("patient", old_timer.id,
+                                                                  {"previous": None, "birthYear": 1950})
+    olive.put("/api/me/birth-year", json={"birthYear": 1950})  # the same: nothing new recorded
+    assert len(db.scalars(select(models.AuditEvent).where(models.AuditEvent.action == "birth_year.changed")).all()) == 1
+
+
+def test_their_clinician_can_add_or_fix_it(clinician_client, old_timer, db, monkeypatch):
+    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    saved = clinician_client.put(f"/api/patients/{old_timer.id}/birth-year", json={"birthYear": 1944})
+    assert saved.status_code == 200 and saved.json() == {"birthYear": 1944, "age": 82}
+    assert db.get(Patient, old_timer.id).birth_year == 1944
+    event = db.scalar(select(models.AuditEvent).where(models.AuditEvent.action == "birth_year.changed"))
+    assert event.actor_role == "clinician" and event.patient_id == old_timer.id
+    bad = clinician_client.put(f"/api/patients/{old_timer.id}/birth-year", json={"birthYear": NOW.year - 5})
+    assert bad.status_code == 400 and bad.json()["code"] == "invalid_birth_year"
+    assert clinician_client.put(f"/api/patients/{old_timer.id}/birth-year", json={}).status_code == 422
+
+
+def test_only_their_own_clinician_and_never_another_patient(app, old_timer, bearer, db):
+    db.add(User(role="clinician", first_name="Kim", cognito_sub="sub-kim"))
+    db.commit()
+    kim = TestClient(app, headers=bearer("sub-kim"))
+    assert kim.put(f"/api/patients/{old_timer.id}/birth-year", json={"birthYear": 1950}).status_code == 404
+    olive = TestClient(app, headers=bearer("sub-olive"))
+    assert olive.put(f"/api/patients/{old_timer.id}/birth-year", json={"birthYear": 1950}).status_code == 403
+    assert TestClient(app).put("/api/me/birth-year", json={"birthYear": 1950}).status_code == 401

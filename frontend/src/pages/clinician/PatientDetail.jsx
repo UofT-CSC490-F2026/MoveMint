@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail } from "../../api/index.js";
+import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail, setPatientBirthYear } from "../../api/index.js";
 import { getExercise } from "../../data/exercises.js";
 import { describeForClinician } from "../../lib/prescription.js";
 import AccessHistory from "./AccessHistory.jsx";
@@ -41,6 +41,7 @@ export default function PatientDetail() {
   const { patient, reasons, unacknowledgedUnwell, emergencyContact, plan, progress, recentResults, unwellReports, notes = [],
     planHistory = [], baselines = [] } = state.data;
   const noteAdded = (note) => setState((s) => ({ ...s, data: { ...s.data, notes: [note, ...(s.data.notes ?? [])] } }));
+  const yearSaved = (year) => setState((s) => ({ ...s, data: { ...s.data, patient: { ...s.data.patient, ...year } } }));
 
   // A baseline approved here (done together in clinic) updates the page in place.
   const introduced = (baseline) =>
@@ -81,15 +82,11 @@ export default function PatientDetail() {
           <div>
             <h1 className="text-[2rem] font-bold tracking-[-0.01em]">{patient.firstName}</h1>
             <p className="mt-1 text-ink-soft">
-              {patient.age !== null && patient.age !== undefined && (
-                <>
-                  <span className="font-bold text-ink">About {patient.age}</span> (born {patient.birthYear}) ·{" "}
-                </>
-              )}
               Joined {formatDate(patient.joinedAt)} · last exercise {ago(progress.lastActivityAt).toLowerCase()}
               {progress.lastActivityAt && ` (${formatDateTime(progress.lastActivityAt)})`} · their time zone{" "}
               {patient.timezone}
             </p>
+            <BirthYear patient={patient} onSaved={yearSaved} />
             {state.data.asOf && <p className="text-ink-soft">Updated {formatDateTime(state.data.asOf)}</p>}
           </div>
           <Flags reasons={reasons} unacknowledged={unacknowledgedUnwell} />
@@ -778,5 +775,66 @@ function DayTable({ days }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/**
+ * Age from the year of birth ("About 78, born 1948"), with Add or Change: for patients who joined before
+ * it was asked, or to fix a mistake. Saved on the patient's record and audit-logged.
+ */
+function BirthYear({ patient, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const id = useId();
+  const known = patient.birthYear !== null && patient.birthYear !== undefined;
+
+  async function save(event) {
+    event.preventDefault();
+    if (!/^\d{4}$/.test(draft.trim())) {
+      setError("Enter a year with 4 numbers, like 1948.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      onSaved(await setPatientBirthYear(patient.id, Number(draft.trim())));
+      setEditing(false);
+    } catch (failure) {
+      setError(failure.message || "Couldn’t save it. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!editing) {
+    return (
+      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+        {known ? (
+          <span><span className="font-bold">About {patient.age}</span> (born {patient.birthYear})</span>
+        ) : (
+          <span className="text-ink-soft">Year of birth not given</span>
+        )}
+        <SmallButton onClick={() => (setDraft(known ? String(patient.birthYear) : ""), setError(""), setEditing(true))}
+          aria-label={known ? `Change ${patient.firstName}’s year of birth` : `Add ${patient.firstName}’s year of birth`}>
+          {known ? "Change" : "Add"}
+        </SmallButton>
+      </p>
+    );
+  }
+  return (
+    <form onSubmit={save} noValidate className="mt-2 flex flex-wrap items-end gap-2">
+      <label className="flex flex-col gap-1 font-bold">
+        Year of birth
+        <input id={id} type="text" inputMode="numeric" maxLength={4} autoFocus value={draft}
+          onChange={(event) => setDraft(event.target.value)} aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="tabular min-h-11 w-28 rounded-control border-2 border-ink bg-ground px-2 font-normal" />
+      </label>
+      <SmallButton type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</SmallButton>
+      <SmallButton onClick={() => setEditing(false)}>Cancel</SmallButton>
+      {error && <p id={`${id}-error`} className="basis-full font-bold">{error}</p>}
+    </form>
   );
 }

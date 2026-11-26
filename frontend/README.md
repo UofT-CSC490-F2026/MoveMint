@@ -51,7 +51,9 @@ that zone, sign-up goes ahead with Toronto). Settings shows the zone in plain wo
 Signed out, people see Welcome → Sign in, or "I have a code" → one question per screen: code, first
 name, year of birth, email, password, the 6-digit code from the email. Only the year of birth is asked
 (age 18–120; a mistake is explained on that step), and clinicians see "About 78 (born 1948)" on the
-patient page. Then the referral code is redeemed
+patient page. Patients who joined before it was asked are invited on Today ("Add your year of birth",
+below the plan) and add it in Settings, where anyone can also fix it. Clinicians can add or change it on
+the patient page. Every change is audit-logged, so the patient sees who changed it. Then the referral code is redeemed
 (`POST /api/patients`) and they land on Today. Someone with an account but no code yet (backend
 `not_registered`) only gets the code, name and year steps. Help is open to everyone; signing out is in
 Settings (and on Help for someone who hasn't entered their code yet).
@@ -88,7 +90,8 @@ in mock mode any 6 digits work).
 Patients, Referral codes, **Settings**, Help). Help is back to being help: what to do if unwell, the
 emergency contact, and a "Looking for settings?" link. Signed out, text size and colours stay on Help.
 
-- **Patients:** daily reminder, text size and colours, time zone, password, your information, sign out.
+- **Patients:** daily reminder, text size and colours, time zone, year of birth, password, your
+  information, sign out.
 - **Clinicians:** unwell alert email, password, sign-in app, text size and colours, sign out.
 - **Your password** (everyone): current password, then the new one twice. Cognito `ChangePassword`
   with their access token; no backend endpoint. "That isn't your current password" when it's wrong.

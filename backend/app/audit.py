@@ -31,6 +31,7 @@ ACTIONS = {
     "baseline.approved": "Approved a baseline",
     "baseline.recorded": "Recorded a baseline attempt",
     "baselines.viewed": "Looked at baselines",
+    "birth_year.changed": "Changed the year of birth",
     "clinician.added": "Clinician account added",
     "code.created": "Created a referral code",
     "code.expired": "Expired a referral code",

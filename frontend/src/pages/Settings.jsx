@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { browserTimeZone, exportMyData, getTimeZone, setTimeZone } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { AlertEmailSection, AuthenticatorSection, PasswordSection } from "../components/AccountSettings.jsx";
+import { AlertEmailSection, AuthenticatorSection, BirthYearSection, PasswordSection } from "../components/AccountSettings.jsx";
 import Button from "../components/Button.jsx";
 import DisplaySettings from "../components/DisplaySettings.jsx";
 import ReminderSettings from "../components/ReminderSettings.jsx";
@@ -26,6 +27,14 @@ const zoneName = (zone) => ZONES.find(([id]) => id === zone)?.[1] ?? `${city(zon
  */
 export default function Settings() {
   const { user, signOut } = useAuth();
+  const { hash } = useLocation();
+
+  // A link to one section (e.g. /settings#birth-year from Today) scrolls to it once it's there.
+  useEffect(() => {
+    if (!hash) return undefined;
+    const timer = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: "start" }), 400);
+    return () => clearTimeout(timer);
+  }, [hash]);
   const patient = user.role === "patient";
 
   return (
@@ -39,6 +48,7 @@ export default function Settings() {
           <ReminderSettings />
           <DisplaySettings />
           <TimeZoneSection />
+          <BirthYearSection />
           <PasswordSection />
           <YourInformation />
         </>

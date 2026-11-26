@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { getToday } from "../api/index.js";
+import { getMyBirthYear, getToday } from "../api/index.js";
 import { retryPendingUploads } from "../lib/pendingUploads.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { getExercise } from "../data/exercises.js";
@@ -66,6 +66,18 @@ export default function Today() {
     retryPendingUploads(); // recordings that didn't upload after an earlier session
   }, []);
 
+  // Patients who joined before the year of birth was asked are invited, once it's known, to add it.
+  const [missingYear, setMissingYear] = useState(false);
+  useEffect(() => {
+    let current = true;
+    getMyBirthYear()
+      .then((data) => current && setMissingYear(!data?.birthYear))
+      .catch(() => {}); // only an invitation: never an error on Today
+    return () => {
+      current = false;
+    };
+  }, []);
+
   const { user } = useAuth();
   // The signed-in name wins over the (still mocked) plan's.
   const name = user?.firstName ?? state.data?.patient.firstName;
@@ -104,6 +116,7 @@ export default function Today() {
       {state.status === "error" && <LoadError onRetry={load} />}
       {state.status === "ready" && state.data.programme && <ProgrammeMessage programme={state.data.programme} />}
       {state.status === "ready" && !state.data.programme && <Plan plan={plan} done={done} open={open} name={name} />}
+      {state.status === "ready" && missingYear && <AddBirthYear />}
     </div>
   );
 }
@@ -230,6 +243,23 @@ function LoadError({ onRetry }) {
       <p className="mt-3 text-lead text-ink-soft">Check that your internet is on, then try again.</p>
       <Button variant="secondary" className="mt-8" onClick={onRetry}>
         Try again
+      </Button>
+    </section>
+  );
+}
+
+/** A calm invitation, below the plan, for patients who joined before the year of birth was asked. */
+function AddBirthYear() {
+  return (
+    <section aria-labelledby="birth-year-invite" className="flex max-w-3xl flex-col items-start gap-3 border-t-2 border-ink/15 pt-6">
+      <h2 id="birth-year-invite" className="text-title font-bold">
+        Add your year of birth
+      </h2>
+      <p className="text-lead text-ink-soft [text-wrap:pretty]">
+        Your care team uses your age to choose exercises that suit you. It takes a moment, in Settings.
+      </p>
+      <Button to="/settings#birth-year" variant="secondary">
+        Add my year of birth
       </Button>
     </section>
   );

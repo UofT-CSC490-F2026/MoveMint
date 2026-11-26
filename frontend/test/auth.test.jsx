@@ -313,3 +313,67 @@ describe("year of birth", () => {
     expect(screen.getByText(/born 1948/)).toBeInTheDocument();
   });
 });
+
+describe("adding or fixing the year of birth later", () => {
+  it("Today invites a patient without one, and Settings saves it", async () => {
+    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
+    sessionStorage.setItem("movemint.mock.birthYear", "null");
+    const user = userEvent.setup();
+    await start("/");
+    await user.click(await screen.findByRole("link", { name: "Add my year of birth" }, { timeout: 5000 }));
+    const section = await screen.findByRole("region", { name: "Your year of birth" }, { timeout: 5000 });
+    expect(await within(section).findByText(/You haven’t added it yet/, {}, { timeout: 5000 })).toBeInTheDocument();
+    await user.click(within(section).getByRole("button", { name: "Add year of birth" }));
+    const field = within(section).getByLabelText("Year you were born");
+    expect(field).toHaveFocus();
+    await user.type(field, String(new Date().getFullYear() - 5));
+    await user.click(within(section).getByRole("button", { name: "Save year of birth" }));
+    expect(await within(section).findByText(/MoveMint is for adults/, {}, { timeout: 5000 })).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, "1949");
+    await user.click(within(section).getByRole("button", { name: "Save year of birth" }));
+    expect(await within(section).findByText("Saved. Your care team will see that you were born in 1949.", {}, { timeout: 5000 }))
+      .toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Change year of birth" })).toHaveFocus();
+  });
+
+  it("no invitation once it's known", async () => {
+    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
+    await start("/");
+    await screen.findByText(/Start:/, {}, { timeout: 5000 });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.queryByRole("link", { name: "Add my year of birth" })).toBeNull();
+  });
+
+  it("the clinician can change it on the patient page", async () => {
+    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
+    const user = userEvent.setup();
+    await start("/clinician/patients/00000000-0000-4000-8000-000000000011");
+    await user.click(await screen.findByRole("button", { name: "Change Margaret’s year of birth" }, { timeout: 5000 }));
+    const field = screen.getByLabelText("Year of birth");
+    await user.clear(field);
+    await user.type(field, "19");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Enter a year with 4 numbers, like 1948.")).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, "1950");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(`About ${new Date().getFullYear() - 1950}`, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText(/born 1950/)).toBeInTheDocument();
+  });
+
+  it("real: PUT /api/me/birth-year and PUT /api/patients/{id}/birth-year", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    const calls = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
+      calls.push({ key: `${init.method ?? "GET"} ${url}`, body: init.body && JSON.parse(init.body) });
+      return new Response(JSON.stringify({ birthYear: 1950, age: 76 }), { status: 200 });
+    }));
+    const { setMyBirthYear, setPatientBirthYear } = await import("../src/api/index.js");
+    await setMyBirthYear(1950);
+    await setPatientBirthYear("p1", 1950);
+    expect(calls).toEqual([{ key: "PUT /api/me/birth-year", body: { birthYear: 1950 } },
+      { key: "PUT /api/patients/p1/birth-year", body: { birthYear: 1950 } }]);
+  });
+});

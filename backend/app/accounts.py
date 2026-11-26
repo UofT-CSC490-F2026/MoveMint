@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .audit import record
+from .birth_year import check_birth_year
 from .deps import ApiError, get_claims, get_current_user, get_db, require_clinician
 from .models import DEFAULT_TIMEZONE, Patient, ReferralCode, User, known_timezone, new_participant_id
 
@@ -82,10 +83,6 @@ def code_view(code, patient=None):
     return {"code": code.code, "status": code_status(code), "created_at": aware(code.created_at),
             "expires_at": aware(code.expires_at), "redeemed_at": aware(code.redeemed_at),
             "patient": me_view(patient) if patient else None}
-
-
-# Adults only, and nobody older than this: anything else is almost certainly a typo.
-MIN_AGE, MAX_AGE = 18, 120
 
 
 class SignupIn(BaseModel):
@@ -171,11 +168,7 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_d
         raise ApiError(HTTPStatus.FORBIDDEN, "Clinician accounts can't use a patient code.", "wrong_role")
     if db.scalar(select(User.id).where(User.cognito_sub == claims["sub"])) is not None:
         raise ApiError(HTTPStatus.CONFLICT, "This account is already set up.", "already_registered")
-    age = now().year - body.birth_year
-    if not MIN_AGE <= age <= MAX_AGE:  # birthday not yet this year: a year off at most
-        message = ("MoveMint is for adults. Check the year, or ask your care team." if age < MIN_AGE
-                   else "Check the year you were born. It looks like 1948.")
-        raise ApiError(HTTPStatus.BAD_REQUEST, message, "invalid_birth_year")
+    check_birth_year(body.birth_year, now())
     # Row lock on Postgres, so two sign-ups can't redeem the same code at once.
     code = db.scalar(select(ReferralCode).where(ReferralCode.code == normalize_code(body.referral_code))
                      .with_for_update())

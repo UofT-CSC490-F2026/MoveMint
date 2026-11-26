@@ -29,6 +29,7 @@ from sqlalchemy import func, select
 
 from .audit import record
 from .baselines import baselines_overview, current_baselines
+from .birth_year import age
 from .deps import ApiError, get_db, require_clinician
 from .exercises import EXERCISES, target_key
 from .models import (DAYS, MAX_REST_SECONDS, MAX_SETS, Alert, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
@@ -65,14 +66,6 @@ def trend(this_week, last_week):
         return None
     change = this_week - last_week
     return "up" if change >= TREND_STEP else "down" if change <= -TREND_STEP else "steady"
-
-
-def age(patient, now):
-    """Their age this year (from the year of birth only, so it may be one more than it is until their
-    birthday: show it as "about"), or None if they joined before it was asked."""
-    if patient.birth_year is None:
-        return None
-    return now.astimezone(ZoneInfo(patient.timezone)).year - patient.birth_year
 
 
 def own_patient(db, clinician, patient_id):

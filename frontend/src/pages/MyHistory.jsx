@@ -23,6 +23,7 @@ const PHRASES = {
   "contact.changed": "changed your emergency contact",
   "contact.removed": "removed your emergency contact",
   "timezone.changed": "changed your time zone",
+  "birth_year.changed": "changed your year of birth",
   "reminder.changed": "changed your daily reminder",
   "display.changed": "changed the text size or colours",
   "data.exported": "downloaded your information",
