@@ -6,7 +6,8 @@
   GET    /api/me/emergency-contact    the patient's emergency contact, or null
   PUT    /api/me/emergency-contact    set it
   DELETE /api/me/emergency-contact    remove it
-  PUT    /api/me/timezone             change the time zone "today" is worked out in
+  GET    /api/me/timezone             the time zone "today" is worked out in (clinicians: their own)
+  PUT    /api/me/timezone             change it (patients and clinicians; see set_timezone)
   GET    /api/me/progress?days=28     day by day: planned, done, unwell; totals; per exercise
 
 Requests and responses use the frontend's camelCase names (exerciseId, stoppedEarly...), so each mock in
@@ -35,9 +36,9 @@ from sqlalchemy import or_, select
 
 from .audit import record
 from .baselines import current_baselines, introduced_since, require_baseline
-from .deps import ApiError, get_db, require_patient
+from .deps import ApiError, get_current_user, get_db, require_patient
 from .notify import alert_view, deliver, get_sender, queue_unwell_alerts
-from .models import DAYS, MAX_SETS, ExerciseResult, Patient, PlanItem, Session, UnwellReport, User, known_timezone
+from .models import DAYS, DEFAULT_TIMEZONE, MAX_SETS, ExerciseResult, Patient, PlanItem, Session, UnwellReport, User, known_timezone
 
 router = APIRouter(prefix="/api")
 
@@ -452,14 +453,27 @@ def delete_emergency_contact(context=Depends(get_patient), db=Depends(get_db)):
     return None
 
 
+@router.get("/me/timezone")
+def get_timezone(user=Depends(get_current_user), db=Depends(get_db)):
+    """Patients: the zone their days follow. Clinicians: the zone their alert emails tell the time in."""
+    if user.role == "patient":
+        return {"timezone": get_patient(user, db)[1].timezone}
+    return {"timezone": user.timezone or DEFAULT_TIMEZONE}
+
+
 @router.put("/me/timezone")
-def set_timezone(body: TimezoneIn, context=Depends(get_patient), db=Depends(get_db)):
-    """Past results keep their exact time; only which calendar day they count for follows the new zone."""
-    user, patient = context
-    patient.timezone = body.timezone
-    record(db, user, "timezone.changed", user.id, timezone=body.timezone)
+def set_timezone(body: TimezoneIn, user=Depends(get_current_user), db=Depends(get_db)):
+    """Patients: past results keep their exact time; only which calendar day they count for follows the
+    new zone. Clinicians: the times in their alert emails."""
+    if user.role == "patient":
+        patient = get_patient(user, db)[1]
+        patient.timezone = body.timezone
+        record(db, user, "timezone.changed", user.id, timezone=body.timezone)
+    else:
+        user.timezone = body.timezone
+        record(db, user, "timezone.changed", timezone=body.timezone)
     db.commit()
-    return {"timezone": patient.timezone}
+    return {"timezone": body.timezone}
 
 
 @router.get("/me/progress")

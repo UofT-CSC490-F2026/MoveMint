@@ -206,9 +206,9 @@ function readMockTimeZone() {
   }
 }
 
-/** The zone the patient's days follow. Real: from GET /api/today. */
+/** Patients: the zone their days follow. Clinicians: the zone their alert emails use. Real: GET /api/me/timezone. */
 export async function getTimeZone() {
-  if (!USE_MOCKS) return (await request("/api/today")).timezone;
+  if (!USE_MOCKS) return (await request("/api/me/timezone")).timezone;
   await wait(MOCK_DELAY_MS);
   return readMockTimeZone();
 }
@@ -294,6 +294,15 @@ async function mockSignedInProfile() {
   const sub = subFromMockToken(await getAccessToken());
   if (!sub) throw new ApiError(401, "signed_out", "Please sign in.");
   return { sub, data: loadMockAccounts() };
+}
+
+/** Change the name MoveMint calls them (patients and clinicians). Resolves like getMe(). Real: PUT /api/me/name. */
+export async function setMyName(firstName) {
+  if (!USE_MOCKS) return request("/api/me/name", { method: "PUT", body: { firstName } });
+  const { sub, data } = await mockSignedInProfile();
+  data.profiles[sub] = { ...data.profiles[sub], first_name: firstName.trim().replace(/\s+/g, " ") };
+  saveMockAccounts(data);
+  return data.profiles[sub];
 }
 
 /** The signed-in person: { id, role: "patient" | "clinician", first_name }. Real: GET /api/me. */

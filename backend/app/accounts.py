@@ -65,6 +65,19 @@ def me_view(user):
     return {"id": str(user.id), "role": user.role, "first_name": user.first_name, "display": display_view(user)}
 
 
+class NameIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    firstName: str = Field(min_length=1, max_length=100)
+
+    @field_validator("firstName")
+    @classmethod
+    def _tidy(cls, value):
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("firstName is empty")
+        return value
+
+
 class DisplayIn(BaseModel):
     """null = not chosen (standard size; colours follow the device). Fields left out are unchanged."""
 
@@ -119,6 +132,17 @@ class CodeIn(BaseModel):
 
 @router.get("/me")
 def me(user=Depends(get_current_user)):
+    return me_view(user)
+
+
+@router.put("/me/name")
+def set_name(body: NameIn, user=Depends(get_current_user), db=Depends(get_db)):
+    """The name MoveMint calls them (patients and clinicians). Patients' care team sees it too."""
+    if body.firstName != user.first_name:
+        record(db, user, "name.changed", user.id if user.role == "patient" else None,
+               previous=user.first_name, firstName=body.firstName)
+        user.first_name = body.firstName
+        db.commit()
     return me_view(user)
 
 

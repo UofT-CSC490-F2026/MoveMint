@@ -85,6 +85,7 @@ export function AuthProvider({ children }) {
       canResetPassword: provider.canResetPassword,
       canChangePassword: Boolean(provider.canChangePassword),
       canChangeMfa: Boolean(provider.canChangeMfa),
+      canChangeEmail: Boolean(provider.canChangeEmail),
       providerKind: provider.kind,
       retry: check,
       /** Email + password. Resolves to the new status, or { challenge } for the MFA step; throws AuthFailure. */
@@ -106,6 +107,11 @@ export function AuthProvider({ children }) {
       startMfaChange: (details) => provider.startMfaChange(details),
       /** Step 2: a code from the new app. After this only the new app works. */
       finishMfaChange: (code) => provider.finishMfaChange(code),
+      /** New email, step 1: Cognito sends a 6-digit code to it. Throws AuthFailure (email_in_use, bad_email...). */
+      changeEmail: (email) => provider.changeEmail(email),
+      /** Step 2: the code from that email. Resolves to the new email, which is now the one they sign in with. */
+      confirmEmail: (code) => provider.confirmEmail(code),
+      resendEmailCode: () => provider.resendEmailCode(),
       signUp: (details) => provider.signUp(details),
       confirmSignUp: (details) => provider.confirmSignUp(details),
       resendCode: (details) => provider.resendCode(details),

@@ -73,6 +73,9 @@ One user pool and one public app client. The frontend talks to Cognito directly 
 - Password policy: at least 10 characters, with no required uppercase, number or symbol. The sign-up screen tells people exactly this.
 - Prevent user-existence errors: on.
 - Groups `patient` and `clinician` are optional. The API takes roles from its own database and never reads groups.
+- MFA: required for clinicians. Cognito sets MFA for the whole pool, not per group; the frontend handles the authenticator-app and text steps.
+- **Changing email** (Settings): set `AttributesRequireVerificationBeforeUpdate = ["email"]` (Terraform `user_attribute_update_settings`), so the old email stays the sign-in until the code sent to the new one is typed. Without it, Cognito switches at once to an unconfirmed email.
+- **Lost phone** (`admin reset-mfa --cognito-sub <sub>`, or the migrate Lambda's `{"command": "reset-mfa", "cognitoSub": ...}`): turns off the clinician's authenticator app and signs them out everywhere, so their next sign-in sets up a new one. It only asks for a new app if MFA is required in the pool. It needs `cognito-idp:ListUsers`, `AdminSetUserMFAPreference` and `AdminUserGlobalSignOut` on the pool. From a laptop with AWS credentials it also needs `DATABASE_URL` (it checks the sub is a clinician and writes the audit log); from the migrate Lambda in the VPC it needs a route to Cognito (a `cognito-idp` interface endpoint), which the API itself never does.
 
 **App client**
 

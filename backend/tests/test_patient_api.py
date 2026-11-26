@@ -314,8 +314,12 @@ def test_time_zone_must_be_a_real_iana_name(patient_client, zone):
     assert response.status_code == 422 and response.json()["code"] == "invalid_request"
 
 
-def test_clinicians_cannot_set_a_patient_time_zone(clinician_client, client):
-    assert clinician_client.put("/api/me/timezone", json={"timezone": "UTC"}).status_code == 403
+def test_a_clinician_sets_their_own_zone_not_a_patients(clinician_client, clinician, client, db):
+    assert clinician_client.get("/api/me/timezone").json() == {"timezone": "America/Toronto"}  # not chosen yet
+    assert clinician_client.put("/api/me/timezone", json={"timezone": "UTC"}).json() == {"timezone": "UTC"}
+    db.refresh(clinician)
+    assert clinician.timezone == "UTC"
+    assert db.scalar(select(models.Patient)) is None  # no patient row made for them
     assert client.put("/api/me/timezone", json={"timezone": "UTC"}).status_code == 401
 
 

@@ -93,7 +93,8 @@ ISO 8601 in UTC.
 | `reportUnwell(report)` | `POST /api/alerts/unwell` → 201 | `{exerciseId?, planIndex?/planItemId?, sides?, note?}`. Always saved, even with a stale plan reference. Then alerts go out (below). Returns `{id, reportedAt, alertSent, alerts: [{to, channel, status, sentAt, error}], careTeam, emergencyContact}` |
 | (new) | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | `{name, phone, relationship?, textWhenUnwell?}` or `null`; phone is 7–15 digits. `textWhenUnwell` is the patient's consent to text the contact when they feel unwell. It's off for a new contact, left unchanged when not sent, and reset when the contact is removed |
 | (new) | `GET`/`PUT /api/me/birth-year` | `{birthYear, age}`; `PUT {birthYear}` adds or changes it (for patients who joined before it was asked, or to fix a mistake). Same check as sign-up; audit-logged |
-| (new) | `PUT /api/me/timezone` | `{timezone}`: an IANA name such as `America/Toronto`. Changes which calendar day results count for; past results keep their exact times |
+| (new) | `GET`/`PUT /api/me/timezone` | `{timezone}`: an IANA name such as `America/Toronto`. Changes which calendar day results count for; past results keep their exact times. Clinicians can use it too: theirs (`users.timezone`, migration `0014`; Toronto until chosen) is the zone their alert emails tell the time in |
+| (new) | `PUT /api/me/name` | `{firstName}` (1–100 characters, spaces tidied) → like `GET /api/me`. Patients and clinicians; audit-logged (a patient's on their own record) |
 | (new) | `GET /api/me/progress?days=28` | `days: [{date, planned, done, extra, unwell}]` oldest first, `totals` (adherence = done ÷ planned, `null` with nothing planned), `byExercise`, `lastActivityAt`. An exercise counts as planned only on its days of the week, and only from the day it was introduced in clinic (see Baselines); done on another day, it counts as `extra` |
 
 Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `unknown_session`,
@@ -287,7 +288,8 @@ chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
 - API: `backend.app.main.handler`.
 - Admin tasks: a second function from the same image with `backend.app.migrate.handler`, invoked
   from the console or CLI only: `{"command": "upgrade"}` (default), `"current"`,
-  `{"command": "add-clinician", "firstName": ..., "cognitoSub": ...}`, and `"seed"` (only with
+  `{"command": "add-clinician", "firstName": ..., "cognitoSub": ...}`, `{"command": "reset-mfa", "cognitoSub": ...}`
+  (a clinician lost their phone; see `docs/backend-handover.md`), and `"seed"` (only with
   `ALLOW_SEED=true`). See `docs/backend-handover.md` for the rest of the deploy.
 
 ## Settings
@@ -366,7 +368,7 @@ app/migrate.py    Lambda handler for migrations, adding clinicians, dev seed
 app/auth.py       access-token checks (Cognito, or the dev stand-in)
 app/deps.py       database session, signed-in user, role checks
 app/dev_auth.py   local Cognito stand-in: python -m backend.app.dev_auth token <sub>
-app/admin.py      python -m backend.app.admin add-clinician ...
+app/admin.py      python -m backend.app.admin add-clinician ... | reset-mfa --cognito-sub <sub> (lost phone)
 app/db.py         engine, sessions, declarative base
 app/models.py     the tables
 app/seed.py       dev data (Margaret with clinician Lee and emergency contact Daniel, code DEMO2026)

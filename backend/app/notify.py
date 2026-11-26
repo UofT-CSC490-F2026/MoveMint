@@ -132,10 +132,11 @@ def _when(report, tz):
     return f"{hour}:{local:%M} {'a.m.' if local.hour < 12 else 'p.m.'} on {local:%A, %B} {local.day}"
 
 
-def clinician_message(report, user, patient, tz):
-    """(subject, body) for the clinician: what was reported, and how to reach the emergency contact."""
+def clinician_message(report, user, patient, tz, zone_name=None):
+    """(subject, body) for the clinician: what was reported, and how to reach the emergency contact.
+    The time is in tz: the clinician's own zone when they chose one, else the patient's."""
     exercise = exercise_name(report.exercise_id)
-    lines = [f"{user.first_name} reported feeling unwell at {_when(report, tz)} ({patient.timezone})"
+    lines = [f"{user.first_name} reported feeling unwell at {_when(report, tz)} ({zone_name or patient.timezone})"
              + (f", during {exercise}." if exercise else ".")]
     note = (report.details or {}).get("note")
     if note:
@@ -165,7 +166,8 @@ def queue_unwell_alerts(db, report, user, patient):
     alerts = []
     clinician = db.get(User, patient.clinician_id) if patient.clinician_id else None
     if clinician is not None:
-        subject, body = clinician_message(report, user, patient, tz)
+        zone = clinician.timezone or patient.timezone
+        subject, body = clinician_message(report, user, patient, ZoneInfo(zone), zone)
         alerts.append(Alert(unwell_report_id=report.id, patient_id=user.id, recipient="clinician", channel="email",
                             destination=clinician.alert_email, subject=subject, body=body,
                             status="pending" if clinician.alert_email else "skipped",

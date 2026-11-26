@@ -211,6 +211,7 @@ describe("time zone", () => {
       const routes = {
         "GET /api/me": { id: "u", role: "patient", first_name: "Ada" },
         "GET /api/today": { date: "2026-11-24", timezone: "America/Toronto", patient: { firstName: "Ada" }, plan: [] },
+        "GET /api/me/timezone": { timezone: "America/Toronto" },
         "GET /api/me/emergency-contact": null,
         "PUT /api/me/timezone": { timezone: "America/Halifax" },
       };

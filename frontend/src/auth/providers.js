@@ -15,8 +15,13 @@
 // password AND a code from the current app (so an unlocked computer alone can't move MFA to another
 // phone), then resolves to { secret } for the new app; finishMfaChange(code) checks the new app's code
 // and switches to it. Until that succeeds, the old app keeps working.
+//
+// Changing their email: changeEmail(newEmail) asks Cognito to send a code to the new address;
+// confirmEmail(code) checks it, and only then is the new email the one they sign in with (the user pool
+// keeps the old one until it's confirmed: AttributesRequireVerificationBeforeUpdate = ["email"]).
+// resendEmailCode() sends the code again.
 import { loadMockAccounts, mockToken, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
-import { clearTokens, getAccessToken, saveTokens, setRefresher, signedInEmail } from "./tokens.js";
+import { clearTokens, getAccessToken, saveTokens, setRefresher, setSignedInEmail, signedInEmail } from "./tokens.js";
 
 const env = import.meta.env;
 const USE_MOCKS = env.VITE_USE_MOCKS !== "false";
@@ -45,6 +50,8 @@ const MESSAGES = {
   not_set_up: "Sign-in isn't set up on this computer yet.",
   wrong_current_password: "That isn't your current password. Check it and try again.",
   same_password: "Your new password must be different from your current one.",
+  email_in_use: "Another account already uses this email. Use a different one.",
+  bad_email: "That doesn't look like an email address. Check it and try again.",
 };
 
 const fail = (code) => new AuthFailure(code, MESSAGES[code]);
@@ -93,6 +100,32 @@ const mockProvider = {
     account.password = newPassword;
     account.anyPassword = false;
     saveMockAccounts(data);
+  },
+  canChangeEmail: true,
+  async changeEmail(newEmail) {
+    await wait(300);
+    const { data, account } = await mockSignedInAccount();
+    const key = normalizeEmail(newEmail);
+    if (data.accounts[key] && data.accounts[key] !== account) throw fail("email_in_use");
+    account.pendingEmail = key;
+    saveMockAccounts(data);
+  },
+  async confirmEmail(code) {
+    await wait(300);
+    if (!/^\d{6}$/.test(code.trim())) throw fail("wrong_code"); // mock: any 6 digits
+    const { data, account } = await mockSignedInAccount();
+    if (!account.pendingEmail) throw fail("code_expired");
+    const old = Object.keys(data.accounts).find((email) => data.accounts[email] === account);
+    const next = account.pendingEmail;
+    delete account.pendingEmail;
+    delete data.accounts[old];
+    data.accounts[next] = account;
+    saveMockAccounts(data);
+    setSignedInEmail(next);
+    return next;
+  },
+  async resendEmailCode() {
+    await wait(300);
   },
   canChangeMfa: true,
   async startMfaChange({ password, code }) {
@@ -162,6 +195,7 @@ const mockProvider = {
 // Not yet tried against a real pool: the cloud track creates it in Terraform.
 function cognitoProvider(region, clientId) {
   const endpoint = `https://cognito-idp.${region}.amazonaws.com/`;
+  let pendingEmail = null; // the new email waiting for its code (confirmEmail)
 
   // inChallenge: during the MFA step a NotAuthorizedException means the 3-minute session ran out.
   // codeStep: checking an authenticator code while signed in (settings), so a wrong one is wrong_mfa_code.
@@ -192,6 +226,7 @@ function cognitoProvider(region, clientId) {
         UserNotFoundException: "wrong_password", // don't reveal which emails have accounts
         UserNotConfirmedException: "not_confirmed",
         UsernameExistsException: "email_taken",
+        AliasExistsException: "email_in_use",
         InvalidPasswordException: "weak_password",
         CodeMismatchException: "wrong_code",
         ExpiredCodeException: "code_expired",
@@ -199,7 +234,9 @@ function cognitoProvider(region, clientId) {
         TooManyRequestsException: "too_many",
         TooManyFailedAttemptsException: "too_many",
       }[type] ?? "network";
-    throw fail(code);
+    const failure = fail(code);
+    failure.type = type; // Cognito's own name for it, for the few calls that need to tell more apart
+    throw failure;
   }
 
   const toTokens = (result, email, refreshToken) => ({
@@ -285,6 +322,29 @@ function cognitoProvider(region, clientId) {
         if (failure.code === "wrong_password") throw fail("wrong_current_password");
         throw failure;
       }
+    },
+    canChangeEmail: true,
+    async changeEmail(newEmail) {
+      try {
+        await call("UpdateUserAttributes", { AccessToken: await getAccessToken(),
+          UserAttributes: [{ Name: "email", Value: normalizeEmail(newEmail) }] }, { withClient: false });
+      } catch (failure) {
+        if (failure.type === "InvalidParameterException") throw fail("bad_email");
+        throw failure;
+      }
+      pendingEmail = normalizeEmail(newEmail);
+    },
+    async confirmEmail(code) {
+      await call("VerifyUserAttribute", { AccessToken: await getAccessToken(), AttributeName: "email",
+        Code: code.trim() }, { withClient: false });
+      if (pendingEmail) setSignedInEmail(pendingEmail);
+      const email = pendingEmail;
+      pendingEmail = null;
+      return email;
+    },
+    async resendEmailCode() {
+      await call("GetUserAttributeVerificationCode", { AccessToken: await getAccessToken(), AttributeName: "email" },
+        { withClient: false });
     },
     canChangeMfa: true,
     async startMfaChange({ password, code }) {
@@ -380,6 +440,7 @@ function devProvider(token) {
     canResetPassword: false,
     canChangePassword: false, // the dev stand-in has no passwords
     canChangeMfa: false,
+    canChangeEmail: false,
     async deleteLogin() {}, // the dev stand-in has no logins to delete
     async forgotPassword() {
       throw fail("not_set_up");
@@ -399,6 +460,7 @@ function notSetUpProvider() {
     throw fail("not_set_up");
   };
   return { kind: "none", canSignUp: false, canResetPassword: false, canChangePassword: false, canChangeMfa: false,
+    canChangeEmail: false, changeEmail: nope, confirmEmail: nope, resendEmailCode: nope,
     changePassword: nope, startMfaChange: nope, finishMfaChange: nope, restore() {}, signIn: nope, signUp: nope,
     confirmSignUp: nope, resendCode: nope, forgotPassword: nope, confirmForgotPassword: nope, signOut: clearTokens };
 }

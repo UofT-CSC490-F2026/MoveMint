@@ -43,6 +43,12 @@ export function signedInEmail() {
   return read()?.email ?? null;
 }
 
+/** After their email changes (and is confirmed), so it shows, and signing in again, use the new one. */
+export function setSignedInEmail(email) {
+  const tokens = read();
+  if (tokens) saveTokens({ ...tokens, email });
+}
+
 /** The sign-in provider that can renew tokens (Cognito) registers how. */
 export function setRefresher(fn) {
   refresher = fn;

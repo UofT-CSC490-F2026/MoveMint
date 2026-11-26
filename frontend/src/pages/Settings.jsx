@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { browserTimeZone, exportMyData, getTimeZone, setTimeZone } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { AlertEmailSection, AuthenticatorSection, BirthYearSection, PasswordSection } from "../components/AccountSettings.jsx";
+import { AlertEmailSection, AuthenticatorSection, BirthYearSection, EmailSection, NameSection, PasswordSection } from "../components/AccountSettings.jsx";
 import Button from "../components/Button.jsx";
 import DisplaySettings from "../components/DisplaySettings.jsx";
 import ReminderSettings from "../components/ReminderSettings.jsx";
@@ -48,15 +48,20 @@ export default function Settings() {
           <ReminderSettings />
           <DisplaySettings />
           <TimeZoneSection />
+          <NameSection />
           <BirthYearSection />
+          <EmailSection />
           <PasswordSection />
           <YourInformation />
         </>
       ) : (
         <>
           <AlertEmailSection />
+          <NameSection />
+          <EmailSection />
           <PasswordSection />
           <AuthenticatorSection />
+          <TimeZoneSection clinician />
           <DisplaySettings />
         </>
       )}
@@ -81,7 +86,7 @@ export default function Settings() {
 }
 
 /** Which calendar day counts as "today" for their plan and progress. */
-function TimeZoneSection() {
+function TimeZoneSection({ clinician = false }) {
   const [zone, setZone] = useState(null);
   const [status, setStatus] = useState("loading"); // loading | ready | error | saving
   const [choosing, setChoosing] = useState(false);
@@ -106,7 +111,8 @@ function TimeZoneSection() {
       const saved = await setTimeZone(next);
       setZone(saved);
       setChoosing(false);
-      setMessage(`Saved. Your days now follow ${zoneName(saved).replace(/ \(.*\)$/, "")}.`);
+      const zoneWords = zoneName(saved).replace(/ \(.*\)$/, "");
+      setMessage(clinician ? `Saved. Your alert emails now use ${zoneWords}.` : `Saved. Your days now follow ${zoneWords}.`);
       setStatus("ready");
     } catch {
       setMessage("We couldn’t save that. Check that your internet is on, then try again.");
@@ -135,7 +141,11 @@ function TimeZoneSection() {
       {zone && status !== "loading" && (
         <>
           <p className="text-lead [text-wrap:pretty]">
-            Your days follow <strong>{zoneName(zone)}</strong>. This decides which day your exercises count for.
+            {clinician ? (
+              <>Times in your alert emails are in <strong>{zoneName(zone)}</strong>.</>
+            ) : (
+              <>Your days follow <strong>{zoneName(zone)}</strong>. This decides which day your exercises count for.</>
+            )}
           </p>
           {here && here !== zone && !choosing && (
             <div className="flex flex-col items-start gap-3 rounded-control border-4 border-mint bg-mint-pale p-5">

@@ -90,6 +90,9 @@ class User(Base):
     # NULL = not chosen (contrast then follows the device's own setting).
     display_text_size: Mapped[str | None] = mapped_column(String(16))
     display_contrast: Mapped[str | None] = mapped_column(String(16))
+    # Clinicians: the zone their alert emails tell the time in (patients' zone is patients.timezone).
+    # NULL = not chosen: Toronto.
+    timezone: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

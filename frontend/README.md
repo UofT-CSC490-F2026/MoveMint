@@ -90,9 +90,17 @@ in mock mode any 6 digits work).
 Patients, Referral codes, **Settings**, Help). Help is back to being help: what to do if unwell, the
 emergency contact, and a "Looking for settings?" link. Signed out, text size and colours stay on Help.
 
-- **Patients:** daily reminder, text size and colours, time zone, year of birth, password, your
+- **Patients:** daily reminder, text size and colours, time zone, name, year of birth, email, password, your
   information, sign out.
-- **Clinicians:** unwell alert email, password, sign-in app, text size and colours, sign out.
+- **Clinicians:** unwell alert email, name, email, password, sign-in app, time zone (the times in their
+  alert emails), text size and colours, sign out.
+- **Your name** (everyone): `PUT /api/me/name`; everywhere the app shows it updates at once.
+- **Your email** (everyone): the one they sign in with. Step 1, the new email: Cognito
+  `UpdateUserAttributes` sends a 6-digit code to it. Step 2, the code: `VerifyUserAttribute`. Until the
+  code is right, the old email is still the sign-in (needs the user pool's
+  `AttributesRequireVerificationBeforeUpdate`; see `docs/backend-handover.md`). "Send the code again"
+  calls `GetUserAttributeVerificationCode`. A taken email or a wrong code is said plainly. Not with the
+  dev token. For clinicians, it says this isn't where unwell alerts go.
 - **Your password** (everyone): current password, then the new one twice. Cognito `ChangePassword`
   with their access token; no backend endpoint. "That isn't your current password" when it's wrong.
 - **Unwell alerts** (clinicians): where "I feel unwell" emails go. Typed twice to catch typos. With
@@ -103,7 +111,8 @@ emergency contact, and a "Looking for settings?" link. Signed out, text size and
   2. Show the key for the new app (`AssociateSoftwareToken`), check one of its codes
      (`VerifySoftwareToken`), then make it the one used (`SetUserMFAPreference`). Until then the old
      app keeps working.
-  - **Lost phone:** can't be done here. The page says to ask an administrator to reset it; the next
+  - **Lost phone:** can't be done here. The page says to ask an administrator, who runs
+    `python -m backend.app.admin reset-mfa --cognito-sub <sub>` to turn it off and sign them out; the next
     sign-in then sets up a new app (`MFA_SETUP`, above).
   - Limit: Cognito itself accepts `AssociateSoftwareToken` with any valid access token. The page
     makes people prove both factors first, but the user pool can't enforce that.
@@ -317,6 +326,7 @@ field, nothing relies on colour alone.
 | `screens.test.jsx` | Help and the emergency contact, time zone, Progress, forgot password |
 | `settings.test.jsx` | Settings: nav, password, alert email, new sign-in app; the Cognito and `/api` calls |
 | `clinician.test.jsx` | patient list, patient detail, plan editor, referral codes |
+| `profile.test.jsx` | Settings: name, email (mock and Cognito), clinician time zone |
 | `prescription.test.jsx` | prescriptions in words, Today, set-by-set sessions and rest, the plan editor's new fields |
 | `trends.test.jsx` | each exercise over time: charts, words, table, gaps, axe, the real call |
 | `prescription-camera.test.jsx` | camera sets uploaded with set_index, the plan editor's load and side |
