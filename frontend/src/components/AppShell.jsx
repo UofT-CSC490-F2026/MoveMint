@@ -1,17 +1,19 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
-import { HelpIcon, PeopleIcon, ProgressIcon, TicketIcon, TodayIcon } from "./Icons.jsx";
+import { HelpIcon, PeopleIcon, ProgressIcon, SettingsIcon, TicketIcon, TodayIcon } from "./Icons.jsx";
 import Logo from "./Logo.jsx";
 
 const NAVS = {
   patient: [
     { to: "/", label: "Today", Icon: TodayIcon, end: true },
     { to: "/progress", label: "My Progress", Icon: ProgressIcon },
+    { to: "/settings", label: "Settings", Icon: SettingsIcon },
     { to: "/help", label: "Help", Icon: HelpIcon },
   ],
   clinician: [
     { to: "/clinician/patients", label: "Patients", Icon: PeopleIcon },
     { to: "/clinician/codes", label: "Referral codes", Icon: TicketIcon },
+    { to: "/settings", label: "Settings", Icon: SettingsIcon },
     { to: "/help", label: "Help", Icon: HelpIcon },
   ],
 };
@@ -25,10 +27,11 @@ function Wordmark() {
   );
 }
 
-/** Laptop and tablet: the same three destinations sit in the header bar, like a line's stop list. */
+/** Laptops: the same four destinations sit in the header bar, like a line's stop list. Below 1024px
+ * four labels don't fit beside the wordmark, so tablets use the bottom bar like phones. */
 function TopNav({ items }) {
   return (
-    <nav aria-label="Main" className="hidden md:block">
+    <nav aria-label="Main" className="hidden lg:block">
       <ul className="flex items-center gap-2">
         {items.map(({ to, label, Icon, end }) => (
           <li key={to}>
@@ -52,15 +55,15 @@ function TopNav({ items }) {
   );
 }
 
-/** Phones: the same destinations as a fixed bottom bar. */
+/** Phones and tablets: the same destinations as a fixed bottom bar. */
 function BottomNav({ items }) {
   return (
     // On short screens (e.g. 200% zoom on a laptop) the bar joins the page flow so it never covers half the view.
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 border-t-2 border-ink/15 bg-ground md:hidden print:hidden [@media(max-height:540px)]:static"
+      className="fixed inset-x-0 bottom-0 z-10 border-t-2 border-ink/15 bg-ground lg:hidden print:hidden [@media(max-height:540px)]:static"
     >
-      <ul className="grid h-24 grid-cols-3">
+      <ul className="grid h-24 grid-cols-4">
         {items.map(({ to, label, Icon, end }) => (
           <li key={to} className="flex">
             <NavLink
@@ -68,7 +71,7 @@ function BottomNav({ items }) {
               end={end}
               className={({ isActive }) =>
                 [
-                  "relative flex flex-1 flex-col items-center justify-center gap-1 text-lg font-bold leading-tight no-underline",
+                  "relative flex flex-1 flex-col items-center justify-center gap-1 text-center text-lg font-bold leading-tight no-underline",
                   isActive ? "text-mint" : "text-ink-soft",
                 ].join(" ")
               }
@@ -133,7 +136,7 @@ export default function AppShell({ children, nav = "patient" }) {
                 to="/help"
                 className={[
                   "min-h-14 items-center gap-2 rounded-control px-4 text-lead font-bold text-ground no-underline hover:bg-mint-deep",
-                  nav ? "hidden max-md:[@media(max-height:540px)]:flex" : "flex",
+                  nav ? "hidden max-lg:[@media(max-height:540px)]:flex" : "flex",
                 ].join(" ")}
               >
                 <HelpIcon className="size-8" />
@@ -149,7 +152,7 @@ export default function AppShell({ children, nav = "patient" }) {
             fullScreen
               ? "flex min-h-0 w-full flex-1 flex-col px-6 py-6 sm:px-8"
               : [
-                  "mx-auto w-full max-w-6xl flex-1 px-6 pt-8 sm:px-10 md:pb-16 md:pt-10 [@media(max-height:540px)]:pb-10",
+                  "mx-auto w-full max-w-6xl flex-1 px-6 pt-8 sm:px-10 lg:pb-16 md:pt-10 [@media(max-height:540px)]:pb-10",
                   nav ? "pb-36" : "pb-12",
                 ].join(" ")
           }

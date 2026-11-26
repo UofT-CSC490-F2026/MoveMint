@@ -40,6 +40,18 @@ export function applyDisplay(settings, root = document.documentElement) {
   else delete root.dataset.contrast;
 }
 
+/**
+ * At sign-in: the account's choices (GET /api/me display) win, so they follow the person to any device.
+ * An account with nothing chosen keeps this device's settings.
+ */
+export function adoptAccountDisplay(display) {
+  if (!display || (!display.textSize && !display.contrast)) return;
+  saveDisplay({
+    textSize: TEXT_SIZES.includes(display.textSize) ? display.textSize : "standard",
+    contrast: CONTRASTS.includes(display.contrast) ? display.contrast : null,
+  });
+}
+
 export function saveDisplay(settings) {
   try {
     localStorage.setItem(KEY, JSON.stringify(settings));

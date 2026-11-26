@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { listPatients } from "../../api/index.js";
 import { Flags, LoadState, SmallButton, ago, formatDate, formatDateTime, percent } from "../../components/clinician/common.jsx";
 
@@ -15,6 +15,7 @@ export default function PatientList() {
   const [state, setState] = useState({ status: "loading", data: null });
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("attention");
+  const notice = useLocation().state?.notice;
 
   const load = useCallback(() => {
     setState((s) => ({ status: s.data ? "refreshing" : "loading", data: s.data }));
@@ -36,6 +37,11 @@ export default function PatientList() {
 
   return (
     <div className="flex flex-col gap-6 text-base">
+      {notice && (
+        <p role="status" className="rounded-control border-2 border-mint bg-mint-pale p-3 font-bold">
+          {notice}
+        </p>
+      )}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[2rem] font-bold tracking-[-0.01em]">Patients</h1>
@@ -109,6 +115,11 @@ export default function PatientList() {
                         <Link to={`/clinician/patients/${p.id}`} className="text-lg font-bold text-mint">
                           {p.firstName}
                         </Link>
+                        {p.status && p.status !== "active" && (
+                          <span className="mt-1 block w-fit rounded-marker border-2 border-ink px-2 text-sm font-bold">
+                            {p.status === "paused" ? "Paused" : "Discharged"}
+                          </span>
+                        )}
                       </th>
                       <td className="px-3 py-3">
                         <Flags reasons={p.reasons} unacknowledged={p.unacknowledgedUnwell} />
@@ -120,6 +131,7 @@ export default function PatientList() {
                       <td className="tabular px-3 py-3">
                         {p.last7Days.planned ? `${p.last7Days.done} of ${p.last7Days.planned}` : "Nothing planned"}
                         {p.last7Days.planned > 0 && <span className="block text-ink-soft">{percent(p.last7Days.adherence)}</span>}
+                        <Trend trend={p.trend} before={p.previous7Days?.adherence} />
                       </td>
                       <td className="tabular px-3 py-3">
                         {p.last7Days.unwellReports}
@@ -151,5 +163,26 @@ function SortHeader({ column, sort, setSort, children }) {
         {active && <span className="sr-only"> (sorted)</span>}
       </button>
     </th>
+  );
+}
+
+const TREND = {
+  up: { arrow: "M4 14 L10 6 L16 14", words: (before) => `Up from ${percent(before)}` },
+  down: { arrow: "M4 6 L10 14 L16 6", words: (before) => `Down from ${percent(before)}` },
+  steady: { arrow: "M3 10 H17", words: () => "Same as last week" },
+};
+
+/** Week-over-week change: an arrow plus words (never the arrow or colour alone). Nothing without two weeks. */
+function Trend({ trend, before }) {
+  const shown = TREND[trend];
+  if (!shown) return null;
+  return (
+    <span className="mt-1 flex items-center gap-1 font-bold">
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="3"
+        strokeLinecap="round" strokeLinejoin="round">
+        <path d={shown.arrow} />
+      </svg>
+      {shown.words(before)}
+    </span>
   );
 }

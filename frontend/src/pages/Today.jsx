@@ -101,7 +101,8 @@ export default function Today() {
         </p>
       )}
       {state.status === "error" && <LoadError onRetry={load} />}
-      {state.status === "ready" && <Plan plan={plan} done={done} open={open} name={name} />}
+      {state.status === "ready" && state.data.programme && <ProgrammeMessage programme={state.data.programme} />}
+      {state.status === "ready" && !state.data.programme && <Plan plan={plan} done={done} open={open} name={name} />}
     </div>
   );
 }
@@ -200,6 +201,24 @@ function LockedNote({ items }) {
         {names.length === 1 ? "it" : "them"} first, at your next visit.
       </span>
     </p>
+  );
+}
+
+/** Paused or discharged by the care team: no exercises, and a calm word about why (from the server). */
+function ProgrammeMessage({ programme }) {
+  return (
+    <section aria-labelledby="programme-heading" className="flex max-w-3xl flex-col gap-4">
+      <h2 id="programme-heading" className="text-title font-bold [text-wrap:balance]">
+        {programme.status === "paused" ? "Your programme is paused" : "You have finished your programme"}
+      </h2>
+      <p className="text-lead [text-wrap:pretty]">{programme.message}</p>
+      <p className="text-lead text-ink-soft [text-wrap:pretty]">
+        If you have questions, call your care team. Help has the number of your emergency contact.
+      </p>
+      <Button to="/progress" variant="secondary" className="self-start">
+        See my progress
+      </Button>
+    </section>
   );
 }
 

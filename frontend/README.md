@@ -31,6 +31,7 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 | `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)`, `acknowledgeUnwellReport(id, reportId)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan`, `POST .../unwell-reports/{reportId}/acknowledge` | mock unless `VITE_USE_MOCKS=false` |
 | `addNote(patientId, body)` | `POST /api/patients/{id}/notes` (notes and plan history also come with the patient detail) | mock unless `VITE_USE_MOCKS=false` |
 | `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)` | `/api/referral-codes` | mock unless `VITE_USE_MOCKS=false` |
+| `getAlertEmail()`, `setAlertEmail(email)` | `GET`/`PUT /api/me/alert-email` (clinicians; **backend endpoint in progress**) | mock unless `VITE_USE_MOCKS=false` |
 | `getMe()` | `GET /api/me` | mock unless `VITE_USE_MOCKS=false` |
 | `signUpPatient()` | `POST /api/patients` | mock unless `VITE_USE_MOCKS=false` |
 | `uploadSession(payload)` | `POST /api/sessions` (`backend/`) | mock unless `VITE_USE_MOCKS=false` |
@@ -43,13 +44,14 @@ Uploads need a signed-in patient: see Sign-in below.
 ## Sign-in
 
 Sign-up sends the browser's time zone, so "today" is the patient's own day (if the server doesn't know
-that zone, sign-up goes ahead with Toronto). Help shows the zone in plain words ("Eastern time
+that zone, sign-up goes ahead with Toronto). Settings shows the zone in plain words ("Eastern time
 (Toronto, Ottawa)"), offers this computer's zone when it differs, and lets people pick a Canadian zone.
 
 Signed out, people see Welcome → Sign in, or "I have a code" → one question per screen: code, first
 name, email, password, the 6-digit code from the email. Then the referral code is redeemed
 (`POST /api/patients`) and they land on Today. Someone with an account but no code yet (backend
-`not_registered`) only gets the code and name steps. Help is open to everyone; signing out is on Help.
+`not_registered`) only gets the code and name steps. Help is open to everyone; signing out is in
+Settings (and on Help for someone who hasn't entered their code yet).
 
 After 15 minutes without use (`VITE_IDLE_MINUTES`) an "Are you still there?" dialog counts down 2 minutes,
 then signs out. It never runs on `/session/...`, because people exercise away from the keyboard.
@@ -66,7 +68,41 @@ Tokens are kept in sessionStorage (gone when the browser closes, never in the UR
 always comes from `GET /api/me`; a clinician account sees a "dashboard not ready" page for now.
 
 "Forgot your password?" on Sign in emails a code and sets a new password (Cognito `ForgotPassword`;
-in mock mode any 6 digits work). Not built yet: the clinician MFA step.
+in mock mode any 6 digits work).
+
+**Second sign-in step (MFA), for clinicians:** after the password, Cognito may ask for a code.
+- `SOFTWARE_TOKEN_MFA`: the 6-digit code from an authenticator app.
+- `SMS_MFA`: a texted code. The screen says where it was sent.
+- `MFA_SETUP`, the first time: the screen shows the key to add MoveMint to an authenticator app
+  (`AssociateSoftwareToken`), checks the first code (`VerifySoftwareToken`), then finishes.
+- If it takes longer than Cognito's 3 minutes, it goes back to the password and says so.
+- In mock mode, lee@example.com has this step, and any 6 digits work.
+- The cloud track turns MFA on in the user pool, required for the clinician group.
+
+## Settings
+
+`/settings`, in the nav for patients and clinicians (Today, My Progress, **Settings**, Help /
+Patients, Referral codes, **Settings**, Help). Help is back to being help: what to do if unwell, the
+emergency contact, and a "Looking for settings?" link. Signed out, text size and colours stay on Help.
+
+- **Patients:** daily reminder, text size and colours, time zone, password, your information, sign out.
+- **Clinicians:** unwell alert email, password, sign-in app, text size and colours, sign out.
+- **Your password** (everyone): current password, then the new one twice. Cognito `ChangePassword`
+  with their access token; no backend endpoint. "That isn't your current password" when it's wrong.
+- **Unwell alerts** (clinicians): where "I feel unwell" emails go. Typed twice to catch typos. With
+  none set, it says plainly that they won't be emailed. `GET`/`PUT /api/me/alert-email`.
+- **Your sign-in app** (clinicians): move the 6-digit codes to a new authenticator app, e.g. a new phone.
+  1. Check it's them: password **and** a code from the current app. This signs in to Cognito again
+     (`InitiateAuth` → `RespondToAuthChallenge`), so an unlocked computer alone isn't enough.
+  2. Show the key for the new app (`AssociateSoftwareToken`), check one of its codes
+     (`VerifySoftwareToken`), then make it the one used (`SetUserMFAPreference`). Until then the old
+     app keeps working.
+  - **Lost phone:** can't be done here. The page says to ask an administrator to reset it; the next
+    sign-in then sets up a new app (`MFA_SETUP`, above).
+  - Limit: Cognito itself accepts `AssociateSoftwareToken` with any valid access token. The page
+    makes people prove both factors first, but the user pool can't enforce that.
+- Neither password nor sign-in app changes are possible with the dev token (no passwords there).
+
 
 ## Camera exercise
 
@@ -118,6 +154,33 @@ you this one first". Preview in mock mode with `?state=someLocked` or `?state=ne
 
 Not built yet: form feedback (step 7).
 
+## Privacy and programme screens
+
+**Patients, in Settings:**
+- **Daily reminder:** one message a day at a chosen time (6 a.m. to 9 p.m.), by text or email.
+- **Your information:**
+  - **Who has seen your information** (`/settings/history`): every look or change, in plain words, for
+    example "Lee, your clinician, looked at your exercises and progress".
+  - **Download my information:** everything as a JSON file.
+  - **Delete my account** (`/settings/delete`): says what goes and what's kept, and needs a tick. It
+    deletes the MoveMint data first, then the Cognito login (`DeleteUser`, with their own token),
+    then shows Welcome with a message. If the first step fails, nothing is deleted.
+- **Text size and colours** are saved to the account when signed in, and the account's choices apply
+  at sign-in, so they follow the person to other computers.
+
+**Patients, on Today:** a paused or discharged patient sees why, from the server, and nothing to start.
+Preview in mock mode with `?state=paused`.
+
+**Clinicians:**
+- **Patient list:** "Up from 62%", "Down from 71%" or "Same as last week" under This week, as an arrow
+  plus words. Paused and discharged patients are labelled.
+- **Patient page:**
+  - **Programme:** pause or discharge (each with an optional reason), resume, or move to another
+    clinician. Each asks first. After a move, the patient leaves your list.
+  - **Access history:** who opened or changed this patient's information. It loads only when opened,
+    because opening it is recorded too.
+  - **"Updated …"** shows when the page's data was read.
+
 ## "I feel unwell" alerts
 
 - **The emergency contact page** has a switch: "Yes, text Daniel when I press 'I feel unwell'". It's
@@ -135,7 +198,7 @@ Not built yet: form feedback (step 7).
 ## Clinician screens
 
 Clinician accounts land on `/clinician/patients` (mock: lee@example.com, any password), with their
-own nav: Patients, Referral codes, Help. Denser than the patient app (16px body, WCAG AA; see the
+own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (16px body, WCAG AA; see the
 `clinician-dashboard-ux` skill).
 
 - **Patients:** the list sorted by who needs attention, with the reason in words (felt unwell, no
@@ -160,12 +223,12 @@ own nav: Patients, Referral codes, Help. Denser than the patient app (16px body,
 - **Referral codes:** create (7–90 days), a large-print handout to copy or print, expire with a
   confirmation. Printing shows only the handout.
 
-Not built (no backend for them yet): patient age, sets/sides/assistance level, week-over-week trend
-arrows.
+Not built yet: patient age, sets/sides/assistance level and progression, per-exercise charts over
+time, bulk actions.
 
 ## Text size, colours and accessibility
 
-**Help > Text size and colours** (everyone, signed in or not):
+**Text size and colours** (Settings when signed in; Help when signed out):
 - **Text size:** Standard, Large (112.5%) or Largest (125%). Every size is in `rem`, so the whole
   layout scales evenly, on top of the browser's own text size.
 - **Colours:** Standard, or **High contrast**: brighter background, near-black ink, solid lines, never
@@ -208,7 +271,8 @@ field, nothing relies on colour alone.
 | `auth.test.jsx` | sign in, joining with a code, idle timeout, expired sign-in |
 | `framing.test.jsx` | where to stand, laptop angle, the outline, the raised hand |
 | `session.test.jsx` | an exercise session saving to `/api/results`, "I feel unwell" |
-| `screens.test.jsx` | Help and the emergency contact, Progress, forgot password |
+| `screens.test.jsx` | Help and the emergency contact, time zone, Progress, forgot password |
+| `settings.test.jsx` | Settings: nav, password, alert email, new sign-in app; the Cognito and `/api` calls |
 | `clinician.test.jsx` | patient list, patient detail, plan editor, referral codes |
 
 ## Structure
@@ -220,8 +284,8 @@ src/
   mocks/        fictional demo data
   data/         exercise registry: add an exercise here, not in screens
   lib/pose.js   MediaPipe capture + payload_version "1" contract, copied from a2/demo/frontend
-  components/   AppShell (header + nav), RouteLine, Pictogram, Icons, Button
-  pages/        Today, Session, Welcome / SignIn / Join / ForgotPassword, Progress, Help, EmergencyContact
+  components/   AppShell (header + nav), RouteLine, Pictogram, Icons, Button, AccountSettings
+  pages/        Today, Session, Welcome / SignIn / Join / ForgotPassword, Progress, Help, Settings, EmergencyContact
   pages/clinician/  PatientList, PatientDetail, PlanEditor, ReferralCodes
   assets/fonts/ Atkinson Hyperlegible Next (OFL), self-hosted
 ```

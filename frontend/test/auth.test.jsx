@@ -129,18 +129,21 @@ describe("mock mode", () => {
     const user = userEvent.setup();
     await start();
     await signIn(user, "lee@example.com");
+    await heading("Enter your sign-in code"); // clinicians have a second step
+    await user.type(screen.getByLabelText("6-digit code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await heading("Patients")).toBeInTheDocument();
     const nav = screen.getAllByRole("navigation", { name: "Main" })[0];
     expect(within(nav).getByRole("link", { name: /Referral codes/ })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: /Today/ })).toBeNull();
   });
 
-  it("Help can sign out", async () => {
+  it("Settings can sign out", async () => {
     const user = userEvent.setup();
     await start();
     await signIn(user, "margaret@example.com");
     await heading(/Margaret/);
-    await user.click(screen.getAllByRole("link", { name: /help/i })[0]);
+    await user.click(screen.getAllByRole("link", { name: /settings/i })[0]);
     await user.click(await screen.findByRole("button", { name: "Sign out" }));
     await heading("Welcome to MoveMint");
     expect(screen.getByRole("status")).toHaveTextContent("You are signed out.");

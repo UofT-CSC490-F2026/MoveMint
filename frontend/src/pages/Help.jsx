@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { browserTimeZone, getEmergencyContact, getTimeZone, setTimeZone } from "../api/index.js";
+import { getEmergencyContact } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import Button from "../components/Button.jsx";
 import DisplaySettings from "../components/DisplaySettings.jsx";
@@ -8,20 +8,11 @@ import { Notice } from "../components/TextField.jsx";
 
 const SAVED = { contact: "Saved. This is who we will show when you feel unwell.", removed: "Your emergency contact was removed." };
 
-// Canada's zones, by the city people know. Anything else (from the browser) is named by its city.
-const ZONES = [
-  ["America/Vancouver", "Pacific time (Vancouver)"],
-  ["America/Edmonton", "Mountain time (Edmonton, Calgary)"],
-  ["America/Regina", "Saskatchewan time (Regina)"],
-  ["America/Winnipeg", "Central time (Winnipeg)"],
-  ["America/Toronto", "Eastern time (Toronto, Ottawa)"],
-  ["America/Halifax", "Atlantic time (Halifax)"],
-  ["America/St_Johns", "Newfoundland time (St. John’s)"],
-];
-const city = (zone) => zone.split("/").at(-1).replaceAll("_", " ");
-const zoneName = (zone) => ZONES.find(([id]) => id === zone)?.[1] ?? `${city(zone)} time`;
-
-/** Open to everyone. Signed-in patients also see their emergency contact and can sign out here. */
+/**
+ * Open to everyone: what to do if unwell and, for patients, who to call. Account choices (text size,
+ * reminders, password, sign out) are in Settings; Help points there. Before signing in, text size and
+ * colours are here, since Settings needs an account.
+ */
 export default function Help() {
   const { status, user, signOut } = useAuth();
   const location = useLocation();
@@ -56,18 +47,32 @@ export default function Help() {
       </section>
 
       {patient && <ContactSection />}
-      <DisplaySettings />
-      {patient && <TimeZoneSection />}
 
-      {(signedIn || status === "needsCode") && (
+      {/* Signed in, it's in Settings; before that (Welcome, sign-in, the code step) it's here. */}
+      {!signedIn && <DisplaySettings />}
+
+      {signedIn && (
+        <section aria-labelledby="settings-heading" className="flex flex-col items-start gap-4 border-t-2 border-ink/15 pt-8">
+          <h2 id="settings-heading" className="text-title font-bold">
+            Looking for settings?
+          </h2>
+          <p className="text-lead text-ink-soft [text-wrap:pretty]">
+            {patient
+              ? "Text size, reminders, your time zone, your password and signing out are in Settings."
+              : "Your alert email, password, sign-in app, text size and signing out are in Settings."}
+          </p>
+          <Button to="/settings" variant="secondary">
+            Go to Settings
+          </Button>
+        </section>
+      )}
+
+      {status === "needsCode" && (
         <section aria-labelledby="account-heading" className="border-t-2 border-ink/15 pt-8">
           <h2 id="account-heading" className="text-title font-bold">
             Your account
           </h2>
-          <p className="mt-3 text-lead text-ink-soft">
-            {signedIn ? `You are signed in as ${user.firstName}.` : "You are signed in."} On a shared computer, sign
-            out when you are done.
-          </p>
+          <p className="mt-3 text-lead text-ink-soft">You are signed in. On a shared computer, sign out when you are done.</p>
           <Button variant="secondary" className="mt-6" onClick={() => signOut()}>
             Sign out
           </Button>
@@ -144,111 +149,6 @@ function ContactSection() {
           </Button>
         </div>
       )}
-    </section>
-  );
-}
-
-/** Which calendar day counts as "today" for their plan and progress. */
-function TimeZoneSection() {
-  const [zone, setZone] = useState(null);
-  const [status, setStatus] = useState("loading"); // loading | ready | error | saving
-  const [choosing, setChoosing] = useState(false);
-  const [choice, setChoice] = useState("");
-  const [message, setMessage] = useState("");
-  const here = browserTimeZone();
-
-  useEffect(() => {
-    let current = true;
-    getTimeZone()
-      .then((value) => current && (setZone(value), setStatus("ready")))
-      .catch(() => current && setStatus("error"));
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  async function save(next) {
-    setStatus("saving");
-    setMessage("");
-    try {
-      const saved = await setTimeZone(next);
-      setZone(saved);
-      setChoosing(false);
-      setMessage(`Saved. Your days now follow ${zoneName(saved).replace(/ \(.*\)$/, "")}.`);
-      setStatus("ready");
-    } catch {
-      setMessage("We couldn’t save that. Check that your internet is on, then try again.");
-      setStatus("ready");
-    }
-  }
-
-  // The saved zone and this computer's zone are always choices, even when they aren't Canadian.
-  const extra = [...new Set([zone, here])].filter((id) => id && !ZONES.some(([known]) => known === id));
-  const options = [...extra.map((id) => [id, zoneName(id)]), ...ZONES];
-  return (
-    <section aria-labelledby="zone-heading" className="flex flex-col gap-4">
-      <h2 id="zone-heading" className="text-title font-bold">
-        Your time zone
-      </h2>
-      {status === "loading" && (
-        <p aria-live="polite" aria-busy="true" className="text-lead text-ink-soft">
-          Getting your time zone…
-        </p>
-      )}
-      {status === "error" && (
-        <p role="alert" className="text-lead">
-          We could not load your time zone right now.
-        </p>
-      )}
-      {zone && status !== "loading" && (
-        <>
-          <p className="text-lead [text-wrap:pretty]">
-            Your days follow <strong>{zoneName(zone)}</strong>. This decides which day your exercises count for.
-          </p>
-          {here && here !== zone && !choosing && (
-            <div className="flex flex-col items-start gap-3 rounded-control border-4 border-mint bg-mint-pale p-5">
-              <p className="text-lead font-bold [text-wrap:pretty]">This computer is set to {zoneName(here)}.</p>
-              <Button variant="secondary" onClick={() => save(here)} disabled={status === "saving"}>
-                Use {city(here)} time
-              </Button>
-            </div>
-          )}
-          {choosing ? (
-            <form
-              onSubmit={(event) => (event.preventDefault(), save(choice))}
-              className="flex flex-col items-start gap-4"
-            >
-              <label className="flex flex-col gap-2 text-lead font-bold">
-                Choose your time zone
-                <select
-                  value={choice}
-                  onChange={(event) => setChoice(event.target.value)}
-                  className="min-h-16 rounded-control border-4 border-ink bg-ground px-4 text-lead font-normal"
-                >
-                  {options.map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="flex flex-wrap gap-4">
-                <Button type="submit" disabled={status === "saving"}>
-                  {status === "saving" ? "Saving…" : "Save"}
-                </Button>
-                <Button variant="secondary" onClick={() => setChoosing(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <Button variant="secondary" className="self-start" onClick={() => (setChoice(zone), setChoosing(true))}>
-              Change time zone
-            </Button>
-          )}
-        </>
-      )}
-      <p aria-live="polite" className="text-lead font-bold">{message}</p>
     </section>
   );
 }

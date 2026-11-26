@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { saveDisplaySettings } from "../api/index.js";
+import { useAuth } from "../auth/AuthContext.jsx";
 import { CheckIcon } from "./Icons.jsx";
 import { CONTRASTS, TEXT_SIZES, effectiveContrast, readDisplay, saveDisplay } from "../lib/display.js";
 
@@ -10,12 +12,14 @@ const CONTRAST_LABELS = {
 };
 
 /**
- * Help > Text size and colours. Each choice applies at once (so it can be judged right there) and is
- * remembered on this computer. Plain radio buttons underneath: keyboard and screen readers work as usual.
+ * Settings > Text size and colours. Each choice applies at once (so it can be judged right there), is
+ * remembered on this computer, and, when signed in, saved to their account so it follows them.
+ * Plain radio buttons underneath: keyboard and screen readers work as usual.
  */
 export default function DisplaySettings() {
   const [settings, setSettings] = useState(readDisplay);
   const [said, setSaid] = useState("");
+  const { status } = useAuth();
   const contrast = effectiveContrast(settings);
 
   const choose = (change, words) => {
@@ -23,6 +27,7 @@ export default function DisplaySettings() {
     setSettings(next);
     saveDisplay(next);
     setSaid(words);
+    if (status === "signedIn") saveDisplaySettings(next).catch(() => {}); // this device keeps it anyway
   };
 
   return (
@@ -32,7 +37,8 @@ export default function DisplaySettings() {
           Text size and colours
         </h2>
         <p className="mt-2 text-lead text-ink-soft [text-wrap:pretty]">
-          Changes show straight away and are kept on this computer.
+          Changes show straight away.{" "}
+          {status === "signedIn" ? "They are saved to your account, so they follow you to other computers." : "They are kept on this computer."}
         </p>
       </div>
 

@@ -234,3 +234,15 @@ export function FeelHardIcon(props) {
     </svg>
   );
 }
+
+export function SettingsIcon(props) {
+  // three sliders: settings you can adjust
+  return (
+    <svg {...base} {...props}>
+      <path d="M5 8h22M5 16h22M5 24h22" />
+      <circle cx="11" cy="8" r="3.5" fill="currentColor" />
+      <circle cx="21" cy="16" r="3.5" fill="currentColor" />
+      <circle cx="13" cy="24" r="3.5" fill="currentColor" />
+    </svg>
+  );
+}

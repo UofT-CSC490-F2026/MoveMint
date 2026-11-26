@@ -2,6 +2,8 @@ import { Fragment, useCallback, useEffect, useId, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail } from "../../api/index.js";
 import { describeTarget, getExercise } from "../../data/exercises.js";
+import AccessHistory from "./AccessHistory.jsx";
+import Programme from "./Programme.jsx";
 import { AlertIcon, CheckIcon } from "../../components/Icons.jsx";
 import { Flags, LoadState, SmallButton, ago, formatDate, formatDateTime, formatDay, percent } from "../../components/clinician/common.jsx";
 
@@ -81,6 +83,7 @@ export default function PatientDetail() {
               {progress.lastActivityAt && ` (${formatDateTime(progress.lastActivityAt)})`} · their time zone{" "}
               {patient.timezone}
             </p>
+            {state.data.asOf && <p className="text-ink-soft">Updated {formatDateTime(state.data.asOf)}</p>}
           </div>
           <Flags reasons={reasons} unacknowledged={unacknowledgedUnwell} />
         </header>
@@ -171,6 +174,22 @@ export default function PatientDetail() {
           </div>
         )}
       </section>
+
+      <Programme
+        patient={patient}
+        onChanged={(status) =>
+          setState((s) => ({
+            ...s,
+            data: {
+              ...s.data,
+              patient: { ...s.data.patient, ...status },
+              reasons: status.status === "active" ? s.data.reasons : s.data.unacknowledgedUnwell ? ["unwell"] : [],
+            },
+          }))
+        }
+      />
+
+      <AccessHistory patientId={patient.id} />
 
       <section aria-labelledby="contact-heading" className="flex flex-col gap-2">
         <h2 id="contact-heading" className="text-xl font-bold">
