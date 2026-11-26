@@ -1,6 +1,7 @@
 import Pictogram from "./Pictogram.jsx";
 import { CheckIcon, LockIcon } from "./Icons.jsx";
-import { describeTarget, getExercise } from "../data/exercises.js";
+import { getExercise } from "../data/exercises.js";
+import { describeAmount } from "../lib/prescription.js";
 
 const STATUS_TEXT = { done: "Done", next: "Next", later: "Later", locked: "In clinic first" };
 
@@ -89,7 +90,7 @@ export default function RouteLine({ plan, justCompleted = null }) {
               <span className="mt-5 text-lead font-bold leading-tight text-ink [text-wrap:balance]">
                 {exercise.name}
               </span>
-              <span className="mt-1 text-body text-ink-soft">{describeTarget(exercise, item.target)}</span>
+              <span className="mt-1 text-body text-ink-soft">{describeAmount(exercise, item)}</span>
               <StatusLabel status={item.status} />
             </li>
           );

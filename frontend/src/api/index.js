@@ -7,6 +7,7 @@ import { BASELINE_REPS, CAMERA_EXERCISES, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENT
 import { mockProgress } from "../mocks/progress.js";
 import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
 import { getAccessToken } from "../auth/tokens.js";
+import { withDefaults } from "../lib/prescription.js";
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 const MOCK_DELAY_MS = 300;
@@ -94,9 +95,11 @@ function restatus(plan) {
 
 /**
  * Today's plan for the signed-in patient: { date, patient: { firstName }, plan: [{ id, exerciseId, target,
- * minutes, status: "done" | "next" | "later" | "locked", result? }] }. Real: GET /api/today (the patient's
+ * sets, side, position, load, restSeconds, daysOfWeek, minutes, status: "done" | "next" | "later" | "locked",
+ * result? }] }: only the exercises scheduled that day, each with its prescription (lib/prescription.js). Real: GET /api/today (the patient's
  * own day). "locked": their care team hasn't introduced it in clinic yet, so it can't be done at home
- * (saving it is refused with code "needs_baseline"). ?state=someLocked or newPatient previews it.
+ * (saving it is refused with code "needs_baseline"). ?state=someLocked or newPatient previews it; ?state=withSets
+ * previews sets and a chosen side.
  */
 export async function getToday() {
   if (!USE_MOCKS) return request("/api/today");
@@ -110,6 +113,7 @@ export async function getToday() {
 /**
  * Save one finished exercise (tap-to-count or camera) and mark its stop done. Send planItemId (from
  * getToday) when known, else planIndex. Resolves to today's updated plan. Real: POST /api/results.
+ * sets: [{ set, sides: [{ side, reps, seconds }] }] set by set, and sides: each side's total over the sets.
  * Camera sessions also upload landmarks with uploadSession(), and their result carries recordingId (the
  * recording's session_id), sessionId once the upload has gone through, and liveSummary: { version,
  * recordingId, calibrationMs, liveReps, reps: [{ rep, atMs, durationMs }], feedback: [{ atMs, text, tone }] }.
@@ -537,14 +541,17 @@ export async function approveBaseline(patientId, body) {
 }
 
 /**
- * Set the plan from startDate on: { items: [{ exerciseId, target: { reps } | { seconds }, minutes }], startDate? }.
+ * Set the plan from startDate on: { items: [{ exerciseId, target: { reps } | { seconds }, minutes, sets?, side?,
+ * position?, load?, restSeconds?, daysOfWeek? }], startDate? }. Each item comes back with every field.
  * Real: PUT /api/patients/{id}/plan.
  */
 export async function savePlan(id, plan) {
   if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(id)}/plan`, { method: "PUT", body: plan });
   await wait(MOCK_DELAY_MS);
   const startDate = plan.startDate ?? new Date().toISOString().slice(0, 10);
-  const items = plan.items.map((item, position) => ({ id: position + 100, ...item, position, startDate, endDate: null }));
+  // Like the backend: every prescription field (defaults filled in), "order" = its place in the plan.
+  const items = plan.items.map((item, order) => ({ id: order + 100, ...withDefaults(item),
+    daysOfWeek: item.daysOfWeek?.length === 7 ? null : item.daysOfWeek ?? null, order, startDate, endDate: null }));
   const data = readClinic();
   data.plans[id] = { startDate, items };
   data.history ??= {};

@@ -14,15 +14,21 @@ const TICK_MS = 100;
 const BIG_NUMBER = "tabular text-[clamp(4.5rem,18vh,10rem)] font-bold leading-none tracking-[-0.03em]";
 
 /**
- * The exercise screen without a camera. Reps: the patient (or a helper) taps, or presses the space
- * bar, once per repetition. Holds: a count-in, then a timer. Per-side exercises do one side, then
- * the other. Used for exercises with no pose model yet, and when the camera cannot be used.
+ * The exercise screen without a camera, for one part of the session: one set, on one side (or both
+ * feet, for exercises that aren't done on each side). Reps: the patient (or a helper) taps, or presses
+ * the space bar, once per repetition. Holds: a count-in, then a timer. The session page goes through
+ * the parts in order (lib/prescription.js sessionParts), with a rest between sets. Used for exercises
+ * with no camera counter, and when the camera cannot be used.
+ *
+ * part: { set, side }. partLabel: "Set 1 of 2 · Left side" (empty with one set and no side).
+ * nextLabel: the button when this part is done ("Next: right side", "Next: set 2", "Finish").
+ * onFinish(result, stoppedEarly): result is { side, reps, seconds, startedAt, endedAt } for this part.
+ * onUnwell(result): the same, so far.
  */
-export default function TapToCount({ exercise, target, stepLabel, onFinish, onUnwell }) {
+export default function TapToCount({ exercise, target, part, partLabel, nextLabel, isLast, stepLabel, onFinish, onUnwell }) {
   useFullScreenLayout();
-  const sides = exercise.perSide ? ["left", "right"] : [null];
-  const [sideIndex, setSideIndex] = useState(0);
-  const [results, setResults] = useState(() => sides.map((side) => ({ side, reps: 0, seconds: 0 })));
+  const side = part.side;
+  const [current, setResult] = useState({ side, reps: 0, seconds: 0 });
   const [paused, setPaused] = useState(false);
   const [confirmingStop, setConfirmingStop] = useState(false);
   const startedAt = useRef(new Date().toISOString());
@@ -31,29 +37,12 @@ export default function TapToCount({ exercise, target, stepLabel, onFinish, onUn
   useEffect(() => headingRef.current?.focus(), []);
   useEffect(() => stopSpeaking, []);
 
-  const side = sides[sideIndex];
-  const isLastSide = sideIndex === sides.length - 1;
-  const current = results[sideIndex];
-  const setCurrent = (change) =>
-    setResults((all) => all.map((result, index) => (index === sideIndex ? { ...result, ...change } : result)));
+  const setCurrent = (change) => setResult((result) => ({ ...result, ...change }));
+  const soFar = () => ({ ...current, startedAt: startedAt.current, endedAt: new Date().toISOString() });
 
   const finish = (stoppedEarly) => {
     stopSpeaking();
-    onFinish({
-      exerciseId: exercise.id,
-      kind: exercise.kind,
-      mode: "manual",
-      target,
-      sides: results,
-      stoppedEarly,
-      startedAt: startedAt.current,
-      endedAt: new Date().toISOString(),
-    });
-  };
-
-  const next = () => {
-    if (isLastSide) finish(false);
-    else setSideIndex(sideIndex + 1);
+    onFinish(soFar(), stoppedEarly);
   };
 
   const togglePause = () => {
@@ -72,7 +61,7 @@ export default function TapToCount({ exercise, target, stepLabel, onFinish, onUn
     setConfirmingStop(true);
   };
 
-  const subtitle = [side && SIDE_NAMES[side], stepLabel].filter(Boolean).join(" · ");
+  const subtitle = [partLabel, stepLabel].filter(Boolean).join(" · ");
   const Panel = exercise.kind === "hold" ? HoldPanel : RepsPanel;
 
   return (
@@ -86,7 +75,7 @@ export default function TapToCount({ exercise, target, stepLabel, onFinish, onUn
         onStop={askStop}
         onUnwell={() => {
           stopSpeaking();
-          onUnwell({ exerciseId: exercise.id, sides: results });
+          onUnwell(soFar());
         }}
       />
 
@@ -102,14 +91,14 @@ export default function TapToCount({ exercise, target, stepLabel, onFinish, onUn
         <Paused kind={exercise.kind} onCarryOn={togglePause} />
       ) : (
         <Panel
-          key={sideIndex}
           exercise={exercise}
           target={target}
           side={side}
           result={current}
           onChange={setCurrent}
-          isLastSide={isLastSide}
-          onNext={next}
+          isLast={isLast}
+          nextLabel={nextLabel}
+          onNext={() => finish(false)}
         />
       )}
     </section>
@@ -124,7 +113,7 @@ function repCue(count, total) {
   return String(count);
 }
 
-function RepsPanel({ exercise, target, side, result, onChange, isLastSide, onNext }) {
+function RepsPanel({ exercise, target, side, result, onChange, nextLabel, onNext }) {
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const reps = result.reps;
   const done = reps >= total;
@@ -191,7 +180,7 @@ function RepsPanel({ exercise, target, side, result, onChange, isLastSide, onNex
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         {done ? (
           <Button size="hero" onClick={onNext} className="justify-between! sm:min-w-[24rem]">
-            <span>{isLastSide ? "Finish" : "Next: right side"}</span>
+            <span>{nextLabel}</span>
             <ArrowIcon className="size-10 shrink-0" />
           </Button>
         ) : (
@@ -214,7 +203,7 @@ function RepsPanel({ exercise, target, side, result, onChange, isLastSide, onNex
   );
 }
 
-function HoldPanel({ exercise, target, side, result, onChange, isLastSide, onNext }) {
+function HoldPanel({ exercise, target, side, result, onChange, isLast, nextLabel, onNext }) {
   const total = target?.seconds ?? exercise.defaultTarget?.seconds ?? 10;
   // ready → countIn (3, 2, 1) → holding → done
   const [phase, setPhase] = useState("ready");
@@ -268,14 +257,14 @@ function HoldPanel({ exercise, target, side, result, onChange, isLastSide, onNex
         if (left <= 0) {
           clearInterval(timer);
           onChangeRef.current({ seconds: total });
-          speak(isLastSide ? "Done. Well done." : "Done. Rest, then switch sides.");
+          speak(isLast ? "Done. Well done." : "Done. Rest for a moment.");
           setPhase("done");
         }
       }, TICK_MS);
       return () => clearInterval(timer);
     }
     return undefined;
-  }, [phase, total, isLastSide]);
+  }, [phase, total, isLast]);
 
   const footDown = () => {
     const held = Math.floor(elapsedMs.current / 1000);
@@ -313,7 +302,7 @@ function HoldPanel({ exercise, target, side, result, onChange, isLastSide, onNex
             {phase === "ready" && "Hold the chair. Press Start, and we count you in."}
             {phase === "countIn" && "Get into position."}
             {phase === "holding" && "Keep holding the chair. If you need to, put your foot down."}
-            {phase === "done" && (isLastSide ? "That’s the last one." : "Rest for a moment, then do the other side.")}
+            {phase === "done" && (isLast ? "That’s the last one." : `Rest for a moment, then press “${nextLabel}”.`)}
           </p>
         </div>
       </div>
@@ -332,7 +321,7 @@ function HoldPanel({ exercise, target, side, result, onChange, isLastSide, onNex
         )}
         {phase === "done" && (
           <Button ref={primaryRef} size="hero" onClick={onNext} className="justify-between! sm:min-w-[24rem]">
-            <span>{isLastSide ? "Finish" : "Next: right side"}</span>
+            <span>{nextLabel}</span>
             <ArrowIcon className="size-10 shrink-0" />
           </Button>
         )}

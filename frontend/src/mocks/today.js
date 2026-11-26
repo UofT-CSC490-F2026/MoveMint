@@ -1,10 +1,14 @@
 // Fictional demo data. "Margaret" is not a real patient.
 // The backend has no users, plans or adherence yet, so the Today screen is fully mocked.
 
+// Each item has its prescription, like GET /api/today (see lib/prescription.js).
+const item = (exerciseId, target, minutes, prescription = {}) => ({ exerciseId, target, minutes, sets: 1, side: null,
+  position: null, load: null, restSeconds: null, daysOfWeek: null, ...prescription });
+
 const baseItems = [
-  { exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2 },
-  { exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3 },
-  { exerciseId: "one_leg_stand", target: { seconds: 10 }, minutes: 2 },
+  item("calf_raise", { reps: 10 }, 2, { position: "standing_with_support" }),
+  item("sit_to_stand", { reps: 10 }, 3),
+  item("one_leg_stand", { seconds: 10 }, 2, { position: "standing_with_support" }),
 ];
 
 const withStatus = (doneCount) =>
@@ -32,6 +36,11 @@ export const TODAY_STATES = {
   restDay: { patient: { firstName: "Margaret" }, plan: [] },
   someLocked: { patient: { firstName: "Margaret" }, plan: withLocked(["sit_to_stand"]) },
   newPatient: { patient: { firstName: "Margaret" }, plan: withLocked(baseItems.map((item) => item.exerciseId)) },
+  // Sets: two sets of calf raises with a short rest, and one leg stand on the left only.
+  withSets: { patient: { firstName: "Margaret" }, plan: [
+    { ...baseItems[0], sets: 2, restSeconds: 5, status: "next" },
+    { ...baseItems[2], side: "left", status: "later" },
+  ] },
   // Paused by the care team (GET /api/today returns no plan and says why).
   paused: { patient: { firstName: "Margaret" }, plan: [],
     programme: { status: "paused", message: "Your programme is paused. Your care team will let you know when to start again." } },

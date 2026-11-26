@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ApiError, getToday, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
 import { queueUpload, shouldRetry } from "../lib/pendingUploads.js";
 import { getExercise } from "../data/exercises.js";
+import { combineParts, restBefore, sessionParts } from "../lib/prescription.js";
 import { LockIcon } from "../components/Icons.jsx";
 import { useCamera } from "../lib/useCamera.js";
 import Button from "../components/Button.jsx";
 import CameraView from "../components/session/CameraView.jsx";
 import CameraSetup from "../components/session/CameraSetup.jsx";
 import LiveSession from "../components/session/LiveSession.jsx";
+import RestBetweenSets from "../components/session/RestBetweenSets.jsx";
 import SafetyCheck from "../components/session/SafetyCheck.jsx";
 import Summary, { didAny } from "../components/session/Summary.jsx";
 import TapToCount from "../components/session/TapToCount.jsx";
@@ -20,12 +22,33 @@ import Unwell from "../components/session/Unwell.jsx";
 // joint positions upload in the background while the patient answers "How did that feel?"; the result is
 // then saved with the session summary (each rep and message) and linked to the upload. If the upload
 // fails, the result is saved anyway and the upload is tried again later (lib/pendingUploads.js).
+//
+// The exercise goes through its parts in order: each set, and within a set each side (lib/prescription.js
+// sessionParts), with a rest between sets that ends when they say they're ready. On camera, each set is
+// its own recording, uploaded with set_index and side. The result is saved set by set.
 const UPLOAD_WAIT_MS = 15000; // how long Save waits for the upload before saving without it
 
 const STEPS = {
   live: ["Safety check", "Camera setup", "Exercise", "Summary"],
   manual: ["Safety check", "Exercise", "Summary"],
 };
+
+const SIDE_NAMES = { left: "Left side", right: "Right side" };
+
+/** "Set 1 of 2 · Left side"; empty for a single set on no particular side. */
+function partLabel(parts, index) {
+  const part = parts[index];
+  const sets = parts.at(-1).set;
+  return [sets > 1 && `Set ${part.set} of ${sets}`, part.side && SIDE_NAMES[part.side]].filter(Boolean).join(" · ");
+}
+
+/** What comes after this part: "Finish", "Next: set 2" or "Next: right side". */
+function nextLabel(parts, index) {
+  const next = parts[index + 1];
+  if (!next) return "Finish";
+  if (next.set !== parts[index].set) return `Next: set ${next.set}`;
+  return `Next: ${next.side} side`;
+}
 
 /** Which of today's stops this session is for: the first one for this exercise not done yet. */
 function findStop(plan, exerciseId) {
@@ -40,11 +63,14 @@ export default function Session() {
   const [step, setStep] = useState("safety");
   // "live" uses the camera; "manual" is tap-to-count (no pose model yet, or the camera can't be used).
   const [mode, setMode] = useState(exercise?.tracking === "live" ? "live" : "manual");
-  const [stop, setStop] = useState(null); // { index, id, target } in today's plan
+  const [stop, setStop] = useState(null); // { index, id, item } in today's plan
   const [unwellAnswer, setUnwellAnswer] = useState(null); // null while saving, then the answer or { failed }
   const [result, setResult] = useState(null);
+  const [partIndex, setPartIndex] = useState(0);
+  const done = useRef([]); // each finished part: { set, side, reps, seconds, startedAt, endedAt }
   const camera = useCamera();
-  const upload = useRef(null); // the background landmark upload: resolves to { sessionId } or { error }
+  // Each set's recording and its background upload (resolves to { sessionId } or { error }).
+  const recordings = useRef([]);
 
   useEffect(() => {
     let current = true;
@@ -52,7 +78,7 @@ export default function Session() {
       .then((today) => {
         const index = findStop(today.plan, exerciseId);
         if (current && index >= 0) {
-          setStop({ index, id: today.plan[index].id ?? null, target: today.plan[index].target });
+          setStop({ index, id: today.plan[index].id ?? null, item: today.plan[index] });
           // Opened directly (a bookmark, the back button) before it was introduced in clinic.
           if (today.plan[index].status === "locked") setStep((s) => (s === "safety" ? "locked" : s));
         }
@@ -63,9 +89,58 @@ export default function Session() {
     };
   }, [exerciseId]);
 
+  const parts = useMemo(() => (exercise ? sessionParts(exercise, stop?.item) : []), [exercise, stop]);
+
   if (!exercise) return <UnknownExercise />;
 
-  const target = stop?.target ?? exercise.defaultTarget;
+  const target = stop?.item?.target ?? exercise.defaultTarget;
+  const part = parts[Math.min(partIndex, parts.length - 1)];
+  const partProps = {
+    part,
+    partLabel: partLabel(parts, partIndex),
+    nextLabel: nextLabel(parts, partIndex),
+    isLast: partIndex === parts.length - 1,
+  };
+
+  /** Everything done so far as one result (set by set, and each side's total). */
+  const resultSoFar = (finishedMode, stoppedEarly) => {
+    const all = done.current;
+    const now = new Date().toISOString();
+    return {
+      exerciseId: exercise.id,
+      kind: exercise.kind,
+      mode: finishedMode,
+      target,
+      ...combineParts(all.length ? all : [{ ...part, reps: 0, seconds: 0 }]),
+      stoppedEarly,
+      startedAt: all[0]?.startedAt ?? now,
+      endedAt: all.at(-1)?.endedAt ?? now,
+      setsPlanned: parts.at(-1).set, // for the summary only
+    };
+  };
+
+  /** A part is done: go on to the next (resting first between sets), or to the summary. */
+  const partFinished = (partResult, stoppedEarly, finishedMode) => {
+    done.current = [...done.current, { set: part.set, side: part.side, reps: partResult.reps ?? 0,
+      seconds: partResult.seconds ?? 0, startedAt: partResult.startedAt, endedAt: partResult.endedAt }];
+    const nextIndex = partIndex + 1;
+    if (stoppedEarly || nextIndex >= parts.length) {
+      camera.stop(); // the camera turns off as soon as the exercise ends
+      setResult(resultSoFar(finishedMode, stoppedEarly));
+      setStep("summary");
+      return;
+    }
+    setPartIndex(nextIndex);
+    if (restBefore(parts, nextIndex, stop?.item) > 0) setStep("rest");
+    else setStep(finishedMode === "live" ? "countin" : "exercise");
+  };
+
+  /** "I feel unwell" in the middle: what was done, including the part they were on. */
+  const unwellDuring = (current) => {
+    const all = current ? [...done.current, { set: part.set, side: part.side, reps: current.reps ?? 0,
+      seconds: current.seconds ?? 0 }] : done.current;
+    reportAndShowUnwell({ exerciseId: exercise.id, sides: combineParts(all).sides });
+  };
   const steps = STEPS[mode];
   const stepLabel = (name) => `Step ${steps.indexOf(name) + 1} of ${steps.length}`;
 
@@ -82,6 +157,8 @@ export default function Session() {
     setMode("manual");
     setStep("exercise");
   };
+
+  const resumeAfterRest = () => setStep(mode === "live" ? "countin" : "exercise");
 
   switch (step) {
     case "locked":
@@ -107,34 +184,55 @@ export default function Session() {
     case "countin":
       return (
         <LiveSession
+          key={partIndex}
           exercise={exercise}
           target={target}
-          stepLabel={stepLabel("Exercise")}
+          stepLabel={[partProps.partLabel, stepLabel("Exercise")].filter(Boolean).join(" · ")}
           camera={camera}
           onFinish={(finished) => {
-            camera.stop(); // the camera turns off as soon as the exercise ends
-            const payload = finished.recording?.payload;
-            upload.current = payload
-              ? uploadSession(payload).then((answer) => ({ sessionId: answer.session_id }), (error) => ({ error }))
-              : null;
-            setResult(finished);
-            setStep("summary");
+            // Each set is its own recording, uploaded in the background with which set and side it is.
+            const recorded = finished.recording?.payload;
+            const payload = recorded ? { ...recorded, set_index: part.set, side: part.side } : null;
+            recordings.current.push({
+              recording: { ...finished.recording, payload },
+              upload: payload
+                ? uploadSession(payload).then((answer) => ({ sessionId: answer.session_id }), (error) => ({ error }))
+                : null,
+            });
+            partFinished({ reps: finished.sides[0]?.reps ?? 0, seconds: 0, startedAt: finished.startedAt,
+              endedAt: finished.endedAt }, finished.stoppedEarly, "live");
           }}
-          onUnwell={reportAndShowUnwell}
+          onUnwell={(soFar) => unwellDuring({ reps: soFar?.sides?.[0]?.reps ?? 0, seconds: 0 })}
           onManual={switchToManual}
         />
       );
     case "exercise":
       return (
         <TapToCount
+          key={partIndex}
           exercise={exercise}
           target={target}
+          {...partProps}
           stepLabel={stepLabel("Exercise")}
-          onFinish={(finished) => {
-            setResult(finished);
+          onFinish={(finished, stoppedEarly) => partFinished(finished, stoppedEarly, "manual")}
+          onUnwell={unwellDuring}
+        />
+      );
+    case "rest":
+      return (
+        <RestBetweenSets
+          exercise={exercise}
+          seconds={restBefore(parts, partIndex, stop?.item)}
+          nextLabel={partLabel(parts, partIndex)}
+          subtitle={`Rest before set ${part.set} · ${stepLabel("Exercise")}`}
+          cameraOn={mode === "live"}
+          onReady={resumeAfterRest}
+          onStop={() => {
+            camera.stop();
+            setResult(resultSoFar(mode, true));
             setStep("summary");
           }}
-          onUnwell={reportAndShowUnwell}
+          onUnwell={() => unwellDuring(null)}
         />
       );
     case "summary":
@@ -148,8 +246,8 @@ export default function Session() {
             const index = stop?.index ?? null;
             if (didAny(result)) {
               // The landmarks go to /api/sessions (uploaded above), never inside the result.
-              const { recording, ...saved } = result;
-              const linked = await sessionLink(recording, upload.current);
+              const { setsPlanned, ...saved } = result; // eslint-disable-line no-unused-vars
+              const linked = await sessionLinks(recordings.current);
               try {
                 await saveExerciseResult({ ...saved, ...linked, planIndex: index, planItemId: stop?.id ?? undefined, feeling });
               } catch (error) {
@@ -170,20 +268,24 @@ export default function Session() {
 }
 
 /**
- * What a camera result carries about its recording: the summary, the recording's id, and the uploaded
- * session's id once the upload has gone through. A failed or slow upload is queued to try again; the
- * server links it to this result by recordingId when it arrives.
+ * What a camera result carries about its recordings: the first set's summary, its recording's id, and
+ * its uploaded session's id once the upload has gone through (every set's recording is uploaded, with
+ * its set_index and side). A failed or slow upload is queued to try
+ * again; the server links the first one to this result by recordingId when it arrives.
  */
-async function sessionLink(recording, pendingUpload) {
-  if (!recording) return {};
-  const { payload, summary } = recording;
+async function sessionLinks(recordings) {
+  const timeout = () => new Promise((resolve) => setTimeout(() => resolve({ error: new Error("timeout") }), UPLOAD_WAIT_MS));
+  const outcomes = await Promise.all(recordings.map(({ recording, upload }) =>
+    recording?.payload && upload ? Promise.race([upload, timeout()]) : Promise.resolve(null)));
+  outcomes.forEach((outcome, index) => {
+    const payload = recordings[index].recording?.payload;
+    if (outcome && !outcome.sessionId && shouldRetry(outcome.error)) queueUpload(payload);
+  });
+  const first = recordings.findIndex(({ recording }) => recording);
+  if (first < 0) return {};
+  const { payload, summary } = recordings[first].recording;
   const link = { liveSummary: summary ?? undefined, recordingId: payload?.session_id };
-  if (!payload || !pendingUpload) return link;
-  const timeout = new Promise((resolve) => setTimeout(() => resolve({ error: new Error("timeout") }), UPLOAD_WAIT_MS));
-  const outcome = await Promise.race([pendingUpload, timeout]);
-  if (outcome.sessionId) return { ...link, sessionId: outcome.sessionId };
-  if (shouldRetry(outcome.error)) queueUpload(payload);
-  return link;
+  return outcomes[first]?.sessionId ? { ...link, sessionId: outcomes[first].sessionId } : link;
 }
 
 /** Not introduced in clinic yet, so it can't be done at home. Calm, and says what happens next. */

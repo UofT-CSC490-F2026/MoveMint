@@ -3,7 +3,8 @@ import { useLocation } from "react-router-dom";
 import { getToday } from "../api/index.js";
 import { retryPendingUploads } from "../lib/pendingUploads.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { describeTarget, getExercise } from "../data/exercises.js";
+import { getExercise } from "../data/exercises.js";
+import { describePrescription } from "../lib/prescription.js";
 import Button from "../components/Button.jsx";
 import Pictogram from "../components/Pictogram.jsx";
 import RouteLine from "../components/RouteLine.jsx";
@@ -160,8 +161,8 @@ function Plan({ plan, done, open, name }) {
               <ArrowIcon className="size-10 shrink-0" />
             </Button>
             <p className="max-w-3xl text-body text-ink-soft">
-              {describeTarget(nextExercise, next.target)} · about {next.minutes} minutes. We start with a short safety
-              check.
+              {[...describePrescription(nextExercise, next), `about ${next.minutes} minutes`].join(" · ")}. We start
+              with a short safety check.
             </p>
           </div>
         )

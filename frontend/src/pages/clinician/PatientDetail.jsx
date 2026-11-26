@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useId, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail } from "../../api/index.js";
-import { describeTarget, getExercise } from "../../data/exercises.js";
+import { getExercise } from "../../data/exercises.js";
+import { describeForClinician } from "../../lib/prescription.js";
 import AccessHistory from "./AccessHistory.jsx";
 import Programme from "./Programme.jsx";
 import { AlertIcon, CheckIcon } from "../../components/Icons.jsx";
@@ -470,7 +471,7 @@ function PlanTable({ items, empty, showStart }) {
         <tr className="border-b-2 border-ink">
           <th scope="col" className="px-3 py-2 font-bold">#</th>
           <th scope="col" className="px-3 py-2 font-bold">Exercise</th>
-          <th scope="col" className="px-3 py-2 font-bold">Target</th>
+          <th scope="col" className="px-3 py-2 font-bold">Prescription</th>
           <th scope="col" className="px-3 py-2 font-bold">Minutes</th>
           {showStart && <th scope="col" className="px-3 py-2 font-bold">Starts</th>}
         </tr>
@@ -480,7 +481,7 @@ function PlanTable({ items, empty, showStart }) {
           <tr key={item.id} className="border-b border-ink/15">
             <td className="tabular px-3 py-2">{index + 1}</td>
             <td className="px-3 py-2">{exerciseName(item.exerciseId)}</td>
-            <td className="px-3 py-2">{describeTarget(getExercise(item.exerciseId), item.target) || JSON.stringify(item.target)}</td>
+            <td className="px-3 py-2">{describeForClinician(getExercise(item.exerciseId), item) || JSON.stringify(item.target)}</td>
             <td className="tabular px-3 py-2">{item.minutes}</td>
             {showStart && <td className="px-3 py-2">{formatDay(item.startDate)}</td>}
           </tr>
@@ -590,7 +591,7 @@ function PlanHistory({ changes }) {
               {change.items.length === 0
                 ? "No exercises (rest days)"
                 : change.items
-                    .map((item) => `${exerciseName(item.exerciseId)} ${describeTarget(getExercise(item.exerciseId), item.target)}, ${item.minutes} min`)
+                    .map((item) => `${exerciseName(item.exerciseId)}: ${describeForClinician(getExercise(item.exerciseId), item)}, ${item.minutes} min`)
                     .join(" · ")}
             </p>
           </li>

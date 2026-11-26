@@ -85,8 +85,8 @@ describe("patient detail and plan", () => {
     await user.type(added, "8");
     const preview = screen.getByRole("region", { name: /What Margaret will see/ });
     expect(within(preview).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "Calf raises · 15 times · about 2 minutes",
-      "One leg stand · 10 seconds each side · about 2 minutes",
+      "Calf raises · 15 times · Standing, holding a support · about 2 minutes",
+      "One leg stand · 10 seconds each side · Standing, holding a support · about 2 minutes",
       "Sit to stand · 8 times · about 2 minutes",
     ]);
     await user.click(screen.getByRole("button", { name: "Save plan" }));
@@ -137,7 +137,7 @@ describe("real endpoints", () => {
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
     const calls = [];
     const detail = { patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
-      reasons: [], emergencyContact: null, plan: { today: "2026-11-23", current: [{ id: 5, exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2, position: 0, startDate: "2026-11-01", endDate: null }], upcoming: [] },
+      reasons: [], emergencyContact: null, plan: { today: "2026-11-23", current: [{ id: 5, exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2, order: 0, startDate: "2026-11-01", endDate: null }], upcoming: [] },
       progress: { from: "2026-11-17", to: "2026-11-23", timezone: "America/Toronto", days: [], totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 }, byExercise: [], lastActivityAt: null },
       recentResults: [], unwellReports: [] };
     const routes = {
@@ -162,7 +162,8 @@ describe("real endpoints", () => {
     await h1("Ada");
     const put = calls.find((c) => c.key === "PUT /api/patients/p1/plan");
     expect(put.auth).toBe("Bearer tok");
-    expect(put.body).toEqual({ startDate: "2026-11-23", items: [{ exerciseId: "calf_raise", target: { reps: 12 }, minutes: 2 }] });
+    expect(put.body).toEqual({ startDate: "2026-11-23", items: [{ exerciseId: "calf_raise", target: { reps: 12 }, minutes: 2,
+      sets: 1, side: null, position: null, load: null, restSeconds: null, daysOfWeek: null }] });
   });
 });
 
@@ -254,7 +255,7 @@ describe("notes and plan history", () => {
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     await h1("Margaret");
     await user.click(screen.getByText("Plan history (1)"));
-    const entry = screen.getByText(/Calf raises 10 times, 2 min · One leg stand 10 seconds each side, 2 min/);
+    const entry = screen.getByText("Calf raises: 10 times · Standing, holding a support · Every day, 2 min · One leg stand: 10 seconds each side · Standing, holding a support · Every day, 2 min");
     expect(entry.closest("li")).toHaveTextContent(/Lee · from/);
   });
 

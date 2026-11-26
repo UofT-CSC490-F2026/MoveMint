@@ -33,10 +33,12 @@ export const MOCK_PATIENTS = [
     joinedAt: iso(daysAgo(60)), timezone: "America/Toronto" },
 ];
 
+// With each prescription, like the backend's plan items (see lib/prescription.js).
+const PRESCRIPTION = { sets: 1, side: null, position: null, load: null, restSeconds: null, daysOfWeek: null };
 const PLAN = [
-  { exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2 },
-  { exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3 },
-  { exerciseId: "one_leg_stand", target: { seconds: 10 }, minutes: 2 },
+  { exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2, ...PRESCRIPTION, position: "standing_with_support" },
+  { exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3, ...PRESCRIPTION },
+  { exerciseId: "one_leg_stand", target: { seconds: 10 }, minutes: 2, ...PRESCRIPTION, position: "standing_with_support" },
 ];
 
 // Which exercises each mock patient has been introduced to: everyone but Ruth (who just joined) already
@@ -64,7 +66,7 @@ export function mockPatientDetail(id, days = 28) {
     emergencyContact: row.firstName === "Margaret" ? { name: "Daniel", phone: "416-555-0142", relationship: "Son" } : null,
     plan: {
       today: today(),
-      current: planned.map((item, position) => ({ id: position + 1, ...item, position, startDate: row.joinedAt.slice(0, 10), endDate: null })),
+      current: planned.map((item, order) => ({ id: order + 1, ...item, order, startDate: row.joinedAt.slice(0, 10), endDate: null })),
       upcoming: [],
     },
     progress: mockProgress(days),
