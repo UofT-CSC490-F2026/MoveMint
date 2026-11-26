@@ -83,6 +83,8 @@ export function AuthProvider({ children }) {
       ...state,
       canSignUp: provider.canSignUp,
       canResetPassword: provider.canResetPassword,
+      canChangePassword: Boolean(provider.canChangePassword),
+      canChangeMfa: Boolean(provider.canChangeMfa),
       providerKind: provider.kind,
       retry: check,
       /** Email + password. Resolves to the new status, or { challenge } for the MFA step; throws AuthFailure. */
@@ -98,6 +100,12 @@ export function AuthProvider({ children }) {
         await provider.answerChallenge(challenge, code);
         return check();
       },
+      /** Signed in: { currentPassword, newPassword }. Throws AuthFailure (wrong_current_password, weak_password...). */
+      changePassword: (details) => provider.changePassword(details),
+      /** New authenticator app, step 1: { password, code from the current app }. Resolves to { secret }. */
+      startMfaChange: (details) => provider.startMfaChange(details),
+      /** Step 2: a code from the new app. After this only the new app works. */
+      finishMfaChange: (code) => provider.finishMfaChange(code),
       signUp: (details) => provider.signUp(details),
       confirmSignUp: (details) => provider.confirmSignUp(details),
       resendCode: (details) => provider.resendCode(details),

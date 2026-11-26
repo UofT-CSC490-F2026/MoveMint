@@ -30,7 +30,7 @@ describe("access history", () => {
 
   it("patients see who looked, in their own words", async () => {
     const user = userEvent.setup();
-    await show("/help", "mock-margaret");
+    await show("/settings", "mock-margaret");
     await user.click(await screen.findByRole("link", { name: "Who has seen your information" }, T));
     await h1("Who has seen your information");
     expect(await screen.findByText(/looked at your exercises and progress/, {}, T)).toBeInTheDocument();
@@ -43,7 +43,7 @@ describe("access history", () => {
 describe("daily reminder", () => {
   it("off at first; on with a time and a number; says what it will do", async () => {
     const user = userEvent.setup();
-    await show("/help", "mock-margaret");
+    await show("/settings", "mock-margaret");
     const section = await screen.findByRole("region", { name: "Daily reminder" }, T);
     await within(section).findByText(/one message a day/, {}, T);
     await user.click(within(section).getByRole("checkbox", { name: "Send me a daily reminder" }));
@@ -137,7 +137,7 @@ describe("your information", () => {
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
     const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    await show("/help", "mock-margaret");
+    await show("/settings", "mock-margaret");
     await user.click(await screen.findByRole("button", { name: "Download my information" }, T));
     expect(await screen.findByText(/Downloaded. Look in your Downloads folder/, {}, T)).toBeInTheDocument();
     expect(clicked).toHaveBeenCalled();
@@ -147,7 +147,7 @@ describe("your information", () => {
 
   it("deleting asks for a tick, then deletes the account and the login", async () => {
     const user = userEvent.setup();
-    await show("/help", "mock-margaret");
+    await show("/settings", "mock-margaret");
     await user.click(await screen.findByRole("link", { name: "Delete my account" }, T));
     await h1("Delete your account");
     await user.click(screen.getByRole("button", { name: "Delete my account" }));
@@ -177,7 +177,7 @@ describe("your information", () => {
       return new Response("{}", { status: 200 });
     }));
     const user = userEvent.setup();
-    await show("/help/delete");
+    await show("/settings/delete");
     await h1("Delete your account");
     await user.click(screen.getByRole("checkbox", { name: /I understand/ }));
     await user.click(screen.getByRole("button", { name: "Delete my account" }));
@@ -210,8 +210,8 @@ describe("display settings follow the account", () => {
       return new Response(JSON.stringify(url === "/api/me/emergency-contact" ? null : {}), { status: 200 });
     }));
     const user = userEvent.setup();
-    await show("/help");
-    await h1("Help");
+    await show("/settings");
+    await h1("Settings");
     expect(document.documentElement.dataset.textSize).toBe("largest");
     expect(document.documentElement.dataset.contrast).toBe("high");
     expect(screen.getByText(/saved to your account, so they follow you/)).toBeInTheDocument();

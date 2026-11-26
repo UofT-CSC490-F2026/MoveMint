@@ -19,7 +19,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const digits = (value) => (value.match(/\d/g) ?? []).length;
 
 /**
- * Help > Daily reminder: one message a day at the time they choose, by email or text. Only sent when
+ * Settings > Daily reminder: one message a day at the time they choose, by email or text. Only sent when
  * there's something to do that day (never on rest days or once everything is done).
  */
 export default function ReminderSettings() {

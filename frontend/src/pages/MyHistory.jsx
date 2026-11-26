@@ -31,7 +31,7 @@ const PHRASES = {
 const when = (iso) =>
   new Date(iso).toLocaleString("en-CA", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-/** Help > Who has seen your information: every look or change, newest first, in plain words. */
+/** Settings > Who has seen your information: every look or change, newest first, in plain words. */
 export default function MyHistory() {
   const [state, setState] = useState({ status: "loading", events: [] });
   const headingRef = useRef(null);
@@ -86,8 +86,8 @@ export default function MyHistory() {
         </ol>
       )}
 
-      <Button to="/help" variant="secondary" className="self-start">
-        Back to Help
+      <Button to="/settings" variant="secondary" className="self-start">
+        Back to Settings
       </Button>
     </section>
   );

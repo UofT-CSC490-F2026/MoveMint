@@ -729,3 +729,38 @@ export async function saveDisplaySettings(settings) {
   if (!USE_MOCKS) return request("/api/me/display", { method: "PUT", body: settings });
   return settings;
 }
+
+// ------------------------------------------------------------------------------------- clinician alerts
+
+const ALERT_EMAIL_KEY = "movemint.mock.alertEmail";
+
+function readMockAlertEmail() {
+  try {
+    const saved = sessionStorage.getItem(ALERT_EMAIL_KEY);
+    if (saved !== null) return JSON.parse(saved);
+  } catch {
+    // fall through to the default
+  }
+  return "lee@clinic.example";
+}
+
+/** Where the signed-in clinician's unwell alerts go: { email } (null: none, so alerts aren't emailed). Real: GET /api/me/alert-email. */
+export async function getAlertEmail() {
+  if (!USE_MOCKS) return request("/api/me/alert-email");
+  await wait(MOCK_DELAY_MS);
+  return { email: readMockAlertEmail() };
+}
+
+/** Change it. Resolves to { email } as saved. Real: PUT /api/me/alert-email (checked and audit-logged there). */
+export async function setAlertEmail(email) {
+  if (!USE_MOCKS) return request("/api/me/alert-email", { method: "PUT", body: { email } });
+  await wait(MOCK_DELAY_MS);
+  const saved = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(saved)) throw new ApiError(422, "invalid_email", "That doesn't look like an email address.");
+  try {
+    sessionStorage.setItem(ALERT_EMAIL_KEY, JSON.stringify(saved));
+  } catch {
+    // memory only
+  }
+  return { email: saved };
+}

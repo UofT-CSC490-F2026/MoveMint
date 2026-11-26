@@ -9,8 +9,14 @@
 // signing in. challenge.kind is "code" (type the 6-digit code from the authenticator app, or the text)
 // or "setup" (first time: add MoveMint to an authenticator app with setupMfa(), then type its code).
 // answerChallenge(challenge, code) finishes signing in.
-import { loadMockAccounts, mockToken, saveMockAccounts } from "../mocks/accountStore.js";
-import { clearTokens, getAccessToken, saveTokens, setRefresher } from "./tokens.js";
+//
+// Account settings while signed in: changePassword({ currentPassword, newPassword }); and a new
+// authenticator app in two steps: startMfaChange({ password, code }) proves who they are with their
+// password AND a code from the current app (so an unlocked computer alone can't move MFA to another
+// phone), then resolves to { secret } for the new app; finishMfaChange(code) checks the new app's code
+// and switches to it. Until that succeeds, the old app keeps working.
+import { loadMockAccounts, mockToken, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
+import { clearTokens, getAccessToken, saveTokens, setRefresher, signedInEmail } from "./tokens.js";
 
 const env = import.meta.env;
 const USE_MOCKS = env.VITE_USE_MOCKS !== "false";
@@ -37,6 +43,8 @@ const MESSAGES = {
   wrong_mfa_code: "That code didn't match. Type the 6-digit code your app shows now.",
   session_expired: "That took too long. Please sign in again.",
   not_set_up: "Sign-in isn't set up on this computer yet.",
+  wrong_current_password: "That isn't your current password. Check it and try again.",
+  same_password: "Your new password must be different from your current one.",
 };
 
 const fail = (code) => new AuthFailure(code, MESSAGES[code]);
@@ -44,6 +52,14 @@ const normalizeEmail = (email) => email.trim().toLowerCase();
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ---------------------------------------------------------------------------------------------- mock
+
+async function mockSignedInAccount() {
+  const data = loadMockAccounts();
+  const sub = subFromMockToken(await getAccessToken());
+  const account = Object.values(data.accounts).find((a) => a.sub === sub);
+  if (!account) throw fail("session_expired");
+  return { data, account };
+}
 
 const mockProvider = {
   kind: "mock",
@@ -67,6 +83,28 @@ const mockProvider = {
     if (!/^\d{6}$/.test(code.trim())) throw fail("wrong_mfa_code"); // mock: any 6 digits
     const account = loadMockAccounts().accounts[challenge.email];
     saveTokens({ accessToken: mockToken(account.sub), email: challenge.email });
+  },
+  canChangePassword: true,
+  async changePassword({ currentPassword, newPassword }) {
+    await wait(300);
+    const { data, account } = await mockSignedInAccount();
+    if (!account.anyPassword && account.password !== currentPassword) throw fail("wrong_current_password");
+    if (newPassword.length < PASSWORD_MIN_LENGTH) throw fail("weak_password");
+    account.password = newPassword;
+    account.anyPassword = false;
+    saveMockAccounts(data);
+  },
+  canChangeMfa: true,
+  async startMfaChange({ password, code }) {
+    await wait(300);
+    const { account } = await mockSignedInAccount();
+    if (!account.anyPassword && account.password !== password) throw fail("wrong_current_password");
+    if (!/^\d{6}$/.test(code.trim())) throw fail("wrong_mfa_code"); // mock: any 6 digits
+    return { secret: "KRSXG5CTMVRXEZLUKN2XAZLSONSWC3TE" };
+  },
+  async finishMfaChange(code) {
+    await wait(300);
+    if (!/^\d{6}$/.test(code.trim())) throw fail("wrong_mfa_code"); // mock: any 6 digits
   },
   async signUp({ email, password }) {
     await wait(300);
@@ -126,7 +164,8 @@ function cognitoProvider(region, clientId) {
   const endpoint = `https://cognito-idp.${region}.amazonaws.com/`;
 
   // inChallenge: during the MFA step a NotAuthorizedException means the 3-minute session ran out.
-  async function call(action, body, { withClient = true, inChallenge = false } = {}) {
+  // codeStep: checking an authenticator code while signed in (settings), so a wrong one is wrong_mfa_code.
+  async function call(action, body, { withClient = true, inChallenge = false, codeStep = false } = {}) {
     let response;
     try {
       response = await fetch(endpoint, {
@@ -144,7 +183,7 @@ function cognitoProvider(region, clientId) {
     if (response.ok) return data;
     const type = String(data.__type ?? "").split("#").pop();
     if (inChallenge && type === "NotAuthorizedException") throw fail("session_expired");
-    if (inChallenge && (type === "CodeMismatchException" || type === "EnableSoftwareTokenMFAException")) {
+    if ((inChallenge || codeStep) && (type === "CodeMismatchException" || type === "EnableSoftwareTokenMFAException")) {
       throw fail("wrong_mfa_code");
     }
     const code =
@@ -237,6 +276,48 @@ function cognitoProvider(region, clientId) {
       await call("ResendConfirmationCode", { Username: normalizeEmail(email) });
     },
     canResetPassword: true,
+    canChangePassword: true,
+    async changePassword({ currentPassword, newPassword }) {
+      try {
+        await call("ChangePassword", { AccessToken: await getAccessToken(), PreviousPassword: currentPassword,
+          ProposedPassword: newPassword }, { withClient: false });
+      } catch (failure) {
+        if (failure.code === "wrong_password") throw fail("wrong_current_password");
+        throw failure;
+      }
+    },
+    canChangeMfa: true,
+    async startMfaChange({ password, code }) {
+      // Sign in again with password + the current app's code: fresh tokens prove both, not just this tab.
+      const username = signedInEmail();
+      let data;
+      try {
+        data = await call("InitiateAuth", { AuthFlow: "USER_PASSWORD_AUTH",
+          AuthParameters: { USERNAME: username, PASSWORD: password } });
+      } catch (failure) {
+        if (failure.code === "wrong_password") throw fail("wrong_current_password");
+        throw failure;
+      }
+      if (data.ChallengeName === "SOFTWARE_TOKEN_MFA") {
+        data = await call("RespondToAuthChallenge", { ChallengeName: data.ChallengeName, Session: data.Session,
+          ChallengeResponses: { USERNAME: username, SOFTWARE_TOKEN_MFA_CODE: code.trim() } }, { inChallenge: true });
+      } else if (data.ChallengeName) {
+        throw fail("mfa_required");
+      }
+      if (!data.AuthenticationResult) throw fail("mfa_required");
+      saveTokens(toTokens(data.AuthenticationResult, username));
+      const associated = await call("AssociateSoftwareToken", { AccessToken: data.AuthenticationResult.AccessToken },
+        { withClient: false });
+      return { secret: associated.SecretCode };
+    },
+    async finishMfaChange(code) {
+      const accessToken = await getAccessToken();
+      const verified = await call("VerifySoftwareToken", { AccessToken: accessToken, UserCode: code.trim(),
+        FriendlyDeviceName: "MoveMint" }, { withClient: false, codeStep: true });
+      if (verified.Status !== "SUCCESS") throw fail("wrong_mfa_code");
+      await call("SetUserMFAPreference", { AccessToken: accessToken,
+        SoftwareTokenMfaSettings: { Enabled: true, PreferredMfa: true } }, { withClient: false });
+    },
     /** After the backend deleted their MoveMint data: remove the Cognito login with their own token. */
     async deleteLogin() {
       await call("DeleteUser", { AccessToken: await getAccessToken() }, { withClient: false });
@@ -297,6 +378,8 @@ function devProvider(token) {
     },
     async resendCode() {},
     canResetPassword: false,
+    canChangePassword: false, // the dev stand-in has no passwords
+    canChangeMfa: false,
     async deleteLogin() {}, // the dev stand-in has no logins to delete
     async forgotPassword() {
       throw fail("not_set_up");
@@ -315,7 +398,8 @@ function notSetUpProvider() {
   const nope = async () => {
     throw fail("not_set_up");
   };
-  return { kind: "none", canSignUp: false, canResetPassword: false, restore() {}, signIn: nope, signUp: nope,
+  return { kind: "none", canSignUp: false, canResetPassword: false, canChangePassword: false, canChangeMfa: false,
+    changePassword: nope, startMfaChange: nope, finishMfaChange: nope, restore() {}, signIn: nope, signUp: nope,
     confirmSignUp: nope, resendCode: nope, forgotPassword: nope, confirmForgotPassword: nope, signOut: clearTokens };
 }
 

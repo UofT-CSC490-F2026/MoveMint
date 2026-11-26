@@ -19,12 +19,13 @@ import PatientList from "./pages/clinician/PatientList.jsx";
 import PlanEditor from "./pages/clinician/PlanEditor.jsx";
 import RecordBaseline from "./pages/clinician/RecordBaseline.jsx";
 import ReferralCodes from "./pages/clinician/ReferralCodes.jsx";
+import Settings from "./pages/Settings.jsx";
 
 /**
  * Every route is always listed in the same order, and each one decides from the sign-in status
  * whether to show its page or send the person where they belong. Keeping the list fixed means a page
  * stays mounted when the status changes under it (Join keeps what was typed when the account is made).
- * Help is open to everyone.
+ * Help is open to everyone. Settings is for anyone signed in (patients and clinicians see different sections).
  */
 export default function App() {
   const auth = useAuth();
@@ -66,8 +67,12 @@ export default function App() {
         <Route path="/join" element={only(["signedOut", "needsCode"], <Join />)} />
         <Route path="/help" element={<Help />} />
         <Route path="/help/contact" element={patientOnly(<EmergencyContact />)} />
-        <Route path="/help/history" element={patientOnly(<MyHistory />)} />
-        <Route path="/help/delete" element={patientOnly(<DeleteAccount />)} />
+        <Route path="/settings" element={patient || clinician ? <Settings /> : <Navigate to={home} replace />} />
+        <Route path="/settings/history" element={patientOnly(<MyHistory />)} />
+        <Route path="/settings/delete" element={patientOnly(<DeleteAccount />)} />
+        {/* These lived under Help before Settings existed; keep old links working. */}
+        <Route path="/help/history" element={<Navigate to="/settings/history" replace />} />
+        <Route path="/help/delete" element={<Navigate to="/settings/delete" replace />} />
         <Route path="/" element={patientOnly(<Today />)} />
         <Route path="/progress" element={patientOnly(<Progress />)} />
         <Route path="/session/:exerciseId" element={patientOnly(<Session />)} />

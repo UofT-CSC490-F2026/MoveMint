@@ -143,10 +143,10 @@ describe("time zone", () => {
     });
   };
 
-  it("Help names the zone in plain words and offers this computer's zone", async () => {
+  it("Settings names the zone in plain words and offers this computer's zone", async () => {
     fakeBrowserZone("America/Vancouver");
     const user = userEvent.setup();
-    await start("/help");
+    await start("/settings");
     const section = await screen.findByRole("region", { name: "Your time zone" }, T);
     expect(await within(section).findByText("Eastern time (Toronto, Ottawa)", {}, T)).toBeInTheDocument();
     expect(within(section).getByText(/This computer is set to Pacific time \(Vancouver\)/)).toBeInTheDocument();
@@ -159,7 +159,7 @@ describe("time zone", () => {
   it("choose a zone from the list", async () => {
     fakeBrowserZone("America/Toronto");
     const user = userEvent.setup();
-    await start("/help");
+    await start("/settings");
     const section = await screen.findByRole("region", { name: "Your time zone" }, T);
     await within(section).findByText("Eastern time (Toronto, Ottawa)", {}, T);
     expect(within(section).queryByText(/This computer is set to/)).toBeNull();
@@ -216,7 +216,7 @@ describe("time zone", () => {
       return new Response(JSON.stringify(key in routes ? routes[key] : {}), { status: key in routes ? 200 : 404 });
     }));
     const user = userEvent.setup();
-    await start("/help", { signedIn: false });
+    await start("/settings", { signedIn: false });
     const section = await screen.findByRole("region", { name: "Your time zone" }, T);
     await user.click(await within(section).findByRole("button", { name: "Use Halifax time" }, T));
     expect(await within(section).findByText("Saved. Your days now follow Atlantic time.", {}, T)).toBeInTheDocument();

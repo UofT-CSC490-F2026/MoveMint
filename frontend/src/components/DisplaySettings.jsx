@@ -12,7 +12,7 @@ const CONTRAST_LABELS = {
 };
 
 /**
- * Help > Text size and colours. Each choice applies at once (so it can be judged right there), is
+ * Settings > Text size and colours. Each choice applies at once (so it can be judged right there), is
  * remembered on this computer, and, when signed in, saved to their account so it follows them.
  * Plain radio buttons underneath: keyboard and screen readers work as usual.
  */

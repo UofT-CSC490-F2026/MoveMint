@@ -5,7 +5,7 @@ import { CheckIcon } from "../components/Icons.jsx";
 import { FormError } from "../components/TextField.jsx";
 
 /**
- * Help > Delete my account. Says exactly what goes and what stays, suggests downloading first, and
+ * Settings > Delete my account. Says exactly what goes and what stays, suggests downloading first, and
  * asks for a tick before the (vermilion) delete button does anything.
  */
 export default function DeleteAccount() {
@@ -50,7 +50,7 @@ export default function DeleteAccount() {
         </ul>
         <p className="mt-2 text-ink-soft [text-wrap:pretty]">
           A record of who looked at your information is kept, as privacy law asks. You can download your information first
-          from Help.
+          from Settings.
         </p>
       </div>
       <label
@@ -74,7 +74,7 @@ export default function DeleteAccount() {
         <Button variant="danger" onClick={remove} disabled={busy}>
           {busy ? "Deleting…" : "Delete my account"}
         </Button>
-        <Button to="/help" variant="secondary">
+        <Button to="/settings" variant="secondary">
           Keep my account
         </Button>
       </div>
