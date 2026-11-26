@@ -66,6 +66,11 @@ class ArmPositionTests(unittest.TestCase):
         self.assertEqual(self.position(on_thighs, hide=(16,)), ("hands_support", "thighs"))
         self.assertEqual(self.position(on_thighs, hide=WRISTS), (None, None))
 
+    def test_other_exercises_are_unmeasured(self):
+        result = compute_arm_position(rep_frames(on_thighs), "squat")
+        self.assertEqual((result["arm_position"], result["left_wrist_height_norm"]), (None, None))
+        self.assertEqual(result["arm_position_version"], "arm_position_v1")
+
     def test_no_knee_bend_or_frames_is_unmeasured(self):
         standing = [frame for frame in rep_frames(on_thighs)[:1]] * 10
         self.assertIsNone(compute_arm_position(standing)["arm_position"])

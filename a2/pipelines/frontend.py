@@ -122,7 +122,7 @@ def _recording_rows(recording, frames, source, metadata, gold_run_id):
                if segment["start_frame"] <= frame["frame_index"] < segment["end_frame"]]
         values, _ = compute_rep_features(rep, segment["start_ms"], segment["end_ms"])
         values.update(compute_movement_features(rep, segment["start_ms"], segment["end_ms"]))
-        values.update(compute_arm_position(rep))
+        values.update(compute_arm_position(rep, exercise_id))
         rows.append({
             "recording_id": recording["recording_id"],
             "rep_index": rep_index,

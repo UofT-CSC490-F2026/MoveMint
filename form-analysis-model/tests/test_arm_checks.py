@@ -18,8 +18,8 @@ from form_analysis.session_data import load_session_features
 from test_demo_integration import FakeModel, row
 
 
-def armed(recording, index, position):
-    return {**row(recording, index), "arm_position": position,
+def armed(recording, index, position, exercise_id="sit_to_stand"):
+    return {**row(recording, index), "exercise_id": exercise_id, "arm_position": position,
             "arm_support_type": "chair" if position == "hands_support" else None,
             "arm_position_version": "arm_position_v1"}
 
@@ -57,9 +57,9 @@ class ArmCheckTests(unittest.TestCase):
 
 
 class ArmDemoTests(unittest.TestCase):
-    def assess(self, positions, arm_setting):
+    def assess(self, positions, arm_setting, exercise_id="sit_to_stand"):
         model = FakeModel()
-        rows = [armed("current", index, position) for index, position in enumerate(positions)]
+        rows = [armed("current", index, position, exercise_id) for index, position in enumerate(positions)]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "features.parquet"
             pq.write_table(pa.Table.from_pylist(rows), path)
@@ -76,6 +76,12 @@ class ArmDemoTests(unittest.TestCase):
         self.assertNotIn("arm_findings", summary["reps"][-1]["assessment"])
         self.assertIsNone(summary["form_analysis"]["reference_arm_status"])
         self.assertEqual(summary["reps"][-1]["arm_position"], "hands_support")
+
+    def test_setting_is_ignored_for_other_exercises(self):
+        summary, model = self.assess(["crossed"] * 3 + ["hands_support"], "crossed", exercise_id="squat")
+        self.assertIsNone(summary["form_analysis"]["arm_setting"])
+        self.assertNotIn("arm_findings", summary["reps"][-1]["assessment"])
+        self.assertEqual(len(model.calls), 1)
 
     def test_support_after_crossed_references_cues_and_skips_form(self):
         summary, model = self.assess(["crossed"] * 3 + ["hands_support", "crossed"], "crossed")

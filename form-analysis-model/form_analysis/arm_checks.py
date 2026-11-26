@@ -7,7 +7,7 @@ balance, not an injury risk, so the cue is gentle and people who need their
 hands can choose that setting and never receive it.
 """
 
-from a2.pipelines.shared.arm_position import POSITIONS
+from a2.pipelines.shared.arm_position import EXERCISES, POSITIONS
 
 SUPPORT_CUE = "Try with your arms crossed if you feel steady; use your hands if you need them for balance."
 
@@ -16,6 +16,11 @@ def validate_arm_setting(setting: str) -> str:
     if setting not in POSITIONS:
         raise ValueError(f"arm_position must be one of {', '.join(POSITIONS)}")
     return setting
+
+
+def arm_rule_applies(rep: dict) -> bool:
+    """The arm rule is designed for sit-to-stand only."""
+    return rep.get("exercise_id") in EXERCISES
 
 
 def _uses_support(position: str | None) -> bool | None:

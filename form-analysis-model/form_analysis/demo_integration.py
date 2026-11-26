@@ -7,7 +7,9 @@ from typing import Protocol
 
 from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES
 
-from .arm_checks import arm_position_changed, check_arm_position, reference_arm_status, validate_arm_setting
+from .arm_checks import (
+    arm_position_changed, arm_rule_applies, check_arm_position, reference_arm_status, validate_arm_setting,
+)
 from .artifacts import load_model
 from .contracts import exercise_metadata, movement_events, rep_key
 from .errors import FeedbackError
@@ -89,6 +91,8 @@ class DemoAnalysis:
             validate_arm_setting(arm_setting)
         rows = load_session_features(gold_paths)
         current = [row for row in rows if row["recording_id"] == summary["recording_id"]]
+        if current and not arm_rule_applies(current[0]):
+            arm_setting = None  # the arm setting only applies to sit-to-stand
         view = summary.get("camera_view", current[0].get("camera_view") if current else None)
         references = select_references(rows, sources, summary["participant_id"], view)
         by_index = {row["rep_index"]: row for row in current}
@@ -146,6 +150,8 @@ class DemoAnalysis:
                 "message": "This rep preceded completion of the movement reference set.",
             }
 
+        if not arm_rule_applies(row):
+            arm_setting = None
         arm_status = None if arm_setting is None else reference_arm_status(references, arm_setting)
         if arm_status in ("mixed", "different_from_setting"):
             return {

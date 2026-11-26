@@ -13,6 +13,8 @@ import pyarrow as pa
 from .features import angle, landmark_array
 
 VERSION = "arm_position_v1"
+# The thresholds and the cue assume rising from a chair; other exercises need their own rule.
+EXERCISES = ("sit_to_stand",)
 POSITIONS = ("crossed", "hands_support", "free")
 SUPPORT_TYPES = ("thighs", "chair")
 
@@ -108,9 +110,9 @@ def classify(measured):
     return ("crossed" if all(s == "crossed" for s in upper) else "free"), None
 
 
-def compute_arm_position(frames):
-    """Measurements plus the rule's decision for one rep's frames."""
-    measured = measure_wrists(frames)
+def compute_arm_position(frames, exercise_id="sit_to_stand"):
+    """Measurements plus the rule's decision for one rep's frames; null for other exercises."""
+    measured = measure_wrists(frames) if exercise_id in EXERCISES else dict.fromkeys(MEASUREMENTS)
     position, support = classify(measured)
     return {**measured, "arm_position": position, "arm_support_type": support,
             "arm_position_version": VERSION}
