@@ -144,6 +144,18 @@ describe("walking", () => {
     expect(session.summary().reps).toHaveLength(1);
   });
 
+  it("counts a rep that ends leaning back, when the feet stayed planted", () => {
+    const { session, t } = calibrated();
+    const down = run(session, { from: t, ms: 400, make: () => pose({ knee: 90 }) });
+    // Leaning back makes the torso look shorter from the front; the feet don't move.
+    const leanBack = () => {
+      const result = pose();
+      for (const i of [0, 11, 12]) result.landmarks[0][i] = { ...result.landmarks[0][i], y: result.landmarks[0][i].y + 0.12 };
+      return result;
+    };
+    expect(run(session, { from: down.t, ms: 400, make: leanBack }).view.reps).toBe(1);
+  });
+
   it("still counts a rep that leans, looks smaller while seated, or shifts a little", () => {
     const { session, t } = calibrated();
     const down = run(session, { from: t, ms: 400, make: () => pose({ knee: 90, hipY: 0.6, hipX: 0.52, size: 0.8 }) });

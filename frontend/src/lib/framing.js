@@ -75,7 +75,12 @@ const STILL_LIMIT = 0.04; // how far the hips may drift (fraction of the picture
 const STILL_SIZE_LIMIT = 0.12; // how much bigger or smaller they may look: walking in is not standing still
 
 /** Where one person stands in the picture and how big they look, from their image landmarks. */
-export const spotOf = (p) => ({ x: (p[HIPS[0]].x + p[HIPS[1]].x) / 2, y: (p[HIPS[0]].y + p[HIPS[1]].y) / 2, torso: torsoHeight(p) });
+export const spotOf = (p) => ({
+  x: (p[HIPS[0]].x + p[HIPS[1]].x) / 2,
+  y: (p[HIPS[0]].y + p[HIPS[1]].y) / 2,
+  torso: torsoHeight(p),
+  feet: ANKLES.every((i) => seen(p[i])) ? { x: (p[ANKLES[0]].x + p[ANKLES[1]].x) / 2, y: (p[ANKLES[0]].y + p[ANKLES[1]].y) / 2 } : null,
+});
 export const stoodStill = (from, now) =>
   Math.hypot(now.x - from.x, now.y - from.y) <= STILL_LIMIT && Math.abs(now.torso / from.torso - 1) <= STILL_SIZE_LIMIT;
 

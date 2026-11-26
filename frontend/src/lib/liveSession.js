@@ -19,6 +19,7 @@ export const FINISH_AFTER_TARGET_MS = 4000; // reached the target: finish by its
 // a2/pipelines/shared/rep_screen.py (torso lengths). Prototype values.
 const MAX_SIZE_RATIO = 1.3;
 const MAX_RETURN_TORSOS = 0.5;
+const MAX_FEET_SHIFT_TORSOS = 0.35; // planted feet: leaning changes how big the torso looks, not where the feet are
 const DEFAULT_ASPECT = 16 / 9;
 
 /** The camera counter for an exercise (exercises/<id>.json "camera.counter", in lib/counters/), or null. */
@@ -40,10 +41,14 @@ function frameTime(source, now, meta) {
 const roundMs = (ms) => Math.round(ms * 1000) / 1000; // frame times
 
 function sameSpot(before, after, calibrated, aspect) {
+  const nearLaptop = after.torso / calibrated.torso > MAX_SIZE_RATIO;
+  if (before.feet && after.feet) {
+    const shift = Math.hypot((after.feet.x - before.feet.x) * aspect, after.feet.y - before.feet.y);
+    if (shift / Math.max(before.torso, after.torso) <= MAX_FEET_SHIFT_TORSOS) return !nearLaptop;
+  }
   const ratio = after.torso / before.torso;
   const moved = Math.hypot((after.x - before.x) * aspect, after.y - before.y) / before.torso;
-  return ratio <= MAX_SIZE_RATIO && ratio >= 1 / MAX_SIZE_RATIO && moved <= MAX_RETURN_TORSOS
-    && after.torso / calibrated.torso <= MAX_SIZE_RATIO; // not right up at the laptop
+  return ratio <= MAX_SIZE_RATIO && ratio >= 1 / MAX_SIZE_RATIO && moved <= MAX_RETURN_TORSOS && !nearLaptop;
 }
 
 /**

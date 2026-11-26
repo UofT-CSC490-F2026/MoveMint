@@ -212,15 +212,20 @@ class SegmentationTests(unittest.TestCase):
         self.assertEqual(standing_threshold(120.0), 130.0)
 
 
-def image_frames(path, *, seconds=2.0, fps=30):
-    """Frames from path(progress) -> (hip_x, hip_y, torso, ankle_x) in image units; ankles below the hips."""
+def image_frames(path, *, seconds=2.0, fps=30, feet_visible=True):
+    """Frames from path(progress) -> (hip_x, hip_y, torso, ankle_x[, ankle_y]) in image units.
+
+    Ankles are a torso below the hips unless ankle_y is given.
+    """
     frames = []
     for i in range(int(seconds * fps)):
-        hip_x, hip_y, torso, ankle_x = path(i / (seconds * fps - 1))
+        hip_x, hip_y, torso, ankle_x, *ankle_y = path(i / (seconds * fps - 1))
+        foot = ankle_y[0] if ankle_y else hip_y + torso
         joints = {11: (hip_x, hip_y - torso), 12: (hip_x, hip_y - torso), 23: (hip_x, hip_y), 24: (hip_x, hip_y),
-                  27: (ankle_x, hip_y + torso), 28: (ankle_x, hip_y + torso)}
+                  27: (ankle_x, foot), 28: (ankle_x, foot)}
         frames.append({"timestamp_ms": round(i * 1000 / fps), "image_landmarks": [
-            {"joint_id": j, "x": x, "y": y, "visibility": 0.9} for j, (x, y) in joints.items()]})
+            {"joint_id": j, "x": x, "y": y, "visibility": 0.9 if feet_visible or j < 27 else 0.1}
+            for j, (x, y) in joints.items()]})
     return frames
 
 
@@ -236,13 +241,37 @@ class RepScreenTests(unittest.TestCase):
                                              0.3 - 0.1 * self.dip(p), 0.5 + shift * self.dip(p)))
             self.assertIs(stays_in_place(frames), True)
 
+    @staticmethod
+    def walk(distance, across=lambda p: 0.0):
+        """A person seen by a laptop camera at hip height (focal length 1.2 picture heights):
+        hips 0.9 m, shoulders 1.4 m, ankles 0.1 m above the floor, distance(p) metres away."""
+        def path(p):
+            d, x = distance(p), 0.5 + 1.2 * across(p) / distance(p)
+            return x, 0.5, 1.2 * 0.5 / d, x, 0.5 + 1.2 * 0.8 / d
+        return path
+
     def test_walking_is_not_a_rep(self):
-        for path in (lambda p: (0.5, 0.5, 0.3 + 0.25 * p, 0.5),  # to the camera
-                     lambda p: (0.5, 0.5, 0.3 - 0.12 * p, 0.5),  # away from it
-                     lambda p: (0.2 + 0.5 * p, 0.5, 0.3, 0.2 + 0.5 * p),  # across the picture
-                     lambda p: (0.5, 0.5, 0.3 + 0.25 * self.dip(p), 0.5),  # to the camera and back
-                     lambda p: (0.2 + 0.5 * self.dip(p), 0.5, 0.3, 0.2 + 0.5 * self.dip(p))):  # across and back
+        for path in (self.walk(lambda p: 3.5 - 1.2 * p),  # a few steps to the camera
+                     self.walk(lambda p: 3 + 2 * p),  # away from it
+                     self.walk(lambda p: 3.0, lambda p: -1 + 2 * p),  # across the room
+                     self.walk(lambda p: 3.5 - 1.2 * self.dip(p)),  # to the camera and back
+                     self.walk(lambda p: 3.0, lambda p: self.dip(p))):  # across and back
             self.assertIs(stays_in_place(image_frames(path)), False)
+            # Out-of-view feet: the body's size and place still decide.
+            self.assertIs(stays_in_place(image_frames(path, feet_visible=False)), False)
+
+    def test_leaning_with_planted_feet_is_kept(self):
+        # A rep that starts leaning toward the camera looks short, then "grows" as the person
+        # straightens up; the feet never move (demo-compare-4, rep 4).
+        for start, end in ((0.2, 0.3), (0.3, 0.2)):
+            frames = image_frames(lambda p: (0.5, 0.5, start + (end - start) * p, 0.5, 0.85))
+            self.assertIs(stays_in_place(frames), True)
+
+    def test_without_feet_in_view_size_and_place_decide(self):
+        approaching = lambda p: (0.5, 0.5, 0.3 + 0.25 * p, 0.5)
+        self.assertIs(stays_in_place(image_frames(approaching, feet_visible=False)), False)
+        sitting = lambda p: (0.5, 0.5 + 0.15 * self.dip(p), 0.3 - 0.1 * self.dip(p), 0.5)
+        self.assertIs(stays_in_place(image_frames(sitting, feet_visible=False)), True)
 
     def test_seated_start_is_not_mistaken_for_approaching(self):
         frames = image_frames(lambda p: (0.5, 0.65 - 0.15 * self.dip(p), 0.2 + 0.1 * self.dip(p), 0.5))
