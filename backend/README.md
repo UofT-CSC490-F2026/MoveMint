@@ -332,6 +332,7 @@ app/main.py       FastAPI app, session routes, error handling, Mangum handler
 app/accounts.py   /api/me, patient sign-up, referral codes
 app/patient_api.py  today, results, unwell reports, emergency contact, progress
 app/clinician_api.py  patient list, patient detail, plan changes
+app/exercises.py  the exercise registry (../exercises/*.json): checked at start-up; plans only use these
 app/baselines.py  baseline rules (3 usable reps, camera exercises, locking)
 app/baseline_api.py  clinician baseline endpoints (the recording upload is in main.py)
 app/notify.py     unwell alerts: who is told, the messages, senders (off / log / aws), retries

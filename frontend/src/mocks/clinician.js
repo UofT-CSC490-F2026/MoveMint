@@ -1,6 +1,7 @@
 // Fictional patients and referral codes for the clinician screens in mock mode. None are real people.
 // Shapes match GET /api/patients, GET /api/patients/{id} and the referral-code endpoints.
 import { mockProgress } from "./progress.js";
+import { EXERCISES } from "../data/exercises.js";
 
 const iso = (date) => date.toISOString();
 const daysAgo = (n, hour = 15) => {
@@ -40,7 +41,8 @@ const PLAN = [
 
 // Which exercises each mock patient has been introduced to: everyone but Ruth (who just joined) already
 // did theirs before baselines existed. Shapes match GET /api/patients/{id}/baselines.
-export const CAMERA_EXERCISES = ["sit_to_stand"];
+// Exercises the camera can count, from the registry (exercises/*.json with camera set).
+export const CAMERA_EXERCISES = Object.values(EXERCISES).filter((e) => e.camera).map((e) => e.id);
 export const BASELINE_REPS = 3;
 
 export function mockStartingBaselines(id) {

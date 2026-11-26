@@ -1,5 +1,6 @@
 // Exercise pictograms: bold geometric figures in one consistent weight (heavy round strokes,
-// solid heads), drawn on a 64-unit grid. Add one entry per new exercise in the registry.
+// solid heads), drawn on a 64-unit grid. Add one entry per exercise in exercises/, keyed by its id;
+// until it has one, the exercise shows a plain standing figure.
 const FIGURES = {
   sit_to_stand: (
     <>
@@ -38,9 +39,16 @@ const FIGURES = {
   ),
 };
 
+// A plain standing figure, for exercises without their own drawing yet.
+const FALLBACK = (
+  <>
+    <circle cx="32" cy="10" r="5" fill="currentColor" stroke="none" />
+    <path d="M32 19v20M32 39l-7 17M32 39l7 17M20 30l12-7 12 7" />
+  </>
+);
+
 export default function Pictogram({ name, className = "", title }) {
-  const figure = FIGURES[name];
-  if (!figure) return null;
+  const figure = FIGURES[name] ?? FALLBACK;
   return (
     <svg
       viewBox="0 0 64 64"

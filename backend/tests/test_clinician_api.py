@@ -175,7 +175,11 @@ def test_empty_plan_means_rest(clinician_client, clinician, db, clock, bearer, a
     ({"items": [{"exerciseId": "calf_raise", "target": {"reps": 5, "seconds": 5}, "minutes": 2}]}, 422, "invalid_request"),
     ({"items": [{"exerciseId": "calf_raise", "target": {"reps": 5}, "minutes": 0}]}, 422, "invalid_request"),
     ({"items": [{"exerciseId": "Calf!", "target": {"reps": 5}, "minutes": 2}]}, 422, "invalid_request"),
-], ids=["past", "far", "no-target", "two-targets", "zero-minutes", "bad-id"])
+    ({"items": [{"exerciseId": "arm_circles", "target": {"reps": 5}, "minutes": 2}]}, 422, "invalid_request"),
+    ({"items": [{"exerciseId": "calf_raise", "target": {"seconds": 5}, "minutes": 2}]}, 422, "invalid_request"),
+    ({"items": [{"exerciseId": "one_leg_stand", "target": {"reps": 5}, "minutes": 2}]}, 422, "invalid_request"),
+], ids=["past", "far", "no-target", "two-targets", "zero-minutes", "bad-id", "not-in-registry", "reps-in-seconds",
+        "hold-in-reps"])
 def test_plan_validation(clinician_client, clinician, db, clock, body, status, code):
     user = make_patient(db, clinician, "Ada")
     response = clinician_client.put(f"/api/patients/{user.id}/plan", json=body)

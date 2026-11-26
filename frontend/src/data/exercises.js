@@ -1,43 +1,33 @@
-// Exercise registry. Screens read everything about an exercise from here, so adding an
-// Otago exercise means adding an entry (and a pictogram), not editing screens.
+// The exercise registry, read from exercises/*.json at the repo root: one file per exercise, shared
+// with the backend (backend/app/exercises.py checks the same files). Screens read everything about an
+// exercise from here, so adding one means adding a JSON file (and, for the camera, a counter in
+// lib/counters/), not editing screens. How to add one: exercises/README.md.
 //
-// kind:     "reps" (count repetitions) | "hold" (timed balance hold) | "walk" (steps or distance)
-// perSide:  done on the left and right separately
-// tracking: "live" = camera pose tracking and feedback exist (backend pipeline + model)
-//           "manual" = no model yet; the patient taps to count or follows a timer
-// defaultTarget: used only when today's plan cannot be loaded; the clinician's plan sets the real one
-export const EXERCISES = {
-  sit_to_stand: {
-    id: "sit_to_stand",
-    name: "Sit to stand",
-    kind: "reps",
-    perSide: false,
-    tracking: "live",
-    pictogram: "sit_to_stand",
-    defaultTarget: { reps: 10 },
-    instructions: "Sit near the front of a sturdy chair. Stand up tall, then sit down slowly.",
-  },
-  calf_raise: {
-    id: "calf_raise",
-    name: "Calf raises",
-    kind: "reps",
-    perSide: false,
-    tracking: "manual",
-    pictogram: "calf_raise",
-    defaultTarget: { reps: 10 },
-    instructions: "Hold the back of a chair. Rise up onto your toes, then lower slowly.",
-  },
-  one_leg_stand: {
-    id: "one_leg_stand",
-    name: "One leg stand",
-    kind: "hold",
-    perSide: true,
-    tracking: "manual",
-    pictogram: "one_leg_stand",
-    defaultTarget: { seconds: 10 },
-    instructions: "Hold the back of a chair. Lift one foot and balance, then switch sides.",
-  },
-};
+// Each exercise, as screens use it:
+//   id, name, bodyArea ("upper" | "lower"), kind ("reps" | "hold" | "walk"), instructions,
+//   sides ("none" | "each"), positions, loads, defaultTarget, camera ({ counter, view } or null)
+// and, worked out from those:
+//   perSide:   done on the left and right separately (sides === "each")
+//   tracking:  "live" = the camera counts it (camera is set); "manual" = tap to count or follow a timer
+//   pictogram: its drawing in components/Pictogram.jsx (a plain figure until it has one)
+const files = import.meta.glob(["../../../exercises/*.json", "!../../../exercises/*.schema.json"], { eager: true, import: "default" });
+
+function fromFile(data) {
+  const { $schema, ...exercise } = data; // eslint-disable-line no-unused-vars
+  return {
+    ...exercise,
+    perSide: exercise.sides === "each",
+    tracking: exercise.camera ? "live" : "manual",
+    pictogram: exercise.id,
+  };
+}
+
+export const EXERCISES = Object.fromEntries(
+  Object.values(files)
+    .map(fromFile)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((exercise) => [exercise.id, exercise]),
+);
 
 export function getExercise(id) {
   return EXERCISES[id] ?? null;

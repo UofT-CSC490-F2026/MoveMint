@@ -28,6 +28,7 @@ from sqlalchemy import func, select
 from .audit import record
 from .baselines import baselines_overview, current_baselines
 from .deps import ApiError, get_db, require_clinician
+from .exercises import EXERCISES, target_key
 from .models import (Alert, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
                      User)
 from .notify import alert_view
@@ -281,6 +282,12 @@ class PlanItemIn(CamelModel):
     def _one_target(self):
         if (self.target.reps is None) == (self.target.seconds is None):
             raise ValueError("target needs exactly one of reps or seconds")
+        # Only exercises in the registry (exercises/*.json), measured the way it says (reps or seconds).
+        if self.exercise_id not in EXERCISES:
+            raise ValueError(f"unknown exercise {self.exercise_id!r}")
+        key = target_key(self.exercise_id)
+        if getattr(self.target, key, None) is None:
+            raise ValueError(f"{self.exercise_id} is measured in {key}")
         return self
 
 

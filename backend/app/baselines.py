@@ -13,11 +13,12 @@ from http import HTTPStatus
 from sqlalchemy import select
 
 from .deps import ApiError
+# Exercises the camera can count: camera is set in exercises/<id>.json (the frontend has a counter for
+# each, and the pipeline processes it; tests/test_exercises.py checks both).
+from .exercises import CAMERA_EXERCISES
 from .models import Baseline, Session, User
 
 BASELINE_REPS = 3
-# Exercises the camera can count (frontend/src/lib/liveSession.js) and the pipeline can process.
-CAMERA_EXERCISES = frozenset({"sit_to_stand"})
 
 
 def current_baselines(db, patient_id):

@@ -7,21 +7,23 @@
 // the calibration and the recording begin again.
 import { checkFraming, spotOf, stoodStill } from "./framing.js";
 import { HAND_NOTICE_MS, createHandStop, handRaised } from "./handStop.js";
-import { STANDING_MIN_DEG, buildPayload, createRepCounter, kneeAngle, landmarkRows } from "./pose.js";
+import { getExercise } from "../data/exercises.js";
+import { COUNTERS } from "./counters/index.js";
+import { buildPayload, landmarkRows } from "./pose.js";
 
 export const COUNT_IN_S = 5;
 export const CALIBRATION_MS = 3000;
 export const LOST_AFTER_MS = 1500; // no single person this long = "I can't see you"
 export const FINISH_AFTER_TARGET_MS = 4000; // reached the target: finish by itself after this
-// Walking bends the knees too. A sit-to-stand ends where it began; same limits as
+// A rep ends where it began, so walking isn't counted (it bends the knees too); same limits as
 // a2/pipelines/shared/rep_screen.py (torso lengths). Prototype values.
 const MAX_SIZE_RATIO = 1.3;
 const MAX_RETURN_TORSOS = 0.5;
 const DEFAULT_ASPECT = 16 / 9;
 
-/** Rep counters by exercise. Only exercises with a live counter can be tracked by camera. */
-const COUNTERS = { sit_to_stand: createRepCounter };
-export const canTrackLive = (exerciseId) => Boolean(COUNTERS[exerciseId]);
+/** The camera counter for an exercise (exercises/<id>.json "camera.counter", in lib/counters/), or null. */
+export const counterFor = (exerciseId) => COUNTERS[getExercise(exerciseId)?.camera?.counter] ?? null;
+export const canTrackLive = (exerciseId) => Boolean(counterFor(exerciseId));
 
 /** Which frame clock to use, chosen once per recording (same order as the capture demo). */
 function timeSourceFor(meta) {
@@ -58,8 +60,9 @@ function sameSpot(before, after, calibrated, aspect) {
  * up: keep holding to stop), "handdown" (lowered before that).
  */
 export function createLiveSession({ exerciseId, target, clock = () => new Date() }) {
-  if (!canTrackLive(exerciseId)) throw new Error(`No live counter for ${exerciseId}`);
-  const counter = { make: COUNTERS[exerciseId], current: null };
+  const definition = counterFor(exerciseId);
+  if (!definition) throw new Error(`No live counter for ${exerciseId}`);
+  const counter = { make: definition.create, current: null };
   let phase = "idle";
   let frames = [];
   let t0 = null;
@@ -78,7 +81,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
   let handNoticed = false;
   let handStopped = false;
   let sessionId = null;
-  let message = "Stand tall and still beside your chair";
+  let message = definition.startMessage;
   let tone = "adjust";
   let calibration = 0;
   // The session as plain data, on the recording's clock (ms since its first frame, like the frames' t_ms).
@@ -126,7 +129,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
       phase = "calibrating";
       sessionId = crypto.randomUUID();
       counter.current = counter.make();
-      restartCalibration("Stand tall and still beside your chair");
+      restartCalibration(definition.startMessage);
       return view();
     },
 
@@ -138,7 +141,6 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
       const events = [];
       const single = result.landmarks.length === 1;
       const world = single ? result.worldLandmarks[0] : null;
-      const knee = kneeAngle(world);
 
       if (phase === "calibrating") {
         const framing = checkFraming(result);
@@ -147,9 +149,9 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
           restartCalibration(framing.message);
           return view(events);
         }
-        if (!(knee > STANDING_MIN_DEG)) {
+        if (!definition.inStartPosition(world)) {
           if (t0 !== null) events.push("recalibrate");
-          restartCalibration("Stand up tall and stay still");
+          restartCalibration(definition.notInStartMessage);
           return view(events);
         }
         const here = spotOf(result.landmarks[0]);
@@ -227,10 +229,10 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
       const here = spotOf(points);
       const aspect = meta.width > 0 && meta.height > 0 ? meta.width / meta.height : DEFAULT_ASPECT;
       const seenBefore = standUps;
-      standUps = counter.current.update(knee, t - t0);
+      standUps = counter.current.update(world, t - t0);
       const stoodUp = standUps > seenBefore;
       const inPlace = !stoodUp || sameSpot(standing, here, spot, aspect);
-      if (counter.current.state === "standing" && knee > STANDING_MIN_DEG) standing = here;
+      if (counter.current.atStart) standing = here;
       if (!inPlace) {
         message = "Go back to your spot, so I can count";
         tone = "adjust";

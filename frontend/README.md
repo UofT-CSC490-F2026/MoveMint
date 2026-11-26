@@ -31,7 +31,7 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 | `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)`, `acknowledgeUnwellReport(id, reportId)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan`, `POST .../unwell-reports/{reportId}/acknowledge` | mock unless `VITE_USE_MOCKS=false` |
 | `addNote(patientId, body)` | `POST /api/patients/{id}/notes` (notes and plan history also come with the patient detail) | mock unless `VITE_USE_MOCKS=false` |
 | `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)` | `/api/referral-codes` | mock unless `VITE_USE_MOCKS=false` |
-| `getAlertEmail()`, `setAlertEmail(email)` | `GET`/`PUT /api/me/alert-email` (clinicians; **backend endpoint in progress**) | mock unless `VITE_USE_MOCKS=false` |
+| `getAlertEmail()`, `setAlertEmail(email)` | `GET`/`PUT /api/me/alert-email` (clinicians; 422 `invalid_email` for a bad address) | mock unless `VITE_USE_MOCKS=false` |
 | `getMe()` | `GET /api/me` | mock unless `VITE_USE_MOCKS=false` |
 | `signUpPatient()` | `POST /api/patients` | mock unless `VITE_USE_MOCKS=false` |
 | `uploadSession(payload)` | `POST /api/sessions` (`backend/`) | mock unless `VITE_USE_MOCKS=false` |
@@ -270,6 +270,7 @@ field, nothing relies on colour alone.
 |---|---|
 | `auth.test.jsx` | sign in, joining with a code, idle timeout, expired sign-in |
 | `framing.test.jsx` | where to stand, laptop angle, the outline, the raised hand |
+| `exercises.test.jsx` | the exercise registry and camera counters |
 | `session.test.jsx` | an exercise session saving to `/api/results`, "I feel unwell" |
 | `screens.test.jsx` | Help and the emergency contact, time zone, Progress, forgot password |
 | `settings.test.jsx` | Settings: nav, password, alert email, new sign-in app; the Cognito and `/api` calls |
@@ -282,7 +283,8 @@ src/
   api/          the only place screens get data from (mock or real)
   auth/         who is signed in (AuthContext), sign-in providers, tokens, idle timeout
   mocks/        fictional demo data
-  data/         exercise registry: add an exercise here, not in screens
+  data/         reads the exercise registry (../exercises/*.json); screens get exercises from here
+  lib/counters/ camera counters, one per exercise the camera counts
   lib/pose.js   MediaPipe capture + payload_version "1" contract, copied from a2/demo/frontend
   components/   AppShell (header + nav), RouteLine, Pictogram, Icons, Button, AccountSettings
   pages/        Today, Session, Welcome / SignIn / Join / ForgotPassword, Progress, Help, Settings, EmergencyContact
@@ -292,9 +294,9 @@ src/
 
 ## Adding an exercise
 
-1. Add an entry to `src/data/exercises.js` (id, name, kind, perSide, tracking, instructions).
-2. Add its pictogram to `FIGURES` in `src/components/Pictogram.jsx` (64-unit grid, round strokes).
-3. Use its id in a plan (mock or real). The Today route line and Start button pick it up.
+See `../exercises/README.md`. In short: a JSON file in `exercises/` (shared with the backend), a
+pictogram in `src/components/Pictogram.jsx` (a plain figure until then) and, if the camera counts it,
+a counter in `src/lib/counters/` plus the pipeline's side. Plans, Today and tap-to-count pick it up.
 
 ## Design rules (short version)
 

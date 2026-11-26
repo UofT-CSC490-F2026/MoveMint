@@ -75,6 +75,7 @@ describe("patient detail and plan", () => {
     await user.click(screen.getByRole("button", { name: "Move One leg stand up" }));
     await user.click(screen.getByRole("button", { name: "Remove Sit to stand" }));
     await user.click(screen.getByRole("button", { name: "Add an exercise" }));
+    await user.selectOptions(screen.getAllByLabelText("Exercise").at(-1), "sit_to_stand");
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     const alert = await screen.findByRole("alert", {}, T);
     expect(alert).toHaveTextContent("Fix 1 thing below");

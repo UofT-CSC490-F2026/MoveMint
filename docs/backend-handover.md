@@ -18,13 +18,13 @@ The backend (`backend/`, build steps 1–5 of the decisions doc) runs locally an
 One FastAPI app that runs unchanged under `uvicorn` locally and on Lambda through Mangum.
 
 - **Lambda handler:** `backend.app.main.handler` (Mangum, lifespan off). The app builds its database connection and token checker on first use, so a cold start does no network calls.
-- **Code it needs:** `backend/` and `a2/pipelines/` (the session endpoints import the pipeline). Both are imported from the repo root, as `backend.app...` and `a2.pipelines...`.
+- **Code it needs:** `backend/`, `a2/pipelines/` and `exercises/` (the exercise registry, JSON) (the session endpoints import the pipeline). Both are imported from the repo root, as `backend.app...` and `a2.pipelines...`.
 - **Endpoints:** all under `/api/*`. The full list and request shapes are in `backend/README.md`.
 - **Errors:** JSON `{error, code}`. The frontend relies on real 401, 403 and 404 responses reaching the browser, which matters for CloudFront (see Frontend and CloudFront).
 
 ## Container image
 
-Use the AWS Lambda Python 3.12 base image, built from the repo root. The root `.dockerignore` ignores everything except an allowlist, so add `!backend/`, `!backend/**` and `!cognito-jwks.json` to it (its `**/tests` rule already keeps tests out). A sketch, not yet built or tested:
+Use the AWS Lambda Python 3.12 base image, built from the repo root. The root `.dockerignore` ignores everything except an allowlist, so add `!backend/`, `!backend/**`, `!exercises/`, `!exercises/**` and `!cognito-jwks.json` to it (its `**/tests` rule already keeps tests out). A sketch, not yet built or tested:
 
 ```dockerfile
 FROM public.ecr.aws/lambda/python:3.12
@@ -34,6 +34,8 @@ COPY backend/__init__.py backend/alembic.ini ${LAMBDA_TASK_ROOT}/backend/
 COPY backend/app ${LAMBDA_TASK_ROOT}/backend/app
 COPY backend/migrations ${LAMBDA_TASK_ROOT}/backend/migrations
 COPY a2/pipelines ${LAMBDA_TASK_ROOT}/a2/pipelines
+# The exercise registry, read at start-up (backend/app/exercises.py)
+COPY exercises ${LAMBDA_TASK_ROOT}/exercises
 # Cognito's public keys, downloaded at build time (see Cognito)
 COPY cognito-jwks.json ${LAMBDA_TASK_ROOT}/backend/cognito-jwks.json
 CMD ["backend.app.main.handler"]
