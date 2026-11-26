@@ -50,11 +50,8 @@ def _rounded(value):
     return round(value, 3) if isinstance(value, float) else value
 
 
-ARM_SETTINGS = ("crossed", "hands_support", "free")  # mirrors a2.pipelines.shared.arm_position.POSITIONS
-
-
 def summarize(payload, landed, silver_run, gold_paths, timings, *, analysis=None,
-              joint_flag_threshold=0.5, llm=True, arm_setting=None):
+              joint_flag_threshold=0.5, llm=True):
     """Plain-JSON view of what each stage produced for one session."""
     silver_dir = Path(silver_run) / "frontend"
     metadata = pq.read_schema(silver_dir / "recordings.parquet").metadata
@@ -102,8 +99,7 @@ def summarize(payload, landed, silver_run, gold_paths, timings, *, analysis=None
         "paths": {"landed": landed, "silver_run": str(silver_run), **gold_paths},
     }
     if analysis is not None:
-        analysis.assess(summary, gold_paths, sources, joint_flag_threshold=joint_flag_threshold, llm=llm,
-                        arm_setting=arm_setting)
+        analysis.assess(summary, gold_paths, sources, joint_flag_threshold=joint_flag_threshold, llm=llm)
     else:
         summary["form_analysis"] = {"status": "unavailable", "error": "Form analysis dependencies are unavailable on this backend.",
                                     "reference_reps_required": 3, "reference_reps_used": 0,
@@ -162,16 +158,12 @@ class Handler(BaseHTTPRequestHandler):
                 options = parse_qs(url.query)
                 threshold = float(options.get("joint_flag_threshold", ["0.5"])[0])
                 llm_value = options.get("llm", ["true"])[0]
-                # Arm checks stay off until the app sends the person's chosen arm position.
-                arm_setting = options.get("arm_position", [None])[0]
-                if (not 0 <= threshold < float("inf") or llm_value not in ("true", "false")
-                        or arm_setting not in (None, *ARM_SETTINGS)):
+                if not 0 <= threshold < float("inf") or llm_value not in ("true", "false"):
                     raise ValueError
             except ValueError:
-                return self._send(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "Use a finite nonnegative joint_flag_threshold, llm=true or false, and arm_position=" + "|".join(ARM_SETTINGS) + " (optional)"})
+                return self._send(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "Use a finite nonnegative joint_flag_threshold and llm=true or false"})
             operation = self.server.replay if url.path == "/api/replays" else self.server.process
-            status, response = operation(body, joint_flag_threshold=threshold, llm=llm_value == "true",
-                                         arm_setting=arm_setting)
+            status, response = operation(body, joint_flag_threshold=threshold, llm=llm_value == "true")
         self._send(status, response)
 
 
@@ -220,7 +212,7 @@ class DemoServer(ThreadingHTTPServer):
                 continue
         return sorted(logs, key=lambda log: datetime.fromisoformat(log["captured_at"]).timestamp(), reverse=True)
 
-    def replay(self, body, *, joint_flag_threshold=.5, llm=True, arm_setting=None):
+    def replay(self, body, *, joint_flag_threshold=.5, llm=True):
         """Replay a saved log using the expanded model and isolated references.
 
         GPT remains deferred to /api/feedback, matching the capture UI flow.
@@ -259,8 +251,7 @@ class DemoServer(ThreadingHTTPServer):
                 gold = run_gold(silver, str(output / "gold"))
                 summary = summarize(payload, str(path), silver, gold,
                                     {"replay": round(time.perf_counter()-started, 3)},
-                                    analysis=self.replay_analysis, joint_flag_threshold=joint_flag_threshold, llm=llm,
-                                    arm_setting=arm_setting)
+                                    analysis=self.replay_analysis, joint_flag_threshold=joint_flag_threshold, llm=llm)
                 summary.update(session_id=replay_id, replay_source_session_id=session_id,
                                replay_reference_policy="Saved earlier sessions from the same participant and camera view; live resets are not applied.")
                 if llm:
@@ -279,7 +270,7 @@ class DemoServer(ThreadingHTTPServer):
                 LOGGER.exception("Camera log replay failed")
                 return HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Camera log replay failed. Check the backend log for details."}
 
-    def process(self, body, *, joint_flag_threshold=0.5, llm=True, arm_setting=None):
+    def process(self, body, *, joint_flag_threshold=0.5, llm=True):
         stage, timings, landed = "land", {}, None
         with self.lock:
             try:
@@ -297,7 +288,7 @@ class DemoServer(ThreadingHTTPServer):
                 timings["gold"] = round(time.perf_counter() - started, 3)
                 stage = "assessment"
                 summary = summarize(payload, landed, silver_run, gold_paths, timings, analysis=self.analysis,
-                                    joint_flag_threshold=joint_flag_threshold, llm=llm, arm_setting=arm_setting)
+                                    joint_flag_threshold=joint_flag_threshold, llm=llm)
             except FileExistsError as exc:
                 LOGGER.warning("Rejected at %s: %s", stage, exc)
                 return HTTPStatus.CONFLICT, {"error": str(exc), "stage": stage}

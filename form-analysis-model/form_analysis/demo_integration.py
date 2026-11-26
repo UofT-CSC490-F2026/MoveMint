@@ -7,9 +7,7 @@ from typing import Protocol
 
 from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES
 
-from .arm_checks import (
-    arm_position_changed, arm_rule_applies, check_arm_position, reference_arm_status, validate_arm_setting,
-)
+from .arm_checks import arm_position_changed, arm_rule_applies, check_arm_position, reference_arm_status
 from .artifacts import load_model
 from .contracts import exercise_metadata, movement_events, rep_key
 from .errors import FeedbackError
@@ -80,19 +78,12 @@ class DemoAnalysis:
         *,
         joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD,
         llm: bool = True,
-        arm_setting: str | None = None,
     ) -> None:
-        """Attach full-precision assessments using disjoint chronological references.
-
-        arm_setting is the person's chosen arm position; None leaves arm checks off.
-        """
+        """Attach full-precision assessments using disjoint chronological references."""
         threshold = validate_joint_flag_threshold(joint_flag_threshold)
-        if arm_setting is not None:
-            validate_arm_setting(arm_setting)
         rows = load_session_features(gold_paths)
         current = [row for row in rows if row["recording_id"] == summary["recording_id"]]
-        if current and not arm_rule_applies(current[0]):
-            arm_setting = None  # the arm setting only applies to sit-to-stand
+        arms_checked = bool(current) and self._arms_checked(current[0])
         view = summary.get("camera_view", current[0].get("camera_view") if current else None)
         references = select_references(rows, sources, summary["participant_id"], view)
         by_index = {row["rep_index"]: row for row in current}
@@ -102,14 +93,12 @@ class DemoAnalysis:
             "joint_flag_threshold": threshold,
             "llm_enabled": llm,
             "reference_scope": "participant_and_camera_view",
-            "arm_setting": arm_setting,
-            "reference_arm_status": (None if arm_setting is None
-                                     else reference_arm_status(references, arm_setting)),
+            "reference_arm_status": reference_arm_status(references) if arms_checked else None,
         }
         for rep in summary["reps"]:
             row = by_index[rep["rep_index"]]
             assessment = self._assess_rep(
-                row, references, sources, threshold=threshold, llm=llm, arm_setting=arm_setting
+                row, references, sources, threshold=threshold, llm=llm
             )
             if row.get("exercise_id"):
                 assessment.setdefault("exercise_id", row["exercise_id"])
@@ -125,7 +114,6 @@ class DemoAnalysis:
         *,
         threshold: float,
         llm: bool,
-        arm_setting: str | None = None,
     ) -> dict:
         if self.model is None:
             return {"status": "unavailable", "message": self.error}
@@ -150,17 +138,15 @@ class DemoAnalysis:
                 "message": "This rep preceded completion of the movement reference set.",
             }
 
-        if not arm_rule_applies(row):
-            arm_setting = None
-        arm_status = None if arm_setting is None else reference_arm_status(references, arm_setting)
-        if arm_status in ("mixed", "different_from_setting"):
+        arms_checked = self._arms_checked(row)
+        if arms_checked and reference_arm_status(references) == "mixed":
             return {
-                "status": "reference_arm_mismatch", "reference_arm_status": arm_status,
-                "message": ("Your reference reps did not all use your chosen arm position. Reset references "
-                            "and record three reps with that arm position."),
+                "status": "reference_arm_mismatch", "reference_arm_status": "mixed",
+                "message": ("Some of your reference reps used your hands for support and some did not. Reset "
+                            "references and record three reps the way you usually stand up."),
             }
-        arm_findings = [] if arm_setting is None else check_arm_position(row, arm_setting)
-        if arm_setting is not None and arm_position_changed(row, references):
+        arm_findings = check_arm_position(row, references) if arms_checked else []
+        if arms_checked and arm_position_changed(row, references):
             # Pushing with the hands changes trunk lean and speed, so form is not compared.
             return {
                 "status": "arm_position_changed", "arm_findings": arm_findings,
@@ -174,13 +160,18 @@ class DemoAnalysis:
                 "status": "insufficient_data",
                 "message": "Required movement measurements or reference values were unavailable.",
             }
-        if arm_setting is not None:
+        if arms_checked:
             assessment["arm_findings"] = arm_findings
         if arm_findings:
             assessment["needs_review"] = True
         if assessment["status"] == "assessed" and llm:
             assessment["llm_feedback"] = {"status": "pending"}
         return assessment
+
+    @staticmethod
+    def _arms_checked(row: dict) -> bool:
+        """Arm checks run for sit-to-stand reps that carry arm-position data."""
+        return arm_rule_applies(row) and "arm_position_version" in row
 
     @staticmethod
     def _attach_movement_observations(rep: dict, row: dict) -> None:
