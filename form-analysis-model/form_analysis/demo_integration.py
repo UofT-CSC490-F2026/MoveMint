@@ -7,6 +7,7 @@ from typing import Protocol
 
 from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES
 
+from .arm_checks import arm_position_changed, check_arm_position, reference_arm_status, validate_arm_setting
 from .artifacts import load_model
 from .contracts import exercise_metadata, movement_events, rep_key
 from .errors import FeedbackError
@@ -77,9 +78,15 @@ class DemoAnalysis:
         *,
         joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD,
         llm: bool = True,
+        arm_setting: str | None = None,
     ) -> None:
-        """Attach full-precision assessments using disjoint chronological references."""
+        """Attach full-precision assessments using disjoint chronological references.
+
+        arm_setting is the person's chosen arm position; None leaves arm checks off.
+        """
         threshold = validate_joint_flag_threshold(joint_flag_threshold)
+        if arm_setting is not None:
+            validate_arm_setting(arm_setting)
         rows = load_session_features(gold_paths)
         current = [row for row in rows if row["recording_id"] == summary["recording_id"]]
         view = summary.get("camera_view", current[0].get("camera_view") if current else None)
@@ -91,11 +98,14 @@ class DemoAnalysis:
             "joint_flag_threshold": threshold,
             "llm_enabled": llm,
             "reference_scope": "participant_and_camera_view",
+            "arm_setting": arm_setting,
+            "reference_arm_status": (None if arm_setting is None
+                                     else reference_arm_status(references, arm_setting)),
         }
         for rep in summary["reps"]:
             row = by_index[rep["rep_index"]]
             assessment = self._assess_rep(
-                row, references, sources, threshold=threshold, llm=llm
+                row, references, sources, threshold=threshold, llm=llm, arm_setting=arm_setting
             )
             if row.get("exercise_id"):
                 assessment.setdefault("exercise_id", row["exercise_id"])
@@ -111,6 +121,7 @@ class DemoAnalysis:
         *,
         threshold: float,
         llm: bool,
+        arm_setting: str | None = None,
     ) -> dict:
         if self.model is None:
             return {"status": "unavailable", "message": self.error}
@@ -135,6 +146,21 @@ class DemoAnalysis:
                 "message": "This rep preceded completion of the movement reference set.",
             }
 
+        arm_status = None if arm_setting is None else reference_arm_status(references, arm_setting)
+        if arm_status in ("mixed", "different_from_setting"):
+            return {
+                "status": "reference_arm_mismatch", "reference_arm_status": arm_status,
+                "message": ("Your reference reps did not all use your chosen arm position. Reset references "
+                            "and record three reps with that arm position."),
+            }
+        arm_findings = [] if arm_setting is None else check_arm_position(row, arm_setting)
+        if arm_setting is not None and arm_position_changed(row, references):
+            # Pushing with the hands changes trunk lean and speed, so form is not compared.
+            return {
+                "status": "arm_position_changed", "arm_findings": arm_findings,
+                "needs_review": bool(arm_findings),
+                "message": "This rep used your hands differently from your reference reps, so its form was not compared.",
+            }
         try:
             assessment = self.model.predict(row, references, joint_flag_threshold=threshold)
         except (ValueError, TypeError, KeyError):
@@ -142,6 +168,10 @@ class DemoAnalysis:
                 "status": "insufficient_data",
                 "message": "Required movement measurements or reference values were unavailable.",
             }
+        if arm_setting is not None:
+            assessment["arm_findings"] = arm_findings
+        if arm_findings:
+            assessment["needs_review"] = True
         if assessment["status"] == "assessed" and llm:
             assessment["llm_feedback"] = {"status": "pending"}
         return assessment
@@ -154,6 +184,9 @@ class DemoAnalysis:
                 name: row.get(name) for name in MOVEMENT_FEATURES
             }
             rep["movement_events"] = movement_events(row)
+        if "arm_position_version" in row:
+            rep["arm_position"] = row.get("arm_position")
+            rep["arm_support_type"] = row.get("arm_support_type")
 
     def complete_feedback(self, summary: dict) -> None:
         """Generate only pending feedback; completed results stay cached in the summary."""

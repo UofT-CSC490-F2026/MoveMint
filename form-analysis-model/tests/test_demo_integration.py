@@ -261,7 +261,8 @@ class DemoIntegrationTests(unittest.TestCase):
                 response = connection.getresponse()
                 self.assertEqual(response.status, HTTPStatus.NOT_FOUND)
                 response.read()
-                for option in ("joint_flag_threshold=nan", "joint_flag_threshold=-1", "llm=invalid"):
+                for option in ("joint_flag_threshold=nan", "joint_flag_threshold=-1", "llm=invalid",
+                               "arm_position=sideways"):
                     connection.request("POST", f"/api/sessions?{option}", b"{}", {"Content-Type": "application/json"})
                     response = connection.getresponse()
                     self.assertEqual(response.status, HTTPStatus.UNPROCESSABLE_ENTITY)
