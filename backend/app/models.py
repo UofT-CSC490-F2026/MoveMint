@@ -100,9 +100,13 @@ class Patient(Base):
     """
 
     __tablename__ = "patients"
-    __table_args__ = (CheckConstraint(_in("status", PATIENT_STATUSES), name="status_valid"),)
+    __table_args__ = (CheckConstraint(_in("status", PATIENT_STATUSES), name="status_valid"),
+                      CheckConstraint("birth_year IS NULL OR birth_year BETWEEN 1900 AND 2100", name="birth_year_range"))
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    # Year of birth, asked at sign-up: clinicians see "about 78". Only the year, so the record is less
+    # identifying than a full date of birth. NULL for patients who joined before it was asked.
+    birth_year: Mapped[int | None] = mapped_column(Integer)
     clinician_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     # IANA name, e.g. America/Toronto: decides which calendar day a result counts for.
     timezone: Mapped[str] = mapped_column(String(64), default=DEFAULT_TIMEZONE, server_default=DEFAULT_TIMEZONE)

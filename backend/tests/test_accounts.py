@@ -20,7 +20,7 @@ def code(db, clinician):
 
 
 def sign_up(client, bearer, sub="sub-new", code="ABCD2345", name="Grace", **token):
-    return client.post("/api/patients", json={"referral_code": code, "first_name": name},
+    return client.post("/api/patients", json={"referral_code": code, "first_name": name, "birth_year": 1948},
                        headers=bearer(sub, **token))
 
 
@@ -61,7 +61,7 @@ def test_bad_codes(client, bearer, db, clinician, value, error):
 
 
 def test_sign_up_needs_a_token_and_a_name(client, bearer, code):
-    assert client.post("/api/patients", json={"referral_code": "ABCD2345", "first_name": "G"}).status_code == 401
+    assert client.post("/api/patients", json={"referral_code": "ABCD2345", "first_name": "G", "birth_year": 1948}).status_code == 401
     response = sign_up(client, bearer, name="   ")
     assert response.status_code == 422 and response.json()["code"] == "invalid_request"
 

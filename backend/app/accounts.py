@@ -1,7 +1,8 @@
 """Who am I, patient sign-up with a referral code, clinicians' referral codes and alert email.
 
 Sign-up flow: the patient creates a Cognito account in the app (email + password, handled by
-Cognito), then sends POST /api/patients with the code from their care team and their first name.
+Cognito), then sends POST /api/patients with the code from their care team, their first name and their
+year of birth (only the year: clinicians see their age to within a year).
 That redeems the code and creates their users row with a new random participant_id. Clinician
 accounts are created by an admin (python -m backend.app.admin add-clinician).
 
@@ -83,9 +84,14 @@ def code_view(code, patient=None):
             "patient": me_view(patient) if patient else None}
 
 
+# Adults only, and nobody older than this: anything else is almost certainly a typo.
+MIN_AGE, MAX_AGE = 18, 120
+
+
 class SignupIn(BaseModel):
     referral_code: str = Field(min_length=1, max_length=32)
     first_name: str = Field(min_length=1, max_length=100)
+    birth_year: int = Field(ge=1900, le=2100)
     # The browser's zone (Intl.DateTimeFormat().resolvedOptions().timeZone), so "today" is their day.
     timezone: str | None = Field(None, max_length=64)
 
@@ -165,6 +171,11 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_d
         raise ApiError(HTTPStatus.FORBIDDEN, "Clinician accounts can't use a patient code.", "wrong_role")
     if db.scalar(select(User.id).where(User.cognito_sub == claims["sub"])) is not None:
         raise ApiError(HTTPStatus.CONFLICT, "This account is already set up.", "already_registered")
+    age = now().year - body.birth_year
+    if not MIN_AGE <= age <= MAX_AGE:  # birthday not yet this year: a year off at most
+        message = ("MoveMint is for adults. Check the year, or ask your care team." if age < MIN_AGE
+                   else "Check the year you were born. It looks like 1948.")
+        raise ApiError(HTTPStatus.BAD_REQUEST, message, "invalid_birth_year")
     # Row lock on Postgres, so two sign-ups can't redeem the same code at once.
     code = db.scalar(select(ReferralCode).where(ReferralCode.code == normalize_code(body.referral_code))
                      .with_for_update())
@@ -182,7 +193,8 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_d
     try:
         db.flush()
         # Their clinician is whoever gave them the code.
-        db.add(Patient(user_id=user.id, clinician_id=code.clinician_id, timezone=body.timezone or DEFAULT_TIMEZONE))
+        db.add(Patient(user_id=user.id, clinician_id=code.clinician_id, timezone=body.timezone or DEFAULT_TIMEZONE,
+                       birth_year=body.birth_year))
         code.patient_id, code.redeemed_at = user.id, now()
         record(db, user, "account.created", user.id, code=code.code)
         db.commit()

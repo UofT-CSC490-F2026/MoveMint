@@ -67,6 +67,14 @@ def trend(this_week, last_week):
     return "up" if change >= TREND_STEP else "down" if change <= -TREND_STEP else "steady"
 
 
+def age(patient, now):
+    """Their age this year (from the year of birth only, so it may be one more than it is until their
+    birthday: show it as "about"), or None if they joined before it was asked."""
+    if patient.birth_year is None:
+        return None
+    return now.astimezone(ZoneInfo(patient.timezone)).year - patient.birth_year
+
+
 def own_patient(db, clinician, patient_id):
     """(user, patients row) for one of this clinician's patients, else 404."""
     row = db.get(Patient, patient_id)
@@ -200,6 +208,7 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
         before = week_before(db, user, patient, now)
         patients.append({
             "id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
+            "birthYear": patient.birth_year, "age": age(patient, now),
             # Paused or discharged: no attention reasons (nothing is expected of them), but an unwell report
             # still counts, since they can still report one.
             "reasons": attention(progress, has_plan, unacknowledged, locked) if patient.status == "active"
@@ -256,6 +265,7 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
     return {
         "asOf": now,  # when this was read: the page can say how fresh it is
         "patient": {"id": str(user.id), "firstName": user.first_name, "timezone": patient.timezone,
+                    "birthYear": patient.birth_year, "age": age(patient, now),
                     "joinedAt": as_utc(user.created_at), "status": patient.status,
                     "statusChangedAt": as_utc(patient.status_changed_at), "statusReason": patient.status_reason},
         "reasons": attention(week, bool(current), unacknowledged, locked_count(db, user.id, current))

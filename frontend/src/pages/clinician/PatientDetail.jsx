@@ -81,6 +81,11 @@ export default function PatientDetail() {
           <div>
             <h1 className="text-[2rem] font-bold tracking-[-0.01em]">{patient.firstName}</h1>
             <p className="mt-1 text-ink-soft">
+              {patient.age !== null && patient.age !== undefined && (
+                <>
+                  <span className="font-bold text-ink">About {patient.age}</span> (born {patient.birthYear}) ·{" "}
+                </>
+              )}
               Joined {formatDate(patient.joinedAt)} · last exercise {ago(progress.lastActivityAt).toLowerCase()}
               {progress.lastActivityAt && ` (${formatDateTime(progress.lastActivityAt)})`} · their time zone{" "}
               {patient.timezone}

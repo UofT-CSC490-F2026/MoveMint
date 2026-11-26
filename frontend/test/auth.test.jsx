@@ -59,12 +59,12 @@ describe("mock mode", () => {
     expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("new patient joins in 5 steps and lands on Today", async () => {
+  it("new patient joins in 6 steps and lands on Today", async () => {
     const user = userEvent.setup();
     await start();
     await user.click(await screen.findByRole("link", { name: "I have a code" }));
     expect(await heading("Enter your code")).toHaveFocus();
-    expect(screen.getByText(/Step 1 of 5/)).toBeInTheDocument();
+    expect(screen.getByText(/Step 1 of 6/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Code from your care team"), "abc");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     expect(screen.getByLabelText("Code from your care team")).toHaveAccessibleDescription(/8 letters and numbers/);
@@ -72,8 +72,21 @@ describe("mock mode", () => {
     await user.type(screen.getByLabelText("Code from your care team"), "demo-2026");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await heading("What should we call you?");
-    expect(screen.getByText(/Step 2 of 5/)).toBeInTheDocument();
+    expect(screen.getByText(/Step 2 of 6/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Your first name"), "Grace");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    expect(await heading("What year were you born?")).toHaveFocus();
+    const born = screen.getByLabelText("Year you were born");
+    expect(born).toHaveAttribute("inputmode", "numeric");
+    await user.type(born, "48");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    expect(born).toHaveAccessibleDescription(/4 numbers, like 1948/);
+    await user.clear(born);
+    await user.type(born, String(new Date().getFullYear() - 10));
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    expect(born).toHaveAccessibleDescription(/MoveMint is for adults/);
+    await user.clear(born);
+    await user.type(born, "1948");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await heading("What is your email?");
     await user.type(screen.getByLabelText("Email"), "grace@example.com");
@@ -85,7 +98,7 @@ describe("mock mode", () => {
     await user.type(screen.getByLabelText("Password"), " blue garden chair");
     await user.click(screen.getByRole("button", { name: /make my account/i }));
     await heading("Check your email");
-    expect(screen.getByText(/Step 5 of 5/)).toBeInTheDocument();
+    expect(screen.getByText(/Step 6 of 6/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Code from the email"), "123456");
     await user.click(screen.getByRole("button", { name: /check code/i }));
     expect(await heading(/Grace/)).toBeInTheDocument();
@@ -109,6 +122,8 @@ describe("mock mode", () => {
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.type(await screen.findByLabelText("Your first name", {}, { timeout: 5000 }), "Bo");
     await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Year you were born", {}, { timeout: 5000 }), "1950");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), "bo@example.com");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.type(await screen.findByLabelText("Password", {}, { timeout: 5000 }), "a long password");
@@ -121,6 +136,8 @@ describe("mock mode", () => {
     await user.type(screen.getByLabelText("Code from your care team"), "DEMO2026");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     expect(await screen.findByLabelText("Your first name", {}, { timeout: 5000 })).toHaveValue("Bo");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    expect(await screen.findByLabelText("Year you were born", {}, { timeout: 5000 })).toHaveValue("1950");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     expect(await heading(/Bo/)).toBeInTheDocument();
   });
@@ -217,10 +234,12 @@ describe("real API with a dev token", () => {
     const user = userEvent.setup();
     await start("/");
     await heading("Enter your code");
-    expect(screen.getByText(/Step 1 of 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Step 1 of 3/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Code from your care team"), "demo 2026");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.type(await screen.findByLabelText("Your first name", {}, { timeout: 5000 }), " Grace ");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Year you were born", {}, { timeout: 5000 }), "1946");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     expect(await heading(/Grace/)).toBeInTheDocument();
     // /api/me once at startup, not again on every page change.
@@ -228,7 +247,8 @@ describe("real API with a dev token", () => {
     const post = calls.find((c) => c.init.method === "POST");
     expect(post.init.headers.Authorization).toBe("Bearer tok-new");
     // The browser's zone goes with it (the tests run in America/Toronto: see vitest.config.js).
-    expect(JSON.parse(post.init.body)).toEqual({ referral_code: "DEMO2026", first_name: "Grace", timezone: "America/Toronto" });
+    expect(JSON.parse(post.init.body)).toEqual({ referral_code: "DEMO2026", first_name: "Grace", birth_year: 1946,
+      timezone: "America/Toronto" });
   });
 
   it("a code error from the backend is shown on the code step", async () => {
@@ -244,6 +264,8 @@ describe("real API with a dev token", () => {
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.type(await screen.findByLabelText("Your first name", {}, { timeout: 5000 }), "Grace");
     await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Year you were born", {}, { timeout: 5000 }), "1946");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
     await heading("Enter your code");
     expect(screen.getByLabelText("Code from your care team")).toHaveAccessibleDescription(/has expired/);
   });
@@ -258,5 +280,36 @@ describe("real API with a dev token", () => {
     const { uploadSession } = await import("../src/api/index.js");
     await act(async () => { await uploadSession({ session_id: "s" }).catch(() => {}); });
     await heading("Welcome to MoveMint");
+  });
+});
+
+describe("year of birth", () => {
+  it("the backend's refusal goes back to the year step, and the clinician sees the age", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok-new");
+    const calls = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
+      calls.push({ url, init });
+      if (url === "/api/me") return new Response(JSON.stringify({ code: "not_registered" }), { status: 403 });
+      return new Response(JSON.stringify({ error: "Check the year you were born. It looks like 1948.",
+        code: "invalid_birth_year" }), { status: 400 });
+    }));
+    const user = userEvent.setup();
+    await start("/");
+    await user.type(await screen.findByLabelText("Code from your care team", {}, { timeout: 5000 }), "DEMO2026");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Your first name", {}, { timeout: 5000 }), "Ida");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Year you were born", {}, { timeout: 5000 }), "1950");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    expect(await heading("What year were you born?")).toBeInTheDocument();
+    expect(screen.getByLabelText("Year you were born")).toHaveAccessibleDescription(/It looks like 1948/);
+  });
+
+  it("the patient page shows the age to within a year", async () => {
+    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
+    await start("/clinician/patients/00000000-0000-4000-8000-000000000011");
+    expect(await screen.findByText(`About ${new Date().getFullYear() - 1948}`, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText(/born 1948/)).toBeInTheDocument();
   });
 });

@@ -49,9 +49,11 @@ that zone, sign-up goes ahead with Toronto). Settings shows the zone in plain wo
 (Toronto, Ottawa)"), offers this computer's zone when it differs, and lets people pick a Canadian zone.
 
 Signed out, people see Welcome → Sign in, or "I have a code" → one question per screen: code, first
-name, email, password, the 6-digit code from the email. Then the referral code is redeemed
+name, year of birth, email, password, the 6-digit code from the email. Only the year of birth is asked
+(age 18–120; a mistake is explained on that step), and clinicians see "About 78 (born 1948)" on the
+patient page. Then the referral code is redeemed
 (`POST /api/patients`) and they land on Today. Someone with an account but no code yet (backend
-`not_registered`) only gets the code and name steps. Help is open to everyone; signing out is in
+`not_registered`) only gets the code, name and year steps. Help is open to everyone; signing out is in
 Settings (and on Help for someone who hasn't entered their code yet).
 
 After 15 minutes without use (`VITE_IDLE_MINUTES`) an "Are you still there?" dialog counts down 2 minutes,

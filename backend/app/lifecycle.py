@@ -119,7 +119,7 @@ def export_my_data(context=Depends(get_patient), db=Depends(get_db)):
     data = {
         "exportedAt": patient_api.utcnow(),
         "account": {"id": str(user.id), "firstName": user.first_name, "joinedAt": as_utc(user.created_at),
-                    "timezone": patient.timezone, **status_view(patient),
+                    "timezone": patient.timezone, "birthYear": patient.birth_year, **status_view(patient),
                     "clinician": person(clinician) if clinician else None},
         "emergencyContact": contact_view(patient),
         "reminder": {"time": patient.reminder_time.strftime("%H:%M") if patient.reminder_time else None,

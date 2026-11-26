@@ -192,10 +192,12 @@ describe("time zone", () => {
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.type(await screen.findByLabelText("Your first name", {}, T), "Vic");
     await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Year you were born", {}, T), "1947");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
     expect(await h1(/Vic/)).toBeInTheDocument();
     expect(posts).toEqual([
-      { referral_code: "DEMO2026", first_name: "Vic", timezone: "Europe/Atlantis" },
-      { referral_code: "DEMO2026", first_name: "Vic" },
+      { referral_code: "DEMO2026", first_name: "Vic", birth_year: 1947, timezone: "Europe/Atlantis" },
+      { referral_code: "DEMO2026", first_name: "Vic", birth_year: 1947 },
     ]);
   });
 

@@ -314,12 +314,13 @@ const CODE_ERRORS = {
 };
 
 /**
- * Finish a new patient's sign-up with their care team's code. Sends this browser's time zone so "today"
+ * Finish a new patient's sign-up with their care team's code, first name and year of birth (only the year:
+ * clinicians see the age to within a year). Sends this browser's time zone so "today"
  * is their day; if the server doesn't know that zone, it signs up without it (Toronto) rather than fail.
  * Real: POST /api/patients.
  */
-export async function signUpPatient({ referralCode, firstName }) {
-  const body = { referral_code: referralCode, first_name: firstName };
+export async function signUpPatient({ referralCode, firstName, birthYear }) {
+  const body = { referral_code: referralCode, first_name: firstName, birth_year: birthYear };
   if (!USE_MOCKS) {
     const timezone = browserTimeZone();
     if (!timezone) return request("/api/patients", { method: "POST", body });
@@ -334,6 +335,11 @@ export async function signUpPatient({ referralCode, firstName }) {
   if (data.profiles[sub]) throw new ApiError(409, "already_registered", "This account is already set up.");
   const status = MOCK_CODES[referralCode.replace(/[\s-]/g, "").toUpperCase()] ?? "invalid_code";
   if (status !== "ok") throw new ApiError(400, status, CODE_ERRORS[status]);
+  const age = new Date().getFullYear() - birthYear;
+  if (!(age >= 18 && age <= 120)) {
+    throw new ApiError(400, "invalid_birth_year", age < 18 ? "MoveMint is for adults. Check the year, or ask your care team."
+      : "Check the year you were born. It looks like 1948.");
+  }
   const profile = { id: crypto.randomUUID(), role: "patient", first_name: firstName.trim() };
   data.profiles[sub] = profile;
   saveMockAccounts(data);

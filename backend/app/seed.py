@@ -53,7 +53,7 @@ def seed(db):
     # Margaret seeded before migration 0002 already has a backfilled row with no clinician: fill it in.
     details = db.get(Patient, margaret.id)
     if details is None:
-        details = Patient(user_id=margaret.id)
+        details = Patient(birth_year=1948, user_id=margaret.id)
         db.add(details)
     if details.clinician_id is None:
         details.clinician_id = clinician.id

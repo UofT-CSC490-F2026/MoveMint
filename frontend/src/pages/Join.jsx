@@ -15,8 +15,20 @@ import { looksLikeEmail } from "./SignIn.jsx";
  * the browser's Back button works. If the code turns out to be wrong at the end, they come back to
  * the code step with the reason; their account is already made, so the other steps are skipped.
  */
-const NEW_ACCOUNT_STEPS = ["code", "name", "email", "password", "verify"];
-const CODE_ONLY_STEPS = ["code", "name"];
+const NEW_ACCOUNT_STEPS = ["code", "name", "born", "email", "password", "verify"];
+const CODE_ONLY_STEPS = ["code", "name", "born"];
+// Adults only, and nobody older than this (same limits as the backend): anything else is a typo.
+const MIN_AGE = 18;
+const MAX_AGE = 120;
+
+/** A problem with the year of birth, in plain words, or null when it's fine. */
+export function birthYearProblem(value, now = new Date()) {
+  if (!/^\d{4}$/.test(value)) return "Type the year you were born, with 4 numbers, like 1948.";
+  const age = now.getFullYear() - Number(value);
+  if (age < MIN_AGE) return "MoveMint is for adults. Check the year, or ask your care team.";
+  if (age > MAX_AGE) return "Check the year you were born. It looks like 1948.";
+  return null;
+}
 const ACCOUNT_STEPS = new Set(["email", "password", "verify"]);
 const CODE_ERRORS = new Set(["invalid_code", "code_used", "code_expired"]);
 
@@ -35,6 +47,7 @@ export default function Join() {
   const [values, setValues] = useState({
     code: "",
     name: "",
+    born: "",
     email: resume?.email ?? "",
     password: resume?.password ?? "",
     verify: "",
@@ -81,12 +94,15 @@ export default function Join() {
     setFinishing(true);
     setErrors({});
     try {
-      await auth.finishSignUp({ referralCode: normalizeCode(values.code), firstName: values.name.trim() });
+      await auth.finishSignUp({ referralCode: normalizeCode(values.code), firstName: values.name.trim(),
+        birthYear: Number(values.born.trim()) });
       // Signed in: the app switches to Today.
     } catch (error) {
       setFinishing(false);
       if (error instanceof ApiError && CODE_ERRORS.has(error.code)) {
         go("code", { error: error.message });
+      } else if (error instanceof ApiError && error.code === "invalid_birth_year") {
+        go("born", { error: error.message });
       } else {
         setErrors({ form: error.message || "Something went wrong. Please try again." });
       }
@@ -98,7 +114,7 @@ export default function Join() {
     setAccountReady(true);
     if (status === "needsCode") {
       // Came from Sign in to confirm their email: they haven't typed their code or name yet.
-      if (!normalizeCode(values.code) || !values.name.trim()) go("code", { replace: true });
+      if (!normalizeCode(values.code) || !values.name.trim() || !values.born.trim()) go("code", { replace: true });
       else await finish();
     }
     else if (status === "signedIn") navigate("/", { replace: true }); // they had already joined
@@ -119,6 +135,10 @@ export default function Join() {
         }
       }
       if (step === "name" && !value) return showError("name", "Type your first name.");
+      if (step === "born") {
+        const problem = birthYearProblem(value);
+        if (problem) return showError("born", problem);
+      }
       if (step === "email") {
         if (!value) return showError("email", "Type your email.");
         if (!looksLikeEmail(value)) return showError("email", "Check your email. It looks like name@example.com.");
@@ -270,6 +290,24 @@ const STEP_CONTENT = {
         onChange={set("name")}
         error={errors.name}
         inputClassName="max-w-xl"
+      />
+    ),
+  }),
+  born: ({ values, set, errors, inputRef }) => ({
+    title: "What year were you born?",
+    intro: "Your care team uses your age to choose exercises that suit you. We only keep the year.",
+    field: (
+      <TextField
+        ref={inputRef}
+        label="Year you were born"
+        hint="4 numbers, like 1948"
+        inputMode="numeric"
+        autoComplete="bday-year"
+        maxLength={4}
+        value={values.born}
+        onChange={set("born")}
+        error={errors.born}
+        inputClassName="tabular max-w-xs"
       />
     ),
   }),

@@ -54,7 +54,7 @@ from our `users` table, looked up by the token's `sub`.
 | Endpoint | Who | What |
 |---|---|---|
 | `GET /api/me` | anyone signed in | `{id, role, first_name}`; 403 `not_registered` if they haven't signed up |
-| `POST /api/patients` | new Cognito account | `{referral_code, first_name, timezone?}`: redeems the code, creates the patient with a random `participant_id`; `timezone` (the browser's IANA zone) defaults to `America/Toronto` |
+| `POST /api/patients` | new Cognito account | `{referral_code, first_name, birth_year, timezone?}`: redeems the code, creates the patient with a random `participant_id`; `birth_year` is required (only the year, less identifying than a date of birth); an age under 18 or over 120 is 400 `invalid_birth_year` with a plain message, and nothing is created; `timezone` (the browser's IANA zone) defaults to `America/Toronto` |
 | `POST /api/referral-codes` | clinician | new 8-character code, `{days_valid}` 1–90, default 14 |
 | `GET /api/referral-codes` | clinician | their codes with status (`active` / `redeemed` / `expired`) and patient |
 | `POST /api/referral-codes/{code}/expire` | clinician | stop an unused code from working |
@@ -146,8 +146,8 @@ codes); anyone else's patient is a 404. camelCase, ISO 8601 times, patients' own
 
 | Endpoint | What |
 |---|---|
-| `GET /api/patients` | `{asOf, windowDays: 7, patients: [{id, firstName, reasons, last7Days, lastActivityAt, lastUnwellAt, ...}]}`, most urgent first |
-| `GET /api/patients/{id}?days=28` | `patient`, `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults`, `unwellReports` and `notes`, last 10 `planHistory` |
+| `GET /api/patients` | `{asOf, windowDays: 7, patients: [{id, firstName, birthYear, age, reasons, last7Days, lastActivityAt, lastUnwellAt, ...}]}`, most urgent first |
+| `GET /api/patients/{id}?days=28` | `patient` (with `birthYear` and `age`: this year minus the year of birth, so up to one more than it is before their birthday; both `null` for patients who joined before it was asked), `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults`, `unwellReports` and `notes`, last 10 `planHistory` |
 | `POST /api/patients/{id}/unwell-reports/{reportId}/acknowledge` | Mark a report as seen → `{report, unacknowledgedUnwell}`; repeating it keeps the first acknowledgement |
 | `GET` / `POST /api/patients/{id}/notes` | Clinician notes, newest first; `POST {body}` (1–2000 characters) → 201. Add-only: no edit or delete, a correction is a new note |
 | `GET /api/patients/{id}/baselines`, `.../baselines/history`, `POST .../baselines`, `POST .../baseline-sessions` | See "Baselines" below |

@@ -111,7 +111,7 @@ def test_the_record_outlives_the_people_in_it(clinician_client, clinician, ada, 
 def test_sign_up_codes_admin_and_sessions_are_recorded(app, clinician_client, db, make_token, clock):
     code = clinician_client.post("/api/referral-codes", json={}).json()["code"]
     client = TestClient(app, headers={"Authorization": f"Bearer {make_token('sub-new')}"})
-    assert client.post("/api/patients", json={"referral_code": code, "first_name": "Bea"}).status_code == 201
+    assert client.post("/api/patients", json={"referral_code": code, "first_name": "Bea", "birth_year": 1950}).status_code == 201
     other = clinician_client.post("/api/referral-codes", json={}).json()["code"]
     clinician_client.post(f"/api/referral-codes/{other}/expire")
     clinician_client.get("/api/sessions")

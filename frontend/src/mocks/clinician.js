@@ -55,12 +55,17 @@ export function mockStartingBaselines(id) {
     note: "Already doing this exercise before baselines", approvedAt: row.joinedAt, approvedBy: null, replacedAt: null }]));
 }
 
+const BIRTH_YEARS = { Margaret: 1948, Ruth: 1951, Joan: 1944 };
+
 export function mockPatientDetail(id, days = 28) {
   const row = MOCK_PATIENTS.find((p) => p.id === id);
   if (!row) return null;
   const planned = row.reasons.includes("no_plan") ? [] : PLAN;
   return {
-    patient: { id: row.id, firstName: row.firstName, timezone: row.timezone, joinedAt: row.joinedAt },
+    patient: { id: row.id, firstName: row.firstName, timezone: row.timezone, joinedAt: row.joinedAt,
+      // Year of birth from sign-up (made up); age is this year minus it, as the backend works it out.
+      birthYear: BIRTH_YEARS[row.firstName] ?? null,
+      age: BIRTH_YEARS[row.firstName] ? new Date().getFullYear() - BIRTH_YEARS[row.firstName] : null },
     reasons: row.reasons,
     unacknowledgedUnwell: row.unacknowledgedUnwell,
     emergencyContact: row.firstName === "Margaret" ? { name: "Daniel", phone: "416-555-0142", relationship: "Son" } : null,

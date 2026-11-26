@@ -268,7 +268,7 @@ def test_sign_up_records_the_clinician(client, bearer, db, clinician):
     db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id,
                                expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
     db.commit()
-    me = client.post("/api/patients", json={"referral_code": "ABCD2345", "first_name": "Grace"},
+    me = client.post("/api/patients", json={"referral_code": "ABCD2345", "first_name": "Grace", "birth_year": 1945},
                      headers=bearer("sub-grace")).json()
     row = db.scalar(select(models.Patient).where(models.Patient.user_id == __import__("uuid").UUID(me["id"])))
     assert row.clinician_id == clinician.id and row.timezone == "America/Toronto"
@@ -325,10 +325,10 @@ def test_sign_up_takes_the_browsers_time_zone(client, bearer, db, clinician):
         db.add(models.ReferralCode(code=code, clinician_id=clinician.id,
                                    expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
     db.commit()
-    me = client.post("/api/patients", json={"referral_code": "ZONE2345", "first_name": "Vic", "timezone": "America/Vancouver"},
+    me = client.post("/api/patients", json={"referral_code": "ZONE2345", "first_name": "Vic", "birth_year": 1947, "timezone": "America/Vancouver"},
                      headers=bearer("sub-vic")).json()
     assert db.get(models.Patient, uuid.UUID(me["id"])).timezone == "America/Vancouver"
-    bad = client.post("/api/patients", json={"referral_code": "ZONE6789", "first_name": "Bo", "timezone": "Nowhere/Here"},
+    bad = client.post("/api/patients", json={"referral_code": "ZONE6789", "first_name": "Bo", "birth_year": 1947, "timezone": "Nowhere/Here"},
                       headers=bearer("sub-bo2"))
     assert bad.status_code == 422
     assert db.scalar(select(models.User).where(models.User.cognito_sub == "sub-bo2")) is None
