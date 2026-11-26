@@ -31,6 +31,7 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 | `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)`, `acknowledgeUnwellReport(id, reportId)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan`, `POST .../unwell-reports/{reportId}/acknowledge` | mock unless `VITE_USE_MOCKS=false` |
 | `addNote(patientId, body)` | `POST /api/patients/{id}/notes` (notes and plan history also come with the patient detail) | mock unless `VITE_USE_MOCKS=false` |
 | `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)` | `/api/referral-codes` | mock unless `VITE_USE_MOCKS=false` |
+| `getExerciseTrends(id, weeks)` | `GET /api/patients/{id}/exercise-trends?weeks=12` | mock unless `VITE_USE_MOCKS=false` |
 | `getAlertEmail()`, `setAlertEmail(email)` | `GET`/`PUT /api/me/alert-email` (clinicians; 422 `invalid_email` for a bad address) | mock unless `VITE_USE_MOCKS=false` |
 | `getMe()` | `GET /api/me` | mock unless `VITE_USE_MOCKS=false` |
 | `signUpPatient()` | `POST /api/patients` | mock unless `VITE_USE_MOCKS=false` |
@@ -130,6 +131,12 @@ same words.
   `loads` is true. Changing the exercise drops choices the new one doesn't allow.
 - **Patient page:** the plan and its history show the full prescription, e.g. "2 sets of 10 times ·
   Mon, Wed, Fri · 45 s rest".
+- **Each exercise, last 12 weeks** (patient page, `components/clinician/ExerciseTrends.jsx`, from
+  `getExerciseTrends()`): one bar chart per exercise of the most done in one set (on one side) each
+  week, with a summary in words ("Most in one set: 12 times (week of Nov 23), from 8 in the week of
+  Sep 14"). A week with nothing saved is a dashed gap, never a zero bar. Pointing at a week shows its
+  numbers under the chart; "Show as table" has every week: sessions, sets, total, per set, most in
+  one set, left and right for exercises done on each side, and load in kg when the clinician gave it.
 - Mock mode: `?state=withSets` on Today previews two sets of calf raises and one leg stand on the left.
 
 ## Camera exercise
@@ -254,7 +261,7 @@ own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (
 - **Referral codes:** create (7–90 days), a large-print handout to copy or print, expire with a
   confirmation. Printing shows only the handout.
 
-Not built yet: patient age, per-exercise charts over time, bulk actions.
+Not built yet: patient age, bulk actions.
 
 ## Text size, colours and accessibility
 
@@ -306,6 +313,7 @@ field, nothing relies on colour alone.
 | `settings.test.jsx` | Settings: nav, password, alert email, new sign-in app; the Cognito and `/api` calls |
 | `clinician.test.jsx` | patient list, patient detail, plan editor, referral codes |
 | `prescription.test.jsx` | prescriptions in words, Today, set-by-set sessions and rest, the plan editor's new fields |
+| `trends.test.jsx` | each exercise over time: charts, words, table, gaps, axe, the real call |
 | `prescription-camera.test.jsx` | camera sets uploaded with set_index, the plan editor's load and side |
 
 ## Structure

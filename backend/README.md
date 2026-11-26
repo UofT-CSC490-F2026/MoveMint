@@ -151,6 +151,7 @@ codes); anyone else's patient is a 404. camelCase, ISO 8601 times, patients' own
 | `POST /api/patients/{id}/unwell-reports/{reportId}/acknowledge` | Mark a report as seen → `{report, unacknowledgedUnwell}`; repeating it keeps the first acknowledgement |
 | `GET` / `POST /api/patients/{id}/notes` | Clinician notes, newest first; `POST {body}` (1–2000 characters) → 201. Add-only: no edit or delete, a correction is a new note |
 | `GET /api/patients/{id}/baselines`, `.../baselines/history`, `POST .../baselines`, `POST .../baseline-sessions` | See "Baselines" below |
+| `GET /api/patients/{id}/exercise-trends?weeks=12` | Each exercise week by week (1–52 weeks; Monday first, this week last; every week listed, empty ones with `sessions: 0` and null values): `{from, to, timezone, weeks, exercises: [{exerciseId, unit: reps or seconds, perSide, weeks: [{weekStart, sessions, sets, total, perSet, bestSet, sides: {left, right} or null, loadKg}]}]}`. `bestSet` is the most in one set on one side; `loadKg` the heaviest load prescribed that week, when given in kg; a result saved before set by set counts as one set. Current plan first, then anything else done. Audit-logged (`trends.viewed`); see `app/trends.py` |
 | `GET /api/patients/{id}/plan/history` | Every saved plan change, newest first: `{startDate, items, createdAt, author}` |
 | `PUT /api/patients/{id}/plan` | `{items: [{exerciseId, target: {reps} or {seconds}, minutes, sets?, side?, position?, load?, restSeconds?, daysOfWeek?}], startDate?}` → the plan from `startDate` (default: the patient's today; never in the past, at most a year ahead). Each item comes back with its prescription and `order` (its place in the plan). See "Prescriptions" |
 
@@ -357,6 +358,7 @@ app/notify.py     unwell alerts: who is told, the messages, senders (off / log /
 app/audit.py      the audit log and its endpoints
 app/reminders.py  daily reminders: settings and sending
 app/lifecycle.py  pause / resume / discharge, transfer, patient export and deletion
+app/trends.py     each exercise over time, week by week, for the patient page
 app/migrate.py    Lambda handler for migrations, adding clinicians, dev seed
 app/auth.py       access-token checks (Cognito, or the dev stand-in)
 app/deps.py       database session, signed-in user, role checks

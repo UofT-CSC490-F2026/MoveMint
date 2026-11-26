@@ -4,6 +4,7 @@ import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail } f
 import { getExercise } from "../../data/exercises.js";
 import { describeForClinician } from "../../lib/prescription.js";
 import AccessHistory from "./AccessHistory.jsx";
+import ExerciseTrends from "../../components/clinician/ExerciseTrends.jsx";
 import Programme from "./Programme.jsx";
 import { AlertIcon, CheckIcon } from "../../components/Icons.jsx";
 import { Flags, LoadState, SmallButton, ago, formatDate, formatDateTime, formatDay, percent } from "../../components/clinician/common.jsx";
@@ -147,6 +148,8 @@ export default function PatientDetail() {
           never filled in.
         </p>
       </section>
+
+      <ExerciseTrends patientId={patient.id} />
 
       <section aria-labelledby="results-heading" className="flex flex-col gap-3">
         <h2 id="results-heading" className="text-xl font-bold">

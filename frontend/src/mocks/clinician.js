@@ -114,3 +114,42 @@ export const MOCK_CODES_FOR_CLINICIAN = [
     patient: { id: MOCK_PATIENTS[0].id, role: "patient", first_name: "Margaret" } },
   { code: "PX3WHN9C", status: "expired", created_at: iso(daysAgo(30)), expires_at: iso(daysAgo(16)), redeemed_at: null, patient: null },
 ];
+
+/**
+ * Made-up weekly trends for the mock patients (GET /api/patients/{id}/exercise-trends): steady gains,
+ * a missed week, and nothing at all for Ruth, who just joined.
+ */
+export function mockExerciseTrends(id, weeks = 12) {
+  const row = MOCK_PATIENTS.find((p) => p.id === id);
+  if (!row) return null;
+  const monday = new Date();
+  monday.setHours(12, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const weekStart = (index) => {
+    const day = new Date(monday);
+    day.setDate(day.getDate() - 7 * (weeks - 1 - index));
+    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+  };
+  const empty = (index) => ({ weekStart: weekStart(index), sessions: 0, sets: 0, total: 0, perSet: null, bestSet: null,
+    sides: null, loadKg: null });
+  const active = row.firstName !== "Ruth" && !row.reasons.includes("no_plan");
+  const exercises = PLAN.map(({ exerciseId }, which) => {
+    const exercise = EXERCISES[exerciseId];
+    const hold = exercise.kind === "hold";
+    const perSide = exercise.sides === "each";
+    return {
+      exerciseId, unit: hold ? "seconds" : "reps", perSide,
+      weeks: Array.from({ length: weeks }, (_, index) => {
+        if (!active || index === weeks - 5 || (which === 1 && index < 3)) return empty(index); // a missed week
+        const best = 6 + Math.round((index * (hold ? 8 : 6)) / weeks);
+        const sessions = 3 + (index % 3 === 0 ? -1 : 0);
+        const sides = perSide ? { left: best * sessions, right: (best - 1) * sessions } : null;
+        const total = perSide ? sides.left + sides.right : best * sessions;
+        const sets = sessions; // one set each time; per side, both sides are in it
+        return { weekStart: weekStart(index), sessions, sets, total, perSet: Math.round((total / sets) * 10) / 10,
+          bestSet: best, sides, loadKg: null };
+      }),
+    };
+  });
+  return { from: weekStart(0), to: new Date().toISOString().slice(0, 10), timezone: row.timezone, weeks, exercises };
+}

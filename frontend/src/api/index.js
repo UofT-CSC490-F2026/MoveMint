@@ -2,7 +2,7 @@
 // endpoint yet) or real (calls /api). Swap a function to real when its endpoint exists.
 import { MOCK_CODES } from "../mocks/accounts.js";
 import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
-import { BASELINE_REPS, CAMERA_EXERCISES, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, mockPatientDetail,
+import { BASELINE_REPS, CAMERA_EXERCISES, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, mockExerciseTrends, mockPatientDetail,
   mockStartingBaselines } from "../mocks/clinician.js";
 import { mockProgress } from "../mocks/progress.js";
 import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
@@ -446,6 +446,20 @@ export async function acknowledgeUnwellReport(patientId, reportId) {
   const report = detail.unwellReports.find((r) => String(r.id) === String(reportId));
   if (!report) throw new ApiError(404, "not_found", "No such report.");
   return { report, unacknowledgedUnwell: detail.unacknowledgedUnwell };
+}
+
+/**
+ * Each exercise over time, week by week (Monday first, oldest first, this week last; every week listed):
+ * { from, to, timezone, weeks, exercises: [{ exerciseId, unit: "reps" | "seconds", perSide, weeks: [{ weekStart,
+ * sessions, sets, total, perSet, bestSet, sides: { left, right } | null, loadKg }] }] }. A week with nothing
+ * saved has sessions 0 and null values. Real: GET /api/patients/{id}/exercise-trends?weeks=N.
+ */
+export async function getExerciseTrends(id, weeks = 12) {
+  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(id)}/exercise-trends?weeks=${weeks}`);
+  await wait(MOCK_DELAY_MS);
+  const trends = mockExerciseTrends(id, weeks);
+  if (!trends) throw new ApiError(404, "not_found", "No such patient.");
+  return trends;
 }
 
 /** One patient: plan, progress, recent results, unwell reports. Real: GET /api/patients/{id}?days=N. */

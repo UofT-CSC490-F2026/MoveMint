@@ -9,6 +9,7 @@ const PHRASES = {
   "note.added": "added a care note",
   "plan.changed": "changed your exercise plan",
   "plan_history.viewed": "looked at your past plans",
+  "trends.viewed": "looked at how each exercise is going",
   "baselines.viewed": "looked at your first sessions",
   "baseline.approved": "approved a first session with you",
   "baseline.recorded": "recorded a first session with you",

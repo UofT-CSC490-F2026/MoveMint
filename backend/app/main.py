@@ -59,6 +59,7 @@ from .reminders import router as reminders_router
 from .baselines import CAMERA_EXERCISES, baseline_check, require_baseline
 from .clinician_api import own_patient, router as clinician_router
 from .patient_api import router as patient_router
+from .trends import router as trends_router
 from .auth import Auth
 from .config import Settings
 from .db import make_sessionmaker
@@ -229,6 +230,7 @@ def create_app(settings=None, processor=None, engine=None):
 
     app.include_router(accounts_router)
     app.include_router(patient_router)
+    app.include_router(trends_router)
     app.include_router(clinician_router)
     app.include_router(baseline_router)
     app.include_router(audit_router)
