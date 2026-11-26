@@ -57,6 +57,11 @@ export function mockStartingBaselines(id) {
 
 export const BIRTH_YEARS = { Margaret: 1948, Ruth: 1951, Joan: 1944 };
 
+// How each mock patient set up their daily reminder (Ruth and Walter haven't), and who has already done
+// everything today (Joan), for bulk reminders. Shapes match POST /api/reminders/bulk(/preview).
+export const MOCK_REMINDERS = { Margaret: "sms", Harold: "email", Priya: "sms", Joan: "email" };
+export const MOCK_ALL_DONE_TODAY = ["Joan"];
+
 export function mockPatientDetail(id, days = 28) {
   const row = MOCK_PATIENTS.find((p) => p.id === id);
   if (!row) return null;

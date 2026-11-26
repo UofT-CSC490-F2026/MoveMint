@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { listPatients } from "../../api/index.js";
+import BulkReminder from "../../components/clinician/BulkReminder.jsx";
 import { Flags, LoadState, SmallButton, ago, formatDate, formatDateTime, percent } from "../../components/clinician/common.jsx";
 
 const COLUMNS = [
@@ -15,6 +16,7 @@ export default function PatientList() {
   const [state, setState] = useState({ status: "loading", data: null });
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("attention");
+  const [selected, setSelected] = useState([]); // patient ids, for bulk reminders
   const notice = useLocation().state?.notice;
 
   const load = useCallback(() => {
@@ -34,6 +36,15 @@ export default function PatientList() {
     if (sort === "adherence") sorted.sort((a, b) => (a.last7Days.adherence ?? 2) - (b.last7Days.adherence ?? 2));
     return sorted; // "attention" keeps the server's order
   }, [state.data, query, sort]);
+
+  // Only patients still on the list stay selected (after a refresh, a transfer elsewhere...).
+  const known = useMemo(() => new Set((state.data?.patients ?? []).map((p) => p.id)), [state.data]);
+  const chosen = selected.filter((id) => known.has(id));
+  const toggle = (id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const shownIds = rows.map((p) => p.id);
+  const allShown = shownIds.length > 0 && shownIds.every((id) => chosen.includes(id));
+  const someShown = shownIds.some((id) => chosen.includes(id));
+  const toggleShown = () => setSelected((s) => (allShown ? s.filter((id) => !shownIds.includes(id)) : [...new Set([...s, ...shownIds])]));
 
   return (
     <div className="flex flex-col gap-6 text-base">
@@ -84,6 +95,10 @@ export default function PatientList() {
             </p>
           </div>
 
+          {state.data.patients.length > 0 && (
+            <BulkReminder selected={chosen} onClear={(keep = []) => setSelected(keep)} />
+          )}
+
           {state.data.patients.length === 0 ? (
             <div className="rounded-control border-2 border-ink/20 p-6">
               <p className="font-bold">No patients yet.</p>
@@ -100,6 +115,14 @@ export default function PatientList() {
                 <caption className="sr-only">Your patients. Sorted by {COLUMNS.find((c) => c.key === sort).label.toLowerCase()}.</caption>
                 <thead>
                   <tr className="border-b-2 border-ink">
+                    <th scope="col" className="w-12 px-3 py-2">
+                      <SelectBox
+                        label={query.trim() ? "Select all patients shown" : "Select all patients"}
+                        checked={allShown}
+                        mixed={someShown && !allShown}
+                        onChange={toggleShown}
+                      />
+                    </th>
                     <SortHeader column="name" sort={sort} setSort={setSort}>Patient</SortHeader>
                     <th scope="col" className="px-3 py-2 font-bold">Age</th>
                     <SortHeader column="attention" sort={sort} setSort={setSort}>Needs attention</SortHeader>
@@ -111,7 +134,10 @@ export default function PatientList() {
                 </thead>
                 <tbody>
                   {rows.map((p) => (
-                    <tr key={p.id} className="border-b border-ink/15 align-top">
+                    <tr key={p.id} className={`border-b border-ink/15 align-top ${chosen.includes(p.id) ? "bg-mint-pale" : ""}`}>
+                      <td className="px-3 py-3">
+                        <SelectBox label={`Select ${p.firstName}`} checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} />
+                      </td>
                       <th scope="row" className="px-3 py-3">
                         <Link to={`/clinician/patients/${p.id}`} className="text-lg font-bold text-mint">
                           {p.firstName}
@@ -158,6 +184,20 @@ export default function PatientList() {
         </>
       )}
     </div>
+  );
+}
+
+/** A 44px-tall checkbox target; mixed shows the "some selected" state on the select-all box. */
+function SelectBox({ label, checked, mixed = false, onChange }) {
+  const box = useRef(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = mixed;
+  }, [mixed]);
+  return (
+    <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+      <input ref={box} type="checkbox" checked={checked} onChange={onChange} aria-label={label}
+        className="size-5 cursor-pointer accent-[var(--color-mint)]" />
+    </label>
   );
 }
 

@@ -236,7 +236,7 @@ Once that's in, `SessionProcessor.process` passes the two lists through. That's 
 **Audit log** (`app/audit.py`, table `audit_events`):
 - **What's recorded:** every time a clinician opens a patient, their notes, plan history, baselines or
   access history; every list of patients or sessions; every change by anyone (plan, note, baseline,
-  acknowledgement, clinic recording, referral codes, contact, time zone, reminder, display settings,
+  acknowledgement, clinic recording, referral codes, contact, time zone, reminder settings, each reminder a clinician sends, display settings,
   status, transfer, export, account deletion); unwell reports; admin commands.
 - **Not recorded:** a patient reading their own Today or progress.
 - **What each event holds:** who (id and role), whose data, the action (for example `patient.viewed`,
@@ -255,6 +255,19 @@ Once that's in, `SessionProcessor.process` passes the two lists through. That's 
   exercises, or while paused or discharged.
 - Uses `NOTIFY_MODE` like alerts; with it off, nothing is sent or marked sent. A failed send is tried
   again on the next run.
+
+**Bulk reminders** (`app/bulk_reminders.py`), from the clinician's patient list:
+- `POST /api/reminders/bulk/preview` `{patientIds}`: who would get one (`willSend`, with channel) and who
+  won't (`skipped`, with a reason). Sends nothing.
+- `POST /api/reminders/bulk` `{patientIds}`: checks everyone again, sends, and returns each outcome
+  (`sent` / `failed` / `not_sent` when `NOTIFY_MODE` is off) plus counts.
+- **The patient's own daily reminder, sent now:** same message, their channel and address. Destinations
+  are never returned to the clinician.
+- **Skipped:** `no_reminder` (none set up), `paused`, `discharged`, `nothing_today`, `reminded_today`
+  (their daily one or an earlier bulk send already went today), `not_found` (not this clinician's
+  patient; no name given). Up to 500 ids per request.
+- A sent one counts as today's, so the scheduled one doesn't follow. Each one tried is audited as
+  `reminder.sent` with the channel and outcome.
 
 **Patient lifecycle** (`app/lifecycle.py`):
 - **Status:** `POST /api/patients/{id}/pause|resume|discharge` with an optional `{reason}`. Patients
@@ -361,6 +374,7 @@ app/baseline_api.py  clinician baseline endpoints (the recording upload is in ma
 app/notify.py     unwell alerts: who is told, the messages, senders (off / log / aws), retries
 app/audit.py      the audit log and its endpoints
 app/reminders.py  daily reminders: settings and sending
+app/bulk_reminders.py  reminders a clinician sends now to patients picked on the list
 app/lifecycle.py  pause / resume / discharge, transfer, patient export and deletion
 app/trends.py     each exercise over time, week by week, for the patient page
 app/birth_year.py year of birth: the sign-up check, and changing it later (patient or clinician)

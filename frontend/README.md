@@ -29,6 +29,7 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 | `getProgress(days)` | `GET /api/me/progress` | mock unless `VITE_USE_MOCKS=false` |
 | `getTimeZone()`, `setTimeZone(zone)` | from `GET /api/today`; `PUT /api/me/timezone` | mock unless `VITE_USE_MOCKS=false` |
 | `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)`, `acknowledgeUnwellReport(id, reportId)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan`, `POST .../unwell-reports/{reportId}/acknowledge` | mock unless `VITE_USE_MOCKS=false` |
+| `previewBulkReminders(ids)`, `sendBulkReminders(ids)` | `POST /api/reminders/bulk/preview`, `POST /api/reminders/bulk` (clinicians; see Bulk reminders below) | mock unless `VITE_USE_MOCKS=false` |
 | `addNote(patientId, body)` | `POST /api/patients/{id}/notes` (notes and plan history also come with the patient detail) | mock unless `VITE_USE_MOCKS=false` |
 | `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)` | `/api/referral-codes` | mock unless `VITE_USE_MOCKS=false` |
 | `getExerciseTrends(id, weeks)` | `GET /api/patients/{id}/exercise-trends?weeks=12` | mock unless `VITE_USE_MOCKS=false` |
@@ -158,6 +159,19 @@ same words.
   the first one: "Your exercises are ready") and the change started in the last week: who changed it
   and from when ("Lee, your clinician, updated your exercises. The new plan started today."). "Got it"
   hides it on this device (`localStorage`); from `GET /api/today`'s `planChange`.
+
+## Bulk reminders
+
+On the patient list (`components/clinician/BulkReminder.jsx`), tick patients (the header box selects
+everyone shown; with a search, only the matches), then **Send reminder…**. The check lists who will get
+one and how ("Margaret, by text") and who won't and why: hasn't set up a daily reminder, paused,
+discharged, nothing left to do today, already had a reminder today, or no longer your patient. Nothing
+is sent until **Yes, send N reminders**. Each patient gets their own daily reminder, by the channel and
+to the address they chose; it counts as today's, so the scheduled one doesn't follow. The result says
+how many went out; any that failed stay selected to try again. When the server's `NOTIFY_MODE` is
+`off` or `log`, the check says nothing will reach patients. Every reminder is in the patient's access
+history ("Sent a reminder"). Mock mode: Margaret, Harold and Priya have reminders, Ruth and Walter
+don't, and Joan has done everything today.
 
 ## Camera exercise
 

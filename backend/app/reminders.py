@@ -8,6 +8,7 @@ A patient gets at most one a day, between their time and SEND_WINDOW after it (s
 doesn't text at midnight), and only when there's something to do today: not on a rest day, not once
 everything is done, not for exercises still waiting to be introduced in clinic. Sent with the same
 NOTIFY_MODE as unwell alerts (notify.py); with it off, nothing is sent or marked sent.
+Clinicians can also send this reminder now, to patients they pick (bulk_reminders.py).
 """
 
 from dataclasses import dataclass

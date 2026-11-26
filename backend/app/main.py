@@ -56,6 +56,7 @@ from .baseline_api import router as baseline_router
 from .audit import record, router as audit_router
 from .lifecycle import router as lifecycle_router
 from .reminders import router as reminders_router
+from .bulk_reminders import router as bulk_reminders_router
 from .baselines import CAMERA_EXERCISES, baseline_check, require_baseline
 from .clinician_api import own_patient, router as clinician_router
 from .patient_api import router as patient_router
@@ -237,6 +238,7 @@ def create_app(settings=None, processor=None, engine=None):
     app.include_router(baseline_router)
     app.include_router(audit_router)
     app.include_router(reminders_router)
+    app.include_router(bulk_reminders_router)
     app.include_router(lifecycle_router)
 
     @app.get("/api/sessions")

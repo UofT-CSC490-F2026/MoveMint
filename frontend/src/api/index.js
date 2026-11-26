@@ -2,7 +2,7 @@
 // endpoint yet) or real (calls /api). Swap a function to real when its endpoint exists.
 import { MOCK_CODES } from "../mocks/accounts.js";
 import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
-import { BASELINE_REPS, BIRTH_YEARS, CAMERA_EXERCISES, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, mockExerciseTrends, mockPatientDetail,
+import { BASELINE_REPS, BIRTH_YEARS, CAMERA_EXERCISES, MOCK_ALL_DONE_TODAY, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, MOCK_REMINDERS, mockExerciseTrends, mockPatientDetail,
   mockStartingBaselines } from "../mocks/clinician.js";
 import { mockProgress } from "../mocks/progress.js";
 import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
@@ -459,6 +459,60 @@ export async function listPatients() {
         trend: mockTrend(p.last7Days.adherence, previous) };
     });
   return { asOf: new Date().toISOString(), windowDays: 7, patients };
+}
+
+// Bulk reminders. Skip reasons, in the order they're listed: the ones a clinician might act on first.
+const SKIP_ORDER = ["no_reminder", "paused", "discharged", "nothing_today", "reminded_today", "not_found"];
+const localDay = () => new Date().toLocaleDateString("en-CA");
+
+function mockAssess(clinic, patientIds) {
+  const today = localDay();
+  return [...new Set(patientIds)].map((id) => {
+    const p = MOCK_PATIENTS.find((row) => row.id === id && !(clinic.transferred ?? []).includes(row.id));
+    if (!p) return { id, firstName: null, reason: "not_found" };
+    const status = clinic.statuses?.[id]?.status ?? "active";
+    const channel = MOCK_REMINDERS[p.firstName];
+    const base = { id, firstName: p.firstName };
+    if (status !== "active") return { ...base, reason: status };
+    if (!channel) return { ...base, reason: "no_reminder" };
+    if (clinic.reminded?.[id] === today) return { ...base, reason: "reminded_today" };
+    if (MOCK_ALL_DONE_TODAY.includes(p.firstName) || !p.last7Days.planned) return { ...base, reason: "nothing_today" };
+    return { ...base, channel, exercises: 3, minutes: 7 };
+  });
+}
+
+const skippedOnly = (entries) => entries.filter((e) => e.reason)
+  .sort((a, b) => SKIP_ORDER.indexOf(a.reason) - SKIP_ORDER.indexOf(b.reason) || (a.firstName ?? "").localeCompare(b.firstName ?? ""));
+
+/**
+ * Who would get a reminder now, and who won't and why. Sends nothing. Resolves to
+ * { asOf, notifyMode, willSend: [{ id, firstName, channel, exercises, minutes }], skipped: [{ id, firstName, reason }] };
+ * reason is no_reminder | paused | discharged | nothing_today | reminded_today | not_found.
+ * Real: POST /api/reminders/bulk/preview.
+ */
+export async function previewBulkReminders(patientIds) {
+  if (!USE_MOCKS) return request("/api/reminders/bulk/preview", { method: "POST", body: { patientIds } });
+  await wait(MOCK_DELAY_MS);
+  const entries = mockAssess(readClinic(), patientIds);
+  return { asOf: new Date().toISOString(), notifyMode: "mock", willSend: entries.filter((e) => !e.reason), skipped: skippedOnly(entries) };
+}
+
+/**
+ * Send each chosen patient their daily reminder now (everyone is checked again first). Resolves to
+ * { asOf, notifyMode, results: [{ id, firstName, channel, outcome: sent | failed | not_sent }], skipped, counts }.
+ * Real: POST /api/reminders/bulk.
+ */
+export async function sendBulkReminders(patientIds) {
+  if (!USE_MOCKS) return request("/api/reminders/bulk", { method: "POST", body: { patientIds } });
+  await wait(MOCK_DELAY_MS);
+  const clinic = readClinic();
+  const entries = mockAssess(clinic, patientIds);
+  const results = entries.filter((e) => !e.reason).map(({ id, firstName, channel }) => ({ id, firstName, channel, outcome: "sent" }));
+  clinic.reminded = { ...(clinic.reminded ?? {}), ...Object.fromEntries(results.map((r) => [r.id, localDay()])) };
+  writeClinic(clinic);
+  const skipped = skippedOnly(entries);
+  return { asOf: new Date().toISOString(), notifyMode: "mock", results, skipped,
+    counts: { sent: results.length, failed: 0, not_sent: 0, skipped: skipped.length } };
 }
 
 /**

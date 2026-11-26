@@ -6,7 +6,7 @@ Endpoints record events with record(); the events are read with:
 
 Recorded: clinicians opening a patient (detail, notes, plan history, baselines, the audit log itself),
 listing patients or sessions, and every change (plan, note, acknowledgement, baseline, clinic recording,
-referral codes, their alert email); patients changing their details, reporting feeling unwell, exporting or deleting their
+referral codes, their alert email) and each reminder a clinician sends; patients changing their details, reporting feeling unwell, exporting or deleting their
 data; admin commands. Not recorded: a patient reading their own Today or progress, which isn't access
 by someone else.
 """
@@ -52,6 +52,7 @@ ACTIONS = {
     "plan.changed": "Changed the plan",
     "plan_history.viewed": "Looked at the plan history",
     "reminder.changed": "Changed the daily reminder",
+    "reminder.sent": "Sent a reminder",
     "sessions.listed": "Looked at camera sessions",
     "timezone.changed": "Changed the time zone",
     "trends.viewed": "Looked at each exercise over time",
