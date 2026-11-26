@@ -100,8 +100,10 @@ Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `un
 
 **"I feel unwell" alerts** (`app/notify.py`):
 - **Who is told:**
-  - The patient's clinician, by email to `users.alert_email`. It's set with
-    `admin add-clinician ... --email`; running that again updates it.
+  - The patient's clinician, by email to `users.alert_email`. Clinicians set it themselves in
+    Settings (`GET`/`PUT /api/me/alert-email`, `{email}`; patients get 403; a bad address gets 422
+    `invalid_email`; each change is audit-logged with the old and new address). An admin can also set
+    it with `admin add-clinician ... --email`; running that again updates it.
   - The emergency contact, by text, only if the patient agreed (`textWhenUnwell`).
 - **What they're told:** the clinician's email says when it happened, during which exercise, the
   patient's note, the emergency contact's details, and to acknowledge it in MoveMint. The text only

@@ -1,9 +1,12 @@
-"""Who am I, patient sign-up with a referral code, and clinicians' referral codes.
+"""Who am I, patient sign-up with a referral code, clinicians' referral codes and alert email.
 
 Sign-up flow: the patient creates a Cognito account in the app (email + password, handled by
 Cognito), then sends POST /api/patients with the code from their care team and their first name.
 That redeems the code and creates their users row with a new random participant_id. Clinician
 accounts are created by an admin (python -m backend.app.admin add-clinician).
+
+  GET /api/me/alert-email   clinician: {email} where "I feel unwell" alerts go (null: none, not emailed)
+  PUT /api/me/alert-email   clinician: {email} change it; audit-logged with the old and new address
 """
 
 from datetime import datetime, timedelta, timezone
@@ -28,6 +31,8 @@ router = APIRouter(prefix="/api")
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
 DEFAULT_DAYS_VALID = 14
+# Same check as admin add-clinician and reminders: something@something.something, no spaces.
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def now():
@@ -100,6 +105,11 @@ class SignupIn(BaseModel):
         return value
 
 
+class AlertEmailIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    email: str = Field(max_length=254)
+
+
 class CodeIn(BaseModel):
     days_valid: int = Field(DEFAULT_DAYS_VALID, ge=1, le=90)
 
@@ -126,6 +136,27 @@ def set_display(body: DisplayIn, user=Depends(get_current_user), db=Depends(get_
            textSize=user.display_text_size, contrast=user.display_contrast)
     db.commit()
     return display_view(user)
+
+
+@router.get("/me/alert-email")
+def get_alert_email(clinician=Depends(require_clinician)):
+    return {"email": clinician.alert_email}
+
+
+@router.put("/me/alert-email")
+def set_alert_email(body: AlertEmailIn, clinician=Depends(require_clinician), db=Depends(get_db)):
+    """Where their patients' unwell alerts are emailed. Lower-cased, so the same inbox isn't two addresses.
+    It can't be cleared here: with none, alerts aren't emailed at all (admin can, if ever needed)."""
+    email = body.email.strip().lower()
+    if not EMAIL.fullmatch(email):
+        raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "That doesn't look like an email address. Check it and try again.",
+                       "invalid_email")
+    if email != clinician.alert_email:
+        # Both addresses: if alerts are ever sent somewhere unexpected, this shows when and by whom.
+        record(db, clinician, "alert_email.changed", previous=clinician.alert_email, email=email)
+        clinician.alert_email = email
+        db.commit()
+    return {"email": clinician.alert_email}
 
 
 @router.post("/patients", status_code=HTTPStatus.CREATED)
