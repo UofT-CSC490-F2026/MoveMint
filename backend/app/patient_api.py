@@ -38,7 +38,8 @@ from .audit import record
 from .baselines import current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_current_user, get_db, require_patient
 from .notify import alert_view, deliver, get_sender, queue_unwell_alerts
-from .models import DAYS, DEFAULT_TIMEZONE, MAX_SETS, ExerciseResult, Patient, PlanItem, Session, UnwellReport, User, known_timezone
+from .models import (DAYS, DEFAULT_TIMEZONE, MAX_SETS, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
+                     User, known_timezone)
 
 router = APIRouter(prefix="/api")
 
@@ -313,7 +314,28 @@ def today_view(db, user, patient, now):
             entry["result"] = result_view(result)
         plan.append(entry)
     return {"date": day.isoformat(), "timezone": patient.timezone,
-            "patient": {"firstName": user.first_name}, "plan": plan}
+            "patient": {"firstName": user.first_name}, "plan": plan, "planChange": recent_plan_change(db, user.id, day)}
+
+
+# Today mentions a plan change for this long after it starts, so a patient who skips a few days still sees it.
+PLAN_CHANGE_SHOWN_DAYS = 7
+
+
+def recent_plan_change(db, patient_id, day):
+    """The latest plan change that has started, if it started in the last week: {id, startDate, changedAt,
+    by: {firstName} | null, first: true when it was their first plan}. None otherwise. The app shows it
+    until the patient says "Got it" (remembered on their device, by id)."""
+    change = db.scalar(select(PlanChange).where(
+        PlanChange.patient_id == patient_id, PlanChange.start_date <= day,
+        PlanChange.start_date > day - timedelta(days=PLAN_CHANGE_SHOWN_DAYS))
+        .order_by(PlanChange.start_date.desc(), PlanChange.created_at.desc(), PlanChange.id.desc()).limit(1))
+    if change is None:
+        return None
+    author = db.get(User, change.author_id) if change.author_id else None
+    first = db.scalar(select(PlanChange.id).where(PlanChange.patient_id == patient_id, PlanChange.id < change.id)
+                      .limit(1)) is None
+    return {"id": change.id, "startDate": change.start_date.isoformat(), "changedAt": as_utc(change.created_at),
+            "by": {"firstName": author.first_name} if author else None, "first": first}
 
 
 STATUS_MESSAGES = {

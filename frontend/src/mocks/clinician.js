@@ -55,7 +55,7 @@ export function mockStartingBaselines(id) {
     note: "Already doing this exercise before baselines", approvedAt: row.joinedAt, approvedBy: null, replacedAt: null }]));
 }
 
-const BIRTH_YEARS = { Margaret: 1948, Ruth: 1951, Joan: 1944 };
+export const BIRTH_YEARS = { Margaret: 1948, Ruth: 1951, Joan: 1944 };
 
 export function mockPatientDetail(id, days = 28) {
   const row = MOCK_PATIENTS.find((p) => p.id === id);

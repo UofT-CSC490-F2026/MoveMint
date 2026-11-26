@@ -96,11 +96,12 @@ export default function PatientList() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[44rem] border-collapse text-left">
+              <table className="w-full min-w-[48rem] border-collapse text-left">
                 <caption className="sr-only">Your patients. Sorted by {COLUMNS.find((c) => c.key === sort).label.toLowerCase()}.</caption>
                 <thead>
                   <tr className="border-b-2 border-ink">
                     <SortHeader column="name" sort={sort} setSort={setSort}>Patient</SortHeader>
+                    <th scope="col" className="px-3 py-2 font-bold">Age</th>
                     <SortHeader column="attention" sort={sort} setSort={setSort}>Needs attention</SortHeader>
                     <SortHeader column="last" sort={sort} setSort={setSort}>Last exercise</SortHeader>
                     <SortHeader column="adherence" sort={sort} setSort={setSort}>This week</SortHeader>
@@ -121,6 +122,16 @@ export default function PatientList() {
                           </span>
                         )}
                       </th>
+                      <td className="tabular px-3 py-3">
+                        {p.age === null || p.age === undefined ? (
+                          <span className="text-ink-soft">Not given</span>
+                        ) : (
+                          <>
+                            about {p.age}
+                            <span className="sr-only"> (born {p.birthYear})</span>
+                          </>
+                        )}
+                      </td>
                       <td className="px-3 py-3">
                         <Flags reasons={p.reasons} unacknowledged={p.unacknowledgedUnwell} />
                       </td>

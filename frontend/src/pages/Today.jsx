@@ -115,6 +115,9 @@ export default function Today() {
       )}
       {state.status === "error" && <LoadError onRetry={load} />}
       {state.status === "ready" && state.data.programme && <ProgrammeMessage programme={state.data.programme} />}
+      {state.status === "ready" && !state.data.programme && state.data.planChange && (
+        <PlanChanged change={state.data.planChange} />
+      )}
       {state.status === "ready" && !state.data.programme && <Plan plan={plan} done={done} open={open} name={name} />}
       {state.status === "ready" && missingYear && <AddBirthYear />}
     </div>
@@ -260,6 +263,61 @@ function AddBirthYear() {
       </p>
       <Button to="/settings#birth-year" variant="secondary">
         Add my year of birth
+      </Button>
+    </section>
+  );
+}
+
+const SEEN_KEY = "movemint.planChangeSeen";
+
+function seenChange() {
+  try {
+    return localStorage.getItem(SEEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** "The new plan started today" / "on Monday, November 24". */
+function startedWhen(startDate) {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  if (startDate === today) return "today";
+  const day = new Date(`${startDate}T12:00:00`);
+  return `on ${day.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}`;
+}
+
+/**
+ * When the care team changed the plan (or set up the first one), Today says so above the plan until the
+ * patient presses "Got it". Remembered on this device only; the server shows it for a week after it starts.
+ */
+function PlanChanged({ change }) {
+  const [hidden, setHidden] = useState(() => seenChange() === String(change.id));
+  if (hidden) return null;
+  const who = change.by?.firstName ? `${change.by.firstName}, your clinician,` : "Your care team";
+  const dismiss = () => {
+    try {
+      localStorage.setItem(SEEN_KEY, String(change.id));
+    } catch {
+      // not remembered: it shows again next time
+    }
+    setHidden(true);
+  };
+  return (
+    <section aria-labelledby="plan-changed-heading"
+      className="flex max-w-4xl flex-col items-start gap-3 rounded-control border-4 border-mint bg-mint-pale p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 id="plan-changed-heading" className="text-title font-bold">
+          {change.first ? "Your exercises are ready" : "Your plan has changed"}
+        </h2>
+        <p className="mt-1 text-lead [text-wrap:pretty]">
+          {change.first
+            ? `${who} set up your exercises. They started ${startedWhen(change.startDate)}.`
+            : `${who} updated your exercises. The new plan started ${startedWhen(change.startDate)}. Some days may have different exercises.`}
+        </p>
+      </div>
+      <Button variant="secondary" onClick={dismiss} className="shrink-0">
+        Got it
       </Button>
     </section>
   );

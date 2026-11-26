@@ -152,6 +152,12 @@ same words.
   numbers under the chart; "Show as table" has every week: sessions, sets, total, per set, most in
   one set, left and right for exercises done on each side, and load in kg when the clinician gave it.
 - Mock mode: `?state=withSets` on Today previews two sets of calf raises and one leg stand on the left.
+  Mock Today follows days of the week like the server: `?state=planChanged` puts calf raises on another
+  day (so they aren't listed) and shows the plan-changed note.
+- **"Your plan has changed"** on Today, above the plan, when the care team changed the plan (or set up
+  the first one: "Your exercises are ready") and the change started in the last week: who changed it
+  and from when ("Lee, your clinician, updated your exercises. The new plan started today."). "Got it"
+  hides it on this device (`localStorage`); from `GET /api/today`'s `planChange`.
 
 ## Camera exercise
 
@@ -253,7 +259,8 @@ own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (
 `clinician-dashboard-ux` skill).
 
 - **Patients:** the list sorted by who needs attention, with the reason in words (felt unwell, no
-  activity, low adherence, no plan); search by name and sort by column.
+  activity, low adherence, no plan); search by name and sort by column. An Age column shows "about 78"
+  from the year of birth, or "Not given".
 - **Patient detail:** unwell reports, each saying what was sent: the email to the clinician and the
   text to the emergency contact, each sent, or not sent and why. Each has an Acknowledge button (the "Felt unwell" flag stays
   until every report is acknowledged, and shows how many are left), today's and upcoming plan with

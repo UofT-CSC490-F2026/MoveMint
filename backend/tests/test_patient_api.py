@@ -49,7 +49,8 @@ def statuses(today):
 
 def test_rest_day(patient_client, clock):
     today = patient_client.get("/api/today").json()
-    assert today == {"date": "2026-11-23", "timezone": "America/Toronto", "patient": {"firstName": "Ada"}, "plan": []}
+    assert today == {"date": "2026-11-23", "timezone": "America/Toronto", "patient": {"firstName": "Ada"}, "plan": [],
+                     "planChange": None}
 
 
 def test_today_matches_the_mock_shape(patient_client, plan, clock):

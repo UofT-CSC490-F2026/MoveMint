@@ -1,6 +1,14 @@
 // Fictional demo data. "Margaret" is not a real patient.
 // The backend has no users, plans or adherence yet, so the Today screen is fully mocked.
 
+const DAY_IDS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+/** Tomorrow's day of the week, e.g. "fri": a day that isn't today. */
+const otherDay = () => DAY_IDS[(new Date().getDay() + 7) % 7];
+const localDate = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+};
+
 // Each item has its prescription, like GET /api/today (see lib/prescription.js).
 const item = (exerciseId, target, minutes, prescription = {}) => ({ exerciseId, target, minutes, sets: 1, side: null,
   position: null, load: null, restSeconds: null, daysOfWeek: null, ...prescription });
@@ -41,6 +49,13 @@ export const TODAY_STATES = {
     { ...baseItems[0], sets: 2, restSeconds: 5, status: "next" },
     { ...baseItems[2], side: "left", status: "later" },
   ] },
+  // Days of the week: calf raises only on another day (so not listed today), and a note that the plan
+  // changed today (GET /api/today's planChange).
+  planChanged: { patient: { firstName: "Margaret" }, plan: [
+    { ...baseItems[0], daysOfWeek: [otherDay()], status: "later" },
+    { ...baseItems[1], status: "next" },
+    { ...baseItems[2], status: "later" },
+  ], planChange: { id: 7, startDate: localDate(), changedAt: new Date().toISOString(), by: { firstName: "Lee" }, first: false } },
   // Paused by the care team (GET /api/today returns no plan and says why).
   paused: { patient: { firstName: "Margaret" }, plan: [],
     programme: { status: "paused", message: "Your programme is paused. Your care team will let you know when to start again." } },

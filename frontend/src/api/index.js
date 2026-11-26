@@ -2,7 +2,7 @@
 // endpoint yet) or real (calls /api). Swap a function to real when its endpoint exists.
 import { MOCK_CODES } from "../mocks/accounts.js";
 import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
-import { BASELINE_REPS, CAMERA_EXERCISES, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, mockExerciseTrends, mockPatientDetail,
+import { BASELINE_REPS, BIRTH_YEARS, CAMERA_EXERCISES, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, mockExerciseTrends, mockPatientDetail,
   mockStartingBaselines } from "../mocks/clinician.js";
 import { mockProgress } from "../mocks/progress.js";
 import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
@@ -99,7 +99,7 @@ function restatus(plan) {
  * result? }] }: only the exercises scheduled that day, each with its prescription (lib/prescription.js). Real: GET /api/today (the patient's
  * own day). "locked": their care team hasn't introduced it in clinic yet, so it can't be done at home
  * (saving it is refused with code "needs_baseline"). ?state=someLocked or newPatient previews it; ?state=withSets
- * previews sets and a chosen side.
+ * previews sets and a chosen side; ?state=planChanged an exercise on another day and "Your plan has changed".
  */
 export async function getToday() {
   if (!USE_MOCKS) return request("/api/today");
@@ -107,7 +107,22 @@ export async function getToday() {
   const requested = new URLSearchParams(window.location.search).get("state");
   if (requested === "error") throw new Error("Mock network error");
   if (TODAY_STATES[requested]) writeStore(structuredClone(TODAY_STATES[requested]));
-  return structuredClone(readStore());
+  return todayView(readStore());
+}
+
+const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+/** Indexes (in the stored plan) of the items scheduled today: no days chosen, or today among them. */
+function scheduledToday(plan) {
+  const today = WEEKDAYS[(new Date().getDay() + 6) % 7];
+  return plan.map((item, index) => (!item.daysOfWeek?.length || item.daysOfWeek.includes(today) ? index : -1))
+    .filter((index) => index >= 0);
+}
+
+/** Like GET /api/today: only today's exercises, the first not done "next". */
+function todayView(data) {
+  const plan = scheduledToday(data.plan).map((index) => data.plan[index]);
+  return structuredClone({ planChange: null, ...data, plan: restatus(plan) });
 }
 
 /**
@@ -122,7 +137,8 @@ export async function saveExerciseResult(result) {
   if (!USE_MOCKS) return request("/api/results", { method: "POST", body: result });
   await wait(MOCK_DELAY_MS);
   const data = structuredClone(readStore());
-  const item = data.plan[result.planIndex];
+  // planIndex is the place in today's list (as getToday showed it), not in the whole plan.
+  const item = data.plan[scheduledToday(data.plan)[result.planIndex]];
   if (item?.status === "locked") {
     throw new ApiError(403, "needs_baseline", "Your care team will show you this exercise first.");
   }
@@ -130,9 +146,8 @@ export async function saveExerciseResult(result) {
     item.status = "done";
     item.result = result;
   }
-  data.plan = restatus(data.plan);
   writeStore(data);
-  return structuredClone(data);
+  return todayView(data);
 }
 
 /**
@@ -435,7 +450,9 @@ export async function listPatients() {
       const detail = withBaselineReason(withAcks(mockPatientDetail(p.id), clinic.acks), clinic);
       const status = clinic.statuses?.[p.id]?.status ?? "active";
       const previous = MOCK_LAST_WEEK[p.firstName] ?? null;
-      return { ...p, unacknowledgedUnwell: detail.unacknowledgedUnwell, status,
+      const birthYear = clinic.birthYears?.[p.id] ?? BIRTH_YEARS[p.firstName] ?? null;
+      return { ...p, birthYear, age: birthYear ? new Date().getFullYear() - birthYear : null,
+        unacknowledgedUnwell: detail.unacknowledgedUnwell, status,
         reasons: status === "active" ? detail.reasons : detail.unacknowledgedUnwell ? ["unwell"] : [],
         exercisesNeedingBaseline: detail.exercisesNeedingBaseline,
         previous7Days: previous === null ? { planned: 0, done: 0, adherence: null } : { planned: 21, done: Math.round(previous * 21), adherence: previous },
