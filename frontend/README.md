@@ -123,8 +123,10 @@ runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame 
   time with a Good/Adjust word and icon; "Camera on" always shown; Pause, Stop (asks first),
   "I feel unwell", sound on/off and "Turn camera off" (switches to tapping) always there. If no one
   is seen for 1.5 s it stops counting and says so; a camera failure offers tapping instead.
-- **Walking doesn't count:** a stand-up is counted only if it ends where it began (same size and place
-  in the picture) and not right up at the laptop; otherwise "Go back to your spot, so I can count". The
+- **Walking doesn't count:** a stand-up counts when the feet stayed planted (leaning forward or back
+  changes how big the torso looks, not where the feet are). When the feet aren't seen, it must end
+  where it began, at the same size and place in the picture. Either way, not right up at the laptop;
+  otherwise "Go back to your spot, so I can count". The
   pipeline checks each rep the same way (`a2/pipelines/shared/rep_screen.py`): walking is kept but
   marked `moved_from_spot` and not usable. Neither tells a squat from a sit-to-stand.
 - **Raised hand:** one hand held above the head for 1.5 s stops the session, as well as the Stop button
