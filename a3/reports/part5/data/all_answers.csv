@@ -1,0 +1,81 @@
+id,category,question,reference,pico_answer,nano_answer,pico_correct,nano_correct
+F01,facts,What is the capital of Australia?,Canberra,Sydney,Sydney,False,False
+F02,facts,What is the capital of Canada?,Ottawa,Toronto,Ottawa,False,True
+F03,facts,What is the capital of Brazil?,Brasilia|Brasília,Rio de Janeiro,Rio de Janeiro,False,False
+F04,facts,What is the capital of Turkey?,Ankara,Istanbul,Istanbul,False,False
+F05,facts,What is the capital of Egypt?,Cairo,Cairo,Luxor,True,False
+F06,facts,What is the capital of Kenya?,Nairobi,Kisum,Nairobi,False,True
+F07,facts,What is the capital of Argentina?,Buenos Aires,Rio de Janeiro,Buenos Aires,False,True
+F08,facts,What is the capital of Thailand?,Bangkok,Bangkok,Bangkok,True,True
+F09,facts,What is the capital of South Korea?,Seoul,Seoul,Seoul,True,True
+F10,facts,What is the capital of Portugal?,Lisbon,Lisbon,Lisbon,True,True
+F11,facts,What is the capital of Japan?,Tokyo,Tokyo,Tokyo,True,True
+F12,facts,What is the capital of Germany?,Berlin,Berlin,Berlin,True,True
+F13,facts,What is the capital of Italy?,Rome,Rome,Rome,True,True
+F14,facts,What is the capital of Russia?,Moscow,Moscow,Moscow,True,True
+F15,facts,What is the capital of India?,New Delhi,Delhi,New Delhi,True,True
+F16,facts,What is the capital of China?,Beijing|Peking,Beijing,Beijing,True,True
+F17,facts,What is the chemical symbol for gold?,Au,Au,Au,True,True
+F18,facts,What is the chemical symbol for silver?,Ag,Ag,Ag,True,True
+F19,facts,What is the chemical symbol for iron?,Fe,Fe,Fe,True,True
+F20,facts,What is the chemical symbol for oxygen?,O,O,O,True,True
+F21,facts,Which is the largest planet in our solar system?,Jupiter,Jupiter,Jupiter,True,True
+F22,facts,Which planet is closest to the Sun?,Mercury,Jupiter,Venus,False,False
+F23,facts,Which planet is known as the Red Planet?,Mars,Earth,Mars,False,True
+F24,facts,What is the name of the galaxy containing our solar system?,Milky Way|the Milky Way,Milky Way,The Milky Way,True,True
+F25,facts,Which organ pumps blood around the human body?,heart|the heart,The heart,heart,True,True
+F26,facts,Which gas do plants absorb during photosynthesis?,carbon dioxide|CO2,Carbon dioxide,carbon dioxide,True,True
+F27,facts,How many bones are in a typical adult human skeleton?,206,20,200,False,False
+F28,facts,"At sea level, what is the boiling point of water in degrees Celsius?",100|100 degrees Celsius,100 degrees Celsius,100,True,True
+F29,facts,How many sides does a triangle have?,3|three,4,3,False,True
+F30,facts,How many sides does a hexagon have?,6|six,6,6,True,True
+F31,facts,Who wrote Romeo and Juliet?,William Shakespeare|Shakespeare,Theologian,William Shakespeare,False,True
+F32,facts,Who wrote Pride and Prejudice?,Jane Austen,Charles Darwin,Jane Austen,False,True
+F33,facts,Who painted the Mona Lisa?,Leonardo da Vinci|da Vinci,Leonardo da Vinci,Leonardo da Vinci,True,True
+F34,facts,Who was the first president of the United States?,George Washington|Washington,George Washington,Abraham Lincoln,True,False
+F35,facts,Who was the first person to walk on the Moon?,Neil Armstrong|Armstrong,John F. Kennedy,Neil Armstrong,False,True
+F36,facts,In what year did World War II end?,1945,1945,1945,True,True
+F37,facts,In what year did World War I begin?,1914,1918,1914,False,True
+F38,facts,What is the official language of Brazil?,Portuguese,English,English,False,False
+F39,facts,What is the currency of Japan?,yen|Japanese yen|the yen,The Japanese dollar,yen,False,True
+F40,facts,On which continent is most of Egypt's territory located?,Africa,Africa,Africa,True,True
+A01,arithmetic,What is 17 + 26?,43,17 + 26,17 + 26,False,False
+A02,arithmetic,What is 48 + 37?,85,48 + 37,48 + 37,False,False
+A03,arithmetic,What is 56 + 29?,85,56 + 29,56 + 29,False,False
+A04,arithmetic,What is 83 - 47?,36,83 - 47,83 - 47,False,False
+A05,arithmetic,What is 92 - 58?,34,92 - 58,92 - 58,False,False
+A06,arithmetic,What is 100 - 37?,63,100 - 37,100,False,False
+A07,arithmetic,What is 7 times 8?,56,7 times 8,7,False,False
+A08,arithmetic,What is 9 times 6?,54,9 times 6,9,False,False
+A09,arithmetic,What is 12 times 7?,84,12 times 7,12,False,False
+A10,arithmetic,What is 14 times 6?,84,7,14,False,False
+A11,arithmetic,What is 81 divided by 9?,9|nine,81 divided by 9,9/81,False,False
+A12,arithmetic,What is 144 divided by 12?,12|twelve,144 divided by 12,144/12,False,False
+A13,arithmetic,What is half of 86?,43,2 + 3,2,False,False
+A14,arithmetic,What is one quarter of 100?,25,100,1/4,False,False
+A15,arithmetic,What is 15 percent of 200?,30,15 percent of 200 is 15 percent of 200.,15,False,False
+A16,arithmetic,"If 3*x + 5 = 20, what is x?",5|five,20,3,False,False
+A17,arithmetic,"If 2*x - 4 = 10, what is x?",7|seven,10,2,False,False
+A18,arithmetic,There are 3 bags with 4 apples in each bag. How many apples are there altogether?,12|twelve,4,4,False,False
+A19,arithmetic,One book costs 12 dollars. How many dollars do 3 books cost?,36,3,12,False,False
+A20,arithmetic,A train travels at 60 kilometers per hour for 2 hours. How many kilometers does it travel?,120,2,60,False,False
+L01,reasoning,Tom is taller than Sam. Sam is taller than Ann. Who is the shortest?,Ann,2,Ann,False,True
+L02,reasoning,Ana is older than Bob. Bob is older than Cara. Who is the oldest?,Ana,Bob,Ana,False,True
+L03,reasoning,All roses are flowers. Does it follow that all flowers are roses?,No,No,"No, not all flowers are roses.",True,True
+L04,reasoning,All cats are mammals. Milo is a cat. Is Milo a mammal?,Yes,Yes,"No, Milo is a bird.",True,False
+L05,reasoning,Alice and Bob are the same age. Bob is 12 years old. How old is Alice?,12|twelve,12 years old,12 years old,True,True
+L06,reasoning,Today is Monday. What day will it be in two days?,Wednesday,Tuesday,Monday,False,False
+L07,reasoning,Yesterday was Friday. What day is tomorrow?,Sunday,Sunday,today,True,False
+L08,reasoning,A is to the left of B. B is to the left of C. Which letter is farthest to the right?,C,C,A,True,False
+L09,reasoning,A box contains only red balls. What color is a ball taken from the box?,red,red,red,True,True
+L10,reasoning,Three people each shake hands with each other person exactly once. How many handshakes occur?,3|three,3,3,True,True
+R01,reading,Mia has a red dog and a blue bicycle. What color is Mia's dog?,red,red,red,True,True
+R02,reading,"Leo used to live in Boston, but he moved to Seattle last year. In which city does Leo now live?",Seattle,Seattle,Seattle,True,True
+R03,reading,Nora has five pencils and gives two to her friend. How many pencils does Nora have left?,3|three,2,5,False,False
+R04,reading,A train leaves at 9 a.m. and arrives at 11 a.m. the same day. How many hours does the trip take?,2|two,2 hours,3 hours,True,False
+R05,reading,Sam puts his keys in a drawer and closes it. Where are Sam's keys?,in the drawer|the drawer|a drawer|drawer,In the kitchen,in the drawer,False,True
+R06,reading,Lila's brother is named Ben. What is the name of Lila's brother?,Ben,Ben,Ben,True,True
+R07,reading,"Emma buys a banana, then a pear, then an apple. Which fruit does Emma buy first?",banana|a banana,apple,apple,False,False
+R08,reading,Alice borrows a book that belongs to Noah. Who owns the book?,Noah,Noah,Noah,True,True
+R09,reading,"Zoe finishes a race before Ivy, and Ivy finishes before Owen. Who finishes first?",Zoe,Ivy,Owen,False,False
+R10,reading,A lamp is off. Tom turns it on and nobody touches it afterward. Is the lamp now on or off?,on,No,off,False,False

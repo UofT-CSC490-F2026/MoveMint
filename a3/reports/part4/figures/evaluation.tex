@@ -1,0 +1,31 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{pgfplots}
+\usepgfplotslibrary{groupplots}
+\pgfplotsset{compat=1.18}
+\definecolor{shortcolor}{HTML}{274C77}
+\definecolor{longcolor}{HTML}{008577}
+\begin{document}
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=2 by 1,horizontal sep=1.8cm},
+  width=7.7cm,height=6.0cm,
+  xmin=400,xmax=2160,xtick={512,1024,2048},scaled x ticks=false,
+  xticklabel style={/pgf/number format/1000 sep={}},
+  xlabel={Input length (tokens)},grid=major,grid style={gray!18},tick align=outside,
+  label style={font=\small},tick label style={font=\small},title style={font=\small}]
+\nextgroupplot[title={(a) Matched-suffix perplexity},ylabel={Perplexity (lower is better)},
+  legend style={draw=none,fill=white,font=\scriptsize,at={(0.03,0.97)},anchor=north west}]
+  \addplot[shortcolor,thick,mark=square*,mark size=2pt] table[x=length,y=short_ppl,col sep=comma]{../generated/evaluation.csv};
+  \addlegendentry{C1: trained at 512}
+  \addplot[longcolor,thick,mark=*,mark size=2pt] table[x=length,y=long_ppl,col sep=comma]{../generated/evaluation.csv};
+  \addlegendentry{C2: continued at 2048}
+\nextgroupplot[title={(b) Paired checkpoint difference},ylabel={C2 minus C1 NLL (nats/token)}]
+  \addplot[gray,dashed,domain=400:2160,no marks] {0};
+  \addplot[longcolor,only marks,mark=*,mark size=2.5pt,
+    error bars/.cd,y dir=both,y explicit,error bar style={thick},error mark options={rotate=90,mark size=4pt}]
+    table[x=length,y=delta,y error minus=error_minus,y error plus=error_plus,col sep=comma]{../generated/evaluation.csv};
+\end{groupplot}
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,11 @@
+{
+  "max_observed_epoch": 3,
+  "logged_training_minutes": 53.1,
+  "rates_usd_per_second": {
+    "gpu": 0.000306,
+    "cpu_per_core": 1.31e-05,
+    "memory_per_gib": 2.22e-06
+  },
+  "pricing_source": "https://modal.com/pricing",
+  "pricing_checked": "2026-11-04"
+}

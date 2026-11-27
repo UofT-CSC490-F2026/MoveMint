@@ -14,34 +14,32 @@ a2/infra/.requests/
 # Keep local secret inputs out of Git; non-secret environment defaults live in .tf.
 *.secret.tfvars
 *.secret.tfvars.json
-.venv
-__pycache__
-**/.processing-cache/
-
-# Local demo reference reset state.
-# Generated experimental movement models, expanded data, and isolated replay runs.
-/form-analysis-model/artifacts/movement-*/
-/form-analysis-model/artifacts/replay-*/
-a2/data/frontend/reference-resets.json
-a2/data/frontend/reference-resets.tmp
-/a2/data/frontend/replays/
 
 # Generated YouTube assets stay local; curated inputs live in a2/data/sample-raw-data/manifests.
 a2/data/sample-raw-data/youtube/*
-# KINECAL skeleton frames are downloaded by python -m a2.pipelines.kinecal download.
-a2/data/sample-raw-data/kinecal/
 
 # Downloaded MediaPipe models and generated YouTube pose tables.
 a2/models/*.task
 a2/models/*.download
 
-.env
-.env.*
-!.env.example
-.env
-.env.*
-!.env.example
+# A3 generated data and run output
+cache/
+outputs/
 
+# Python virtual environments (any name, any folder)
+.venv*/
+venv/
+env/
 
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
 
-a2/data/frontend/debug/80df5d62-3047-47ff-824c-a7d186c9a5f8.json
+# Experiment tracking and local run output
+wandb/
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db

@@ -1,0 +1,8 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\begin{document}\begin{tikzpicture}
+\begin{axis}[xbar,width=11cm,height=12cm,bar width=6pt,xmin=-5,xmax=5.5,grid=major,xlabel={Accuracy change, combined minus baseline (percentage points)},ytick={0,...,21},yticklabels={{BB repeat-copy logic},{OpenBookQA},{BB operators},{AGIEval LSAT-AR},{WinoGrande},{HellaSwag (0-shot)},{ARC-Easy},{Jeopardy},{HellaSwag},{CommonsenseQA},{COPA},{ARC-Challenge},{LAMBADA},{CoQA},{BB QA Wikidata},{BB language ID},{PIQA},{BB CS algorithms},{Winograd},{SQuAD},{BB Dyck languages},{BoolQ}},ymin=-0.7,ymax=21.7,tick label style={font=\small},y dir=normal]
+\addplot[fill=blue!55,draw=blue!70!black] coordinates {(-3.125,0) (-1.600,1) (-1.429,2) (-1.304,3) (-1.184,4) (-1.066,5) (-1.010,6) (-0.756,7) (-0.747,8) (-0.737,9) (0.000,10) (0.085,11) (0.213,12) (0.626,13) (0.630,14) (1.130,15) (1.143,16) (1.742,17) (2.198,18) (2.526,19) (3.900,20) (4.434,21)};
+\draw[black,thin] (axis cs:0,-0.7) -- (axis cs:0,21.7);
+\end{axis}\end{tikzpicture}\end{document}

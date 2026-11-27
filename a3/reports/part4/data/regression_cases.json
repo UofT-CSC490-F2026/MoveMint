@@ -1,0 +1,51 @@
+{
+  "selection": "two largest C2-minus-C1 regressions at 512 input tokens",
+  "validation_shard": "/vol/cache/base_data_climbmix/shard_06542.parquet",
+  "tokenizer_sha256": "13548f917aa8d60c212a47b4b16cc48bf4eef9856925b338436f44b4ff13c9c2",
+  "cases": [
+    {
+      "document_index": 27,
+      "row": 8258,
+      "text_sha256": "dc9a0b8209245de7a0f3e6b8b1b8908ecfc49485bda086471198d9e50ddd85dd",
+      "scores": [
+        {
+          "input_length": 512,
+          "c1_nll": 3.1721763610839844,
+          "c2_nll": 3.339426040649414
+        },
+        {
+          "input_length": 1024,
+          "c1_nll": 3.172149181365967,
+          "c2_nll": 2.6104140281677246
+        },
+        {
+          "input_length": 2048,
+          "c1_nll": 3.7432596683502197,
+          "c2_nll": 2.6559107303619385
+        }
+      ]
+    },
+    {
+      "document_index": 119,
+      "row": 2817,
+      "text_sha256": "84a5a7dee409cd79daea289a500846c3482d3d6a9f6c682aec3ac1f2376e0bc8",
+      "scores": [
+        {
+          "input_length": 512,
+          "c1_nll": 3.307274341583252,
+          "c2_nll": 3.4509963989257812
+        },
+        {
+          "input_length": 1024,
+          "c1_nll": 3.583718776702881,
+          "c2_nll": 3.297849655151367
+        },
+        {
+          "input_length": 2048,
+          "c1_nll": 4.177962303161621,
+          "c2_nll": 3.1675097942352295
+        }
+      ]
+    }
+  ]
+}
