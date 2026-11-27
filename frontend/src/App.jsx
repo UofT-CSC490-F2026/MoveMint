@@ -13,6 +13,7 @@ import Session from "./pages/Session.jsx";
 import SignIn from "./pages/SignIn.jsx";
 import Today from "./pages/Today.jsx";
 import Welcome from "./pages/Welcome.jsx";
+import { hasInvite } from "./lib/invite.js";
 import PatientDetail from "./pages/clinician/PatientDetail.jsx";
 import PatientList from "./pages/clinician/PatientList.jsx";
 import PlanEditor from "./pages/clinician/PlanEditor.jsx";
@@ -64,7 +65,8 @@ export default function App() {
         <Route path="/sign-in" element={only(["signedOut"], <SignIn />)} />
         {/* No passwords any more: sign-in is an email code. Keep old links working. */}
         <Route path="/forgot-password" element={<Navigate to="/sign-in" replace />} />
-        <Route path="/join" element={only(["signedOut", "needsCode"], <Join />)} />
+        {/* Signed-in patients come here only with an emailed invite: joining another clinician. */}
+        <Route path="/join" element={patient && hasInvite() ? <Join /> : only(["signedOut", "needsCode"], <Join />)} />
         <Route path="/help" element={<Help />} />
         <Route path="/help/contact" element={patientOnly(<EmergencyContact />)} />
         <Route path="/settings" element={patient || clinician ? <Settings /> : <Navigate to={home} replace />} />

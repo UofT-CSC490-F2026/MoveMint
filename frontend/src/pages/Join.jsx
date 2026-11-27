@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError } from "../api/index.js";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ApiError, getMyBirthYear, lookupInvite, redeemReferralCode } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { AuthFailure } from "../auth/providers.js";
+import { signedInEmail } from "../auth/tokens.js";
 import Button from "../components/Button.jsx";
 import { ArrowIcon } from "../components/Icons.jsx";
 import TextField, { FormError, Notice } from "../components/TextField.jsx";
+import { forgetInvite, takeInvite } from "../lib/invite.js";
 import { looksLikeEmail } from "./SignIn.jsx";
 
 /**
@@ -16,6 +18,11 @@ import { looksLikeEmail } from "./SignIn.jsx";
  * (backend: not_registered) only gets code → first name → year of birth. Each step is in the address (?step=), so
  * the browser's Back button works. If the code turns out to be wrong at the end, they come back to
  * the code step with the reason; their account is already made, so the other steps are skipped.
+ *
+ * Opened from an emailed invite (/join#invite=CODE, see lib/invite.js), the code step is skipped and the
+ * first name is filled in from the invite. If the invite ran out or was used, that's said straight away.
+ * Someone already signed in as a patient (they had an account: discharged, or moving clinicians) gets one
+ * screen instead: join this clinician's care team, with their year of birth only if it's missing.
  */
 const NEW_ACCOUNT_STEPS = ["code", "name", "born", "email", "verify"];
 const CODE_ONLY_STEPS = ["code", "name", "born"];
@@ -33,6 +40,7 @@ export function birthYearProblem(value, now = new Date()) {
 }
 const ACCOUNT_STEPS = new Set(["email", "verify"]);
 const CODE_ERRORS = new Set(["invalid_code", "code_used", "code_expired"]);
+const INVITE_STATUS = { code_used: "used", code_expired: "expired", invalid_code: "invalid" };
 
 const normalizeCode = (value) => value.replace(/[\s-]/g, "").toUpperCase();
 
@@ -43,11 +51,16 @@ export default function Join() {
   const [params, setParams] = useSearchParams();
   const resume = location.state?.resumeVerify ? location.state : null;
 
+  // The emailed invite's code, if they came from one. Read once: it's taken out of the address.
+  const [invite, setInvite] = useState(() => takeInvite());
+  // What the invite says: { status: "checking" | "active" | "used" | "expired" | "invalid" | "offline", ... }
+  const [inviteInfo, setInviteInfo] = useState(() => (invite ? { status: "checking" } : null));
+  const baseSteps = auth.status === "needsCode" ? CODE_ONLY_STEPS : NEW_ACCOUNT_STEPS;
   // Decided once, so the steps don't change under the person when their account gets made.
-  const [steps] = useState(() => (auth.status === "needsCode" ? CODE_ONLY_STEPS : NEW_ACCOUNT_STEPS));
+  const [steps, setSteps] = useState(() => (invite ? baseSteps.filter((s) => s !== "code") : baseSteps));
   const [accountReady, setAccountReady] = useState(auth.status === "needsCode");
   const [values, setValues] = useState({
-    code: "",
+    code: invite ?? "",
     name: "",
     born: "",
     email: resume?.email ?? "",
@@ -69,13 +82,39 @@ export default function Join() {
   }
   if (before && !(resume && step === "verify")) step = before;
 
+  const checkInvite = () => {
+    setInviteInfo({ status: "checking" });
+    lookupInvite(invite)
+      .then((info) => {
+        setInviteInfo(info);
+        if (info.status !== "active") forgetInvite();
+        else if (info.firstName) setValues((v) => (v.name ? v : { ...v, name: info.firstName }));
+      })
+      .catch((error) => setInviteInfo({ status: error instanceof ApiError && error.code === "invalid_code" ? "invalid" : "offline" }));
+  };
+  useEffect(() => {
+    if (invite) checkInvite();
+    // Once, for the invite they arrived with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** The invite can't be used: type a code from a letter instead, the usual way. */
+  function typeCodeInstead() {
+    forgetInvite();
+    setInvite(null);
+    setInviteInfo(null);
+    setSteps(baseSteps);
+    setValues((v) => ({ ...v, code: "" }));
+    go(baseSteps[0], { replace: true });
+  }
+
   const headingRef = useRef(null);
   const inputRef = useRef(null);
   useEffect(() => {
     setErrors((current) => (current.keep ? { ...current, keep: false } : {}));
     setSentAgain(false);
     headingRef.current?.focus();
-  }, [step]);
+  }, [step, inviteInfo?.status]);
 
   const set = (name) => (event) => setValues((v) => ({ ...v, [name]: event.target.value }));
   const go = (name, { replace = false, error } = {}) => {
@@ -97,10 +136,17 @@ export default function Join() {
     try {
       await auth.finishSignUp({ referralCode: normalizeCode(values.code), firstName: values.name.trim(),
         birthYear: Number(values.born.trim()) });
+      forgetInvite();
       // Signed in: the app switches to Today.
     } catch (error) {
       setFinishing(false);
-      if (error instanceof ApiError && CODE_ERRORS.has(error.code)) {
+      if (invite && error instanceof ApiError && INVITE_STATUS[error.code]) {
+        forgetInvite();
+        setInviteInfo({ status: INVITE_STATUS[error.code] });
+      } else if (error instanceof ApiError && error.code === "invite_wrong_email") {
+        // Their account is made, with another email: only signing up again with the invited one helps.
+        setErrors({ form: error.message, wrongEmail: true });
+      } else if (error instanceof ApiError && CODE_ERRORS.has(error.code)) {
         go("code", { error: error.message });
       } else if (error instanceof ApiError && error.code === "invalid_birth_year") {
         go("born", { error: error.message });
@@ -183,6 +229,34 @@ export default function Join() {
 
   const stepLabel = `Getting started · Step ${steps.indexOf(step) + 1} of ${steps.length}`;
 
+  if (inviteInfo?.status === "checking") {
+    return (
+      <section aria-busy="true" className="max-w-3xl">
+        <h1 ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
+          Opening your invitation…
+        </h1>
+      </section>
+    );
+  }
+
+  if (inviteInfo && inviteInfo.status !== "active") {
+    return (
+      <InviteProblem
+        info={inviteInfo}
+        headingRef={headingRef}
+        signedIn={auth.status === "signedIn"}
+        onRetry={checkInvite}
+        onTypeCode={typeCodeInstead}
+      />
+    );
+  }
+  if (auth.status === "signedIn") {
+    // Only here with an invite (App.jsx): an existing patient joining this clinician. finishing: they
+    // just joined with it on this screen, so it's used up.
+    if (!invite || finishing) return <Navigate to="/" replace />;
+    return <JoinCareTeam code={invite} info={inviteInfo} headingRef={headingRef} />;
+  }
+
   if (finishing) {
     return (
       <section aria-busy="true" className="max-w-3xl">
@@ -198,6 +272,9 @@ export default function Join() {
 
   const isFirst = steps.indexOf(step) === 0;
   const content = STEP_CONTENT[step]({ values, set, errors, inputRef });
+  if (inviteInfo && step === steps[0] && inviteInfo.clinician) {
+    content.intro = `${inviteInfo.clinician}, your clinician, invited you to MoveMint. ${content.intro ?? "Check your first name, or change it."}`;
+  }
 
   return (
     <form onSubmit={submit} noValidate aria-labelledby="join-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
@@ -234,6 +311,11 @@ export default function Join() {
           Sign in
         </Button>
       )}
+      {errors.wrongEmail && (
+        <Button variant="secondary" onClick={() => auth.signOut()} className="self-start">
+          Sign out and start again
+        </Button>
+      )}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <Button type="submit" size="hero" disabled={busy} className="justify-between! sm:min-w-[20rem]">
@@ -259,6 +341,183 @@ export default function Join() {
             </Button>
           )}
         </div>
+      </div>
+    </form>
+  );
+}
+
+const INVITE_PROBLEMS = {
+  expired: {
+    title: "This invitation has run out",
+    text: "Ask your care team to send a new one. If they gave you a code on paper, you can type it instead.",
+  },
+  used: {
+    title: "This invitation has already been used",
+    text: "If you joined with it, sign in with your email. If not, ask your care team to send a new one.",
+  },
+  invalid: {
+    title: "This invitation didn’t work",
+    text: "Check that you opened the newest email from your care team, or type the code they gave you.",
+  },
+  offline: {
+    title: "We couldn’t reach MoveMint",
+    text: "Check that your internet is on, then try again.",
+  },
+};
+
+/** The invite can't be used (or couldn't be checked): say why, and what to do instead. */
+function InviteProblem({ info, headingRef, signedIn, onRetry, onTypeCode }) {
+  const navigate = useNavigate();
+  const { title, text } = INVITE_PROBLEMS[info.status];
+  return (
+    <section aria-labelledby="invite-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
+      <header>
+        <h1
+          id="invite-heading"
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-display font-bold tracking-[-0.02em] outline-none [text-wrap:balance]"
+        >
+          {title}
+        </h1>
+        <p className="mt-4 text-lead [text-wrap:pretty]">{text}</p>
+      </header>
+      <div className="flex flex-wrap gap-4">
+        {info.status === "offline" ? (
+          <Button size="hero" onClick={onRetry}>
+            Try again
+          </Button>
+        ) : signedIn ? (
+          <Button size="hero" onClick={() => navigate("/", { replace: true })}>
+            Go to Today
+          </Button>
+        ) : info.status === "used" ? (
+          <Button size="hero" to="/sign-in">
+            Sign in
+          </Button>
+        ) : (
+          <Button size="hero" onClick={onTypeCode}>
+            Type a code instead
+          </Button>
+        )}
+        {!signedIn && (
+          <Button variant="secondary" onClick={() => navigate("/welcome")}>
+            Back
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Signed in already, with an invite: join this clinician's care team. Asks the year of birth only if they
+ * never gave it. The old clinician (if any) no longer sees them.
+ */
+function JoinCareTeam({ code, info, headingRef }) {
+  const auth = useAuth();
+  const navigate = useNavigate();
+  // Asked only if they never gave it. If the check is slow, the server says so on Join (birth_year_needed).
+  const [needsYear, setNeedsYear] = useState(false);
+  const [born, setBorn] = useState("");
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    getMyBirthYear()
+      .then((year) => setNeedsYear(!year?.birthYear))
+      .catch(() => {}); // the server asks for it if it's really missing
+  }, []);
+
+  const who = info?.clinician ?? "Your clinician";
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    if (needsYear) {
+      const problem = birthYearProblem(born.trim());
+      if (problem) {
+        setErrors({ born: problem });
+        inputRef.current?.focus();
+        return;
+      }
+    }
+    setBusy(true);
+    setErrors({});
+    try {
+      await redeemReferralCode({ referralCode: code, birthYear: needsYear ? Number(born.trim()) : undefined });
+      forgetInvite();
+      await auth.retry();
+      navigate("/", { replace: true });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "birth_year_needed") {
+        setNeedsYear(true);
+        setErrors({ born: error.message });
+      } else if (error instanceof ApiError && error.code === "invalid_birth_year") {
+        setErrors({ born: error.message });
+      } else if (error instanceof ApiError && error.code === "invite_wrong_email") {
+        const email = signedInEmail();
+        setErrors({ form: email ? `${error.message} You are signed in as ${email}.` : error.message, wrongEmail: true });
+      } else {
+        setErrors({ form: error.message || "Something went wrong. Please try again." });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function notNow() {
+    forgetInvite();
+    navigate("/", { replace: true });
+  }
+
+  return (
+    <form onSubmit={submit} noValidate aria-labelledby="care-team-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
+      <header>
+        <h1
+          id="care-team-heading"
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-display font-bold tracking-[-0.02em] outline-none [text-wrap:balance]"
+        >
+          {info?.clinician ? `Join ${info.clinician}’s care team` : "Join your new care team"}
+        </h1>
+        <p className="mt-4 text-lead [text-wrap:pretty]">
+          {who} invited you. When you join, {info?.clinician ?? "they"} can see your exercises and progress, and
+          set your plan. If someone else looked after you before, they will no longer see your information.
+        </p>
+      </header>
+
+      {needsYear && (
+        <TextField
+          ref={inputRef}
+          label="Year you were born"
+          hint="4 numbers, like 1948"
+          inputMode="numeric"
+          autoComplete="bday-year"
+          maxLength={4}
+          value={born}
+          onChange={(event) => setBorn(event.target.value)}
+          error={errors.born}
+          inputClassName="tabular max-w-xs"
+        />
+      )}
+
+      <FormError>{errors.form}</FormError>
+      {errors.wrongEmail && (
+        <Button variant="secondary" onClick={() => auth.signOut()} className="self-start">
+          Sign out
+        </Button>
+      )}
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <Button type="submit" size="hero" disabled={busy} className="justify-between! sm:min-w-[20rem]">
+          <span>{busy ? "Please wait…" : "Join"}</span>
+          {!busy && <ArrowIcon className="size-10 shrink-0" />}
+        </Button>
+        <Button variant="secondary" onClick={notNow}>
+          Not now
+        </Button>
       </div>
     </form>
   );

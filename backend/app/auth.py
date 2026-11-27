@@ -74,6 +74,30 @@ class TokenVerifier:
             raise AuthError("Token is for a different app", "invalid_token")
         return claims
 
+    def verify_id(self, token, sub):
+        """Claims of an ID token for the same person as the access token (sub), or raises AuthError.
+
+        Only used where the API needs the verified email: redeeming an emailed invite (invites.py).
+        Access tokens don't carry the email, so the app sends the ID token alongside in X-Id-Token.
+        """
+        try:
+            header = jwt.get_unverified_header(token)
+        except jwt.PyJWTError:
+            raise AuthError("Malformed ID token", "invalid_token") from None
+        if header.get("alg") != "RS256":
+            raise AuthError("Unexpected token algorithm", "invalid_token")
+        key = self._signing_key(header.get("kid"))
+        try:
+            claims = jwt.decode(token, key, algorithms=["RS256"], issuer=self.issuer, audience=self.client_id,
+                                leeway=LEEWAY_S, options={"require": ["exp", "iss", "sub", "aud", "token_use"]})
+        except jwt.PyJWTError as exc:
+            raise AuthError(f"Invalid ID token: {exc}", "invalid_token") from None
+        if claims["token_use"] != "id":
+            raise AuthError("Not an ID token", "invalid_token")
+        if claims["sub"] != sub:
+            raise AuthError("The ID token is for someone else", "invalid_token")
+        return claims
+
 
 class Auth:
     """Builds the verifier for the configured mode on first use."""

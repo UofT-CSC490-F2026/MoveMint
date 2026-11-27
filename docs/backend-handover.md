@@ -60,7 +60,7 @@ Everything is read from the environment; nothing is hard-coded per environment.
 | `FRONTEND_CONFIG` | `none` | Read only the environment, not the local `.env` file |
 | `FRONTEND_LANDING_URI`, `FRONTEND_SILVER_URI`, `FRONTEND_GOLD_URI` | `s3://<bucket>/frontend/landing` etc. | Used only by the session endpoints; see Open questions |
 
-Optional: `ORIGIN_SECRET` (see Frontend and CloudFront), and `ALLOW_SEED=true` on the migrate function in dev only. Not used on AWS: `DEV_KEYS_DIR`, `TEST_DATABASE_URL`.
+Optional: `ORIGIN_SECRET` (see Frontend and CloudFront), `APP_URL` (the app's public address, for the link in emailed invites; needed for invites once `NOTIFY_MODE=aws`), and `ALLOW_SEED=true` on the migrate function in dev only. Not used on AWS: `DEV_KEYS_DIR`, `TEST_DATABASE_URL`.
 
 ## Cognito
 
@@ -143,7 +143,7 @@ One CloudFront distribution serves the app and the API from the same domain, so 
 | Behavior | Origin | Settings |
 | --- | --- | --- |
 | Default (`*`) | S3 bucket with the Vite build (`frontend/dist`), private, via origin access control | Cached. A CloudFront Function rewrites paths without a file extension (e.g. `/welcome`, `/session/sit_to_stand`) to `/index.html` |
-| `/api/*` | The API (choice below) | Caching disabled; forward the `Authorization` header, query strings and the request body |
+| `/api/*` | The API (choice below) | Caching disabled; forward the `Authorization` and `X-Id-Token` headers, query strings and the request body. `X-Id-Token` carries the ID token when a patient redeems an emailed invite |
 
 **Don't use custom error responses** (403/404 → `index.html`) for page routing. They apply to the whole distribution, so they would also replace the API's real 401, 403 and 404 answers, and the sign-in screens depend on those.
 

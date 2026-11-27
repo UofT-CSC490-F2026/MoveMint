@@ -13,6 +13,13 @@ export const MOCK_CODES = {
   OLD20260: "code_expired",
 };
 
+// Emailed invites (/join#invite=CODE). Only the email each was sent to can use it. JOIN2026 is a new
+// patient; BACK2026 is for Margaret, who already has an account (sign in first, then she joins Lee).
+export const MOCK_INVITES = {
+  JOIN2026: { firstName: "Grace", email: "grace@example.com", clinician: "Lee" },
+  BACK2026: { firstName: "Margaret", email: "margaret@example.com", clinician: "Lee" },
+};
+
 // Accounts that exist before anyone signs up. Everyone signs in with an email code: any 6 digits work.
 export const MOCK_ACCOUNTS = {
   "margaret@example.com": { sub: "mock-margaret", confirmed: true },

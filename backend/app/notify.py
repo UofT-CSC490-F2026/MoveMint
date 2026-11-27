@@ -75,10 +75,13 @@ class AwsSender:
         try:
             if alert.channel == "email":
                 self._ses = self._ses or self._client("ses")
+                body = {"Text": {"Data": alert.body, "Charset": "UTF-8"}}
+                html = getattr(alert, "html", None)  # invites have one (a large Start button); alerts don't
+                if html:
+                    body["Html"] = {"Data": html, "Charset": "UTF-8"}
                 self._ses.send_email(
                     Source=self.from_email, Destination={"ToAddresses": [alert.destination]},
-                    Message={"Subject": {"Data": alert.subject or "MoveMint", "Charset": "UTF-8"},
-                             "Body": {"Text": {"Data": alert.body, "Charset": "UTF-8"}}})
+                    Message={"Subject": {"Data": alert.subject or "MoveMint", "Charset": "UTF-8"}, "Body": body})
             else:
                 self._sns = self._sns or self._client("sns")
                 self._sns.publish(PhoneNumber=alert.destination, Message=alert.body, MessageAttributes={

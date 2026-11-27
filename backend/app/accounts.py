@@ -6,6 +6,14 @@ year of birth (only the year: clinicians see their age to within a year).
 That redeems the code and creates their users row with a new random participant_id. Clinician
 accounts are created by an admin (python -m backend.app.admin add-clinician).
 
+A code can also be emailed to the patient as an invite (invites.py). Then only someone whose verified
+sign-in email is the one it was sent to can redeem it: the app sends its Cognito ID token in X-Id-Token,
+since the access token has no email.
+
+  POST /api/me/referral-code   patient with an account already (discharged, or moving to another
+                               clinician): {referral_code, birth_year?} joins the code's clinician.
+                               birth_year is needed only if they never gave it.
+
   GET /api/me/alert-email   clinician: {email} where "I feel unwell" alerts go (null: none, not emailed)
   PUT /api/me/alert-email   clinician: {email} change it; audit-logged with the old and new address
 """
@@ -19,12 +27,12 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from .audit import record
 from .birth_year import check_birth_year
-from .deps import ApiError, get_claims, get_current_user, get_db, require_clinician
+from .deps import ApiError, get_claims, get_current_user, get_db, get_verified_email, require_clinician, require_patient
 from .models import DEFAULT_TIMEZONE, Patient, ReferralCode, User, known_timezone, new_participant_id
 
 router = APIRouter(prefix="/api")
@@ -92,10 +100,66 @@ def code_status(code):
     return "expired" if aware(code.expires_at) <= now() else "active"
 
 
+def invite_view(code):
+    """None for a plain code. email is null once the invite can't be used any more (it's forgotten)."""
+    if code.invite_first_name is None:
+        return None
+    return {"first_name": code.invite_first_name, "email": code.invite_email, "delivery": code.invite_delivery,
+            "sent_at": aware(code.invite_sent_at), "sends": code.invite_sends}
+
+
 def code_view(code, patient=None):
     return {"code": code.code, "status": code_status(code), "created_at": aware(code.created_at),
             "expires_at": aware(code.expires_at), "redeemed_at": aware(code.redeemed_at),
-            "patient": me_view(patient) if patient else None}
+            "patient": me_view(patient) if patient else None, "invite": invite_view(code)}
+
+
+def mask_email(email):
+    """g•••@example.com: enough for the patient to recognise their address, not enough to read it out."""
+    local, _, domain = email.partition("@")
+    return f"{local[:1]}•••@{domain}"
+
+
+def forget_expired_invites(db, at=None):
+    """Clear the email of invites that ran out unused (not committed). Returns how many."""
+    result = db.execute(update(ReferralCode)
+                        .where(ReferralCode.invite_email.is_not(None), ReferralCode.redeemed_at.is_(None),
+                               ReferralCode.expires_at <= (at or now()))
+                        .values(invite_email=None))
+    return result.rowcount or 0
+
+
+def redeemable_code(db, raw, email):
+    """The code row (locked), if it can be redeemed now by someone whose verified email is email
+    (None: not known). Raises ApiError with a plain reason otherwise."""
+    # Row lock on Postgres, so two sign-ups can't redeem the same code at once.
+    code = db.scalar(select(ReferralCode).where(ReferralCode.code == normalize_code(raw)).with_for_update())
+    if code is None:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "That code didn't work. Check it with your care team.", "invalid_code")
+    if code.redeemed_at is not None:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "This code has already been used. Ask your care team for a new one.",
+                       "code_used")
+    if aware(code.expires_at) <= now():
+        raise ApiError(HTTPStatus.BAD_REQUEST, "This code has expired. Ask your care team for a new one.",
+                       "code_expired")
+    if code.invite_email and code.invite_email != email:
+        raise ApiError(HTTPStatus.FORBIDDEN, f"This invitation was sent to {mask_email(code.invite_email)}. "
+                       "Use that email, or ask your care team for a new one.", "invite_wrong_email")
+    return code
+
+
+def make_code(db, clinician, days_valid):
+    """A new unused code row for this clinician (added, not committed)."""
+    for _ in range(5):
+        value = new_code()
+        if db.get(ReferralCode, value) is None:
+            break
+    else:
+        raise ApiError(HTTPStatus.INTERNAL_SERVER_ERROR, "Couldn't make a unique code. Try again.", "code_collision")
+    code = ReferralCode(code=value, clinician_id=clinician.id, expires_at=now() + timedelta(days=days_valid),
+                        invite_sends=0)
+    db.add(code)
+    return code
 
 
 class SignupIn(BaseModel):
@@ -128,6 +192,12 @@ class AlertEmailIn(BaseModel):
 
 class CodeIn(BaseModel):
     days_valid: int = Field(DEFAULT_DAYS_VALID, ge=1, le=90)
+
+
+class RedeemIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    referral_code: str = Field(min_length=1, max_length=32)
+    birth_year: int | None = Field(None, ge=1900, le=2100)
 
 
 @router.get("/me")
@@ -187,23 +257,14 @@ def set_alert_email(body: AlertEmailIn, clinician=Depends(require_clinician), db
 
 
 @router.post("/patients", status_code=HTTPStatus.CREATED)
-def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_db)):
+def sign_up_patient(body: SignupIn, claims=Depends(get_claims), email=Depends(get_verified_email),
+                    db=Depends(get_db)):
     if "clinician" in claims.get("cognito:groups", []):
         raise ApiError(HTTPStatus.FORBIDDEN, "Clinician accounts can't use a patient code.", "wrong_role")
     if db.scalar(select(User.id).where(User.cognito_sub == claims["sub"])) is not None:
         raise ApiError(HTTPStatus.CONFLICT, "This account is already set up.", "already_registered")
     check_birth_year(body.birth_year, now())
-    # Row lock on Postgres, so two sign-ups can't redeem the same code at once.
-    code = db.scalar(select(ReferralCode).where(ReferralCode.code == normalize_code(body.referral_code))
-                     .with_for_update())
-    if code is None:
-        raise ApiError(HTTPStatus.BAD_REQUEST, "That code didn't work. Check it with your care team.", "invalid_code")
-    if code.redeemed_at is not None:
-        raise ApiError(HTTPStatus.BAD_REQUEST, "This code has already been used. Ask your care team for a new one.",
-                       "code_used")
-    if aware(code.expires_at) <= now():
-        raise ApiError(HTTPStatus.BAD_REQUEST, "This code has expired. Ask your care team for a new one.",
-                       "code_expired")
+    code = redeemable_code(db, body.referral_code, email)
     user = User(role="patient", first_name=body.first_name, cognito_sub=claims["sub"],
                 participant_id=new_participant_id())
     db.add(user)
@@ -213,6 +274,7 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_d
         db.add(Patient(user_id=user.id, clinician_id=code.clinician_id, timezone=body.timezone or DEFAULT_TIMEZONE,
                        birth_year=body.birth_year))
         code.patient_id, code.redeemed_at = user.id, now()
+        code.invite_email = None  # done with: the patient's own sign-in email is kept by Cognito
         record(db, user, "account.created", user.id, code=code.code)
         db.commit()
     except IntegrityError:
@@ -223,17 +285,36 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), db=Depends(get_d
     return me_view(user)
 
 
+@router.post("/me/referral-code")
+def redeem_code(body: RedeemIn, user=Depends(require_patient), email=Depends(get_verified_email),
+                db=Depends(get_db)):
+    """A patient who already has an account joins the clinician who gave them this code: someone
+    discharged coming back, or moving to another clinician. A discharged patient becomes active again;
+    a paused one stays paused (their new clinician resumes them). The old clinician loses access."""
+    patient = db.get(Patient, user.id)
+    if patient.birth_year is None and body.birth_year is None:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "Type the year you were born.", "birth_year_needed")
+    if body.birth_year is not None and patient.birth_year is None:
+        check_birth_year(body.birth_year, now())
+    code = redeemable_code(db, body.referral_code, email)
+    previous = patient.clinician_id
+    if patient.birth_year is None:
+        patient.birth_year = body.birth_year
+        record(db, user, "birth_year.changed", user.id, previous=None, birthYear=body.birth_year)
+    patient.clinician_id = code.clinician_id
+    if patient.status == "discharged":
+        patient.status, patient.status_changed_at, patient.status_reason = "active", now(), None
+    code.patient_id, code.redeemed_at, code.invite_email = user.id, now(), None
+    record(db, user, "code.redeemed", user.id, code=code.code,
+           fromClinicianId=str(previous) if previous else None, toClinicianId=str(code.clinician_id))
+    db.commit()
+    return me_view(user)
+
+
 @router.post("/referral-codes", status_code=HTTPStatus.CREATED)
 def create_code(body: CodeIn = CodeIn(), clinician=Depends(require_clinician), db=Depends(get_db)):
-    for _ in range(5):
-        value = new_code()
-        if db.get(ReferralCode, value) is None:
-            break
-    else:
-        raise ApiError(HTTPStatus.INTERNAL_SERVER_ERROR, "Couldn't make a unique code. Try again.", "code_collision")
-    code = ReferralCode(code=value, clinician_id=clinician.id, expires_at=now() + timedelta(days=body.days_valid))
-    db.add(code)
-    record(db, clinician, "code.created", code=value)
+    code = make_code(db, clinician, body.days_valid)
+    record(db, clinician, "code.created", code=code.code)
     db.commit()
     db.refresh(code)
     return code_view(code)
@@ -241,6 +322,8 @@ def create_code(body: CodeIn = CodeIn(), clinician=Depends(require_clinician), d
 
 @router.get("/referral-codes")
 def list_codes(clinician=Depends(require_clinician), db=Depends(get_db)):
+    if forget_expired_invites(db):  # also done on a schedule; this keeps the list honest in between
+        db.commit()
     rows = db.execute(select(ReferralCode, User).outerjoin(User, User.id == ReferralCode.patient_id)
                       .where(ReferralCode.clinician_id == clinician.id)
                       .order_by(ReferralCode.created_at.desc(), ReferralCode.code)).all()
@@ -257,5 +340,6 @@ def expire_code(code: str, clinician=Depends(require_clinician), db=Depends(get_
     if aware(row.expires_at) > now():
         row.expires_at = now()
         record(db, clinician, "code.expired", code=row.code)
-        db.commit()
+    row.invite_email = None  # a cancelled invite forgets who it was sent to
+    db.commit()
     return code_view(row)

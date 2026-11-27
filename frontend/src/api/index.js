@@ -1,12 +1,12 @@
 // The one place screens get data from. Each function is either mocked (the backend has no
 // endpoint yet) or real (calls /api). Swap a function to real when its endpoint exists.
-import { MOCK_CODES } from "../mocks/accounts.js";
+import { MOCK_CODES, MOCK_INVITES } from "../mocks/accounts.js";
 import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
 import { BASELINE_REPS, BIRTH_YEARS, CAMERA_EXERCISES, MOCK_ALL_DONE_TODAY, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, MOCK_REMINDERS, mockExerciseTrends, mockPatientDetail,
   mockStartingBaselines } from "../mocks/clinician.js";
 import { mockProgress } from "../mocks/progress.js";
 import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
-import { getAccessToken } from "../auth/tokens.js";
+import { getAccessToken, getIdToken, signedInEmail } from "../auth/tokens.js";
 import { withDefaults } from "../lib/prescription.js";
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
@@ -337,6 +337,75 @@ const CODE_ERRORS = {
   code_expired: "This code has expired. Ask your care team for a new one.",
 };
 
+const maskEmail = (email) => `${email.slice(0, 1)}•••@${email.split("@")[1]}`;
+
+/** Mock: what the invite behind a code says, or null when the code isn't an invite. */
+function mockInvite(code) {
+  const key = code.replace(/[\s-]/g, "").toUpperCase();
+  if (MOCK_INVITES[key]) return { status: "active", ...MOCK_INVITES[key] };
+  const made = readClinic().codes.find((c) => c.code === key && c.invite);
+  if (!made) return null;
+  return { status: made.status === "redeemed" ? "used" : made.status, firstName: made.invite.first_name,
+    email: made.invite.email, clinician: "Lee" };
+}
+
+/** Mock: the same checks as the backend's redeemable_code, for an invite. */
+function mockCheckInvite(code) {
+  const invite = mockInvite(code);
+  if (!invite) return;
+  if (invite.status === "used") throw new ApiError(400, "code_used", CODE_ERRORS.code_used);
+  if (invite.status === "expired") throw new ApiError(400, "code_expired", CODE_ERRORS.code_expired);
+  if (invite.email && invite.email !== signedInEmail()) {
+    throw new ApiError(403, "invite_wrong_email",
+      `This invitation was sent to ${maskEmail(invite.email)}. Use that email, or ask your care team for a new one.`);
+  }
+}
+
+/** The ID token goes along only when there is one (Cognito): the backend checks an invite's email with it. */
+async function idTokenHeader() {
+  const idToken = await getIdToken();
+  return idToken ? { "X-Id-Token": idToken } : {};
+}
+
+/**
+ * What an emailed invite says, before signing in: { status: "active" | "used" | "expired", firstName,
+ * clinician } (names only while active). ApiError invalid_code when there's no such code. Opening the
+ * invite never uses it up. Real: POST /api/invites/lookup (a POST, so the code isn't in any address).
+ */
+export async function lookupInvite(code) {
+  if (!USE_MOCKS) {
+    const data = await request("/api/invites/lookup", { method: "POST", body: { code } });
+    return { status: data.status, firstName: data.first_name, clinician: data.clinician };
+  }
+  await wait(MOCK_DELAY_MS);
+  const invite = mockInvite(code);
+  if (invite) {
+    const active = invite.status === "active";
+    return { status: invite.status, firstName: active ? invite.firstName : null, clinician: active ? invite.clinician : null };
+  }
+  const status = { ok: "active", code_used: "used", code_expired: "expired" }[MOCK_CODES[code.toUpperCase()]];
+  if (!status) throw new ApiError(404, "invalid_code", CODE_ERRORS.invalid_code);
+  return { status, firstName: null, clinician: null };
+}
+
+/**
+ * A patient who already has an account joins the clinician behind this code (back after being discharged,
+ * or moving to another clinician). birthYear only if they never gave it (ApiError birth_year_needed).
+ * Resolves like getMe(). Real: POST /api/me/referral-code.
+ */
+export async function redeemReferralCode({ referralCode, birthYear }) {
+  const body = { referral_code: referralCode, ...(birthYear ? { birth_year: birthYear } : {}) };
+  if (!USE_MOCKS) return request("/api/me/referral-code", { method: "POST", body, headers: await idTokenHeader() });
+  const { sub, data } = await mockSignedInProfile();
+  if (!mockInvite(referralCode) && MOCK_CODES[referralCode] !== "ok") {
+    throw new ApiError(400, MOCK_CODES[referralCode] ?? "invalid_code", CODE_ERRORS[MOCK_CODES[referralCode] ?? "invalid_code"]);
+  }
+  mockCheckInvite(referralCode);
+  if (!birthYear && readMockBirthYear() === null) throw new ApiError(400, "birth_year_needed", "Type the year you were born.");
+  if (birthYear && readMockBirthYear() === null) writeMockBirthYear(birthYear);
+  return data.profiles[sub];
+}
+
 /**
  * Finish a new patient's sign-up with their care team's code, first name and year of birth (only the year:
  * clinicians see the age to within a year). Sends this browser's time zone so "today"
@@ -346,19 +415,23 @@ const CODE_ERRORS = {
 export async function signUpPatient({ referralCode, firstName, birthYear }) {
   const body = { referral_code: referralCode, first_name: firstName, birth_year: birthYear };
   if (!USE_MOCKS) {
+    const headers = await idTokenHeader();
     const timezone = browserTimeZone();
-    if (!timezone) return request("/api/patients", { method: "POST", body });
+    if (!timezone) return request("/api/patients", { method: "POST", body, headers });
     try {
-      return await request("/api/patients", { method: "POST", body: { ...body, timezone } });
+      return await request("/api/patients", { method: "POST", body: { ...body, timezone }, headers });
     } catch (error) {
-      if (error instanceof ApiError && error.status === 422) return request("/api/patients", { method: "POST", body });
+      if (error instanceof ApiError && error.status === 422) return request("/api/patients", { method: "POST", body, headers });
       throw error;
     }
   }
   const { sub, data } = await mockSignedInProfile();
   if (data.profiles[sub]) throw new ApiError(409, "already_registered", "This account is already set up.");
-  const status = MOCK_CODES[referralCode.replace(/[\s-]/g, "").toUpperCase()] ?? "invalid_code";
-  if (status !== "ok") throw new ApiError(400, status, CODE_ERRORS[status]);
+  if (mockInvite(referralCode)) mockCheckInvite(referralCode);
+  else {
+    const status = MOCK_CODES[referralCode.replace(/[\s-]/g, "").toUpperCase()] ?? "invalid_code";
+    if (status !== "ok") throw new ApiError(400, status, CODE_ERRORS[status]);
+  }
   const age = new Date().getFullYear() - birthYear;
   if (!(age >= 18 && age <= 120)) {
     throw new ApiError(400, "invalid_birth_year", age < 18 ? "MoveMint is for adults. Check the year, or ask your care team."
@@ -697,7 +770,46 @@ export async function createReferralCode(daysValid = 14) {
   return entry;
 }
 
-/** Stop an unused code from working. Real: POST /api/referral-codes/{code}/expire. */
+/**
+ * Email a new code to a patient: { firstName, email, daysValid }. Resolves to the code like
+ * listReferralCodes() rows, with invite { first_name, email, delivery: "sent" | "logged" | "not_sent" |
+ * "failed", sent_at, sends }. ApiError invalid_email, invites_not_configured. Real: POST /api/invites.
+ */
+export async function createInvite({ firstName, email, daysValid = 14 }) {
+  if (!USE_MOCKS) {
+    return request("/api/invites", { method: "POST", body: { first_name: firstName, email, days_valid: daysValid } });
+  }
+  await wait(MOCK_DELAY_MS);
+  const clean = email.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean)) {
+    throw new ApiError(422, "invalid_email", "That doesn't look like an email address. Check it and try again.");
+  }
+  const entry = await createReferralCode(daysValid);
+  entry.invite = { first_name: firstName.trim().replace(/\s+/g, " "), email: clean, delivery: "sent",
+    sent_at: new Date().toISOString(), sends: 1 };
+  const data = readClinic();
+  data.codes = data.codes.map((c) => (c.code === entry.code ? entry : c));
+  writeClinic(data);
+  return entry;
+}
+
+/** Email the same invite again (5 sends at most: ApiError too_many_sends). Real: POST /api/invites/{code}/resend. */
+export async function resendInvite(code) {
+  if (!USE_MOCKS) return request(`/api/invites/${encodeURIComponent(code)}/resend`, { method: "POST" });
+  await wait(MOCK_DELAY_MS);
+  const data = readClinic();
+  const entry = data.codes.find((c) => c.code === code && c.invite);
+  if (!entry) throw new ApiError(404, "not_found", "No such invitation.");
+  if (entry.status !== "active") throw new ApiError(409, "code_expired", "This invitation has run out. Send a new one.");
+  if (entry.invite.sends >= 5) {
+    throw new ApiError(429, "too_many_sends", "This invitation has been sent 5 times. Check the address, or cancel it and send a new one.");
+  }
+  entry.invite = { ...entry.invite, sends: entry.invite.sends + 1, sent_at: new Date().toISOString(), delivery: "sent" };
+  writeClinic(data);
+  return entry;
+}
+
+/** Stop an unused code from working (for an invite: cancel it, and forget the address). Real: POST /api/referral-codes/{code}/expire. */
 export async function expireReferralCode(code) {
   if (!USE_MOCKS) return request(`/api/referral-codes/${encodeURIComponent(code)}/expire`, { method: "POST" });
   await wait(MOCK_DELAY_MS);
@@ -705,8 +817,9 @@ export async function expireReferralCode(code) {
   const entry = data.codes.find((c) => c.code === code);
   if (!entry) throw new ApiError(404, "not_found", "No such code.");
   if (entry.status === "redeemed") throw new ApiError(409, "code_used", "This code was already used, so it can't be expired.");
+  if (entry.status === "active") entry.expires_at = new Date().toISOString();
   entry.status = "expired";
-  entry.expires_at = new Date().toISOString();
+  if (entry.invite) entry.invite = { ...entry.invite, email: null };
   writeClinic(data);
   return entry;
 }

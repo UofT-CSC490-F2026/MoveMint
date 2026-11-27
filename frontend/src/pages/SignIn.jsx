@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import { AuthFailure } from "../auth/providers.js";
 import Button from "../components/Button.jsx";
 import TextField, { FormError, Notice } from "../components/TextField.jsx";
+import { hasInvite } from "../lib/invite.js";
 
 export const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
@@ -28,6 +29,8 @@ export default function SignIn() {
   /** Where to go once signed in (or why not). */
   function after(status) {
     if (status === "needsCode") navigate("/join", { replace: true });
+    // Came from an emailed invite but already had an account: back to it, to join that clinician.
+    else if (status === "signedIn" && hasInvite()) navigate("/join", { replace: true });
     else if (status === "signedIn") navigate("/", { replace: true });
     else setErrors({ form: OFFLINE });
   }

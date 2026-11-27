@@ -16,7 +16,8 @@ function read() {
   return memory;
 }
 
-/** tokens: { accessToken, refreshToken?, expiresAt? (ms), email? } */
+/** tokens: { accessToken, idToken?, refreshToken?, expiresAt? (ms), email? }. The ID token (Cognito only) carries
+ * the verified email; the API asks for it only when redeeming an emailed invite (X-Id-Token). */
 export function saveTokens(tokens) {
   memory = tokens;
   try {
@@ -47,6 +48,12 @@ export function signedInEmail() {
 export function setSignedInEmail(email) {
   const tokens = read();
   if (tokens) saveTokens({ ...tokens, email });
+}
+
+/** The ID token, renewed with the access token. null when signed out or the provider has none (mock, dev). */
+export async function getIdToken() {
+  await getAccessToken();
+  return read()?.idToken ?? null;
 }
 
 /** The sign-in provider that can renew tokens (Cognito) registers how. */

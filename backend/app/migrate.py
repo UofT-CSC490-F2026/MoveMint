@@ -10,6 +10,8 @@ same DATABASE_URL. Invoke it from the console or the CLI only; never put it behi
     {"command": "send-alerts"}                retry unwell alerts that failed (run every few minutes on a
                                               schedule, e.g. an EventBridge rule; uses NOTIFY_MODE)
     {"command": "send-reminders"}             send the daily reminders that are due (every 15 minutes)
+    {"command": "forget-invites"}             forget the email addresses of invites that ran out unused
+                                              (once a day is enough; listing codes also does it)
 
     aws lambda invoke --function-name movemint-dev-migrate --payload '{"command":"upgrade"}' \\
         --cli-binary-format raw-in-base64-out out.json
@@ -83,6 +85,10 @@ def handler(event, context=None, *, environ=None):
             with make_sessionmaker(engine)() as db:
                 counts = send_reminders(db, make_sender(settings), datetime.now(timezone.utc))
                 return {"ok": True, "command": name, "mode": settings.notify_mode, **counts}
+        if name == "forget-invites":
+            from .invites import forget_invites_now
+            with make_sessionmaker(engine)() as db:
+                return {"ok": True, "command": name, "forgotten": forget_invites_now(db)}
         return {"ok": False, "command": name, "error": "unknown command"}
     finally:
         engine.dispose()

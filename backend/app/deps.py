@@ -43,6 +43,22 @@ def get_claims(request: Request):
                        headers={"WWW-Authenticate": 'Bearer error="invalid_token"'}) from None
 
 
+def get_verified_email(request: Request, claims=Depends(get_claims)):
+    """The signed-in person's email, lower-cased, if the app sent their ID token (X-Id-Token) and Cognito
+    says the email is verified; else None. Only redeeming an emailed invite needs it."""
+    token = request.headers.get("x-id-token", "").strip()
+    if not token:
+        return None
+    try:
+        claims = request.app.state.auth.verifier.verify_id(token, claims["sub"])
+    except (AuthError, RuntimeError):
+        return None
+    email = claims.get("email")
+    if not email or claims.get("email_verified") not in (True, "true"):
+        return None
+    return email.strip().lower()
+
+
 def get_current_user(claims=Depends(get_claims), db=Depends(get_db)):
     user = db.scalar(select(User).where(User.cognito_sub == claims["sub"]))
     if user is None:

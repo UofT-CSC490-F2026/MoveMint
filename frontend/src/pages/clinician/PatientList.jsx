@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { listPatients } from "../../api/index.js";
+import { expireReferralCode, listPatients, listReferralCodes, resendInvite } from "../../api/index.js";
 import BulkReminder from "../../components/clinician/BulkReminder.jsx";
 import { Flags, LoadState, SmallButton, ago, formatDate, formatDateTime, percent } from "../../components/clinician/common.jsx";
+import { InviteForm, codeStatus, sentMessage } from "../../components/clinician/Invites.jsx";
 
 const COLUMNS = [
   { key: "attention", label: "Needs attention" },
@@ -17,14 +18,22 @@ export default function PatientList() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("attention");
   const [selected, setSelected] = useState([]); // patient ids, for bulk reminders
+  const [inviting, setInviting] = useState(false);
+  const [invites, setInvites] = useState(null); // active invites: people asked to join who haven't yet
   const notice = useLocation().state?.notice;
 
+  const loadInvites = useCallback(() => {
+    listReferralCodes()
+      .then((codes) => setInvites(codes.filter((c) => c.invite && c.status === "active")))
+      .catch(() => {}); // the patient list matters more; the section just doesn't show
+  }, []);
   const load = useCallback(() => {
     setState((s) => ({ status: s.data ? "refreshing" : "loading", data: s.data }));
     listPatients()
       .then((data) => setState({ status: "ready", data }))
       .catch(() => setState((s) => ({ status: s.data ? "ready" : "error", data: s.data, refreshFailed: Boolean(s.data) })));
-  }, []);
+    loadInvites(); // someone who joined since leaves "Waiting to join" and appears in the table
+  }, [loadInvites]);
   useEffect(load, [load]);
 
   const rows = useMemo(() => {
@@ -62,12 +71,24 @@ export default function PatientList() {
             </p>
           )}
         </div>
-        {state.data && (
-          <SmallButton onClick={load} disabled={state.status === "refreshing"}>
-            {state.status === "refreshing" ? "Refreshing…" : "Refresh"}
+        <div className="flex flex-wrap gap-3">
+          <SmallButton variant="primary" onClick={() => setInviting(true)} aria-expanded={inviting}>
+            Invite a patient
           </SmallButton>
-        )}
+          {state.data && (
+            <SmallButton onClick={load} disabled={state.status === "refreshing"}>
+              {state.status === "refreshing" ? "Refreshing…" : "Refresh"}
+            </SmallButton>
+          )}
+        </div>
       </header>
+
+      <InviteSection
+        inviting={inviting}
+        invites={invites}
+        onClose={() => setInviting(false)}
+        onChange={(update) => setInvites((list) => update(list ?? []))}
+      />
 
       {state.refreshFailed && (
         <p role="alert" className="font-bold">
@@ -103,9 +124,10 @@ export default function PatientList() {
             <div className="rounded-control border-2 border-ink/20 p-6">
               <p className="font-bold">No patients yet.</p>
               <p className="mt-1 text-ink-soft">
-                Patients appear here after they sign up with one of your codes.{" "}
+                Patients appear here after they sign up with one of your codes. Use “Invite a patient” to email them
+                one, or{" "}
                 <Link to="/clinician/codes" className="font-bold text-mint">
-                  Create a referral code
+                  create a code to print
                 </Link>
               </p>
             </div>
@@ -235,5 +257,81 @@ function Trend({ trend, before }) {
       </svg>
       {shown.words(before)}
     </span>
+  );
+}
+
+/**
+ * The invite form, and everyone invited who hasn't joined yet, so at the first visit the clinician can
+ * see the email went out (and resend or cancel it) before the patient leaves. Once they join, they move
+ * to the table. Run-out and cancelled invites live on Referral codes, which can send them again.
+ */
+function InviteSection({ inviting, invites, onClose, onChange }) {
+  const [message, setMessage] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(null);
+
+  function sent(code) {
+    onChange((list) => [code, ...list]);
+    onClose();
+    setMessage(`${sentMessage(code)} ${code.invite.first_name} will appear in your patients once they join.`);
+  }
+
+  async function act(c, action) {
+    setBusy(true);
+    try {
+      if (action === "resend") {
+        const updated = await resendInvite(c.code);
+        onChange((list) => list.map((x) => (x.code === c.code ? updated : x)));
+        setMessage(sentMessage(updated, true));
+      } else {
+        await expireReferralCode(c.code);
+        onChange((list) => list.filter((x) => x.code !== c.code));
+        setMessage(`The invitation to ${c.invite.first_name} is cancelled.`);
+      }
+    } catch (error) {
+      setMessage(error.message || "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+      setConfirming(null);
+    }
+  }
+
+  return (
+    <>
+      {inviting && <InviteForm startName="" days={14} onSent={sent} onCancel={onClose} />}
+      <p aria-live="polite" className="font-bold empty:hidden">{message}</p>
+      {invites?.length > 0 && (
+        <section aria-labelledby="waiting-heading" className="flex flex-col gap-2">
+          <h2 id="waiting-heading" className="text-xl font-bold">Waiting to join ({invites.length})</h2>
+          <ul className="flex flex-col divide-y divide-ink/15 border-y border-ink/15">
+            {invites.map((c) => (
+              <li key={c.code} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="font-bold">{c.invite.first_name}</p>
+                  <p className="break-all text-ink-soft">
+                    {c.invite.email} · {codeStatus(c)}
+                    {c.invite.sent_at ? ` ${formatDate(c.invite.sent_at)}` : ""} · works until {formatDate(c.expires_at)}
+                  </p>
+                </div>
+                {confirming === c.code ? (
+                  <span role="group" aria-label={`Cancel the invitation to ${c.invite.first_name}?`} className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold">Cancel this invitation?</span>
+                    <SmallButton onClick={() => act(c, "cancel")} disabled={busy}>Yes, cancel</SmallButton>
+                    <SmallButton onClick={() => setConfirming(null)}>Keep it</SmallButton>
+                  </span>
+                ) : (
+                  <span className="flex flex-wrap gap-2">
+                    <SmallButton onClick={() => act(c, "resend")} disabled={busy}
+                      aria-label={`Resend the invitation to ${c.invite.first_name}`}>Resend</SmallButton>
+                    <SmallButton onClick={() => setConfirming(c.code)}
+                      aria-label={`Cancel the invitation to ${c.invite.first_name}`}>Cancel</SmallButton>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }

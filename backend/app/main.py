@@ -9,7 +9,9 @@ Endpoints:
   POST /api/patients                       patient sign-up with a referral code
   POST /api/referral-codes                 clinician: new code
   GET  /api/referral-codes                 clinician: their codes
-  POST /api/referral-codes/{code}/expire   clinician: stop a code from working
+  POST /api/referral-codes/{code}/expire   clinician: stop a code from working (and cancel an invite)
+  POST /api/me/referral-code               patient with an account: join the code's clinician
+  /api/invites                             email a code to a patient: see invites.py
   POST /api/sessions                       patient: upload a session; returns the processing summary
                                            (403 needs_baseline until that exercise has a baseline). May be
                                            sent gzipped (Content-Encoding: gzip), like baseline-sessions
@@ -52,6 +54,7 @@ from a2.pipelines.shared.config import FrontendConfig
 
 from . import models
 from .accounts import router as accounts_router
+from .invites import router as invites_router
 from .baseline_api import router as baseline_router
 from .audit import record, router as audit_router
 from .lifecycle import router as lifecycle_router
@@ -231,6 +234,7 @@ def create_app(settings=None, processor=None, engine=None):
         return {"ok": True}
 
     app.include_router(accounts_router)
+    app.include_router(invites_router)
     app.include_router(patient_router)
     app.include_router(trends_router)
     app.include_router(birth_year_router)

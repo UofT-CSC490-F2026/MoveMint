@@ -57,13 +57,36 @@ from our `users` table, looked up by the token's `sub`.
 | `POST /api/patients` | new Cognito account | `{referral_code, first_name, birth_year, timezone?}`: redeems the code, creates the patient with a random `participant_id`; `birth_year` is required (only the year, less identifying than a date of birth); an age under 18 or over 120 is 400 `invalid_birth_year` with a plain message, and nothing is created; `timezone` (the browser's IANA zone) defaults to `America/Toronto` |
 | `POST /api/referral-codes` | clinician | new 8-character code, `{days_valid}` 1–90, default 14 |
 | `GET /api/referral-codes` | clinician | their codes with status (`active` / `redeemed` / `expired`) and patient |
-| `POST /api/referral-codes/{code}/expire` | clinician | stop an unused code from working |
+| `POST /api/referral-codes/{code}/expire` | clinician | stop an unused code from working; for an invite, this is Cancel, and it forgets the address |
+| `POST /api/invites` | clinician | `{first_name, email, days_valid?}`: a new code, emailed to that address with a link to `APP_URL/join#invite=<code>`. Returns the code like the list, with `invite {first_name, email, delivery, sent_at, sends}`. `delivery`: `sent`, `logged`, `not_sent` (`NOTIFY_MODE=off`) or `failed`; the code is made even if sending fails. 422 `invalid_email`; 503 `invites_not_configured` when `NOTIFY_MODE=aws` has no `APP_URL` |
+| `POST /api/invites/{code}/resend` | clinician | the same code, emailed again; at most 5 sends (429 `too_many_sends`); 409 once used or expired |
+| `POST /api/invites/lookup` | anyone (no sign-in) | `{code}` → `{status: active / used / expired, first_name, clinician}` (names only while active). For the Join screen; never redeems. A POST so the code stays out of addresses and logs |
+| `POST /api/me/referral-code` | patient with an account | `{referral_code, birth_year?}`: join the code's clinician (discharged and coming back, or moving). The old clinician loses access; a discharged patient becomes active (a paused one stays paused). `birth_year` only if they never gave it (400 `birth_year_needed`) |
 | `POST /api/sessions` | patient | upload; `participant_id` in the payload is replaced by theirs. Optional `set_index` (1–5) and `side` (`left` / `right` / `null`) say which set and side the recording is; anything else is a 422 before processing. May be gzipped (`Content-Encoding: gzip`): a minute of recording is about 5 MB of JSON, and Lambda takes at most 6 MB per request. Unpacked, it must still be under 100 MB |
 | `GET /api/sessions` | signed in | patients see their own; clinicians see their own patients' |
 
 Errors are `{"error": "<plain-language message>", "code": "<code>"}`. The frontend should switch on
 `code`: `signed_out`, `expired` (session ended: show sign-in again), `invalid_token`, `not_registered`
-(show the referral-code screen), `wrong_role`, `invalid_code`, `code_used`, `code_expired`.
+(show the referral-code screen), `wrong_role`, `invalid_code`, `code_used`, `code_expired`,
+`invite_wrong_email`.
+
+**Email invites** (`app/invites.py`): an invite is a referral code with the patient's first name and
+email attached, delivered by email instead of on paper (the printed handout still works for it).
+- **The link** is `APP_URL/join#invite=<code>`. The code is after `#`, so it never reaches the server,
+  CloudFront logs or the API in an address. Opening the link only fills in the Join form; nothing is
+  redeemed until they finish, so mail scanners that open links (Outlook Safe Links) can't use it up.
+- **Only the invited email can redeem it.** Access tokens carry no email, so the app sends the Cognito
+  **ID token** in an `X-Id-Token` header when redeeming. The API checks its signature, issuer, audience
+  (the app client), that its `sub` is the access token's, and `email_verified`. A different or missing
+  email is 403 `invite_wrong_email`: "This invitation was sent to g•••@example.com. Use that email, or
+  ask your care team for a new one." Plain codes don't need the header.
+- **The email** names the clinician and the patient, a large Start button, the date it runs out and the
+  code to type if the link won't open. Nothing about their health. Sent with `NOTIFY_MODE` (HTML and text).
+- **Privacy:** the address is kept only while the invite can be used. It's cleared when the code is
+  redeemed, cancelled, or runs out (listing codes does this, and so does the migrate handler's
+  `{"command": "forget-invites"}`). The first name stays, so the list still says who it was for. The
+  audit log records `invite.sent` / `invite.resent` with a masked address (`g•••@example.com`).
+- Whether the email was opened isn't tracked: the clinician sees Sent, Joined or Expired.
 
 Clinician accounts: create the user in Cognito with their email marked verified and no temporary
 password (no invitation; they sign in with an email code), then
@@ -134,8 +157,10 @@ Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `un
   verified addresses.
 - Allow `ses:SendEmail` and `sns:Publish` for the Lambda role.
 - Give the Lambda (in the VPC) a route to SES and SNS: VPC endpoints or a NAT.
-- Schedule `send-alerts` (every 5 minutes) and `send-reminders` (every 15 minutes), for example with
-  EventBridge rules invoking the migrate function.
+- Schedule `send-alerts` (every 5 minutes), `send-reminders` (every 15 minutes) and `forget-invites`
+  (daily), for example with EventBridge rules invoking the migrate function.
+- Set `APP_URL` to the app's public address, for the link in invites. CloudFront must forward the
+  `X-Id-Token` header to the API (with `Authorization`).
 - SMS in Canada may need an origination number registered in SNS.
 - boto3 comes with the Lambda Python runtime; add it to the image if yours is custom.
 
@@ -317,6 +342,7 @@ chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
 | `ORIGIN_SECRET` | unset (off) | When set, every request needs this value in `X-Origin-Secret` (CloudFront adds it), so a public function URL only answers CloudFront |
 | `NOTIFY_MODE` | `off` | Unwell alerts: `off` (recorded only), `log` (written to the log), `aws` (SES + SNS) |
 | `NOTIFY_FROM_EMAIL` | — | The SES-verified sender, for `NOTIFY_MODE=aws` |
+| `APP_URL` | `http://localhost:5173` | The app's public address (no trailing slash), for the link in emailed invites. Required for invites with `NOTIFY_MODE=aws` |
 | `ALLOW_SEED` | unset | `true` lets the migrate handler's `seed` command run (dev only) |
 | `FRONTEND_CONFIG` | `a2/envs/.env.configs.local` | `.env` file with the `FRONTEND_*` paths; `none` = environment only (Lambda) |
 | `FRONTEND_*_URI` | from that file | Override landing / silver / gold locations (local paths or `s3://`) |
@@ -365,7 +391,8 @@ run without Docker: `TEST_DATABASE_URL=sqlite:///test.db pytest backend` (Postgr
 
 ```
 app/main.py       FastAPI app, session routes, error handling, Mangum handler
-app/accounts.py   /api/me, patient sign-up, referral codes
+app/accounts.py   /api/me, patient sign-up, referral codes, joining a new clinician with a code
+app/invites.py    emailing a referral code to a patient, and the Join screen's lookup
 app/patient_api.py  today, results, unwell reports, emergency contact, progress
 app/clinician_api.py  patient list, patient detail, plan changes
 app/exercises.py  the exercise registry (../exercises/*.json): checked at start-up; plans only use these

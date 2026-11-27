@@ -192,6 +192,7 @@ function cognitoProvider(region, clientId) {
 
   const toTokens = (result, email, refreshToken) => ({
     accessToken: result.AccessToken,
+    idToken: result.IdToken, // has the verified email: sent only when redeeming an emailed invite
     refreshToken: result.RefreshToken ?? refreshToken,
     expiresAt: Date.now() + result.ExpiresIn * 1000,
     email,

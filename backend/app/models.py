@@ -143,11 +143,21 @@ class ReferralCode(Base):
 
     code: Mapped[str] = mapped_column(String(16), primary_key=True)
     clinician_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    # Set when a patient redeems the code; each code is used once.
-    patient_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), unique=True)
+    # Set when a patient redeems the code; each code is used once. A patient can redeem another code
+    # later (joining a new clinician), so this isn't unique.
+    patient_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     redeemed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Email invites (invites.py). invite_first_name is set for every invite and kept; invite_email only
+    # while the invite can be used (cleared when it's redeemed, cancelled or runs out), and only the
+    # patient whose verified sign-in email matches it can redeem the code.
+    invite_first_name: Mapped[str | None] = mapped_column(String(100))
+    invite_email: Mapped[str | None] = mapped_column(String(254))
+    # The last send: sent (to SES), logged (NOTIFY_MODE=log), not_sent (NOTIFY_MODE=off), failed.
+    invite_delivery: Mapped[str | None] = mapped_column(String(16))
+    invite_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invite_sends: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class PlanItem(Base):

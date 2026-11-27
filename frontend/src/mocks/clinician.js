@@ -119,10 +119,15 @@ export function mockPatientDetail(id, days = 28) {
 }
 
 export const MOCK_CODES_FOR_CLINICIAN = [
+  { code: "JOIN2026", status: "active", created_at: iso(daysAgo(1)), expires_at: iso(daysAgo(-13)), redeemed_at: null, patient: null,
+    invite: { first_name: "Grace", email: "grace@example.com", delivery: "sent", sent_at: iso(daysAgo(1)), sends: 1 } },
   { code: "DEMO2026", status: "active", created_at: iso(daysAgo(3)), expires_at: iso(daysAgo(-11)), redeemed_at: null, patient: null },
   { code: "KQ7MTRZ4", status: "redeemed", created_at: iso(daysAgo(41)), expires_at: iso(daysAgo(27)), redeemed_at: iso(daysAgo(40)),
     patient: { id: MOCK_PATIENTS[0].id, role: "patient", first_name: "Margaret" } },
   { code: "PX3WHN9C", status: "expired", created_at: iso(daysAgo(30)), expires_at: iso(daysAgo(16)), redeemed_at: null, patient: null },
+  // An invite that ran out unused: the address is forgotten, the name stays so it can be sent again.
+  { code: "HT6RWZ2M", status: "expired", created_at: iso(daysAgo(20)), expires_at: iso(daysAgo(6)), redeemed_at: null, patient: null,
+    invite: { first_name: "Walter", email: null, delivery: "sent", sent_at: iso(daysAgo(20)), sends: 1 } },
 ];
 
 /**

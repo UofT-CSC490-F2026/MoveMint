@@ -56,13 +56,21 @@ def dev_jwks(keys_dir):
 
 
 def issue_token(keys_dir, sub, *, groups=(), seconds=3600, token_use="access", client_id=DEV_CLIENT_ID,
-                issuer=DEV_ISSUER, now=None):
-    """An access token like Cognito's: sub, cognito:groups, client_id, token_use, exp."""
+                issuer=DEV_ISSUER, now=None, email=None, email_verified=True):
+    """An access token like Cognito's: sub, cognito:groups, client_id, token_use, exp.
+
+    token_use="id" makes an ID token instead: aud (not client_id), email and email_verified.
+    """
     key = _private_key(keys_dir)
     issued = int(time.time() if now is None else now)
     claims = {"sub": sub, "iss": issuer, "client_id": client_id, "token_use": token_use,
               "iat": issued, "auth_time": issued, "exp": issued + seconds, "username": sub,
               "jti": uuid.uuid4().hex}
+    if token_use == "id":
+        claims["aud"] = claims.pop("client_id")
+        claims["cognito:username"] = claims.pop("username")
+        if email is not None:
+            claims["email"], claims["email_verified"] = email, email_verified
     if groups:
         claims["cognito:groups"] = list(groups)
     return jwt.encode(claims, key, algorithm="RS256", headers={"kid": _kid(key.public_key())})
@@ -77,8 +85,13 @@ def main(argv=None):
     token.add_argument("sub", help="users.cognito_sub, e.g. dev-margaret (see python -m backend.app.seed)")
     token.add_argument("--hours", type=float, default=12, help="lifetime (default 12)")
     token.add_argument("--group", action="append", default=[], help="cognito:groups entry (repeatable)")
+    token.add_argument("--id-email", help="print an ID token with this verified email instead (X-Id-Token, "
+                                          "for redeeming an emailed invite)")
     args = parser.parse_args(argv)
     keys_dir = Settings.from_env().dev_keys_dir
+    if args.id_email:
+        print(issue_token(keys_dir, args.sub, token_use="id", email=args.id_email, seconds=int(args.hours * 3600)))
+        return
     print(issue_token(keys_dir, args.sub, groups=args.group, seconds=int(args.hours * 3600)))
 
 

@@ -32,6 +32,8 @@ All data goes through `src/api/index.js`. Each function is either mocked or call
 | `previewBulkReminders(ids)`, `sendBulkReminders(ids)` | `POST /api/reminders/bulk/preview`, `POST /api/reminders/bulk` (clinicians; see Bulk reminders below) | mock unless `VITE_USE_MOCKS=false` |
 | `addNote(patientId, body)` | `POST /api/patients/{id}/notes` (notes and plan history also come with the patient detail) | mock unless `VITE_USE_MOCKS=false` |
 | `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)` | `/api/referral-codes` | mock unless `VITE_USE_MOCKS=false` |
+| `createInvite({firstName, email, daysValid})`, `resendInvite(code)` | `/api/invites` | mock unless `VITE_USE_MOCKS=false` |
+| `lookupInvite(code)`, `redeemReferralCode({referralCode, birthYear?})` | `/api/invites/lookup`, `/api/me/referral-code` | mock unless `VITE_USE_MOCKS=false` |
 | `getExerciseTrends(id, weeks)` | `GET /api/patients/{id}/exercise-trends?weeks=12` | mock unless `VITE_USE_MOCKS=false` |
 | `getAlertEmail()`, `setAlertEmail(email)` | `GET`/`PUT /api/me/alert-email` (clinicians; 422 `invalid_email` for a bad address) | mock unless `VITE_USE_MOCKS=false` |
 | `getMe()` | `GET /api/me` | mock unless `VITE_USE_MOCKS=false` |
@@ -90,6 +92,17 @@ always comes from `GET /api/me`.
 `ConfirmSignUp` returns a session, and `InitiateAuth` (`USER_AUTH`) with that session signs them in without
 a second code. Then the referral code is redeemed. If that sign-in fails (say the session ran out), the
 screen says the account is ready and offers Sign in; signing in then asks only for the care team's code.
+
+**Joining from an emailed invite** (`lib/invite.js`, `pages/Join.jsx`): the email's link is
+`/join#invite=CODE`. The code is moved out of the address at once (so it isn't left in history on a shared
+computer) into this tab's sessionStorage, and `POST /api/invites/lookup` says whether it can still be
+used. If so, the code step is skipped and the first name is filled in: name, year of birth, email, the
+code from the email, Today. If it ran out or was used, that's said straight away, with "Type a code
+instead". Someone who already has an account signs in (Sign in comes back to `/join`) and gets one screen:
+join this clinician's care team, with the year of birth only if it's missing. Redeeming sends the Cognito
+ID token in `X-Id-Token`, so the API can check the invited email; a different email is told which address
+the invite went to (masked). Mock invites: `JOIN2026` (for grace@example.com, a new patient) and
+`BACK2026` (for margaret@example.com, who already has an account).
 
 **For the cloud track** (see `docs/backend-handover.md`): passwordless sign-in needs the Essentials
 feature plan, email sent through SES, `EMAIL_OTP` allowed as a first sign-in factor, MFA off, and an app
@@ -272,7 +285,9 @@ own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (
 
 - **Patients:** the list sorted by who needs attention, with the reason in words (felt unwell, no
   activity, low adherence, no plan); search by name and sort by column. An Age column shows "about 78"
-  from the year of birth, or "Not given".
+  from the year of birth, or "Not given". **Invite a patient** emails a code from here (the same form as
+  Referral codes, 14 days), for the first visit, before the patient has a page. **Waiting to join** lists
+  invites not used yet, with Resend and Cancel; once someone joins, they move to the table.
 - **Patient detail:** unwell reports, each saying what was sent: the email to the clinician and the
   text to the emergency contact, each sent, or not sent and why. Each has an Acknowledge button (the "Felt unwell" flag stays
   until every report is acknowledged, and shows how many are left), today's and upcoming plan with
@@ -292,7 +307,9 @@ own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (
   position, load, rest and days (see "Prescriptions"), a start date (today or later), and a preview
   of what the patient will see.
 - **Referral codes:** create (7–90 days), a large-print handout to copy or print, expire with a
-  confirmation. Printing shows only the handout.
+  confirmation. Printing shows only the handout. **Invite by email:** first name and email (typed twice);
+  the list shows each invite as Sent, Joined, Expired or Not sent, with Resend and Cancel, and Invite again
+  once one has run out (the address is forgotten by then, so it's typed again).
 
 Not built yet: patient age, bulk actions.
 
