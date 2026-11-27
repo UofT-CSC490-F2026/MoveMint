@@ -30,8 +30,9 @@ Each response is also saved to `a2/data/frontend/debug/<session_id>.json`. **Dow
 saves the exact JSON that was posted, so a session can be replayed with
 `python -m a2.pipelines.frontend run <file>`.
 
-Each upload reprocesses that participant's active sessions since their last
-reference reset (or all sessions if never reset). The response
+Each upload processes new or changed recordings and reuses cached measurements
+for that participant's active history since their last reference reset (or all
+sessions if never reset). The response
 describes the new session. The existing pipeline baseline remains in the metrics
 panel; form-model references are selected separately as described below.
 
@@ -174,17 +175,60 @@ API additions:
   only for predictions stored by this server; returns the updated full session.
   Successful and failed feedback results are cached for the lifetime of the
   server, preventing duplicate API calls. Re-upload a new session to try again
-  after fixing configuration. Capture processing uses a separate lock from GPT.
+  after fixing configuration. Independent sessions share three bounded feedback
+  workers; a per-session job prevents duplicate requests from generating twice.
+- `POST /api/feedback?stream=true` with the same body: newline-delimited JSON
+  events (`snapshot`, `rep_feedback`, `complete`, and keepalive `heartbeat`). Each
+  rep event contains its `rep_index` and complete validated/local/error feedback.
+  No unvalidated model tokens are published. A disconnected subscriber does not
+  cancel the job; another request can replay its progress or get its final JSON.
 - `POST /api/references/reset` with `{"participant_id":"demo-user"}`: reset the
   participant entered in the form, across all views, without deleting recordings.
 
-The frontend automatically requests feedback after a successful upload. API
-request and generated text stay on the backend until returned in the summary,
+The frontend automatically streams feedback after a successful upload, showing
+each completed rep without waiting for the other requests. Credentials stay on the backend,
 and debug JSON is updated with the final feedback. Existing history is scoped to
 the running server. GPT is never called while capturing video.
 
-Validation: all 34 model/package tests and all 25 existing frontend-pipeline tests
-pass. The React production build passes. Integration tests cover real synthetic
-session processing, HTTP option validation, reference separation and cached
-feedback; the saved candidate was also checked against synthetic capture data.
-Live webcam interaction and live GPT generation were not exercised.
+## Feedback latency and measurement caching
+
+The backend shares reusable OpenAI clients across requests, keyed by feedback
+configuration. Clients and worker threads close with the server. Local outcomes
+still require no API key or SDK. The existing grounding checks and bounded
+validation retry remain active. Feedback is not reused across different reps.
+
+The persistent `.processing-cache` next to the gold directory stores each
+recording's cleaned measurements, including full-precision raw features before
+gold float32 serialization. Cache keys hash the source contents, path and pipeline
+code. New or modified recordings and changed pipeline versions are measured again;
+unchanged recordings survive server restarts without repeating pose cleaning or
+feature extraction. Small gold tables and baselines are rebuilt from the active
+history. Reference selection is recalculated, so resets, view scoping and
+earlier-dated uploads cannot freeze an obsolete reference set. Replays use their
+own active history and gold output without changing live `LATEST` or reset state.
+
+`timings_s` includes processing queue, cache lookup, silver, gold, assessment,
+processing total, time until the first feedback result and feedback total.
+`processing_cache` records hit/miss counts and its processing-version hash.
+Each feedback result's `telemetry` records worker queue/execution time, API-call
+durations, validation durations, grounding retries, HTTP attempts/statuses and
+transport retries. HTTP timing ends when response headers arrive; API-call time
+also includes body reading and SDK retry/backoff. No bodies or credentials are
+recorded in telemetry. The browser attaches `client_timings_s` for request-to-first
+feedback and stop/upload-to-first/complete feedback; these browser timings are
+local to the displayed result, while server timings are saved in debug JSON.
+
+Checks (from the repository root):
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -m unittest discover -s form-analysis-model/tests -q
+cd a2/demo/frontend
+npm.cmd test
+npm.cmd run build
+```
+
+Tests cover streaming before slow requests finish, session isolation, concurrency
+bounds, duplicate requests, client reuse, retry telemetry, UTF-8 chunk boundaries,
+unchanged batch/incremental gold values, persistent cache reuse, source/version
+invalidation and reference resets. SDK tests use an in-memory transport, not live
+GPT. Capture remains post-upload; this does not add coaching during recording.

@@ -7,6 +7,7 @@ Pure validation, configuration and prompt text live in their own modules.
 from __future__ import annotations
 
 import json
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -14,6 +15,7 @@ if TYPE_CHECKING:
     from openai.types.responses import Response
 
 from .errors import FeedbackError
+from .feedback_runtime import API_TRACE
 from .feedback_config import DEFAULT_ENV, DEFAULT_MODEL, FeedbackConfig
 from .feedback_prompt import INSTRUCTIONS, PROMPT_VERSION
 from .feedback_validation import grounding_pattern, response_schema, validate_response
@@ -59,24 +61,37 @@ def _local_feedback(status: str, correct: bool | None) -> dict:
     }
 
 
-def _request_feedback(client: OpenAI, config: FeedbackConfig, payload: dict) -> tuple[dict, Response]:
+def _request_feedback(client: OpenAI, config: FeedbackConfig, payload: dict) -> tuple[dict, Response, dict]:
     """Retry invalid coaching once; refusals and incomplete responses fail directly."""
     findings = payload["findings"]
     schema = response_schema([item["finding_id"] for item in findings])
+    requests, validations = [], []
     for attempt in range(MAX_RESPONSE_ATTEMPTS):
-        response = client.responses.create(
-            model=config.model, instructions=INSTRUCTIONS,
-            input=json.dumps(payload, allow_nan=False),
-            text={"format": {"type": "json_schema", "name": "movement_feedback",
-                             "strict": True, "schema": schema}},
-            reasoning={"effort": config.reasoning_effort},
-            max_output_tokens=config.max_output_tokens, store=False,
-        )
+        started = perf_counter()
+        try:
+            response = client.responses.create(
+                model=config.model, instructions=INSTRUCTIONS,
+                input=json.dumps(payload, allow_nan=False),
+                text={"format": {"type": "json_schema", "name": "movement_feedback",
+                                 "strict": True, "schema": schema}},
+                reasoning={"effort": config.reasoning_effort},
+                max_output_tokens=config.max_output_tokens, store=False,
+            )
+        finally:
+            trace = API_TRACE.get()
+            if trace is not None:
+                trace.append(perf_counter() - started)
+        requests.append(round(perf_counter() - started, 6))
         if response.status != "completed" or not response.output_text:
             raise FeedbackError("LLM feedback was refused, incomplete or empty; no feedback was accepted.")
         try:
-            return validate_response(response.output_text, findings), response
+            started = perf_counter()
+            parsed = validate_response(response.output_text, findings)
+            validations.append(round(perf_counter() - started, 6))
+            return parsed, response, {"api_call_s": requests, "validation_s": validations,
+                                      "api_calls": len(requests), "grounding_retries": attempt}
         except FeedbackError as error:
+            validations.append(round(perf_counter() - started, 6))
             if attempt == MAX_RESPONSE_ATTEMPTS - 1:
                 raise
             payload = {**payload, "retry_instruction": str(error)}
@@ -88,6 +103,7 @@ def generate_feedback(
     config: FeedbackConfig | None = None,
     *,
     client: OpenAI | None = None,
+    client_provider=None,
 ) -> dict:
     """Explain a prediction; simple outcomes stay local and require no API key."""
     status = prediction.get("status")
@@ -105,16 +121,19 @@ def generate_feedback(
 
     if client is None and not config.api_key.strip():
         raise FeedbackError("Set OPENAI_API_KEY in form-analysis-model/.env or your process environment.")
-    owned_client = client is None
+    owned_client = client is None and client_provider is None
+    if client is None and client_provider is not None:
+        client = client_provider(config)
     if owned_client:
         client = OpenAI(api_key=config.api_key, timeout=config.timeout_seconds, max_retries=1)
     try:
         payload = {"exercise": exercise, "predicted_correct": correct, "feedback_basis": basis, "findings": findings}
-        parsed, response = _request_feedback(client, config, payload)
+        parsed, response, telemetry = _request_feedback(client, config, payload)
         usage = response.usage
         return {"status": "generated", "model": response.model, "prompt_version": PROMPT_VERSION,
                 "feedback_basis": basis,
                 **parsed, "feedback": [], "exercise": exercise, "findings": findings,
+                "telemetry": telemetry,
                 "usage": {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens} if usage else None}
     except OpenAIError:
         raise FeedbackError("OpenAI request failed. Check API credentials, model access, connectivity and API limits.") from None

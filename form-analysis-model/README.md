@@ -22,7 +22,7 @@ argument parsing and console output.
 | Training, evaluation and report persistence | `training.py`, `evaluation.py`, `reporting.py` |
 | Live reference policy and demo orchestration | `references.py`, `session_data.py`, `demo_integration.py` |
 | Coaching configuration, prompt and validation | `feedback_config.py`, `feedback_prompt.py`, `findings.py`, `feedback_validation.py` |
-| Coaching requests and displayable errors | `llm_feedback.py`, `errors.py` |
+| Coaching requests, bounded workers, client pooling and errors | `llm_feedback.py`, `feedback_runtime.py`, `errors.py` |
 | Offline replay and movement sidecar building | `replay.py`, `movement_data.py` |
 | Trusted model loading and local file defaults | `artifacts.py`, `storage.py`, `paths.py` |
 
@@ -38,6 +38,13 @@ Pure finding/response validation has no SDK dependency; OpenAI and dotenv are
 loaded only when remote coaching/configuration is requested. Invalid finding
 containers raise `FeedbackError` at that boundary. Repository path adaptation
 for the sibling `a2` package is isolated in `form_analysis/__init__.py`.
+
+The capture demo streams completed, validated rep feedback using three shared
+workers and reusable SDK clients. Concurrent requests for the same session join
+one job; cues are never reused across different reps. Recording measurements
+are cached independently of reference selection, with source/pipeline-version
+invalidation and full-precision baseline reconstruction. See
+[latency behavior and telemetry](../a2/demo/README.md#feedback-latency-and-measurement-caching).
 
 Use the existing unittest command below to check behavior. The suite covers
 participant separation, logistic/tree explanations, partial-attempt coaching,

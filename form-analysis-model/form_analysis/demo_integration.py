@@ -1,6 +1,8 @@
 """Coordinate session assessment and deferred coaching at the demo boundary."""
 
 from collections.abc import Callable
+from concurrent.futures import as_completed
+from copy import deepcopy
 import logging
 from pathlib import Path
 from typing import Protocol
@@ -11,6 +13,7 @@ from .arm_checks import arm_position_changed, arm_rule_applies, check_arm_positi
 from .artifacts import load_model
 from .contracts import exercise_metadata, movement_events, rep_key
 from .errors import FeedbackError
+from .feedback_runtime import FeedbackRuntime
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, validate_joint_flag_threshold
 from .paths import DEFAULT_MODEL_PATH
 from .references import REFERENCE_REPS, reference_eligible, reference_order, select_references
@@ -43,10 +46,12 @@ class DemoAnalysis:
         *,
         model: AssessmentModel | None = None,
         feedback_generator: FeedbackGenerator | None = None,
+        feedback_runtime: FeedbackRuntime | None = None,
     ):
         self.model = model
         self.error = None
         self.feedback_generator = feedback_generator
+        self.feedback_runtime = feedback_runtime or FeedbackRuntime()
         if self.model is None:
             try:
                 self.model = load_model(model_path)
@@ -187,14 +192,26 @@ class DemoAnalysis:
 
     def complete_feedback(self, summary: dict) -> None:
         """Generate only pending feedback; completed results stay cached in the summary."""
-        from .llm_feedback import generate_feedback
+        for _ in self.iter_feedback(summary):
+            pass
 
-        generator = self.feedback_generator or generate_feedback
-        for rep in summary["reps"]:
+    def iter_feedback(self, summary: dict):
+        """Publish each validated/local/error result as it completes, preserving rep order."""
+        generator = self.feedback_generator or self.feedback_runtime.generate
+        pending = {}
+        for index, rep in enumerate(summary["reps"]):
             assessment = rep.get("assessment", {})
             if assessment.get("llm_feedback", {}).get("status") != "pending":
                 continue
-            assessment["llm_feedback"] = self._generate_feedback(assessment, generator)
+            future = self.feedback_runtime.submit(
+                lambda prediction: self._generate_feedback(prediction, generator), deepcopy(assessment),
+            )
+            pending[future] = (index, rep)
+        for future in as_completed(pending):
+            index, rep = pending[future]
+            result = future.result()
+            rep["assessment"]["llm_feedback"] = result
+            yield {"rep_index": rep.get("rep_index", index), "feedback": result}
 
     @staticmethod
     def _generate_feedback(assessment: dict, generator: FeedbackGenerator) -> dict:

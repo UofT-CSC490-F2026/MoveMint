@@ -16,6 +16,7 @@ a2/infra/.requests/
 *.secret.tfvars.json
 .venv
 __pycache__
+**/.processing-cache/
 
 # Local demo reference reset state.
 # Generated experimental movement models, expanded data, and isolated replay runs.
