@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-11-26T01:39:07.856146+00:00",
+  "created_at": "2026-11-27T22:44:50.868904+00:00",
   "status": "research_candidate",
   "selected_model": "logistic",
   "selection_source": "ui_prmd",
@@ -110,17 +110,17 @@
   "feature_set_version": "fs_v1",
   "split_version": "split_v1",
   "calibration_policy": "first 3 usable eligible reps per participant in recording_id, rep_index order; label-free; excluded from fitting and scoring",
-  "gold_run": "C:\\Users\\erins\\CSC490 (MoveMint)\\MoveMint\\a2\\data\\gold\\gold-20261125T190023Z-03547cac",
+  "gold_run": "/Users/karynal/csc490/a2-models/MoveMint-kinecal/a2/data/gold/gold-20261125T190023Z-03547cac",
   "input_sha256": {
     "rep_features.parquet": "8019fb5aab0ae83959ebff0a9a6c953f7ddf182613705d2ade14c832bfa51cc5",
     "participant_splits.parquet": "e44a2ab40e57698ca582093de3f8e493316094f36b466f1e3c45ba31c9b5d18e"
   },
-  "manifest_sha256": "2e431c6e2c7353a59c074da16c3cdf79b523d9e76b230f093d7a6a70f98dee46",
+  "manifest_sha256": "e39dfc07a55e2aa677a1bf59eaa395a29a6c21627574c473a321e0b47be1fed1",
   "versions": {
-    "numpy": "2.5.4",
-    "pandas": "3.1.1",
-    "scipy": "1.18.1",
-    "scikit-learn": "1.9.1",
+    "numpy": "2.2.4",
+    "pandas": "2.2.3",
+    "scipy": "1.15.2",
+    "scikit-learn": "1.6.1",
     "pyarrow": "26.0.0",
     "joblib": "1.6.0"
   },
