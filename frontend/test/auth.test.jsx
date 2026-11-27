@@ -11,10 +11,12 @@ async function start(path = "/") {
 }
 const heading = (name) => screen.findByRole("heading", { level: 1, name }, { timeout: 5000 });
 
+/** Email, then the code from the email (mock mode: any 6 digits). */
 async function signIn(user, email) {
   await user.click(await screen.findByRole("link", { name: /^sign in/i }));
   await user.type(screen.getByLabelText("Email"), email);
-  await user.type(screen.getByLabelText("Password"), "anything");
+  await user.click(screen.getByRole("button", { name: "Email me a code" }));
+  await user.type(await screen.findByLabelText("Code from the email", {}, { timeout: 5000 }), "123456");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
 }
 
@@ -35,36 +37,58 @@ describe("mock mode", () => {
     expect(screen.getAllByRole("navigation", { name: "Main" }).length).toBeGreaterThan(0);
   });
 
-  it("explains empty or wrong fields next to them and focuses the first", async () => {
+  it("explains an empty email next to it and focuses it; there is no password", async () => {
     const user = userEvent.setup();
     await start("/sign-in");
-    await user.click(await screen.findByRole("button", { name: "Sign in" }));
+    await user.click(await screen.findByRole("button", { name: "Email me a code" }));
     const email = screen.getByLabelText("Email");
     expect(email).toHaveFocus();
     expect(email).toHaveAttribute("aria-invalid", "true");
     expect(email).toHaveAccessibleDescription("Type your email.");
-    await user.type(email, "nobody@example.com");
-    await user.type(screen.getByLabelText("Password"), "x");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("didn't match");
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByRole("link", { name: /forgot/i })).toBeNull();
   });
 
-  it("password field can be shown", async () => {
+  it("an email without an account isn't revealed: the code just doesn't match", async () => {
     const user = userEvent.setup();
     await start("/sign-in");
-    const password = await screen.findByLabelText("Password", {}, { timeout: 5000 });
-    expect(password).toHaveAttribute("type", "password");
-    await user.click(screen.getByRole("button", { name: "Show password" }));
-    expect(password).toHaveAttribute("type", "text");
-    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");
+    await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), "nobody@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    expect(await heading("Check your email")).toHaveFocus();
+    expect(screen.getByText("nobody@example.com")).toBeInTheDocument();
+    const code = screen.getByLabelText("Code from the email");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(code).toHaveAccessibleDescription(/6 numbers/);
+    await user.type(code, "123456");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText(/didn't match/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(code).toHaveFocus();
   });
 
-  it("new patient joins in 6 steps and lands on Today", async () => {
+  it("the code step can send a new code or go back to change the email", async () => {
+    const user = userEvent.setup();
+    await start("/sign-in");
+    await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), "margaret@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    await heading("Check your email");
+    await user.click(screen.getByRole("button", { name: "Send a new code" }));
+    expect(await screen.findByText(/We sent a new code to margaret@example.com/, {}, { timeout: 5000 })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Use a different email" }));
+    expect(await heading("Sign in")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveValue("margaret@example.com");
+  });
+
+  it("the old forgot-password address goes to Sign in", async () => {
+    await start("/forgot-password");
+    expect(await heading("Sign in")).toBeInTheDocument();
+  });
+
+  it("new patient joins in 5 steps, with no password, and lands on Today", async () => {
     const user = userEvent.setup();
     await start();
     await user.click(await screen.findByRole("link", { name: "I have a code" }));
     expect(await heading("Enter your code")).toHaveFocus();
-    expect(screen.getByText(/Step 1 of 6/)).toBeInTheDocument();
+    expect(screen.getByText(/Step 1 of 5/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Code from your care team"), "abc");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     expect(screen.getByLabelText("Code from your care team")).toHaveAccessibleDescription(/8 letters and numbers/);
@@ -72,7 +96,7 @@ describe("mock mode", () => {
     await user.type(screen.getByLabelText("Code from your care team"), "demo-2026");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await heading("What should we call you?");
-    expect(screen.getByText(/Step 2 of 6/)).toBeInTheDocument();
+    expect(screen.getByText(/Step 2 of 5/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Your first name"), "Grace");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     expect(await heading("What year were you born?")).toHaveFocus();
@@ -90,17 +114,13 @@ describe("mock mode", () => {
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await heading("What is your email?");
     await user.type(screen.getByLabelText("Email"), "grace@example.com");
-    await user.click(screen.getByRole("button", { name: /continue/i }));
-    await heading("Make a password");
-    await user.type(screen.getByLabelText("Password"), "short");
-    await user.click(screen.getByRole("button", { name: /make my account/i }));
-    expect(screen.getByLabelText("Password")).toHaveAccessibleDescription(/at least 10 characters/);
-    await user.type(screen.getByLabelText("Password"), " blue garden chair");
-    await user.click(screen.getByRole("button", { name: /make my account/i }));
+    await user.click(screen.getByRole("button", { name: /email me a code/i }));
     await heading("Check your email");
-    expect(screen.getByText(/Step 6 of 6/)).toBeInTheDocument();
+    expect(screen.getByText(/Step 5 of 5/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).toBeNull();
     await user.type(screen.getByLabelText("Code from the email"), "123456");
-    await user.click(screen.getByRole("button", { name: /check code/i }));
+    await user.click(screen.getByRole("button", { name: /make my account/i }));
+    // One code: it makes the account and signs them in.
     expect(await heading(/Grace/)).toBeInTheDocument();
   });
 
@@ -125,11 +145,9 @@ describe("mock mode", () => {
     await user.type(await screen.findByLabelText("Year you were born", {}, { timeout: 5000 }), "1950");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), "bo@example.com");
-    await user.click(screen.getByRole("button", { name: /continue/i }));
-    await user.type(await screen.findByLabelText("Password", {}, { timeout: 5000 }), "a long password");
-    await user.click(screen.getByRole("button", { name: /make my account/i }));
+    await user.click(screen.getByRole("button", { name: /email me a code/i }));
     await user.type(await screen.findByLabelText("Code from the email", {}, { timeout: 5000 }), "000000");
-    await user.click(screen.getByRole("button", { name: /check code/i }));
+    await user.click(screen.getByRole("button", { name: /make my account/i }));
     await heading("Enter your code");
     expect(screen.getByLabelText("Code from your care team")).toHaveAccessibleDescription(/already been used/);
     await user.clear(screen.getByLabelText("Code from your care team"));
@@ -142,17 +160,27 @@ describe("mock mode", () => {
     expect(await heading(/Bo/)).toBeInTheDocument();
   });
 
-  it("clinicians land on their Patients list, not patient screens", async () => {
+  it("clinicians sign in the same way and land on their Patients list", async () => {
     const user = userEvent.setup();
     await start();
     await signIn(user, "lee@example.com");
-    await heading("Enter your sign-in code"); // clinicians have a second step
-    await user.type(screen.getByLabelText("6-digit code"), "123456");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await heading("Patients")).toBeInTheDocument();
     const nav = screen.getAllByRole("navigation", { name: "Main" })[0];
     expect(within(nav).getByRole("link", { name: /Referral codes/ })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: /Today/ })).toBeNull();
+  });
+
+  it("someone who never typed the joining code is sent one and carries on joining", async () => {
+    sessionStorage.setItem("movemint.mock.accounts", JSON.stringify({
+      accounts: { "new@example.com": { sub: "mock-new", confirmed: false } }, profiles: {} }));
+    const user = userEvent.setup();
+    await start("/sign-in");
+    await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), "new@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    await heading("Check your email");
+    await user.type(screen.getByLabelText("Code from the email"), "123456");
+    await user.click(screen.getByRole("button", { name: /make my account/i }));
+    expect(await heading("Enter your code")).toBeInTheDocument();
   });
 
   it("Settings can sign out", async () => {
@@ -375,5 +403,124 @@ describe("adding or fixing the year of birth later", () => {
     await setPatientBirthYear("p1", 1950);
     expect(calls).toEqual([{ key: "PUT /api/me/birth-year", body: { birthYear: 1950 } },
       { key: "PUT /api/patients/p1/birth-year", body: { birthYear: 1950 } }]);
+  });
+});
+
+describe("Cognito: email codes, no passwords", () => {
+  /** Stubs Cognito's API (by X-Amz-Target) and /api/me. Returns the Cognito calls made. */
+  function cognito(answers, me = [200, { id: "u1", role: "patient", first_name: "Margaret" }]) {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_COGNITO_REGION", "us-east-2");
+    vi.stubEnv("VITE_COGNITO_CLIENT_ID", "client1");
+    const calls = [];
+    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
+      if (url === "/api/me") return new Response(JSON.stringify(me[1]), { status: me[0] });
+      if (String(url).startsWith("/api/")) {
+        return new Response(JSON.stringify({ id: "u2", role: "patient", first_name: "Grace" }), { status: 201 });
+      }
+      const action = init.headers["X-Amz-Target"].split(".").pop();
+      const body = JSON.parse(init.body);
+      calls.push({ action, body });
+      const queue = answers[action];
+      const [status, answer] = Array.isArray(queue[0]) ? queue.shift() : queue;
+      return new Response(JSON.stringify(answer), { status });
+    }));
+    return calls;
+  }
+  const tokens = { AuthenticationResult: { AccessToken: "a1", RefreshToken: "r1", ExpiresIn: 3600 } };
+
+  it("signs in with USER_AUTH and the email code; a wrong code can be tried again", async () => {
+    const calls = cognito({
+      InitiateAuth: [200, { ChallengeName: "EMAIL_OTP", Session: "s1" }],
+      RespondToAuthChallenge: [[400, { __type: "CodeMismatchException" }], [200, tokens]],
+    });
+    const user = userEvent.setup();
+    await start("/sign-in");
+    await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), " Margaret@Example.com ");
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    await heading("Check your email");
+    await user.type(screen.getByLabelText("Code from the email"), "111111");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText(/didn't match/, {}, { timeout: 5000 })).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Code from the email"));
+    await user.type(screen.getByLabelText("Code from the email"), "222222");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await heading(/Margaret/)).toBeInTheDocument();
+    expect(calls[0].body).toEqual({ ClientId: "client1", AuthFlow: "USER_AUTH",
+      AuthParameters: { USERNAME: "margaret@example.com", PREFERRED_CHALLENGE: "EMAIL_OTP" } });
+    expect(calls[2].body).toEqual({ ClientId: "client1", ChallengeName: "EMAIL_OTP", Session: "s1",
+      ChallengeResponses: { USERNAME: "margaret@example.com", EMAIL_OTP_CODE: "222222" } });
+    expect(calls.some((c) => JSON.stringify(c.body).includes("PASSWORD"))).toBe(false);
+  });
+
+  it("a code that stopped working says to send a new one", async () => {
+    cognito({
+      InitiateAuth: [200, { ChallengeName: "EMAIL_OTP", Session: "s1" }],
+      RespondToAuthChallenge: [400, { __type: "NotAuthorizedException" }],
+    });
+    const user = userEvent.setup();
+    await start("/sign-in");
+    await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), "margaret@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    await user.type(await screen.findByLabelText("Code from the email", {}, { timeout: 5000 }), "111111");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText(/doesn't work any more/, {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it("any other sign-in step is refused plainly", async () => {
+    cognito({ InitiateAuth: [200, { ChallengeName: "SOFTWARE_TOKEN_MFA", Session: "s1" }] });
+    const user = userEvent.setup();
+    await start("/sign-in");
+    await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), "lee@example.com");
+    await user.click(screen.getByRole("button", { name: "Email me a code" }));
+    expect(await screen.findByText(/needs a sign-in step this app doesn't have/, {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it("joining: SignUp with no password, then the ConfirmSignUp session signs in without a second code", async () => {
+    const calls = cognito({
+      SignUp: [200, { UserConfirmed: false }],
+      ConfirmSignUp: [200, { Session: "signup-session" }],
+      InitiateAuth: [200, tokens],
+    }, [403, { code: "not_registered" }]);
+    const user = userEvent.setup();
+    await start("/join");
+    await user.type(await screen.findByLabelText("Code from your care team", {}, { timeout: 5000 }), "DEMO2026");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Your first name", {}, { timeout: 5000 }), "Grace");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Year you were born", {}, { timeout: 5000 }), "1948");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), "grace@example.com");
+    await user.click(screen.getByRole("button", { name: /email me a code/i }));
+    await user.type(await screen.findByLabelText("Code from the email", {}, { timeout: 5000 }), "123456");
+    await user.click(screen.getByRole("button", { name: /make my account/i }));
+    expect(await heading(/Grace/)).toBeInTheDocument();
+    expect(calls.map((c) => c.action)).toEqual(["SignUp", "ConfirmSignUp", "InitiateAuth"]);
+    expect(calls[0].body).toEqual({ ClientId: "client1", Username: "grace@example.com",
+      UserAttributes: [{ Name: "email", Value: "grace@example.com" }] });
+    expect(calls[2].body).toEqual({ ClientId: "client1", AuthFlow: "USER_AUTH", Session: "signup-session",
+      AuthParameters: { USERNAME: "grace@example.com", PREFERRED_CHALLENGE: "EMAIL_OTP" } });
+  });
+
+  it("if signing in after joining fails, it says the account is ready and offers Sign in", async () => {
+    cognito({
+      SignUp: [200, { UserConfirmed: false }],
+      ConfirmSignUp: [200, { Session: "signup-session" }],
+      InitiateAuth: [400, { __type: "NotAuthorizedException" }],
+    }, [403, { code: "not_registered" }]);
+    const user = userEvent.setup();
+    await start("/join");
+    await user.type(await screen.findByLabelText("Code from your care team", {}, { timeout: 5000 }), "DEMO2026");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Your first name", {}, { timeout: 5000 }), "Grace");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Year you were born", {}, { timeout: 5000 }), "1948");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText("Email", {}, { timeout: 5000 }), "grace@example.com");
+    await user.click(screen.getByRole("button", { name: /email me a code/i }));
+    await user.type(await screen.findByLabelText("Code from the email", {}, { timeout: 5000 }), "123456");
+    await user.click(screen.getByRole("button", { name: /make my account/i }));
+    expect(await screen.findByText(/Your account is ready/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Sign in" }).length).toBeGreaterThan(0);
   });
 });

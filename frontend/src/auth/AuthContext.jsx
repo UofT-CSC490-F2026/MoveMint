@@ -82,41 +82,38 @@ export function AuthProvider({ children }) {
     () => ({
       ...state,
       canSignUp: provider.canSignUp,
-      canResetPassword: provider.canResetPassword,
-      canChangePassword: Boolean(provider.canChangePassword),
-      canChangeMfa: Boolean(provider.canChangeMfa),
       canChangeEmail: Boolean(provider.canChangeEmail),
       providerKind: provider.kind,
       retry: check,
-      /** Email + password. Resolves to the new status, or { challenge } for the MFA step; throws AuthFailure. */
-      async signIn(credentials) {
-        const result = await provider.signIn(credentials);
-        if (result?.challenge) return result;
+      /**
+       * Sign in, step 1: email a 6-digit code. Resolves to { pending } (pass it to finishSignIn), or
+       * { status } when the provider signs in straight away (the dev token). Throws AuthFailure.
+       */
+      async startSignIn(details) {
+        const pending = await provider.sendSignInCode(details);
+        if (pending) return { pending };
+        return { status: await check() };
+      },
+      /** Sign in, step 2: the code from the email. Resolves to the new status; throws AuthFailure. */
+      async finishSignIn(pending, code) {
+        await provider.confirmSignInCode(pending, code);
         return check();
       },
-      /** First-time MFA: resolves to the challenge with the key to add to an authenticator app. */
-      setupMfa: (challenge) => provider.setupMfa(challenge),
-      /** The 6-digit code for the MFA step. Resolves to the new status; throws AuthFailure. */
-      async answerChallenge(challenge, code) {
-        await provider.answerChallenge(challenge, code);
-        return check();
-      },
-      /** Signed in: { currentPassword, newPassword }. Throws AuthFailure (wrong_current_password, weak_password...). */
-      changePassword: (details) => provider.changePassword(details),
-      /** New authenticator app, step 1: { password, code from the current app }. Resolves to { secret }. */
-      startMfaChange: (details) => provider.startMfaChange(details),
-      /** Step 2: a code from the new app. After this only the new app works. */
-      finishMfaChange: (code) => provider.finishMfaChange(code),
       /** New email, step 1: Cognito sends a 6-digit code to it. Throws AuthFailure (email_in_use, bad_email...). */
       changeEmail: (email) => provider.changeEmail(email),
       /** Step 2: the code from that email. Resolves to the new email, which is now the one they sign in with. */
       confirmEmail: (code) => provider.confirmEmail(code),
       resendEmailCode: () => provider.resendEmailCode(),
+      /** Joining: { email }. Makes the account and emails a code. Resolves to { needsConfirmation }. */
       signUp: (details) => provider.signUp(details),
+      /** Joining: { email, code } from that email. */
       confirmSignUp: (details) => provider.confirmSignUp(details),
+      /** Right after confirmSignUp: signs in without a second code. Resolves to the new status. */
+      async signInAfterSignUp(details) {
+        await provider.signInAfterSignUp(details);
+        return check();
+      },
       resendCode: (details) => provider.resendCode(details),
-      forgotPassword: (details) => provider.forgotPassword(details),
-      confirmForgotPassword: (details) => provider.confirmForgotPassword(details),
       /** Redeem the care team's code. Throws ApiError (invalid_code, code_used, code_expired...). */
       async finishSignUp(details) {
         try {

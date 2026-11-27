@@ -2,20 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { AuthFailure, PASSWORD_MIN_LENGTH } from "../auth/providers.js";
+import { AuthFailure } from "../auth/providers.js";
 import Button from "../components/Button.jsx";
 import { ArrowIcon } from "../components/Icons.jsx";
 import TextField, { FormError, Notice } from "../components/TextField.jsx";
 import { looksLikeEmail } from "./SignIn.jsx";
 
 /**
- * New patient, one question per screen: code → first name → email → password → email check, then
- * the code is redeemed (POST /api/patients). Someone who already has an account but no code yet
- * (backend: not_registered) only gets code → first name. Each step is in the address (?step=), so
+ * New patient, one question per screen: code → first name → year of birth → email → the code from
+ * the email, then the care team's code is redeemed (POST /api/patients). There is no password: the
+ * email code makes the account and signs them in (Cognito takes it as the sign-in), and later sign-ins
+ * are an email code too. Someone who already has an account but no code yet
+ * (backend: not_registered) only gets code → first name → year of birth. Each step is in the address (?step=), so
  * the browser's Back button works. If the code turns out to be wrong at the end, they come back to
  * the code step with the reason; their account is already made, so the other steps are skipped.
  */
-const NEW_ACCOUNT_STEPS = ["code", "name", "born", "email", "password", "verify"];
+const NEW_ACCOUNT_STEPS = ["code", "name", "born", "email", "verify"];
 const CODE_ONLY_STEPS = ["code", "name", "born"];
 // Adults only, and nobody older than this (same limits as the backend): anything else is a typo.
 const MIN_AGE = 18;
@@ -29,7 +31,7 @@ export function birthYearProblem(value, now = new Date()) {
   if (age > MAX_AGE) return "Check the year you were born. It looks like 1948.";
   return null;
 }
-const ACCOUNT_STEPS = new Set(["email", "password", "verify"]);
+const ACCOUNT_STEPS = new Set(["email", "verify"]);
 const CODE_ERRORS = new Set(["invalid_code", "code_used", "code_expired"]);
 
 const normalizeCode = (value) => value.replace(/[\s-]/g, "").toUpperCase();
@@ -49,7 +51,6 @@ export default function Join() {
     name: "",
     born: "",
     email: resume?.email ?? "",
-    password: resume?.password ?? "",
     verify: "",
   });
   const [errors, setErrors] = useState({});
@@ -109,8 +110,9 @@ export default function Join() {
     }
   }
 
+  /** Right after the email code: signed in without a second code, then on to the care team's code. */
   async function signInNewAccount() {
-    const status = await auth.signIn({ email: values.email, password: values.password });
+    const status = await auth.signInAfterSignUp({ email: values.email });
     setAccountReady(true);
     if (status === "needsCode") {
       // Came from Sign in to confirm their email: they haven't typed their code or name yet.
@@ -142,13 +144,11 @@ export default function Join() {
       if (step === "email") {
         if (!value) return showError("email", "Type your email.");
         if (!looksLikeEmail(value)) return showError("email", "Check your email. It looks like name@example.com.");
-      }
-      if (step === "password") {
-        if (values.password.length < PASSWORD_MIN_LENGTH) {
-          return showError("password", `Your password needs at least ${PASSWORD_MIN_LENGTH} characters.`);
+        const { needsConfirmation } = await auth.signUp({ email: values.email });
+        // Already confirmed (an admin set it up): nothing to type, so they sign in with a code instead.
+        if (!needsConfirmation) {
+          return navigate("/sign-in", { state: { email: values.email, notice: "Your account is ready. Sign in to finish." } });
         }
-        const { needsConfirmation } = await auth.signUp({ email: values.email, password: values.password });
-        if (!needsConfirmation) return await signInNewAccount();
       }
       if (step === "verify") {
         if (!/^\d{6}$/.test(value)) return showError("verify", "The code in the email has 6 numbers.");
@@ -160,8 +160,9 @@ export default function Join() {
       else await finish();
     } catch (error) {
       if (error instanceof AuthFailure) {
-        const field = { weak_password: "password", wrong_code: "verify", code_expired: "verify" }[error.code] ?? "form";
+        const field = { wrong_code: "verify", code_expired: "verify" }[error.code] ?? "form";
         showError(field, error.message);
+        if (error.code === "sign_in_to_finish") setErrors({ form: error.message, signIn: true });
       } else {
         setErrors({ form: error.message || "Something went wrong. Please try again." });
       }
@@ -223,9 +224,14 @@ export default function Join() {
       )}
 
       <FormError>{errors.form}</FormError>
-      {errors.form && step === "password" && /already an account/.test(errors.form) && (
-        <Button to="/sign-in" variant="secondary" className="self-start">
+      {errors.form && step === "email" && /already an account/.test(errors.form) && (
+        <Button to="/sign-in" state={{ email: values.email }} variant="secondary" className="self-start">
           Sign in instead
+        </Button>
+      )}
+      {errors.signIn && (
+        <Button to="/sign-in" state={{ email: values.email }} variant="secondary" className="self-start">
+          Sign in
         </Button>
       )}
 
@@ -313,7 +319,8 @@ const STEP_CONTENT = {
   }),
   email: ({ values, set, errors, inputRef }) => ({
     title: "What is your email?",
-    intro: "You will use it to sign in. We will email you a short code to check it is yours.",
+    intro: "You will use it to sign in. There is no password: each time, we email you a code with 6 numbers.",
+    action: "Email me a code",
     field: (
       <TextField
         ref={inputRef}
@@ -329,26 +336,10 @@ const STEP_CONTENT = {
       />
     ),
   }),
-  password: ({ values, set, errors, inputRef }) => ({
-    title: "Make a password",
-    intro: `Use at least ${PASSWORD_MIN_LENGTH} characters. A few words you will remember work well, like “blue garden chair”.`,
-    action: "Make my account",
-    field: (
-      <TextField
-        ref={inputRef}
-        label="Password"
-        type="password"
-        autoComplete="new-password"
-        value={values.password}
-        onChange={set("password")}
-        error={errors.password}
-      />
-    ),
-  }),
   verify: ({ values, set, errors, inputRef }) => ({
     title: "Check your email",
-    intro: `We sent a code with 6 numbers to ${values.email}. Type it here.`,
-    action: "Check code",
+    intro: `We sent a code with 6 numbers to ${values.email}. Type it here. It can take a minute to arrive; check your junk mail too.`,
+    action: "Make my account",
     field: (
       <TextField
         ref={inputRef}

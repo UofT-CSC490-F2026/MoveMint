@@ -61,8 +61,8 @@ function DemoHint() {
     <aside aria-label="Demo accounts" className="rounded-control border-4 border-dashed border-ink-soft p-5 text-body">
       <p className="font-bold">Demo mode (no backend)</p>
       <p className="mt-1 text-ink-soft [text-wrap:pretty]">
-        Sign in as {MOCK_HINT.email} with any password, or join with code {MOCK_HINT.code}. Any 6 digits work as
-        the email code. Codes USED2026 and OLD20260 show the error messages.
+        Sign in as {MOCK_HINT.email} (or lee@example.com, a clinician), or join with code {MOCK_HINT.code}. Any 6
+        digits work as the email code. Codes USED2026 and OLD20260 show the error messages.
       </p>
     </aside>
   );

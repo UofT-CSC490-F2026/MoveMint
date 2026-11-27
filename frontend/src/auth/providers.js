@@ -2,30 +2,26 @@
 //   mock     VITE_USE_MOCKS (default): fake accounts in this tab, no backend needed
 //   cognito  VITE_USE_MOCKS=false + VITE_COGNITO_REGION + VITE_COGNITO_CLIENT_ID: the real user pool
 //   dev      VITE_USE_MOCKS=false + VITE_DEV_TOKEN: one fixed token from the backend's dev stand-in
-// Each one only handles accounts and passwords. Who the person is in MoveMint (patient or clinician,
+// Each one only handles accounts and sign-in. Who the person is in MoveMint (patient or clinician,
 // first name) always comes from GET /api/me.
 //
-// Sign-in with a second step (MFA, for clinicians): signIn() then resolves to { challenge } instead of
-// signing in. challenge.kind is "code" (type the 6-digit code from the authenticator app, or the text)
-// or "setup" (first time: add MoveMint to an authenticator app with setupMfa(), then type its code).
-// answerChallenge(challenge, code) finishes signing in.
-//
-// Account settings while signed in: changePassword({ currentPassword, newPassword }); and a new
-// authenticator app in two steps: startMfaChange({ password, code }) proves who they are with their
-// password AND a code from the current app (so an unlocked computer alone can't move MFA to another
-// phone), then resolves to { secret } for the new app; finishMfaChange(code) checks the new app's code
-// and switches to it. Until that succeeds, the old app keeps working.
+// There are no passwords. Everyone signs in with a 6-digit code sent to their email:
+//   sendSignInCode({ email }) emails a code and resolves to a pending sign-in { email, session }
+//     (null when the provider signs in straight away, like the dev token);
+//   confirmSignInCode(pending, code) checks it and signs in. Sending again starts a new pending sign-in.
+// Joining: signUp({ email }) makes the account and emails a code; confirmSignUp({ email, code }) checks
+// it; signInAfterSignUp({ email }) then signs in without a second code (Cognito takes the sign-up code
+// as the sign-in).
 //
 // Changing their email: changeEmail(newEmail) asks Cognito to send a code to the new address;
 // confirmEmail(code) checks it, and only then is the new email the one they sign in with (the user pool
 // keeps the old one until it's confirmed: AttributesRequireVerificationBeforeUpdate = ["email"]).
 // resendEmailCode() sends the code again.
 import { loadMockAccounts, mockToken, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
-import { clearTokens, getAccessToken, saveTokens, setRefresher, setSignedInEmail, signedInEmail } from "./tokens.js";
+import { clearTokens, getAccessToken, saveTokens, setRefresher, setSignedInEmail } from "./tokens.js";
 
 const env = import.meta.env;
 const USE_MOCKS = env.VITE_USE_MOCKS !== "false";
-export const PASSWORD_MIN_LENGTH = 10;
 
 /** A sign-in problem with a code the screens switch on, and a plain-language message. */
 export class AuthFailure extends Error {
@@ -36,20 +32,16 @@ export class AuthFailure extends Error {
 }
 
 const MESSAGES = {
-  wrong_password: "That email or password didn't match. Check them and try again.",
   not_confirmed: "Please check your email for the 6-digit code first.",
   email_taken: "There is already an account with this email. Try signing in instead.",
-  weak_password: `Use a longer password: at least ${PASSWORD_MIN_LENGTH} characters.`,
-  wrong_code: "That code didn't match. Check the email and try again.",
+  wrong_code: "That code didn't match. Check the newest email from MoveMint and try again.",
   code_expired: "That code has run out. Ask for a new one.",
+  code_stopped: "That code doesn't work any more. Press “Send a new code” and use the newest email.",
   too_many: "Too many tries. Wait a few minutes, then try again.",
   network: "We couldn't reach MoveMint. Check that your internet is on, then try again.",
-  mfa_required: "This account needs an extra sign-in step that this app doesn't have yet.",
-  wrong_mfa_code: "That code didn't match. Type the 6-digit code your app shows now.",
-  session_expired: "That took too long. Please sign in again.",
+  unsupported_step: "This account needs a sign-in step this app doesn't have. Please ask your care team for help.",
+  sign_in_to_finish: "Your account is ready. Please sign in to finish setting it up.",
   not_set_up: "Sign-in isn't set up on this computer yet.",
-  wrong_current_password: "That isn't your current password. Check it and try again.",
-  same_password: "Your new password must be different from your current one.",
   email_in_use: "Another account already uses this email. Use a different one.",
   bad_email: "That doesn't look like an email address. Check it and try again.",
 };
@@ -72,34 +64,19 @@ const mockProvider = {
   kind: "mock",
   canSignUp: true,
   restore() {},
-  async signIn({ email, password }) {
+  async sendSignInCode({ email }) {
     await wait(300);
-    const data = loadMockAccounts();
-    const account = data.accounts[normalizeEmail(email)];
-    if (!account || (!account.anyPassword && account.password !== password)) throw fail("wrong_password");
-    if (!account.confirmed) throw fail("not_confirmed");
-    if (account.mfa) return { challenge: { kind: "code", via: account.mfa, email: normalizeEmail(email) } };
-    saveTokens({ accessToken: mockToken(account.sub), email: normalizeEmail(email) });
-    return undefined;
+    const key = normalizeEmail(email);
+    const account = loadMockAccounts().accounts[key];
+    if (account && !account.confirmed) throw fail("not_confirmed");
+    // Like Cognito, it says nothing about whether the account exists: the code just won't match.
+    return { email: key, session: account ? "mock-session" : null };
   },
-  async setupMfa(challenge) {
-    return { ...challenge, secret: "JBSWY3DPEHPK3PXP" };
-  },
-  async answerChallenge(challenge, code) {
+  async confirmSignInCode(pending, code) {
     await wait(300);
-    if (!/^\d{6}$/.test(code.trim())) throw fail("wrong_mfa_code"); // mock: any 6 digits
-    const account = loadMockAccounts().accounts[challenge.email];
-    saveTokens({ accessToken: mockToken(account.sub), email: challenge.email });
-  },
-  canChangePassword: true,
-  async changePassword({ currentPassword, newPassword }) {
-    await wait(300);
-    const { data, account } = await mockSignedInAccount();
-    if (!account.anyPassword && account.password !== currentPassword) throw fail("wrong_current_password");
-    if (newPassword.length < PASSWORD_MIN_LENGTH) throw fail("weak_password");
-    account.password = newPassword;
-    account.anyPassword = false;
-    saveMockAccounts(data);
+    const account = loadMockAccounts().accounts[pending.email];
+    if (!pending.session || !account || !/^\d{6}$/.test(code.trim())) throw fail("wrong_code"); // mock: any 6 digits
+    saveTokens({ accessToken: mockToken(account.sub), email: pending.email });
   },
   canChangeEmail: true,
   async changeEmail(newEmail) {
@@ -127,25 +104,12 @@ const mockProvider = {
   async resendEmailCode() {
     await wait(300);
   },
-  canChangeMfa: true,
-  async startMfaChange({ password, code }) {
-    await wait(300);
-    const { account } = await mockSignedInAccount();
-    if (!account.anyPassword && account.password !== password) throw fail("wrong_current_password");
-    if (!/^\d{6}$/.test(code.trim())) throw fail("wrong_mfa_code"); // mock: any 6 digits
-    return { secret: "KRSXG5CTMVRXEZLUKN2XAZLSONSWC3TE" };
-  },
-  async finishMfaChange(code) {
-    await wait(300);
-    if (!/^\d{6}$/.test(code.trim())) throw fail("wrong_mfa_code"); // mock: any 6 digits
-  },
-  async signUp({ email, password }) {
+  async signUp({ email }) {
     await wait(300);
     const data = loadMockAccounts();
     const key = normalizeEmail(email);
     if (data.accounts[key]) throw fail("email_taken");
-    if (password.length < PASSWORD_MIN_LENGTH) throw fail("weak_password");
-    data.accounts[key] = { sub: `mock-${crypto.randomUUID()}`, password, confirmed: false };
+    data.accounts[key] = { sub: `mock-${crypto.randomUUID()}`, confirmed: false };
     saveMockAccounts(data);
     return { needsConfirmation: true };
   },
@@ -158,29 +122,21 @@ const mockProvider = {
     account.confirmed = true;
     saveMockAccounts(data);
   },
+  async signInAfterSignUp({ email }) {
+    await wait(300);
+    const key = normalizeEmail(email);
+    const account = loadMockAccounts().accounts[key];
+    if (!account?.confirmed) throw fail("sign_in_to_finish");
+    saveTokens({ accessToken: mockToken(account.sub), email: key });
+  },
   async resendCode() {
     await wait(300);
   },
-  canResetPassword: true,
   /** After the backend deleted their MoveMint data: remove the sign-in itself. */
   async deleteLogin() {
     const data = loadMockAccounts();
     const sub = (await getAccessToken())?.replace("mock:", "");
     for (const [email, account] of Object.entries(data.accounts)) if (account.sub === sub) delete data.accounts[email];
-    saveMockAccounts(data);
-  },
-  async forgotPassword() {
-    await wait(300); // like Cognito, says nothing about whether the account exists
-  },
-  async confirmForgotPassword({ email, code, password }) {
-    await wait(300);
-    if (!/^\d{6}$/.test(code)) throw fail("wrong_code"); // mock: any 6 digits
-    if (password.length < PASSWORD_MIN_LENGTH) throw fail("weak_password");
-    const data = loadMockAccounts();
-    const account = data.accounts[normalizeEmail(email)];
-    if (!account) throw fail("wrong_code");
-    account.password = password;
-    account.anyPassword = false;
     saveMockAccounts(data);
   },
   signOut() {
@@ -190,16 +146,16 @@ const mockProvider = {
 
 // ------------------------------------------------------------------------------------------- cognito
 
-// Cognito's public sign-in API (no AWS credentials needed, only the app client ID). The app client
-// must have no secret and allow USER_PASSWORD_AUTH and REFRESH_TOKEN_AUTH; usernames are emails.
-// Not yet tried against a real pool: the cloud track creates it in Terraform.
+// Cognito's public sign-in API (no AWS credentials needed, only the app client ID). Usernames are emails.
+// The user pool must allow passwordless sign-in with email codes (Essentials plan, email sent through
+// SES, EMAIL_OTP in the sign-in options, MFA off), and the app client must have no secret and allow
+// USER_AUTH and REFRESH_TOKEN_AUTH. Not yet tried against a real pool: the cloud track creates it.
 function cognitoProvider(region, clientId) {
   const endpoint = `https://cognito-idp.${region}.amazonaws.com/`;
   let pendingEmail = null; // the new email waiting for its code (confirmEmail)
+  let signUpSession = null; // { email, session } from ConfirmSignUp, to sign in without a second code
 
-  // inChallenge: during the MFA step a NotAuthorizedException means the 3-minute session ran out.
-  // codeStep: checking an authenticator code while signed in (settings), so a wrong one is wrong_mfa_code.
-  async function call(action, body, { withClient = true, inChallenge = false, codeStep = false } = {}) {
+  async function call(action, body, { withClient = true } = {}) {
     let response;
     try {
       response = await fetch(endpoint, {
@@ -216,18 +172,13 @@ function cognitoProvider(region, clientId) {
     const data = await response.json().catch(() => ({}));
     if (response.ok) return data;
     const type = String(data.__type ?? "").split("#").pop();
-    if (inChallenge && type === "NotAuthorizedException") throw fail("session_expired");
-    if ((inChallenge || codeStep) && (type === "CodeMismatchException" || type === "EnableSoftwareTokenMFAException")) {
-      throw fail("wrong_mfa_code");
-    }
     const code =
       {
-        NotAuthorizedException: "wrong_password",
-        UserNotFoundException: "wrong_password", // don't reveal which emails have accounts
+        // A sign-in code's session ran out, or too many wrong codes: only a new code helps.
+        NotAuthorizedException: "code_stopped",
         UserNotConfirmedException: "not_confirmed",
         UsernameExistsException: "email_taken",
         AliasExistsException: "email_in_use",
-        InvalidPasswordException: "weak_password",
         CodeMismatchException: "wrong_code",
         ExpiredCodeException: "code_expired",
         LimitExceededException: "too_many",
@@ -258,70 +209,66 @@ function cognitoProvider(region, clientId) {
     kind: "cognito",
     canSignUp: true,
     restore() {},
-    async signIn({ email, password }) {
+    async sendSignInCode({ email }) {
       const username = normalizeEmail(email);
-      const data = await call("InitiateAuth", {
-        AuthFlow: "USER_PASSWORD_AUTH",
-        AuthParameters: { USERNAME: username, PASSWORD: password },
-      });
-      const challenge = {
-        SOFTWARE_TOKEN_MFA: { kind: "code", via: "app" },
-        SMS_MFA: { kind: "code", via: "sms", destination: data.ChallengeParameters?.CODE_DELIVERY_DESTINATION },
-        MFA_SETUP: { kind: "setup", via: "app" },
-      }[data.ChallengeName];
-      if (data.ChallengeName && !challenge) throw fail("mfa_required");
-      if (challenge) return { challenge: { ...challenge, name: data.ChallengeName, session: data.Session, email: username } };
-      saveTokens(toTokens(data.AuthenticationResult, username));
-      return undefined;
-    },
-    /** First-time MFA: the key to add to an authenticator app. Resolves to the challenge with secret. */
-    async setupMfa(challenge) {
-      const data = await call("AssociateSoftwareToken", { Session: challenge.session },
-        { withClient: false, inChallenge: true });
-      return { ...challenge, secret: data.SecretCode, session: data.Session };
-    },
-    async answerChallenge(challenge, code) {
-      let { session, name } = challenge;
-      if (challenge.kind === "setup") {
-        const verified = await call("VerifySoftwareToken", { Session: session, UserCode: code.trim(),
-          FriendlyDeviceName: "MoveMint" }, { withClient: false, inChallenge: true });
-        if (verified.Status !== "SUCCESS") throw fail("wrong_mfa_code");
-        session = verified.Session;
-        name = "MFA_SETUP";
+      let data;
+      try {
+        data = await call("InitiateAuth", {
+          AuthFlow: "USER_AUTH",
+          AuthParameters: { USERNAME: username, PREFERRED_CHALLENGE: "EMAIL_OTP" },
+        });
+      } catch (failure) {
+        // Don't reveal which emails have accounts: carry on, and the code simply won't match.
+        if (failure.type === "UserNotFoundException") return { email: username, session: null };
+        throw failure;
       }
-      const responses = { USERNAME: challenge.email };
-      if (name === "SOFTWARE_TOKEN_MFA") responses.SOFTWARE_TOKEN_MFA_CODE = code.trim();
-      if (name === "SMS_MFA") responses.SMS_MFA_CODE = code.trim();
-      const data = await call("RespondToAuthChallenge", { ChallengeName: name, Session: session,
-        ChallengeResponses: responses }, { inChallenge: true });
-      if (!data.AuthenticationResult) throw fail("mfa_required");
-      saveTokens(toTokens(data.AuthenticationResult, challenge.email));
+      if (data.ChallengeName === "SELECT_CHALLENGE" && (data.AvailableChallenges ?? []).includes("EMAIL_OTP")) {
+        data = await call("RespondToAuthChallenge", { ChallengeName: "SELECT_CHALLENGE", Session: data.Session,
+          ChallengeResponses: { USERNAME: username, ANSWER: "EMAIL_OTP" } });
+      }
+      if (data.ChallengeName !== "EMAIL_OTP") throw fail("unsupported_step");
+      return { email: username, session: data.Session };
     },
-    async signUp({ email, password }) {
+    async confirmSignInCode(pending, code) {
+      if (!pending.session) throw fail("wrong_code");
+      const data = await call("RespondToAuthChallenge", { ChallengeName: "EMAIL_OTP", Session: pending.session,
+        ChallengeResponses: { USERNAME: pending.email, EMAIL_OTP_CODE: code.trim() } });
+      if (!data.AuthenticationResult) throw fail("unsupported_step");
+      saveTokens(toTokens(data.AuthenticationResult, pending.email));
+    },
+    async signUp({ email }) {
       const username = normalizeEmail(email);
+      // No Password: the pool allows passwordless sign-up, and people only ever sign in with email codes.
       const data = await call("SignUp", {
         Username: username,
-        Password: password,
         UserAttributes: [{ Name: "email", Value: username }],
       });
       return { needsConfirmation: !data.UserConfirmed };
     },
     async confirmSignUp({ email, code }) {
-      await call("ConfirmSignUp", { Username: normalizeEmail(email), ConfirmationCode: code.trim() });
+      const username = normalizeEmail(email);
+      const data = await call("ConfirmSignUp", { Username: username, ConfirmationCode: code.trim() });
+      signUpSession = data.Session ? { email: username, session: data.Session } : null;
+    },
+    /** Right after confirmSignUp: Cognito takes the sign-up code as the sign-in, so no second code. */
+    async signInAfterSignUp({ email }) {
+      const username = normalizeEmail(email);
+      const saved = signUpSession?.email === username ? signUpSession.session : null;
+      signUpSession = null;
+      if (!saved) throw fail("sign_in_to_finish");
+      let data;
+      try {
+        data = await call("InitiateAuth", { AuthFlow: "USER_AUTH", Session: saved,
+          AuthParameters: { USERNAME: username, PREFERRED_CHALLENGE: "EMAIL_OTP" } });
+      } catch (failure) {
+        if (failure.code === "network" && failure.type === undefined) throw failure; // offline: say so
+        throw fail("sign_in_to_finish");
+      }
+      if (!data.AuthenticationResult) throw fail("sign_in_to_finish");
+      saveTokens(toTokens(data.AuthenticationResult, username));
     },
     async resendCode({ email }) {
       await call("ResendConfirmationCode", { Username: normalizeEmail(email) });
-    },
-    canResetPassword: true,
-    canChangePassword: true,
-    async changePassword({ currentPassword, newPassword }) {
-      try {
-        await call("ChangePassword", { AccessToken: await getAccessToken(), PreviousPassword: currentPassword,
-          ProposedPassword: newPassword }, { withClient: false });
-      } catch (failure) {
-        if (failure.code === "wrong_password") throw fail("wrong_current_password");
-        throw failure;
-      }
     },
     canChangeEmail: true,
     async changeEmail(newEmail) {
@@ -346,51 +293,9 @@ function cognitoProvider(region, clientId) {
       await call("GetUserAttributeVerificationCode", { AccessToken: await getAccessToken(), AttributeName: "email" },
         { withClient: false });
     },
-    canChangeMfa: true,
-    async startMfaChange({ password, code }) {
-      // Sign in again with password + the current app's code: fresh tokens prove both, not just this tab.
-      const username = signedInEmail();
-      let data;
-      try {
-        data = await call("InitiateAuth", { AuthFlow: "USER_PASSWORD_AUTH",
-          AuthParameters: { USERNAME: username, PASSWORD: password } });
-      } catch (failure) {
-        if (failure.code === "wrong_password") throw fail("wrong_current_password");
-        throw failure;
-      }
-      if (data.ChallengeName === "SOFTWARE_TOKEN_MFA") {
-        data = await call("RespondToAuthChallenge", { ChallengeName: data.ChallengeName, Session: data.Session,
-          ChallengeResponses: { USERNAME: username, SOFTWARE_TOKEN_MFA_CODE: code.trim() } }, { inChallenge: true });
-      } else if (data.ChallengeName) {
-        throw fail("mfa_required");
-      }
-      if (!data.AuthenticationResult) throw fail("mfa_required");
-      saveTokens(toTokens(data.AuthenticationResult, username));
-      const associated = await call("AssociateSoftwareToken", { AccessToken: data.AuthenticationResult.AccessToken },
-        { withClient: false });
-      return { secret: associated.SecretCode };
-    },
-    async finishMfaChange(code) {
-      const accessToken = await getAccessToken();
-      const verified = await call("VerifySoftwareToken", { AccessToken: accessToken, UserCode: code.trim(),
-        FriendlyDeviceName: "MoveMint" }, { withClient: false, codeStep: true });
-      if (verified.Status !== "SUCCESS") throw fail("wrong_mfa_code");
-      await call("SetUserMFAPreference", { AccessToken: accessToken,
-        SoftwareTokenMfaSettings: { Enabled: true, PreferredMfa: true } }, { withClient: false });
-    },
     /** After the backend deleted their MoveMint data: remove the Cognito login with their own token. */
     async deleteLogin() {
       await call("DeleteUser", { AccessToken: await getAccessToken() }, { withClient: false });
-    },
-    async forgotPassword({ email }) {
-      await call("ForgotPassword", { Username: normalizeEmail(email) });
-    },
-    async confirmForgotPassword({ email, code, password }) {
-      await call("ConfirmForgotPassword", {
-        Username: normalizeEmail(email),
-        ConfirmationCode: code.trim(),
-        Password: password,
-      });
     },
     signOut() {
       clearTokens();
@@ -400,7 +305,7 @@ function cognitoProvider(region, clientId) {
 
 // ----------------------------------------------------------------------------------------------- dev
 
-// The backend's local stand-in has no passwords: `python -m backend.app.dev_auth token <sub>` makes a
+// The backend's local stand-in has no email codes: `python -m backend.app.dev_auth token <sub>` makes a
 // token for one person. "Sign in" uses it again; "Sign out" sets it aside for this tab.
 const DEV_SIGNED_OUT = "movemint.devSignedOut";
 
@@ -426,9 +331,14 @@ function devProvider(token) {
     restore() {
       if (!signedOutHere()) saveTokens({ accessToken: token, email: "dev token" });
     },
-    async signIn() {
+    /** Signs in straight away with the token: no code to type, so nothing is pending. */
+    async sendSignInCode() {
       markSignedOut(false);
       saveTokens({ accessToken: token, email: "dev token" });
+      return null;
+    },
+    async confirmSignInCode() {
+      throw fail("not_set_up");
     },
     async signUp() {
       throw fail("not_set_up");
@@ -436,18 +346,12 @@ function devProvider(token) {
     async confirmSignUp() {
       throw fail("not_set_up");
     },
+    async signInAfterSignUp() {
+      throw fail("not_set_up");
+    },
     async resendCode() {},
-    canResetPassword: false,
-    canChangePassword: false, // the dev stand-in has no passwords
-    canChangeMfa: false,
     canChangeEmail: false,
     async deleteLogin() {}, // the dev stand-in has no logins to delete
-    async forgotPassword() {
-      throw fail("not_set_up");
-    },
-    async confirmForgotPassword() {
-      throw fail("not_set_up");
-    },
     signOut() {
       markSignedOut(true);
       clearTokens();
@@ -459,10 +363,9 @@ function notSetUpProvider() {
   const nope = async () => {
     throw fail("not_set_up");
   };
-  return { kind: "none", canSignUp: false, canResetPassword: false, canChangePassword: false, canChangeMfa: false,
-    canChangeEmail: false, changeEmail: nope, confirmEmail: nope, resendEmailCode: nope,
-    changePassword: nope, startMfaChange: nope, finishMfaChange: nope, restore() {}, signIn: nope, signUp: nope,
-    confirmSignUp: nope, resendCode: nope, forgotPassword: nope, confirmForgotPassword: nope, signOut: clearTokens };
+  return { kind: "none", canSignUp: false, canChangeEmail: false, changeEmail: nope, confirmEmail: nope,
+    resendEmailCode: nope, restore() {}, sendSignInCode: nope, confirmSignInCode: nope, signUp: nope,
+    confirmSignUp: nope, signInAfterSignUp: nope, resendCode: nope, signOut: clearTokens };
 }
 
 function pickProvider() {

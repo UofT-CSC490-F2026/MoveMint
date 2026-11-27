@@ -1,4 +1,4 @@
-// Help with the emergency contact, the Progress page, and forgot password.
+// Help with the emergency contact, the Progress page, and the time zone.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -100,38 +100,6 @@ describe("progress", () => {
     expect(screen.queryByText("0")).toBeNull();
     expect(calls).toContain("/api/me/progress?days=28");
     expect(screen.getAllByText("Today").length).toBeGreaterThan(0);
-  });
-});
-
-describe("forgot password", () => {
-  it("email, then code and new password, then sign in with it", async () => {
-    const user = userEvent.setup();
-    await start("/sign-in", { signedIn: false });
-    await user.click(await screen.findByRole("link", { name: "Forgot your password?" }, T));
-    expect(await h1("Forgot your password?")).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Send me a code" }));
-    expect(screen.getByLabelText("Email")).toHaveAccessibleDescription("Type your email.");
-    await user.type(screen.getByLabelText("Email"), "margaret@example.com");
-    await user.click(screen.getByRole("button", { name: "Send me a code" }));
-    expect(await h1("Make a new password")).toHaveFocus();
-    expect(screen.getByText(/If there is an account for margaret@example.com/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Code from the email"), "12");
-    await user.type(screen.getByLabelText("New password"), "short");
-    await user.click(screen.getByRole("button", { name: "Save new password" }));
-    expect(screen.getByLabelText("Code from the email")).toHaveAccessibleDescription(/6 numbers/);
-    await user.type(screen.getByLabelText("Code from the email"), "3456");
-    await user.type(screen.getByLabelText("New password"), " and longer now");
-    await user.click(screen.getByRole("button", { name: "Save new password" }));
-    expect(await h1("Sign in")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Your password is changed");
-    expect(screen.getByLabelText("Email")).toHaveValue("margaret@example.com");
-    await user.type(screen.getByLabelText("Password"), "wrong password");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("alert", {}, T)).toHaveTextContent("didn't match");
-    await user.clear(screen.getByLabelText("Password"));
-    await user.type(screen.getByLabelText("Password"), "short and longer now");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await h1(/Margaret/)).toBeInTheDocument();
   });
 });
 

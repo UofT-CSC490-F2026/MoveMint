@@ -4,7 +4,6 @@ import IdleTimeout from "./auth/IdleTimeout.jsx";
 import AppShell from "./components/AppShell.jsx";
 import Button from "./components/Button.jsx";
 import EmergencyContact from "./pages/EmergencyContact.jsx";
-import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Help from "./pages/Help.jsx";
 import MyHistory from "./pages/MyHistory.jsx";
 import DeleteAccount from "./pages/DeleteAccount.jsx";
@@ -63,7 +62,8 @@ export default function App() {
       <Routes>
         <Route path="/welcome" element={only(["signedOut"], <Welcome />)} />
         <Route path="/sign-in" element={only(["signedOut"], <SignIn />)} />
-        <Route path="/forgot-password" element={only(["signedOut"], <ForgotPassword />)} />
+        {/* No passwords any more: sign-in is an email code. Keep old links working. */}
+        <Route path="/forgot-password" element={<Navigate to="/sign-in" replace />} />
         <Route path="/join" element={only(["signedOut", "needsCode"], <Join />)} />
         <Route path="/help" element={<Help />} />
         <Route path="/help/contact" element={patientOnly(<EmergencyContact />)} />

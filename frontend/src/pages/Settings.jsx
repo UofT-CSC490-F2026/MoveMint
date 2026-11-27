@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { browserTimeZone, exportMyData, getTimeZone, setTimeZone } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { AlertEmailSection, AuthenticatorSection, BirthYearSection, EmailSection, NameSection, PasswordSection } from "../components/AccountSettings.jsx";
+import { AlertEmailSection, BirthYearSection, EmailSection, NameSection } from "../components/AccountSettings.jsx";
 import Button from "../components/Button.jsx";
 import DisplaySettings from "../components/DisplaySettings.jsx";
 import ReminderSettings from "../components/ReminderSettings.jsx";
@@ -21,8 +21,9 @@ const city = (zone) => zone.split("/").at(-1).replaceAll("_", " ");
 const zoneName = (zone) => ZONES.find(([id]) => id === zone)?.[1] ?? `${city(zone)} time`;
 
 /**
- * Settings for the signed-in person. Patients: reminder, text size and colours, time zone, password, their
- * information, sign out. Clinicians: where unwell alerts go, password, sign-in app, text size, sign out.
+ * Settings for the signed-in person. Patients: reminder, text size and colours, time zone, name, year of
+ * birth, email, their information, sign out. Clinicians: where unwell alerts go, name, email, time zone,
+ * text size, sign out. There are no passwords: everyone signs in with a code sent to their email.
  * Help stays for help: what to do if unwell, and who to call.
  */
 export default function Settings() {
@@ -51,7 +52,6 @@ export default function Settings() {
           <NameSection />
           <BirthYearSection />
           <EmailSection />
-          <PasswordSection />
           <YourInformation />
         </>
       ) : (
@@ -59,8 +59,6 @@ export default function Settings() {
           <AlertEmailSection />
           <NameSection />
           <EmailSection />
-          <PasswordSection />
-          <AuthenticatorSection />
           <TimeZoneSection clinician />
           <DisplaySettings />
         </>

@@ -13,11 +13,10 @@ export const MOCK_CODES = {
   OLD20260: "code_expired",
 };
 
-// Accounts that exist before anyone signs up. Any password works for them.
+// Accounts that exist before anyone signs up. Everyone signs in with an email code: any 6 digits work.
 export const MOCK_ACCOUNTS = {
-  "margaret@example.com": { sub: "mock-margaret", confirmed: true, anyPassword: true },
-  // Clinicians sign in with a second step: any 6-digit code works in mock mode.
-  "lee@example.com": { sub: "mock-lee", confirmed: true, anyPassword: true, mfa: "app" },
+  "margaret@example.com": { sub: "mock-margaret", confirmed: true },
+  "lee@example.com": { sub: "mock-lee", confirmed: true },
 };
 
 // Profiles in our database (users table), by Cognito sub.

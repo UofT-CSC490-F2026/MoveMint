@@ -7,18 +7,30 @@ import TextField, { FormError, Notice } from "../components/TextField.jsx";
 
 export const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
+const SOMETHING_WRONG = "Something went wrong. Please try again.";
+const OFFLINE = "We couldn't reach MoveMint. Check that your internet is on, then try again.";
+
+/**
+ * Sign in with no password: the email, then the 6-digit code we email to it. Patients and clinicians
+ * sign in the same way. With the dev token there's nothing to type: one button signs in.
+ */
 export default function SignIn() {
   const auth = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState(location.state?.email ?? "");
-  const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
-  const [challenge, setChallenge] = useState(null); // the MFA step, when the account has one
+  const [pending, setPending] = useState(null); // the code step, once a code is on its way
   const emailRef = useRef(null);
-  const passwordRef = useRef(null);
   const devMode = auth.providerKind === "dev";
+
+  /** Where to go once signed in (or why not). */
+  function after(status) {
+    if (status === "needsCode") navigate("/join", { replace: true });
+    else if (status === "signedIn") navigate("/", { replace: true });
+    else setErrors({ form: OFFLINE });
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -26,42 +38,43 @@ export default function SignIn() {
     if (!devMode) {
       if (!email.trim()) found.email = "Type your email.";
       else if (!looksLikeEmail(email)) found.email = "Check your email. It looks like name@example.com.";
-      if (!password) found.password = "Type your password.";
     }
     setErrors(found);
     if (found.email) return emailRef.current?.focus();
-    if (found.password) return passwordRef.current?.focus();
 
     setBusy(true);
     auth.clearNotice();
     try {
-      const status = await auth.signIn({ email, password });
-      if (status?.challenge) {
-        setChallenge(status.challenge.kind === "setup" ? await auth.setupMfa(status.challenge) : status.challenge);
-        return;
-      }
-      if (status === "needsCode") navigate("/join", { replace: true });
-      else if (status === "signedIn") navigate("/", { replace: true });
-      else setErrors({ form: "We couldn't reach MoveMint. Check that your internet is on, then try again." });
+      const result = await auth.startSignIn({ email });
+      if (result.pending) setPending(result.pending);
+      else after(result.status);
     } catch (error) {
       if (error instanceof AuthFailure && error.code === "not_confirmed") {
-        navigate("/join?step=verify", { state: { email, password, resumeVerify: true } });
+        // They made an account but never typed the code from the joining email: send a new one and
+        // carry on joining from there.
+        try {
+          await auth.resendCode({ email });
+        } catch {
+          // the code step offers "Send a new code" too
+        }
+        navigate("/join?step=verify", { state: { email, resumeVerify: true } });
         return;
       }
-      setErrors({ form: error instanceof AuthFailure ? error.message : "Something went wrong. Please try again." });
+      setErrors({ form: error instanceof AuthFailure ? error.message : SOMETHING_WRONG });
     } finally {
       setBusy(false);
     }
   }
 
-  if (challenge) {
+  if (pending) {
     return (
-      <SecondStep
-        challenge={challenge}
-        onStartAgain={(message) => {
-          setChallenge(null);
-          setPassword("");
-          setErrors(message ? { form: message } : {});
+      <CodeStep
+        pending={pending}
+        onSignedIn={after}
+        onNewPending={setPending}
+        onChangeEmail={() => {
+          setPending(null);
+          setErrors({});
         }}
       />
     );
@@ -73,47 +86,36 @@ export default function SignIn() {
         <h1 id="sign-in-heading" className="text-display font-bold tracking-[-0.02em]">
           Sign in
         </h1>
-        <p className="mt-3 text-lead text-ink-soft">Use the email and password you made for MoveMint.</p>
+        {!devMode && (
+          <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
+            Type the email you use for MoveMint. We will email you a code with 6 numbers. There is no password to
+            remember.
+          </p>
+        )}
       </header>
 
       <Notice>{location.state?.notice}</Notice>
 
       {!devMode && (
-        <>
-          <TextField
-            ref={emailRef}
-            label="Email"
-            type="email"
-            inputMode="email"
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            error={errors.email}
-          />
-          <TextField
-            ref={passwordRef}
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            error={errors.password}
-          />
-          {auth.canResetPassword && (
-            <Link to="/forgot-password" className="inline-flex min-h-12 items-center self-start text-lead font-bold text-mint underline">
-              Forgot your password?
-            </Link>
-          )}
-        </>
+        <TextField
+          ref={emailRef}
+          label="Email"
+          type="email"
+          inputMode="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={errors.email}
+        />
       )}
 
       <FormError>{errors.form}</FormError>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <Button type="submit" size="hero" disabled={busy} className="sm:min-w-[20rem]">
-          {busy ? "Signing in…" : "Sign in"}
+          {devMode ? (busy ? "Signing in…" : "Sign in") : busy ? "Sending…" : "Email me a code"}
         </Button>
         <Button to="/welcome" variant="secondary">
           Back
@@ -133,76 +135,70 @@ export default function SignIn() {
   );
 }
 
-/**
- * The second sign-in step (MFA, for clinicians): the 6-digit code from an authenticator app or a text.
- * The first time, it shows the key to add MoveMint to an authenticator app.
- */
-function SecondStep({ challenge, onStartAgain }) {
+/** Sign in, step 2: the 6-digit code from the email. */
+function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
   const auth = useAuth();
-  const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [sentAgain, setSentAgain] = useState(false);
   const [busy, setBusy] = useState(false);
   const headingRef = useRef(null);
   const codeRef = useRef(null);
   useEffect(() => headingRef.current?.focus(), []);
-  const setup = challenge.kind === "setup";
 
   async function submit(event) {
     event.preventDefault();
     if (!/^\d{6}$/.test(code.trim())) {
-      setError("Type the 6 numbers, with no spaces.");
+      setError("Type the 6 numbers from the email, with no spaces.");
       codeRef.current?.focus();
       return;
     }
     setBusy(true);
     setError("");
+    setSentAgain(false);
     try {
-      const status = await auth.answerChallenge(challenge, code);
-      navigate(status === "needsCode" ? "/join" : "/", { replace: true });
+      onSignedIn(await auth.finishSignIn(pending, code));
     } catch (failure) {
-      if (failure instanceof AuthFailure && failure.code === "session_expired") {
-        onStartAgain(failure.message);
-        return;
-      }
-      setError(failure instanceof AuthFailure ? failure.message : "Something went wrong. Please try again.");
+      setError(failure instanceof AuthFailure ? failure.message : SOMETHING_WRONG);
       setBusy(false);
       codeRef.current?.focus();
     }
   }
 
-  const where =
-    challenge.via === "sms"
-      ? `We texted a 6-digit code${challenge.destination ? ` to ${challenge.destination}` : ""}.`
-      : "Open your authenticator app and find MoveMint. Type the 6-digit code it shows now.";
+  async function sendAgain() {
+    setError("");
+    setSentAgain(false);
+    try {
+      const result = await auth.startSignIn({ email: pending.email });
+      if (result.pending) {
+        onNewPending(result.pending);
+        setCode("");
+        setSentAgain(true);
+        codeRef.current?.focus();
+      } else {
+        onSignedIn(result.status);
+      }
+    } catch (failure) {
+      setError(failure instanceof AuthFailure ? failure.message : SOMETHING_WRONG);
+    }
+  }
 
   return (
-    <form onSubmit={submit} noValidate aria-labelledby="second-step-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
+    <form onSubmit={submit} noValidate aria-labelledby="code-step-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
       <header>
-        <h1 ref={headingRef} tabIndex={-1} id="second-step-heading" className="text-display font-bold tracking-[-0.02em] outline-none">
-          {setup ? "Set up your sign-in code" : "Enter your sign-in code"}
+        <h1 ref={headingRef} tabIndex={-1} id="code-step-heading" className="text-display font-bold tracking-[-0.02em] outline-none">
+          Check your email
         </h1>
         <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
-          {setup ? "Your account needs a code from an app each time you sign in. This keeps patients’ information safe." : where}
+          We sent a code with 6 numbers to <strong className="break-all text-ink">{pending.email}</strong>. It can take a
+          minute to arrive. Check your junk mail too.
         </p>
       </header>
 
-      {setup && (
-        <ol className="flex list-decimal flex-col gap-3 pl-7 text-lead">
-          <li>Open an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.</li>
-          <li>
-            Add an account and choose to type a key. Name it MoveMint, and type this key:
-            <code className="tabular mt-2 block w-fit select-all rounded-control bg-ground-deep px-4 py-3 text-title font-bold tracking-widest">
-              {challenge.secret?.match(/.{1,4}/g)?.join(" ")}
-            </code>
-          </li>
-          <li>Type the 6-digit code the app shows.</li>
-        </ol>
-      )}
-
       <TextField
         ref={codeRef}
-        label="6-digit code"
+        label="Code from the email"
+        size="code"
         inputMode="numeric"
         autoComplete="one-time-code"
         maxLength={6}
@@ -211,14 +207,21 @@ function SecondStep({ challenge, onStartAgain }) {
         error={error}
         inputClassName="max-w-xs tabular tracking-widest"
       />
+      {sentAgain && <Notice>We sent a new code to {pending.email}. Use the newest email.</Notice>}
+      {auth.providerKind === "mock" && <p className="text-body text-ink-soft">Demo mode: any 6 numbers work.</p>}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <Button type="submit" size="hero" disabled={busy} className="sm:min-w-[20rem]">
           {busy ? "Checking…" : "Sign in"}
         </Button>
-        <Button variant="secondary" onClick={() => onStartAgain(null)}>
-          Start again
-        </Button>
+        <div className="flex flex-wrap gap-4">
+          <Button variant="secondary" onClick={sendAgain}>
+            Send a new code
+          </Button>
+          <Button variant="secondary" onClick={onChangeEmail}>
+            Use a different email
+          </Button>
+        </div>
       </div>
     </form>
   );

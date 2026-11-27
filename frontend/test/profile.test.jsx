@@ -60,7 +60,7 @@ describe("email", () => {
     expect(within(section).getByText("The code in the email has 6 numbers.")).toBeInTheDocument();
     await user.type(within(section).getByLabelText("Code from the email"), "3456");
     await user.click(within(section).getByRole("button", { name: "Change my email" }));
-    expect(await within(section).findByText("Done. Sign in with maggie@example.com from now on.", {}, T)).toBeInTheDocument();
+    expect(await within(section).findByText("Done. Sign in with maggie@example.com from now on. Your sign-in codes will go there.", {}, T)).toBeInTheDocument();
     expect(within(section).getByText("maggie@example.com")).toBeInTheDocument();
     expect(loadMockAccounts().accounts["maggie@example.com"]).toBeDefined();
     expect(loadMockAccounts().accounts["margaret@example.com"]).toBeUndefined();
@@ -103,7 +103,7 @@ describe("email", () => {
     await user.click(within(section).getByRole("button", { name: "Change my email" }));
     expect(await within(section).findByText(/That code didn't match/, {}, T)).toBeInTheDocument();
     await user.click(within(section).getByRole("button", { name: "Change my email" }));
-    expect(await within(section).findByText("Done. Sign in with ada.new@example.com from now on.", {}, T)).toBeInTheDocument();
+    expect(await within(section).findByText("Done. Sign in with ada.new@example.com from now on. Your sign-in codes will go there.", {}, T)).toBeInTheDocument();
     expect(calls.map((c) => c.action)).toEqual(["UpdateUserAttributes", "UpdateUserAttributes",
       "GetUserAttributeVerificationCode", "VerifyUserAttribute", "VerifyUserAttribute"]);
     expect(calls[1].body).toEqual({ AccessToken: "at", UserAttributes: [{ Name: "email", Value: "ada.new@example.com" }] });

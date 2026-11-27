@@ -10,7 +10,7 @@ const SAVED = { contact: "Saved. This is who we will show when you feel unwell."
 
 /**
  * Open to everyone: what to do if unwell and, for patients, who to call. Account choices (text size,
- * reminders, password, sign out) are in Settings; Help points there. Before signing in, text size and
+ * reminders, email, sign out) are in Settings; Help points there. Before signing in, text size and
  * colours are here, since Settings needs an account.
  */
 export default function Help() {
@@ -58,8 +58,8 @@ export default function Help() {
           </h2>
           <p className="text-lead text-ink-soft [text-wrap:pretty]">
             {patient
-              ? "Text size, reminders, your time zone, your password and signing out are in Settings."
-              : "Your alert email, password, sign-in app, text size and signing out are in Settings."}
+              ? "Text size, reminders, your time zone, your email and signing out are in Settings."
+              : "Your alert email, the email you sign in with, text size and signing out are in Settings."}
           </p>
           <Button to="/settings" variant="secondary">
             Go to Settings

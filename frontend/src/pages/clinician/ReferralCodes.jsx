@@ -101,7 +101,7 @@ export default function ReferralCodes() {
             <li>Open MoveMint on your computer or tablet.</li>
             <li>Choose “I have a code”.</li>
             <li>Type the code above. Capital letters and spaces don’t matter.</li>
-            <li>Make your account with your email and a password. A family member can help.</li>
+            <li>Type your email. We will email you a code with 6 numbers to type in. A family member can help.</li>
           </ol>
           <div className="mt-6 flex flex-wrap gap-3 print:hidden">
             <SmallButton onClick={() => copy(handout.code)}>Copy code</SmallButton>
