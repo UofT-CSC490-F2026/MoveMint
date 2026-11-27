@@ -1,0 +1,356 @@
+{
+  "status": "assessed",
+  "predicted_correct": false,
+  "probability_correct": 4.884473965001659e-05,
+  "threshold": 0.5,
+  "message": "This rep differs from the correctly performed reps in the training data. The model cannot yet identify a specific correction.",
+  "evidence": [
+    {
+      "feature": "rep_duration_ratio_to_baseline",
+      "value": 1.5357142857142858,
+      "contribution_to_correct_log_odds": -5.316219073579431,
+      "comparison": {
+        "direction": "above_reference",
+        "observed_value": 4128.0,
+        "reference_value": 2688.0,
+        "reference_kind": "calibration_median",
+        "unit": "ms",
+        "signed_difference": 1440.0,
+        "absolute_difference": 1440.0,
+        "percent_difference": 53.57142857142857,
+        "description": "Rep duration was 53.6% longer than the median of your reference reps."
+      }
+    },
+    {
+      "feature": "trunk_lean_delta_deg",
+      "value": 22.663196563720703,
+      "contribution_to_correct_log_odds": -3.1175979249140924,
+      "comparison": {
+        "direction": "above_reference",
+        "observed_value": 34.7199592590332,
+        "reference_value": 12.0567626953125,
+        "reference_kind": "calibration_median",
+        "unit": "deg",
+        "signed_difference": 22.663196563720703,
+        "absolute_difference": 22.663196563720703,
+        "percent_difference": 187.97082713199487,
+        "description": "Maximum trunk lean was 188% greater than the median of your reference reps."
+      }
+    },
+    {
+      "feature": "knee_rom_ratio_to_baseline",
+      "value": 1.1044957307899823,
+      "contribution_to_correct_log_odds": -0.8847145359419344,
+      "comparison": {
+        "direction": "above_reference",
+        "observed_value": 94.45892333984375,
+        "reference_value": 85.522216796875,
+        "reference_kind": "calibration_median",
+        "unit": "deg",
+        "signed_difference": 8.93670654296875,
+        "absolute_difference": 8.93670654296875,
+        "percent_difference": 10.449573078998228,
+        "description": "Knee range of motion was 10.4% greater than the median of your reference reps."
+      }
+    },
+    {
+      "feature": "knee_rom_pct_of_person_max",
+      "value": 102.12656583118826,
+      "contribution_to_correct_log_odds": 0.4467441520295501,
+      "comparison": {
+        "direction": "above_reference",
+        "observed_value": 94.45892333984375,
+        "reference_value": 92.49201965332031,
+        "reference_kind": "calibration_maximum",
+        "unit": "deg",
+        "signed_difference": 1.9669036865234375,
+        "absolute_difference": 1.9669036865234375,
+        "percent_difference": 2.1265658311882576,
+        "description": "Knee range of motion was 2.13% greater than the maximum in your reference reps."
+      }
+    },
+    {
+      "feature": "knee_asymmetry_delta_deg",
+      "value": 2.5656566619873047,
+      "contribution_to_correct_log_odds": 0.22757152274528525,
+      "comparison": {
+        "direction": "above_reference",
+        "observed_value": 12.206398010253906,
+        "reference_value": 9.640741348266602,
+        "reference_kind": "calibration_median",
+        "unit": "deg",
+        "signed_difference": 2.5656566619873047,
+        "absolute_difference": 2.5656566619873047,
+        "percent_difference": 26.612649061979116,
+        "description": "Maximum difference between left and right knee angles was 26.6% greater than the median of your reference reps."
+      }
+    },
+    {
+      "feature": "knee_peak_velocity_norm",
+      "value": 8.896650314331055,
+      "contribution_to_correct_log_odds": -0.01021831929776186,
+      "comparison": {
+        "direction": "above_reference",
+        "observed_value": 8.896650314331055,
+        "reference_value": 5.091244697570801,
+        "reference_kind": "calibration_median",
+        "unit": "dimensionless",
+        "signed_difference": 3.805405616760254,
+        "absolute_difference": 3.805405616760254,
+        "percent_difference": 74.74411156422981,
+        "description": "Normalized knee movement speed was 74.7% greater than the median of your reference reps."
+      }
+    }
+  ],
+  "corrections": [],
+  "joint_flag_threshold": 0.5,
+  "flagged_joint_ids": [
+    11,
+    12,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28
+  ],
+  "flagged_joints": [
+    {
+      "joint_id": 11,
+      "name": "left_shoulder",
+      "score": 3.1175979249140924,
+      "groups": [
+        "trunk_lean"
+      ]
+    },
+    {
+      "joint_id": 12,
+      "name": "right_shoulder",
+      "score": 3.1175979249140924,
+      "groups": [
+        "trunk_lean"
+      ]
+    },
+    {
+      "joint_id": 23,
+      "name": "left_hip",
+      "score": 3.1175979249140924,
+      "groups": [
+        "trunk_lean",
+        "knee_range"
+      ]
+    },
+    {
+      "joint_id": 24,
+      "name": "right_hip",
+      "score": 3.1175979249140924,
+      "groups": [
+        "trunk_lean",
+        "knee_range"
+      ]
+    },
+    {
+      "joint_id": 25,
+      "name": "left_knee",
+      "score": 0.8847145359419344,
+      "groups": [
+        "knee_range"
+      ]
+    },
+    {
+      "joint_id": 26,
+      "name": "right_knee",
+      "score": 0.8847145359419344,
+      "groups": [
+        "knee_range"
+      ]
+    },
+    {
+      "joint_id": 27,
+      "name": "left_ankle",
+      "score": 0.8847145359419344,
+      "groups": [
+        "knee_range"
+      ]
+    },
+    {
+      "joint_id": 28,
+      "name": "right_ankle",
+      "score": 0.8847145359419344,
+      "groups": [
+        "knee_range"
+      ]
+    }
+  ],
+  "flagged_joint_groups": [
+    {
+      "group": "trunk_lean",
+      "joint_ids": [
+        11,
+        12,
+        23,
+        24
+      ],
+      "localization": "measurement_chain",
+      "side": "both_or_unresolved",
+      "score": 3.1175979249140924,
+      "supporting_features": [
+        {
+          "feature": "trunk_lean_delta_deg",
+          "value": 22.663196563720703,
+          "contribution_to_correct_log_odds": -3.1175979249140924,
+          "comparison": {
+            "direction": "above_reference",
+            "observed_value": 34.7199592590332,
+            "reference_value": 12.0567626953125,
+            "reference_kind": "calibration_median",
+            "unit": "deg",
+            "signed_difference": 22.663196563720703,
+            "absolute_difference": 22.663196563720703,
+            "percent_difference": 187.97082713199487,
+            "description": "Maximum trunk lean was 188% greater than the median of your reference reps."
+          },
+          "incorrectness_contribution": 3.1175979249140924
+        }
+      ],
+      "descriptions": [
+        "Maximum trunk lean was 188% greater than the median of your reference reps."
+      ]
+    },
+    {
+      "group": "knee_range",
+      "joint_ids": [
+        23,
+        24,
+        25,
+        26,
+        27,
+        28
+      ],
+      "localization": "measurement_chain",
+      "side": "both_or_unresolved",
+      "score": 0.8847145359419344,
+      "supporting_features": [
+        {
+          "feature": "knee_rom_ratio_to_baseline",
+          "value": 1.1044957307899823,
+          "contribution_to_correct_log_odds": -0.8847145359419344,
+          "comparison": {
+            "direction": "above_reference",
+            "observed_value": 94.45892333984375,
+            "reference_value": 85.522216796875,
+            "reference_kind": "calibration_median",
+            "unit": "deg",
+            "signed_difference": 8.93670654296875,
+            "absolute_difference": 8.93670654296875,
+            "percent_difference": 10.449573078998228,
+            "description": "Knee range of motion was 10.4% greater than the median of your reference reps."
+          },
+          "incorrectness_contribution": 0.8847145359419344
+        }
+      ],
+      "descriptions": [
+        "Knee range of motion was 10.4% greater than the median of your reference reps."
+      ]
+    }
+  ],
+  "unlocalized_flags": [
+    {
+      "feature": "rep_duration_ratio_to_baseline",
+      "value": 1.5357142857142858,
+      "contribution_to_correct_log_odds": -5.316219073579431,
+      "comparison": {
+        "direction": "above_reference",
+        "observed_value": 4128.0,
+        "reference_value": 2688.0,
+        "reference_kind": "calibration_median",
+        "unit": "ms",
+        "signed_difference": 1440.0,
+        "absolute_difference": 1440.0,
+        "percent_difference": 53.57142857142857,
+        "description": "Rep duration was 53.6% longer than the median of your reference reps."
+      },
+      "incorrectness_contribution": 5.316219073579431
+    }
+  ],
+  "joint_flagging_status": "available",
+  "joint_flagging_note": "Flagged joints belong to the measurement chains supporting an incorrect prediction; individual causal joints and mistake types are unresolved.",
+  "evidence_note": "Feature contributions describe the model decision, not a diagnosis or a validated mistake type.",
+  "llm_feedback": {
+    "status": "generated",
+    "model": "gpt-5.6-luna",
+    "prompt_version": "feedback_v1",
+    "summary": "This rep showed greater trunk-lean change, greater knee range-of-motion ratio, and a longer duration than the calibration-median references. These are associations rather than proven causes, and specific corrective advice is not established by these measurements.",
+    "feedback": [
+      {
+        "finding_id": "finding_1",
+        "explanation": "Trunk-lean change was 34.7\u00b0, which is 22.7\u00b0 greater than the 12.1\u00b0 calibration-median reference."
+      },
+      {
+        "finding_id": "finding_2",
+        "explanation": "The knee range-of-motion ratio was 94.5\u00b0, which is 8.9\u00b0 greater than the 85.5\u00b0 calibration-median reference."
+      },
+      {
+        "finding_id": "finding_3",
+        "explanation": "Rep duration was 4,128 ms, which is 1,440 ms longer than the 2,688 ms calibration-median reference."
+      }
+    ],
+    "findings": [
+      {
+        "finding_id": "finding_1",
+        "feature": "trunk_lean_delta_deg",
+        "joint_ids": [
+          11,
+          12,
+          23,
+          24
+        ],
+        "direction": "above_reference",
+        "unit": "deg",
+        "reference_kind": "calibration_median",
+        "observed_value": 34.7199592590332,
+        "reference_value": 12.0567626953125,
+        "signed_difference": 22.663196563720703,
+        "absolute_difference": 22.663196563720703,
+        "percent_difference": 187.97082713199487
+      },
+      {
+        "finding_id": "finding_2",
+        "feature": "knee_rom_ratio_to_baseline",
+        "joint_ids": [
+          23,
+          24,
+          25,
+          26,
+          27,
+          28
+        ],
+        "direction": "above_reference",
+        "unit": "deg",
+        "reference_kind": "calibration_median",
+        "observed_value": 94.45892333984375,
+        "reference_value": 85.522216796875,
+        "signed_difference": 8.93670654296875,
+        "absolute_difference": 8.93670654296875,
+        "percent_difference": 10.449573078998228
+      },
+      {
+        "finding_id": "finding_3",
+        "feature": "rep_duration_ratio_to_baseline",
+        "joint_ids": [],
+        "direction": "above_reference",
+        "unit": "ms",
+        "reference_kind": "calibration_median",
+        "observed_value": 4128.0,
+        "reference_value": 2688.0,
+        "signed_difference": 1440.0,
+        "absolute_difference": 1440.0,
+        "percent_difference": 53.57142857142857
+      }
+    ],
+    "usage": {
+      "input_tokens": 686,
+      "output_tokens": 186
+    }
+  }
+}

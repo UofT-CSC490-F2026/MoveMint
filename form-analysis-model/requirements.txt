@@ -1,0 +1,7 @@
+# Minimal local training stack; does not require AWS, video extraction or LightGBM.
+numpy==2.2.4
+pandas==2.2.3
+scipy==1.15.2
+scikit-learn==1.6.1
+pyarrow==19.0.1
+joblib==1.6.0
