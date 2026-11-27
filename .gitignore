@@ -29,3 +29,4 @@ backend/.env
 .pytest_cache/
 backend/*.db
 backend/.dev-keys/
+backend/.speech-cache/

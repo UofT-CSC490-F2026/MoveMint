@@ -60,7 +60,7 @@ Everything is read from the environment; nothing is hard-coded per environment.
 | `FRONTEND_CONFIG` | `none` | Read only the environment, not the local `.env` file |
 | `FRONTEND_LANDING_URI`, `FRONTEND_SILVER_URI`, `FRONTEND_GOLD_URI` | `s3://<bucket>/frontend/landing` etc. | Used only by the session endpoints; see Open questions |
 
-Optional: `ORIGIN_SECRET` (see Frontend and CloudFront), `APP_URL` (the app's public address, for the link in emailed invites; needed for invites once `NOTIFY_MODE=aws`), and `ALLOW_SEED=true` on the migrate function in dev only. Not used on AWS: `DEV_KEYS_DIR`, `TEST_DATABASE_URL`.
+Optional: `SPEECH_MODE=aws` with `SPEECH_CACHE_URI=s3://<bucket>/speech` for the Polly coaching voice (needs the Polly endpoint below; off, the app uses the browser's voice), `ORIGIN_SECRET` (see Frontend and CloudFront), `APP_URL` (the app's public address, for the link in emailed invites; needed for invites once `NOTIFY_MODE=aws`), and `ALLOW_SEED=true` on the migrate function in dev only. Not used on AWS: `DEV_KEYS_DIR`, `TEST_DATABASE_URL`.
 
 ## Cognito
 
@@ -129,11 +129,13 @@ Sign-up and sign-in go from the browser straight to Cognito. The API Lambda neve
 | --- | --- |
 | `AWSLambdaVPCAccessExecutionRole` (managed) | Network interfaces in the VPC, and CloudWatch logs |
 | `s3:GetObject`, `s3:PutObject`, `s3:ListBucket` on the frontend landing, silver and gold prefixes only | The session endpoints (once they run on Lambda) |
+| `polly:SynthesizeSpeech`; `s3:GetObject`, `s3:PutObject` on the `speech/` prefix | Only with `SPEECH_MODE=aws`: the coaching voice and its clip cache |
 | Nothing for Cognito or Step Functions | The API never calls either |
 
 - **Security groups:** the Lambda's group may reach the Aurora group on port 5432; Aurora accepts 5432 only from that group.
 - **S3:** through the existing gateway endpoint in `a2/infra/modules/network` (free).
 - **No NAT gateway and no interface endpoints:** keep it that way. The bundled Cognito keys, and starting Step Functions from S3 upload events (build step 5), are what make this possible.
+- **Coaching voice (`SPEECH_MODE=aws`):** the one exception. Polly has no gateway endpoint, so it needs a Polly interface endpoint (`com.amazonaws.<region>.polly`, about US$7 a month per AZ) in the Lambda's subnets. Without it, keep `SPEECH_MODE=off`; patients get the browser's voice and nothing else changes.
 - **Migrations and admin commands** need a path to Aurora from outside the API: see Open questions.
 
 ## Frontend and CloudFront

@@ -322,6 +322,28 @@ chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
 `null` without two weeks to compare). The trend is up or down when adherence moved by at least
 10 points. The patient detail has `asOf` (when it was read).
 
+## Coaching voice
+
+`POST /api/speech` (anyone signed in) takes `{text}` (1–1500 characters) and returns `audio/mpeg`: the
+line spoken by an Amazon Polly neural voice, a little slower than normal (SSML `prosody rate="90%"`).
+The frontend (`frontend/src/lib/speech.js`) plays it, and uses the browser's own voice instead when this
+is off, slow (over 1.2 s), failing or blocked from playing, so coaching never goes silent. Counts and
+the "I feel unwell" message never wait for the network.
+
+- **Cache:** each clip is made once and kept in `SPEECH_CACHE_URI` (a folder, or `s3://bucket/prefix`),
+  named by a SHA-256 of engine, voice, rate and text. The words never appear in a key or the log, and
+  they're sent in the body so they never appear in request logs. A cache that fails only costs a fresh clip.
+- **Errors:** 503 `speech_off` (`SPEECH_MODE=off`, the default: the frontend stops asking for this page
+  load), 502 `speech_failed` (Polly failed or timed out), 422 for empty or too-long text.
+- **Cost:** neural voices are about US$16 per million characters, and most lines repeat ("Hold.", counts,
+  an exercise's instructions), so with the cache it's cents a month.
+
+**For the cloud track:**
+- Allow `polly:SynthesizeSpeech`, and `s3:GetObject`/`s3:PutObject` on the cache prefix, for the Lambda role.
+- Polly has no gateway endpoint: the Lambda in the VPC needs a Polly interface endpoint
+  (`com.amazonaws.<region>.polly`, roughly US$7 a month per AZ) or a NAT. Until then, leave
+  `SPEECH_MODE=off`: everyone gets the browser's voice. The S3 cache goes through the existing gateway endpoint.
+
 ## Running on Lambda
 
 - API: `backend.app.main.handler`.
@@ -343,6 +365,10 @@ chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
 | `NOTIFY_MODE` | `off` | Unwell alerts: `off` (recorded only), `log` (written to the log), `aws` (SES + SNS) |
 | `NOTIFY_FROM_EMAIL` | — | The SES-verified sender, for `NOTIFY_MODE=aws` |
 | `APP_URL` | `http://localhost:5173` | The app's public address (no trailing slash), for the link in emailed invites. Required for invites with `NOTIFY_MODE=aws` |
+| `SPEECH_MODE` | `off` | Coaching voice: `off` (the browser's voice) or `aws` (Polly) |
+| `SPEECH_VOICE` | `Joanna` | A Polly voice for the engine, e.g. `Joanna`, `Matthew`, `Ruth`, `Stephen` |
+| `SPEECH_ENGINE` | `neural` | `neural`, `generative` or `standard` |
+| `SPEECH_CACHE_URI` | unset (no cache) | Where clips are kept: a folder or `s3://bucket/prefix` |
 | `ALLOW_SEED` | unset | `true` lets the migrate handler's `seed` command run (dev only) |
 | `FRONTEND_CONFIG` | `a2/envs/.env.configs.local` | `.env` file with the `FRONTEND_*` paths; `none` = environment only (Lambda) |
 | `FRONTEND_*_URI` | from that file | Override landing / silver / gold locations (local paths or `s3://`) |
@@ -404,6 +430,7 @@ app/reminders.py  daily reminders: settings and sending
 app/bulk_reminders.py  reminders a clinician sends now to patients picked on the list
 app/lifecycle.py  pause / resume / discharge, transfer, patient export and deletion
 app/trends.py     each exercise over time, week by week, for the patient page
+app/speech.py     the coaching voice: text to MP3 with Polly, cached
 app/birth_year.py year of birth: the sign-up check, and changing it later (patient or clinician)
 app/migrate.py    Lambda handler for migrations, adding clinicians, dev seed
 app/auth.py       access-token checks (Cognito, or the dev stand-in)

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import Button from "../Button.jsx";
 import { speak, stopSpeaking } from "../../lib/speech.js";
+import { UNWELL_LINE } from "../../lib/spokenLines.js";
 
 /**
  * The "I feel unwell" path: the exercise has already stopped. Calm, short, and clear about when to
@@ -12,7 +13,7 @@ export default function Unwell({ answer = null }) {
   const headingRef = useRef(null);
   useEffect(() => {
     headingRef.current?.focus();
-    speak("Stop and sit down. If you have chest pain, trouble breathing, or feel faint, call 9 1 1 now.");
+    speak(UNWELL_LINE, { urgent: true }); // never waits on the network
     return stopSpeaking;
   }, []);
 

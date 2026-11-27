@@ -11,6 +11,8 @@ LOCAL_DATABASE_URL = "postgresql+psycopg://movemint:movemint@localhost:5432/move
 DEV_KEYS_DIR = Path(__file__).resolve().parents[1] / ".dev-keys"
 AUTH_MODES = ("cognito", "dev")
 NOTIFY_MODES = ("off", "log", "aws")
+SPEECH_MODES = ("off", "aws")
+SPEECH_ENGINES = ("neural", "generative", "standard")
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,12 @@ class Settings:
     # The app's public address (https://..., no trailing slash), for the link in emailed invites.
     # Unset: http://localhost:5173 (the Vite dev server), except that NOTIFY_MODE=aws refuses to send.
     app_url: str | None = None
+    # The coaching voice (speech.py): off = the frontend uses the browser's voice, aws = Amazon Polly.
+    speech_mode: str = "off"
+    speech_voice: str = "Joanna"
+    speech_engine: str = "neural"
+    # Where clips are kept once made: a folder, or s3://bucket/prefix. Unset: made every time.
+    speech_cache_uri: str | None = None
 
     @classmethod
     def from_env(cls, environ=None):
@@ -56,6 +64,12 @@ class Settings:
         notify_mode = env.get("NOTIFY_MODE", "off").strip().lower()
         if notify_mode not in NOTIFY_MODES:
             raise ValueError(f"NOTIFY_MODE must be one of {NOTIFY_MODES}, not {notify_mode!r}")
+        speech_mode = env.get("SPEECH_MODE", "off").strip().lower()
+        if speech_mode not in SPEECH_MODES:
+            raise ValueError(f"SPEECH_MODE must be one of {SPEECH_MODES}, not {speech_mode!r}")
+        speech_engine = env.get("SPEECH_ENGINE", "neural").strip().lower()
+        if speech_engine not in SPEECH_ENGINES:
+            raise ValueError(f"SPEECH_ENGINE must be one of {SPEECH_ENGINES}, not {speech_engine!r}")
         jwks_file = env.get("COGNITO_JWKS_FILE")
         return cls(
             database_url=env.get("DATABASE_URL", LOCAL_DATABASE_URL),
@@ -70,4 +84,8 @@ class Settings:
             notify_mode=notify_mode,
             notify_from_email=env.get("NOTIFY_FROM_EMAIL") or None,
             app_url=(env.get("APP_URL") or "").strip().rstrip("/") or None,
+            speech_mode=speech_mode,
+            speech_voice=(env.get("SPEECH_VOICE") or "").strip() or "Joanna",
+            speech_engine=speech_engine,
+            speech_cache_uri=(env.get("SPEECH_CACHE_URI") or "").strip() or None,
         )

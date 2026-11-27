@@ -15,6 +15,8 @@ import SafetyCheck from "../components/session/SafetyCheck.jsx";
 import Summary, { didAny } from "../components/session/Summary.jsx";
 import TapToCount from "../components/session/TapToCount.jsx";
 import Unwell from "../components/session/Unwell.jsx";
+import { preloadSpeech } from "../lib/speech.js";
+import { sessionLines } from "../lib/spokenLines.js";
 
 // A session is a fixed sequence of steps. Each step is its own component; this page decides
 // which one is showing, owns the camera (so it stays on from setup to the end), and saves the result.
@@ -90,6 +92,15 @@ export default function Session() {
   }, [exerciseId]);
 
   const parts = useMemo(() => (exercise ? sessionParts(exercise, stop?.item) : []), [exercise, stop]);
+
+  // Fetch the natural voice for what this session will say while they read the safety check, so
+  // counts and cues play on time (lib/speech.js). The "I feel unwell" message comes first.
+  useEffect(() => {
+    if (!exercise) return;
+    const target = stop?.item?.target ?? exercise.defaultTarget;
+    const sides = [...new Set(parts.map((p) => p.side ?? null))];
+    preloadSpeech(sessionLines(exercise, target, { sides: sides.length ? sides : [null], live: mode === "live" }));
+  }, [exercise, stop, parts, mode]);
 
   if (!exercise) return <UnknownExercise />;
 

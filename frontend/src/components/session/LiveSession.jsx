@@ -8,6 +8,7 @@ import { ConfirmStop, Paused } from "./TapToCount.jsx";
 import { AlertIcon, CheckIcon } from "../Icons.jsx";
 import { COUNT_IN_S, createLiveSession } from "../../lib/liveSession.js";
 import { speak, stopSpeaking } from "../../lib/speech.js";
+import { BEGIN, CALIBRATE, FOUND, GET_READY, LOST, liveRepLine } from "../../lib/spokenLines.js";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
 const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown"]);
@@ -39,11 +40,12 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
   useEffect(() => headingRef.current?.focus(), []);
   useEffect(() => stopSpeaking, []);
 
-  const say = useCallback((text, { always = false } = {}) => {
+  // urgent: counts and "can't see you" are said on time, in the browser's voice if the clip isn't here yet.
+  const say = useCallback((text, { always = false, urgent = false } = {}) => {
     const now = performance.now();
     if (!always && text === lastSpoken.current.text && now - lastSpoken.current.at < REPEAT_SPOKEN_MS) return;
     lastSpoken.current = { text, at: now };
-    speak(text);
+    speak(text, { urgent });
   }, []);
 
   // Show a message for at least HOLD_MESSAGE_MS; "can't see you" and the count replace it at once.
@@ -86,13 +88,13 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
   useEffect(() => {
     if (stage !== "countin" || paused || confirming) return undefined;
     setCount(COUNT_IN_S);
-    say(`Get ready. Stand tall beside your chair. ${COUNT_IN_S}`, { always: true });
+    say(GET_READY, { always: true });
     let left = COUNT_IN_S;
     const timer = setInterval(() => {
       left -= 1;
       if (left > 0) {
         setCount(left);
-        say(String(left), { always: true });
+        say(String(left), { always: true, urgent: true });
         return;
       }
       clearInterval(timer);
@@ -100,7 +102,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       const first = sessionRef.current.startCalibration();
       setView(first);
       show(first.message, first.tone, true);
-      say("Stand still for a moment", { always: true });
+      say(CALIBRATE, { always: true });
       setStage("live");
     }, 1000);
     return () => clearInterval(timer);
@@ -116,10 +118,10 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       if (!session || finished.current) return;
       const next = session.frame(result, now, meta);
       for (const event of next.events) {
-        if (event === "calibrated") say("Good. Now begin. To stop, raise one hand above your head.", { always: true });
-        if (event === "rep") say(next.reps >= total ? `${next.reps}. That's all ${total}. Well done!` : String(next.reps), { always: true });
-        if (event === "lost") say("I can't see you. Step back into view.", { always: true });
-        if (event === "found") say("I can see you again.", { always: true });
+        if (event === "calibrated") say(BEGIN, { always: true });
+        if (event === "rep") say(liveRepLine(next.reps, total), { always: true, urgent: true });
+        if (event === "lost") say(LOST, { always: true, urgent: true });
+        if (event === "found") say(FOUND, { always: true });
         if (event === "recalibrate" || event === "moved") say(next.message);
         if (event === "hand" || event === "handdown") say(next.message, { always: true });
       }

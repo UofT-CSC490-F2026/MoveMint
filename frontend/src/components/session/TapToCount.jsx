@@ -5,8 +5,8 @@ import SoundToggle from "./SoundToggle.jsx";
 import { useFullScreenLayout } from "../AppShell.jsx";
 import { ArrowIcon, MinusIcon, PlayIcon, PlusIcon, StopIcon } from "../Icons.jsx";
 import { speak, stopSpeaking } from "../../lib/speech.js";
+import { CARRY_ON, FOOT_DOWN, HOLD, HOLD_DONE, HOLD_DONE_LAST, PAUSED, instructionsLine, repCue } from "../../lib/spokenLines.js";
 
-const SIDE_NAMES = { left: "Left side", right: "Right side" };
 const COUNT_IN_FROM = 3;
 const TICK_MS = 100;
 
@@ -49,10 +49,10 @@ export default function TapToCount({ exercise, target, part, partLabel, nextLabe
     setConfirmingStop(false);
     if (paused) {
       setPaused(false);
-      speak("Carry on when you are ready.");
+      speak(CARRY_ON);
     } else {
       setPaused(true);
-      speak("Paused. Take your time.");
+      speak(PAUSED);
     }
   };
 
@@ -105,14 +105,6 @@ export default function TapToCount({ exercise, target, part, partLabel, nextLabe
   );
 }
 
-/** Spoken after each counted rep: the number, with a little encouragement at the right moments. */
-function repCue(count, total) {
-  if (count === total) return `${count}. That’s all ${total}. Well done.`;
-  if (count === total - 1) return `${count}. One more.`;
-  if (total >= 6 && count === Math.ceil(total / 2)) return `${count}. Halfway there.`;
-  return String(count);
-}
-
 function RepsPanel({ exercise, target, side, result, onChange, nextLabel, onNext }) {
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const reps = result.reps;
@@ -122,7 +114,7 @@ function RepsPanel({ exercise, target, side, result, onChange, nextLabel, onNext
     if (done) return;
     const count = reps + 1;
     onChange({ reps: count });
-    speak(repCue(count, total));
+    speak(repCue(count, total), { urgent: true });
   };
   const takeOff = () => {
     if (reps === 0) return;
@@ -145,7 +137,7 @@ function RepsPanel({ exercise, target, side, result, onChange, nextLabel, onNext
   }, []);
 
   useEffect(() => {
-    speak(side ? `${SIDE_NAMES[side]}. ${exercise.instructions}` : exercise.instructions);
+    speak(instructionsLine(exercise, side));
   }, [exercise, side]);
 
   return (
@@ -215,7 +207,7 @@ function HoldPanel({ exercise, target, side, result, onChange, isLast, nextLabel
   const primaryRef = useRef(null);
 
   useEffect(() => {
-    speak(side ? `${SIDE_NAMES[side]}. ${exercise.instructions}` : exercise.instructions);
+    speak(instructionsLine(exercise, side));
   }, [exercise, side]);
 
   useEffect(() => {
@@ -226,15 +218,15 @@ function HoldPanel({ exercise, target, side, result, onChange, isLast, nextLabel
     if (phase === "countIn") {
       let n = COUNT_IN_FROM;
       setCountIn(n);
-      speak(String(n));
+      speak(String(n), { urgent: true });
       const timer = setInterval(() => {
         n -= 1;
         if (n > 0) {
           setCountIn(n);
-          speak(String(n));
+          speak(String(n), { urgent: true });
         } else {
           clearInterval(timer);
-          speak("Hold.");
+          speak(HOLD, { urgent: true });
           setPhase("holding");
         }
       }, 1000);
@@ -252,12 +244,12 @@ function HoldPanel({ exercise, target, side, result, onChange, isLast, nextLabel
         const whole = Math.ceil(left);
         if (whole !== lastWhole) {
           lastWhole = whole;
-          if (whole > 0 && whole <= 3) speak(String(whole));
+          if (whole > 0 && whole <= 3) speak(String(whole), { urgent: true });
         }
         if (left <= 0) {
           clearInterval(timer);
           onChangeRef.current({ seconds: total });
-          speak(isLast ? "Done. Well done." : "Done. Rest for a moment.");
+          speak(isLast ? HOLD_DONE_LAST : HOLD_DONE);
           setPhase("done");
         }
       }, TICK_MS);
@@ -269,7 +261,7 @@ function HoldPanel({ exercise, target, side, result, onChange, isLast, nextLabel
   const footDown = () => {
     const held = Math.floor(elapsedMs.current / 1000);
     onChange({ seconds: held });
-    speak("That’s fine. Well done for trying.");
+    speak(FOOT_DOWN);
     setPhase("done");
   };
 

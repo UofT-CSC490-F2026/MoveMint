@@ -1043,3 +1043,30 @@ export async function setPatientBirthYear(patientId, birthYear) {
   writeClinic(clinic);
   return yearView(birthYear);
 }
+
+/**
+ * The coaching voice: `text` spoken by the backend's natural voice (Amazon Polly), as an MP3 Blob.
+ * Throws an ApiError when it can't (code "speech_off" when the backend has it turned off); the caller
+ * then uses the browser's own voice (lib/speech.js). Mock mode has no server voice.
+ */
+export async function getSpeechAudio(text, { signal } = {}) {
+  if (USE_MOCKS) throw new ApiError(503, "speech_off", "No coaching voice in mock mode.");
+  const token = await getAccessToken();
+  let response;
+  try {
+    response = await fetch("/api/speech", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ text }),
+      signal,
+    });
+  } catch {
+    throw new ApiError(0, "network", "We couldn't reach MoveMint.");
+  }
+  if (!response.ok) {
+    // Not onSignedOut: a missed clip falls back to the browser voice, and the next real call signs them out.
+    const data = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, data.code ?? null, data.error ?? `Request failed (${response.status})`);
+  }
+  return response.blob();
+}

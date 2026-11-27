@@ -28,6 +28,7 @@ Endpoints:
   /api/me/reminder                         daily reminder settings: see reminders.py
   pause / resume / discharge / transfer, /api/clinicians, /api/me/export, DELETE /api/me: see lifecycle.py
   /api/me/display                          text size and colours: see accounts.py
+  POST /api/speech                         the coaching voice: text -> MP3 (Polly): see speech.py
 
 Errors are {"error": <plain-language message>, "code": <for the frontend>}. The session endpoints
 keep a2/demo/server.py's response shapes.
@@ -70,6 +71,7 @@ from .config import Settings
 from .db import make_sessionmaker
 from .deps import ApiError, get_current_user, get_db, require_clinician, require_patient
 from .notify import make_sender
+from .speech import make_voice, router as speech_router
 from .patient_api import require_active
 from .sessions import MAX_BODY_BYTES, SessionProcessor
 
@@ -194,6 +196,7 @@ def create_app(settings=None, processor=None, engine=None):
     app.state.auth = Auth(settings)
     app.state.processor = processor
     app.state.sender = make_sender(settings)  # how "I feel unwell" alerts go out (notify.py)
+    app.state.voice = make_voice(settings)  # the coaching voice (speech.py)
     # Built on first use (see deps.get_db), so a Lambda cold start opens no connection.
     app.state.sessionmaker = make_sessionmaker(engine) if engine is not None else None
 
@@ -244,6 +247,7 @@ def create_app(settings=None, processor=None, engine=None):
     app.include_router(reminders_router)
     app.include_router(bulk_reminders_router)
     app.include_router(lifecycle_router)
+    app.include_router(speech_router)
 
     @app.get("/api/sessions")
     def list_sessions(user=Depends(get_current_user), db=Depends(get_db)):
