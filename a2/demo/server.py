@@ -9,8 +9,8 @@ Endpoints:
   POST /api/sessions        body = frontend payload JSON; returns a processing summary
   GET  /api/sessions        summaries processed since the server started (newest first)
 
-Each upload reprocesses all of that participant's landed sessions, so their baseline is always
-their first usable reps across sessions in time order. The response describes the new session.
+Each upload measures only uncached or changed recordings, then rebuilds reference context from
+active sessions. The response describes the new session.
 Every summary is also written to <FRONTEND_GOLD_URI>/../debug/<session_id>.json for debugging.
 Processing is serialized with a lock so run IDs and LATEST never race.
 """
@@ -31,9 +31,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import pyarrow.parquet as pq
 
-from a2.pipelines.frontend import land_payload, run_gold, run_silver
+from a2.pipelines.frontend import land_payload
 from a2.pipelines.shared.config import LOCAL_CONFIG, PROJECT_ROOT, FrontendConfig
 from a2.demo.reference_store import ReferenceStore
+from a2.demo.feedback_jobs import FeedbackJob
+from a2.demo.processing_cache import SessionProcessingCache
 from a2.pipelines.adapters.frontend import ID_PATTERN
 
 
@@ -51,11 +53,11 @@ def _rounded(value):
 
 
 def summarize(payload, landed, silver_run, gold_paths, timings, *, analysis=None,
-              joint_flag_threshold=0.5, llm=True):
+              joint_flag_threshold=0.5, llm=True, sources_override=None):
     """Plain-JSON view of what each stage produced for one session."""
     silver_dir = Path(silver_run) / "frontend"
     metadata = pq.read_schema(silver_dir / "recordings.parquet").metadata
-    sources = json.loads(metadata[b"session_sources"])
+    sources = sources_override if sources_override is not None else json.loads(metadata[b"session_sources"])
     recording_id = next(rid for rid, source in sources.items() if source["session_id"] == payload["session_id"])
     source = sources[recording_id]
     recording = next(row for row in pq.read_table(silver_dir / "recordings.parquet").to_pylist()
@@ -138,6 +140,21 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(HTTPStatus.OK, list(reversed(self.server.summaries)))
         return self._send(HTTPStatus.NOT_FOUND, {"error": f"unknown path {self.path}"})
 
+    def _stream_feedback(self, job):
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        try:
+            for event in job.stream():
+                self.wfile.write((json.dumps(event, allow_nan=False) + "\n").encode("utf-8"))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # The shared job continues and can be read by a later subscriber.
+
     def do_POST(self):
         url = urlsplit(self.path)
         if url.path not in ("/api/sessions", "/api/replays", "/api/feedback", "/api/references/reset"):
@@ -152,6 +169,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/references/reset":
             status, response = self.server.reset_references(body)
         elif url.path == "/api/feedback":
+            if parse_qs(url.query).get("stream", ["false"])[0] == "true":
+                status, job = self.server.start_feedback(body)
+                return self._stream_feedback(job) if status == HTTPStatus.OK else self._send(status, job)
             status, response = self.server.feedback(body)
         else:
             try:
@@ -172,7 +192,8 @@ class DemoServer(ThreadingHTTPServer):
         super().__init__(address, Handler)
         self.config = config
         self.lock = threading.Lock()
-        self.feedback_lock = threading.Lock()
+        self.feedback_jobs_lock = threading.Lock()
+        self.feedback_jobs = {}
         self.analysis = analysis
         self.replay_analysis = replay_analysis
         if self.analysis is None:
@@ -185,8 +206,21 @@ class DemoServer(ThreadingHTTPServer):
             except ImportError:
                 LOGGER.warning("Form analysis dependencies unavailable; capture processing remains enabled")
         self.summaries = []
+        self._feedback_runtimes = {getattr(analysis, "feedback_runtime", None)
+                                   for analysis in (self.analysis, self.replay_analysis)} - {None}
+        if self.analysis is not None and self.replay_analysis is not None:
+            self.replay_analysis.feedback_runtime = self.analysis.feedback_runtime
         self.debug_dir = Path(config.gold_uri).parent / "debug"
         self.references = ReferenceStore(Path(config.gold_uri).parent / "reference-resets.json")
+        self.processing_cache = SessionProcessingCache(Path(config.gold_uri).parent / ".processing-cache", config.gold_uri)
+
+    def server_close(self):
+        super().server_close()
+        runtimes = self._feedback_runtimes | {getattr(self.replay_analysis, "feedback_runtime", None)} - {None}
+        for runtime in runtimes:
+            runtime.close()
+        for job in self.feedback_jobs.values():
+            job.thread.join()
 
     def camera_logs(self, participant):
         """List saved capture metadata; do not expose frames or accept file paths."""
@@ -232,7 +266,10 @@ class DemoServer(ThreadingHTTPServer):
             try:
                 if self.replay_analysis is None:
                     from form_analysis.demo_integration import DemoAnalysis
-                    self.replay_analysis = DemoAnalysis(PROJECT_ROOT / "form-analysis-model/artifacts/movement-v2-final/model.joblib")
+                    self.replay_analysis = DemoAnalysis(
+                        PROJECT_ROOT / "form-analysis-model/artifacts/movement-v2-final/model.joblib",
+                        feedback_runtime=getattr(self.analysis, "feedback_runtime", None),
+                    )
                 if self.replay_analysis.model is None:
                     return HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "Expanded replay model is unavailable. Train or restore artifacts/movement-v2-final/model.joblib."}
                 directory = Path(self.config.landing_uri) / participant
@@ -247,11 +284,14 @@ class DemoServer(ThreadingHTTPServer):
                              and datetime.fromisoformat(log["captured_at"]).timestamp()
                              <= datetime.fromisoformat(payload["captured_at"]).timestamp()]
                 started = time.perf_counter()
-                silver, _ = run_silver(locations, str(output / "silver"))
-                gold = run_gold(silver, str(output / "gold"))
+                silver, gold, sources, cache_timings, cache_info = self.processing_cache.process(
+                    locations, path, gold_uri=output / "gold",
+                )
                 summary = summarize(payload, str(path), silver, gold,
-                                    {"replay": round(time.perf_counter()-started, 3)},
-                                    analysis=self.replay_analysis, joint_flag_threshold=joint_flag_threshold, llm=llm)
+                                    {**cache_timings, "replay": round(time.perf_counter()-started, 3)},
+                                    analysis=self.replay_analysis, joint_flag_threshold=joint_flag_threshold,
+                                    llm=llm, sources_override=sources)
+                summary["processing_cache"] = cache_info
                 summary.update(session_id=replay_id, replay_source_session_id=session_id,
                                replay_reference_policy="Saved earlier sessions from the same participant and camera view; live resets are not applied.")
                 if llm:
@@ -272,7 +312,9 @@ class DemoServer(ThreadingHTTPServer):
 
     def process(self, body, *, joint_flag_threshold=0.5, llm=True):
         stage, timings, landed = "land", {}, None
+        requested = time.perf_counter()
         with self.lock:
+            timings["processing_queue"] = round(time.perf_counter() - requested, 6)
             try:
                 started = time.perf_counter()
                 payload = json.loads(body)
@@ -281,14 +323,15 @@ class DemoServer(ThreadingHTTPServer):
                 stage, started = "silver", time.perf_counter()
                 # Exclude pre-reset sessions without deleting recordings or historic outputs.
                 locations = self.references.session_paths(Path(self.config.landing_uri), payload["participant_id"])
-                silver_run, _ = run_silver(locations, self.config.silver_uri)
-                timings["silver"] = round(time.perf_counter() - started, 3)
-                stage, started = "gold", time.perf_counter()
-                gold_paths = run_gold(silver_run, self.config.gold_uri)
-                timings["gold"] = round(time.perf_counter() - started, 3)
+                silver_run, gold_paths, sources, cached_timings, cache_info = self.processing_cache.process(locations, landed)
+                timings.update(cached_timings)
                 stage = "assessment"
+                started = time.perf_counter()
                 summary = summarize(payload, landed, silver_run, gold_paths, timings, analysis=self.analysis,
-                                    joint_flag_threshold=joint_flag_threshold, llm=llm)
+                                    joint_flag_threshold=joint_flag_threshold, llm=llm, sources_override=sources)
+                summary["processing_cache"] = cache_info
+                timings["assessment"] = round(time.perf_counter() - started, 6)
+                timings["processing_total"] = round(time.perf_counter() - requested, 6)
             except FileExistsError as exc:
                 LOGGER.warning("Rejected at %s: %s", stage, exc)
                 return HTTPStatus.CONFLICT, {"error": str(exc), "stage": stage}
@@ -324,8 +367,8 @@ class DemoServer(ThreadingHTTPServer):
                                "reference_reps_required": 3, "excluded_sessions": excluded,
                                "message": "References reset. The next three usable movement reps will establish new references."}
 
-    def feedback(self, body):
-        """Only stored predictions may reach the LLM; duplicate requests use cached feedback."""
+    def start_feedback(self, body):
+        """Coordinate one job per stored session without locking across LLM calls."""
         try:
             request = json.loads(body)
             session_id = request["session_id"]
@@ -333,18 +376,37 @@ class DemoServer(ThreadingHTTPServer):
                 raise ValueError
         except (ValueError, TypeError, KeyError):
             return HTTPStatus.BAD_REQUEST, {"error": "Provide a session_id for a processed session"}
-        # This lock is separate from capture processing, so API latency cannot block uploads.
-        with self.feedback_lock:
+        with self.feedback_jobs_lock:
+            if session_id in self.feedback_jobs:
+                return HTTPStatus.OK, self.feedback_jobs[session_id]
             summary = next((item for item in self.summaries if item["session_id"] == session_id), None)
             if summary is None:
                 return HTTPStatus.NOT_FOUND, {"error": "Session not found on this server"}
             analysis = self.replay_analysis if "replay_source_session_id" in summary else self.analysis
-            if analysis is not None:
-                analysis.complete_feedback(summary)
-            destination = (Path(summary["paths"]["replay_output"]) / "summary.json"
-                           if "replay_source_session_id" in summary else self.debug_dir / f"{session_id}.json")
-            destination.write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
-            return HTTPStatus.OK, summary
+
+            def publish(updated, persist):
+                with self.feedback_jobs_lock:
+                    for index, existing in enumerate(self.summaries):
+                        if existing["session_id"] == session_id:
+                            self.summaries[index] = updated
+                            break
+                if persist:
+                    destination = (Path(updated["paths"]["replay_output"]) / "summary.json"
+                                   if "replay_source_session_id" in updated else self.debug_dir / f"{session_id}.json")
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    temporary = destination.with_suffix(".tmp")
+                    temporary.write_text(json.dumps(updated, indent=2, allow_nan=False), encoding="utf-8")
+                    temporary.replace(destination)
+
+            job = FeedbackJob(summary, analysis, publish)
+            self.feedback_jobs[session_id] = job
+        job.thread.start()
+        return HTTPStatus.OK, job
+
+    def feedback(self, body):
+        """Keep the blocking JSON endpoint compatible with existing clients."""
+        status, job = self.start_feedback(body)
+        return (status, job.result()) if status == HTTPStatus.OK else (status, job)
 
 
 def main(argv=None):

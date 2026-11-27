@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DrawingUtils, PoseLandmarker } from "@mediapipe/tasks-vision";
 import { buildPayload, createLandmarker, createRepCounter, kneeAngle, landmarkRows } from "./pose.js";
+import { readFeedbackStream } from "./feedback.js";
 
 const COUNTDOWN_S = 5;
 const CALIBRATION_MS = 3000;
@@ -35,6 +36,9 @@ export default function App() {
   const sessionRef = useRef(null); // {frames, t0, timeSource, counter, capturedAt}
   const statsRef = useRef({ fps: 0, poses: 0, knee: NaN, frames: 0, reps: 0, lastUi: 0, lastNow: 0 });
   const feedbackSessionRef = useRef(null);
+  const feedbackAbortRef = useRef(null);
+
+  useEffect(() => () => feedbackAbortRef.current?.abort(), []);
 
   const [phase, setPhaseState] = useState("off");
   const [stats, setStats] = useState(statsRef.current);
@@ -63,7 +67,7 @@ export default function App() {
 
   useEffect(() => {
     fetch("/api/sessions").then((r) => (r.ok ? r.json() : [])).then(setHistory).catch(() => {});
-  }, [result]);
+  }, [result?.session_id, feedbackLoading]);
 
   useEffect(() => {
     fetch("/api/health").then((r) => r.ok ? r.json() : null)
@@ -81,13 +85,15 @@ export default function App() {
         setCameraLogs(body);
       }).catch((err) => { if (err.name !== "AbortError") setLogsError(err.message); });
     return () => controller.abort();
-  }, [participantId, result]);
+  }, [participantId, result?.session_id]);
 
   async function replayLog(log) {
+    const actionStarted = performance.now();
     setReplaying(log.session_id);
     setError(null);
     setResult(null);
     feedbackSessionRef.current = null;
+    feedbackAbortRef.current?.abort();
     setFeedbackLoading(false);
     setFeedbackError(null);
     try {
@@ -100,7 +106,7 @@ export default function App() {
       if (!response.ok) throw new Error(body.error ?? "Replay failed");
       setResult(body);
       if (body.reps.some((rep) => rep.assessment?.llm_feedback?.status === "pending")) {
-        loadFeedback(body.session_id);
+        loadFeedback(body.session_id, actionStarted);
       }
     } catch (err) {
       setError(`Replay failed: ${err.message}`);
@@ -201,6 +207,7 @@ export default function App() {
 
   function startSession() {
     feedbackSessionRef.current = null;
+    feedbackAbortRef.current?.abort();
     setFeedbackLoading(false);
     setFeedbackError(null);
     setResult(null);
@@ -227,6 +234,7 @@ export default function App() {
   }
 
   async function stopAndUpload() {
+    const actionStarted = performance.now();
     const session = sessionRef.current;
     sessionRef.current = null;
     if (!session || session.frames.length === 0) {
@@ -253,7 +261,7 @@ export default function App() {
       setResult({ ...body, live_rep_estimate: payload.client.live_rep_estimate });
       setPhase("done");
       if (body.reps.some((rep) => rep.assessment?.llm_feedback?.status === "pending")) {
-        loadFeedback(body.session_id);
+        loadFeedback(body.session_id, actionStarted);
       }
     } catch (err) {
       console.error(err);
@@ -262,26 +270,59 @@ export default function App() {
     }
   }
 
-  async function loadFeedback(sessionId) {
+  async function loadFeedback(sessionId, actionStarted = performance.now()) {
+    feedbackAbortRef.current?.abort();
+    const controller = new AbortController();
+    feedbackAbortRef.current = controller;
+    const requested = performance.now();
+    let firstResult;
     feedbackSessionRef.current = sessionId;
+    const isCurrent = () => feedbackSessionRef.current === sessionId
+      && feedbackAbortRef.current === controller && !controller.signal.aborted;
     setFeedbackLoading(true);
     setFeedbackError(null);
     try {
-      const response = await fetch("/api/feedback", {
+      const response = await fetch("/api/feedback?stream=true", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ session_id: sessionId }),
+        signal: controller.signal,
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "AI feedback request failed");
-      if (feedbackSessionRef.current !== sessionId) return;
-      setResult((previous) => previous?.session_id === sessionId
-        ? { ...body, live_rep_estimate: previous.live_rep_estimate } : previous);
+      if (!response.ok) {
+        const body = await response.json();
+        throw new Error(body.error ?? "AI feedback request failed");
+      }
+      await readFeedbackStream(response, (event) => {
+        if (!isCurrent()) return;
+        const now = performance.now();
+        if (event.type === "rep_feedback") firstResult ??= now;
+        setResult((previous) => {
+          if (previous?.session_id !== sessionId) return previous;
+          const clientTimings = {
+            ...previous.client_timings_s,
+            ...(firstResult === undefined ? {} : {
+              feedback_request_to_first_result: (firstResult - requested) / 1000,
+              action_to_first_feedback: (firstResult - actionStarted) / 1000,
+            }),
+          };
+          if (event.type === "snapshot" || event.type === "complete") {
+            if (event.type === "complete") Object.assign(clientTimings, {
+              feedback_request_total: (now - requested) / 1000,
+              action_to_feedback_complete: (now - actionStarted) / 1000,
+            });
+            return { ...event.summary, live_rep_estimate: previous.live_rep_estimate, client_timings_s: clientTimings };
+          }
+          if (event.type !== "rep_feedback") return previous;
+          return { ...previous, client_timings_s: clientTimings, reps: previous.reps.map((rep) =>
+            rep.rep_index === event.rep_index
+              ? { ...rep, assessment: { ...rep.assessment, llm_feedback: event.feedback } } : rep) };
+        });
+      });
     } catch {
-      if (feedbackSessionRef.current === sessionId) {
+      if (isCurrent()) {
         setFeedbackError("AI feedback could not be loaded. Your movement assessments and measured differences are available below.");
       }
     } finally {
-      if (feedbackSessionRef.current === sessionId) setFeedbackLoading(false);
+      if (isCurrent()) setFeedbackLoading(false);
     }
   }
 
@@ -298,6 +339,7 @@ export default function App() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Reference reset failed");
       feedbackSessionRef.current = null;
+      feedbackAbortRef.current?.abort();
       setFeedbackLoading(false);
       setFeedbackError(null);
       setResult(null);

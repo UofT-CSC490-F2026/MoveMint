@@ -170,8 +170,12 @@ def _baselines(feature_rows, previous_path, filesystem):
     return previous + new
 
 
-def run_gold(silver_run_dir, gold_uri, *, baselines=None, filesystem=None, now=None):
-    """Write the three inference gold tables under <gold>/<run_id>/ and then update LATEST."""
+def run_gold(silver_run_dir, gold_uri, *, baselines=None, filesystem=None, now=None, measurements=None):
+    """Write inference gold and update LATEST.
+
+    An optional list receives raw feature dictionaries before baseline arithmetic
+    or Arrow float32 serialization, for lossless incremental measurement caching.
+    """
     in_fs, run_dir = resolve_filesystem(silver_run_dir, filesystem)
     tables, metadata, files = read_silver(in_fs, run_dir, DATASET,
                                           frame_columns=[*_FRAME_COLUMNS, "image_landmarks"])
@@ -193,6 +197,8 @@ def run_gold(silver_run_dir, gold_uri, *, baselines=None, filesystem=None, now=N
         feature_rows += rows
     if not feature_rows:
         LOGGER.warning("No reps were segmented in %s", run_dir)
+    if measurements is not None:
+        measurements.extend(dict(row) for row in feature_rows)
     baseline_rows = _baselines(feature_rows, baselines, filesystem)
     apply_baselines(feature_rows, baseline_rows)
 
