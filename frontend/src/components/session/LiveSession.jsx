@@ -34,6 +34,9 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
   const [confirming, setConfirming] = useState(false);
   const [shown, setShown] = useState({ message: "Get ready", tone: "adjust", at: 0 });
   const finished = useRef(false);
+  // The camera view unmounts while Stop is being confirmed or the session is paused (videoRef is then null),
+  // so the video size for the upload is kept from the last frame seen.
+  const videoSize = useRef({ videoWidth: 0, videoHeight: 0 });
   const lastSpoken = useRef({ text: "", at: -Infinity });
 
   useFullScreenLayout();
@@ -76,7 +79,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         endedAt: new Date().toISOString(),
         recording: {
           liveReps: reps,
-          payload: recorded ? session.payload(camera.videoRef.current, camera.delegate()) : null,
+          payload: recorded ? session.payload(camera.videoRef.current ?? videoSize.current, camera.delegate()) : null,
           summary: session ? session.summary() : null,
         },
       });
@@ -116,6 +119,8 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
     return subscribe((result, now, meta) => {
       const session = sessionRef.current;
       if (!session || finished.current) return;
+      const video = camera.videoRef.current;
+      if (video?.videoWidth) videoSize.current = { videoWidth: video.videoWidth, videoHeight: video.videoHeight };
       const next = session.frame(result, now, meta);
       for (const event of next.events) {
         if (event === "calibrated") say(BEGIN, { always: true });
@@ -134,7 +139,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       }
       if (next.phase === "done") finish(next.handStopped && next.reps < total);
     });
-  }, [stage, subscribe, say, show, total, finish]);
+  }, [stage, subscribe, camera.videoRef, say, show, total, finish]);
 
   // The camera can fail mid-session (unplugged, turned off by the system).
   if (camera.status === "error") {
