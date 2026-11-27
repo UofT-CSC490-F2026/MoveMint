@@ -1,0 +1,513 @@
+{
+  "created_at": "2026-11-22T04:32:07.823515+00:00",
+  "status": "research_candidate",
+  "selected_model": "logistic",
+  "selection_source": "ui_prmd",
+  "selection_rule": "highest participant-mean CV balanced accuracy; logistic wins exact ties",
+  "train_sources": [
+    "ui_prmd"
+  ],
+  "seed": 490,
+  "threshold": 0.5,
+  "features": [
+    "knee_rom_ratio_to_baseline",
+    "rep_duration_ratio_to_baseline",
+    "knee_peak_velocity_norm",
+    "knee_rom_pct_of_person_max",
+    "trunk_lean_delta_deg",
+    "knee_asymmetry_delta_deg"
+  ],
+  "feature_set_version": "fs_v1",
+  "split_version": "split_v1",
+  "calibration_policy": "first 3 usable reviewed reps per participant in recording_id, rep_index order; label-free; excluded from fitting and scoring",
+  "gold_run": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\gold\\gold-20261023T222109Z-9581fa43",
+  "input_sha256": {
+    "rep_features.parquet": "175dcd23b436a0884841362ad6fa8becd0f30b57ca9957e75cbd80167054660c",
+    "participant_splits.parquet": "86a88b06086ce18e9216c8457c1c74ec77e203563237ca3354374a342ac76997"
+  },
+  "manifest_sha256": "2e431c6e2c7353a59c074da16c3cdf79b523d9e76b230f093d7a6a70f98dee46",
+  "versions": {
+    "numpy": "2.2.4",
+    "pandas": "2.2.3",
+    "scipy": "1.15.2",
+    "scikit-learn": "1.6.1",
+    "pyarrow": "19.0.1",
+    "joblib": "1.6.0"
+  },
+  "counts": {
+    "input_reps": 225,
+    "eligible_reps": 218,
+    "calibration_reps": 40,
+    "missing_signal_reps": 0,
+    "cv_reps": 140,
+    "fitted_reps": 136,
+    "test_reps": 38
+  },
+  "excluded_ai_participants": [
+    "youtube:unknown:-jjnRFJg63k"
+  ],
+  "calibration_keys": [
+    {
+      "recording_id": "ui-prmd:kinect:m05_s01_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s01"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s01_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s01"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s01_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s01"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s02_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s02"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s02_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s02"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s02_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s02"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s03_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s03"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s03_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s03"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s03_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s03"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s04_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s04"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s04_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s04"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s04_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s04"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s05_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s05"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s05_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s05"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s05_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s05"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s06_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s06"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s06_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s06"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s06_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s06"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s07_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s07"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s07_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s07"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s07_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s07"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s08_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s08"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s08_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s08"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s08_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s08"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s09_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s09"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s09_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s09"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s09_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s09"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s10_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s10"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s10_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s10"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s10_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s10"
+    },
+    {
+      "recording_id": "youtube:-w4DXEG-E7M_01",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:-w4DXEG-E7M"
+    },
+    {
+      "recording_id": "youtube:-w4DXEG-E7M_01",
+      "rep_index": 1,
+      "participant_id": "youtube:unknown:-w4DXEG-E7M"
+    },
+    {
+      "recording_id": "youtube:6ZewaAumizY_01",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:6ZewaAumizY"
+    },
+    {
+      "recording_id": "youtube:6ZewaAumizY_01",
+      "rep_index": 1,
+      "participant_id": "youtube:unknown:6ZewaAumizY"
+    },
+    {
+      "recording_id": "youtube:6ZewaAumizY_01",
+      "rep_index": 2,
+      "participant_id": "youtube:unknown:6ZewaAumizY"
+    },
+    {
+      "recording_id": "youtube:ITv-_BkcrD0_front",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:ITv-_BkcrD0"
+    },
+    {
+      "recording_id": "youtube:ITv-_BkcrD0_side",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:ITv-_BkcrD0"
+    },
+    {
+      "recording_id": "youtube:IfgTZt6Z_fs_02",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:IfgTZt6Z_fs"
+    },
+    {
+      "recording_id": "youtube:IfgTZt6Z_fs_04",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:IfgTZt6Z_fs"
+    },
+    {
+      "recording_id": "youtube:IfgTZt6Z_fs_05",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:IfgTZt6Z_fs"
+    }
+  ],
+  "cv": {
+    "logistic": {
+      "ui_prmd": {
+        "n_reps": 136,
+        "n_participants": 8,
+        "balanced_accuracy": 0.9496527777777778,
+        "participant_mean_balanced_accuracy": 0.9496527777777778,
+        "participant_std_balanced_accuracy": 0.043748622112340825,
+        "false_alarm_rate": 0.03125,
+        "incorrect_detection_rate": 0.9305555555555556,
+        "roc_auc": 0.9893663194444444,
+        "confusion_matrix": [
+          [
+            62,
+            2
+          ],
+          [
+            5,
+            67
+          ]
+        ]
+      },
+      "youtube": {
+        "n_reps": 4,
+        "n_participants": 1,
+        "balanced_accuracy": 0.5,
+        "participant_mean_balanced_accuracy": 0.5,
+        "participant_std_balanced_accuracy": 0.0,
+        "false_alarm_rate": 0.0,
+        "incorrect_detection_rate": 0.0,
+        "roc_auc": 0.0,
+        "confusion_matrix": [
+          [
+            1,
+            0
+          ],
+          [
+            3,
+            0
+          ]
+        ]
+      }
+    },
+    "boosted_trees": {
+      "ui_prmd": {
+        "n_reps": 136,
+        "n_participants": 8,
+        "balanced_accuracy": 0.9253472222222222,
+        "participant_mean_balanced_accuracy": 0.9253472222222222,
+        "participant_std_balanced_accuracy": 0.05807544681832546,
+        "false_alarm_rate": 0.09375,
+        "incorrect_detection_rate": 0.9444444444444444,
+        "roc_auc": 0.975802951388889,
+        "confusion_matrix": [
+          [
+            58,
+            6
+          ],
+          [
+            4,
+            68
+          ]
+        ]
+      },
+      "youtube": {
+        "n_reps": 4,
+        "n_participants": 1,
+        "balanced_accuracy": 0.6666666666666666,
+        "participant_mean_balanced_accuracy": 0.6666666666666666,
+        "participant_std_balanced_accuracy": 0.0,
+        "false_alarm_rate": 0.0,
+        "incorrect_detection_rate": 0.3333333333333333,
+        "roc_auc": 0.5,
+        "confusion_matrix": [
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            1
+          ]
+        ]
+      }
+    }
+  },
+  "test": {
+    "ui_prmd": {
+      "n_reps": 34,
+      "n_participants": 2,
+      "balanced_accuracy": 0.7986111111111112,
+      "participant_mean_balanced_accuracy": 0.7986111111111112,
+      "participant_std_balanced_accuracy": 0.020833333333333315,
+      "false_alarm_rate": 0.125,
+      "incorrect_detection_rate": 0.7222222222222222,
+      "roc_auc": 0.875,
+      "confusion_matrix": [
+        [
+          14,
+          2
+        ],
+        [
+          5,
+          13
+        ]
+      ]
+    },
+    "youtube": {
+      "n_reps": 4,
+      "n_participants": 1,
+      "balanced_accuracy": null,
+      "participant_mean_balanced_accuracy": null,
+      "participant_std_balanced_accuracy": null,
+      "false_alarm_rate": 0.0,
+      "incorrect_detection_rate": null,
+      "roc_auc": null,
+      "confusion_matrix": [
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    }
+  },
+  "fold_audit": [
+    {
+      "validation_participant": "ui-prmd:s01",
+      "training_participants": [
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ]
+    },
+    {
+      "validation_participant": "ui-prmd:s02",
+      "training_participants": [
+        "ui-prmd:s01",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ]
+    },
+    {
+      "validation_participant": "ui-prmd:s04",
+      "training_participants": [
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ]
+    },
+    {
+      "validation_participant": "ui-prmd:s06",
+      "training_participants": [
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ]
+    },
+    {
+      "validation_participant": "ui-prmd:s07",
+      "training_participants": [
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ]
+    },
+    {
+      "validation_participant": "ui-prmd:s08",
+      "training_participants": [
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ]
+    },
+    {
+      "validation_participant": "ui-prmd:s09",
+      "training_participants": [
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s10"
+      ]
+    },
+    {
+      "validation_participant": "ui-prmd:s10",
+      "training_participants": [
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09"
+      ]
+    },
+    {
+      "validation_participant": "youtube:unknown:IfgTZt6Z_fs",
+      "training_participants": [
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ]
+    }
+  ],
+  "final_training_participants": [
+    "ui-prmd:s01",
+    "ui-prmd:s02",
+    "ui-prmd:s04",
+    "ui-prmd:s06",
+    "ui-prmd:s07",
+    "ui-prmd:s08",
+    "ui-prmd:s09",
+    "ui-prmd:s10"
+  ],
+  "test_participants": [
+    "ui-prmd:s03",
+    "ui-prmd:s05",
+    "youtube:unknown:6ZewaAumizY"
+  ],
+  "caveats": [
+    "Ten young UI-PRMD subjects, deliberately incorrect Kinect reps; webcam and senior transfer is unproven.",
+    "Calibration order is a deterministic offline proxy, not guaranteed acquisition order; references may contain incorrect reps.",
+    "Participants with at most three eligible reps supply calibration only and receive no evaluation score.",
+    "Existing test data has been used in prior project experiments; this is not a new independent benchmark.",
+    "No structured mistake-type labels; feature evidence cannot establish a specific correction.",
+    "Probability scores are not calibrated confidence estimates. Tiny per-source test sets have high uncertainty."
+  ]
+}

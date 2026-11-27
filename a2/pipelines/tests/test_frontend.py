@@ -210,6 +210,26 @@ class SegmentationTests(unittest.TestCase):
         self.assertEqual(standing_threshold(155.0), 140.0)
         self.assertEqual(standing_threshold(120.0), 130.0)
 
+    def test_partial_attempts_are_retained_without_changing_training_segmentation(self):
+        t = np.arange(0, 5, 1 / 30)
+        for outer, middle in ((175., 135.), (95., 140.)):
+            knee = np.full_like(t, outer)
+            knee[(t > 1) & (t < 3)] = middle
+            self.assertEqual(segment_reps(knee, t), [])
+            self.assertEqual(len(segment_reps(knee, t, include_partial=True)), 1)
+
+    def test_partial_detection_rejects_jitter_blips_and_missing_samples(self):
+        t = np.arange(0, 5, 1 / 30)
+        knee = np.full_like(t, 155.)
+        knee[(t > 1) & (t < 3)] = 139.  # Not enough excursion.
+        self.assertEqual(segment_reps(knee, t, include_partial=True), [])
+        knee[:] = 175.
+        knee[(t > 1) & (t < 1.1)] = 135.  # Too brief.
+        self.assertEqual(segment_reps(knee, t, include_partial=True), [])
+        knee[(t > 1) & (t < 3)] = 135.
+        knee[60] = np.nan
+        self.assertEqual(segment_reps(knee, t, include_partial=True), [])
+
 
 class FrontendGoldTests(unittest.TestCase):
     def setUp(self):
@@ -240,6 +260,17 @@ class FrontendGoldTests(unittest.TestCase):
         self.assertEqual(self.read(paths, "rep_baselines")[0]["n_reps_used"], 3)
         self.assertEqual(len(self.read(paths, "session_calibrations")), 2)
         self.assertEqual((self.root / "gold/LATEST").read_text().strip(), Path(paths["rep_baselines"]).parent.name)
+
+    def test_arm_positions_table(self):
+        run_dir, _ = run_silver([self.landing], self.root / "silver", now=NOW)
+        paths = run_gold(run_dir, self.root / "gold", now=NOW)
+        arms = self.read(paths, "arm_positions")
+        features = self.read(paths, "session_rep_features")
+        self.assertEqual([(r["recording_id"], r["rep_index"]) for r in arms],
+                         [(r["recording_id"], r["rep_index"]) for r in features])
+        # Fixture hands hang beside the hips while seated.
+        self.assertEqual({r["arm_position"] for r in arms}, {"hands_support"})
+        self.assertEqual({r["arm_position_version"] for r in arms}, {"arm_position_v1"})
 
     def test_feature_columns_match_training_gold(self):
         training = [f for f in REP_FEATURES_SCHEMA if f.name not in LABEL_COLUMNS]

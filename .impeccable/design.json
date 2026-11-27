@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-27T22:10:17.040933Z",
+  "title": "Design System: MoveMint",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Warm Ground",
+        "canonical": "#f5f1e6",
+        "tonalRamp": [
+          "#302b1d",
+          "#53492d",
+          "#79683a",
+          "#ae9247",
+          "#bfab73",
+          "#cec2a1",
+          "#e2ddcf",
+          "#f5f3f0"
+        ]
+      },
+      "ground-deep": {
+        "role": "neutral",
+        "displayName": "Deep Ground",
+        "canonical": "#ebe5d4",
+        "tonalRamp": [
+          "#2e2a1e",
+          "#50482f",
+          "#74663f",
+          "#a68f4f",
+          "#baa978",
+          "#cbc1a4",
+          "#e1ddd1",
+          "#f4f3f0"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Navy Ink",
+        "canonical": "#102341",
+        "tonalRamp": [
+          "#192334",
+          "#253a5b",
+          "#2d4f86",
+          "#326ac3",
+          "#638dcf",
+          "#98b0d7",
+          "#cbd6e6",
+          "#eff1f6"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#34445f",
+        "tonalRamp": [
+          "#20252d",
+          "#333c4d",
+          "#44546f",
+          "#57719d",
+          "#7f92b3",
+          "#a8b4c7",
+          "#d2d7df",
+          "#f1f2f4"
+        ]
+      },
+      "mint": {
+        "role": "primary",
+        "displayName": "Station Mint",
+        "canonical": "#065c4a",
+        "tonalRamp": [
+          "#133a32",
+          "#196757",
+          "#19997f",
+          "#12e3b7",
+          "#4ae8c7",
+          "#89e6d2",
+          "#c5ece4",
+          "#edf7f5"
+        ]
+      },
+      "mint-deep": {
+        "role": "primary",
+        "displayName": "Deep Mint",
+        "canonical": "#044536",
+        "tonalRamp": [
+          "#123a31",
+          "#186755",
+          "#189a7c",
+          "#10e5b4",
+          "#49e9c4",
+          "#89e6d1",
+          "#c5ede3",
+          "#edf7f5"
+        ]
+      },
+      "mint-pale": {
+        "role": "primary",
+        "displayName": "Pale Mint",
+        "canonical": "#d5e9e0",
+        "tonalRamp": [
+          "#1f2d27",
+          "#324e41",
+          "#42705c",
+          "#55a07e",
+          "#7db59c",
+          "#a7c8b9",
+          "#d2e0d9",
+          "#f0f4f2"
+        ]
+      },
+      "vermilion": {
+        "role": "tertiary",
+        "displayName": "Signal Vermilion",
+        "canonical": "#a3300f",
+        "tonalRamp": [
+          "#391c14",
+          "#652b1b",
+          "#96381c",
+          "#de4317",
+          "#e4704e",
+          "#e39f8c",
+          "#ebcfc6",
+          "#f7f0ed"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "signage": {
+        "displayName": "Signage",
+        "purpose": "Counts readable across the room. Numbers only."
+      },
+      "display": {
+        "displayName": "Display",
+        "purpose": "Greeting, page titles, all-done celebration."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings and primary-button labels."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Dates, stop names, nav labels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "The 20px floor for all patient text."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The route segment earned in the last session draws in over 1100ms after a 300ms delay. Disabled under prefers-reduced-motion."
+      },
+      {
+        "name": "state-change",
+        "value": "background-color 150ms",
+        "purpose": "Hover fills on buttons and nav. Never transition outline."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "short",
+        "value": "max-height: 540px"
+      },
+      {
+        "name": "compact-height",
+        "value": "max-height: 800px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one hero action per screen: pictogram, label, arrow.",
+      "html": "<button class=\"ds-btn-primary\"><svg viewBox=\"0 0 64 64\" width=\"48\" height=\"48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 14v44M10 38h16M24 38v20\"/><circle cx=\"42\" cy=\"11\" r=\"6.5\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M40 21l-3 18\" stroke-width=\"9\"/><path d=\"M39 26l12 5\"/><path d=\"M37 39l-1 19M38 39l7 19\"/></svg><span>Start: Sit to stand</span><svg viewBox=\"0 0 32 32\" width=\"36\" height=\"36\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 16h21M18 8l8 8-8 8\"/></svg></button>",
+      "css": ".ds-btn-primary{font-family:'Atkinson Hyperlegible Next',ui-sans-serif,system-ui,sans-serif;display:flex;align-items:center;gap:20px;width:100%;min-height:96px;padding:0 32px;background:#065c4a;color:#f5f1e6;border:0;border-radius:1rem;font-size:2rem;font-weight:700;line-height:1.2;cursor:pointer;transition:background-color 150ms}.ds-btn-primary span{flex:1;text-align:left}.ds-btn-primary:hover,.ds-btn-primary:active{background:#044536}.ds-btn-primary:focus-visible{outline:4px solid #102341;outline-offset:4px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Supporting actions such as See my progress or Try again.",
+      "html": "<button class=\"ds-btn-secondary\">See my progress</button>",
+      "css": ".ds-btn-secondary{font-family:'Atkinson Hyperlegible Next',ui-sans-serif,system-ui,sans-serif;min-height:64px;padding:0 28px;background:#f5f1e6;color:#102341;border:4px solid #102341;border-radius:1rem;font-size:1.5rem;font-weight:700;cursor:pointer;transition:background-color 150ms}.ds-btn-secondary:hover{background:#ebe5d4}.ds-btn-secondary:focus-visible{outline:4px solid #102341;outline-offset:4px}"
+    },
+    {
+      "name": "Stop Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Stop exercise or I feel unwell. The only use of vermilion.",
+      "html": "<button class=\"ds-btn-danger\">I feel unwell</button>",
+      "css": ".ds-btn-danger{font-family:'Atkinson Hyperlegible Next',ui-sans-serif,system-ui,sans-serif;min-height:64px;padding:0 28px;background:#a3300f;color:#fff;border:0;border-radius:1rem;font-size:1.5rem;font-weight:700;cursor:pointer;transition:background-color 150ms}.ds-btn-danger:hover{background:#8a280c}.ds-btn-danger:focus-visible{outline:4px solid #102341;outline-offset:4px}"
+    },
+    {
+      "name": "Header Navigation",
+      "kind": "nav",
+      "refersTo": "header-bar",
+      "description": "Mint header bar with the three destinations (768px and up).",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-nav-mark\">MoveMint</span><a class=\"ds-nav-item is-active\" href=\"#\">Today</a><a class=\"ds-nav-item\" href=\"#\">My Progress</a><a class=\"ds-nav-item\" href=\"#\">Help</a></nav>",
+      "css": ".ds-nav{font-family:'Atkinson Hyperlegible Next',ui-sans-serif,system-ui,sans-serif;display:flex;align-items:center;gap:8px;height:96px;padding:0 40px;background:#065c4a}.ds-nav-mark{margin-right:auto;color:#f5f1e6;font-size:2rem;font-weight:700}.ds-nav-item{display:flex;align-items:center;height:64px;padding:0 20px;border-radius:1rem;color:#f5f1e6;font-size:1.5rem;font-weight:700;text-decoration:none;transition:background-color 150ms}.ds-nav-item:hover{background:#044536}.ds-nav-item.is-active{background:#f5f1e6;color:#065c4a}.ds-nav-item:focus-visible{outline:4px solid #f5f1e6;outline-offset:4px}"
+    },
+    {
+      "name": "Route Stops",
+      "kind": "custom",
+      "refersTo": "stop-next",
+      "description": "The signature route line: done, next and later stops, status in words.",
+      "html": "<ol class=\"ds-route\"><li><span class=\"ds-stop done\"></span><b>Calf raises</b><em>Done</em></li><li><span class=\"ds-stop next\"></span><b>Sit to stand</b><em class=\"pill\">Next</em></li><li><span class=\"ds-stop later\"></span><b>One leg stand</b><em>Later</em></li></ol>",
+      "css": ".ds-route{font-family:'Atkinson Hyperlegible Next',ui-sans-serif,system-ui,sans-serif;position:relative;display:grid;grid-template-columns:repeat(3,1fr);list-style:none;margin:0;padding:0;color:#102341;background:linear-gradient(#065c4a,#065c4a) no-repeat 16.6% 48px/33.4% 16px}.ds-route li{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:1.25rem}.ds-stop{position:relative;width:112px;height:112px;border-radius:50%;border:5px solid}.ds-stop.done{background:#065c4a;border-color:#065c4a}.ds-stop.next{background:#d5e9e0;border-color:#065c4a;outline:4px solid #065c4a;outline-offset:4px}.ds-stop.later{background:#f5f1e6;border-color:#34445f}.ds-route b{font-size:1.5rem}.ds-route em{font-style:normal;font-weight:700;color:#34445f}.ds-route li:first-child em{color:#065c4a}.ds-route em.pill{background:#065c4a;color:#f5f1e6;border-radius:9999px;padding:2px 16px}"
+    },
+    {
+      "name": "Logo",
+      "kind": "custom",
+      "refersTo": "header-bar",
+      "description": "Single-colour logo: Warm Ground on mint, Station Mint on light grounds. See src/assets/logo/.",
+      "html": "<span class=\"ds-logo\">MoveMint</span>",
+      "css": ".ds-logo{font-family:'Atkinson Hyperlegible Next',sans-serif;display:inline-flex;align-items:center;gap:12px;padding:12px 20px;background:#065c4a;color:#f5f1e6;font-size:2rem;font-weight:700}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Daily Route",
+    "overview": "Every day is a short trip with stops. Each patient screen answers three questions before anything else: where am I, what is done, and what is the next stop. The look comes from the confident flat modernism of Expo 67 and Canadian public design that this audience grew up with: bold flat colour fields, sturdy geometric pictograms, signage-scale numerals. The wayfinding comes from transit maps: a route line, stops that fill in, and the next stop always named.\n\nThe audience is older adults exercising at home, two to three metres from a laptop webcam, often with low vision and low confidence with technology. Density is low and scale is large. Each screen has one obvious action, everything is written in plain words, and nothing relies on colour alone. The system refuses the default health-app look: white cards, soft teal, progress rings, streaks and badges. It also refuses busy, hard-to-navigate or unprofessional screens.",
+    "keyCharacteristics": [
+      "Committed palette: a deep mint field for the header bar and the primary action, on a warm low-glare ground, with navy ink.",
+      "Atkinson Hyperlegible Next everywhere, bold for anything that must be read from across the room.",
+      "The route line is the signature: plans, sessions and progress are drawn as stops on a line.",
+      "Flat. No decorative shadows, gradients or glass.",
+      "One authored motion: only the route segment just earned draws in."
+    ],
+    "rules": [
+      {
+        "name": "The Vermilion Is For Stopping Rule",
+        "body": "Vermilion never decorates. It appears only on actions that stop or pause exercise or report feeling unwell, so it always means \"stop\".",
+        "section": "colors"
+      },
+      {
+        "name": "The Never-Colour-Alone Rule",
+        "body": "Every state carried by colour is also written in words and shown by shape: a check plus \"Done\", a ring plus \"Next\", an open circle plus \"Later\".",
+        "section": "colors"
+      },
+      {
+        "name": "The Twenty-Pixel Floor Rule",
+        "body": "No patient-facing text is set below 20px (18px for phone nav labels only). Clinician screens may use 14–16px body.",
+        "section": "typography"
+      },
+      {
+        "name": "The Big Zero Rule",
+        "body": "Never lead with a signage-size zero. Before anything is done, count what is planned (\"3 exercises today\").",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Sign Rule",
+        "body": "No box-shadows, gradients, glass or blur. A sign is printed, not floating.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do give every screen exactly one primary mint action, and put it in the first viewport at 1280×720.",
+      "Do show where the patient is on their route (\"1 of 3 done\", \"Next\") on any screen that has progress.",
+      "Do write every status in words as well as colour and shape.",
+      "Do keep patient text at 20px or above and touch targets at 56px or above.",
+      "Do keep Help reachable from every screen at every zoom level.",
+      "Do theme browser surfaces: mint text selection, mint caret, mint scrollbar, navy focus rings."
+    ],
+    "donts": [
+      "Don't use vermilion for anything except stopping or reporting feeling unwell.",
+      "Don't add shadows, gradients, glass, progress rings, streaks or trophy badges.",
+      "Don't add eyebrow or kicker labels above headings.",
+      "Don't use grey for secondary text; use Soft Ink (#34445f).",
+      "Don't force the route line onto screens with no sequence, such as Help or settings."
+    ]
+  }
+}

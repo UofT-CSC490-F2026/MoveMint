@@ -1,0 +1,3573 @@
+{
+  "created_at": "2026-11-27T22:44:50.868904+00:00",
+  "status": "research_candidate",
+  "selected_model": "logistic",
+  "selection_source": "ui_prmd",
+  "selection_rule": "fixed by caller: logistic",
+  "train_sources": [
+    "ui_prmd",
+    "kinecal"
+  ],
+  "seed": 490,
+  "threshold": 0.5,
+  "features": [
+    "knee_rom_ratio_to_baseline",
+    "knee_peak_velocity_norm",
+    "knee_rom_pct_of_person_max",
+    "trunk_lean_delta_deg",
+    "knee_asymmetry_delta_deg"
+  ],
+  "model_input_version": "form_without_duration_v1",
+  "movement_reference": "raw",
+  "tree_attribution_enabled": false,
+  "pace_policy": "duration excluded from the form classifier; separate too-fast reference rule; no too-slow flag",
+  "pace_minimum_duration_ratio": 0.65,
+  "label_policy": "dataset/reviewed labels, plus train-pool assumed_normal reps of listed sources as correct examples; test assumed_normal reps only for calibration and cohort flag-rate checks",
+  "fit_assumed_normal": true,
+  "cohort_checks": [
+    {
+      "source_dataset": "kinecal",
+      "split_role": "test",
+      "label_basis": "cohort_assumption",
+      "n_reps": 58,
+      "n_assessed": 58,
+      "n_participants": 32,
+      "classifier_flagged_count": 4,
+      "form_flagged_count": 4,
+      "pace_flagged_count": 4,
+      "review_flagged_count": 8,
+      "coaching_available_count": 8,
+      "classifier_flagged_rate": 0.06896551724137931,
+      "form_flagged_rate": 0.06896551724137931,
+      "pace_flagged_rate": 0.06896551724137931,
+      "review_flagged_rate": 0.13793103448275862,
+      "coaching_available_rate": 0.13793103448275862
+    },
+    {
+      "source_dataset": "kinecal",
+      "split_role": "train_pool",
+      "label_basis": "cohort_assumption",
+      "n_reps": 57,
+      "n_assessed": 57,
+      "n_participants": 30,
+      "classifier_flagged_count": 3,
+      "form_flagged_count": 3,
+      "pace_flagged_count": 1,
+      "review_flagged_count": 4,
+      "coaching_available_count": 4,
+      "classifier_flagged_rate": 0.05263157894736842,
+      "form_flagged_rate": 0.05263157894736842,
+      "pace_flagged_rate": 0.017543859649122806,
+      "review_flagged_rate": 0.07017543859649122,
+      "coaching_available_rate": 0.07017543859649122
+    },
+    {
+      "source_dataset": "kinecal_fallers",
+      "split_role": "test",
+      "label_basis": "cohort_assumption",
+      "n_reps": 40,
+      "n_assessed": 40,
+      "n_participants": 21,
+      "classifier_flagged_count": 5,
+      "form_flagged_count": 5,
+      "pace_flagged_count": 1,
+      "review_flagged_count": 6,
+      "coaching_available_count": 5,
+      "classifier_flagged_rate": 0.125,
+      "form_flagged_rate": 0.125,
+      "pace_flagged_rate": 0.025,
+      "review_flagged_rate": 0.15,
+      "coaching_available_rate": 0.125
+    }
+  ],
+  "feature_coverage_training": {
+    "knee_rom_ratio_to_baseline": {
+      "observed_reps": 193,
+      "total_reps": 193,
+      "distinct_values": 193
+    },
+    "knee_peak_velocity_norm": {
+      "observed_reps": 193,
+      "total_reps": 193,
+      "distinct_values": 193
+    },
+    "knee_rom_pct_of_person_max": {
+      "observed_reps": 193,
+      "total_reps": 193,
+      "distinct_values": 193
+    },
+    "trunk_lean_delta_deg": {
+      "observed_reps": 193,
+      "total_reps": 193,
+      "distinct_values": 193
+    },
+    "knee_asymmetry_delta_deg": {
+      "observed_reps": 193,
+      "total_reps": 193,
+      "distinct_values": 193
+    }
+  },
+  "feature_set_version": "fs_v1",
+  "split_version": "split_v1",
+  "calibration_policy": "first 3 usable eligible reps per participant in recording_id, rep_index order; label-free; excluded from fitting and scoring",
+  "gold_run": "/Users/karynal/csc490/a2-models/MoveMint-kinecal/a2/data/gold/gold-20261125T190023Z-03547cac",
+  "input_sha256": {
+    "rep_features.parquet": "8019fb5aab0ae83959ebff0a9a6c953f7ddf182613705d2ade14c832bfa51cc5",
+    "participant_splits.parquet": "e44a2ab40e57698ca582093de3f8e493316094f36b466f1e3c45ba31c9b5d18e"
+  },
+  "manifest_sha256": "e39dfc07a55e2aa677a1bf59eaa395a29a6c21627574c473a321e0b47be1fed1",
+  "versions": {
+    "numpy": "2.2.4",
+    "pandas": "2.2.3",
+    "scipy": "1.15.2",
+    "scikit-learn": "1.6.1",
+    "pyarrow": "26.0.0",
+    "joblib": "1.6.0"
+  },
+  "counts": {
+    "input_reps": 635,
+    "eligible_reps": 628,
+    "calibration_reps": 295,
+    "missing_signal_reps": 0,
+    "cv_reps": 197,
+    "fitted_reps": 193,
+    "test_reps": 136,
+    "synthetic_fitted_reps": 0
+  },
+  "synthetic_training": null,
+  "excluded_ai_participants": [
+    "youtube:unknown:-jjnRFJg63k"
+  ],
+  "calibration_keys": [
+    {
+      "recording_id": "kinecal:10:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:10"
+    },
+    {
+      "recording_id": "kinecal:10:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:10"
+    },
+    {
+      "recording_id": "kinecal:10:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:10"
+    },
+    {
+      "recording_id": "kinecal:100:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:100"
+    },
+    {
+      "recording_id": "kinecal:100:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:100"
+    },
+    {
+      "recording_id": "kinecal:100:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:100"
+    },
+    {
+      "recording_id": "kinecal:11:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:11"
+    },
+    {
+      "recording_id": "kinecal:11:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:11"
+    },
+    {
+      "recording_id": "kinecal:11:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:11"
+    },
+    {
+      "recording_id": "kinecal:12:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:12"
+    },
+    {
+      "recording_id": "kinecal:12:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:12"
+    },
+    {
+      "recording_id": "kinecal:12:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:12"
+    },
+    {
+      "recording_id": "kinecal:13:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:13"
+    },
+    {
+      "recording_id": "kinecal:13:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:13"
+    },
+    {
+      "recording_id": "kinecal:13:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:13"
+    },
+    {
+      "recording_id": "kinecal:14:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:14"
+    },
+    {
+      "recording_id": "kinecal:14:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:14"
+    },
+    {
+      "recording_id": "kinecal:14:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:14"
+    },
+    {
+      "recording_id": "kinecal:15:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:15"
+    },
+    {
+      "recording_id": "kinecal:15:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:15"
+    },
+    {
+      "recording_id": "kinecal:15:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:15"
+    },
+    {
+      "recording_id": "kinecal:16:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:16"
+    },
+    {
+      "recording_id": "kinecal:16:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:16"
+    },
+    {
+      "recording_id": "kinecal:16:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:16"
+    },
+    {
+      "recording_id": "kinecal:17:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:17"
+    },
+    {
+      "recording_id": "kinecal:17:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:17"
+    },
+    {
+      "recording_id": "kinecal:17:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:17"
+    },
+    {
+      "recording_id": "kinecal:18:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:18"
+    },
+    {
+      "recording_id": "kinecal:18:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:18"
+    },
+    {
+      "recording_id": "kinecal:18:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:18"
+    },
+    {
+      "recording_id": "kinecal:19:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:19"
+    },
+    {
+      "recording_id": "kinecal:19:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:19"
+    },
+    {
+      "recording_id": "kinecal:19:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:19"
+    },
+    {
+      "recording_id": "kinecal:2:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:2"
+    },
+    {
+      "recording_id": "kinecal:2:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:2"
+    },
+    {
+      "recording_id": "kinecal:2:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:2"
+    },
+    {
+      "recording_id": "kinecal:20:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:20"
+    },
+    {
+      "recording_id": "kinecal:20:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:20"
+    },
+    {
+      "recording_id": "kinecal:20:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:20"
+    },
+    {
+      "recording_id": "kinecal:200:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:200"
+    },
+    {
+      "recording_id": "kinecal:200:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:200"
+    },
+    {
+      "recording_id": "kinecal:200:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:200"
+    },
+    {
+      "recording_id": "kinecal:201:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:201"
+    },
+    {
+      "recording_id": "kinecal:201:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:201"
+    },
+    {
+      "recording_id": "kinecal:201:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:201"
+    },
+    {
+      "recording_id": "kinecal:21:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:21"
+    },
+    {
+      "recording_id": "kinecal:21:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:21"
+    },
+    {
+      "recording_id": "kinecal:21:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:21"
+    },
+    {
+      "recording_id": "kinecal:22:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:22"
+    },
+    {
+      "recording_id": "kinecal:22:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:22"
+    },
+    {
+      "recording_id": "kinecal:22:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:22"
+    },
+    {
+      "recording_id": "kinecal:23:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:23"
+    },
+    {
+      "recording_id": "kinecal:23:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:23"
+    },
+    {
+      "recording_id": "kinecal:23:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:23"
+    },
+    {
+      "recording_id": "kinecal:24:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:24"
+    },
+    {
+      "recording_id": "kinecal:24:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:24"
+    },
+    {
+      "recording_id": "kinecal:24:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:24"
+    },
+    {
+      "recording_id": "kinecal:25:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:25"
+    },
+    {
+      "recording_id": "kinecal:25:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:25"
+    },
+    {
+      "recording_id": "kinecal:25:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:25"
+    },
+    {
+      "recording_id": "kinecal:3:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:3"
+    },
+    {
+      "recording_id": "kinecal:3:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:3"
+    },
+    {
+      "recording_id": "kinecal:3:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:3"
+    },
+    {
+      "recording_id": "kinecal:300:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:300"
+    },
+    {
+      "recording_id": "kinecal:300:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:300"
+    },
+    {
+      "recording_id": "kinecal:300:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:300"
+    },
+    {
+      "recording_id": "kinecal:301:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:301"
+    },
+    {
+      "recording_id": "kinecal:301:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:301"
+    },
+    {
+      "recording_id": "kinecal:301:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:301"
+    },
+    {
+      "recording_id": "kinecal:302:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:302"
+    },
+    {
+      "recording_id": "kinecal:302:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:302"
+    },
+    {
+      "recording_id": "kinecal:302:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:302"
+    },
+    {
+      "recording_id": "kinecal:303:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:303"
+    },
+    {
+      "recording_id": "kinecal:303:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:303"
+    },
+    {
+      "recording_id": "kinecal:303:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:303"
+    },
+    {
+      "recording_id": "kinecal:304:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:304"
+    },
+    {
+      "recording_id": "kinecal:304:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:304"
+    },
+    {
+      "recording_id": "kinecal:304:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:304"
+    },
+    {
+      "recording_id": "kinecal:305:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:305"
+    },
+    {
+      "recording_id": "kinecal:305:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:305"
+    },
+    {
+      "recording_id": "kinecal:305:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:305"
+    },
+    {
+      "recording_id": "kinecal:306:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:306"
+    },
+    {
+      "recording_id": "kinecal:306:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:306"
+    },
+    {
+      "recording_id": "kinecal:306:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:306"
+    },
+    {
+      "recording_id": "kinecal:308:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:308"
+    },
+    {
+      "recording_id": "kinecal:308:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:308"
+    },
+    {
+      "recording_id": "kinecal:308:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:308"
+    },
+    {
+      "recording_id": "kinecal:309:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:309"
+    },
+    {
+      "recording_id": "kinecal:309:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:309"
+    },
+    {
+      "recording_id": "kinecal:309:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:309"
+    },
+    {
+      "recording_id": "kinecal:310:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:310"
+    },
+    {
+      "recording_id": "kinecal:310:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:310"
+    },
+    {
+      "recording_id": "kinecal:310:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:310"
+    },
+    {
+      "recording_id": "kinecal:311:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:311"
+    },
+    {
+      "recording_id": "kinecal:311:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:311"
+    },
+    {
+      "recording_id": "kinecal:311:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:311"
+    },
+    {
+      "recording_id": "kinecal:312:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:312"
+    },
+    {
+      "recording_id": "kinecal:312:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:312"
+    },
+    {
+      "recording_id": "kinecal:312:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:312"
+    },
+    {
+      "recording_id": "kinecal:313:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:313"
+    },
+    {
+      "recording_id": "kinecal:313:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:313"
+    },
+    {
+      "recording_id": "kinecal:313:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:313"
+    },
+    {
+      "recording_id": "kinecal:314:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:314"
+    },
+    {
+      "recording_id": "kinecal:314:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:314"
+    },
+    {
+      "recording_id": "kinecal:314:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:314"
+    },
+    {
+      "recording_id": "kinecal:315:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:315"
+    },
+    {
+      "recording_id": "kinecal:315:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:315"
+    },
+    {
+      "recording_id": "kinecal:315:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:315"
+    },
+    {
+      "recording_id": "kinecal:4:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:4"
+    },
+    {
+      "recording_id": "kinecal:4:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:4"
+    },
+    {
+      "recording_id": "kinecal:4:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:4"
+    },
+    {
+      "recording_id": "kinecal:40:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:40"
+    },
+    {
+      "recording_id": "kinecal:40:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:40"
+    },
+    {
+      "recording_id": "kinecal:40:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:40"
+    },
+    {
+      "recording_id": "kinecal:400:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:400"
+    },
+    {
+      "recording_id": "kinecal:400:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:400"
+    },
+    {
+      "recording_id": "kinecal:400:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:400"
+    },
+    {
+      "recording_id": "kinecal:401:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:401"
+    },
+    {
+      "recording_id": "kinecal:401:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:401"
+    },
+    {
+      "recording_id": "kinecal:401:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:401"
+    },
+    {
+      "recording_id": "kinecal:402:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:402"
+    },
+    {
+      "recording_id": "kinecal:402:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:402"
+    },
+    {
+      "recording_id": "kinecal:402:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:402"
+    },
+    {
+      "recording_id": "kinecal:403:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:403"
+    },
+    {
+      "recording_id": "kinecal:403:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:403"
+    },
+    {
+      "recording_id": "kinecal:403:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:403"
+    },
+    {
+      "recording_id": "kinecal:404:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:404"
+    },
+    {
+      "recording_id": "kinecal:404:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:404"
+    },
+    {
+      "recording_id": "kinecal:404:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:404"
+    },
+    {
+      "recording_id": "kinecal:405:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:405"
+    },
+    {
+      "recording_id": "kinecal:405:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:405"
+    },
+    {
+      "recording_id": "kinecal:405:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:405"
+    },
+    {
+      "recording_id": "kinecal:406:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:406"
+    },
+    {
+      "recording_id": "kinecal:406:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:406"
+    },
+    {
+      "recording_id": "kinecal:406:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:406"
+    },
+    {
+      "recording_id": "kinecal:407:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:407"
+    },
+    {
+      "recording_id": "kinecal:407:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:407"
+    },
+    {
+      "recording_id": "kinecal:407:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:407"
+    },
+    {
+      "recording_id": "kinecal:41:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:41"
+    },
+    {
+      "recording_id": "kinecal:41:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:41"
+    },
+    {
+      "recording_id": "kinecal:41:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:41"
+    },
+    {
+      "recording_id": "kinecal:42:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:42"
+    },
+    {
+      "recording_id": "kinecal:42:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:42"
+    },
+    {
+      "recording_id": "kinecal:42:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:42"
+    },
+    {
+      "recording_id": "kinecal:43:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:43"
+    },
+    {
+      "recording_id": "kinecal:43:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:43"
+    },
+    {
+      "recording_id": "kinecal:43:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:43"
+    },
+    {
+      "recording_id": "kinecal:44:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:44"
+    },
+    {
+      "recording_id": "kinecal:44:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:44"
+    },
+    {
+      "recording_id": "kinecal:44:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:44"
+    },
+    {
+      "recording_id": "kinecal:45:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:45"
+    },
+    {
+      "recording_id": "kinecal:45:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:45"
+    },
+    {
+      "recording_id": "kinecal:45:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:45"
+    },
+    {
+      "recording_id": "kinecal:46:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:46"
+    },
+    {
+      "recording_id": "kinecal:46:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:46"
+    },
+    {
+      "recording_id": "kinecal:46:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:46"
+    },
+    {
+      "recording_id": "kinecal:47:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:47"
+    },
+    {
+      "recording_id": "kinecal:47:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:47"
+    },
+    {
+      "recording_id": "kinecal:47:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:47"
+    },
+    {
+      "recording_id": "kinecal:48:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:48"
+    },
+    {
+      "recording_id": "kinecal:48:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:48"
+    },
+    {
+      "recording_id": "kinecal:48:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:48"
+    },
+    {
+      "recording_id": "kinecal:5:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:5"
+    },
+    {
+      "recording_id": "kinecal:5:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:5"
+    },
+    {
+      "recording_id": "kinecal:5:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:5"
+    },
+    {
+      "recording_id": "kinecal:500:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:500"
+    },
+    {
+      "recording_id": "kinecal:500:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:500"
+    },
+    {
+      "recording_id": "kinecal:500:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:500"
+    },
+    {
+      "recording_id": "kinecal:501:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:501"
+    },
+    {
+      "recording_id": "kinecal:501:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:501"
+    },
+    {
+      "recording_id": "kinecal:501:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:501"
+    },
+    {
+      "recording_id": "kinecal:504:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:504"
+    },
+    {
+      "recording_id": "kinecal:504:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:504"
+    },
+    {
+      "recording_id": "kinecal:504:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:504"
+    },
+    {
+      "recording_id": "kinecal:505:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:505"
+    },
+    {
+      "recording_id": "kinecal:505:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:505"
+    },
+    {
+      "recording_id": "kinecal:505:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:505"
+    },
+    {
+      "recording_id": "kinecal:51:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:51"
+    },
+    {
+      "recording_id": "kinecal:51:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:51"
+    },
+    {
+      "recording_id": "kinecal:51:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:51"
+    },
+    {
+      "recording_id": "kinecal:6:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:6"
+    },
+    {
+      "recording_id": "kinecal:6:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:6"
+    },
+    {
+      "recording_id": "kinecal:6:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:6"
+    },
+    {
+      "recording_id": "kinecal:60:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:60"
+    },
+    {
+      "recording_id": "kinecal:60:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:60"
+    },
+    {
+      "recording_id": "kinecal:60:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:60"
+    },
+    {
+      "recording_id": "kinecal:61:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:61"
+    },
+    {
+      "recording_id": "kinecal:61:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:61"
+    },
+    {
+      "recording_id": "kinecal:61:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:61"
+    },
+    {
+      "recording_id": "kinecal:62:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:62"
+    },
+    {
+      "recording_id": "kinecal:62:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:62"
+    },
+    {
+      "recording_id": "kinecal:62:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:62"
+    },
+    {
+      "recording_id": "kinecal:64:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:64"
+    },
+    {
+      "recording_id": "kinecal:64:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:64"
+    },
+    {
+      "recording_id": "kinecal:64:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:64"
+    },
+    {
+      "recording_id": "kinecal:66:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:66"
+    },
+    {
+      "recording_id": "kinecal:66:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:66"
+    },
+    {
+      "recording_id": "kinecal:66:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:66"
+    },
+    {
+      "recording_id": "kinecal:67:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:67"
+    },
+    {
+      "recording_id": "kinecal:67:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:67"
+    },
+    {
+      "recording_id": "kinecal:67:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:67"
+    },
+    {
+      "recording_id": "kinecal:68:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:68"
+    },
+    {
+      "recording_id": "kinecal:68:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:68"
+    },
+    {
+      "recording_id": "kinecal:68:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:68"
+    },
+    {
+      "recording_id": "kinecal:7:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:7"
+    },
+    {
+      "recording_id": "kinecal:7:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:7"
+    },
+    {
+      "recording_id": "kinecal:7:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:7"
+    },
+    {
+      "recording_id": "kinecal:700:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:700"
+    },
+    {
+      "recording_id": "kinecal:700:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:700"
+    },
+    {
+      "recording_id": "kinecal:700:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:700"
+    },
+    {
+      "recording_id": "kinecal:701:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:701"
+    },
+    {
+      "recording_id": "kinecal:701:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:701"
+    },
+    {
+      "recording_id": "kinecal:701:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:701"
+    },
+    {
+      "recording_id": "kinecal:703:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:703"
+    },
+    {
+      "recording_id": "kinecal:703:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:703"
+    },
+    {
+      "recording_id": "kinecal:703:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:703"
+    },
+    {
+      "recording_id": "kinecal:704:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:704"
+    },
+    {
+      "recording_id": "kinecal:704:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:704"
+    },
+    {
+      "recording_id": "kinecal:704:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:704"
+    },
+    {
+      "recording_id": "kinecal:706:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:706"
+    },
+    {
+      "recording_id": "kinecal:706:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:706"
+    },
+    {
+      "recording_id": "kinecal:706:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:706"
+    },
+    {
+      "recording_id": "kinecal:707:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:707"
+    },
+    {
+      "recording_id": "kinecal:707:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:707"
+    },
+    {
+      "recording_id": "kinecal:707:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:707"
+    },
+    {
+      "recording_id": "kinecal:708:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:708"
+    },
+    {
+      "recording_id": "kinecal:708:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:708"
+    },
+    {
+      "recording_id": "kinecal:708:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:708"
+    },
+    {
+      "recording_id": "kinecal:71:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:71"
+    },
+    {
+      "recording_id": "kinecal:71:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:71"
+    },
+    {
+      "recording_id": "kinecal:71:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:71"
+    },
+    {
+      "recording_id": "kinecal:73:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:73"
+    },
+    {
+      "recording_id": "kinecal:73:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:73"
+    },
+    {
+      "recording_id": "kinecal:73:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:73"
+    },
+    {
+      "recording_id": "kinecal:8:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:8"
+    },
+    {
+      "recording_id": "kinecal:8:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:8"
+    },
+    {
+      "recording_id": "kinecal:8:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:8"
+    },
+    {
+      "recording_id": "kinecal:80:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:80"
+    },
+    {
+      "recording_id": "kinecal:80:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:80"
+    },
+    {
+      "recording_id": "kinecal:80:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:80"
+    },
+    {
+      "recording_id": "kinecal:81:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:81"
+    },
+    {
+      "recording_id": "kinecal:81:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:81"
+    },
+    {
+      "recording_id": "kinecal:81:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:81"
+    },
+    {
+      "recording_id": "kinecal:84:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:84"
+    },
+    {
+      "recording_id": "kinecal:84:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:84"
+    },
+    {
+      "recording_id": "kinecal:84:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:84"
+    },
+    {
+      "recording_id": "kinecal:9:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:9"
+    },
+    {
+      "recording_id": "kinecal:9:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:9"
+    },
+    {
+      "recording_id": "kinecal:9:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:9"
+    },
+    {
+      "recording_id": "kinecal:92:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:92"
+    },
+    {
+      "recording_id": "kinecal:92:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:92"
+    },
+    {
+      "recording_id": "kinecal:92:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:92"
+    },
+    {
+      "recording_id": "kinecal:96:sts-5",
+      "rep_index": 0,
+      "participant_id": "kinecal:96"
+    },
+    {
+      "recording_id": "kinecal:96:sts-5",
+      "rep_index": 1,
+      "participant_id": "kinecal:96"
+    },
+    {
+      "recording_id": "kinecal:96:sts-5",
+      "rep_index": 2,
+      "participant_id": "kinecal:96"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s01_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s01"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s01_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s01"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s01_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s01"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s02_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s02"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s02_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s02"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s02_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s02"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s03_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s03"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s03_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s03"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s03_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s03"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s04_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s04"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s04_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s04"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s04_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s04"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s05_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s05"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s05_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s05"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s05_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s05"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s06_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s06"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s06_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s06"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s06_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s06"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s07_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s07"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s07_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s07"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s07_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s07"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s08_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s08"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s08_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s08"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s08_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s08"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s09_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s09"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s09_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s09"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s09_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s09"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s10_e01",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s10"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s10_e01_inc",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s10"
+    },
+    {
+      "recording_id": "ui-prmd:kinect:m05_s10_e02",
+      "rep_index": 0,
+      "participant_id": "ui-prmd:s10"
+    },
+    {
+      "recording_id": "youtube:-w4DXEG-E7M_01",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:-w4DXEG-E7M"
+    },
+    {
+      "recording_id": "youtube:-w4DXEG-E7M_01",
+      "rep_index": 1,
+      "participant_id": "youtube:unknown:-w4DXEG-E7M"
+    },
+    {
+      "recording_id": "youtube:6ZewaAumizY_01",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:6ZewaAumizY"
+    },
+    {
+      "recording_id": "youtube:6ZewaAumizY_01",
+      "rep_index": 1,
+      "participant_id": "youtube:unknown:6ZewaAumizY"
+    },
+    {
+      "recording_id": "youtube:6ZewaAumizY_01",
+      "rep_index": 2,
+      "participant_id": "youtube:unknown:6ZewaAumizY"
+    },
+    {
+      "recording_id": "youtube:ITv-_BkcrD0_front",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:ITv-_BkcrD0"
+    },
+    {
+      "recording_id": "youtube:ITv-_BkcrD0_side",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:ITv-_BkcrD0"
+    },
+    {
+      "recording_id": "youtube:IfgTZt6Z_fs_02",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:IfgTZt6Z_fs"
+    },
+    {
+      "recording_id": "youtube:IfgTZt6Z_fs_04",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:IfgTZt6Z_fs"
+    },
+    {
+      "recording_id": "youtube:IfgTZt6Z_fs_05",
+      "rep_index": 0,
+      "participant_id": "youtube:unknown:IfgTZt6Z_fs"
+    }
+  ],
+  "cv": {
+    "logistic": {
+      "kinecal": {
+        "n_reps": 57,
+        "n_participants": 30,
+        "label_basis": "cohort_assumption",
+        "n_assumed_normal_reps": 57,
+        "assumed_normal_flag_rate": 0.08771929824561403,
+        "balanced_accuracy": null,
+        "participant_mean_balanced_accuracy": null,
+        "participant_std_balanced_accuracy": null,
+        "false_alarm_rate": 0.08771929824561403,
+        "incorrect_detection_rate": null,
+        "roc_auc": null,
+        "confusion_matrix": [
+          [
+            52,
+            5
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "ui_prmd": {
+        "n_reps": 136,
+        "n_participants": 8,
+        "label_basis": "form_labels",
+        "n_assumed_normal_reps": 0,
+        "assumed_normal_flag_rate": null,
+        "balanced_accuracy": 0.8810763888888888,
+        "participant_mean_balanced_accuracy": 0.8810763888888888,
+        "participant_std_balanced_accuracy": 0.13044827429517614,
+        "false_alarm_rate": 0.015625,
+        "incorrect_detection_rate": 0.7777777777777778,
+        "roc_auc": 0.9657118055555556,
+        "confusion_matrix": [
+          [
+            63,
+            1
+          ],
+          [
+            16,
+            56
+          ]
+        ]
+      },
+      "youtube": {
+        "n_reps": 4,
+        "n_participants": 1,
+        "label_basis": "form_labels",
+        "n_assumed_normal_reps": 0,
+        "assumed_normal_flag_rate": null,
+        "balanced_accuracy": 0.5,
+        "participant_mean_balanced_accuracy": 0.5,
+        "participant_std_balanced_accuracy": 0.0,
+        "false_alarm_rate": 0.0,
+        "incorrect_detection_rate": 0.0,
+        "roc_auc": 0.6666666666666666,
+        "confusion_matrix": [
+          [
+            1,
+            0
+          ],
+          [
+            3,
+            0
+          ]
+        ]
+      }
+    }
+  },
+  "test": {
+    "kinecal": {
+      "n_reps": 58,
+      "n_participants": 32,
+      "label_basis": "cohort_assumption",
+      "n_assumed_normal_reps": 58,
+      "assumed_normal_flag_rate": 0.06896551724137931,
+      "balanced_accuracy": null,
+      "participant_mean_balanced_accuracy": null,
+      "participant_std_balanced_accuracy": null,
+      "false_alarm_rate": 0.06896551724137931,
+      "incorrect_detection_rate": null,
+      "roc_auc": null,
+      "confusion_matrix": [
+        [
+          54,
+          4
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    "kinecal_fallers": {
+      "n_reps": 40,
+      "n_participants": 21,
+      "label_basis": "cohort_assumption",
+      "n_assumed_normal_reps": 40,
+      "assumed_normal_flag_rate": 0.125,
+      "balanced_accuracy": null,
+      "participant_mean_balanced_accuracy": null,
+      "participant_std_balanced_accuracy": null,
+      "false_alarm_rate": 0.125,
+      "incorrect_detection_rate": null,
+      "roc_auc": null,
+      "confusion_matrix": [
+        [
+          35,
+          5
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    "ui_prmd": {
+      "n_reps": 34,
+      "n_participants": 2,
+      "label_basis": "form_labels",
+      "n_assumed_normal_reps": 0,
+      "assumed_normal_flag_rate": null,
+      "balanced_accuracy": 0.8055555555555556,
+      "participant_mean_balanced_accuracy": 0.8055555555555556,
+      "participant_std_balanced_accuracy": 0.08333333333333331,
+      "false_alarm_rate": 0.0,
+      "incorrect_detection_rate": 0.6111111111111112,
+      "roc_auc": 0.8368055555555556,
+      "confusion_matrix": [
+        [
+          16,
+          0
+        ],
+        [
+          7,
+          11
+        ]
+      ]
+    },
+    "youtube": {
+      "n_reps": 4,
+      "n_participants": 1,
+      "label_basis": "form_labels",
+      "n_assumed_normal_reps": 0,
+      "assumed_normal_flag_rate": null,
+      "balanced_accuracy": null,
+      "participant_mean_balanced_accuracy": null,
+      "participant_std_balanced_accuracy": null,
+      "false_alarm_rate": 0.0,
+      "incorrect_detection_rate": null,
+      "roc_auc": null,
+      "confusion_matrix": [
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    }
+  },
+  "fold_audit": [
+    {
+      "validation_participant": "kinecal:10",
+      "training_participants": [
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:100",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:11",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:14",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:16",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:18",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:21",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:23",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:25",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:301",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:302",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:303",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:305",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:308",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:311",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:402",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:405",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:500",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:501",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:504",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:505",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:6",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:61",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:68",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:703",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:704",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:708",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:71",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:73",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "kinecal:9",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "ui-prmd:s01",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "ui-prmd:s02",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "ui-prmd:s04",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "ui-prmd:s06",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "ui-prmd:s07",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "ui-prmd:s08",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "ui-prmd:s09",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "ui-prmd:s10",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09"
+      ],
+      "synthetic_training_reps": 0
+    },
+    {
+      "validation_participant": "youtube:unknown:IfgTZt6Z_fs",
+      "training_participants": [
+        "kinecal:10",
+        "kinecal:100",
+        "kinecal:11",
+        "kinecal:14",
+        "kinecal:16",
+        "kinecal:18",
+        "kinecal:21",
+        "kinecal:23",
+        "kinecal:25",
+        "kinecal:301",
+        "kinecal:302",
+        "kinecal:303",
+        "kinecal:305",
+        "kinecal:308",
+        "kinecal:311",
+        "kinecal:402",
+        "kinecal:405",
+        "kinecal:500",
+        "kinecal:501",
+        "kinecal:504",
+        "kinecal:505",
+        "kinecal:6",
+        "kinecal:61",
+        "kinecal:68",
+        "kinecal:703",
+        "kinecal:704",
+        "kinecal:708",
+        "kinecal:71",
+        "kinecal:73",
+        "kinecal:9",
+        "ui-prmd:s01",
+        "ui-prmd:s02",
+        "ui-prmd:s04",
+        "ui-prmd:s06",
+        "ui-prmd:s07",
+        "ui-prmd:s08",
+        "ui-prmd:s09",
+        "ui-prmd:s10"
+      ],
+      "synthetic_training_reps": 0
+    }
+  ],
+  "final_training_participants": [
+    "kinecal:10",
+    "kinecal:100",
+    "kinecal:11",
+    "kinecal:14",
+    "kinecal:16",
+    "kinecal:18",
+    "kinecal:21",
+    "kinecal:23",
+    "kinecal:25",
+    "kinecal:301",
+    "kinecal:302",
+    "kinecal:303",
+    "kinecal:305",
+    "kinecal:308",
+    "kinecal:311",
+    "kinecal:402",
+    "kinecal:405",
+    "kinecal:500",
+    "kinecal:501",
+    "kinecal:504",
+    "kinecal:505",
+    "kinecal:6",
+    "kinecal:61",
+    "kinecal:68",
+    "kinecal:703",
+    "kinecal:704",
+    "kinecal:708",
+    "kinecal:71",
+    "kinecal:73",
+    "kinecal:9",
+    "ui-prmd:s01",
+    "ui-prmd:s02",
+    "ui-prmd:s04",
+    "ui-prmd:s06",
+    "ui-prmd:s07",
+    "ui-prmd:s08",
+    "ui-prmd:s09",
+    "ui-prmd:s10"
+  ],
+  "test_participants": [
+    "kinecal:12",
+    "kinecal:13",
+    "kinecal:15",
+    "kinecal:17",
+    "kinecal:19",
+    "kinecal:2",
+    "kinecal:20",
+    "kinecal:200",
+    "kinecal:201",
+    "kinecal:22",
+    "kinecal:24",
+    "kinecal:3",
+    "kinecal:300",
+    "kinecal:304",
+    "kinecal:306",
+    "kinecal:309",
+    "kinecal:310",
+    "kinecal:312",
+    "kinecal:313",
+    "kinecal:314",
+    "kinecal:315",
+    "kinecal:4",
+    "kinecal:40",
+    "kinecal:400",
+    "kinecal:401",
+    "kinecal:403",
+    "kinecal:406",
+    "kinecal:407",
+    "kinecal:41",
+    "kinecal:42",
+    "kinecal:44",
+    "kinecal:45",
+    "kinecal:46",
+    "kinecal:47",
+    "kinecal:48",
+    "kinecal:5",
+    "kinecal:51",
+    "kinecal:60",
+    "kinecal:62",
+    "kinecal:64",
+    "kinecal:66",
+    "kinecal:67",
+    "kinecal:7",
+    "kinecal:700",
+    "kinecal:701",
+    "kinecal:706",
+    "kinecal:707",
+    "kinecal:8",
+    "kinecal:80",
+    "kinecal:81",
+    "kinecal:84",
+    "kinecal:92",
+    "kinecal:96",
+    "ui-prmd:s03",
+    "ui-prmd:s05",
+    "youtube:unknown:6ZewaAumizY"
+  ],
+  "caveats": [
+    "Ten young UI-PRMD subjects, deliberately incorrect Kinect reps; webcam and senior transfer is unproven.",
+    "Calibration order is a deterministic offline proxy, not guaranteed acquisition order; references may contain incorrect reps.",
+    "Participants with at most three eligible reps supply calibration only and receive no evaluation score.",
+    "Existing test data has been used in prior project experiments; this is not a new independent benchmark.",
+    "No structured mistake-type labels; feature evidence cannot establish a specific correction.",
+    "Probability scores are not calibrated confidence estimates. Tiny per-source test sets have high uncertainty.",
+    "KINECAL has no form labels: its false-alarm rates are cohort-assumption proxies, not verified errors. Healthy-adult/non-faller and faller datasets are reported separately; the cohort is not exclusively seniors.",
+    "The separate too-fast rule uses a prototype relative-duration tolerance, not a clinically validated speed target; longer duration alone never triggers it."
+  ]
+}

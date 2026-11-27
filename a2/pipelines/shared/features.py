@@ -202,36 +202,29 @@ def rise_phase(knee, t):
     return ("standing" if standing else "seated"), rise
 
 
-def compute_rep_features(frames, start_ms, end_ms):
-    """Return (feature values dict, resampled flag) for one rep's sorted PoseFrame rows."""
-    duration_ms = int(end_ms - start_ms)
-    n_frames = len(frames)
+def rep_signals(frames):
+    """(signals, resampled, signal_leg) for one rep's sorted PoseFrame rows.
+
+    signals maps knee, hip, lean, height (and asymmetry when both legs are used) to
+    (t_s, smoothed values, resampled) on that signal's own time base. This is the
+    input to features_from_signals, so callers can change signals before measuring.
+    """
     positions, _ = landmark_array(frames)
     t_s = np.array([frame["timestamp_ms"] for frame in frames], dtype=float) / 1000.0
     leg = choose_signal_leg(positions)
-    required = list(required_joints(leg))
-    usable = np.all(np.isfinite(positions[:, required, :]), axis=(1, 2))
-    detection_rate = float(usable.mean()) if n_frames else 0.0
-    joint_seen = np.any(np.isfinite(positions[:, required, 0]), axis=0)
-
-    # A joint missing everywhere is reported before the detection rate it also lowers.
-    reason = None
-    if duration_ms < MIN_DURATION_MS:
-        reason = "too_short"
-    elif n_frames and not joint_seen.all():
-        reason = "missing_joint"
-    elif detection_rate < MIN_DETECTION_RATE:
-        reason = "low_detection_rate"
-
-    values = dict.fromkeys(FEATURE_NAMES)
-    values.update(rep_duration_ms=duration_ms, rise_duration_ms=None, start_posture=None,
-                  signal_leg=leg, n_frames=n_frames, detection_rate=detection_rate,
-                  is_usable=reason is None, exclusion_reason=reason, was_resampled=False)
-    if not n_frames:
-        return values, False
     with np.errstate(invalid="ignore", divide="ignore"):  # NaN joints propagate to NaN signals
         signals, resampled = _signals(positions, t_s, leg)
+    return signals, resampled, leg
 
+
+def features_from_signals(signals, duration_ms):
+    """FEATURE_NAMES plus rise_duration_ms and start_posture, measured from rep signals.
+
+    signals has the shape rep_signals returns; duration_ms is the rep window length.
+    Missing signals leave their features NULL.
+    """
+    values = dict.fromkeys(FEATURE_NAMES)
+    values.update(rise_duration_ms=None, start_posture=None)
     t, knee, _ = signals["knee"]
     if len(knee):
         rom = knee.max() - knee.min()
@@ -269,6 +262,37 @@ def compute_rep_features(frames, start_ms, end_ms):
                 values["jerk_norm"] = math.log(duration_s ** 5 / rise ** 2 * integral)
     for name in FEATURE_NAMES:
         values[name] = _value(values[name])
+    return values
+
+
+def compute_rep_features(frames, start_ms, end_ms):
+    """Return (feature values dict, resampled flag) for one rep's sorted PoseFrame rows."""
+    duration_ms = int(end_ms - start_ms)
+    n_frames = len(frames)
+    positions, _ = landmark_array(frames)
+    leg = choose_signal_leg(positions)
+    required = list(required_joints(leg))
+    usable = np.all(np.isfinite(positions[:, required, :]), axis=(1, 2))
+    detection_rate = float(usable.mean()) if n_frames else 0.0
+    joint_seen = np.any(np.isfinite(positions[:, required, 0]), axis=0)
+
+    # A joint missing everywhere is reported before the detection rate it also lowers.
+    reason = None
+    if duration_ms < MIN_DURATION_MS:
+        reason = "too_short"
+    elif n_frames and not joint_seen.all():
+        reason = "missing_joint"
+    elif detection_rate < MIN_DETECTION_RATE:
+        reason = "low_detection_rate"
+
+    values = dict.fromkeys(FEATURE_NAMES)
+    values.update(rep_duration_ms=duration_ms, rise_duration_ms=None, start_posture=None,
+                  signal_leg=leg, n_frames=n_frames, detection_rate=detection_rate,
+                  is_usable=reason is None, exclusion_reason=reason, was_resampled=False)
+    if not n_frames:
+        return values, False
+    signals, resampled, _ = rep_signals(frames)
+    values.update(features_from_signals(signals, duration_ms))
     values["was_resampled"] = bool(resampled)
     return values, resampled
 
