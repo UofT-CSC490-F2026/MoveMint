@@ -107,7 +107,7 @@ class SyntheticTrainingTests(unittest.TestCase):
             output = root / "trained"
             report = train(
                 gold, output, train_sources=("example",), selection_source="example",
-                manifest=manifest, synthetic_path=synthetic_path, synthetic_weight=.25,
+                manifest=manifest, synthetic_path=synthetic_path, synthetic_weight=.25, feature_set="movement",
             )
             self.assertEqual(report["model_input_version"], VERSION)
             self.assertEqual(report["features"], list(FORM_FEATURES + MOVEMENT_FEATURES))
