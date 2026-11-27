@@ -46,7 +46,7 @@ Dev tokens last 12 hours (`--hours` to change). Restart `npm run dev` after chan
 
 ## Sign-in
 
-Cognito handles accounts and passwords; the API only checks the access token on each request
+Cognito handles accounts and sign-in (a 6-digit code emailed each time: no passwords); the API only checks the access token on each request
 (signature against Cognito's public keys, issuer, app client, `token_use=access`, expiry). It never
 calls Cognito, so Lambda in the VPC needs no internet access for this. The user and their role come
 from our `users` table, looked up by the token's `sub`.
@@ -65,7 +65,8 @@ Errors are `{"error": "<plain-language message>", "code": "<code>"}`. The fronte
 `code`: `signed_out`, `expired` (session ended: show sign-in again), `invalid_token`, `not_registered`
 (show the referral-code screen), `wrong_role`, `invalid_code`, `code_used`, `code_expired`.
 
-Clinician accounts: create the user in Cognito, then
+Clinician accounts: create the user in Cognito with their email marked verified and no temporary
+password (no invitation; they sign in with an email code), then
 `python -m backend.app.admin add-clinician --first-name Lee --cognito-sub <their sub>`.
 
 Locally, `AUTH_MODE=dev` swaps Cognito for a stand-in (`app/dev_auth.py`): a signing key in
@@ -73,8 +74,8 @@ Locally, `AUTH_MODE=dev` swaps Cognito for a stand-in (`app/dev_auth.py`): a sig
 `AUTH_MODE` defaults to `cognito`, so a deploy can't accept dev tokens by accident.
 
 Not done yet (needs the cloud track): the Cognito user pool, app client and `patient`/`clinician`
-groups in Terraform, and MFA for clinicians. The API doesn't depend on the groups; roles come from
-the database.
+groups in Terraform, with passwordless email-code sign-in and MFA off (see `docs/backend-handover.md`).
+The API doesn't depend on the groups; roles come from the database.
 
 Uploaded sessions go to the `FRONTEND_*` locations in `a2/envs/.env.configs.local`
 (`a2/data/frontend/`), or wherever `FRONTEND_LANDING_URI` / `FRONTEND_SILVER_URI` / `FRONTEND_GOLD_URI` point.
@@ -301,8 +302,7 @@ chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
 - API: `backend.app.main.handler`.
 - Admin tasks: a second function from the same image with `backend.app.migrate.handler`, invoked
   from the console or CLI only: `{"command": "upgrade"}` (default), `"current"`,
-  `{"command": "add-clinician", "firstName": ..., "cognitoSub": ...}`, `{"command": "reset-mfa", "cognitoSub": ...}`
-  (a clinician lost their phone; see `docs/backend-handover.md`), and `"seed"` (only with
+  `{"command": "add-clinician", "firstName": ..., "cognitoSub": ...}`, and `"seed"` (only with
   `ALLOW_SEED=true`). See `docs/backend-handover.md` for the rest of the deploy.
 
 ## Settings
@@ -382,7 +382,7 @@ app/migrate.py    Lambda handler for migrations, adding clinicians, dev seed
 app/auth.py       access-token checks (Cognito, or the dev stand-in)
 app/deps.py       database session, signed-in user, role checks
 app/dev_auth.py   local Cognito stand-in: python -m backend.app.dev_auth token <sub>
-app/admin.py      python -m backend.app.admin add-clinician ... | reset-mfa --cognito-sub <sub> (lost phone)
+app/admin.py      python -m backend.app.admin add-clinician ...
 app/db.py         engine, sessions, declarative base
 app/models.py     the tables
 app/seed.py       dev data (Margaret with clinician Lee and emergency contact Daniel, code DEMO2026)

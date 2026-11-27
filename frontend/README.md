@@ -49,8 +49,10 @@ Sign-up sends the browser's time zone, so "today" is the patient's own day (if t
 that zone, sign-up goes ahead with Toronto). Settings shows the zone in plain words ("Eastern time
 (Toronto, Ottawa)"), offers this computer's zone when it differs, and lets people pick a Canadian zone.
 
+**There are no passwords.** Patients and clinicians sign in with a 6-digit code sent to their email.
+
 Signed out, people see Welcome → Sign in, or "I have a code" → one question per screen: code, first
-name, year of birth, email, password, the 6-digit code from the email. Only the year of birth is asked
+name, year of birth, email, the 6-digit code from the email. Only the year of birth is asked
 (age 18–120; a mistake is explained on that step), and clinicians see "About 78 (born 1948)" on the
 patient page. Patients who joined before it was asked are invited on Today ("Add your year of birth",
 below the plan) and add it in Settings, where anyone can also fix it. Clinicians can add or change it on
@@ -66,24 +68,33 @@ How sign-in works depends on the mode (`src/auth/providers.js`):
 
 | Mode | When | Sign-in |
 |---|---|---|
-| mock | `VITE_USE_MOCKS` unset/true | Demo accounts: margaret@example.com (any password), lee@example.com (clinician); code `DEMO2026`; `USED2026` and `OLD20260` show the errors; any 6 digits for the email code |
-| dev | `VITE_USE_MOCKS=false` + `VITE_DEV_TOKEN` | One token from `python -m backend.app.dev_auth token <sub>` (backend `AUTH_MODE=dev`) |
+| mock | `VITE_USE_MOCKS` unset/true | Demo accounts: margaret@example.com, lee@example.com (clinician); code `DEMO2026`; `USED2026` and `OLD20260` show the errors; any 6 digits for every email code |
+| dev | `VITE_USE_MOCKS=false` + `VITE_DEV_TOKEN` | One token from `python -m backend.app.dev_auth token <sub>` (backend `AUTH_MODE=dev`); Sign in is one button, no email code |
 | cognito | `VITE_USE_MOCKS=false` + `VITE_COGNITO_REGION` + `VITE_COGNITO_CLIENT_ID` | The real user pool (not yet tried: the pool doesn't exist yet) |
 
 Tokens are kept in sessionStorage (gone when the browser closes, never in the URL). Who the person is
-always comes from `GET /api/me`; a clinician account sees a "dashboard not ready" page for now.
+always comes from `GET /api/me`.
 
-"Forgot your password?" on Sign in emails a code and sets a new password (Cognito `ForgotPassword`;
-in mock mode any 6 digits work).
+**Signing in** (`pages/SignIn.jsx`): the email, then the code.
+- Cognito `InitiateAuth` with `AuthFlow: "USER_AUTH"` and `PREFERRED_CHALLENGE: "EMAIL_OTP"` emails the
+  code; `RespondToAuthChallenge` (`EMAIL_OTP`, `EMAIL_OTP_CODE`) checks it and returns the tokens.
+- "Send a new code" starts again (a new session); "Use a different email" goes back.
+- An email with no account isn't revealed: it goes to the code step, and the code doesn't match.
+- A wrong code can be typed again. When the code stops working (the sign-in session ran out, or too
+  many tries), it says to send a new one.
+- Someone who made an account but never typed the joining code (`UserNotConfirmedException`) is sent a
+  new joining code (`ResendConfirmationCode`) and carries on joining from the code step.
+- Any other step Cognito asks for (MFA, a password) is refused in plain words; the pool shouldn't ask.
 
-**Second sign-in step (MFA), for clinicians:** after the password, Cognito may ask for a code.
-- `SOFTWARE_TOKEN_MFA`: the 6-digit code from an authenticator app.
-- `SMS_MFA`: a texted code. The screen says where it was sent.
-- `MFA_SETUP`, the first time: the screen shows the key to add MoveMint to an authenticator app
-  (`AssociateSoftwareToken`), checks the first code (`VerifySoftwareToken`), then finishes.
-- If it takes longer than Cognito's 3 minutes, it goes back to the password and says so.
-- In mock mode, lee@example.com has this step, and any 6 digits work.
-- The cloud track turns MFA on in the user pool, required for the clinician group.
+**Joining** (`pages/Join.jsx`): `SignUp` with no `Password`, then `ConfirmSignUp` with the emailed code.
+`ConfirmSignUp` returns a session, and `InitiateAuth` (`USER_AUTH`) with that session signs them in without
+a second code. Then the referral code is redeemed. If that sign-in fails (say the session ran out), the
+screen says the account is ready and offers Sign in; signing in then asks only for the care team's code.
+
+**For the cloud track** (see `docs/backend-handover.md`): passwordless sign-in needs the Essentials
+feature plan, email sent through SES, `EMAIL_OTP` allowed as a first sign-in factor, MFA off, and an app
+client with `ALLOW_USER_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`. Set the app client's sign-in session to
+the longest allowed (15 minutes), so there's time to find the email.
 
 ## Settings
 
@@ -91,34 +102,21 @@ in mock mode any 6 digits work).
 Patients, Referral codes, **Settings**, Help). Help is back to being help: what to do if unwell, the
 emergency contact, and a "Looking for settings?" link. Signed out, text size and colours stay on Help.
 
-- **Patients:** daily reminder, text size and colours, time zone, name, year of birth, email, password, your
+- **Patients:** daily reminder, text size and colours, time zone, name, year of birth, email, your
   information, sign out.
-- **Clinicians:** unwell alert email, name, email, password, sign-in app, time zone (the times in their
-  alert emails), text size and colours, sign out.
+- **Clinicians:** unwell alert email, name, email, time zone (the times in their alert emails), text size
+  and colours, sign out.
+- No password or sign-in app sections: everyone signs in with an email code.
 - **Your name** (everyone): `PUT /api/me/name`; everywhere the app shows it updates at once.
 - **Your email** (everyone): the one they sign in with. Step 1, the new email: Cognito
   `UpdateUserAttributes` sends a 6-digit code to it. Step 2, the code: `VerifyUserAttribute`. Until the
   code is right, the old email is still the sign-in (needs the user pool's
   `AttributesRequireVerificationBeforeUpdate`; see `docs/backend-handover.md`). "Send the code again"
   calls `GetUserAttributeVerificationCode`. A taken email or a wrong code is said plainly. Not with the
-  dev token. For clinicians, it says this isn't where unwell alerts go.
-- **Your password** (everyone): current password, then the new one twice. Cognito `ChangePassword`
-  with their access token; no backend endpoint. "That isn't your current password" when it's wrong.
+  dev token. It says sign-in codes go to this email (and, until the change is confirmed, still to the
+  old one). For clinicians, it says this isn't where unwell alerts go.
 - **Unwell alerts** (clinicians): where "I feel unwell" emails go. Typed twice to catch typos. With
   none set, it says plainly that they won't be emailed. `GET`/`PUT /api/me/alert-email`.
-- **Your sign-in app** (clinicians): move the 6-digit codes to a new authenticator app, e.g. a new phone.
-  1. Check it's them: password **and** a code from the current app. This signs in to Cognito again
-     (`InitiateAuth` → `RespondToAuthChallenge`), so an unlocked computer alone isn't enough.
-  2. Show the key for the new app (`AssociateSoftwareToken`), check one of its codes
-     (`VerifySoftwareToken`), then make it the one used (`SetUserMFAPreference`). Until then the old
-     app keeps working.
-  - **Lost phone:** can't be done here. The page says to ask an administrator, who runs
-    `python -m backend.app.admin reset-mfa --cognito-sub <sub>` to turn it off and sign them out; the next
-    sign-in then sets up a new app (`MFA_SETUP`, above).
-  - Limit: Cognito itself accepts `AssociateSoftwareToken` with any valid access token. The page
-    makes people prove both factors first, but the user pool can't enforce that.
-- Neither password nor sign-in app changes are possible with the dev token (no passwords there).
-
 
 ## Prescriptions: sets, side, position, load, rest, days
 
@@ -268,7 +266,7 @@ Preview in mock mode with `?state=paused`.
 
 ## Clinician screens
 
-Clinician accounts land on `/clinician/patients` (mock: lee@example.com, any password), with their
+Clinician accounts land on `/clinician/patients` (mock: lee@example.com, any 6 digits for the email code), with their
 own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (16px body, WCAG AA; see the
 `clinician-dashboard-ux` skill).
 
@@ -340,12 +338,12 @@ field, nothing relies on colour alone.
 
 | File | Covers |
 |---|---|
-| `auth.test.jsx` | sign in, joining with a code, idle timeout, expired sign-in |
+| `auth.test.jsx` | sign in with an email code, joining with a code, idle timeout, expired sign-in, the Cognito calls |
 | `framing.test.jsx` | where to stand, laptop angle, the outline, the raised hand |
 | `exercises.test.jsx` | the exercise registry and camera counters |
 | `session.test.jsx` | an exercise session saving to `/api/results`, "I feel unwell" |
-| `screens.test.jsx` | Help and the emergency contact, time zone, Progress, forgot password |
-| `settings.test.jsx` | Settings: nav, password, alert email, new sign-in app; the Cognito and `/api` calls |
+| `screens.test.jsx` | Help and the emergency contact, time zone, Progress |
+| `settings.test.jsx` | Settings: nav, sections (no password or sign-in app), alert email; the `/api` calls |
 | `clinician.test.jsx` | patient list, patient detail, plan editor, referral codes |
 | `profile.test.jsx` | Settings: name, email (mock and Cognito), clinician time zone |
 | `prescription.test.jsx` | prescriptions in words, Today, set-by-set sessions and rest, the plan editor's new fields |
@@ -363,7 +361,7 @@ src/
   lib/counters/ camera counters, one per exercise the camera counts
   lib/pose.js   MediaPipe capture + payload_version "1" contract, copied from a2/demo/frontend
   components/   AppShell (header + nav), RouteLine, Pictogram, Icons, Button, AccountSettings
-  pages/        Today, Session, Welcome / SignIn / Join / ForgotPassword, Progress, Help, Settings, EmergencyContact
+  pages/        Today, Session, Welcome / SignIn / Join, Progress, Help, Settings, EmergencyContact
   pages/clinician/  PatientList, PatientDetail, PlanEditor, ReferralCodes
   assets/fonts/ Atkinson Hyperlegible Next (OFL), self-hosted
 ```

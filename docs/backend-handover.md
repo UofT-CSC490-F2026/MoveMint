@@ -69,23 +69,28 @@ One user pool and one public app client. The frontend talks to Cognito directly 
 **User pool**
 
 - Email is the username; people sign up themselves (the app calls `SignUp`). A Cognito account alone gets no access: the API only makes someone a patient after they redeem a clinician's referral code.
-- Verify email with a 6-digit code (not a link). Cognito's built-in email sender is enough for dev; it has a low daily limit, so production needs SES.
-- Password policy: at least 10 characters, with no required uppercase, number or symbol. The sign-up screen tells people exactly this.
+- **No passwords.** Everyone, patients and clinicians, signs in with a 6-digit code emailed to them (passwordless sign-in with email one-time passwords). This needs:
+  - The **Essentials** feature plan (Terraform `user_pool_tier = "ESSENTIALS"`).
+  - Email sent through **SES**, not Cognito's built-in sender (`email_configuration` with `email_sending_account = "DEVELOPER"` and a verified SES identity). Sign-in itself now depends on these emails arriving, so request SES production access before real users; in the SES sandbox, mail only reaches verified addresses.
+  - `EMAIL_OTP` allowed as a first sign-in factor (`sign_in_policy { allowed_first_auth_factors = ["EMAIL_OTP"] }`). Leave out `PASSWORD` so nobody can sign in with one.
+  - Sign-up without a password: the app calls `SignUp` with no `Password`.
+- Verify email with a 6-digit code (not a link) at sign-up. The app then signs the person in with the session `ConfirmSignUp` returns, so joining needs only one code.
+- Account recovery: there's nothing to recover; someone who loses access to their email gets it changed by an admin (`AdminUpdateUserAttributes`, with `email_verified=true`).
 - Prevent user-existence errors: on.
 - Groups `patient` and `clinician` are optional. The API takes roles from its own database and never reads groups.
-- MFA: required for clinicians. Cognito sets MFA for the whole pool, not per group; the frontend handles the authenticator-app and text steps.
+- MFA: **off** (`mfa_configuration = "OFF"`). Not `OPTIONAL`: the app only handles the email code, and an account with another factor set up would be asked for it. Passwordless factors can't be allowed while MFA is required anyway.
 - **Changing email** (Settings): set `AttributesRequireVerificationBeforeUpdate = ["email"]` (Terraform `user_attribute_update_settings`), so the old email stays the sign-in until the code sent to the new one is typed. Without it, Cognito switches at once to an unconfirmed email.
-- **Lost phone** (`admin reset-mfa --cognito-sub <sub>`, or the migrate Lambda's `{"command": "reset-mfa", "cognitoSub": ...}`): turns off the clinician's authenticator app and signs them out everywhere, so their next sign-in sets up a new one. It only asks for a new app if MFA is required in the pool. It needs `cognito-idp:ListUsers`, `AdminSetUserMFAPreference` and `AdminUserGlobalSignOut` on the pool. From a laptop with AWS credentials it also needs `DATABASE_URL` (it checks the sub is a clinician and writes the audit log); from the migrate Lambda in the VPC it needs a route to Cognito (a `cognito-idp` interface endpoint), which the API itself never does.
 
 **App client**
 
 - No client secret (it runs in the browser).
-- Auth flows: `ALLOW_USER_PASSWORD_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`.
+- Auth flows: `ALLOW_USER_AUTH` (choice-based sign-in, used for the email code) and `ALLOW_REFRESH_TOKEN_AUTH`. Not `ALLOW_USER_PASSWORD_AUTH`.
+- Authentication flow session duration: 15 minutes (the most allowed; the default is 3). The email code only works within it, and older adults may need time to find the email.
 - Token lifetimes (suggested): access token 60 minutes, refresh token 12 hours. The app also signs people out after 15 minutes without use and keeps tokens only until the browser closes.
 
 **Public keys for the API image:** download `https://cognito-idp.us-east-2.amazonaws.com/<pool id>/.well-known/jwks.json` into `cognito-jwks.json` when building the image. Cognito rarely rotates these keys, but if it does, sign-in fails until the image is rebuilt.
 
-**Clinician accounts:** create the user in the Cognito console, then add them to the database with `python -m backend.app.admin add-clinician --first-name <name> --cognito-sub <their sub>`. That command needs database access; see Open questions.
+**Clinician accounts:** create the user in the Cognito console with their email marked verified and no temporary password (suppress the invitation email); their first sign-in is an email code. Then add them to the database with `python -m backend.app.admin add-clinician --first-name <name> --cognito-sub <their sub>`. That command needs database access; see Open questions.
 
 ## Database
 
@@ -166,7 +171,8 @@ A deploy works when every box below can be ticked, in this order.
 - [ ] `alembic upgrade head` ran against Aurora and reports `0002`
 - [ ] `GET /api/health` through the CloudFront domain returns `{"ok": true}`
 - [ ] `GET /api/me` with no token returns 401 with `"code": "signed_out"`, not the app's HTML page
-- [ ] Signing up in the app sends a 6-digit email code, and after it the app asks for the referral code
+- [ ] Signing up in the app asks for no password, sends one 6-digit email code, and after it the app is signed in
+- [ ] Signing in sends a 6-digit email code (from the SES sender), and typing it signs in
 - [ ] With a code made by a clinician (or `DEMO2026` if the dev database was seeded), sign-up finishes and Today shows the plan
 - [ ] Reloading `/welcome` or `/help` in the browser shows the app, not an S3 error
 - [ ] The Lambda's logs show no attempt to reach the internet (search for `jwks`)
@@ -180,6 +186,6 @@ These need a decision between the cloud and backend tracks before or during the 
 2. **Running migrations and admin commands.** Aurora is only reachable inside the VPC. Built: `backend.app.migrate.handler`, for a second Lambda from the same image (same `DATABASE_URL`, same VPC, invoked from the console or CLI only). Commands: `{"command": "upgrade"}` (default), `"current"`, `{"command": "add-clinician", "firstName": "Lee", "cognitoSub": "<sub>"}`, and `"seed"` (only with `ALLOW_SEED=true`). Still to decide: whether the deploy runs `upgrade` automatically.
 3. **Which `/api/*` origin:** API Gateway HTTP API or a function URL with a secret header (see Frontend and CloudFront).
 4. **Camera session uploads.** `POST /api/sessions` runs the pipeline inside the request and writes a debug file to a local folder next to the gold location, which fails on Lambda's read-only disk. Request bodies are also capped at 6 to 10 MB, and recordings can be larger. Build step 5 replaces this with uploads straight to S3 and Step Functions; until then, leave the endpoint unused in dev.
-5. **Clinician MFA.** Cognito can't require MFA for only one group. The patient app doesn't handle an MFA step yet, so requiring it for everyone would block patients. Decide together with the clinician dashboard (build step 6).
+5. **Clinician MFA: decided.** No MFA and no passwords: everyone signs in with an email code (see Cognito). The authenticator-app steps and the `reset-mfa` admin command were removed.
 6. **Unwell alerts.** Reports are saved, but nobody is notified (`alertSent: false`). Delivery to the clinician or emergency contact (SNS or email) is a later cloud-track item.
 7. **Patients' time zones** default to `America/Toronto`; nothing sets another zone yet.
