@@ -33,6 +33,7 @@ ACTIONS = {
     "baselines.viewed": "Looked at baselines",
     "birth_year.changed": "Changed the year of birth",
     "clinician.added": "Clinician account added",
+    # No longer recorded (sign-in is an email code now), but kept so older events still read in plain words.
     "clinician.mfa_reset": "Clinician's sign-in app reset",
     "code.created": "Created a referral code",
     "code.expired": "Expired a referral code",

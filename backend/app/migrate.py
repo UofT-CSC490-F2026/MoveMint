@@ -6,8 +6,6 @@ same DATABASE_URL. Invoke it from the console or the CLI only; never put it behi
     {"command": "upgrade"}                    alembic upgrade head (the default)
     {"command": "current"}                    the database's migration revision
     {"command": "add-clinician", "firstName": "Lee", "cognitoSub": "<sub from Cognito>", "email": "<optional>"}
-    {"command": "reset-mfa", "cognitoSub": "<sub>"}  a clinician lost their phone: turn their authenticator
-                                              app off and sign them out (see admin.py; needs a route to Cognito)
     {"command": "seed"}                       fictional dev data; refused unless ALLOW_SEED=true
     {"command": "send-alerts"}                retry unwell alerts that failed (run every few minutes on a
                                               schedule, e.g. an EventBridge rule; uses NOTIFY_MODE)
@@ -26,7 +24,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.migration import MigrationContext
 
-from .admin import add_clinician, reset_mfa
+from .admin import add_clinician
 from .config import Settings
 from .db import make_engine, make_sessionmaker
 from .notify import make_sender, retry_alerts
@@ -67,16 +65,6 @@ def handler(event, context=None, *, environ=None):
                 try:
                     user = add_clinician(db, first, sub, event.get("email") or None)
                 except SystemExit as exc:  # the sub belongs to a patient, or the email isn't one
-                    return {"ok": False, "command": name, "error": str(exc)}
-                return {"ok": True, "command": name, "userId": str(user.id)}
-        if name == "reset-mfa":
-            sub = event.get("cognitoSub", "").strip()
-            if not sub:
-                return {"ok": False, "command": name, "error": "cognitoSub is required"}
-            with make_sessionmaker(engine)() as db:
-                try:
-                    user = reset_mfa(db, settings, sub)
-                except SystemExit as exc:
                     return {"ok": False, "command": name, "error": str(exc)}
                 return {"ok": True, "command": name, "userId": str(user.id)}
         if name == "seed":
