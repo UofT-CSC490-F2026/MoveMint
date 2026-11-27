@@ -9,27 +9,33 @@ bucket (CC0, no account needed); the 86 GB of depth images are skipped.
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import logging
 from pathlib import Path
+import re
 from urllib.parse import urlencode
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
-from .adapters.kinecal import DEFAULT_GROUPS, GROUPS, MOVEMENT, KINECALMapper
+from .adapters.kinecal import DEFAULT_GROUPS, GROUPS, MOVEMENT, KINECALMapper, register_groups
 from .shared.config import PROJECT_ROOT, PipelineConfig
 
 
 LOGGER = logging.getLogger("movemint.kinecal")
 BUCKET_URL = "https://physionet-open.s3.amazonaws.com"
 VERSION_PREFIX = "kinecal/1.0.3/"
+INVENTORY_VERSION = 1
+# Movements the adapter can map; other KINECAL folders (balance holds, walks) need their own rules.
+MOVEMENTS = (MOVEMENT,)
+ETAG = re.compile(r"[a-f0-9]{32}")  # single-part upload: the ETag is the object's MD5
 DEFAULT_RAW = PROJECT_ROOT / "a2/data/sample-raw-data/kinecal"
 DEFAULT_SILVER = PROJECT_ROOT / "a2/data/sample-clean-data"
 _S3 = "{http://s3.amazonaws.com/doc/2006-03-01/}"
 
 
-def list_keys(prefix, *, delimiter=None):
-    """(keys, common prefixes) under prefix in the public bucket, following pagination."""
-    keys, prefixes, token = [], [], None
+def list_objects(prefix, *, delimiter=None):
+    """([{key, size, etag}], common prefixes) under prefix in the public bucket, following pagination."""
+    objects, prefixes, token = [], [], None
     while True:
         query = {"list-type": "2", "prefix": prefix}
         if delimiter:
@@ -38,11 +44,99 @@ def list_keys(prefix, *, delimiter=None):
             query["continuation-token"] = token
         with urlopen(f"{BUCKET_URL}/?{urlencode(query)}", timeout=60) as response:
             root = ET.fromstring(response.read())
-        keys += [node.text for node in root.iter(f"{_S3}Key")]
+        objects += [{"key": node.findtext(f"{_S3}Key"), "size": int(node.findtext(f"{_S3}Size")),
+                     "etag": node.findtext(f"{_S3}ETag").strip('"')}
+                    for node in root.iter(f"{_S3}Contents")]
         prefixes += [node.text for node in root.iter(f"{_S3}Prefix") if node.text != prefix]
         token = root.findtext(f"{_S3}NextContinuationToken")
         if not token:
-            return keys, prefixes
+            return objects, prefixes
+
+
+def list_keys(prefix, *, delimiter=None):
+    """(keys, common prefixes) under prefix in the public bucket, following pagination."""
+    objects, prefixes = list_objects(prefix, delimiter=delimiter)
+    return [entry["key"] for entry in objects], prefixes
+
+
+def build_inventory(register_text, groups, *, movement=MOVEMENT):
+    """List every skeleton frame of the selected groups' participants, with sizes and MD5 ETags.
+
+    The inventory pins a cloud run's inputs without downloading frames: about one listing
+    call per participant. The cloud worker then fetches and checks every listed frame.
+    """
+    participants = register_groups(register_text, groups)
+    (register,), _ = list_objects(VERSION_PREFIX + "register.csv")
+    _, folders = list_keys(VERSION_PREFIX + "kinecal/", delimiter="/")
+    objects = []
+    for folder in folders:
+        number = folder.rstrip("/").rsplit("/", 1)[-1]
+        if number not in participants:
+            continue
+        frames, _ = list_objects(f"{folder}{number}_{movement}/skel/")
+        objects += [{**entry, "key": entry["key"][len(VERSION_PREFIX):]}
+                    for entry in frames if entry["key"].endswith(".txt")]
+    inventory = {"schema_version": INVENTORY_VERSION, "release": VERSION_PREFIX, "movement": movement,
+                 "groups": list(groups), "register": {"size": register["size"], "etag": register["etag"]},
+                 "objects": sorted(objects, key=lambda entry: entry["key"])}
+    return validate_inventory(inventory)
+
+
+def validate_inventory(inventory):
+    """Refuse an inventory that is not a complete, safe listing of this release's frames."""
+    if (not isinstance(inventory, dict) or inventory.get("schema_version") != INVENTORY_VERSION
+            or inventory.get("release") != VERSION_PREFIX or inventory.get("movement") not in MOVEMENTS):
+        raise ValueError(f"Expected a KINECAL {VERSION_PREFIX} inventory of a supported movement")
+    groups = inventory.get("groups")
+    if not isinstance(groups, list) or not groups or len(set(groups)) != len(groups) or set(groups) - set(GROUPS):
+        raise ValueError("Inventory groups must be distinct KINECAL register groups")
+    frame = re.compile(rf"kinecal/(\d+)/\1_{re.escape(inventory['movement'])}/skel/[A-Za-z0-9_]+\.txt")
+    objects = inventory.get("objects")
+    if not isinstance(objects, list) or not objects:
+        raise ValueError("Inventory lists no skeleton frames")
+    keys = [entry.get("key") if isinstance(entry, dict) else None for entry in objects]
+    if keys != sorted(set(keys), key=str) or not all(isinstance(key, str) and frame.fullmatch(key) for key in keys):
+        raise ValueError("Inventory keys must be unique, sorted skeleton frame paths")
+    for entry in [inventory.get("register"), *objects]:
+        if (not isinstance(entry, dict) or type(entry.get("size")) is not int or entry["size"] < 0
+                or not isinstance(entry.get("etag"), str) or not ETAG.fullmatch(entry["etag"])):
+            raise ValueError("Every inventory object needs a size and a single-part MD5 ETag")
+    return inventory
+
+
+def _checked(data, entry, name):
+    if len(data) != entry["size"] or hashlib.md5(data, usedforsecurity=False).hexdigest() != entry["etag"]:
+        raise ValueError(f"PhysioNet object differs from the inventory: {name}")
+    return data
+
+
+def _get(key, attempts=3):
+    for attempt in range(attempts):
+        try:
+            with urlopen(f"{BUCKET_URL}/{key}", timeout=60) as response:
+                return response.read()
+        except OSError:  # includes URLError; a changed object fails the checksum instead
+            if attempt == attempts - 1:
+                raise
+
+
+def fetch_inventory(inventory, register_bytes, root, *, workers=32):
+    """Lay out register.csv and every listed frame under root, each checked against the inventory."""
+    validate_inventory(inventory)
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "register.csv").write_bytes(_checked(register_bytes, inventory["register"], "register.csv"))
+
+    def fetch(entry):
+        path = root / entry["key"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(_checked(_get(inventory["release"] + entry["key"]), entry, entry["key"]))
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for done, _ in enumerate(pool.map(fetch, inventory["objects"]), 1):
+            if done % 5000 == 0:
+                LOGGER.info("Fetched %d/%d frames", done, len(inventory["objects"]))
+    return root
 
 
 def sts_keys():
