@@ -54,7 +54,8 @@ class FormModel:
     movement_reference: str = "raw"
 
     def predict(self, rep: dict, calibration: list[dict], *,
-                joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD) -> dict:
+                joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD,
+                classification_only: bool = False) -> dict:
         joint_flag_threshold = validate_joint_flag_threshold(joint_flag_threshold)
         empty_flags = flag_joints([], predicted_correct=True, threshold=joint_flag_threshold)
         if self.movement_reference not in MOVEMENT_REFERENCES:
@@ -73,6 +74,12 @@ class FormModel:
         frame = pd.DataFrame(values, columns=features)
         probability = float(self.estimator.predict_proba(frame)[0, 1])
         correct = probability >= self.threshold
+        if classification_only:
+            return {"status": "assessed", "predicted_correct": bool(correct),
+                    "probability_correct": probability, "threshold": self.threshold,
+                    "needs_review": not bool(correct), "exercise_id": rep["exercise_id"],
+                    "model_input_version": self.model_input_version,
+                    "evidence": [], "corrections": [], **empty_flags}
         reference_frame = None
         if self.tree_attribution_enabled:
             reference = reference_feature_values(calibration)
@@ -125,3 +132,7 @@ class FormModel:
             "joint_flagging_note": "Flagged joints belong to the measurement chains supporting an incorrect prediction; individual causal joints and mistake types are unresolved.",
             "evidence_note": attribution.note,
         }
+
+    def predict_correctness(self, rep: dict, calibration: list[dict], *, joint_flag_threshold=.5):
+        """Same classifier, without attribution or the legacy feedback checks."""
+        return self.predict(rep, calibration, joint_flag_threshold=joint_flag_threshold, classification_only=True)

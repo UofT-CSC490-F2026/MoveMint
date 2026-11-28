@@ -19,7 +19,8 @@ EXERCISE_ALIASES = {"sit-to-stand": "sit_to_stand", "sit_to_stand": "sit_to_stan
 
 SPLIT_ROLES = frozenset({"train_pool", "test"})
 EVAL_ROLES = frozenset({"cv_validation", "test"})
-EXCLUSION_REASONS = frozenset({"too_short", "low_detection_rate", "missing_joint"})
+EXCLUSION_REASONS = frozenset({"too_short", "low_detection_rate", "missing_joint",
+                               "moved_from_spot"})  # last: frontend sessions only, see rep_screen
 SIGNAL_LEGS = frozenset({"both", "left", "right"})
 START_POSTURES = frozenset({"seated", "standing"})
 SYNTHETIC_MISTAKES = frozenset({"too_shallow", "too_fast", "trunk_lean", "asymmetry"})

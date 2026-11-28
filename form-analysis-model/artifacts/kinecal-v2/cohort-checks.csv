@@ -21,13 +21,13 @@ kinecal:17:sts-5,4,kinecal:17,kinecal,test,assessed,False,False,False,False,Fals
 kinecal:18:sts-5,3,kinecal:18,kinecal,train_pool,assessed,False,False,False,False,False,
 kinecal:18:sts-5,4,kinecal:18,kinecal,train_pool,assessed,True,True,False,True,True,"trunk_lean_delta_deg,knee_rom_ratio_to_baseline"
 kinecal:19:sts-5,3,kinecal:19,kinecal,test,assessed,False,False,True,True,True,rep_duration_ratio_to_baseline
-kinecal:19:sts-5,4,kinecal:19,kinecal,test,assessed,True,True,False,True,True,knee_asymmetry_delta_deg
+kinecal:19:sts-5,4,kinecal:19,kinecal,test,assessed,True,True,False,True,True,"knee_asymmetry_delta_deg,knee_rom_pct_of_person_max"
 kinecal:2:sts-5,3,kinecal:2,kinecal,test,assessed,False,False,False,False,False,
 kinecal:20:sts-5,3,kinecal:20,kinecal,test,assessed,False,False,False,False,False,
-kinecal:20:sts-5,4,kinecal:20,kinecal,test,assessed,True,True,False,True,True,knee_peak_velocity_norm
+kinecal:20:sts-5,4,kinecal:20,kinecal,test,assessed,False,False,False,False,False,
 kinecal:200:sts-5,3,kinecal:200,kinecal_fallers,test,assessed,False,False,False,False,False,
-kinecal:200:sts-5,4,kinecal:200,kinecal_fallers,test,assessed,True,True,False,True,True,trunk_lean_delta_deg
-kinecal:201:sts-5,3,kinecal:201,kinecal_fallers,test,assessed,True,True,False,True,True,"knee_asymmetry_delta_deg,trunk_lean_delta_deg,knee_peak_velocity_norm"
+kinecal:200:sts-5,4,kinecal:200,kinecal_fallers,test,assessed,True,True,False,True,True,knee_rom_ratio_to_baseline
+kinecal:201:sts-5,3,kinecal:201,kinecal_fallers,test,assessed,True,True,False,True,True,"knee_asymmetry_delta_deg,trunk_lean_delta_deg"
 kinecal:201:sts-5,4,kinecal:201,kinecal_fallers,test,assessed,False,False,False,False,False,
 kinecal:21:sts-5,3,kinecal:21,kinecal,train_pool,assessed,False,False,False,False,False,
 kinecal:21:sts-5,4,kinecal:21,kinecal,train_pool,assessed,False,False,False,False,False,
@@ -64,7 +64,7 @@ kinecal:311:sts-5,3,kinecal:311,kinecal,train_pool,assessed,False,False,False,Fa
 kinecal:312:sts-5,3,kinecal:312,kinecal,test,assessed,False,False,False,False,False,
 kinecal:312:sts-5,4,kinecal:312,kinecal,test,assessed,False,False,False,False,False,
 kinecal:313:sts-5,3,kinecal:313,kinecal,test,assessed,False,False,False,False,False,
-kinecal:313:sts-5,4,kinecal:313,kinecal,test,assessed,True,True,False,True,True,knee_asymmetry_delta_deg
+kinecal:313:sts-5,4,kinecal:313,kinecal,test,assessed,True,True,False,True,True,"knee_asymmetry_delta_deg,knee_rom_pct_of_person_max"
 kinecal:314:sts-5,3,kinecal:314,kinecal_fallers,test,assessed,False,False,False,False,False,
 kinecal:315:sts-5,3,kinecal:315,kinecal_fallers,test,assessed,False,False,False,False,False,
 kinecal:315:sts-5,4,kinecal:315,kinecal_fallers,test,assessed,False,False,False,False,False,
@@ -108,7 +108,7 @@ kinecal:501:sts-5,4,kinecal:501,kinecal,train_pool,assessed,False,False,False,Fa
 kinecal:504:sts-5,3,kinecal:504,kinecal,train_pool,assessed,False,False,False,False,False,
 kinecal:505:sts-5,3,kinecal:505,kinecal,train_pool,assessed,False,False,False,False,False,
 kinecal:51:sts-5,3,kinecal:51,kinecal,test,assessed,False,False,False,False,False,
-kinecal:6:sts-5,3,kinecal:6,kinecal,train_pool,assessed,True,True,False,True,True,knee_asymmetry_delta_deg
+kinecal:6:sts-5,3,kinecal:6,kinecal,train_pool,assessed,False,False,False,False,False,
 kinecal:6:sts-5,4,kinecal:6,kinecal,train_pool,assessed,False,False,False,False,False,
 kinecal:60:sts-5,3,kinecal:60,kinecal,test,assessed,False,False,False,False,False,
 kinecal:60:sts-5,4,kinecal:60,kinecal,test,assessed,False,False,False,False,False,
@@ -116,7 +116,7 @@ kinecal:61:sts-5,3,kinecal:61,kinecal,train_pool,assessed,False,False,False,Fals
 kinecal:61:sts-5,4,kinecal:61,kinecal,train_pool,assessed,False,False,False,False,False,
 kinecal:62:sts-5,3,kinecal:62,kinecal_fallers,test,assessed,False,False,False,False,False,
 kinecal:62:sts-5,4,kinecal:62,kinecal_fallers,test,assessed,False,False,False,False,False,
-kinecal:64:sts-5,3,kinecal:64,kinecal_fallers,test,assessed,True,True,False,True,False,
+kinecal:64:sts-5,3,kinecal:64,kinecal_fallers,test,assessed,True,True,False,True,True,knee_rom_ratio_to_baseline
 kinecal:64:sts-5,4,kinecal:64,kinecal_fallers,test,assessed,False,False,False,False,False,
 kinecal:66:sts-5,3,kinecal:66,kinecal_fallers,test,assessed,False,False,False,False,False,
 kinecal:66:sts-5,4,kinecal:66,kinecal_fallers,test,assessed,False,False,False,False,False,
@@ -127,7 +127,7 @@ kinecal:68:sts-5,4,kinecal:68,kinecal,train_pool,assessed,False,False,False,Fals
 kinecal:7:sts-5,3,kinecal:7,kinecal,test,assessed,False,False,False,False,False,
 kinecal:700:sts-5,3,kinecal:700,kinecal_fallers,test,assessed,False,False,False,False,False,
 kinecal:700:sts-5,4,kinecal:700,kinecal_fallers,test,assessed,True,True,False,True,True,knee_asymmetry_delta_deg
-kinecal:701:sts-5,3,kinecal:701,kinecal_fallers,test,assessed,True,True,False,True,True,"knee_asymmetry_delta_deg,knee_peak_velocity_norm"
+kinecal:701:sts-5,3,kinecal:701,kinecal_fallers,test,assessed,True,True,False,True,True,"knee_asymmetry_delta_deg,knee_rom_ratio_to_baseline"
 kinecal:703:sts-5,3,kinecal:703,kinecal,train_pool,assessed,False,False,False,False,False,
 kinecal:703:sts-5,4,kinecal:703,kinecal,train_pool,assessed,False,False,False,False,False,
 kinecal:704:sts-5,3,kinecal:704,kinecal,train_pool,assessed,False,False,False,False,False,
@@ -150,7 +150,7 @@ kinecal:81:sts-5,4,kinecal:81,kinecal,test,assessed,False,False,False,False,Fals
 kinecal:84:sts-5,3,kinecal:84,kinecal_fallers,test,assessed,False,False,False,False,False,
 kinecal:84:sts-5,4,kinecal:84,kinecal_fallers,test,assessed,False,False,False,False,False,
 kinecal:9:sts-5,3,kinecal:9,kinecal,train_pool,assessed,False,False,False,False,False,
-kinecal:9:sts-5,4,kinecal:9,kinecal,train_pool,assessed,True,True,False,True,True,trunk_lean_delta_deg
+kinecal:9:sts-5,4,kinecal:9,kinecal,train_pool,assessed,False,False,False,False,False,
 kinecal:92:sts-5,3,kinecal:92,kinecal,test,assessed,False,False,False,False,False,
 kinecal:96:sts-5,3,kinecal:96,kinecal_fallers,test,assessed,False,False,False,False,False,
 kinecal:96:sts-5,4,kinecal:96,kinecal_fallers,test,assessed,False,False,False,False,False,

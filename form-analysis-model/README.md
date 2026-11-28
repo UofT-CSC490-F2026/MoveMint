@@ -87,10 +87,11 @@ section for app-level form review, pace cues, overall review and available
 coaching findings. `cohort-checks.csv` preserves individual assessed reps.
 No LLM requests are made during training or these checks.
 
-From the repository root, train a fresh candidate without synthetic data:
+From the repository root, train the historical real-only candidate (UI-PRMD labels only,
+CV-selected estimator) without synthetic data:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --output form-analysis-model/artifacts/movement-kinecal-real-only-new
+form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --train-sources ui_prmd --no-fit-assumed-normal --model auto --output form-analysis-model/artifacts/movement-kinecal-real-only-new
 ```
 
 The local `artifacts/movement-kinecal-real-only/trained` run reproduced the initial
@@ -299,8 +300,11 @@ To reproduce the expanded run, use fresh output directories:
 
 ```powershell
 form-analysis-model/.venv/Scripts/python.exe form-analysis-model/build_movement_data.py --output form-analysis-model/artifacts/movement-data-new
-form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --gold-run form-analysis-model/artifacts/movement-data-new --output form-analysis-model/artifacts/movement-new
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --gold-run form-analysis-model/artifacts/movement-data-new --features movement --train-sources ui_prmd --no-fit-assumed-normal --model auto --output form-analysis-model/artifacts/movement-new
 ```
+
+`--features movement` is required: a movement sidecar in the gold run no longer switches
+the feature set by itself, and `--features movement` without one is refused.
 
 The builder requires matching silver rep keys for every frozen gold rep. It copies
 the original gold tables unchanged and records silver input hashes. The model
@@ -421,16 +425,27 @@ An existing output directory is refused. Each run saves:
 
 The demo's default model is `artifacts/kinecal-v2/model.joblib`: the five-feature
 logistic model fitted on UI-PRMD plus train-pool KINECAL reps as correct examples.
-Rebuild it from the repository root with:
+`train.py` with no options builds exactly this recipe (`DEFAULT_RECIPE` in
+`training.py`). Rebuild it from the repository root with:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --train-sources ui_prmd kinecal --fit-assumed-normal --model logistic --output form-analysis-model/artifacts/kinecal-v2
+form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --output form-analysis-model/artifacts/kinecal-v2-new
 ```
 
-`--fit-assumed-normal` fits KINECAL's cohort-assumed normal reps as correct examples
-(test-split KINECAL people are never fitted). `--model` fixes the estimator instead of
-picking the best CV score. On held-out people this model flagged 0/16 correct UI-PRMD
-reps, caught 11/18 incorrect ones, and flagged 6.9% of KINECAL and 12.5% of faller reps.
+Each option changes one choice of that recipe:
+
+| Option | Default | Alternatives |
+| --- | --- | --- |
+| `--train-sources` | `ui_prmd kinecal` | any eligible sources, e.g. `ui_prmd` |
+| `--fit-assumed-normal` | on: KINECAL train-pool reps fitted as correct (test-split people never) | `--no-fit-assumed-normal`: evaluation-only |
+| `--model` | `logistic` | `boosted_trees`, or `auto` to pick the best CV score |
+| `--features` | `form`: the 5 form features | `movement`: plus the 27 movement measurements (needs `movement_features.parquet`) |
+
+Before saving, training checks the result against the options and refuses it on a
+mismatch, for example a listed source with no fitted reps (KINECAL without
+`--fit-assumed-normal`) or features that differ from the requested set. On held-out people this model flagged 0/14 correct UI-PRMD
+reps, caught 10/20 incorrect ones, and flagged 5.2% of KINECAL and 12.5% of faller reps.
+In leave-one-person-out CV it caught 66/80 incorrect UI-PRMD reps with no false alarms.
 The original model remains at `artifacts/initial/model.joblib`.
 Generated artifacts and the virtual environment are Git-ignored. Use a fresh
 output path for a new experiment; no registration or production promotion occurs.
@@ -442,10 +457,11 @@ output path for a new experiment; no registration or production promotion occurs
 2. Keep usable reps with dataset-supplied or explicitly reviewed labels, plus
    assumed-normal cohort checks. Exclude
    entire participants whose videos the curated manifest marks as AI-generated.
-3. Reserve each participant's first three eligible reps in
-   `(recording_id, rep_index)` order as calibration. Recompute the relative
-   features using the canonical A2 formulas, without reading correctness labels.
-   Those reps are excluded from **both fitting and scoring**, including for
+3. Reserve each participant's first three correct eligible reps in
+   `(recording_id, rep_index)` order as calibration, topping up with their
+   earliest other reps when fewer than three are correct. This stands in for a
+   supervised setup session in which the person's reference reps are checked.
+   Recompute the relative features using the canonical A2 formulas. Those reps are excluded from **both fitting and scoring**, including for
    held-out participants. This is a personalized assessment protocol: a new user
    must also provide a separate calibration set.
 4. Leave one training-pool participant out. Fit only UI-PRMD by default; other

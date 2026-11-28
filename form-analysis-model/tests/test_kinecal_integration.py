@@ -97,7 +97,10 @@ class KinecalTrainingTests(unittest.TestCase):
             manifest = root / "manifest.json"
             manifest.write_text('{"sources": []}', encoding="utf-8")
             output = root / "trained"
-            report = train(root, output, train_sources=("example", "kinecal"),
+            with self.assertRaisesRegex(ValueError, "no fitted reps from kinecal"):
+                train(root, root / "unfitted", train_sources=("example", "kinecal"),
+                      selection_source="example", manifest=manifest)
+            report = train(root, output, train_sources=("example",),
                            selection_source="example", manifest=manifest)
             self.assertIsNone(report["synthetic_training"])
             self.assertEqual(report["counts"]["synthetic_fitted_reps"], 0)

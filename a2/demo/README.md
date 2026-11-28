@@ -139,7 +139,7 @@ Setup from the repository root, for a fresh environment:
 ```powershell
 python -m venv form-analysis-model/.venv
 form-analysis-model/.venv/Scripts/python.exe -m pip install -r form-analysis-model/requirements.txt -r form-analysis-model/requirements-llm.txt
-form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --output form-analysis-model/artifacts/my-run
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --output form-analysis-model/artifacts/my-run  # the default kinecal-v2 recipe
 form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/my-run/model.joblib
 ```
 

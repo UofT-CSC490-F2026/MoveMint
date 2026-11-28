@@ -1,0 +1,21 @@
+# Local Postgres for development. Matches the default DATABASE_URL in .env.example.
+#   docker compose -f backend/docker-compose.yml up -d
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: movemint
+      POSTGRES_PASSWORD: movemint
+      POSTGRES_DB: movemint
+    ports:
+      - "5432:5432"
+    volumes:
+      - movemint-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U movemint -d movemint"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  movemint-db:

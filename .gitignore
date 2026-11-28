@@ -22,6 +22,16 @@ a2/data/sample-raw-data/youtube/*
 a2/models/*.task
 a2/models/*.download
 
+.env
+.env.*
+!.env.example
+a2/data/frontend/debug/80df5d62-3047-47ff-824c-a7d186c9a5f8.json
+# Backend local settings.
+backend/.env
+.pytest_cache/
+backend/*.db
+backend/.dev-keys/
+backend/.speech-cache/
 # A3 generated data and run output
 cache/
 outputs/

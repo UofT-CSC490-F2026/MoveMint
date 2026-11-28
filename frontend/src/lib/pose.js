@@ -8,10 +8,10 @@ const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
 export const NUM_POSES = 2; // a frame counts only when exactly one pose is found
 
-// Same thresholds as a2/pipelines/shared/segmentation.py, for a rough live count only.
-const SEATED_MAX_DEG = 120;
-const STANDING_MIN_DEG = 150;
-const MIN_DWELL_MS = 200;
+// Same thresholds as a2/pipelines/shared/segmentation.py, for a rough live count only
+// (counters/sit_to_stand.js) and to tell standing from sitting (framing.js).
+export const SEATED_MAX_DEG = 120;
+export const STANDING_MIN_DEG = 150;
 
 export async function createLandmarker() {
   const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
@@ -49,38 +49,19 @@ export function kneeAngle(world) {
   return (angle(world[23], world[25], world[27]) + angle(world[24], world[26], world[28])) / 2;
 }
 
-/** Live counter: one rep per stand-up that follows a sit (hysteresis plus a minimum dwell time). */
-export function createRepCounter() {
-  let confirmed = null; // last state that lasted MIN_DWELL_MS
-  let candidate = null;
-  let since = 0;
-  let reps = 0;
-  return {
-    update(knee, tMs) {
-      const state = !Number.isFinite(knee) ? null : knee < SEATED_MAX_DEG ? "seated" : knee > STANDING_MIN_DEG ? "standing" : null;
-      if (state === null) return reps;
-      if (state !== candidate) {
-        candidate = state;
-        since = tMs;
-      }
-      if (candidate !== confirmed && tMs - since >= MIN_DWELL_MS) {
-        if (confirmed === "seated" && candidate === "standing") reps += 1;
-        confirmed = candidate;
-      }
-      return reps;
-    },
-    get state() {
-      return confirmed;
-    },
-  };
-}
+// The server replaces participant_id with the signed-in patient's own (see backend/README.md), but the
+// payload contract still needs a valid placeholder.
+export const PLACEHOLDER_PARTICIPANT = "patient";
 
-export function buildPayload({ sessionId, participantId, cameraView, capturedAt, calibrationMs, frames, video, delegate, timeSource }) {
+export function buildPayload({
+  sessionId, participantId = PLACEHOLDER_PARTICIPANT, exerciseId = "sit_to_stand", cameraView, capturedAt,
+  calibrationMs, frames, video, delegate, timeSource, liveRepEstimate,
+}) {
   return {
     payload_version: "1",
     session_id: sessionId,
     participant_id: participantId,
-    exercise_id: "sit_to_stand",
+    exercise_id: exerciseId,
     captured_at: capturedAt,
     camera_view: cameraView || null,
     calibration: calibrationMs ? { start_ms: 0, end_ms: calibrationMs } : null,
@@ -93,6 +74,7 @@ export function buildPayload({ sessionId, participantId, cameraView, capturedAt,
       video_width: video.videoWidth,
       video_height: video.videoHeight,
       user_agent: navigator.userAgent,
+      ...(Number.isFinite(liveRepEstimate) ? { live_rep_estimate: liveRepEstimate } : {}),
     },
     frames,
   };

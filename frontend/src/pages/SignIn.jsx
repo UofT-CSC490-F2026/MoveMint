@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext.jsx";
+import { AuthFailure } from "../auth/providers.js";
+import Button from "../components/Button.jsx";
+import TextField, { FormError, Notice } from "../components/TextField.jsx";
+import { hasInvite } from "../lib/invite.js";
+
+export const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+
+const SOMETHING_WRONG = "Something went wrong. Please try again.";
+const OFFLINE = "We couldn't reach MoveMint. Check that your internet is on, then try again.";
+
+/**
+ * Sign in with no password: the email, then the 6-digit code we email to it. Patients and clinicians
+ * sign in the same way. With the dev token there's nothing to type: one button signs in.
+ */
+export default function SignIn() {
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [email, setEmail] = useState(location.state?.email ?? "");
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(null); // the code step, once a code is on its way
+  const emailRef = useRef(null);
+  const devMode = auth.providerKind === "dev";
+
+  /** Where to go once signed in (or why not). */
+  function after(status) {
+    if (status === "needsCode") navigate("/join", { replace: true });
+    // Came from an emailed invite but already had an account: back to it, to join that clinician.
+    else if (status === "signedIn" && hasInvite()) navigate("/join", { replace: true });
+    else if (status === "signedIn") navigate("/", { replace: true });
+    else setErrors({ form: OFFLINE });
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    const found = {};
+    if (!devMode) {
+      if (!email.trim()) found.email = "Type your email.";
+      else if (!looksLikeEmail(email)) found.email = "Check your email. It looks like name@example.com.";
+    }
+    setErrors(found);
+    if (found.email) return emailRef.current?.focus();
+
+    setBusy(true);
+    auth.clearNotice();
+    try {
+      const result = await auth.startSignIn({ email });
+      if (result.pending) setPending(result.pending);
+      else after(result.status);
+    } catch (error) {
+      if (error instanceof AuthFailure && error.code === "not_confirmed") {
+        // They made an account but never typed the code from the joining email: send a new one and
+        // carry on joining from there.
+        try {
+          await auth.resendCode({ email });
+        } catch {
+          // the code step offers "Send a new code" too
+        }
+        navigate("/join?step=verify", { state: { email, resumeVerify: true } });
+        return;
+      }
+      setErrors({ form: error instanceof AuthFailure ? error.message : SOMETHING_WRONG });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (pending) {
+    return (
+      <CodeStep
+        pending={pending}
+        onSignedIn={after}
+        onNewPending={setPending}
+        onChangeEmail={() => {
+          setPending(null);
+          setErrors({});
+        }}
+      />
+    );
+  }
+
+  return (
+    <form onSubmit={submit} noValidate aria-labelledby="sign-in-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
+      <header>
+        <h1 id="sign-in-heading" className="text-display font-bold tracking-[-0.02em]">
+          Sign in
+        </h1>
+        {!devMode && (
+          <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
+            Type the email you use for MoveMint. We will email you a code with 6 numbers. There is no password to
+            remember.
+          </p>
+        )}
+      </header>
+
+      <Notice>{location.state?.notice}</Notice>
+
+      {!devMode && (
+        <TextField
+          ref={emailRef}
+          label="Email"
+          type="email"
+          inputMode="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={errors.email}
+        />
+      )}
+
+      <FormError>{errors.form}</FormError>
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <Button type="submit" size="hero" disabled={busy} className="sm:min-w-[20rem]">
+          {devMode ? (busy ? "Signing in…" : "Sign in") : busy ? "Sending…" : "Email me a code"}
+        </Button>
+        <Button to="/welcome" variant="secondary">
+          Back
+        </Button>
+      </div>
+
+      {auth.canSignUp && (
+        <p className="text-lead [text-wrap:pretty]">
+          New to MoveMint?{" "}
+          <Link to="/join" className="font-bold text-mint underline">
+            Start with the code from your care team
+          </Link>
+          .
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** Sign in, step 2: the 6-digit code from the email. */
+function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
+  const auth = useAuth();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [sentAgain, setSentAgain] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const headingRef = useRef(null);
+  const codeRef = useRef(null);
+  useEffect(() => headingRef.current?.focus(), []);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(code.trim())) {
+      setError("Type the 6 numbers from the email, with no spaces.");
+      codeRef.current?.focus();
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setSentAgain(false);
+    try {
+      onSignedIn(await auth.finishSignIn(pending, code));
+    } catch (failure) {
+      setError(failure instanceof AuthFailure ? failure.message : SOMETHING_WRONG);
+      setBusy(false);
+      codeRef.current?.focus();
+    }
+  }
+
+  async function sendAgain() {
+    setError("");
+    setSentAgain(false);
+    try {
+      const result = await auth.startSignIn({ email: pending.email });
+      if (result.pending) {
+        onNewPending(result.pending);
+        setCode("");
+        setSentAgain(true);
+        codeRef.current?.focus();
+      } else {
+        onSignedIn(result.status);
+      }
+    } catch (failure) {
+      setError(failure instanceof AuthFailure ? failure.message : SOMETHING_WRONG);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate aria-labelledby="code-step-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
+      <header>
+        <h1 ref={headingRef} tabIndex={-1} id="code-step-heading" className="text-display font-bold tracking-[-0.02em] outline-none">
+          Check your email
+        </h1>
+        <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
+          We sent a code with 6 numbers to <strong className="break-all text-ink">{pending.email}</strong>. It can take a
+          minute to arrive. Check your junk mail too.
+        </p>
+      </header>
+
+      <TextField
+        ref={codeRef}
+        label="Code from the email"
+        size="code"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={6}
+        value={code}
+        onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+        error={error}
+        inputClassName="max-w-xs tabular tracking-widest"
+      />
+      {sentAgain && <Notice>We sent a new code to {pending.email}. Use the newest email.</Notice>}
+      {auth.providerKind === "mock" && <p className="text-body text-ink-soft">Demo mode: any 6 numbers work.</p>}
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <Button type="submit" size="hero" disabled={busy} className="sm:min-w-[20rem]">
+          {busy ? "Checking…" : "Sign in"}
+        </Button>
+        <div className="flex flex-wrap gap-4">
+          <Button variant="secondary" onClick={sendAgain}>
+            Send a new code
+          </Button>
+          <Button variant="secondary" onClick={onChangeEmail}>
+            Use a different email
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}
