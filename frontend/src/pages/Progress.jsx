@@ -12,6 +12,7 @@ const asDate = (iso) => new Date(`${iso}T12:00:00Z`);
 const longDay = (iso) => asDate(iso).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 const shortDay = (iso) => asDate(iso).toLocaleDateString("en-CA", { weekday: "short", timeZone: "UTC" });
 const monthDay = (iso) => asDate(iso).toLocaleDateString("en-CA", { month: "long", day: "numeric", timeZone: "UTC" });
+const monthDayYear = (iso) => asDate(iso).toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 /** What a day's stop says, in words (never colour alone). */
 function dayStatus(day, isToday) {
@@ -59,19 +60,32 @@ export default function Progress() {
 
 function ProgressBody({ data }) {
   const { totals, days, byExercise, lastActivityAt } = data;
+  // Weeks end on today, newest first: this week is shown large, earlier weeks are folded away.
   const weeks = [];
-  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  for (let end = days.length; end > 0; end -= 7) weeks.push(days.slice(Math.max(0, end - 7), end));
+  const [thisWeek, ...earlier] = weeks;
 
   return (
     <>
       <Summary totals={totals} lastActivityAt={lastActivityAt} />
       <section aria-labelledby="days-heading" className="flex flex-col gap-6">
         <h2 id="days-heading" className="text-title font-bold">
-          Day by day
+          This week
         </h2>
-        {weeks.map((week) => (
-          <Week key={week[0].date} week={week} today={data.to} />
-        ))}
+        <Week week={thisWeek} today={data.to} label="The last 7 days" big />
+        {earlier.length > 0 && (
+          <details className="group rounded-control border-4 border-ink/15">
+            <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-5 text-lead font-bold [&::-webkit-details-marker]:hidden">
+              <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">▸</span>
+              Earlier weeks
+            </summary>
+            <div className="flex flex-col gap-6 px-5 pb-5">
+              {earlier.map((week) => (
+                <Week key={week[0].date} week={week} today={data.to} />
+              ))}
+            </div>
+          </details>
+        )}
       </section>
       {byExercise.length > 0 && <ByExercise entries={byExercise} />}
       <Button to="/" variant="secondary" className="self-start">
@@ -113,12 +127,13 @@ const STOP = {
   none: "border-ink-soft bg-ground text-ink-soft",
 };
 
-function Week({ week, today }) {
-  const label = `Week of ${monthDay(week[0].date)}`;
+/** Seven days as stops. big: this week, with larger stops. label: replaces "Week of <date>". */
+function Week({ week, today, label: given, big = false }) {
+  const label = given ?? `Week of ${monthDay(week[0].date)}`;
   return (
     <div>
       <h3 className="text-lead font-bold">{label}</h3>
-      <ol aria-label={label} className="mt-3 grid grid-cols-7 gap-1 sm:gap-3">
+      <ol aria-label={label} className={`mt-3 grid grid-cols-7 ${big ? "gap-2 sm:gap-4" : "gap-1 sm:gap-3"}`}>
         {week.map((day) => {
           const status = dayStatus(day, day.date === today);
           return (
@@ -129,14 +144,14 @@ function Week({ week, today }) {
               <span aria-hidden="true" className="text-body font-bold">
                 {shortDay(day.date)}
               </span>
-              <span aria-hidden="true" className="flex size-11 items-center justify-center sm:size-14">
+              <span aria-hidden="true" className={`flex items-center justify-center ${big ? "size-14 sm:size-20" : "size-11 sm:size-14"}`}>
                 {status.kind === "rest" ? (
                   <span className="h-1.5 w-6 rounded-full bg-ink-soft/40" />
                 ) : (
                   <span
                     className={`flex size-full items-center justify-center rounded-full border-4 ${STOP[status.kind]}`}
                   >
-                    {status.kind === "done" && <CheckIcon className="size-7" />}
+                    {status.kind === "done" && <CheckIcon className={big ? "size-10" : "size-7"} />}
                   </span>
                 )}
               </span>
@@ -148,6 +163,21 @@ function Week({ week, today }) {
         })}
       </ol>
     </div>
+  );
+}
+
+/**
+ * "12 times in one go now. When you started (October 1): 6." Plain words, no streaks or badges. Shown only
+ * when there is a first and a later result to compare; never framed as a loss if it went down.
+ */
+function Growth({ first, latest }) {
+  if (!first || !latest) return null;
+  const unit = (value) => (latest.unit === "seconds" ? `${value} seconds` : `${value} ${value === 1 ? "time" : "times"}`);
+  return (
+    <p className="mt-2 text-lead font-bold text-ink [text-wrap:pretty]">
+      {latest.unit === "seconds" ? "Longest hold" : "Most in one go"}: {unit(latest.value)} now. When you started (
+      {monthDayYear(first.at.slice(0, 10))}): {unit(first.value)}.
+    </p>
   );
 }
 
@@ -170,6 +200,7 @@ function ByExercise({ entries }) {
               <p className="mt-1 text-lead text-ink-soft">
                 You did it {entry.times} {entry.times === 1 ? "time" : "times"}, {amount}.
               </p>
+              <Growth first={entry.firstBest} latest={entry.latestBest} />
             </li>
           );
         })}

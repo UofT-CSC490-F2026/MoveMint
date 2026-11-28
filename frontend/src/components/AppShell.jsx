@@ -18,18 +18,19 @@ const NAVS = {
   ],
 };
 
-function Wordmark() {
+function Wordmark({ compact = false }) {
   return (
     <span className="flex items-center gap-3">
-      <Logo className="size-14" />
-      <span className="text-title font-bold tracking-[-0.01em]">MoveMint</span>
+      <Logo className={compact ? "size-10" : "size-14"} />
+      <span className={`${compact ? "text-lead" : "text-title"} font-bold tracking-[-0.01em]`}>MoveMint</span>
     </span>
   );
 }
 
 /** Laptops: the same four destinations sit in the header bar, like a line's stop list. Below 1024px
- * four labels don't fit beside the wordmark, so tablets use the bottom bar like phones. */
-function TopNav({ items }) {
+ * four labels don't fit beside the wordmark, so tablets use the bottom bar like phones.
+ * compact (clinicians): a 48px-tall item with 18px labels, in a 64px bar. */
+function TopNav({ items, compact = false }) {
   return (
     <nav aria-label="Main" className="hidden lg:block">
       <ul className="flex items-center gap-2">
@@ -40,12 +41,14 @@ function TopNav({ items }) {
               end={end}
               className={({ isActive }) =>
                 [
-                  "flex h-16 items-center gap-3 rounded-control px-5 text-lead font-bold no-underline transition-[background-color]",
+                  compact
+                    ? "flex h-12 items-center gap-2 rounded-control px-4 text-lg font-bold no-underline transition-[background-color]"
+                    : "flex h-16 items-center gap-3 rounded-control px-5 text-lead font-bold no-underline transition-[background-color]",
                   isActive ? "bg-ground text-mint" : "text-ground hover:bg-mint-deep",
                 ].join(" ")
               }
             >
-              <Icon className="size-8" />
+              <Icon className={compact ? "size-6" : "size-8"} />
               {label}
             </NavLink>
           </li>
@@ -115,6 +118,9 @@ export function useFullScreenLayout() {
 export default function AppShell({ children, nav = "patient" }) {
   const items = nav ? NAVS[nav] : null;
   const [fullScreen, setFullScreen] = useState(false);
+  // Clinicians triage tables on desktops: a wider page and a compact header. Patients keep the large one.
+  const clinician = nav === "clinician";
+  const width = clinician ? "max-w-7xl" : "max-w-6xl";
   return (
     <FullScreenContext.Provider value={setFullScreen}>
       <div className={`flex flex-col ${fullScreen ? "h-dvh" : "min-h-dvh"}`}>
@@ -127,9 +133,9 @@ export default function AppShell({ children, nav = "patient" }) {
 
         {!fullScreen && (
           <header className="on-mint bg-mint text-ground print:hidden">
-            <div className="mx-auto flex h-24 w-full max-w-6xl items-center justify-between gap-6 px-6 sm:px-10">
-              <Wordmark />
-              {items && <TopNav items={items} />}
+            <div className={`mx-auto flex ${clinician ? "h-16" : "h-24"} w-full ${width} items-center justify-between gap-6 px-6 sm:px-10`}>
+              <Wordmark compact={clinician} />
+              {items && <TopNav items={items} compact={clinician} />}
               {/* Short phone-width screens (e.g. 200% zoom on a laptop) push the bottom bar into the page flow,
                   so Help stays reachable from the header. */}
               <NavLink
@@ -152,7 +158,7 @@ export default function AppShell({ children, nav = "patient" }) {
             fullScreen
               ? "flex min-h-0 w-full flex-1 flex-col px-6 py-6 sm:px-8"
               : [
-                  "mx-auto w-full max-w-6xl flex-1 px-6 pt-8 sm:px-10 lg:pb-16 md:pt-10 [@media(max-height:540px)]:pb-10",
+                  `mx-auto w-full ${width} flex-1 px-6 pt-8 sm:px-10 lg:pb-16 md:pt-10 [@media(max-height:540px)]:pb-10`,
                   nav ? "pb-36" : "pb-12",
                 ].join(" ")
           }

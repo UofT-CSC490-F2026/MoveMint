@@ -30,7 +30,7 @@ Camera-based coaching that runs pose estimation in the patient's own browser and
 ## Operating Context
 
 - Patient entry is by a referral code from their clinician.
-- A session: safety check → positioning guide → 5 s count-in → 3 s standing calibration → exercise → stop → summary. The browser posts the landmark payload; the backend runs land → silver → gold and returns calibration status, auto-segmented reps with features, and ratios to the person's baseline.
+- A session: safety check → positioning guide ("Find your spot", full screen) → 5 s count-in → 3 s standing calibration → exercise → stop → summary (where a miscount can be corrected with − and +). Between sets: rest (a raised hand or "I'm ready" ends it) → positioning guide again → count-in. The browser posts the landmark payload; the backend runs land → silver → gold and returns calibration status, auto-segmented reps with features, and ratios to the person's baseline.
 - A trained correct/incorrect rep model exists (logistic regression, exported as plain JSON by `a2/models/export.py`) but is not yet called by the server.
 - Clinicians work from a patient list sorted by need for attention, patient detail with trends, plan assignment and referral code management.
 
@@ -58,9 +58,9 @@ Voice: plain, warm, calm and direct. Grade 6 reading level for patients; everyda
 
 ## Product Principles
 
-1. **Safety before everything.** Stop and Pause are always reachable; an "I feel unwell" path exists on every exercise screen; safety messages outrank form messages, which outrank encouragement.
+1. **Safety before everything.** Pause and "I feel unwell" are always on screen; Stop is one press away on the Pause screen, and raising a hand above the head stops hands-free; an "I feel unwell" path exists on every exercise screen; safety messages outrank form messages, which outrank encouragement.
 2. **Design for the least confident user.** One obvious action per screen, plain words, no gesture-only or timed interactions, always a way back and a way to get help.
-3. **Readable from across the room.** Session screens are hands-free and glanceable at two to three metres; every message is shown and spoken.
+3. **Readable from across the room.** Session screens are hands-free and glanceable at two to three metres: the camera fills the screen and the count and message sit in the corners. Every message is spoken, and shown unless the patient hides words on screen in Settings (never while sound is off, and never safety messages).
 4. **Honest data.** Clinicians see freshness, gaps and the limits of computer-vision scores; nothing is silently interpolated.
 5. **Built to grow.** Exercises, plans and roles are data, so adding exercises or the caregiver audience later does not mean redesigning screens.
 

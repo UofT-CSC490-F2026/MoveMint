@@ -25,7 +25,7 @@ export function Flags({ reasons, unacknowledged = 0 }) {
             key={reason}
             title={info.detail}
             className={[
-              "inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-0.5 text-base font-bold",
+              "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 px-3 py-0.5 text-base font-bold",
               info.urgent ? "border-vermilion text-vermilion" : "border-ink-soft text-ink",
             ].join(" ")}
           >
@@ -58,6 +58,22 @@ export function ago(iso, now = new Date()) {
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   return `${days} days ago`;
+}
+
+/**
+ * A date in a dense table: how long ago ("11 days ago"), with the full date on hover and for screen readers,
+ * never wrapping onto a second line.
+ */
+export function When({ iso, withTime = false, lower = false }) {
+  const words = (text) => (lower ? text.toLowerCase() : text);
+  if (!iso) return <span className="whitespace-nowrap">{words("Never")}</span>;
+  const full = withTime ? formatDateTime(iso) : formatDate(iso);
+  return (
+    <time dateTime={iso} title={full} className="whitespace-nowrap">
+      {words(ago(iso))}
+      <span className="sr-only"> ({full})</span>
+    </time>
+  );
 }
 
 export const percent = (value) => (value === null || value === undefined ? "—" : `${Math.round(value * 100)}%`);

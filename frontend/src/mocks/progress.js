@@ -12,6 +12,8 @@ export function mockProgress(days = 28, now = new Date()) {
     const done = PATTERN[(PATTERN.length - days + index + PATTERN.length * 10) % PATTERN.length];
     return { date: iso(day), planned: 3, done, extra: 0, unwell: index === days - 9 ? 1 : 0 };
   });
+  const started = new Date(today);
+  started.setUTCDate(today.getUTCDate() - 70); // their first results, about 10 weeks ago
   const planned = rows.reduce((sum, row) => sum + row.planned, 0);
   const done = rows.reduce((sum, row) => sum + row.done, 0);
   return {
@@ -28,11 +30,14 @@ export function mockProgress(days = 28, now = new Date()) {
     },
     byExercise: [
       { exerciseId: "calf_raise", times: 21, totalReps: 210, totalSeconds: 0, lastDoneAt: now.toISOString(),
-        feelings: { easy: 9, just_right: 10, hard: 2 } },
+        feelings: { easy: 9, just_right: 10, hard: 2 },
+        firstBest: { value: 6, unit: "reps", at: started.toISOString() }, latestBest: { value: 12, unit: "reps", at: now.toISOString() } },
       { exerciseId: "one_leg_stand", times: 17, totalReps: 0, totalSeconds: 340, lastDoneAt: now.toISOString(),
-        feelings: { easy: 3, just_right: 9, hard: 5 } },
+        feelings: { easy: 3, just_right: 9, hard: 5 },
+        firstBest: { value: 6, unit: "seconds", at: started.toISOString() }, latestBest: { value: 13, unit: "seconds", at: now.toISOString() } },
       { exerciseId: "sit_to_stand", times: 20, totalReps: 196, totalSeconds: 0, lastDoneAt: now.toISOString(),
-        feelings: { easy: 6, just_right: 11, hard: 3 } },
+        feelings: { easy: 6, just_right: 11, hard: 3 },
+        firstBest: { value: 8, unit: "reps", at: started.toISOString() }, latestBest: { value: 12, unit: "reps", at: now.toISOString() } },
     ],
     lastActivityAt: now.toISOString(),
   };

@@ -44,6 +44,27 @@ describe("patient list", () => {
 });
 
 describe("patient detail and plan", () => {
+  it("is laid out for triage: contact and flags at the top, the numbers at a glance, records folded away", async () => {
+    const user = userEvent.setup();
+    await start("/clinician/patients");
+    // The whole row opens the patient, not only the name.
+    const row = await screen.findByRole("row", { name: /Margaret/ }, T);
+    await user.click(row.querySelectorAll("td")[1]);
+    await h1("Margaret");
+    const contact = screen.getByRole("region", { name: "Emergency contact" });
+    const glance = screen.getByRole("region", { name: "At a glance" });
+    const unwell = screen.getByRole("region", { name: /Felt unwell/ });
+    // In page order: the contact (header), what needs acting on, then the numbers.
+    expect(contact.compareDocumentPosition(unwell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(unwell.compareDocumentPosition(glance) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const label of ["This week", "Last 28 days", "Last exercise", "How it felt"]) {
+      expect(within(glance).getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.getByRole("complementary", { name: "Plan and notes" })).toBeInTheDocument();
+    const records = screen.getByText(/^Records:/).closest("details");
+    expect(records).not.toHaveAttribute("open");
+  });
+
   it("detail shows unwell reports, plan, chart with a table, results, contact", async () => {
     const user = userEvent.setup();
     await start("/clinician/patients");
@@ -92,7 +113,7 @@ describe("patient detail and plan", () => {
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     await h1("Margaret");
     expect(screen.getByRole("status")).toHaveTextContent("Plan saved. It starts today.");
-    const plan = screen.getAllByRole("table")[0];
+    const plan = within(screen.getByRole("region", { name: /Plan for today/ })).getAllByRole("table")[0];
     expect(within(plan).getAllByRole("row").slice(1).map((r) => r.cells[1].textContent)).toEqual(["Calf raises", "One leg stand", "Sit to stand"]);
     expect(plan).toHaveTextContent("15 times");
   });

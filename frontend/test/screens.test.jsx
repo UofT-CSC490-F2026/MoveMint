@@ -72,18 +72,22 @@ describe("emergency contact + Help", () => {
 });
 
 describe("progress", () => {
-  it("mock: headline, 4 weeks of days with words, each exercise", async () => {
+  it("mock: headline, this week first then the earlier weeks folded away, each exercise now vs at the start", async () => {
     await start("/progress");
     await h1("My progress");
     const summary = await screen.findByRole("region", { name: "Summary" }, T);
     expect(summary).toHaveTextContent(/of 84 planned exercises done/);
-    const weeks = screen.getAllByRole("list").filter((l) => /^Week of/.test(l.getAttribute("aria-label") ?? ""));
+    const weeks = screen.getAllByRole("list").filter((l) => /^(Week of|The last 7 days)/.test(l.getAttribute("aria-label") ?? ""));
     expect(weeks).toHaveLength(4);
+    expect(weeks[0]).toHaveAttribute("aria-label", "The last 7 days"); // this week first
+    expect(screen.getByText("Earlier weeks").closest("details")).not.toHaveAttribute("open");
     expect(within(weeks[0]).getAllByRole("listitem")).toHaveLength(7);
     expect(weeks[0]).toHaveTextContent(/all 3 done/);
     expect(screen.getByText("Calf raises")).toBeInTheDocument();
     expect(screen.getByText(/210 repetitions in all/)).toBeInTheDocument();
     expect(screen.getByText(/340 seconds of holding in all/)).toBeInTheDocument();
+    expect(screen.getByText(/Most in one go: 12 times now. When you started \(.+\): 6 times./)).toBeInTheDocument();
+    expect(screen.getByText(/Longest hold: 13 seconds now/)).toBeInTheDocument();
   });
 
   it("real: nothing done yet never shows a big zero", async () => {

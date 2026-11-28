@@ -244,6 +244,25 @@ def test_progress(patient_client, plan, db, patient, clock):
     assert progress["lastActivityAt"] == "2026-11-23T15:00:00+00:00"
 
 
+def test_progress_now_vs_when_they_started(patient_client, plan, clock):
+    """Each exercise: the most in one set in their first result ever and in their latest."""
+    clock["now"] = datetime(2026, 10, 1, 15, 0, tzinfo=timezone.utc)  # long before the 28 days shown
+    patient_client.post("/api/results", json=result(sides=[{"side": None, "reps": 6, "seconds": 0}]))
+    clock["now"] = NOW
+    patient_client.post("/api/results", json=result(sets=[
+        {"set": 1, "sides": [{"side": None, "reps": 12, "seconds": 0}]},
+        {"set": 2, "sides": [{"side": None, "reps": 10, "seconds": 0}]}], sides=None))
+    patient_client.post("/api/results", json=result("one_leg_stand", sides=[{"side": "left", "reps": 0, "seconds": 9},
+                                                                            {"side": "right", "reps": 0, "seconds": 7}]))
+    entries = {e["exerciseId"]: e for e in patient_client.get("/api/me/progress").json()["byExercise"]}
+    assert entries["calf_raise"]["firstBest"] == {"value": 6, "unit": "reps", "at": "2026-10-01T15:00:00+00:00"}
+    assert entries["calf_raise"]["latestBest"] == {"value": 12, "unit": "reps", "at": "2026-11-23T15:00:00+00:00"}
+    assert entries["calf_raise"]["times"] == 1  # only the result in the 28 days counts here
+    # Only one result: nothing to compare yet.
+    assert entries["one_leg_stand"]["firstBest"] == {"value": 9, "unit": "seconds", "at": "2026-11-23T15:00:00+00:00"}
+    assert entries["one_leg_stand"]["latestBest"] is None
+
+
 def test_progress_with_no_plan_has_no_adherence(patient_client, clock):
     progress = patient_client.get("/api/me/progress").json()
     assert len(progress["days"]) == 28 and progress["totals"]["adherence"] is None
