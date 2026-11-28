@@ -14,7 +14,7 @@ export function createLiveCoaching({ request, onCue, onState = () => {}, onAsses
   let returnedAt = null;
 
   function queue(payload) {
-    pending = { payload, startedAt: clock() };
+    pending = { payload, startedAt: clock(), retries: 0 };
     clearTimer(delay);
     delay = setTimer(() => { delay = null; void drain(); }, 150);
   }
@@ -27,6 +27,8 @@ export function createLiveCoaching({ request, onCue, onState = () => {}, onAsses
     active = controller;
     const epoch = generation;
     let receivedAssessment = false;
+    let awaitingCompletedRep = false;
+    onState({ status: "checking", message: "Checking your movement. Please stay in view." });
     const reportFailure = (reason, message) => {
       if (!closed && epoch === generation) onState({
         status: receivedAssessment ? "coaching_unavailable" : "unavailable", reason, message,
@@ -45,8 +47,17 @@ export function createLiveCoaching({ request, onCue, onState = () => {}, onAsses
           receivedAssessment = true;
           // Classification and optional generated wording have separate budgets and failure states.
           armDeadline(COACHING_TIMEOUT_MS, "coaching_timeout", "The spoken coaching cue took too long. Movement checking is still available.");
-          onState(event.summary.form_analysis);
+          const reps = event.summary.reps;
+          awaitingCompletedRep = event.summary.attempt_status === "awaiting_completed_rep" ||
+            (Array.isArray(reps) && reps.length === 0);
+          onState(awaitingCompletedRep
+            ? { status: "awaiting_completed_rep", message: "Please finish the movement and hold still briefly so I can check it." }
+            : event.summary.form_analysis);
           for (const rep of event.summary.reps ?? []) onAssessment(rep);
+          const latest = reps?.at(-1)?.assessment;
+          if (latest && latest.status !== "assessed" && latest.status !== "calibration_reference") {
+            onState({ status: "assessment_blocked", message: latest.message ?? "This movement could not be checked. Please try again." });
+          }
         }
         if (event.type !== "rep_feedback") return;
         const feedback = event.feedback;
@@ -64,7 +75,16 @@ export function createLiveCoaching({ request, onCue, onState = () => {}, onAsses
     } finally {
       clearTimer(deadline);
       if (active === controller) active = null;
-      if (!closed) void drain();
+      if (!closed && epoch === generation) {
+        if (awaitingCompletedRep && !pending && item.retries < 2) {
+          pending = { ...item, retries: item.retries + 1 };
+          delay = setTimer(() => { delay = null; void drain(); }, 500);
+        } else {
+          if (awaitingCompletedRep && !pending) onState({ status: "assessment_blocked",
+            reason: "no_completed_rep", message: "I couldn't find a completed movement. Please stand still briefly, then try another repetition." });
+          void drain();
+        }
+      }
     }
   }
 

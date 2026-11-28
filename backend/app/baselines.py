@@ -1,7 +1,7 @@
 """Baselines: the rules, shared by the patient, clinician and session endpoints.
 
-Before a patient can do an exercise at home, their clinician introduces it in clinic and approves a
-baseline (models.Baseline):
+Exercises normally require introduction in clinic and an approved baseline (models.Baseline).
+Sit-to-stand in heuristic feedback mode can instead use geometric checks without a movement baseline:
   - exercises with a camera counter: a session recorded on the clinician's computer, with at least
     BASELINE_REPS usable reps (as the pipeline judged them), that the clinician chose as the ideal;
   - the others: marked as done together in clinic (no recording until they get a camera counter).
@@ -13,6 +13,7 @@ from http import HTTPStatus
 from sqlalchemy import select
 
 from .deps import ApiError
+from .coaching import baseline_optional
 # Exercises the camera can count: camera is set in exercises/<id>.json (the frontend has a counter for
 # each, and the pipeline processes it; tests/test_exercises.py checks both).
 from .exercises import CAMERA_EXERCISES
@@ -41,6 +42,8 @@ def introduced_since(db, patient_id, tz):
 
 
 def require_baseline(db, patient_id, exercise_id):
+    if baseline_optional(exercise_id):
+        return
     if exercise_id not in current_baselines(db, patient_id):
         raise ApiError(HTTPStatus.FORBIDDEN, "Your care team will show you this exercise first.", "needs_baseline")
 

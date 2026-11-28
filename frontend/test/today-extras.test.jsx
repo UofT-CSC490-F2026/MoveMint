@@ -62,6 +62,8 @@ describe("mock Today follows days of the week", () => {
     expect(repeat).toHaveAttribute("href", "/session/sit_to_stand");
     expect(screen.getByRole("list", { name: "Today's exercises" })).toHaveTextContent("Done");
     await user.click(repeat);
+    expect(await screen.findByRole("heading", { name: "Record baseline reps now?" }, T)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Continue without recording" }));
     expect(await screen.findByRole("heading", { name: /Before you start/ }, T)).toBeInTheDocument();
   });
 

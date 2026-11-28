@@ -290,7 +290,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
       if (assessment.status !== "assessed" || typeof assessment.predicted_correct !== "boolean") {
         if (formState !== "incorrect") {
           formState = "checking";
-          message = "This attempt could not be checked yet. Your count is on hold.";
+          message = assessment.message ?? "This attempt could not be checked yet. Your count is on hold.";
           tone = "adjust";
         }
         return view();

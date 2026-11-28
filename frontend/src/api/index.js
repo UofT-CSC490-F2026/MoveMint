@@ -9,6 +9,9 @@ import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
 import { getAccessToken, getIdToken, signedInEmail } from "../auth/tokens.js";
 import { withDefaults } from "../lib/prescription.js";
 import { readFeedbackStream } from "../lib/feedbackStream.js";
+import { createCoachingTransport } from "../lib/coachingTransport.js";
+
+const coachingTransport = createCoachingTransport();
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 const MOCK_DELAY_MS = 300;
@@ -201,22 +204,48 @@ export async function uploadSession(payload) {
 }
 
 /** Assess a temporary recording snapshot on the authenticated API, without saving a set. */
+export async function uploadReferenceSession(payload) {
+  if (USE_MOCKS) {
+    await wait(MOCK_DELAY_MS);
+    const count = payload.client?.live_rep_estimate ?? 0;
+    return { session_id: payload.session_id, baselineCheck: { usableReps: count, needed: 3, ok: count >= 3 } };
+  }
+  return request("/api/reference-sessions", { method: "POST", ...(await recordingBody(payload)) });
+}
+
+export async function prepareCoaching(exerciseId, referenceSessionId) {
+  if (USE_MOCKS) return;
+  return request("/api/coaching/prepare", { method: "POST",
+    body: JSON.stringify({ exercise_id: exerciseId, camera_view: "front",
+      ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) }) });
+}
+
 export async function streamCoaching(payload, { signal, onEvent }) {
   if (USE_MOCKS) return; // mock screens never send poses or invent clinical feedback
-  const [token, recording] = await Promise.all([getAccessToken(), recordingBody(payload)]);
-  signal?.throwIfAborted();
-  const response = await fetch("/api/coaching", {
-    method: "POST", signal, body: recording.body,
-    headers: { "Content-Type": "application/json", ...recording.headers,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-  });
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    const error = new ApiError(response.status, data.code ?? null, data.error ?? "Coaching is unavailable.");
-    if (response.status === 401) onSignedOut(error);
-    throw error;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const [token, recording] = await Promise.all([getAccessToken(), recordingBody(coachingTransport.payload(payload))]);
+    signal?.throwIfAborted();
+    const response = await fetch("/api/coaching", {
+      method: "POST", signal, body: recording.body,
+      headers: { "Content-Type": "application/json", ...recording.headers,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      if (attempt === 0 && response.status === 409 && data.code === "coaching_context_expired") {
+        coachingTransport.reset(payload.session_id);
+        continue;
+      }
+      const error = new ApiError(response.status, data.code ?? null, data.error ?? "Coaching is unavailable.");
+      if (response.status === 401) onSignedOut(error);
+      throw error;
+    }
+    await readFeedbackStream(response, (event) => {
+      coachingTransport.acknowledge(payload, event);
+      onEvent(event);
+    });
+    return;
   }
-  await readFeedbackStream(response, onEvent);
 }
 
 // -------------------------------------------------------------------------------------------- time zone

@@ -26,9 +26,10 @@ class Config:
             raise ValueError("Heuristic adaptation and cache limits must be positive")
 
     @classmethod
-    def from_env(cls):
-        return cls(threshold=float(os.getenv("FORM_HEURISTIC_THRESHOLD", ".35")),
-                   accommodation_reps=int(os.getenv("FORM_HEURISTIC_ACCOMMODATION_REPS", "5")))
+    def from_env(cls, environ=None):
+        env = os.environ if environ is None else environ
+        return cls(threshold=float(env.get("FORM_HEURISTIC_THRESHOLD", ".35")),
+                   accommodation_reps=int(env.get("FORM_HEURISTIC_ACCOMMODATION_REPS", "5")))
 
 
 class FeedbackEngine:

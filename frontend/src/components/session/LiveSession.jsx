@@ -26,7 +26,7 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * leaveLabel: where tap-to-count isn't an option (a baseline in clinic), the camera-error button says this.
  * onBack (optional): back to the step before; offered only during the count-in, before anything is recorded.
  */
-export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false }) {
+export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false, referenceSessionId = null }) {
   const requireAssessment = coaching && exercise.id === "sit_to_stand" && import.meta.env.VITE_USE_MOCKS === "false";
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const headingRef = useRef(null);
@@ -132,12 +132,13 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         endedAt: new Date().toISOString(),
         recording: {
           liveReps: reps,
-          payload: recorded ? session.payload(camera.videoRef.current ?? videoSize.current, camera.delegate()) : null,
+          payload: recorded ? { ...session.payload(camera.videoRef.current ?? videoSize.current, camera.delegate()),
+            ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) } : null,
           summary: session ? { ...session.summary(), coaching: remoteLog.current } : null,
         },
       });
     },
-    [camera, exercise, onFinish, total],
+    [camera, exercise, onFinish, total, referenceSessionId],
   );
 
   // Count-in: 5, 4, 3, 2, 1, shown and spoken; Pause holds it, Carry on starts it again.
@@ -191,9 +192,11 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       if (urgent || (next.formState !== "incorrect" && performance.now() >= remoteUntil.current)) show(next.message, next.tone, urgent);
       if (next.phase === "exercising" && !next.lost && !coachingPaused.current) {
         if (next.events.includes("attempt")) coach.current?.submit(
-          () => session.payload(camera.videoRef.current, camera.delegate()));
+          () => ({ ...session.payload(camera.videoRef.current, camera.delegate()),
+            ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) }));
         coach.current?.observe(kneeAngle(result.worldLandmarks?.[0]), now,
-          () => session.payload(camera.videoRef.current, camera.delegate()));
+          () => ({ ...session.payload(camera.videoRef.current, camera.delegate()),
+            ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) }));
       } else if (next.lost || next.phase === "calibrating") coach.current?.suspend();
       const key = `${next.phase}|${next.reps}|${next.lost}|${next.formState}|${Math.round(next.calibration * 10)}`;
       if (key !== last) {
@@ -202,7 +205,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       }
       if (next.phase === "done") finish(next.handStopped && next.reps < total);
     });
-  }, [stage, subscribe, camera.videoRef, say, show, total, finish]);
+  }, [stage, subscribe, camera.videoRef, say, show, total, finish, referenceSessionId]);
 
   // The camera can fail mid-session (unplugged, turned off by the system).
   if (camera.status === "error") {
@@ -378,6 +381,11 @@ function StatusPanel({ stage, count, reps, total, view, shown, onCameraOff, coac
       )}
       {coachState?.status === "coaching_unavailable" && (
         <p role="status" className="text-body text-ink-soft">The coaching cue is unavailable. Movement checking is still active; only attempts that pass will count.</p>
+      )}
+      {["checking", "awaiting_completed_rep", "assessment_blocked"].includes(coachState?.status) && (
+        <p role="status" aria-busy={coachState.status === "checking"} className="text-body text-ink-soft">
+          {coachState.message}
+        </p>
       )}
       {coachState?.status === "ready" && coachState.reference_reps_used < coachState.reference_reps_required && (
         <p role="status" className="text-body text-ink-soft">{requireAssessment ? "Learning your movement before counting checked reps." : "Form coaching needs a clear reference recording. Your reps are still counted."}</p>

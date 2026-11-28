@@ -1,16 +1,35 @@
 # Rep-level heuristic feedback
 
-Set these in the **backend process environment** (or copy/export `backend/.env.example`), then restart it:
+Set these in **`form-analysis-model/.env`**, then restart the backend. Exported process environment variables override the file:
 
 ```dotenv
 FORM_FEEDBACK_MODE=heuristic
+FORM_FAST_LIVE_ENABLED=true
 FORM_HEURISTIC_THRESHOLD=0.35
 FORM_HEURISTIC_ACCOMMODATION_REPS=5
 ```
 
 Use `FORM_FEEDBACK_MODE=llm` to restore the old path (also the compatibility default when unset). No frontend flag or OpenAI key is needed for heuristic mode. Use `VITE_USE_MOCKS=false` to connect the frontend to the backend. The existing completed-attempt → `/api/coaching` → NDJSON → spoken cue flow carries heuristic feedback, including its source and selected issue. Saved complete sets also contain `assessment.heuristic_feedback`.
 
-The classification model and its required feature preprocessing remain. Heuristic mode skips model attribution, legacy feedback checks, and all LLM generation. Only segmented completed reps classified `assessed` and `predicted_correct=false` receive geometric analysis. References, correct reps, unreliable tracking, and unsupported exercises receive no corrective cue. A classifier error without a supported heuristic finding also receives no invented correction.
+With three usable approved references, the classification model and its required feature preprocessing remain: geometric feedback runs for incorrect completed reps. Heuristic mode skips model attribution and all LLM generation. Without three usable references, sit-to-stand uses geometric checks directly for feedback and rep acceptance. The baseline-relative classifier is skipped, no probability is reported, and `assessment_basis=heuristic_without_baseline` identifies the fallback. Reps pass when every check is within tolerance, or can count through the existing temporary accommodation. Poor pose tracking or failed standing calibration still prevents assessment. A classifier error without a supported heuristic finding receives no invented correction when the classifier is used.
+
+In heuristic mode, sit-to-stand is also available on Today without an approved baseline and its results/uploads can be saved. Other exercises retain their introduction requirements. LLM mode retains the original baseline requirement. The short standing camera calibration is still required; it is separate from the clinician's movement baseline.
+
+## Optional reference recording
+
+Before a sit-to-stand session, the frontend asks whether to record three baseline/reference reps now or continue. Recording uses the existing safety check, camera setup, standing calibration, and rep counter without form-gated counting. `/api/reference-sessions` checks the recording using the demo's `reference_eligible` rules: three usable, calibrated, sufficiently deep reps are required. The review screen permits another recording, retrying an upload, or continuing without new references.
+
+Patient reference recordings are durable `Session` records tagged `summary.reference_capture`, with no `ExerciseResult` and no change to clinician baseline approval. A selected `reference_session_id` is included in subsequent coaching and workout uploads. The backend accepts only the authenticated patient's verified recording in the same exercise/camera view. An explicit new recording is used for that exercise; otherwise clinician-approved references retain priority, followed by the latest usable patient reference recording. Missing references still use the heuristic fallback. A recorded reference can be reused in later sessions without recording it again.
+
+## Fast live inference
+
+`FORM_FAST_LIVE_ENABLED=true` requires heuristic mode and replaces the live recording pipeline with in-memory processing. It skips live JSON/Parquet writes, repeat processing of previous reps, and repeat calibration/reference loading. Calibration and approved reference measurements are cached per recording/reference scope. On the first request the frontend sends calibration and the recording so far; subsequent requests send frames from the last completed rep's arrival plateau onward. That short standing hold supplies the next rep's starting posture. Incoming windows are validated once at the API boundary; pose quality and feature checks remain enabled. Only new completed reps are classified. The existing classifier still performs its small, three-reference normalization arithmetic.
+
+The server communicates its enabled mode and window cursor through `coaching_transport`; no frontend environment switch is needed. Expired context, backend restarts, or changed approved references cause HTTP 409 and one automatic retry with the complete local snapshot. Caches are bounded to 128 contexts and expire after 30 minutes idle. Cold requests measure approved references once in memory, so first-request latency can be higher. Cache state is process-local; multiple workers can require additional bootstrap retries. Full session uploads retain the durable pipeline and the complete recording.
+
+Opening the sit-to-stand safety check calls authenticated `/api/coaching/prepare` in the background to warm the model and approved reference cache before the first rep. Live requests show a checking status immediately. If segmentation has not found a new completed rep, the frontend captures fresh frames and retries at most twice, then explains that it could not identify a completed movement. Unassessable reps show the backend's reason. Backend `Fast coaching` logs include received frame count, assessment statuses, and server processing time.
+
+Set `FORM_FAST_LIVE_ENABLED=false` to restore the original live preprocessing pipeline while keeping heuristic feedback. For the original LLM system, also set `FORM_FEEDBACK_MODE=llm`. Backend startup logs report both effective settings, and each coaching snapshot includes them in `form_analysis`.
 
 ## Sit-to-stand scores
 
@@ -18,12 +37,25 @@ All checks use the entire rep's MediaPipe **world** positions. Coordinates are n
 
 | Issue | Score before clipping to [0,1] |
 | --- | --- |
-| extension | `(170 - 90th-percentile knee angle) / 25` |
+| extension | Largest knee/hip shortfall at the **completed standing phase**: `(calibrated target - 5° - standing angle) / 20°`; each target is capped at 175° |
 | depth | `(10th-percentile knee angle - 110) / 35` |
-| trunk_lean | `(90th-percentile angle from calibrated upright - 45) / 30` |
+| excessive_depth | `(90 - 10th-percentile knee angle) / 20` |
+| trunk_lean | `(25th-percentile standing-phase lean from calibrated upright - 15) / 25` |
 | asymmetry | `(90th-percentile absolute left/right knee difference - 10) / 25` |
+| feet_too_narrow | `(.9 - median lateral ankle spacing / calibrated shoulder width) / .3` |
+| feet_too_wide | `(median lateral ankle spacing / calibrated shoulder width - 1.1) / .3` |
+| knee_valgus | `(90th-percentile inward knee drift beyond calibrated alignment / shoulder width - .10) / .35` |
+| lateral_lean | `(90th-percentile sideways torso lean - 5°) / 15°` |
+| heel_lift | `(90th-percentile heel-over-toe height / foot length - calibrated ratio - .15) / .3` |
+| fast_descent | `(.45 - seconds through the middle 60% of downward knee motion) / .35` |
 
-Negative scores become zero. Percentiles reduce single-frame noise. Both knees contribute to the mean knee angle. Symmetry is evaluated only in front view. Frames need exactly one pose, finite coordinates, and visibility/presence at least 0.5 when supplied. At least eight frames and 80% of the rep must be usable; standing calibration needs five frames. The numerical defaults are prototype tuning parameters and need evaluation on representative recordings before deployment.
+Negative scores become zero. Percentiles reduce single-frame noise. Both knees contribute to the mean depth angle, while extension checks each knee and hip individually. In standing-start cycles, extension uses the final 200 ms, so a straight initial posture cannot hide a bent finish. Seated-start cycles use the middle standing phase. Healthy forward lean during the transition does not trigger the standing-posture cue.
+
+Stance width, inward knee drift, and lateral lean require a frontal view with shoulders still oriented close to calibration. Heel lift requires side-view heel/toe landmarks with sufficient confidence and nonzero foot length; missing geometry omits this score. Descent timing requires finite timestamps and at least 30° knee excursion. These checks measure geometry and timing, not foot pressure, balance, seat contact, or a clinical diagnosis.
+
+Frames need exactly one pose, finite coordinates, and visibility/presence at least 0.5 when supplied. At least eight frames and 80% of the rep must be usable; standing calibration needs five frames. `Tolerances` exposes geometric deadbands/scales through the optional `tolerances=` argument. Engine score thresholds still apply afterward: at the default .35 threshold, stance cues begin outside approximately .795–1.205 shoulder widths, and the excessive-depth cue begins below 83°. The numerical defaults are prototype tuning parameters and need evaluation on representative recordings before deployment.
+
+The cues follow [NARI's sit-to-stand guidance](https://www.nari.net.au/FAQs/qr-sit-to-stand) on shoulder-width stance, aligned knees, upright posture, and controlled movement; [NHS guidance](https://www.nhs.uk/live-well/exercise/strength-exercises/) on right-angle sitting, slight forward lean, and slow lowering; and [CDC chair-stand instructions](https://www.cdc.gov/steadi/media/pdfs/STEADI-Assessment-30Sec-508.pdf) on flat feet and full standing. NHS specifies hip width, while NARI specifies shoulder width; the application uses the requested shoulder-width target with tolerance. Neither source establishes these numerical detector cutoffs. Knee bend below 90° is only a depth proxy and cannot establish that a person went below the chair.
 
 Scores strictly above the configurable threshold are eligible. Only the largest eligible score gets a randomly selected short, polite response. `Config(thresholds={"depth": .5})` overrides a specific issue's tolerance. `scores`, `selected`, `reason`, and `accommodated` remain available for inspection.
 

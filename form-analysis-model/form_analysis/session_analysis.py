@@ -4,7 +4,7 @@ from collections.abc import Callable
 from concurrent.futures import as_completed
 from copy import deepcopy
 import logging
-import os
+import sys
 from pathlib import Path
 from typing import Protocol
 
@@ -16,9 +16,10 @@ from .contracts import exercise_metadata, movement_events, rep_key
 from .errors import FeedbackError
 from .feedback_runtime import FeedbackRuntime
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, validate_joint_flag_threshold
-from .paths import DEFAULT_MODEL_PATH
+from .paths import DEFAULT_MODEL_PATH, ROOT
 from .references import REFERENCE_REPS, reference_eligible, reference_order, select_references
 from .session_data import load_session_features
+from .runtime_config import feedback_settings, boolean_setting
 
 LOGGER = logging.getLogger(__name__)
 FeedbackGenerator = Callable[[dict], dict]
@@ -54,13 +55,21 @@ class SessionAnalysis:
         self.error = None
         self.feedback_generator = feedback_generator
         self.feedback_runtime = feedback_runtime or FeedbackRuntime()
-        self.feedback_mode = feedback_mode or os.getenv("FORM_FEEDBACK_MODE", "llm").strip().lower()
+        config = feedback_settings()
+        self.feedback_mode = feedback_mode or str(config.get("FORM_FEEDBACK_MODE", "llm")).strip().lower()
         if self.feedback_mode not in ("llm", "heuristic"):
             raise ValueError("FORM_FEEDBACK_MODE must be llm or heuristic")
         self.heuristics = None
+        self.fast_live_enabled = boolean_setting(config, "FORM_FAST_LIVE_ENABLED")
+        if self.fast_live_enabled and self.feedback_mode != "heuristic":
+            raise ValueError("FORM_FAST_LIVE_ENABLED=true requires FORM_FEEDBACK_MODE=heuristic")
         if self.feedback_mode == "heuristic":
-            from form_heuristics import FeedbackEngine
-            self.heuristics = FeedbackEngine()
+            package = str(ROOT / "form-analysis-heuristic")
+            if package not in sys.path:
+                sys.path.insert(0, package)
+            from form_heuristics import FeedbackEngine, Config
+            self.heuristics = FeedbackEngine(Config.from_env(config))
+        LOGGER.info("Feedback mode=%s fast_live_enabled=%s", self.feedback_mode, self.fast_live_enabled)
         if self.model is None:
             try:
                 self.model = load_model(model_path)
@@ -82,6 +91,7 @@ class SessionAnalysis:
             "joint_flag_threshold": DEFAULT_JOINT_FLAG_THRESHOLD,
             "llm_enabled": self.feedback_mode == "llm",
             "feedback_mode": self.feedback_mode,
+            "fast_live_enabled": self.fast_live_enabled,
         }
 
     def assess(
@@ -102,6 +112,8 @@ class SessionAnalysis:
         view = summary.get("camera_view", current[0].get("camera_view") if current else None)
         reference_rows = rows if reference_sessions is None else [
             row for row in rows if sources[row["recording_id"]]["session_id"] in reference_sessions]
+        if self.feedback_mode == "heuristic" and not reference_sessions:
+            reference_rows = []
         references = select_references(reference_rows, sources, summary["participant_id"], view)
         by_index = {row["rep_index"]: row for row in current}
         summary["form_analysis"] = {
@@ -111,7 +123,10 @@ class SessionAnalysis:
             "llm_enabled": llm and self.feedback_mode == "llm",
             "reference_scope": "participant_and_camera_view",
             "reference_arm_status": reference_arm_status(references) if arms_checked else None,
+            "baseline_used": len(references) >= REFERENCE_REPS,
         }
+        if self.feedback_mode == "heuristic" and len(references) < REFERENCE_REPS:
+            summary["form_analysis"].update(reference_reps_required=0, assessment_basis="heuristic_without_baseline")
         for rep in summary["reps"]:
             row = by_index[rep["rep_index"]]
             assessment = self._assess_rep(
@@ -132,13 +147,19 @@ class SessionAnalysis:
         threshold: float,
         llm: bool,
     ) -> dict:
-        if self.model is None:
-            return {"status": "unavailable", "message": self.error}
         if row.get("calibration_status") != "ok" or not row["is_usable"]:
             return {
                 "status": "insufficient_data",
                 "message": "This rep could not be assessed because camera calibration or movement tracking was unreliable.",
             }
+        if len(references) < REFERENCE_REPS and self.feedback_mode == "heuristic" and row.get("exercise_id") == "sit_to_stand":
+            # Finalized from raw poses in attach_heuristic_feedback. The trained
+            # classifier requires person-relative features and is skipped here.
+            return {"status": "assessed", "predicted_correct": False, "probability_correct": None,
+                    "needs_review": True, "exercise_id": row["exercise_id"], "baseline_used": False,
+                    "assessment_basis": "heuristic_without_baseline", "classifier_status": "skipped_missing_baseline"}
+        if self.model is None:
+            return {"status": "unavailable", "message": self.error}
         if rep_key(row) in {rep_key(reference) for reference in references}:
             return {
                 "status": "calibration_reference",
@@ -214,6 +235,15 @@ class SessionAnalysis:
         if self.heuristics is not None:
             for rep in summary["reps"]:
                 result = self.heuristics.evaluate(payload, rep)
+                assessment = rep["assessment"]
+                if assessment.get("assessment_basis") == "heuristic_without_baseline":
+                    if not result["scores"]:
+                        assessment.update(status="insufficient_data", predicted_correct=None,
+                                          message="This movement could not be checked because the pose tracking was unclear.")
+                    else:
+                        correct = not any(score > self.heuristics.config.thresholds.get(name, self.heuristics.config.threshold)
+                                          for name, score in result["scores"].items())
+                        assessment.update(predicted_correct=correct, needs_review=not correct)
                 rep["assessment"]["heuristic_feedback"] = result
                 rep["assessment"]["accepted_with_accommodation"] = result.get("accepted_with_accommodation", False)
 
