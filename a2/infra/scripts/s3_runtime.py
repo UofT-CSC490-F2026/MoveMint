@@ -53,16 +53,30 @@ def development_storage():
 DevelopmentStorage = EnvironmentStorage
 
 
-@contextmanager
-def aws_credentials(region):
-    """Bridge aws login credentials to Arrow and Terraform's S3 backend in memory."""
+def credential_settings(region):
+    """Current aws login credentials as environment variables (temporary; about an hour)."""
     credentials = command_json("aws", "configure", "export-credentials", "--format", "process")
     if not credentials.get("AccessKeyId") or not credentials.get("SecretAccessKey"):
         raise ValueError("AWS CLI returned incomplete credentials")
-    settings = {"AWS_ACCESS_KEY_ID": credentials["AccessKeyId"],
-                "AWS_SECRET_ACCESS_KEY": credentials["SecretAccessKey"],
-                "AWS_SESSION_TOKEN": credentials.get("SessionToken") or "",
-                "AWS_REGION": region, "AWS_DEFAULT_REGION": region}
+    return {"AWS_ACCESS_KEY_ID": credentials["AccessKeyId"],
+            "AWS_SECRET_ACCESS_KEY": credentials["SecretAccessKey"],
+            "AWS_SESSION_TOKEN": credentials.get("SessionToken") or "",
+            "AWS_REGION": region, "AWS_DEFAULT_REGION": region}
+
+
+def refresh_credentials(region):
+    """Renew the bridged credentials inside aws_credentials, for long-running commands."""
+    import boto3
+
+    command_json("aws", "sts", "get-caller-identity", "--output", "json")  # renews the login session; export does not
+    os.environ.update(credential_settings(region))
+    boto3.setup_default_session()  # the default session caches the credentials it first loaded
+
+
+@contextmanager
+def aws_credentials(region):
+    """Bridge aws login credentials to Arrow and Terraform's S3 backend in memory."""
+    settings = credential_settings(region)
     previous = {key: os.environ.get(key) for key in settings}
     try:
         os.environ.update(settings)

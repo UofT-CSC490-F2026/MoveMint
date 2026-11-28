@@ -81,6 +81,10 @@ is simply not created, so infrastructure can be planned before any image exists.
 
 ## 3. Deploy dev
 
+Failure-alert addresses stay out of Git: put `alert_emails = ["you@example.com"]` in
+`a2/infra/envs/dev/alerts.local.auto.tfvars` (git-ignored, loaded automatically). Without it,
+a plan deletes the existing alert subscriptions.
+
 ```sh
 terraform -chdir=a2/infra/envs/dev plan -out=dev.tfplan
 terraform -chdir=a2/infra/envs/dev apply dev.tfplan

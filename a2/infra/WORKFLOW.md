@@ -245,7 +245,9 @@ Builds `sts-001-<dataset>` for each source in parallel, then `gold-sts-001` over
 `--silver-runs`, then `train-sts-001` (recipe options as for `prepare training`). Use
 `--previous-gold RUN_ID` instead of `--fresh-split` to keep split roles. Rerun the same
 command to resume: accepted runs are skipped, and failed runs restart from their saved
-request in `a2/infra/.requests/` without re-uploading.
+request in `a2/infra/.requests/` without re-uploading. A rerun also waits on executions that
+are still running. Executions keep going if the laptop sleeps, but the chain only advances
+while it's awake; on macOS, prefix the command with `caffeinate -i`.
 
 ## Attempts and publication
 

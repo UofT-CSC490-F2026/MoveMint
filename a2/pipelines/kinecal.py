@@ -10,10 +10,12 @@ bucket (CC0, no account needed); the 86 GB of depth images are skipped.
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import http.client
 import logging
 from pathlib import Path
 import re
-from urllib.parse import urlencode
+import threading
+from urllib.parse import quote, urlencode, urlparse
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
@@ -110,12 +112,24 @@ def _checked(data, entry, name):
     return data
 
 
+_connections = threading.local()  # one kept-alive HTTPS connection per fetch thread
+
+
 def _get(key, attempts=3):
     for attempt in range(attempts):
+        connection = getattr(_connections, "value", None)
+        if connection is None:
+            connection = _connections.value = http.client.HTTPSConnection(urlparse(BUCKET_URL).netloc, timeout=60)
         try:
-            with urlopen(f"{BUCKET_URL}/{key}", timeout=60) as response:
-                return response.read()
-        except OSError:  # includes URLError; a changed object fails the checksum instead
+            connection.request("GET", "/" + quote(key))
+            response = connection.getresponse()
+            data = response.read()
+            if response.status != 200:
+                raise OSError(f"PhysioNet returned HTTP {response.status} for {key}")
+            return data
+        except (OSError, http.client.HTTPException):  # a changed object fails the checksum instead
+            connection.close()
+            _connections.value = None
             if attempt == attempts - 1:
                 raise
 
@@ -134,7 +148,7 @@ def fetch_inventory(inventory, register_bytes, root, *, workers=32):
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for done, _ in enumerate(pool.map(fetch, inventory["objects"]), 1):
-            if done % 5000 == 0:
+            if done % 1000 == 0 or done == len(inventory["objects"]):
                 LOGGER.info("Fetched %d/%d frames", done, len(inventory["objects"]))
     return root
 

@@ -362,8 +362,14 @@ def main(argv=None):
     with environment_storage(args.environment) as storage:
         if args.command == "run":
             from .chain import run_chain
+            from .s3_runtime import refresh_credentials
 
-            result = run_chain(aws_client("s3"), aws_client("stepfunctions"), storage, name=args.name,
+            def clients(refresh=False):
+                if refresh:
+                    refresh_credentials(storage.region)
+                return aws_client("s3"), aws_client("stepfunctions"), aws_client("logs")
+
+            result = run_chain(clients, storage, name=args.name,
                                sources=args.sources, silver_runs=args.silver_runs, previous_gold=args.previous_gold,
                                recipe=training_recipe(args), exercise_id=args.exercise or "sit_to_stand",
                                settings=lambda dataset: workflow_settings(dataset, args.environment))

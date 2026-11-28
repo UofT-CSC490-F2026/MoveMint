@@ -30,20 +30,38 @@ class S3(MemoryS3):
 class StepFunctions:
     """Executions finish on the first poll; a run listed in fail ends FAILED, others are accepted."""
 
-    def __init__(self, s3, fail=()):
+    def __init__(self, s3, fail=(), running=(), expire_once=False):
         self.s3, self.fail, self.started = s3, set(fail), []
+        self.running = [{"name": f"{run_id}-0000abcd", "executionArn": f"arn:{run_id}:{dataset}"}
+                        for run_id, dataset in running]
+        self.expire_once = expire_once
 
     def start_execution(self, stateMachineArn, name, input):
         request = json.loads(input)
         self.started.append(request["run_id"])
         return {"executionArn": f"arn:{request['run_id']}:{request['dataset']}"}
 
+    def get_paginator(self, name):
+        return SimpleNamespace(paginate=lambda **options: [{"executions": self.running}])
+
     def describe_execution(self, executionArn):
+        if self.expire_once:
+            self.expire_once = False
+            raise ClientError({"Error": {"Code": "ExpiredTokenException"}}, "DescribeExecution")
         _, run_id, dataset = executionArn.split(":")
         if run_id in self.fail:
             return {"status": "FAILED", "error": "States.TaskFailed"}
         self.s3.accept(run_id, dataset)
         return {"status": "SUCCEEDED"}
+
+
+class Logs:
+    def __init__(self, events=()):
+        self.events = list(events)
+
+    def get_paginator(self, name):
+        return SimpleNamespace(paginate=lambda logGroupName, startTime: [
+            {"events": [event for event in self.events if event["timestamp"] >= startTime]}])
 
 
 def request(run_id, dataset):
@@ -74,10 +92,56 @@ class ChainTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def run_chain(self, sfn, **options):
-        return chain.run_chain(self.s3, sfn, STORAGE, name="sts", recipe={"seed": 490},
-                               settings=lambda dataset: {"state_machine_arn": f"sm:{dataset}"},
-                               requests=Path(self.tmp.name), poll=0, sleep=lambda _: None, **options)
+    def run_chain(self, sfn, logs=None, **options):
+        self.refreshes = 0
+
+        def clients(refresh=False):
+            self.refreshes += refresh
+            return self.s3, sfn, logs or Logs()
+
+        return chain.run_chain(clients, STORAGE, name="sts", recipe={"seed": 490},
+                               settings=lambda dataset: {"state_machine_arn": f"sm:{dataset}", "log_group": "group"},
+                               requests=Path(self.tmp.name), poll=0, sleep=lambda _: None, now=lambda: 0, **options)
+
+    def test_credentials_that_stay_expired_stop_with_a_clear_error(self):
+        sfn = StepFunctions(self.s3)
+        sfn.describe_execution = lambda executionArn: (_ for _ in ()).throw(
+            ClientError({"Error": {"Code": "ExpiredTokenException"}}, "DescribeExecution"))
+        with self.assertRaisesRegex(RuntimeError, "aws login"):
+            self.run_chain(sfn, sources=["kinecal"])
+
+    def test_refresh_replaces_boto3s_cached_credentials(self):
+        from a2.infra.scripts import s3_runtime
+
+        fresh = {"AWS_ACCESS_KEY_ID": "new", "AWS_SECRET_ACCESS_KEY": "secret", "AWS_SESSION_TOKEN": "token",
+                 "AWS_REGION": "us-east-2", "AWS_DEFAULT_REGION": "us-east-2"}
+        with patch.dict("os.environ", {"AWS_ACCESS_KEY_ID": "old", "AWS_SECRET_ACCESS_KEY": "old"}), \
+                patch.object(s3_runtime, "credential_settings", return_value=fresh), \
+                patch.object(s3_runtime, "command_json", return_value={}):
+            import boto3
+
+            boto3.setup_default_session()
+            self.assertEqual(boto3.DEFAULT_SESSION.get_credentials().access_key, "old")
+            s3_runtime.refresh_credentials("us-east-2")
+            self.assertEqual(boto3.DEFAULT_SESSION.get_credentials().access_key, "new")
+
+    def test_worker_log_lines_are_printed_while_waiting(self):
+        logs = Logs([{"timestamp": 5, "logStreamName": "process/worker/abc", "message": "Fetched 1000/2000 frames\n"}])
+        with patch("builtins.print") as printed:
+            self.run_chain(StepFunctions(self.s3), logs=logs, sources=["kinecal"])
+        self.assertIn("  [process] Fetched 1000/2000 frames", [call.args[0] for call in printed.call_args_list])
+
+    def test_rerun_waits_on_a_running_execution_instead_of_starting_another(self):
+        sfn = StepFunctions(self.s3, running=[("sts-kinecal", "kinecal")])
+        self.run_chain(sfn, sources=["kinecal"])
+        self.assertEqual(sfn.started, ["gold-sts", "train-sts"])
+        self.assertNotIn("sts-kinecal", [run_id for run_id, _, _ in self.prepared])
+
+    def test_expired_credentials_are_renewed_while_waiting(self):
+        sfn = StepFunctions(self.s3, expire_once=True)
+        self.run_chain(sfn, sources=["kinecal"])
+        self.assertEqual(sfn.started, ["sts-kinecal", "gold-sts", "train-sts"])
+        self.assertGreater(self.refreshes, 6)  # each stage start and preparation, plus the expired poll
 
     def test_runs_silver_then_gold_then_training(self):
         sfn = StepFunctions(self.s3)
@@ -110,7 +174,8 @@ class ChainTests(unittest.TestCase):
     def test_names_and_sources_are_checked(self):
         sfn = StepFunctions(self.s3)
         with self.assertRaisesRegex(ValueError, "--name"):
-            chain.run_chain(self.s3, sfn, STORAGE, name="gold-x", sources=["kinecal"], recipe={}, settings=dict)
+            chain.run_chain(lambda refresh=False: (self.s3, sfn, Logs()), STORAGE, name="gold-x", sources=["kinecal"],
+                            recipe={}, settings=dict)
         with self.assertRaisesRegex(ValueError, "Sources"):
             self.run_chain(sfn, sources=[])
         self.s3.accept("sts-kinecal", "clinical")

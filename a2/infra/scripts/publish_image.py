@@ -8,6 +8,7 @@ import argparse
 import base64
 from datetime import datetime, timezone
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -21,9 +22,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=("clinical", "workflow"), default="clinical")
     parser.add_argument("--skip-build", action="store_true", help="Publish the existing local image for the selected target")
+    parser.add_argument("--repository", help="ECR repository URL, for machines without the foundation's local state")
     args = parser.parse_args(argv)
-    foundation = command_json("terraform", "-chdir=a2/infra/foundation", "output", "-json")
-    repository, region = (foundation[name]["value"] for name in ("repository_url", "region"))
+    if args.repository:
+        match = re.fullmatch(r"\d{12}\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com/[a-z0-9._/-]+", args.repository)
+        if not match:
+            parser.error("--repository must look like <account>.dkr.ecr.<region>.amazonaws.com/<name>")
+        repository, region = args.repository, match.group(1)
+    else:
+        foundation = command_json("terraform", "-chdir=a2/infra/foundation", "output", "-json")
+        repository, region = (foundation[name]["value"] for name in ("repository_url", "region"))
     registry, repository_name = repository.split("/", 1)
     tag = args.target + "-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]
     image = f"{repository}:{tag}"
