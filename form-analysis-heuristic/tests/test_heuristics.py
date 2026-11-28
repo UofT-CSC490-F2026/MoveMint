@@ -107,6 +107,42 @@ def test_accommodation_does_not_hide_another_problem():
     assert not second["accepted_with_accommodation"]
 
 
+def test_baseline_averages_three_reps_and_personalizes_first_attempt():
+    engine = FeedbackEngine()
+    baseline_values = iter(({"depth": .6, "extension": .1},
+                            {"depth": .9, "extension": .2},
+                            {"depth": 1.2, "extension": .3}))
+    engine.register("sit_to_stand", lambda *args: next(baseline_values),
+                    {"depth": ("Depth cue",), "extension": ("Extension cue",)})
+    profile = engine.baseline_profile([(recording(), rep(i)) for i in range(3)])
+    assert profile["rep_count"] == 3
+    assert profile["scores"] == pytest.approx({"depth": .9, "extension": .2})
+    engine.register("sit_to_stand", lambda *args: {"depth": 1., "extension": .25},
+                    {"depth": ("Depth cue",), "extension": ("Extension cue",)})
+    result = engine.evaluate(recording(), rep(), baseline=profile)
+    assert result["scores"] == pytest.approx({"depth": .1, "extension": .05})
+    assert result["selected"] is None
+    assert not result["accommodated"]
+    # Unclipped baseline/current measurements still detect worsening above 1.
+    engine.register("sit_to_stand", lambda *args: {"depth": 1.6, "extension": .25},
+                    {"depth": ("Depth cue",), "extension": ("Extension cue",)})
+    result = engine.evaluate(recording(), rep(1), baseline=profile)
+    assert result["scores"]["depth"] == .7
+    assert result["selected"] == "depth"
+    assert engine.evaluate(recording(), rep(2))["scores"]["depth"] == 1.
+
+
+def test_incomplete_baselines_do_not_relax_checks():
+    engine = FeedbackEngine()
+    assert engine.baseline_profile([(recording(), rep())])["rep_count"] == 0
+    engine.register("sit_to_stand", lambda *args: None, {})
+    assert engine.baseline_profile([(recording(), rep(i)) for i in range(3)])["rep_count"] == 0
+    values = iter(({"depth": .8, "heel_lift": .9}, {"depth": .7}, {"depth": .9}))
+    engine.register("sit_to_stand", lambda *args: next(values), {})
+    profile = engine.baseline_profile([(recording(), rep(i)) for i in range(3)])
+    assert profile["scores"] == pytest.approx({"depth": .8})
+
+
 def test_production_stream_skips_llm_and_attribution(tmp_path, monkeypatch):
     from a2.pipelines.frontend import land_payload
     from a2.pipelines.shared.config import FrontendConfig

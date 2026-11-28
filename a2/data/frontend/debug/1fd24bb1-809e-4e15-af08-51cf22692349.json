@@ -1,0 +1,3920 @@
+{
+  "session_id": "1fd24bb1-809e-4e15-af08-51cf22692349",
+  "recording_id": "frontend:pf66394cc064e1ee3:20261128T025736Z:1fd24bb1-809e-4e15-af08-51cf22692349",
+  "participant_id": "frontend:pf66394cc064e1ee3",
+  "camera_view": "front",
+  "timings_s": {
+    "land": 2.21,
+    "cache_lookup": 0.263702,
+    "silver": 21.13487,
+    "gold": 3.076334
+  },
+  "silver": {
+    "frames_received": 1908,
+    "frames_kept": 1908,
+    "frames_detected": 1908,
+    "detection_rate": 1.0,
+    "frames_dropped_duplicate_time": 0,
+    "frames_multi_or_no_pose": 0,
+    "frames_incomplete_landmarks": 0,
+    "duration_ms": 129552,
+    "median_fps": 15.6,
+    "max_frame_gap_ms": 145,
+    "pose_model_version": "tasks_vision_1.1.1|pose_landmarker_full"
+  },
+  "calibration": {
+    "calibration_version": "cal_v1",
+    "calibration_start_ms": 0,
+    "calibration_end_ms": 3000,
+    "n_frames": 40,
+    "frames_rejected_implausible": 0,
+    "visible_frac": 1.0,
+    "in_frame_frac": 1.0,
+    "motion_std_m": 0.013,
+    "calibration_status": "ok",
+    "camera_tilt_deg": 14.72,
+    "up_x": -0.018,
+    "up_y": -0.967,
+    "up_z": -0.253,
+    "thigh_length_m": 0.395,
+    "shank_length_m": 0.374,
+    "torso_length_m": 0.465,
+    "knee_stand_ref_deg": 160.878
+  },
+  "reps": [
+    {
+      "rep_index": 0,
+      "start_ms": 5664,
+      "end_ms": 8224,
+      "rep_duration_ms": 2560,
+      "start_posture": "standing",
+      "rise_duration_ms": 1749,
+      "knee_angle_min_deg": 85.872,
+      "knee_angle_max_deg": 172.004,
+      "knee_rom_deg": 86.132,
+      "hip_rom_deg": 101.74,
+      "trunk_lean_max_deg": 40.428,
+      "pelvis_rise_m": 0.365,
+      "knee_asymmetry_max_deg": 10.735,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 1.006,
+      "trunk_lean_delta_deg": 18.423,
+      "rep_duration_ratio_to_baseline": 0.833,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": false,
+        "probability_correct": null,
+        "needs_review": true,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.484046,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.008935
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": true,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": true
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 172.00442671181344,
+        "standing_hip_deg": 161.91304653730523,
+        "standing_trunk_lean_deg": 12.287321959342092,
+        "trunk_lateral_max_deg": 4.4421760551512985,
+        "rise_time_fraction": 0.6753906249999997,
+        "trunk_knee_peak_lag_fraction": -0.5445312499999997,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.5,
+        "pelvis_jerk_norm": 12.482900288465814,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.2999012060667738,
+        "foot_stagger_norm": 0.04072611048125901,
+        "foot_spacing_change_norm": 0.14037369936250224,
+        "left_knee_rom_deg": 91.03271850026796,
+        "left_knee_speed_norm": 8.130915753617844,
+        "left_knee_peak_time_fraction": 0.975390625,
+        "left_foot_angle_deg": 10.971358485680746,
+        "left_heel_rise_norm": 0.005736245973607446,
+        "left_arm_excursion_norm": 0.20531503225056913,
+        "left_hand_thigh_distance_norm": 0.299656657474712,
+        "right_knee_rom_deg": 80.82864534296755,
+        "right_knee_speed_norm": 7.847353138849809,
+        "right_knee_peak_time_fraction": 0.975390625,
+        "right_foot_angle_deg": 17.85919624009199,
+        "right_heel_rise_norm": 0.017499380663154956,
+        "right_arm_excursion_norm": 0.19431614539370715,
+        "right_hand_thigh_distance_norm": 0.47472255524558393
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 8161,
+          "end_ms": 8161,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 8161,
+          "end_ms": 8161,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 5696,
+          "end_ms": 5696,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 6432,
+          "end_ms": 6432,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 7776,
+          "end_ms": 7776,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 8161,
+          "end_ms": 8161,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 8161,
+          "end_ms": 8161,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 5904,
+          "end_ms": 5904,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 6240,
+          "end_ms": 6240,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 7552,
+          "end_ms": 7552,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 6096,
+          "end_ms": 6096,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 8161,
+          "end_ms": 8161,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 8161,
+          "end_ms": 8161,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 8161,
+          "end_ms": 8161,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 6432,
+          "end_ms": 8161,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 6432,
+          "end_ms": 8161,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 6432,
+          "end_ms": 8161,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 7984,
+          "end_ms": 7984,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 1,
+      "start_ms": 13216,
+      "end_ms": 16736,
+      "rep_duration_ms": 3520,
+      "start_posture": "standing",
+      "rise_duration_ms": 2048,
+      "knee_angle_min_deg": 89.395,
+      "knee_angle_max_deg": 164.02,
+      "knee_rom_deg": 74.625,
+      "hip_rom_deg": 75.238,
+      "trunk_lean_max_deg": 29.172,
+      "pelvis_rise_m": 0.319,
+      "knee_asymmetry_max_deg": 17.901,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.872,
+      "trunk_lean_delta_deg": 7.167,
+      "rep_duration_ratio_to_baseline": 1.146,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": true,
+        "probability_correct": null,
+        "needs_review": false,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.336514,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.190567
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 160.97148448300905,
+        "standing_hip_deg": 159.52923002754204,
+        "standing_trunk_lean_deg": 3.599484855631234,
+        "trunk_lateral_max_deg": 3.0104638436768747,
+        "rise_time_fraction": 0.6039772727272725,
+        "trunk_knee_peak_lag_fraction": 0.09545454545454503,
+        "knee_velocity_peak_count": 2.0,
+        "knee_pause_fraction": 0.5,
+        "pelvis_jerk_norm": 15.290707118032405,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.5209476890464468,
+        "foot_stagger_norm": 0.06107907607264295,
+        "foot_spacing_change_norm": 0.10545292976232848,
+        "left_knee_rom_deg": 81.89208835243699,
+        "left_knee_speed_norm": 8.89619154375232,
+        "left_knee_peak_time_fraction": 0.19517045454545487,
+        "left_foot_angle_deg": 13.819338556701188,
+        "left_heel_rise_norm": 0.12135970727819369,
+        "left_arm_excursion_norm": 0.1312752285400782,
+        "left_hand_thigh_distance_norm": 0.30048109713720234,
+        "right_knee_rom_deg": 69.72240164374685,
+        "right_knee_speed_norm": 11.067702895454325,
+        "right_knee_peak_time_fraction": 0.8133522727272731,
+        "right_foot_angle_deg": 15.494028517465344,
+        "right_heel_rise_norm": 0.14887424774197905,
+        "right_arm_excursion_norm": 0.1449964179402762,
+        "right_hand_thigh_distance_norm": 0.34037891509005314
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 13903,
+          "end_ms": 13903,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 13903,
+          "end_ms": 13903,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 15808,
+          "end_ms": 15808,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 14799,
+          "end_ms": 14799,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 15503,
+          "end_ms": 15503,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 16079,
+          "end_ms": 16079,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 16079,
+          "end_ms": 16079,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 13823,
+          "end_ms": 13823,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 15986,
+          "end_ms": 15986,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 14304,
+          "end_ms": 14304,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 14912,
+          "end_ms": 14912,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 13232,
+          "end_ms": 13391,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 13232,
+          "end_ms": 13391,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 13232,
+          "end_ms": 13391,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 14432,
+          "end_ms": 16558,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 14432,
+          "end_ms": 16558,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 14432,
+          "end_ms": 16558,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 16174,
+          "end_ms": 16174,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 2,
+      "start_ms": 20256,
+      "end_ms": 22240,
+      "rep_duration_ms": 1984,
+      "start_posture": "standing",
+      "rise_duration_ms": 1472,
+      "knee_angle_min_deg": 90.625,
+      "knee_angle_max_deg": 169.95,
+      "knee_rom_deg": 79.325,
+      "hip_rom_deg": 85.145,
+      "trunk_lean_max_deg": 31.271,
+      "pelvis_rise_m": 0.348,
+      "knee_asymmetry_max_deg": 10.056,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.926,
+      "trunk_lean_delta_deg": 9.266,
+      "rep_duration_ratio_to_baseline": 0.646,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": false,
+        "probability_correct": null,
+        "needs_review": true,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.361352,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.0
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": true,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": true
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 169.95037982475694,
+        "standing_hip_deg": 158.9317762674185,
+        "standing_trunk_lean_deg": 14.743735252863718,
+        "trunk_lateral_max_deg": 3.336425088158197,
+        "rise_time_fraction": 0.7258064516129039,
+        "trunk_knee_peak_lag_fraction": -0.5806451612903231,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.6086956521739131,
+        "pelvis_jerk_norm": 12.450952509168745,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.6489074951289446,
+        "foot_stagger_norm": 0.05178043064637861,
+        "foot_spacing_change_norm": 0.103952668797162,
+        "left_knee_rom_deg": 82.05670979887265,
+        "left_knee_speed_norm": 6.637493571144461,
+        "left_knee_peak_time_fraction": 0.01612903225806453,
+        "left_foot_angle_deg": 12.904866427135559,
+        "left_heel_rise_norm": 0.1115480272079902,
+        "left_arm_excursion_norm": 0.14613049044274054,
+        "left_hand_thigh_distance_norm": 0.2471841364805104,
+        "right_knee_rom_deg": 76.76782606008935,
+        "right_knee_speed_norm": 6.90718202803858,
+        "right_knee_peak_time_fraction": 0.01612903225806453,
+        "right_foot_angle_deg": 18.62503950545645,
+        "right_heel_rise_norm": 0.045098002630999195,
+        "right_arm_excursion_norm": 0.18053624943813348,
+        "right_hand_thigh_distance_norm": 0.4341596261545715
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 20288,
+          "end_ms": 20288,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 20288,
+          "end_ms": 20288,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 21024,
+          "end_ms": 21024,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 21327,
+          "end_ms": 21327,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 21151,
+          "end_ms": 21151,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 20288,
+          "end_ms": 20288,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 20288,
+          "end_ms": 20288,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 21695,
+          "end_ms": 21695,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 20623,
+          "end_ms": 20623,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 21791,
+          "end_ms": 21791,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 20447,
+          "end_ms": 20447,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 20288,
+          "end_ms": 20288,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 20288,
+          "end_ms": 20288,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 20288,
+          "end_ms": 20288,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 20752,
+          "end_ms": 22192,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 20752,
+          "end_ms": 22192,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 20752,
+          "end_ms": 22192,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 20688,
+          "end_ms": 20688,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 3,
+      "start_ms": 26144,
+      "end_ms": 29024,
+      "rep_duration_ms": 2880,
+      "start_posture": "standing",
+      "rise_duration_ms": 512,
+      "knee_angle_min_deg": 87.219,
+      "knee_angle_max_deg": 164.323,
+      "knee_rom_deg": 77.103,
+      "hip_rom_deg": 71.127,
+      "trunk_lean_max_deg": 29.448,
+      "pelvis_rise_m": 0.317,
+      "knee_asymmetry_max_deg": 15.568,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.9,
+      "trunk_lean_delta_deg": 7.443,
+      "rep_duration_ratio_to_baseline": 0.938,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": true,
+        "probability_correct": null,
+        "needs_review": false,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.293488,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.182103
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 162.52398749812244,
+        "standing_hip_deg": 156.99154853062987,
+        "standing_trunk_lean_deg": 7.660561093145122,
+        "trunk_lateral_max_deg": 3.374998548124243,
+        "rise_time_fraction": 0.18333333333333288,
+        "trunk_knee_peak_lag_fraction": 0.10000000000000009,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.2222222222222222,
+        "pelvis_jerk_norm": 14.284704821075652,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.4653005481966077,
+        "foot_stagger_norm": 0.045179972184815675,
+        "foot_spacing_change_norm": 0.14961076503361412,
+        "left_knee_rom_deg": 83.08487950460822,
+        "left_knee_speed_norm": 9.840014945714428,
+        "left_knee_peak_time_fraction": 0.8722222222222225,
+        "left_foot_angle_deg": 17.777862467346857,
+        "left_heel_rise_norm": 0.20172909978192766,
+        "left_arm_excursion_norm": 0.14583038235145343,
+        "left_hand_thigh_distance_norm": 0.27445412351828086,
+        "right_knee_rom_deg": 70.90444129445713,
+        "right_knee_speed_norm": 9.318045437802294,
+        "right_knee_peak_time_fraction": 0.8722222222222225,
+        "right_foot_angle_deg": 20.35605525671733,
+        "right_heel_rise_norm": 0.1191983926446965,
+        "right_arm_excursion_norm": 0.23039449091649095,
+        "right_hand_thigh_distance_norm": 0.36419020176011985
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 28656,
+          "end_ms": 28656,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 28656,
+          "end_ms": 28656,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 28351,
+          "end_ms": 28351,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 28479,
+          "end_ms": 28479,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 27871,
+          "end_ms": 27871,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 28656,
+          "end_ms": 28656,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 28656,
+          "end_ms": 28656,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 28479,
+          "end_ms": 28479,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 28687,
+          "end_ms": 28687,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 28270,
+          "end_ms": 28270,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 27263,
+          "end_ms": 27263,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 28882,
+          "end_ms": 29023,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 28882,
+          "end_ms": 29023,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 28882,
+          "end_ms": 29023,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 28416,
+          "end_ms": 28944,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 28416,
+          "end_ms": 28944,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 28416,
+          "end_ms": 28944,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 28687,
+          "end_ms": 28687,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 4,
+      "start_ms": 31904,
+      "end_ms": 34720,
+      "rep_duration_ms": 2816,
+      "start_posture": "standing",
+      "rise_duration_ms": 1024,
+      "knee_angle_min_deg": 101.399,
+      "knee_angle_max_deg": 163.288,
+      "knee_rom_deg": 61.888,
+      "hip_rom_deg": 69.432,
+      "trunk_lean_max_deg": 27.015,
+      "pelvis_rise_m": 0.31,
+      "knee_asymmetry_max_deg": 7.203,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.723,
+      "trunk_lean_delta_deg": 5.01,
+      "rep_duration_ratio_to_baseline": 0.917,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": true,
+        "probability_correct": null,
+        "needs_review": false,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.34085,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.0
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 161.27512408484094,
+        "standing_hip_deg": 149.36839453333252,
+        "standing_trunk_lean_deg": 9.755693840509426,
+        "trunk_lateral_max_deg": 4.203326203078169,
+        "rise_time_fraction": 0.36967329545454436,
+        "trunk_knee_peak_lag_fraction": 0.0,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.1875,
+        "pelvis_jerk_norm": 13.974784088672683,
+        "standing_sway_norm": null,
+        "stance_width_norm": 2.383571217364818,
+        "foot_stagger_norm": 0.01880334157497262,
+        "foot_spacing_change_norm": 0.4226197848645052,
+        "left_knee_rom_deg": 59.985451282080476,
+        "left_knee_speed_norm": 6.444033610509656,
+        "left_knee_peak_time_fraction": 0.8462357954545452,
+        "left_foot_angle_deg": 10.275610979737799,
+        "left_heel_rise_norm": 0.0274663328799071,
+        "left_arm_excursion_norm": 0.15342060115752906,
+        "left_hand_thigh_distance_norm": 0.0349423939063091,
+        "right_knee_rom_deg": 64.78384285138807,
+        "right_knee_speed_norm": 6.481958593094454,
+        "right_knee_peak_time_fraction": 0.8231534090909096,
+        "right_foot_angle_deg": 17.58430907821822,
+        "right_heel_rise_norm": 0.1627371407260172,
+        "right_arm_excursion_norm": 0.16420706894139342,
+        "right_hand_thigh_distance_norm": 0.17076309057713962
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 34287,
+          "end_ms": 34287,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 34287,
+          "end_ms": 34287,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 32143,
+          "end_ms": 32143,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 33183,
+          "end_ms": 33183,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 33487,
+          "end_ms": 33487,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 34222,
+          "end_ms": 34222,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 34222,
+          "end_ms": 34222,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 33119,
+          "end_ms": 33119,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 33248,
+          "end_ms": 33248,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 33582,
+          "end_ms": 33582,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 33312,
+          "end_ms": 33312,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 31934,
+          "end_ms": 32016,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 31934,
+          "end_ms": 32016,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 31934,
+          "end_ms": 32016,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 33582,
+          "end_ms": 34623,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 33582,
+          "end_ms": 34623,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 33582,
+          "end_ms": 34623,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 34656,
+          "end_ms": 34656,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 5,
+      "start_ms": 37408,
+      "end_ms": 39968,
+      "rep_duration_ms": 2560,
+      "start_posture": "standing",
+      "rise_duration_ms": 448,
+      "knee_angle_min_deg": 127.099,
+      "knee_angle_max_deg": 159.678,
+      "knee_rom_deg": 32.579,
+      "hip_rom_deg": 36.368,
+      "trunk_lean_max_deg": 9.934,
+      "pelvis_rise_m": 0.238,
+      "knee_asymmetry_max_deg": 24.831,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.38,
+      "trunk_lean_delta_deg": -12.071,
+      "rep_duration_ratio_to_baseline": 0.833,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": false,
+        "probability_correct": null,
+        "needs_review": true,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "generated",
+          "source": "heuristic",
+          "summary": "If comfortable, try returning a little closer to the chair.",
+          "scores": {
+            "extension": 0.558204,
+            "depth": 0.566612,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.491483
+          },
+          "selected": "depth",
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "selected",
+          "accommodation_starts_next_rep": "depth"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 158.51734543772454,
+        "standing_hip_deg": 143.99263469588462,
+        "standing_trunk_lean_deg": 8.374678422322841,
+        "trunk_lateral_max_deg": 5.009641592193606,
+        "rise_time_fraction": 0.16875000000000084,
+        "trunk_knee_peak_lag_fraction": -0.06953124999999893,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.14285714285714285,
+        "pelvis_jerk_norm": 13.561754412755196,
+        "standing_sway_norm": null,
+        "stance_width_norm": 3.278739786512536,
+        "foot_stagger_norm": 0.06242566728508081,
+        "foot_spacing_change_norm": 0.3979534161788129,
+        "left_knee_rom_deg": 35.04975330298663,
+        "left_knee_speed_norm": 7.896674753471219,
+        "left_knee_peak_time_fraction": 0.9128906249999985,
+        "left_foot_angle_deg": 11.369112792636178,
+        "left_heel_rise_norm": 0.09126454905970575,
+        "left_arm_excursion_norm": 0.200869020034691,
+        "left_hand_thigh_distance_norm": 0.39820920231172896,
+        "right_knee_rom_deg": 33.26779059162331,
+        "right_knee_speed_norm": 7.536833975187816,
+        "right_knee_peak_time_fraction": 0.8824218750000001,
+        "right_foot_angle_deg": 16.611079871084964,
+        "right_heel_rise_norm": 0.005534407740617392,
+        "right_arm_excursion_norm": 0.17207278221596886,
+        "right_hand_thigh_distance_norm": 0.3423706380446204
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 39745,
+          "end_ms": 39745,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 39745,
+          "end_ms": 39745,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 37855,
+          "end_ms": 37855,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 39567,
+          "end_ms": 39567,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 39263,
+          "end_ms": 39263,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 39667,
+          "end_ms": 39667,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 39667,
+          "end_ms": 39667,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 37458,
+          "end_ms": 37458,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 38095,
+          "end_ms": 38095,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 39439,
+          "end_ms": 39439,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 38735,
+          "end_ms": 38735,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 37458,
+          "end_ms": 37728,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 37458,
+          "end_ms": 37728,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 37458,
+          "end_ms": 37728,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 39503,
+          "end_ms": 39935,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 39503,
+          "end_ms": 39935,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 39503,
+          "end_ms": 39935,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 39667,
+          "end_ms": 39667,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 6,
+      "start_ms": 40032,
+      "end_ms": 45664,
+      "rep_duration_ms": 5632,
+      "start_posture": "standing",
+      "rise_duration_ms": 768,
+      "knee_angle_min_deg": 113.285,
+      "knee_angle_max_deg": 163.406,
+      "knee_rom_deg": 50.12,
+      "hip_rom_deg": 45.799,
+      "trunk_lean_max_deg": 13.647,
+      "pelvis_rise_m": 0.229,
+      "knee_asymmetry_max_deg": 14.821,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.585,
+      "trunk_lean_delta_deg": -8.358,
+      "rep_duration_ratio_to_baseline": 1.833,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": false,
+        "probability_correct": null,
+        "needs_review": true,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.704124,
+            "depth": 0.266812,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.032378
+          },
+          "selected": null,
+          "accommodated": [
+            "extension",
+            "depth"
+          ],
+          "model": null,
+          "accepted_with_accommodation": true,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": true
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 162.19133169170476,
+        "standing_hip_deg": 139.35646052133342,
+        "standing_trunk_lean_deg": 11.357280836785344,
+        "trunk_lateral_max_deg": 3.8817343909496915,
+        "rise_time_fraction": 0.1363636363636365,
+        "trunk_knee_peak_lag_fraction": 0.03728693181818197,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.07692307692307693,
+        "pelvis_jerk_norm": 18.17383490966863,
+        "standing_sway_norm": 0.05141244410161028,
+        "stance_width_norm": 4.3365197562478865,
+        "foot_stagger_norm": 0.09639264332987096,
+        "foot_spacing_change_norm": 0.24955576957473213,
+        "left_knee_rom_deg": 48.53895062482373,
+        "left_knee_speed_norm": 13.702086731437989,
+        "left_knee_peak_time_fraction": 0.9032315340909097,
+        "left_foot_angle_deg": 29.903323181677624,
+        "left_heel_rise_norm": 0.15929607873773183,
+        "left_arm_excursion_norm": null,
+        "left_hand_thigh_distance_norm": null,
+        "right_knee_rom_deg": 52.00512880938706,
+        "right_knee_speed_norm": 12.830255752699847,
+        "right_knee_peak_time_fraction": 0.8945312500000008,
+        "right_foot_angle_deg": 30.474037369184927,
+        "right_heel_rise_norm": 0.11703159427508583,
+        "right_arm_excursion_norm": 0.3477347145149483,
+        "right_hand_thigh_distance_norm": 0.4049916808028593
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 45119,
+          "end_ms": 45119,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 45119,
+          "end_ms": 45119,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 42720,
+          "end_ms": 42720,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 45070,
+          "end_ms": 45070,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 45070,
+          "end_ms": 45070,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 42802,
+          "end_ms": 42802,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 42015,
+          "end_ms": 42015,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 44399,
+          "end_ms": 44399,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 40207,
+          "end_ms": 40207,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 45343,
+          "end_ms": 45647,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 45343,
+          "end_ms": 45647,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 45343,
+          "end_ms": 45647,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 44815,
+          "end_ms": 45583,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 44815,
+          "end_ms": 45583,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 44815,
+          "end_ms": 45583,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_sway_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 45343,
+          "end_ms": 45647,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 44911,
+          "end_ms": 44911,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 7,
+      "start_ms": 53792,
+      "end_ms": 56544,
+      "rep_duration_ms": 2752,
+      "start_posture": "standing",
+      "rise_duration_ms": 585,
+      "knee_angle_min_deg": 96.343,
+      "knee_angle_max_deg": 166.519,
+      "knee_rom_deg": 70.176,
+      "hip_rom_deg": 67.228,
+      "trunk_lean_max_deg": 27.859,
+      "pelvis_rise_m": 0.296,
+      "knee_asymmetry_max_deg": 7.491,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.82,
+      "trunk_lean_delta_deg": 5.853,
+      "rep_duration_ratio_to_baseline": 0.896,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": false,
+        "probability_correct": null,
+        "needs_review": true,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.378413,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.0
+          },
+          "selected": null,
+          "accommodated": [
+            "extension",
+            "depth"
+          ],
+          "model": null,
+          "accepted_with_accommodation": true,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": true
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 166.51922641418935,
+        "standing_hip_deg": 159.51348202249488,
+        "standing_trunk_lean_deg": 7.394074648256957,
+        "trunk_lateral_max_deg": 2.9115567754150145,
+        "rise_time_fraction": 0.23183139534883654,
+        "trunk_knee_peak_lag_fraction": 0.11010174418604811,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.09090909090909091,
+        "pelvis_jerk_norm": 13.685285043265907,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.6769758055984954,
+        "foot_stagger_norm": 0.02285260417417327,
+        "foot_spacing_change_norm": 0.10360915541324088,
+        "left_knee_rom_deg": 74.47407004786636,
+        "left_knee_speed_norm": 6.35044547816261,
+        "left_knee_peak_time_fraction": 0.9015261627906983,
+        "left_foot_angle_deg": 10.746337823890714,
+        "left_heel_rise_norm": 0.10045461748684342,
+        "left_arm_excursion_norm": 0.15200590269832373,
+        "left_hand_thigh_distance_norm": 0.24772090978865666,
+        "right_knee_rom_deg": 65.57719012765068,
+        "right_knee_speed_norm": 7.459288050324504,
+        "right_knee_peak_time_fraction": 0.8659156976744171,
+        "right_foot_angle_deg": 14.36159765936251,
+        "right_heel_rise_norm": 0.04281400807845184,
+        "right_arm_excursion_norm": 0.12027094210185552,
+        "right_hand_thigh_distance_norm": 0.42217034263166325
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 56273,
+          "end_ms": 56273,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 56273,
+          "end_ms": 56273,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 55712,
+          "end_ms": 55712,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 55439,
+          "end_ms": 55439,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 55775,
+          "end_ms": 55775,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 56175,
+          "end_ms": 56175,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 56175,
+          "end_ms": 56175,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 54592,
+          "end_ms": 54592,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 55232,
+          "end_ms": 55232,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 54448,
+          "end_ms": 54448,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 55439,
+          "end_ms": 55439,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 56478,
+          "end_ms": 56478,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 56478,
+          "end_ms": 56478,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 56478,
+          "end_ms": 56478,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 55840,
+          "end_ms": 56478,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 55840,
+          "end_ms": 56478,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 55840,
+          "end_ms": 56478,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 56320,
+          "end_ms": 56320,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 8,
+      "start_ms": 59680,
+      "end_ms": 62240,
+      "rep_duration_ms": 2560,
+      "start_posture": "standing",
+      "rise_duration_ms": 1105,
+      "knee_angle_min_deg": 82.594,
+      "knee_angle_max_deg": 164.276,
+      "knee_rom_deg": 81.682,
+      "hip_rom_deg": 81.231,
+      "trunk_lean_max_deg": 34.137,
+      "pelvis_rise_m": 0.325,
+      "knee_asymmetry_max_deg": 6.728,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.954,
+      "trunk_lean_delta_deg": 12.132,
+      "rep_duration_ratio_to_baseline": 0.833,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": false,
+        "probability_correct": null,
+        "needs_review": true,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.496382,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.0
+          },
+          "selected": null,
+          "accommodated": [
+            "extension",
+            "depth"
+          ],
+          "model": null,
+          "accepted_with_accommodation": true,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": true
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 161.036386669005,
+        "standing_hip_deg": 151.0281100100423,
+        "standing_trunk_lean_deg": 15.757414674699888,
+        "trunk_lateral_max_deg": 5.761656943286719,
+        "rise_time_fraction": 0.4179687500000001,
+        "trunk_knee_peak_lag_fraction": 0.16914062499999993,
+        "knee_velocity_peak_count": 2.0,
+        "knee_pause_fraction": 0.13333333333333333,
+        "pelvis_jerk_norm": 13.790495928638874,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.7006414441242959,
+        "foot_stagger_norm": 0.026239527610395545,
+        "foot_spacing_change_norm": 0.08793330028733212,
+        "left_knee_rom_deg": 84.1731340847786,
+        "left_knee_speed_norm": 5.199065599324059,
+        "left_knee_peak_time_fraction": 0.15585937500000036,
+        "left_foot_angle_deg": 13.785474080806258,
+        "left_heel_rise_norm": 0.12775294564577394,
+        "left_arm_excursion_norm": 0.10747159437214034,
+        "left_hand_thigh_distance_norm": 0.2027789477921626,
+        "right_knee_rom_deg": 77.16665386157041,
+        "right_knee_speed_norm": 5.239053422797732,
+        "right_knee_peak_time_fraction": 0.13124999999999942,
+        "right_foot_angle_deg": 15.913071107729067,
+        "right_heel_rise_norm": 0.09838938773082948,
+        "right_arm_excursion_norm": 0.1125782838519073,
+        "right_hand_thigh_distance_norm": 0.47429315426926216
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 60079,
+          "end_ms": 60079,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 60079,
+          "end_ms": 60079,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 60975,
+          "end_ms": 60975,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 61121,
+          "end_ms": 61121,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 60975,
+          "end_ms": 60975,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 60016,
+          "end_ms": 60016,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 60016,
+          "end_ms": 60016,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 61647,
+          "end_ms": 61647,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 61216,
+          "end_ms": 61216,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 60879,
+          "end_ms": 60879,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 61888,
+          "end_ms": 61888,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 62095,
+          "end_ms": 62191,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 62095,
+          "end_ms": 62191,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 62095,
+          "end_ms": 62191,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 61121,
+          "end_ms": 62191,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 61121,
+          "end_ms": 62191,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 61121,
+          "end_ms": 62191,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 60351,
+          "end_ms": 60351,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 9,
+      "start_ms": 65888,
+      "end_ms": 69280,
+      "rep_duration_ms": 3392,
+      "start_posture": "standing",
+      "rise_duration_ms": 1105,
+      "knee_angle_min_deg": 100.166,
+      "knee_angle_max_deg": 163.004,
+      "knee_rom_deg": 62.837,
+      "hip_rom_deg": 60.763,
+      "trunk_lean_max_deg": 24.851,
+      "pelvis_rise_m": 0.316,
+      "knee_asymmetry_max_deg": 12.99,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.734,
+      "trunk_lean_delta_deg": 2.846,
+      "rep_duration_ratio_to_baseline": 1.104,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": true,
+        "probability_correct": null,
+        "needs_review": false,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.310938,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.006324
+          },
+          "selected": null,
+          "accommodated": [
+            "extension",
+            "depth"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 162.08685682895657,
+        "standing_hip_deg": 150.25909253275336,
+        "standing_trunk_lean_deg": 12.716566949818425,
+        "trunk_lateral_max_deg": 1.793156135486609,
+        "rise_time_fraction": 0.3260613207547154,
+        "trunk_knee_peak_lag_fraction": -0.06161556603773679,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.5,
+        "pelvis_jerk_norm": 14.033908367847031,
+        "standing_sway_norm": 0.12353052417201532,
+        "stance_width_norm": 1.7848671156117308,
+        "foot_stagger_norm": 0.043216750128897106,
+        "foot_spacing_change_norm": 0.09466942301249848,
+        "left_knee_rom_deg": 66.3832761710393,
+        "left_knee_speed_norm": 7.879017946997689,
+        "left_knee_peak_time_fraction": 0.745283018867922,
+        "left_foot_angle_deg": 21.40043137160893,
+        "left_heel_rise_norm": 0.16987714607082183,
+        "left_arm_excursion_norm": 0.24457787223624308,
+        "left_hand_thigh_distance_norm": 1.514653149230556,
+        "right_knee_rom_deg": 59.197082721813075,
+        "right_knee_speed_norm": 10.288350852159065,
+        "right_knee_peak_time_fraction": 0.745283018867922,
+        "right_foot_angle_deg": 23.134494966932017,
+        "right_heel_rise_norm": 0.13097843558089717,
+        "right_arm_excursion_norm": 0.29327132559619545,
+        "right_hand_thigh_distance_norm": 1.6446951214197931
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 68416,
+          "end_ms": 68416,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 68416,
+          "end_ms": 68416,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 68031,
+          "end_ms": 68031,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 67232,
+          "end_ms": 67232,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 69184,
+          "end_ms": 69184,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 68416,
+          "end_ms": 68416,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 68416,
+          "end_ms": 68416,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 67071,
+          "end_ms": 67071,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 67330,
+          "end_ms": 67330,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 68847,
+          "end_ms": 68847,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 67839,
+          "end_ms": 67839,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 68607,
+          "end_ms": 69184,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 68607,
+          "end_ms": 69184,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 68607,
+          "end_ms": 69184,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 68078,
+          "end_ms": 69184,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 68078,
+          "end_ms": 69184,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 68078,
+          "end_ms": 69184,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_sway_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 68607,
+          "end_ms": 69184,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 68545,
+          "end_ms": 68545,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "free",
+      "arm_support_type": null
+    },
+    {
+      "rep_index": 10,
+      "start_ms": 73312,
+      "end_ms": 75552,
+      "rep_duration_ms": 2240,
+      "start_posture": "standing",
+      "rise_duration_ms": 1408,
+      "knee_angle_min_deg": 106.525,
+      "knee_angle_max_deg": 164.862,
+      "knee_rom_deg": 58.337,
+      "hip_rom_deg": 62.763,
+      "trunk_lean_max_deg": 29.336,
+      "pelvis_rise_m": 0.258,
+      "knee_asymmetry_max_deg": 10.795,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.681,
+      "trunk_lean_delta_deg": 7.331,
+      "rep_duration_ratio_to_baseline": 0.729,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": true,
+        "probability_correct": null,
+        "needs_review": false,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.318431,
+            "depth": 0.007302,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.0
+          },
+          "selected": null,
+          "accommodated": [
+            "extension",
+            "depth"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 162.72037312124348,
+        "standing_hip_deg": 148.4536005882254,
+        "standing_trunk_lean_deg": 10.621174890285076,
+        "trunk_lateral_max_deg": 1.7507514666668984,
+        "rise_time_fraction": 0.6638392857142833,
+        "trunk_knee_peak_lag_fraction": -0.37053571428571347,
+        "knee_velocity_peak_count": 2.0,
+        "knee_pause_fraction": 0.36,
+        "pelvis_jerk_norm": 12.87663383299298,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.7026884448991668,
+        "foot_stagger_norm": 0.03686429981035547,
+        "foot_spacing_change_norm": 0.13064701253989655,
+        "left_knee_rom_deg": 59.88482330372899,
+        "left_knee_speed_norm": 7.049406752894415,
+        "left_knee_peak_time_fraction": 0.7348214285714288,
+        "left_foot_angle_deg": 17.989429305742064,
+        "left_heel_rise_norm": 0.2866501480813005,
+        "left_arm_excursion_norm": null,
+        "left_hand_thigh_distance_norm": null,
+        "right_knee_rom_deg": 56.601349590983986,
+        "right_knee_speed_norm": 6.5960012777380905,
+        "right_knee_peak_time_fraction": 0.7348214285714288,
+        "right_foot_angle_deg": 20.27365507500067,
+        "right_heel_rise_norm": 0.14013048149564772,
+        "right_arm_excursion_norm": null,
+        "right_hand_thigh_distance_norm": null
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 74958,
+          "end_ms": 74958,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 74958,
+          "end_ms": 74958,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 74048,
+          "end_ms": 74048,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 74958,
+          "end_ms": 74958,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 74958,
+          "end_ms": 74958,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 73823,
+          "end_ms": 73823,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 74558,
+          "end_ms": 74558,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 73342,
+          "end_ms": 73406,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 73342,
+          "end_ms": 73406,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 73342,
+          "end_ms": 73406,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 74048,
+          "end_ms": 75535,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 74048,
+          "end_ms": 75535,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 74048,
+          "end_ms": 75535,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 74623,
+          "end_ms": 74623,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": null,
+      "arm_support_type": null
+    },
+    {
+      "rep_index": 11,
+      "start_ms": 82080,
+      "end_ms": 83552,
+      "rep_duration_ms": 1472,
+      "start_posture": "standing",
+      "rise_duration_ms": 448,
+      "knee_angle_min_deg": 123.285,
+      "knee_angle_max_deg": 166.827,
+      "knee_rom_deg": 43.542,
+      "hip_rom_deg": 61.991,
+      "trunk_lean_max_deg": 34.804,
+      "pelvis_rise_m": 0.166,
+      "knee_asymmetry_max_deg": 12.133,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.509,
+      "trunk_lean_delta_deg": 12.799,
+      "rep_duration_ratio_to_baseline": 0.479,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": false,
+        "probability_correct": null,
+        "needs_review": true,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "generated",
+          "source": "heuristic",
+          "summary": "Please ease back toward your seated position.",
+          "scores": {
+            "extension": 0.277004,
+            "depth": 0.539855,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.162887
+          },
+          "selected": "depth",
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "selected"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 164.16263778559744,
+        "standing_hip_deg": 153.6910592921233,
+        "standing_trunk_lean_deg": 14.589210119702171,
+        "trunk_lateral_max_deg": 6.693375722469765,
+        "rise_time_fraction": 0.31589673913042743,
+        "trunk_knee_peak_lag_fraction": 0.0,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.0,
+        "pelvis_jerk_norm": 11.15424238119389,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.7485556326012257,
+        "foot_stagger_norm": 0.047107869546305414,
+        "foot_spacing_change_norm": 0.09461706728535282,
+        "left_knee_rom_deg": 45.77904406576616,
+        "left_knee_speed_norm": 4.952840765595323,
+        "left_knee_peak_time_fraction": 0.8254076086956545,
+        "left_foot_angle_deg": 17.756356500234574,
+        "left_heel_rise_norm": 0.13426202175303703,
+        "left_arm_excursion_norm": 0.10931092174374825,
+        "left_hand_thigh_distance_norm": 0.45444752732523863,
+        "right_knee_rom_deg": 35.14217206718905,
+        "right_knee_speed_norm": 5.255716161942864,
+        "right_knee_peak_time_fraction": 0.7832880434782649,
+        "right_foot_angle_deg": 19.120627175355136,
+        "right_heel_rise_norm": 0.13940365310330535,
+        "right_arm_excursion_norm": 0.055341304740916225,
+        "right_hand_thigh_distance_norm": 0.5623761332429718
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 83295,
+          "end_ms": 83295,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 83295,
+          "end_ms": 83295,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 82752,
+          "end_ms": 82752,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 83295,
+          "end_ms": 83295,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 83022,
+          "end_ms": 83022,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 83233,
+          "end_ms": 83233,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 83233,
+          "end_ms": 83233,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 82815,
+          "end_ms": 82815,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 83295,
+          "end_ms": 83295,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 83022,
+          "end_ms": 83022,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 83124,
+          "end_ms": 83124,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 83487,
+          "end_ms": 83487,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 83487,
+          "end_ms": 83487,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 83487,
+          "end_ms": 83487,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 83022,
+          "end_ms": 83487,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 83022,
+          "end_ms": 83487,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 83022,
+          "end_ms": 83487,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 83022,
+          "end_ms": 83022,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 12,
+      "start_ms": 90464,
+      "end_ms": 91680,
+      "rep_duration_ms": 1216,
+      "start_posture": "standing",
+      "rise_duration_ms": 455,
+      "knee_angle_min_deg": 118.867,
+      "knee_angle_max_deg": 165.442,
+      "knee_rom_deg": 46.574,
+      "hip_rom_deg": 65.989,
+      "trunk_lean_max_deg": 33.7,
+      "pelvis_rise_m": 0.198,
+      "knee_asymmetry_max_deg": 9.092,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.544,
+      "trunk_lean_delta_deg": 11.695,
+      "rep_duration_ratio_to_baseline": 0.396,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": true,
+        "probability_correct": null,
+        "needs_review": false,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.305037,
+            "depth": 0.293381,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.018928
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 163.16920452613837,
+        "standing_hip_deg": 151.5772503054365,
+        "standing_trunk_lean_deg": 16.210412947428022,
+        "trunk_lateral_max_deg": 4.77936271102997,
+        "rise_time_fraction": 0.366776315789472,
+        "trunk_knee_peak_lag_fraction": 0.0,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.125,
+        "pelvis_jerk_norm": 9.886676253755084,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.8519044226351575,
+        "foot_stagger_norm": 0.034795293613165905,
+        "foot_spacing_change_norm": 0.09651379054021404,
+        "left_knee_rom_deg": 50.994179924144404,
+        "left_knee_speed_norm": 3.9751981328499344,
+        "left_knee_peak_time_fraction": 0.7886513157894763,
+        "left_foot_angle_deg": 12.658672504036629,
+        "left_heel_rise_norm": 0.0,
+        "left_arm_excursion_norm": 0.0878866130740124,
+        "left_hand_thigh_distance_norm": 0.47444797878997297,
+        "right_knee_rom_deg": 43.45278151222534,
+        "right_knee_speed_norm": 3.8853985304551624,
+        "right_knee_peak_time_fraction": 0.7368421052631585,
+        "right_foot_angle_deg": 20.469174623591428,
+        "right_heel_rise_norm": 0.1329511804553902,
+        "right_arm_excursion_norm": 0.08426335166589367,
+        "right_hand_thigh_distance_norm": 0.44267128093207536
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 91423,
+          "end_ms": 91423,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 91423,
+          "end_ms": 91423,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 90481,
+          "end_ms": 90481,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 90849,
+          "end_ms": 90849,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 91151,
+          "end_ms": 91151,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 91360,
+          "end_ms": 91360,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 91360,
+          "end_ms": 91360,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 90783,
+          "end_ms": 90783,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 91217,
+          "end_ms": 91217,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 91217,
+          "end_ms": 91217,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 91360,
+          "end_ms": 91360,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 91599,
+          "end_ms": 91663,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 91599,
+          "end_ms": 91663,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 91599,
+          "end_ms": 91663,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 91217,
+          "end_ms": 91663,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 91217,
+          "end_ms": 91663,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 91217,
+          "end_ms": 91663,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 91217,
+          "end_ms": 91217,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 13,
+      "start_ms": 94944,
+      "end_ms": 96480,
+      "rep_duration_ms": 1536,
+      "start_posture": "standing",
+      "rise_duration_ms": 512,
+      "knee_angle_min_deg": 96.676,
+      "knee_angle_max_deg": 165.171,
+      "knee_rom_deg": 68.495,
+      "hip_rom_deg": 78.506,
+      "trunk_lean_max_deg": 32.746,
+      "pelvis_rise_m": 0.273,
+      "knee_asymmetry_max_deg": 8.515,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.8,
+      "trunk_lean_delta_deg": 10.741,
+      "rep_duration_ratio_to_baseline": 0.5,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": true,
+        "probability_correct": null,
+        "needs_review": false,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.285955,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.0
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 165.1310039631523,
+        "standing_hip_deg": 155.68742295576214,
+        "standing_trunk_lean_deg": 11.336790647250698,
+        "trunk_lateral_max_deg": 2.3896860426873823,
+        "rise_time_fraction": 0.3749999999999957,
+        "trunk_knee_peak_lag_fraction": 0.15559895833333615,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.1,
+        "pelvis_jerk_norm": 11.11861546980835,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.7686853443694335,
+        "foot_stagger_norm": 0.05959859546654009,
+        "foot_spacing_change_norm": 0.08458862979991609,
+        "left_knee_rom_deg": 70.67568353943645,
+        "left_knee_speed_norm": 4.834919844834762,
+        "left_knee_peak_time_fraction": 0.8124999999999938,
+        "left_foot_angle_deg": 15.495305297887192,
+        "left_heel_rise_norm": 0.02853571548735978,
+        "left_arm_excursion_norm": 0.07271241657602744,
+        "left_hand_thigh_distance_norm": 0.38011426320232045,
+        "right_knee_rom_deg": 67.58962313406948,
+        "right_knee_speed_norm": 4.885517963310617,
+        "right_knee_peak_time_fraction": 0.770182291666662,
+        "right_foot_angle_deg": 20.69230474761605,
+        "right_heel_rise_norm": 0.11882455039292572,
+        "right_arm_excursion_norm": 0.12770954445142968,
+        "right_hand_thigh_distance_norm": 0.2521083373707656
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 96192,
+          "end_ms": 96192,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 96192,
+          "end_ms": 96192,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 95152,
+          "end_ms": 95152,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 95295,
+          "end_ms": 95295,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 95759,
+          "end_ms": 95759,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 96127,
+          "end_ms": 96127,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 96127,
+          "end_ms": 96127,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 96127,
+          "end_ms": 96127,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 95663,
+          "end_ms": 95663,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 95582,
+          "end_ms": 95582,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 95855,
+          "end_ms": 95855,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 94964,
+          "end_ms": 94964,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 94964,
+          "end_ms": 94964,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 94964,
+          "end_ms": 94964,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 95855,
+          "end_ms": 96431,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 95855,
+          "end_ms": 96431,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 95855,
+          "end_ms": 96431,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 95855,
+          "end_ms": 95855,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 14,
+      "start_ms": 98976,
+      "end_ms": 101728,
+      "rep_duration_ms": 2752,
+      "start_posture": "standing",
+      "rise_duration_ms": 1152,
+      "knee_angle_min_deg": 95.062,
+      "knee_angle_max_deg": 164.08,
+      "knee_rom_deg": 69.018,
+      "hip_rom_deg": 72.515,
+      "trunk_lean_max_deg": 24.646,
+      "pelvis_rise_m": 0.335,
+      "knee_asymmetry_max_deg": 5.316,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.806,
+      "trunk_lean_delta_deg": 2.641,
+      "rep_duration_ratio_to_baseline": 0.896,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": true,
+        "probability_correct": null,
+        "needs_review": false,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.317896,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.0
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 161.4258621445099,
+        "standing_hip_deg": 152.97663913211238,
+        "standing_trunk_lean_deg": 6.329746229386258,
+        "trunk_lateral_max_deg": 3.7607633735219292,
+        "rise_time_fraction": 0.4127906976744222,
+        "trunk_knee_peak_lag_fraction": 0.023619186046510803,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.3888888888888889,
+        "pelvis_jerk_norm": 13.272746955136016,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.8690120756754753,
+        "foot_stagger_norm": 0.021587614218898807,
+        "foot_spacing_change_norm": 0.29593583590948824,
+        "left_knee_rom_deg": 71.42070627455509,
+        "left_knee_speed_norm": 7.26193508962145,
+        "left_knee_peak_time_fraction": 0.37172965116278933,
+        "left_foot_angle_deg": 12.345466156280231,
+        "left_heel_rise_norm": 0.09051035909814158,
+        "left_arm_excursion_norm": 0.3930073133899267,
+        "left_hand_thigh_distance_norm": 0.41854712086266344,
+        "right_knee_rom_deg": 66.83541259686439,
+        "right_knee_speed_norm": 6.826662585970428,
+        "right_knee_peak_time_fraction": 0.7848837209302314,
+        "right_foot_angle_deg": 18.30589584639104,
+        "right_heel_rise_norm": 0.15316362114416512,
+        "right_arm_excursion_norm": 0.3667265401841698,
+        "right_hand_thigh_distance_norm": 0.3569690211130156
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 99999,
+          "end_ms": 99999,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 99999,
+          "end_ms": 99999,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 100735,
+          "end_ms": 100735,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 101631,
+          "end_ms": 101631,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 100800,
+          "end_ms": 100800,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 101136,
+          "end_ms": 101136,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 101136,
+          "end_ms": 101136,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 101232,
+          "end_ms": 101232,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 101631,
+          "end_ms": 101631,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 100863,
+          "end_ms": 100863,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 100192,
+          "end_ms": 100192,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 99024,
+          "end_ms": 99151,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 99024,
+          "end_ms": 99151,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 99024,
+          "end_ms": 99151,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 100463,
+          "end_ms": 101599,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 100463,
+          "end_ms": 101599,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 100463,
+          "end_ms": 101599,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 101232,
+          "end_ms": 101232,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 15,
+      "start_ms": 106528,
+      "end_ms": 108960,
+      "rep_duration_ms": 2432,
+      "start_posture": "standing",
+      "rise_duration_ms": 1024,
+      "knee_angle_min_deg": 90.68,
+      "knee_angle_max_deg": 165.386,
+      "knee_rom_deg": 74.706,
+      "hip_rom_deg": 73.394,
+      "trunk_lean_max_deg": 26.09,
+      "pelvis_rise_m": 0.313,
+      "knee_asymmetry_max_deg": 11.621,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.872,
+      "trunk_lean_delta_deg": 4.085,
+      "rep_duration_ratio_to_baseline": 0.792,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": true,
+        "probability_correct": null,
+        "needs_review": false,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.313531,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.0
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 163.896794322887,
+        "standing_hip_deg": 145.6934326587944,
+        "standing_trunk_lean_deg": 14.123018342290905,
+        "trunk_lateral_max_deg": 4.121930169383987,
+        "rise_time_fraction": 0.41488486842105277,
+        "trunk_knee_peak_lag_fraction": 0.08552631578947303,
+        "knee_velocity_peak_count": 2.0,
+        "knee_pause_fraction": 0.13333333333333333,
+        "pelvis_jerk_norm": 12.97421566621106,
+        "standing_sway_norm": null,
+        "stance_width_norm": 2.47146285124727,
+        "foot_stagger_norm": 0.04973220566783226,
+        "foot_spacing_change_norm": 0.04517964379406091,
+        "left_knee_rom_deg": 78.48634714891863,
+        "left_knee_speed_norm": 4.278291222971488,
+        "left_knee_peak_time_fraction": 0.15707236842104885,
+        "left_foot_angle_deg": 16.443610526900738,
+        "left_heel_rise_norm": 0.10733923635119519,
+        "left_arm_excursion_norm": 0.16023212462813508,
+        "left_hand_thigh_distance_norm": 0.22401020070730987,
+        "right_knee_rom_deg": 72.66429108962888,
+        "right_knee_speed_norm": 4.9872265666733,
+        "right_knee_peak_time_fraction": 0.7105263157894715,
+        "right_foot_angle_deg": 21.760741894500246,
+        "right_heel_rise_norm": 0.10017753624523947,
+        "right_arm_excursion_norm": 0.13915910173169782,
+        "right_hand_thigh_distance_norm": 0.26281826771422995
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 106910,
+          "end_ms": 106910,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 106910,
+          "end_ms": 106910,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 107886,
+          "end_ms": 107886,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 107886,
+          "end_ms": 107886,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 107759,
+          "end_ms": 107759,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 108256,
+          "end_ms": 108256,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 108256,
+          "end_ms": 108256,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 106975,
+          "end_ms": 106975,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 107952,
+          "end_ms": 107952,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 107823,
+          "end_ms": 107823,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 107424,
+          "end_ms": 107424,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 106544,
+          "end_ms": 106606,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 106544,
+          "end_ms": 106606,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 106544,
+          "end_ms": 106606,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 107886,
+          "end_ms": 108895,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 107886,
+          "end_ms": 108895,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 107886,
+          "end_ms": 108895,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 107007,
+          "end_ms": 107007,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 16,
+      "start_ms": 113120,
+      "end_ms": 115296,
+      "rep_duration_ms": 2176,
+      "start_posture": "standing",
+      "rise_duration_ms": 1280,
+      "knee_angle_min_deg": 99.075,
+      "knee_angle_max_deg": 163.158,
+      "knee_rom_deg": 64.083,
+      "hip_rom_deg": 67.217,
+      "trunk_lean_max_deg": 28.3,
+      "pelvis_rise_m": 0.274,
+      "knee_asymmetry_max_deg": 11.422,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.748,
+      "trunk_lean_delta_deg": 6.295,
+      "rep_duration_ratio_to_baseline": 0.708,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": false,
+        "probability_correct": null,
+        "needs_review": true,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.360292,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.0
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": true,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": true
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 162.32410713953908,
+        "standing_hip_deg": 147.61891772206974,
+        "standing_trunk_lean_deg": 10.978268053066312,
+        "trunk_lateral_max_deg": 2.435669878737652,
+        "rise_time_fraction": 0.5882352941176475,
+        "trunk_knee_peak_lag_fraction": 0.02987132352941072,
+        "knee_velocity_peak_count": 2.0,
+        "knee_pause_fraction": 0.36363636363636365,
+        "pelvis_jerk_norm": 12.052403124515696,
+        "standing_sway_norm": null,
+        "stance_width_norm": 2.423392959166301,
+        "foot_stagger_norm": 0.04227869257101333,
+        "foot_spacing_change_norm": 0.0971969647373084,
+        "left_knee_rom_deg": 68.15917406242531,
+        "left_knee_speed_norm": 5.251936390559072,
+        "left_knee_peak_time_fraction": 0.8079044117647037,
+        "left_foot_angle_deg": 15.519867861110166,
+        "left_heel_rise_norm": 0.059634137862839984,
+        "left_arm_excursion_norm": 0.2092679531613314,
+        "left_hand_thigh_distance_norm": 0.23619700304154478,
+        "right_knee_rom_deg": 60.160142771574314,
+        "right_knee_speed_norm": 6.017559022898099,
+        "right_knee_peak_time_fraction": 0.7784926470588182,
+        "right_foot_angle_deg": 19.656466379240456,
+        "right_heel_rise_norm": 0.06856794108877029,
+        "right_arm_excursion_norm": 0.1082350064514564,
+        "right_hand_thigh_distance_norm": 0.25945054023154573
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 114878,
+          "end_ms": 114878,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 114878,
+          "end_ms": 114878,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 113872,
+          "end_ms": 113872,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 113727,
+          "end_ms": 113727,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 113998,
+          "end_ms": 113998,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 114814,
+          "end_ms": 114814,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 114814,
+          "end_ms": 114814,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 113471,
+          "end_ms": 113471,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 114303,
+          "end_ms": 114303,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 114542,
+          "end_ms": 114542,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 114303,
+          "end_ms": 114303,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 113140,
+          "end_ms": 113263,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 113140,
+          "end_ms": 113263,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 113140,
+          "end_ms": 113263,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 113935,
+          "end_ms": 115215,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 113935,
+          "end_ms": 115215,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 113935,
+          "end_ms": 115215,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 114943,
+          "end_ms": 114943,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    },
+    {
+      "rep_index": 17,
+      "start_ms": 122080,
+      "end_ms": 124704,
+      "rep_duration_ms": 2624,
+      "start_posture": "standing",
+      "rise_duration_ms": 1856,
+      "knee_angle_min_deg": 93.876,
+      "knee_angle_max_deg": 166.557,
+      "knee_rom_deg": 72.681,
+      "hip_rom_deg": 74.763,
+      "trunk_lean_max_deg": 34.154,
+      "pelvis_rise_m": 0.307,
+      "knee_asymmetry_max_deg": 13.803,
+      "signal_leg": "both",
+      "detection_rate": 1.0,
+      "is_usable": true,
+      "exclusion_reason": null,
+      "knee_rom_ratio_to_baseline": 0.849,
+      "trunk_lean_delta_deg": 12.149,
+      "rep_duration_ratio_to_baseline": 0.854,
+      "assessment": {
+        "status": "assessed",
+        "predicted_correct": true,
+        "probability_correct": null,
+        "needs_review": false,
+        "exercise_id": "sit_to_stand",
+        "baseline_used": false,
+        "assessment_basis": "heuristic_without_baseline",
+        "classifier_status": "skipped_missing_baseline",
+        "exercise": {
+          "id": "sit_to_stand",
+          "name": "Sit to stand"
+        },
+        "heuristic_feedback": {
+          "status": "local",
+          "source": "heuristic",
+          "summary": "",
+          "scores": {
+            "extension": 0.342836,
+            "depth": 0.0,
+            "trunk_lean": 0.0,
+            "asymmetry": 0.126478
+          },
+          "selected": null,
+          "accommodated": [
+            "extension"
+          ],
+          "model": null,
+          "accepted_with_accommodation": false,
+          "reason": "below_threshold"
+        },
+        "accepted_with_accommodation": false
+      },
+      "movement_measurements": {
+        "standing_knee_deg": 165.08186940717206,
+        "standing_hip_deg": 153.56540231697903,
+        "standing_trunk_lean_deg": 9.390231552539081,
+        "trunk_lateral_max_deg": 5.92576589351071,
+        "rise_time_fraction": 0.7065548780487856,
+        "trunk_knee_peak_lag_fraction": -0.603277439024395,
+        "knee_velocity_peak_count": 1.0,
+        "knee_pause_fraction": 0.5862068965517241,
+        "pelvis_jerk_norm": 14.038551025600611,
+        "standing_sway_norm": null,
+        "stance_width_norm": 1.9337532386061227,
+        "foot_stagger_norm": 0.062218897426349444,
+        "foot_spacing_change_norm": 0.05543344870078808,
+        "left_knee_rom_deg": 79.25184907530095,
+        "left_knee_speed_norm": 8.458215414373313,
+        "left_knee_peak_time_fraction": 0.8898628048780518,
+        "left_foot_angle_deg": 11.924882389662613,
+        "left_heel_rise_norm": 0.12088793205492385,
+        "left_arm_excursion_norm": 0.11385812707997989,
+        "left_hand_thigh_distance_norm": 0.265778323892689,
+        "right_knee_rom_deg": 65.98856099588932,
+        "right_knee_speed_norm": 7.788787611857037,
+        "right_knee_peak_time_fraction": 0.8898628048780518,
+        "right_foot_angle_deg": 14.022884829336583,
+        "right_heel_rise_norm": 0.023448682356758233,
+        "right_arm_excursion_norm": 0.15351346879592837,
+        "right_hand_thigh_distance_norm": 0.3189403466474405
+      },
+      "movement_events": [
+        {
+          "feature": "left_knee_speed_norm",
+          "side": "left",
+          "start_ms": 124415,
+          "end_ms": 124415,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_knee_peak_time_fraction",
+          "side": "left",
+          "start_ms": 124415,
+          "end_ms": 124415,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_heel_rise_norm",
+          "side": "left",
+          "start_ms": 123215,
+          "end_ms": 123215,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_arm_excursion_norm",
+          "side": "left",
+          "start_ms": 123710,
+          "end_ms": 123710,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "left_hand_thigh_distance_norm",
+          "side": "left",
+          "start_ms": 123374,
+          "end_ms": 123374,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_speed_norm",
+          "side": "right",
+          "start_ms": 124415,
+          "end_ms": 124415,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_knee_peak_time_fraction",
+          "side": "right",
+          "start_ms": 124415,
+          "end_ms": 124415,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_heel_rise_norm",
+          "side": "right",
+          "start_ms": 123135,
+          "end_ms": 123135,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_arm_excursion_norm",
+          "side": "right",
+          "start_ms": 124350,
+          "end_ms": 124350,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "right_hand_thigh_distance_norm",
+          "side": "right",
+          "start_ms": 123215,
+          "end_ms": 123215,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "trunk_lateral_max_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 122496,
+          "end_ms": 122496,
+          "kind": "measurement_extremum"
+        },
+        {
+          "feature": "standing_knee_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 124623,
+          "end_ms": 124686,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_hip_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 124623,
+          "end_ms": 124686,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "standing_trunk_lean_deg",
+          "side": "both_or_unresolved",
+          "start_ms": 124623,
+          "end_ms": 124686,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "rise_time_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 122832,
+          "end_ms": 124686,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_pause_fraction",
+          "side": "both_or_unresolved",
+          "start_ms": 122832,
+          "end_ms": 124686,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "knee_velocity_peak_count",
+          "side": "both_or_unresolved",
+          "start_ms": 122832,
+          "end_ms": 124686,
+          "kind": "measurement_interval"
+        },
+        {
+          "feature": "foot_spacing_change_norm",
+          "side": "both_or_unresolved",
+          "start_ms": 123310,
+          "end_ms": 123310,
+          "kind": "measurement_extremum"
+        }
+      ],
+      "arm_position": "hands_support",
+      "arm_support_type": "thighs"
+    }
+  ],
+  "baseline": {
+    "participant_id": "frontend:pf66394cc064e1ee3",
+    "exercise_id": "sit_to_stand",
+    "baseline_version": "bl_v1",
+    "baseline_method": "first_n_reps",
+    "n_reps_used": 3,
+    "knee_rom_ref_deg": 85.626,
+    "knee_rom_max_ref_deg": 87.575,
+    "hip_rom_ref_deg": 82.26,
+    "trunk_lean_ref_deg": 22.005,
+    "knee_asymmetry_ref_deg": 16.764,
+    "rep_duration_ref_ms": 3072
+  },
+  "sessions_in_run": 6,
+  "paths": {
+    "landed": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\landing\\pf66394cc064e1ee3\\1fd24bb1-809e-4e15-af08-51cf22692349.json",
+    "silver_run": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\.processing-cache\\a5232182c59c15f4f9a63827417b7c492da72627eaed3308d578b0b42ca0e079\\3fc33f4287264308b086ee2d026e9dcd\\silver\\silver-20261128T025951Z-5cbc7d04",
+    "session_calibrations": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\gold\\frontend-gold-4523cfda7e7040689e5680959bcd39e9\\session_calibrations.parquet",
+    "session_rep_features": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\gold\\frontend-gold-4523cfda7e7040689e5680959bcd39e9\\session_rep_features.parquet",
+    "movement_features": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\gold\\frontend-gold-4523cfda7e7040689e5680959bcd39e9\\movement_features.parquet",
+    "arm_positions": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\gold\\frontend-gold-4523cfda7e7040689e5680959bcd39e9\\arm_positions.parquet",
+    "rep_baselines": "C:\\Users\\allyr\\OneDrive\\Documents\\UofT\\Year 4\\movemint 2\\MoveMint\\a2\\data\\frontend\\gold\\frontend-gold-4523cfda7e7040689e5680959bcd39e9\\rep_baselines.parquet"
+  },
+  "form_analysis": {
+    "status": "ready",
+    "model_input_version": "form_without_duration_v1",
+    "untrained_features": [],
+    "error": null,
+    "reference_reps_required": 0,
+    "joint_flag_threshold": 0.5,
+    "llm_enabled": false,
+    "feedback_mode": "heuristic",
+    "fast_live_enabled": true,
+    "reference_reps_used": 0,
+    "reference_scope": "participant_and_camera_view",
+    "reference_arm_status": "unclear",
+    "baseline_used": false,
+    "assessment_basis": "heuristic_without_baseline"
+  },
+  "processing_cache": {
+    "hits": 5,
+    "misses": 1,
+    "version": "c28dbd7bae1073bc4a3438b209a08ba73ad1af5c3570d8a09bf050927a136bf8"
+  }
+}

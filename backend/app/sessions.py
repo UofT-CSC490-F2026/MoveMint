@@ -39,6 +39,8 @@ class SessionProcessor:
         self.cache = SessionProcessingCache(Path(config.gold_uri).parent / ".processing-cache", config.gold_uri)
         self.lock = threading.Lock()
         self.debug_dir = Path(config.gold_uri).parent / "debug"
+        from .live_inference import LiveInference
+        self.live_inference = LiveInference(self)
 
     def process(self, body, *, history_sessions=None, reference_sessions=None):
         """Returns (HTTPStatus, response body, payload) for one posted payload.
@@ -59,7 +61,9 @@ class SessionProcessor:
                 timings.update(measured)
                 summary = summarize(payload, landed, silver_run, gold_paths, timings,
                                     analysis=self.analysis, llm=False, sources_override=sources,
-                                    reference_sessions=reference_sessions)
+                                    reference_sessions=reference_sessions,
+                                    heuristic_baseline=self.live_inference.heuristic_baseline(payload, reference_sessions)
+                                    if self.analysis is not None and getattr(self.analysis, "heuristics", None) is not None else None)
                 summary["processing_cache"] = counts
 
             except FileExistsError as exc:
@@ -93,14 +97,27 @@ class SessionProcessor:
         if self.analysis is not None:
             self.analysis.feedback_runtime.close()
 
-    def preview(self, body, *, history_sessions, reference_sessions):
+    def preview(self, body, *, history_sessions, reference_sessions, validated_payload=None):
         """Yield assessments, then validated coaching, without landing or saving a partial set.
 
         History uses the durable cache. Each changing snapshot and its derived tables
         are temporary, so live previews cannot poison a baseline or grow that cache.
         """
-        payload = json.loads(body)
-        validate_payload(payload)
+        payload = validated_payload if validated_payload is not None else json.loads(body)
+        if validated_payload is None:
+            validate_payload(payload)
+        if self.analysis is not None and self.analysis.fast_live_enabled:
+            summary = self.live_inference.preview(payload, reference_sessions=reference_sessions)
+            LOGGER.info("Fast coaching: session=%s frames=%d new_status=%s reps=%s timings=%s",
+                        payload["session_id"], len(payload["frames"]), summary["attempt_status"],
+                        [r["assessment"]["status"] for r in summary["reps"]], summary["timings_s"])
+            yield {"type": "snapshot", "summary": summary}
+            latest = summary["reps"][-1] if summary["reps"] else None
+            if latest is not None and "heuristic_feedback" in latest["assessment"]:
+                yield {"type": "rep_feedback", "rep_index": latest["rep_index"],
+                       "feedback": latest["assessment"]["heuristic_feedback"]}
+            yield {"type": "complete", "summary": summary}
+            return
         with TemporaryDirectory(prefix="movemint-coaching-") as directory:
             root = Path(directory)
             current = land_payload(body, str(root / "landing"))
@@ -114,7 +131,9 @@ class SessionProcessor:
                     [*history, current], current, gold_uri=root / "gold", current_cache=transient,
                     reference_sessions=reference_sessions)
                 summary = summarize(payload, current, silver, gold, timings, analysis=self.analysis,
-                                    sources_override=sources, reference_sessions=reference_sessions)
+                                    sources_override=sources, reference_sessions=reference_sessions,
+                                    heuristic_baseline=self.live_inference.heuristic_baseline(payload, reference_sessions)
+                                    if self.analysis is not None and getattr(self.analysis, "heuristics", None) is not None else None)
             summary.pop("paths", None)  # temporary files are private and expire with this request
             summary["processing_cache"] = counts
             summary["timings_s"]["assessment"] = round(time.perf_counter() - started, 6)

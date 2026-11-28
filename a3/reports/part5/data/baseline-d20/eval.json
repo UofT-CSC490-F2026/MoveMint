@@ -1,0 +1,13 @@
+{
+  "tag": "baseline-d20-s42",
+  "stage": "eval",
+  "command": ["uv", "run", "torchrun", "--standalone", "--nproc_per_node=1", "-m", "--", "scripts.base_eval", "--model-tag=baseline-d20-s42", "--eval=bpb", "--device-batch-size=16", "--run=baseline-d20-s42-eval", "--wandb-group=baseline"],
+  "gpu": "H100:1",
+  "num_gpus": 1,
+  "split_tokens": 20971520,
+  "step": 4980,
+  "train_bpb": 0.742439,
+  "val_bpb": 0.741233,
+  "wandb_run": "https://wandb.ai/erinskim-university-of-toronto/nanochat/runs/62n6ncob",
+  "core_source": "baseline-d20-s42_004980.csv"
+}

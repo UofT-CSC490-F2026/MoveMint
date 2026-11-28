@@ -1,0 +1,10 @@
+{
+  "tag": "baseline-d20-s42",
+  "requested_gpu": "H100:8",
+  "reported_gpu_model": "NVIDIA H200",
+  "num_gpus": 8,
+  "requested_gpu_source": "a3/nanochat_modal.py GPU_PRETRAIN = \"H100:8\" at launch",
+  "reported_gpu_source": "W&B run System Hardware: GPU count 8, GPU type NVIDIA H200",
+  "wandb_run": "https://wandb.ai/erinskim-university-of-toronto/nanochat/runs/14or0x40",
+  "command": "-m scripts.base_train --depth=20 --target-param-data-ratio=12 --device-batch-size=32 --seed=42 --model-tag=baseline-d20-s42 --run=baseline-d20-s42 --wandb-group=baseline --save-every=1000 --fp8"
+}

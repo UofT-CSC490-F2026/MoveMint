@@ -93,7 +93,7 @@ describe("live coaching", () => {
     await vi.advanceTimersByTimeAsync(150);
     await vi.advanceTimersByTimeAsync(20000);
     expect(options.signal.aborted).toBe(false);
-    expect(onState).not.toHaveBeenCalled();
+    expect(onState).toHaveBeenLastCalledWith(expect.objectContaining({ status: "checking" }));
     const rep = { rep_index: 0, assessment: { status: "assessed", predicted_correct: true } };
     options.onEvent({ type: "snapshot", summary: { form_analysis: { status: "ready" }, reps: [rep] } });
     expect(onAssessment).toHaveBeenCalledWith(rep);
@@ -112,6 +112,26 @@ describe("live coaching", () => {
     attempt(coach);
     await vi.advanceTimersByTimeAsync(150 + ASSESSMENT_TIMEOUT_MS);
     expect(onState).toHaveBeenLastCalledWith(expect.objectContaining({ status: "unavailable", reason: "assessment_timeout" }));
+    coach.close();
+  });
+
+  it("retries an empty completed response with fresh frames and explains a persistent empty result", async () => {
+    vi.useFakeTimers();
+    let version = 0;
+    const onState = vi.fn();
+    const request = vi.fn(async (_, { onEvent }) => {
+      onEvent({ type: "snapshot", summary: { reps: [], attempt_status: "awaiting_completed_rep" } });
+      onEvent({ type: "complete", summary: {} });
+    });
+    const coach = createLiveCoaching({ request, onCue() {}, onState });
+    coach.submit(() => ({ version: version++ }));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(request).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(request.mock.calls.map(([payload]) => payload.version)).toEqual([0, 1, 2]);
+    expect(onState).toHaveBeenLastCalledWith(expect.objectContaining({ status: "assessment_blocked", reason: "no_completed_rep" }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(request).toHaveBeenCalledTimes(3);
     coach.close();
   });
 
@@ -164,7 +184,8 @@ describe("live coaching", () => {
       subscribe(fn) { listener = fn; return () => {}; } };
     const spoken = vi.spyOn(window.speechSynthesis, "speak");
     render(<MemoryRouter><LiveSession exercise={{ id: "sit_to_stand", name: "Sit to stand", kind: "reps" }}
-      target={{ reps: 10 }} camera={camera} onFinish={() => {}} onUnwell={() => {}} onManual={() => {}} coaching /></MemoryRouter>);
+      target={{ reps: 10 }} camera={camera} referenceSessionId="chosen-reference"
+      onFinish={() => {}} onUnwell={() => {}} onManual={() => {}} coaching /></MemoryRouter>);
     await act(() => vi.advanceTimersByTimeAsync(5000));
     const feed = (ms, knee) => act(() => {
       const end = now + ms;
@@ -175,6 +196,7 @@ describe("live coaching", () => {
     feed(700, 170);
     await act(() => vi.advanceTimersByTimeAsync(150));
     expect(stream).toHaveBeenCalledOnce();
+    expect(stream.mock.calls[0][0].reference_session_id).toBe("chosen-reference");
     expect(screen.getByText("0 of 10")).toBeInTheDocument();
     act(() => options.onEvent({ type: "snapshot", summary: { form_analysis: { status: "ready" }, reps: [
       { rep_index: 0, end_ms: 4000, assessment: { status: "assessed", predicted_correct: false, needs_review: true } },

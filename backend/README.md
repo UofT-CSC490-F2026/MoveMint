@@ -268,8 +268,23 @@ evaluation; no model is retrained or replaced automatically. Set `OPENAI_API_KEY
 stays on hold. A missing key affects generated coaching language; it does not disable the local
 classifier. Incorrect attempts remain on hold until a later attempt passes classification.
 
-For local geometric feedback, set `FORM_FEEDBACK_MODE=heuristic` in the backend process environment
-and restart it. This disables LLM feedback and model attribution, retaining the correctness classifier.
+For local geometric feedback, set `FORM_FEEDBACK_MODE=heuristic` in `form-analysis-model/.env`
+and restart the backend. Process environment variables override this file. This disables LLM feedback
+and model attribution, retaining the correctness classifier. Set `FORM_FAST_LIVE_ENABLED=true` in
+the same file to process live reps in memory with cached calibration/reference features and incremental
+uploads. It requires heuristic mode. Full session uploads still use the durable pipeline. Set it to
+`false` to restore the original live preprocessing path.
+If sit-to-stand has no usable movement baseline in heuristic mode, geometric checks determine feedback
+and rep acceptance directly. The baseline-relative classifier is skipped and no probability is reported.
+Today, live coaching, saving results, and recording uploads permit this fallback. Standing camera
+calibration and tracking-quality checks remain required. With usable references, classification remains active.
+The patient session now offers optional reference recording before the exercise starts.
+`POST /api/reference-sessions` saves the patient's own capture, checks three usable reps with the
+demo's reference-eligibility rules, and returns `baselineCheck`. These recordings are tagged in
+`Session.summary.reference_capture`; they create no workout result and do not approve a clinician
+baseline. Coaching and session uploads accept an optional `reference_session_id`, verified against
+the authenticated patient, exercise, camera view, and successful capture check. If none is explicitly
+selected, clinician-approved references take priority, then the latest usable patient capture.
 The frontend uses the same stream and voice flow. `FORM_HEURISTIC_THRESHOLD=0.35` controls cue
 sensitivity. After three selections for an issue, it is accommodated for the next
 `FORM_HEURISTIC_ACCOMMODATION_REPS=5` completed reps. When all above-threshold issues are accommodated,

@@ -2,6 +2,7 @@
 
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from statistics import mean
 import os
 import random
 from threading import Lock
@@ -26,24 +27,51 @@ class Config:
             raise ValueError("Heuristic adaptation and cache limits must be positive")
 
     @classmethod
-    def from_env(cls):
-        return cls(threshold=float(os.getenv("FORM_HEURISTIC_THRESHOLD", ".35")),
-                   accommodation_reps=int(os.getenv("FORM_HEURISTIC_ACCOMMODATION_REPS", "5")))
+    def from_env(cls, environ=None):
+        env = os.environ if environ is None else environ
+        return cls(threshold=float(env.get("FORM_HEURISTIC_THRESHOLD", ".35")),
+                   accommodation_reps=int(env.get("FORM_HEURISTIC_ACCOMMODATION_REPS", "5")))
 
 
 class FeedbackEngine:
     def __init__(self, config=None, *, choose=random.choice):
         self.config = config or Config.from_env()
         self.choose = choose
-        self.exercises = {"sit_to_stand": (sit_to_stand.measure, sit_to_stand.RESPONSES)}
+        self.exercises = {"sit_to_stand": (self._measure_sit_to_stand, sit_to_stand.RESPONSES)}
         self.sessions = OrderedDict()
         self.lock = Lock()
 
     def register(self, exercise_id, measure, responses):
-        """measure(rep_frames, calibration_frames, camera_view) returns scores in [0,1]."""
+        """measure(rep_frames, calibration_frames, camera_view) returns nonnegative deviations."""
         self.exercises[exercise_id] = (measure, responses)
 
-    def evaluate(self, payload, rep):
+    @staticmethod
+    def _measure_sit_to_stand(frames, standing, view):
+        # Subtract the personal baseline before clipping, so severe deviations
+        # do not all saturate at 1 and conceal further deterioration.
+        return sit_to_stand.measure(frames, standing, view, score_limit=None)
+
+    def measure_rep(self, payload, rep):
+        exercise = self.exercises.get(payload["exercise_id"])
+        if exercise is None:
+            return None
+        calibration = payload.get("calibration") or {}
+        frames = [f for f in payload["frames"] if rep["start_ms"] <= f["t_ms"] <= rep["end_ms"]]
+        standing = [f for f in payload["frames"] if calibration.get("start_ms", 0) <= f["t_ms"] < calibration.get("end_ms", 0)]
+        return exercise[0](frames, standing, payload.get("camera_view"))
+
+    def baseline_profile(self, recordings):
+        """Average three independently measured reference reps; omit incomplete checks."""
+        if len(recordings) != 3:
+            return {"rep_count": 0, "scores": {}}
+        measured = [self.measure_rep(payload, rep) for payload, rep in recordings]
+        if any(not scores for scores in measured):
+            return {"rep_count": 0, "scores": {}}
+        common = set.intersection(*(set(scores) for scores in measured))
+        return {"rep_count": 3,
+                "scores": {name: mean(scores[name] for scores in measured) for name in sorted(common)}}
+
+    def evaluate(self, payload, rep, *, baseline=None):
         assessment = rep.get("assessment", {})
         result = {"status": "local", "source": "heuristic", "summary": "", "scores": {},
                   "selected": None, "accommodated": [], "model": None}
@@ -52,7 +80,8 @@ class FeedbackEngine:
         exercise = payload["exercise_id"]
         if exercise not in self.exercises:
             return {**result, "reason": "unsupported_exercise"}
-        key = (payload["participant_id"], payload["session_id"], exercise)
+        offsets = (baseline or {}).get("scores", {}) if (baseline or {}).get("rep_count") == 3 else {}
+        key = (payload["participant_id"], payload["session_id"], exercise, tuple(sorted(offsets.items())))
         with self.lock:
             now = monotonic()
             for old in list(self.sessions):
@@ -67,13 +96,12 @@ class FeedbackEngine:
             rep_id = (rep["rep_index"], rep["start_ms"], rep["end_ms"])
             if rep_id in state["results"]:
                 return state["results"][rep_id]
-            calibration = payload.get("calibration") or {}
-            frames = [f for f in payload["frames"] if rep["start_ms"] <= f["t_ms"] <= rep["end_ms"]]
-            standing = [f for f in payload["frames"] if calibration.get("start_ms", 0) <= f["t_ms"] < calibration.get("end_ms", 0)]
-            measure, responses = self.exercises[exercise]
-            scores = measure(frames, standing, payload.get("camera_view"))
-            if scores is None:
+            _, responses = self.exercises[exercise]
+            raw_scores = self.measure_rep(payload, rep)
+            if raw_scores is None:
                 return {**result, "reason": "insufficient_tracking"}
+            scores = {name: round(min(1., max(0., value - offsets.get(name, 0.))), 6)
+                      for name, value in raw_scores.items()}
             index = rep["rep_index"]
             accommodated = [name for name, until in state["until"].items() if index <= until]
             eligible = {name: score for name, score in scores.items()
@@ -81,7 +109,8 @@ class FeedbackEngine:
             suppressed = [name for name in accommodated if scores.get(name, 0) >
                           self.config.thresholds.get(name, self.config.threshold)]
             selected = max(eligible, key=eligible.get) if eligible else None
-            result.update(scores=scores, selected=selected, accommodated=accommodated,
+            result.update(scores=scores, raw_scores=raw_scores, baseline_scores=offsets,
+                          baseline_reps_used=3 if offsets else 0, selected=selected, accommodated=accommodated,
                           accepted_with_accommodation=bool(suppressed) and not eligible,
                           reason="below_threshold" if not selected else "selected")
             if selected:

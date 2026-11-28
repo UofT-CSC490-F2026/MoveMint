@@ -35,7 +35,7 @@ from pydantic.alias_generators import to_camel
 from sqlalchemy import or_, select
 
 from .audit import record
-from .baselines import current_baselines, introduced_since, require_baseline
+from .baselines import baseline_optional, current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_current_user, get_db, require_patient
 from .notify import alert_view, deliver, get_sender, queue_unwell_alerts
 from .models import (DAYS, DEFAULT_TIMEZONE, MAX_SETS, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
@@ -290,7 +290,7 @@ def contact_view(patient):
 def today_view(db, user, patient, now):
     """Same shape as frontend/src/mocks/today.js: the first item not done is "next", the rest "later".
 
-    An item whose exercise has no baseline yet is "locked" (unless already done today) and is never "next".
+    Items without a baseline are locked, except sit-to-stand with heuristic feedback.
     """
     tz = ZoneInfo(patient.timezone)
     day = now.astimezone(tz).date()
@@ -311,7 +311,7 @@ def today_view(db, user, patient, now):
         result = latest.get(item.id)
         if result is not None:
             status = "done"
-        elif item.exercise_id not in introduced:
+        elif item.exercise_id not in introduced and not baseline_optional(item.exercise_id):
             status = "locked"
         elif not next_given:
             status, next_given = "next", True
@@ -552,7 +552,8 @@ def progress_view(db, user, patient, days, now):
     for offset in range(days):
         day = first + timedelta(days=offset)
         planned_ids = {item.id for item in items
-                       if is_scheduled(item, day) and introduced.get(item.exercise_id, date.max) <= day}
+                       if is_scheduled(item, day) and (baseline_optional(item.exercise_id)
+                                                       or introduced.get(item.exercise_id, date.max) <= day)}
         done_ids = {r.plan_item_id for r in results_by_day[day] if r.plan_item_id in planned_ids}
         extra = sum(1 for r in results_by_day[day] if r.plan_item_id not in planned_ids)
         day_rows.append({"date": day.isoformat(), "planned": len(planned_ids), "done": len(done_ids),

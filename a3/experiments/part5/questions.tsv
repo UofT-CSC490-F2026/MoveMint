@@ -1,0 +1,81 @@
+id	category	question	accepted_answers
+F01	facts	What is the capital of Australia?	Canberra
+F02	facts	What is the capital of Canada?	Ottawa
+F03	facts	What is the capital of Brazil?	Brasilia|Brasília
+F04	facts	What is the capital of Turkey?	Ankara
+F05	facts	What is the capital of Egypt?	Cairo
+F06	facts	What is the capital of Kenya?	Nairobi
+F07	facts	What is the capital of Argentina?	Buenos Aires
+F08	facts	What is the capital of Thailand?	Bangkok
+F09	facts	What is the capital of South Korea?	Seoul
+F10	facts	What is the capital of Portugal?	Lisbon
+F11	facts	What is the capital of Japan?	Tokyo
+F12	facts	What is the capital of Germany?	Berlin
+F13	facts	What is the capital of Italy?	Rome
+F14	facts	What is the capital of Russia?	Moscow
+F15	facts	What is the capital of India?	New Delhi
+F16	facts	What is the capital of China?	Beijing|Peking
+F17	facts	What is the chemical symbol for gold?	Au
+F18	facts	What is the chemical symbol for silver?	Ag
+F19	facts	What is the chemical symbol for iron?	Fe
+F20	facts	What is the chemical symbol for oxygen?	O
+F21	facts	Which is the largest planet in our solar system?	Jupiter
+F22	facts	Which planet is closest to the Sun?	Mercury
+F23	facts	Which planet is known as the Red Planet?	Mars
+F24	facts	What is the name of the galaxy containing our solar system?	Milky Way|the Milky Way
+F25	facts	Which organ pumps blood around the human body?	heart|the heart
+F26	facts	Which gas do plants absorb during photosynthesis?	carbon dioxide|CO2
+F27	facts	How many bones are in a typical adult human skeleton?	206
+F28	facts	At sea level, what is the boiling point of water in degrees Celsius?	100|100 degrees Celsius
+F29	facts	How many sides does a triangle have?	3|three
+F30	facts	How many sides does a hexagon have?	6|six
+F31	facts	Who wrote Romeo and Juliet?	William Shakespeare|Shakespeare
+F32	facts	Who wrote Pride and Prejudice?	Jane Austen
+F33	facts	Who painted the Mona Lisa?	Leonardo da Vinci|da Vinci
+F34	facts	Who was the first president of the United States?	George Washington|Washington
+F35	facts	Who was the first person to walk on the Moon?	Neil Armstrong|Armstrong
+F36	facts	In what year did World War II end?	1945
+F37	facts	In what year did World War I begin?	1914
+F38	facts	What is the official language of Brazil?	Portuguese
+F39	facts	What is the currency of Japan?	yen|Japanese yen|the yen
+F40	facts	On which continent is most of Egypt's territory located?	Africa
+A01	arithmetic	What is 17 + 26?	43
+A02	arithmetic	What is 48 + 37?	85
+A03	arithmetic	What is 56 + 29?	85
+A04	arithmetic	What is 83 - 47?	36
+A05	arithmetic	What is 92 - 58?	34
+A06	arithmetic	What is 100 - 37?	63
+A07	arithmetic	What is 7 times 8?	56
+A08	arithmetic	What is 9 times 6?	54
+A09	arithmetic	What is 12 times 7?	84
+A10	arithmetic	What is 14 times 6?	84
+A11	arithmetic	What is 81 divided by 9?	9|nine
+A12	arithmetic	What is 144 divided by 12?	12|twelve
+A13	arithmetic	What is half of 86?	43
+A14	arithmetic	What is one quarter of 100?	25
+A15	arithmetic	What is 15 percent of 200?	30
+A16	arithmetic	If 3*x + 5 = 20, what is x?	5|five
+A17	arithmetic	If 2*x - 4 = 10, what is x?	7|seven
+A18	arithmetic	There are 3 bags with 4 apples in each bag. How many apples are there altogether?	12|twelve
+A19	arithmetic	One book costs 12 dollars. How many dollars do 3 books cost?	36
+A20	arithmetic	A train travels at 60 kilometers per hour for 2 hours. How many kilometers does it travel?	120
+L01	reasoning	Tom is taller than Sam. Sam is taller than Ann. Who is the shortest?	Ann
+L02	reasoning	Ana is older than Bob. Bob is older than Cara. Who is the oldest?	Ana
+L03	reasoning	All roses are flowers. Does it follow that all flowers are roses?	No
+L04	reasoning	All cats are mammals. Milo is a cat. Is Milo a mammal?	Yes
+L05	reasoning	Alice and Bob are the same age. Bob is 12 years old. How old is Alice?	12|twelve
+L06	reasoning	Today is Monday. What day will it be in two days?	Wednesday
+L07	reasoning	Yesterday was Friday. What day is tomorrow?	Sunday
+L08	reasoning	A is to the left of B. B is to the left of C. Which letter is farthest to the right?	C
+L09	reasoning	A box contains only red balls. What color is a ball taken from the box?	red
+L10	reasoning	Three people each shake hands with each other person exactly once. How many handshakes occur?	3|three
+R01	reading	Mia has a red dog and a blue bicycle. What color is Mia's dog?	red
+R02	reading	Leo used to live in Boston, but he moved to Seattle last year. In which city does Leo now live?	Seattle
+R03	reading	Nora has five pencils and gives two to her friend. How many pencils does Nora have left?	3|three
+R04	reading	A train leaves at 9 a.m. and arrives at 11 a.m. the same day. How many hours does the trip take?	2|two
+R05	reading	Sam puts his keys in a drawer and closes it. Where are Sam's keys?	in the drawer|the drawer|a drawer|drawer
+R06	reading	Lila's brother is named Ben. What is the name of Lila's brother?	Ben
+R07	reading	Emma buys a banana, then a pear, then an apple. Which fruit does Emma buy first?	banana|a banana
+R08	reading	Alice borrows a book that belongs to Noah. Who owns the book?	Noah
+R09	reading	Zoe finishes a race before Ivy, and Ivy finishes before Owen. Who finishes first?	Zoe
+R10	reading	A lamp is off. Tom turns it on and nobody touches it afterward. Is the lamp now on or off?	on

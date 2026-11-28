@@ -1,0 +1,42 @@
+% Shared packages and formatting for the complete assignment report.
+\usepackage[letterpaper,margin=0.8in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,booktabs,tabularx,graphicx,float}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tikz}
+\usepackage{caption,subcaption,xurl,upquote}
+\usepackage{pgfplots,listings}
+\pgfplotsset{compat=1.17}
+\usepackage[colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+\hypersetup{pdftitle={CSC490 Assignment 3: Pre-training Nanochat},pdfauthor={CSC490 project team}}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+\titlespacing*{\subsection}{0pt}{7pt}{3pt}
+% Namespace generated commands so other parts can add their own metrics.
+\input{part4/generated/metrics.tex}
+\input{part4/generated/tables.tex}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CSC490 Assignment 3}
+\fancyhead[R]{\small Pre-training Nanochat}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{14pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\raggedbottom
+% Inline code, and red markers for values still to fill in before submission.
+% Left-aligned tabularx column, and code listings (Part 1).
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\lstset{basicstyle=\ttfamily\small,frame=single,columns=fullflexible,breaklines=true,keepspaces=true,language=Python,keywordstyle=\color{blue!60!black},commentstyle=\color{gray}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\fillin}[1]{\textcolor{red}{\textbf{[#1]}}}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\textfloatsep}{8pt}
+\setlength{\intextsep}{8pt}
+\renewcommand{\arraystretch}{1.12}
+% Figure/table/equation numbers follow the assignment part: 4.1, 4.2, etc.
+\counterwithin{figure}{section}
+\counterwithin{table}{section}
+\numberwithin{equation}{section}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ApiError, getToday, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
+import { ApiError, getToday, prepareCoaching, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
 import { queueUpload, shouldRetry } from "../lib/pendingUploads.js";
 import { getExercise } from "../data/exercises.js";
 import { combineParts, restBefore, sessionParts } from "../lib/prescription.js";
@@ -12,6 +12,7 @@ import CameraSetup from "../components/session/CameraSetup.jsx";
 import LiveSession from "../components/session/LiveSession.jsx";
 import RestBetweenSets from "../components/session/RestBetweenSets.jsx";
 import SafetyCheck from "../components/session/SafetyCheck.jsx";
+import ReferenceSetup from "../components/session/ReferenceSetup.jsx";
 import Summary, { didAny } from "../components/session/Summary.jsx";
 import TapToCount from "../components/session/TapToCount.jsx";
 import Unwell from "../components/session/Unwell.jsx";
@@ -62,7 +63,8 @@ export default function Session() {
   const { exerciseId } = useParams();
   const navigate = useNavigate();
   const exercise = getExercise(exerciseId);
-  const [step, setStep] = useState("safety");
+  const [step, setStep] = useState(exerciseId === "sit_to_stand" ? "references" : "safety");
+  const [referenceSessionId, setReferenceSessionId] = useState(null);
   // "live" uses the camera; "manual" is tap-to-count (no pose model yet, or the camera can't be used).
   const [mode, setMode] = useState(exercise?.tracking === "live" ? "live" : "manual");
   const [stop, setStop] = useState(null); // { index, id, item } in today's plan
@@ -82,7 +84,10 @@ export default function Session() {
         if (current && index >= 0) {
           setStop({ index, id: today.plan[index].id ?? null, item: today.plan[index] });
           // Opened directly (a bookmark, the back button) before it was introduced in clinic.
-          if (today.plan[index].status === "locked") setStep((s) => (s === "safety" ? "locked" : s));
+          if (today.plan[index].status === "locked") setStep((s) => (["safety", "references"].includes(s) ? "locked" : s));
+          else if (exerciseId === "sit_to_stand") {
+            void prepareCoaching(exerciseId).catch(() => {}); // the live request still reports any failure
+          }
         }
       })
       .catch(() => {}); // the registry's default target is used instead
@@ -187,6 +192,14 @@ export default function Session() {
   const firstPart = partIndex === 0;
 
   switch (step) {
+    case "references":
+      return <ReferenceSetup exercise={exercise} camera={camera}
+        onUnwell={() => reportAndShowUnwell({ exerciseId: exercise.id })}
+        onDone={(recordingId) => {
+          setReferenceSessionId(recordingId);
+          if (recordingId) void prepareCoaching(exerciseId, recordingId).catch(() => {});
+          setStep("safety");
+        }} />;
     case "locked":
       return <NotIntroduced exercise={exercise} />;
     case "safety":
@@ -213,6 +226,7 @@ export default function Session() {
         <LiveSession
           key={partIndex}
           coaching
+          referenceSessionId={referenceSessionId}
           exercise={exercise}
           target={target}
           stepLabel={[partProps.partLabel, stepLabel("Exercise")].filter(Boolean).join(" · ")}

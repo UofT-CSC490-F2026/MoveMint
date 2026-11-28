@@ -1,0 +1,199 @@
+{
+  "pico_tag": "final-d12-s42",
+  "nano_tag": "final-d20-s42",
+  "total": 80,
+  "pico_correct": 36,
+  "nano_correct": 43,
+  "both_correct": 30,
+  "nano_only": 13,
+  "pico_only": 6,
+  "both_wrong": 31,
+  "categories": {
+    "facts": {
+      "total": 40,
+      "pico": 24,
+      "nano": 32
+    },
+    "arithmetic": {
+      "total": 20,
+      "pico": 0,
+      "nano": 0
+    },
+    "reasoning": {
+      "total": 10,
+      "pico": 7,
+      "nano": 6
+    },
+    "reading": {
+      "total": 10,
+      "pico": 5,
+      "nano": 5
+    }
+  },
+  "selected": [
+    {
+      "id": "F02",
+      "category": "facts",
+      "question": "What is the capital of Canada?",
+      "reference": "Ottawa",
+      "pico_answer": "Toronto",
+      "nano_answer": "Ottawa",
+      "pico_correct": false,
+      "nano_correct": true
+    },
+    {
+      "id": "F06",
+      "category": "facts",
+      "question": "What is the capital of Kenya?",
+      "reference": "Nairobi",
+      "pico_answer": "Kisum",
+      "nano_answer": "Nairobi",
+      "pico_correct": false,
+      "nano_correct": true
+    },
+    {
+      "id": "F07",
+      "category": "facts",
+      "question": "What is the capital of Argentina?",
+      "reference": "Buenos Aires",
+      "pico_answer": "Rio de Janeiro",
+      "nano_answer": "Buenos Aires",
+      "pico_correct": false,
+      "nano_correct": true
+    },
+    {
+      "id": "F23",
+      "category": "facts",
+      "question": "Which planet is known as the Red Planet?",
+      "reference": "Mars",
+      "pico_answer": "Earth",
+      "nano_answer": "Mars",
+      "pico_correct": false,
+      "nano_correct": true
+    },
+    {
+      "id": "F29",
+      "category": "facts",
+      "question": "How many sides does a triangle have?",
+      "reference": "3|three",
+      "pico_answer": "4",
+      "nano_answer": "3",
+      "pico_correct": false,
+      "nano_correct": true
+    },
+    {
+      "id": "F31",
+      "category": "facts",
+      "question": "Who wrote Romeo and Juliet?",
+      "reference": "William Shakespeare|Shakespeare",
+      "pico_answer": "Theologian",
+      "nano_answer": "William Shakespeare",
+      "pico_correct": false,
+      "nano_correct": true
+    },
+    {
+      "id": "F32",
+      "category": "facts",
+      "question": "Who wrote Pride and Prejudice?",
+      "reference": "Jane Austen",
+      "pico_answer": "Charles Darwin",
+      "nano_answer": "Jane Austen",
+      "pico_correct": false,
+      "nano_correct": true
+    },
+    {
+      "id": "F35",
+      "category": "facts",
+      "question": "Who was the first person to walk on the Moon?",
+      "reference": "Neil Armstrong|Armstrong",
+      "pico_answer": "John F. Kennedy",
+      "nano_answer": "Neil Armstrong",
+      "pico_correct": false,
+      "nano_correct": true
+    },
+    {
+      "id": "F37",
+      "category": "facts",
+      "question": "In what year did World War I begin?",
+      "reference": "1914",
+      "pico_answer": "1918",
+      "nano_answer": "1914",
+      "pico_correct": false,
+      "nano_correct": true
+    },
+    {
+      "id": "F39",
+      "category": "facts",
+      "question": "What is the currency of Japan?",
+      "reference": "yen|Japanese yen|the yen",
+      "pico_answer": "The Japanese dollar",
+      "nano_answer": "yen",
+      "pico_correct": false,
+      "nano_correct": true
+    }
+  ],
+  "reverse_cases": [
+    {
+      "id": "F05",
+      "category": "facts",
+      "question": "What is the capital of Egypt?",
+      "reference": "Cairo",
+      "pico_answer": "Cairo",
+      "nano_answer": "Luxor",
+      "pico_correct": true,
+      "nano_correct": false
+    },
+    {
+      "id": "F34",
+      "category": "facts",
+      "question": "Who was the first president of the United States?",
+      "reference": "George Washington|Washington",
+      "pico_answer": "George Washington",
+      "nano_answer": "Abraham Lincoln",
+      "pico_correct": true,
+      "nano_correct": false
+    },
+    {
+      "id": "L04",
+      "category": "reasoning",
+      "question": "All cats are mammals. Milo is a cat. Is Milo a mammal?",
+      "reference": "Yes",
+      "pico_answer": "Yes",
+      "nano_answer": "No, Milo is a bird.",
+      "pico_correct": true,
+      "nano_correct": false
+    },
+    {
+      "id": "L07",
+      "category": "reasoning",
+      "question": "Yesterday was Friday. What day is tomorrow?",
+      "reference": "Sunday",
+      "pico_answer": "Sunday",
+      "nano_answer": "today",
+      "pico_correct": true,
+      "nano_correct": false
+    },
+    {
+      "id": "L08",
+      "category": "reasoning",
+      "question": "A is to the left of B. B is to the left of C. Which letter is farthest to the right?",
+      "reference": "C",
+      "pico_answer": "C",
+      "nano_answer": "A",
+      "pico_correct": true,
+      "nano_correct": false
+    },
+    {
+      "id": "R04",
+      "category": "reading",
+      "question": "A train leaves at 9 a.m. and arrives at 11 a.m. the same day. How many hours does the trip take?",
+      "reference": "2|two",
+      "pico_answer": "2 hours",
+      "nano_answer": "3 hours",
+      "pico_correct": true,
+      "nano_correct": false
+    }
+  ],
+  "responses_sha256": "79b472b0ce325ebfc0670253f90dd1e0e7f167c03fbabdc94a81977ad6549e8c",
+  "pool_sha256": "cc9a5ed9d864c6eb78faa1f340a95cfe1e0efa978d882efb12ca576602ab0f68"
+}
