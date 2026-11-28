@@ -61,7 +61,7 @@ describe("daily reminder", () => {
 describe("trends", () => {
   it("each patient's week compared with the week before, in words", async () => {
     await show("/clinician/patients", "mock-lee");
-    await h1("Patients");
+    await h1("Your patients");
     await screen.findByRole("table", {}, T);
     expect(screen.getByRole("row", { name: /Margaret/ })).toHaveTextContent("Up from 62%");
     expect(screen.getByRole("row", { name: /Harold/ })).toHaveTextContent("Down from 71%");

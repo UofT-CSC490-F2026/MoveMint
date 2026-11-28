@@ -90,7 +90,7 @@ const SCREENS = [
   ["Who has seen your information", "/settings/history", "mock-margaret", "Who has seen your information"],
   ["Delete account", "/settings/delete", "mock-margaret", "Delete your account"],
   ["Safety check", "/session/calf_raise", "mock-margaret", /.+/],
-  ["Patient list", "/clinician/patients", "mock-lee", "Patients"],
+  ["Patient list", "/clinician/patients", "mock-lee", "Your patients"],
   ["Patient detail", "/clinician/patients/00000000-0000-4000-8000-000000000011", "mock-lee", "Margaret"],
   ["Change plan", "/clinician/patients/00000000-0000-4000-8000-000000000011/plan", "mock-lee", /Change/],
   ["Referral codes", "/clinician/codes", "mock-lee", /code/i],

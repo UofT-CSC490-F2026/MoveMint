@@ -15,8 +15,8 @@ export const REASONS = {
 };
 
 /** unacknowledged: how many unwell reports still need acknowledging (shown on the "Felt unwell" flag). */
-export function Flags({ reasons, unacknowledged = 0 }) {
-  if (!reasons.length) return <span className="text-base text-ink-soft">None</span>;
+export function Flags({ reasons, unacknowledged = 0, none = "None" }) {
+  if (!reasons.length) return <span className="text-base text-ink-soft">{none}</span>;
   return (
     <ul className="flex flex-wrap gap-2">
       {reasons.map((reason) => {

@@ -169,7 +169,7 @@ describe("inviting from the Patients list (the first visit)", () => {
     const { default: App } = await import("../src/App.jsx");
     const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
     render(<MemoryRouter initialEntries={["/clinician/patients"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
-    await heading("Patients");
+    await heading("Your patients");
     const waiting = await screen.findByRole("region", { name: /Waiting to join \(1\)/ }, T);
     expect(waiting).toHaveTextContent("Grace");
     expect(waiting).toHaveTextContent("grace@example.com");

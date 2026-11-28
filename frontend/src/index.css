@@ -127,6 +127,25 @@ html[data-text-size="largest"] {
 }
 
 
+/*
+  Every dropdown, for patients and clinicians alike: the browser's own arrow sits against the right border
+  (and differs by browser), so draw one chevron with room around it. Sizes in em, so the large patient
+  dropdowns get a large arrow. Unlayered so the right padding wins over each field's px-* utility.
+*/
+select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 2.75em;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23102341' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9em center;
+  background-size: 1.15em;
+}
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 /* The one authored moment: completed track draws in from the start of the route. */
 /* Negative top/bottom/right insets keep the taller terminus bar at the end of the line visible. */
 @keyframes route-draw {
@@ -181,4 +200,55 @@ html[data-text-size="largest"] {
   .count-flash {
     animation: none;
   }
+}
+
+/*
+  Clinician Settings only (ClinicianSettings in Settings.jsx wraps its groups in this). The setting sections
+  are shared with the patient app and sized for it; here they step down to the clinician scale (16px body,
+  2px borders, 44px controls) like the rest of the clinician screens. Patients never get this class.
+  Unlayered, so it wins over the utilities it adjusts.
+*/
+.clinician-compact {
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-lead: 1rem;
+  --text-lead--line-height: 1.5;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.3;
+  --text-display: 1.5rem;
+  --text-display--line-height: 1.2;
+}
+.clinician-compact .border-4 {
+  border-width: 2px;
+}
+.clinician-compact :is(.min-h-14, .min-h-16, .min-h-20) {
+  min-height: 2.75rem;
+}
+.clinician-compact .px-7 {
+  padding-inline: 1rem;
+}
+.clinician-compact .gap-10 {
+  gap: 1.5rem;
+}
+.clinician-compact .p-6 {
+  padding: 1rem;
+}
+.clinician-compact .size-12 {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.clinician-compact .size-7 {
+  width: 1rem;
+  height: 1rem;
+}
+/* FormError and similar icon + message boxes: at this text size, centre the message beside a smaller icon. */
+.clinician-compact .flex.items-start:has(> svg.size-9) {
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+.clinician-compact .flex.items-start > svg.size-9 {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0;
 }

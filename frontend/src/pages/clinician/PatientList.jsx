@@ -3,13 +3,52 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { expireReferralCode, listPatients, listReferralCodes, resendInvite } from "../../api/index.js";
 import BulkReminder from "../../components/clinician/BulkReminder.jsx";
 import { Flags, LoadState, SmallButton, When, formatDate, formatDateTime, percent } from "../../components/clinician/common.jsx";
+import { AlertIcon } from "../../components/Icons.jsx";
 import { InviteForm, codeStatus, sentMessage } from "../../components/clinician/Invites.jsx";
 
 const COLUMNS = [
-  { key: "attention", label: "Needs attention" },
+  { key: "attention", label: "How they’re doing" },
   { key: "name", label: "Patient" },
   { key: "last", label: "Last exercise" },
   { key: "adherence", label: "This week" },
+];
+
+// "New" is information, not a problem, so on its own it doesn't count as needing attention.
+const needsAttention = (p) => p.reasons.some((r) => r !== "new");
+
+/** Each follow-up reason as the end of "Show patients who…", most urgent first (same keys as REASONS in common.jsx). */
+const WHO = {
+  unwell: "Reported feeling unwell",
+  needs_baseline: "Need their first session in clinic",
+  no_activity: "Haven’t exercised in 7 days",
+  low_adherence: "Did under half their exercises",
+  no_plan: "Have nothing planned today",
+  new: "Joined in the last 30 days",
+};
+
+/** What the "Show patients who" filter can show: everyone, anyone needing attention, or one attention reason. */
+const FLAG_FILTERS = [
+  { key: "all", label: "Any situation (everyone)", test: () => true },
+  { key: "attention", label: "Need any follow-up", test: needsAttention },
+  ...Object.entries(WHO).map(([key, label]) => ({ key, label, test: (p) => p.reasons.includes(key) })),
+  { key: "none", label: "Are on track (nothing to follow up)", test: (p) => !p.reasons.length },
+];
+
+const STATUS_FILTERS = [
+  { key: "all", label: "All patients" },
+  { key: "active", label: "Active: doing a plan" },
+  { key: "paused", label: "Paused" },
+  { key: "discharged", label: "Discharged" },
+];
+const statusOf = (p) => p.status ?? "active";
+
+/** The at-a-glance line above the table. Each part filters the table; only parts with someone in them show. */
+const SUMMARY = [
+  { key: "attention", words: (n) => `${n} to follow up with` },
+  { key: "unwell", words: (n) => `${n} felt unwell`, urgent: true },
+  { key: "needs_baseline", words: (n) => `${n} waiting for a first session` },
+  { key: "no_activity", words: (n) => `${n} with no activity this week`, urgent: true },
+  { key: "low_adherence", words: (n) => `${n} with low adherence` },
 ];
 
 /** Landing page for clinicians: their patients, the ones needing attention first. */
@@ -18,6 +57,8 @@ export default function PatientList() {
   const [state, setState] = useState({ status: "loading", data: null });
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("attention");
+  const [flag, setFlag] = useState("all");
+  const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState([]); // patient ids, for bulk reminders
   const [inviting, setInviting] = useState(false);
   const [invites, setInvites] = useState(null); // active invites: people asked to join who haven't yet
@@ -39,13 +80,25 @@ export default function PatientList() {
 
   const rows = useMemo(() => {
     const patients = state.data?.patients ?? [];
-    const found = patients.filter((p) => p.firstName.toLowerCase().includes(query.trim().toLowerCase()));
+    const flagTest = FLAG_FILTERS.find((f) => f.key === flag).test;
+    const found = patients.filter(
+      (p) =>
+        p.firstName.toLowerCase().includes(query.trim().toLowerCase()) &&
+        flagTest(p) &&
+        (status === "all" || statusOf(p) === status),
+    );
     const sorted = [...found];
     if (sort === "name") sorted.sort((a, b) => a.firstName.localeCompare(b.firstName));
     if (sort === "last") sorted.sort((a, b) => (a.lastActivityAt ?? "") .localeCompare(b.lastActivityAt ?? ""));
     if (sort === "adherence") sorted.sort((a, b) => (a.last7Days.adherence ?? 2) - (b.last7Days.adherence ?? 2));
     return sorted; // "attention" keeps the server's order
-  }, [state.data, query, sort]);
+  }, [state.data, query, sort, flag, status]);
+  const filtered = Boolean(query.trim()) || flag !== "all" || status !== "all";
+  const clearFilters = () => {
+    setQuery("");
+    setFlag("all");
+    setStatus("all");
+  };
 
   // Only patients still on the list stay selected (after a refresh, a transfer elsewhere...).
   const known = useMemo(() => new Set((state.data?.patients ?? []).map((p) => p.id)), [state.data]);
@@ -65,10 +118,10 @@ export default function PatientList() {
       )}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[2rem] font-bold tracking-[-0.01em]">Patients</h1>
+          <h1 className="text-[2rem] font-bold tracking-[-0.01em]">Your Patients</h1>
           {state.data && (
             <p className="mt-1 text-ink-soft">
-              Updated {formatDateTime(state.data.asOf)} · figures cover the last {state.data.windowDays} days
+              Updated {formatDateTime(state.data.asOf)} · Figures cover the last {state.data.windowDays} days
             </p>
           )}
         </div>
@@ -102,6 +155,10 @@ export default function PatientList() {
 
       {state.data && (
         <>
+          {state.data.patients.length > 0 && (
+            <Summary patients={state.data.patients} flag={flag} onPick={(key) => setFlag((f) => (f === key ? "all" : key))} />
+          )}
+
           <div className="flex flex-wrap items-end gap-4">
             <label className="flex flex-col gap-1 font-bold">
               Find a patient
@@ -112,6 +169,11 @@ export default function PatientList() {
                 className="min-h-11 w-72 max-w-full rounded-control border-2 border-ink bg-ground px-3 font-normal"
               />
             </label>
+            <FilterSelect label="Show patients who" value={flag} onChange={setFlag} options={FLAG_FILTERS} />
+            <FilterSelect label="Care status" value={status} onChange={setStatus} options={STATUS_FILTERS} />
+            {filtered && (
+              <SmallButton onClick={clearFilters}>Clear filters</SmallButton>
+            )}
             <p className="pb-2 text-ink-soft" aria-live="polite">
               {rows.length} of {state.data.patients.length} {state.data.patients.length === 1 ? "patient" : "patients"}
             </p>
@@ -132,6 +194,13 @@ export default function PatientList() {
                 </Link>
               </p>
             </div>
+          ) : rows.length === 0 ? (
+            <div className="rounded-control border-2 border-ink/20 p-6">
+              <p className="font-bold">No patients match these filters.</p>
+              <button type="button" onClick={clearFilters} className="mt-1 min-h-11 font-bold text-mint underline underline-offset-4">
+                Clear filters
+              </button>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[48rem] border-collapse text-left">
@@ -140,7 +209,7 @@ export default function PatientList() {
                   <tr className="border-b-2 border-ink">
                     <th scope="col" className="w-12 px-3 py-2">
                       <SelectBox
-                        label={query.trim() ? "Select all patients shown" : "Select all patients"}
+                        label={filtered ? "Select all patients shown" : "Select all patients"}
                         checked={allShown}
                         mixed={someShown && !allShown}
                         onChange={toggleShown}
@@ -148,7 +217,7 @@ export default function PatientList() {
                     </th>
                     <SortHeader column="name" sort={sort} setSort={setSort}>Patient</SortHeader>
                     <th scope="col" className="px-3 py-2 font-bold">Age</th>
-                    <SortHeader column="attention" sort={sort} setSort={setSort}>Needs attention</SortHeader>
+                    <SortHeader column="attention" sort={sort} setSort={setSort}>How they’re doing</SortHeader>
                     <SortHeader column="last" sort={sort} setSort={setSort}>Last exercise</SortHeader>
                     <SortHeader column="adherence" sort={sort} setSort={setSort}>This week</SortHeader>
                     <th scope="col" className="px-3 py-2 font-bold">Unwell reports</th>
@@ -163,7 +232,7 @@ export default function PatientList() {
                       onClick={(event) => {
                         if (!event.target.closest("a, button, input, label")) navigate(`/clinician/patients/${p.id}`);
                       }}
-                      className={`cursor-pointer border-b border-ink/15 align-top hover:bg-ground-deep ${chosen.includes(p.id) ? "bg-mint-pale" : ""}`}
+                      className={`cursor-pointer border-b border-ink/15 align-middle hover:bg-ground-deep ${chosen.includes(p.id) ? "bg-mint-pale" : ""}`}
                     >
                       <td className="px-3 py-3">
                         <SelectBox label={`Select ${p.firstName}`} checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} />
@@ -189,7 +258,7 @@ export default function PatientList() {
                         )}
                       </td>
                       <td className="px-3 py-3">
-                        <Flags reasons={p.reasons} unacknowledged={p.unacknowledgedUnwell} />
+                        <Flags reasons={p.reasons} unacknowledged={p.unacknowledgedUnwell} none="On track" />
                       </td>
                       <td className="px-3 py-3">
                         <When iso={p.lastActivityAt} />
@@ -217,6 +286,62 @@ export default function PatientList() {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * "3 need attention · 1 felt unwell · ..." Each part is a toggle button that filters the table to those
+ * patients (pressing the active one again shows everyone).
+ */
+function Summary({ patients, flag, onPick }) {
+  const parts = SUMMARY.map((s) => ({
+    ...s,
+    count: patients.filter(FLAG_FILTERS.find((f) => f.key === s.key).test).length,
+  })).filter((s) => s.count > 0);
+
+  if (!parts.some((s) => s.key === "attention")) {
+    return <p className="rounded-control border-2 border-mint bg-mint-pale p-3 font-bold">Everyone is on track. No one to follow up with right now.</p>;
+  }
+  return (
+    <section aria-label="Summary" className="rounded-control border-2 border-ink/20 p-3">
+      <ul className="flex flex-wrap items-center gap-x-1 gap-y-2">
+        {parts.map((s, i) => (
+          <li key={s.key} className="flex items-center gap-1">
+            {i > 0 && <span aria-hidden="true" className="px-1 text-ink-soft">·</span>}
+            <button
+              type="button"
+              aria-pressed={flag === s.key}
+              onClick={() => onPick(s.key)}
+              className={[
+                "inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 font-bold underline-offset-4",
+                flag === s.key ? "bg-ink text-ground" : "hover:underline",
+                flag !== s.key && s.urgent ? "text-vermilion" : "",
+              ].join(" ")}
+            >
+              {s.urgent && <AlertIcon className="size-5 shrink-0" />}
+              {s.words(s.count)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function FilterSelect({ label, value, onChange, options }) {
+  return (
+    <label className="flex flex-col gap-1 font-bold">
+      {label}
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="min-h-11 rounded-control border-2 border-ink bg-ground px-3 font-normal"
+      >
+        {options.map((o) => (
+          <option key={o.key} value={o.key}>{o.label}</option>
+        ))}
+      </select>
+    </label>
   );
 }
 

@@ -9,7 +9,8 @@ import { hasInvite } from "../lib/invite.js";
 export const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
-const OFFLINE = "We couldn't reach MoveMint. Check that your internet is on, then try again.";
+const BUSINESS_EMAIL = "business@movemint.ca";
+const OFFLINE ="We couldn't reach MoveMint. Check that your internet is on, then try again.";
 
 /**
  * Sign in with no password: the email, then the 6-digit code we email to it. Patients and clinicians
@@ -134,6 +135,15 @@ export default function SignIn() {
           .
         </p>
       )}
+
+      {/* Clinics aren't self-service: we set each one up by hand, so a new clinic writes to us first. */}
+      <p className="border-t border-ink/15 pt-6 text-body text-ink-soft [text-wrap:pretty]">
+        Are you a clinician who wants to use MoveMint with your patients? Email us at{" "}
+        <a href={`mailto:${BUSINESS_EMAIL}`} className="break-all font-bold text-mint underline">
+          {BUSINESS_EMAIL}
+        </a>{" "}
+        and we will set up your clinic.
+      </p>
     </form>
   );
 }

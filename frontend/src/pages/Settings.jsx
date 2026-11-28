@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { browserTimeZone, exportMyData, getTimeZone, setTimeZone } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { AlertEmailSection, BirthYearSection, EmailSection, NameSection } from "../components/AccountSettings.jsx";
@@ -7,6 +7,7 @@ import Button from "../components/Button.jsx";
 import DisplaySettings from "../components/DisplaySettings.jsx";
 import EmergencyContactSection from "../components/EmergencyContactSection.jsx";
 import Heading, { HeadingLevel } from "../components/Heading.jsx";
+import SignOutConfirm from "../components/SignOutConfirm.jsx";
 import ReminderSettings from "../components/ReminderSettings.jsx";
 import { Notice } from "../components/TextField.jsx";
 import { CONTACT_SAVED } from "./EmergencyContact.jsx";
@@ -30,6 +31,7 @@ const zoneName = (zone) => ZONES.find(([id]) => id === zone)?.[1] ?? `${city(zon
  * them (name, year of birth, email), privacy (their information), sign out. Clinicians: alerts (alert
  * email, time zone), about them (name, email), how MoveMint looks, sign out. There are no passwords:
  * everyone signs in with a code sent to their email. Help stays for help: what to do if unwell, and who to call.
+ * Clinicians get their own layout (ClinicianSettings), sized like their other screens; the patient one is unchanged.
  */
 export default function Settings() {
   const { user, signOut } = useAuth();
@@ -43,6 +45,7 @@ export default function Settings() {
     return () => clearTimeout(timer);
   }, [hash]);
   const patient = user.role === "patient";
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
 
   const signOutGroup = {
     id: "sign-out",
@@ -52,9 +55,16 @@ export default function Settings() {
         <p className="text-lead text-ink-soft">
           You are signed in as {user.firstName}. On a shared computer, sign out when you are done.
         </p>
-        <Button variant="secondary" className="self-start" onClick={() => signOut()}>
+        <Button variant="secondary" className="self-start" onClick={() => setConfirmingSignOut(true)}>
           Sign out
         </Button>
+        {confirmingSignOut && (
+          <SignOutConfirm
+            audience={patient ? "patient" : "clinician"}
+            onCancel={() => setConfirmingSignOut(false)}
+            onConfirm={() => signOut()}
+          />
+        )}
       </>
     ),
   };
@@ -83,6 +93,8 @@ export default function Settings() {
         signOutGroup,
       ];
 
+  if (!patient) return <ClinicianSettings groups={groups} />;
+
   return (
     <section className="flex flex-col gap-8">
       <h1 id="group-top" tabIndex={-1} className="scroll-mt-6 text-display font-bold tracking-[-0.02em] outline-none">
@@ -99,12 +111,81 @@ export default function Settings() {
             </Group>
           ))}
 
-          <Button to={patient ? "/" : "/clinician/patients"} variant="secondary" className="self-start">
-            {patient ? "Back to Today" : "Back to Patients"}
+          <Button to="/" variant="secondary" className="self-start">
+            Back to Today
           </Button>
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Clinicians: the same groups, laid out like the other clinician pages (page header, cards, base text). The
+ * shared setting sections inside step down to the clinician scale through .clinician-compact (index.css).
+ */
+function ClinicianSettings({ groups }) {
+  const [current, setCurrent] = useCurrentGroup(groups.map(({ id }) => id));
+  return (
+    <div className="flex flex-col gap-6 text-base">
+      <header>
+        <h1 id="group-top" tabIndex={-1} className="scroll-mt-6 text-[2rem] font-bold tracking-[-0.01em] outline-none">
+          Settings
+        </h1>
+        <p className="mt-1 max-w-3xl text-ink-soft">
+          Where unwell alerts go, your details, how MoveMint looks, and signing out.
+        </p>
+      </header>
+
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start">
+        <nav aria-labelledby="contents-heading" className="rounded-xl border border-ink/15 bg-white/70 p-4 lg:sticky lg:top-6">
+          <h2 id="contents-heading" className="text-sm font-bold text-ink-soft">
+            On this page
+          </h2>
+          <ul className="mt-2 flex flex-wrap gap-2 lg:flex-col lg:gap-1">
+            {groups.map(({ id, title }) => {
+              const here = id === current;
+              return (
+                <li key={id}>
+                  <a
+                    href={`#${id}`}
+                    onClick={(event) => (setCurrent(id), jump(id)(event))}
+                    aria-current={here ? "location" : undefined}
+                    className={[
+                      "flex min-h-11 items-center rounded-lg px-3 font-bold no-underline",
+                      here ? "bg-mint-pale text-mint" : "text-ink hover:bg-ground-deep",
+                    ].join(" ")}
+                  >
+                    {title}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <div className="clinician-compact flex flex-col gap-6">
+          {groups.map(({ id, title, body }) => (
+            <section
+              key={id}
+              id={id}
+              aria-labelledby={`group-${id}`}
+              className="flex scroll-mt-6 flex-col gap-5 rounded-xl border border-ink/15 bg-white/70 p-5"
+            >
+              <h2 id={`group-${id}`} tabIndex={-1} className="scroll-mt-6 text-xl font-bold outline-none">
+                {title}
+              </h2>
+              <div className="flex max-w-3xl flex-col gap-6">
+                <HeadingLevel level={3}>{body}</HeadingLevel>
+              </div>
+            </section>
+          ))}
+          <Link to="/clinician/patients" className="self-start font-bold text-mint">
+            Back to Patients
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 }
 
