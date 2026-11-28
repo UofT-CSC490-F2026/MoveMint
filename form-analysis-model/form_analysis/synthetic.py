@@ -22,6 +22,9 @@ EXPECTED_GROUP = {
     "trunk_lean": "trunk_lean",
     "asymmetry": "knee_asymmetry",
     "too_fast": "rep_duration",
+    "stance_wide": "stance_width",
+    "stance_narrow": "stance_width",
+    "arm_position": "arm_position",
 }
 
 
