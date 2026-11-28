@@ -1,5 +1,6 @@
 """Manifest and accepted-output contracts; all S3 interactions stay in memory."""
 
+import base64
 from copy import deepcopy
 import hashlib
 import io
@@ -36,7 +37,14 @@ class MemoryS3:
         self.checksums.setdefault((Bucket, Key), []).append(options.get("ChecksumSHA256"))
         return {"VersionId": str(len(versions))}
 
+    def copy_object(self, Bucket, Key, CopySource, ChecksumAlgorithm=None):
+        content = self.get_object(CopySource["Bucket"], CopySource["Key"], CopySource.get("VersionId"))["Body"].read()
+        checksum = base64.b64encode(hashlib.sha256(content).digest()).decode() if ChecksumAlgorithm == "SHA256" else None
+        return self.put_object(Bucket, Key, content, **({"ChecksumSHA256": checksum} if checksum else {}))
+
     def head_object(self, Bucket, Key, ChecksumMode=None):
+        if not self.objects.get((Bucket, Key)):
+            raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
         versions = self.objects[(Bucket, Key)]
         head = {"VersionId": str(len(versions)), "ContentLength": len(versions[-1])}
         checksum = self.checksums[(Bucket, Key)][-1]

@@ -58,8 +58,24 @@ gold schema for holds); after that, `run --exercise <id> --sources …`.
 |---|---|---|
 | **1** | 1 KINECAL silver in the cloud · 2 gold accepts KINECAL · 3 cloud training runs the app's trainer · 3b gate · 4 `run` command · 4b Terraform CI on PRs | ran in dev (`sts-001-*`, `gold-sts-001`, `train-sts-001`); draft PR open |
 | **2** | 4c chain in the cloud (`modules/chain`, `modules/alerts`) · 5 UI-PRMD copied once into `raw/datasets/ui_prmd/`, hashed in a task | 4c tested in dev (`chain-sts-002`: every stage, gate registered, resume attached); 5 coded (`seed`, `run --s3-sources`, pinning from stored checksums), not yet deployed |
-| **3** | 7 YouTube: a laptop `fetch` command downloads the reviewed manifest's videos with `yt-dlp`, then `seed youtube` copies them once into `raw/datasets/youtube/<batch>/` with provenance; runs pin that copy | spike done 2026-11-28: YouTube answers "Sign in to confirm you're not a bot" to AWS IPs, so a cloud fetch is out |
+| **3** | 7 YouTube into S3: new clips use the existing laptop downloader (`python -m a2.pipelines.youtube --manifest …`), then `seed youtube`; videos already uploaded by an accepted run are copied inside S3 (`seed youtube --from-run`). Provenance lists each video's URL; runs pin the copy with `--s3-sources youtube=…` | spike: YouTube blocks AWS IPs. Coded; dev seeded (`datasets/youtube/v1` from `youtube-20261024-infra`); test chain `sts-004` running |
 | **4** | 6 S3 and models by exercise (`silver/<exercise>/…`, `models/<exercise>/…`) · promote an accepted model to where the app loads it · retire `clinical_compute` (move the ECS cluster into `network` or `workflow`) | |
+
+### PR 4 design (proposed)
+
+- **Promote a model:** a `promote` command copies an accepted, *registered* training run's outputs
+  into `form-analysis-model/artifacts/<name>/` (the same files `train.py` writes) plus a
+  `cloud-run.json` naming the run, its `SUCCESS.json` version and gate result. You commit it; the
+  app keeps loading models from git, as today. Later, for a deployed backend, the same command can
+  also write `models/<exercise>/current.json` in S3.
+- **S3 layout by exercise, narrowed:** keep `runs/<run_id>/` as the immutable record (runs already
+  carry `exercise_id`). Add only `models/<exercise>/` for promoted models. Moving silver and gold
+  under exercise folders would churn every IAM path for little gain.
+- **Retire `clinical_compute`:** its ECS cluster moves into `modules/network` with `moved` blocks
+  (no recreate). The A2 single-task clinical deployment (task definition, roles, log group,
+  `clinical_task` output) is removed; the silver workflow replaced it. Check A2's recovery
+  evidence doesn't rely on it.
+- **Alerts:** switch `modules/workflow` to `modules/alerts` with `moved` blocks, removing the copy.
 
 Lessons from the dev runs, already fixed: verify needed a 60-minute limit; PhysioNet fetches needed
 kept-alive connections (about 15× faster); the laptop chain broke on expired credentials, sleep and
@@ -94,7 +110,7 @@ Collecting data for new exercises (YouTube clips, manifests) can start any time;
 |---|---|---|
 | KINECAL | Laptop lists PhysioNet; Fargate fetches and checks ~29k frames per cohort | Done |
 | UI-PRMD | `seed clinical` copies sit-to-stand (`m05`, 400 files, 24 MB) once from the git copy into `raw/datasets/ui_prmd/v1/`, with a provenance record (`v1.seed.json`: source, citation, git commit, checksums); runs pin it with `--s3-sources` | PR 2. Other movements (`m07`…) needed in Phase 2 are downloaded from the official source, not git, if UI-PRMD still fits those exercises |
-| YouTube | Videos cached on a laptop, then uploaded | PR 3: download on the laptop (AWS IPs are blocked), seed once into S3, pin from then on. Cookies or proxies were ruled out (terms of service, account risk) |
+| YouTube | Reviewed videos copied into `raw/datasets/youtube/v1/` from the accepted October run; new clips downloaded on a laptop, then seeded | PR 3. AWS IPs are blocked; cookies or proxies were ruled out (terms of service, account risk) |
 | App sessions | Backend lands them in a local folder by default (`FRONTEND_LANDING_URI`) | Point it at S3 when the backend deploys; the frontend workflow already pins landed sessions |
 
 ## Feedback we need

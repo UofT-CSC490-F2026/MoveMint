@@ -289,9 +289,43 @@ class PrepareStepTests(unittest.TestCase):
         record = workflow.seed_provenance("clinical", files)
         self.assertRegex(record["git_commit"], r"^[0-9a-f]{40}$")
         self.assertIn("PMC5773117", record["source_url"])
-        with patch("subprocess.run", return_value=SimpleNamespace(stdout=" M changed.txt\n")):
+        def git(command, **options):  # every file tracked, one with an uncommitted change
+            return SimpleNamespace(stdout="\0".join(map(str, files.values())) if command[1] == "ls-files"
+                                   else " M changed.txt\n")
+
+        with patch("subprocess.run", side_effect=git):
             with self.assertRaisesRegex(ValueError, "uncommitted"):
                 workflow.seed_provenance("clinical", files)
+
+    def test_an_accepted_runs_sources_are_copied_inside_s3_with_their_checksums(self):
+        video = Path(self.tmp.name) / "abc.mp4"
+        video.write_bytes(b"video bytes")
+        request = run_requests.prepare(self.s3, STORAGE, "youtube", "youtube-001", {"abc.mp4": video})
+        record = {"status": "SUCCEEDED", "request": request}
+        self.s3.put_object("cleaned", "runs/youtube-001/SUCCESS.json", json.dumps(record).encode())
+
+        provenance = {"source": "YouTube", "git_commit": None}
+        copied = run_requests.copy_run_sources(self.s3, STORAGE, "youtube-001", "datasets/youtube/v1", provenance,
+                                               "youtube")
+        self.assertEqual(self.s3.objects[("raw", "datasets/youtube/v1/abc.mp4")][-1], b"video bytes")
+        self.assertEqual(copied["copied_from"]["run_id"], "youtube-001")
+        self.assertEqual(copied["files"][0]["sha256"], hashlib.sha256(b"video bytes").hexdigest())
+        again = run_requests.copy_run_sources(self.s3, STORAGE, "youtube-001", "datasets/youtube/v1", provenance,
+                                              "youtube")
+        self.assertEqual(again, copied)  # a rerun reuses the copies and the record
+        self.s3.put_object("raw", "datasets/youtube/v2/abc.mp4", b"different")
+        with self.assertRaisesRegex(ValueError, "differs"):
+            run_requests.copy_run_sources(self.s3, STORAGE, "youtube-001", "datasets/youtube/v2", provenance, "youtube")
+        with self.assertRaisesRegex(ValueError, "not a clinical run"):  # seeding UI-PRMD from a YouTube run
+            run_requests.copy_run_sources(self.s3, STORAGE, "youtube-001", "datasets/ui_prmd/v9", provenance, "clinical")
+
+    def test_youtube_provenance_lists_video_urls_and_untracked_media(self):
+        manifest = Path(self.tmp.name) / "manifest.json"
+        manifest.write_text(json.dumps({"sources": [{"video_id": "abc", "url": "https://www.youtube.com/watch?v=abc"}]}))
+        with patch.object(workflow, "load_manifest", side_effect=lambda path: json.loads(Path(path).read_text())):
+            record = workflow.seed_provenance("youtube", {"manifest.json": manifest})
+        self.assertEqual(record["videos"], [{"video_id": "abc", "url": "https://www.youtube.com/watch?v=abc"}])
+        self.assertEqual((record["git_commit"], record["copied_from"]), (None, "local files not tracked in git"))
 
     def test_objects_without_a_stored_checksum_are_hashed(self):
         self.s3.put_object("raw", "datasets/old/a.txt", b"old")

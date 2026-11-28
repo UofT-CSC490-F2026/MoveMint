@@ -99,7 +99,20 @@ python -m a2.infra.scripts.workflow prepare clinical --s3-prefix datasets/ui_prm
 ```
 
 In a chain, `run --sources clinical … --s3-sources clinical=datasets/ui_prmd/v1` does the
-same. Preparation checks the file set and pins each object's current version and the
+same.
+
+YouTube media isn't in git, and YouTube blocks downloads from AWS. New clips are downloaded on
+a laptop with the existing downloader, then seeded; videos already uploaded by an accepted run
+are copied inside S3 instead, with nothing passing through the laptop:
+
+```powershell
+python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/manifests/youtube.json
+python -m a2.infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v2
+python -m a2.infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v1 --from-run youtube-20261024-infra
+```
+
+Each seed writes `<prefix>.seed.json`: the source, the git commit (or none, for media), each
+video's URL, and every file's pinned version and SHA-256. Preparation checks the file set and pins each object's current version and the
 SHA-256 S3 stored at upload, so nothing is downloaded. Objects uploaded another way
 (console, other tools) without a SHA-256 checksum are hashed instead, which streams them
 through the machine. The worker uses the pinned versions even when a newer version exists.

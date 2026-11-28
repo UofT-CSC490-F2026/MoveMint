@@ -15,8 +15,8 @@ import time
 from uuid import uuid4
 
 from a2.infra.worker.run_requests import (  # noqa: F401  (prepare_training_inputs is re-exported)
-    GOLD_DEFAULTS, accepted_reference, pin_object, prepare, prepare_gold, prepare_training, prepare_training_inputs,
-    publish_source_request, seed, source_request,
+    GOLD_DEFAULTS, accepted_reference, copy_run_sources, pin_object, prepare, prepare_gold, prepare_training,
+    prepare_training_inputs, publish_source_request, seed, source_request,
 )
 from a2.infra.worker.verify_pipeline_s3 import local_source_files
 from a2.infra.worker.workflow_worker import (
@@ -242,11 +242,14 @@ def build_parser():
     chain.add_argument("--s3-sources", nargs="+", default=[], metavar="DATASET=PREFIX",
                        help="Build these sources from a batch already in S3, e.g. clinical=datasets/ui_prmd/v1")
     add_recipe_options(chain)
-    copy = commands.add_parser("seed", help="Copy a local source set once into raw/datasets/ (UI-PRMD, YouTube)")
+    copy = commands.add_parser("seed", help="Copy a source set once into raw/datasets/ (UI-PRMD, YouTube)")
     copy.add_argument("--environment", choices=("dev", "prod"), default="dev")
     copy.add_argument("dataset", choices=("clinical", "youtube"))
     copy.add_argument("--s3-prefix", required=True, help="Destination under datasets/, e.g. datasets/ui_prmd/v1")
-    copy.add_argument("--source-dir", type=Path, help="Local dataset directory (defaults to the cached sample)")
+    source = copy.add_mutually_exclusive_group()
+    source.add_argument("--source-dir", type=Path, help="Local dataset directory (defaults to the cached sample)")
+    source.add_argument("--from-run", metavar="RUN_ID",
+                        help="Copy an accepted silver run's pinned sources inside S3 instead of uploading local files")
     copy.add_argument("--manifest", type=Path, help="YouTube annotation manifest (defaults to the curated sample)")
     launch = commands.add_parser("start")
     launch.add_argument("--environment", choices=("dev", "prod"), default="dev")
@@ -290,20 +293,30 @@ SEED_SOURCES = {
 
 
 def seed_provenance(dataset, files):
-    """Source, citation and the git commit the local copy matches; refuses uncommitted changes."""
+    """Source, citation and the git commit of a tracked local copy (uncommitted changes are refused).
+
+    Untracked copies, such as downloaded YouTube media, record no commit. YouTube seeds also list
+    each video's URL from the manifest being seeded.
+    """
     import subprocess
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=PROJECT_ROOT, check=True, capture_output=True, text=True).stdout
 
     paths = [str(path) for path in files.values()]
     inside = all(Path(path).resolve().is_relative_to(PROJECT_ROOT) for path in paths)
+    tracked = inside and len([path for path in git("ls-files", "-z", "--", *paths).split("\0") if path]) == len(paths)
     commit = None
-    if inside:
-        if subprocess.run(["git", "status", "--porcelain", "--", *paths], cwd=PROJECT_ROOT, check=True,
-                          capture_output=True, text=True).stdout.strip():
+    if tracked:
+        if git("status", "--porcelain", "--", *paths).strip():
             raise ValueError("The local source copy has uncommitted changes; commit them before seeding")
-        commit = subprocess.run(["git", "log", "-1", "--format=%H", "--", *paths], cwd=PROJECT_ROOT, check=True,
-                                capture_output=True, text=True).stdout.strip() or None
-    return {"dataset": dataset, **SEED_SOURCES[dataset], "git_commit": commit,
-            "copied_from": "repository" if inside else "local files outside the repository"}
+        commit = git("log", "-1", "--format=%H", "--", *paths).strip() or None
+    record = {"dataset": dataset, **SEED_SOURCES[dataset], "git_commit": commit,
+              "copied_from": "repository" if tracked else "local files not tracked in git"}
+    if dataset == "youtube":
+        record["videos"] = [{"video_id": source["video_id"], "url": source["url"]}
+                            for source in load_manifest(files["manifest.json"])["sources"]]
+    return record
 
 
 def local_inputs(args):
@@ -366,10 +379,17 @@ def main(argv=None):
             print(json.dumps(run_command(storage, args, s3_sources), indent=2))
             return
         if args.command == "seed":
-            files = local_inputs(args)
-            record = seed(aws_client("s3"), storage, args.s3_prefix, files, seed_provenance(args.dataset, files))
+            if args.from_run:
+                provenance = {**SEED_SOURCES[args.dataset], "git_commit": None}
+                record = copy_run_sources(aws_client("s3"), storage, args.from_run, args.s3_prefix, provenance,
+                                          args.dataset)
+                origin = f"copied in S3 from {args.from_run}"
+            else:
+                files = local_inputs(args)
+                record = seed(aws_client("s3"), storage, args.s3_prefix, files, seed_provenance(args.dataset, files))
+                origin = f"git {record['git_commit']}"
             print(f"Seeded {len(record['files'])} files under s3://{storage.raw_bucket}/{record['prefix']} "
-                  f"(git {record['git_commit']}); provenance in {record['prefix']}.seed.json")
+                  f"({origin}); provenance in {record['prefix']}.seed.json")
             return
         if args.command == "prepare":
             request = prepare_request(aws_client("s3"), storage, args)

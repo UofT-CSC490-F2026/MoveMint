@@ -10,7 +10,10 @@ from botocore.exceptions import ClientError
 
 from a2.pipelines.shared.config import GoldConfig
 from a2.pipelines.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL
-from .workflow_worker import RUN_ID, SILVER_DATASETS, json_bytes, validate_request, validate_source_path
+from .workflow_worker import (
+    RUN_ID, SILVER_DATASETS, get_json, json_bytes, load_request_manifest, split_uri, validate_request,
+    validate_source_path,
+)
 
 
 GOLD_DEFAULTS = GoldConfig(input_uri="", output_uri="")
@@ -96,6 +99,41 @@ def seed(s3, storage, prefix, files, provenance):
     entries = [{"path": relative, **upload_file(s3, storage.raw_bucket, f"{prefix}/{validate_source_path(relative)}", path)}
                for relative, path in sorted(files.items())]
     record = {"schema_version": 1, "prefix": prefix, **provenance, "files": entries}
+    create_once(s3, storage.raw_bucket, f"{prefix}.seed.json", json_bytes(record), ContentType="application/json")
+    return record
+
+
+def copy_run_sources(s3, storage, run_id, prefix, provenance, dataset):
+    """Copy an accepted silver run's pinned sources inside S3 to raw/datasets/<prefix>/, then record them.
+
+    For sources whose only copy is a past run's upload (YouTube videos are not in git): nothing
+    passes through the machine running this. Each copy must keep its source's SHA-256.
+    """
+    prefix = validate_source_path(prefix.rstrip("/"))
+    if not prefix.startswith("datasets/"):
+        raise ValueError("Copy sources under datasets/ in the raw bucket")
+    reference = accepted_reference(s3, storage, run_id, dataset)  # also refuses a run of another dataset
+    record, _ = get_json(s3, *split_uri(reference["uri"]), reference["version_id"])
+    manifest = load_request_manifest(s3, record["request"], storage.raw_bucket)
+    source_bucket, source_prefix = split_uri(manifest["raw_uri"])
+    entries = []
+    for entry in sorted(manifest["files"], key=lambda item: item["path"]):
+        key = f"{prefix}/{entry['path']}"
+        try:
+            existing = pin_object(s3, storage.raw_bucket, key)
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") not in ("404", "NoSuchKey", "NotFound"):
+                raise
+            s3.copy_object(Bucket=storage.raw_bucket, Key=key, ChecksumAlgorithm="SHA256",
+                           CopySource={"Bucket": source_bucket, "Key": f"{source_prefix}/{entry['path']}",
+                                       "VersionId": entry["version_id"]})
+            existing = pin_object(s3, storage.raw_bucket, key)
+        if existing["sha256"] != entry["sha256"] or existing["size"] != entry["size"]:
+            raise ValueError(f"s3://{storage.raw_bucket}/{key} differs from {run_id}'s pinned source; use a new prefix")
+        entries.append({"path": entry["path"], **existing})
+    record = {"schema_version": 1, "prefix": prefix, **provenance, "dataset": dataset,
+              "copied_from": {"run_id": run_id, "success_record": reference, "raw_uri": manifest["raw_uri"]},
+              "files": entries}
     create_once(s3, storage.raw_bucket, f"{prefix}.seed.json", json_bytes(record), ContentType="application/json")
     return record
 
