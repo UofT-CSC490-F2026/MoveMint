@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "../Button.jsx";
 import { useFullScreenLayout } from "../AppShell.jsx";
-import CameraView from "./CameraView.jsx";
 import ReadAloudButton from "./ReadAloudButton.jsx";
-import SoundToggle from "./SoundToggle.jsx";
-import { ArrowIcon, CameraIcon, CheckIcon, ClearSpaceIcon, LockIcon } from "../Icons.jsx";
+import { CameraOn, Caption, Corner, FullScreen } from "./FullScreen.jsx";
+import { ArrowIcon, CameraIcon, LockIcon } from "../Icons.jsx";
 import SessionHelpButton from "./SessionHelp.jsx";
 import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodStill } from "../../lib/framing.js";
 import { speak, stopSpeaking } from "../../lib/speech.js";
@@ -12,7 +11,8 @@ import { speak, stopSpeaking } from "../../lib/speech.js";
 const SEEN_HOLD_MS = 1500; // the body must be in place and still this long before we confirm
 const SETTLE_MS = 800; // a new instruction must hold this long before it replaces the one on screen
 const REPEAT_MS = 8000; // repeat an unchanged instruction aloud this often (the patient is across the room)
-const ADVANCE_MS = 2500; // after "I can see you", move on to the count-in
+const START_IN_S = 3; // after "I can see you", count 3, 2, 1 on screen, then move on to the count-in
+const TIP_KEY = "movemint.tip.screenSettings"; // the "you can change this screen in Settings" tip, shown once
 const LIGHT_CHECK_MS = 1000;
 
 /**
@@ -68,13 +68,17 @@ function BackButton({ onBack }) {
   );
 }
 
+const SETTINGS_LINE =
+  "During the exercise your camera fills the screen. To turn the words on screen or the sound on or off, go to Settings, then How MoveMint looks.";
+
 const EXPLAIN_TEXT = [
   "Next, your camera.",
   "The camera lets MoveMint count your movements and tell you how you are doing.",
   "The video stays on this computer. It is never saved or sent.",
   "Only the positions of your joints are sent to your care team.",
-  "Put the laptop on a table. Stand 2 to 3 big steps back, with your chair beside you.",
+  "Put the laptop on a table. Stand 2 to 3 big steps back, about 2 metres, with your chair beside you.",
   "When you press Turn on camera, your browser will ask to use it. Choose Allow.",
+  SETTINGS_LINE,
 ].join(" ");
 
 function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, leaveLabel }) {
@@ -112,8 +116,9 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
         <figure className="m-0">
           <SetupPicture className="mx-auto max-h-56 w-full" />
           <figcaption className="mt-3 text-body text-ink-soft [text-wrap:pretty]">
-            Put the laptop on a table. Stand 2 to 3 big steps back, with your chair beside you.
+            Put the laptop on a table. Stand 2 to 3 big steps back (about 2 metres), with your chair beside you.
           </figcaption>
+          <p className="mt-3 text-body [text-wrap:pretty]">{SETTINGS_LINE}</p>
         </figure>
       </div>
 
@@ -160,6 +165,8 @@ function SetupPicture({ className = "" }) {
       <path d="M108 78L262 24M108 78L262 178" className="text-ink-soft" strokeWidth="3" strokeDasharray="7 8" />
       {/* distance: 2 to 3 big steps */}
       <path d="M126 200H262M136 192l-10 8 10 8M252 192l10 8-10 8" className="text-mint" strokeWidth="5" />
+      {/* chair beside them: the same distance from the camera, so it sits behind them in this side view */}
+      <path d="M318 96V178M294 140H318M294 140V178" className="text-ink-soft" strokeWidth="7" />
       {/* person standing */}
       <g className="text-mint" strokeWidth="9">
         <circle cx="296" cy="48" r="14" fill="currentColor" stroke="none" />
@@ -167,8 +174,6 @@ function SetupPicture({ className = "" }) {
         <path d="M294 80L278 118M298 80L314 118" />
         <path d="M292 122L286 178M300 122L306 178" />
       </g>
-      {/* chair beside them */}
-      <path d="M362 96V178M338 140H362M338 140V178" className="text-ink" strokeWidth="7" />
     </svg>
   );
 }
@@ -236,6 +241,14 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, 
 
   // Speak each new message, then repeat it while nothing changes.
   const message = confirmed ? "I can see you. Get ready to start." : status.message;
+  const [startIn, setStartIn] = useState(START_IN_S);
+  const [tip] = useState(() => {
+    try {
+      return localStorage.getItem(TIP_KEY) !== "seen";
+    } catch {
+      return false;
+    }
+  });
   useEffect(() => {
     // "I can see you" is shown at once but spoken only when confirmed, so it is not said twice.
     if (helpOpen || (status.ok && !confirmed)) return undefined;
@@ -245,73 +258,117 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, 
     return () => clearInterval(timer);
   }, [message, confirmed, status.ok, helpOpen]);
 
+  // "Starting in 3, 2, 1" on screen, then on to the count-in. Help holds it.
+  const startInRef = useRef(START_IN_S);
   useEffect(() => {
     if (!confirmed || helpOpen) return undefined;
-    const timer = setTimeout(() => onReadyRef.current(), ADVANCE_MS);
-    return () => clearTimeout(timer);
+    const timer = setInterval(() => {
+      startInRef.current -= 1;
+      if (startInRef.current > 0) setStartIn(startInRef.current);
+      else {
+        clearInterval(timer);
+        onReadyRef.current();
+      }
+    }, 1000);
+    return () => clearInterval(timer);
   }, [confirmed, helpOpen]);
+
+  // The settings tip shows once, the first time they are seen in place.
+  useEffect(() => {
+    if (!confirmed || !tip) return;
+    try {
+      localStorage.setItem(TIP_KEY, "seen");
+    } catch {
+      // private window: it may show again next time
+    }
+  }, [confirmed, tip]);
 
   useEffect(() => stopSpeaking, []);
 
   const good = confirmed || status.ok;
 
   return (
-    // Full window: a slim top row (title and controls), the camera as large as the height allows,
-    // and the instruction underneath it so it never covers the head or feet.
-    <section aria-labelledby="spot-heading" className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-        <header className="flex flex-wrap items-baseline gap-x-4">
-          <h1 id="spot-heading" ref={headingRef} tabIndex={-1} className="text-title font-bold outline-none">
-            Find your spot
-          </h1>
-          <p className="text-lead text-ink-soft">
-            {exercise.name} · {stepLabel}
-          </p>
-        </header>
-        <div className="flex flex-wrap gap-3">
-          <SoundToggle />
-          <Button variant="secondary" onClick={stop}>
-            Turn camera off
-          </Button>
-          <SessionHelpButton step="camera" onOpen={() => setHelpOpen(true)} onClose={() => setHelpOpen(false)} />
-          <BackButton onBack={onBack} />
-        </div>
-      </div>
-
-      {/* Sized from this box: as wide as it can be while the whole 16:9 picture still fits in the height. */}
-      <div className="flex min-h-56 flex-1 items-center justify-center [container-type:size]">
-        <CameraView camera={camera} guide good={good} className="w-[min(100cqw,calc(100cqh*16/9))]" />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-        <div
-          aria-live="polite"
-          className={[
-            "flex min-w-[min(100%,28rem)] flex-1 items-center gap-4 rounded-control px-6 py-4",
-            good ? "bg-mint text-ground" : "border-4 border-ink bg-ground text-ink",
-          ].join(" ")}
-        >
-          {good ? (
-            <CheckIcon className="size-12 shrink-0" />
-          ) : (
-            <ClearSpaceIcon className="size-12 shrink-0 text-mint" />
+    // Full window: the camera fills it, and the words, the controls and how far away they are sit in the corners.
+    <section aria-labelledby="spot-heading" className="flex min-h-0 flex-1 flex-col">
+      <h1 id="spot-heading" ref={headingRef} tabIndex={-1} className="sr-only">
+        Find your spot. {exercise.name}, {stepLabel}
+      </h1>
+      <FullScreen camera={camera} guide good={good}>
+        <Corner at="top-left" card={false} className="flex flex-col items-start gap-3">
+          <Caption tone={good ? "good" : "adjust"} live="polite">
+            {confirmed ? (
+              <>
+                <span className="block">I can see you. Get ready…</span>
+                <span className="block text-[clamp(1.75rem,5vh,3rem)]">Starting in {startIn}</span>
+              </>
+            ) : (
+              status.message
+            )}
+          </Caption>
+          {confirmed && tip && (
+            <p className="rounded-control border-4 border-ink bg-ground px-4 py-2 text-lead font-bold text-ink [text-wrap:pretty]">
+              You can change how this screen looks in Settings.
+            </p>
           )}
-          <p className="text-display font-bold tracking-[-0.02em] [text-wrap:balance]">
-            {confirmed ? "I can see you. Get ready…" : status.message}
-          </p>
-        </div>
-        <div className="flex flex-col gap-1">
-          <p className="text-body text-ink-soft">Stand 2 to 3 big steps back.</p>
-          <button
-            type="button"
-            onClick={onManual}
-            className="min-h-14 self-start text-body font-bold text-ink underline underline-offset-4"
-          >
+        </Corner>
+
+        <Corner at="top-right" card={false} className="flex flex-wrap justify-end gap-3">
+          <SessionHelpButton
+            step="camera"
+            onOpen={() => setHelpOpen(true)}
+            onClose={() => setHelpOpen(false)}
+            onManual={onManual}
+          />
+          <BackButton onBack={onBack} />
+        </Corner>
+
+        <DistanceMeter code={confirmed ? "ok" : status.code} />
+
+        <Corner at="bottom-right" className="flex flex-col items-start gap-1">
+          <CameraOn />
+          <button type="button" onClick={stop} className="min-h-12 text-body font-bold text-ink underline underline-offset-4">
+            Turn camera off
+          </button>
+          <button type="button" onClick={onManual} className="min-h-12 text-body font-bold text-ink underline underline-offset-4">
             {leaveLabel ?? "Use tap-to-count instead"}
           </button>
-        </div>
-      </div>
+        </Corner>
+      </FullScreen>
     </section>
+  );
+}
+
+// Which framing problems mean "too close" or "too far" (lib/framing.js codes).
+const DISTANCE = { close: "close", head: "close", feet: "close", far: "far", ok: "ok" };
+const DISTANCE_STEPS = [
+  { id: "close", label: "Too close" },
+  { id: "ok", label: "Just right" },
+  { id: "far", label: "Too far" },
+];
+
+/** Bottom left: how far away they are, readable from across the room. Nothing lit when it isn't about distance. */
+function DistanceMeter({ code }) {
+  const at = DISTANCE[code] ?? null;
+  return (
+    <Corner at="bottom-left" aria-hidden="true" className="flex max-w-[46%]! gap-2 px-3! py-3!">
+      {DISTANCE_STEPS.map(({ id, label }) => {
+        const on = id === at;
+        return (
+          <span
+            key={id}
+            className={[
+              "flex min-w-[clamp(5rem,9vw,8.5rem)] flex-col items-center justify-center rounded-marker border-4 px-3 py-2 text-center",
+              "text-[clamp(1.25rem,3.6vh,2rem)] font-bold leading-tight",
+              on ? (id === "ok" ? "border-mint bg-mint text-ground" : "border-ink bg-ink text-ground") : "border-ink-soft border-dashed text-ink-soft",
+            ].join(" ")}
+          >
+            {label}
+            {on && id === "close" && <span className="text-[0.75em]">Step back</span>}
+            {on && id === "far" && <span className="text-[0.75em]">Come closer</span>}
+          </span>
+        );
+      })}
+    </Corner>
   );
 }
 

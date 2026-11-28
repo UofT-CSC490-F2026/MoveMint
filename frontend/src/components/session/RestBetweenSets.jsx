@@ -3,8 +3,10 @@ import Button from "../Button.jsx";
 import SessionBar from "./SessionBar.jsx";
 import SoundToggle from "./SoundToggle.jsx";
 import { useFullScreenLayout } from "../AppShell.jsx";
-import { ArrowIcon, CameraIcon } from "../Icons.jsx";
+import { ArrowIcon, RaiseHandIcon } from "../Icons.jsx";
+import CameraView from "./CameraView.jsx";
 import { ConfirmStop } from "./TapToCount.jsx";
+import { createHandStop, handRaised } from "../../lib/handStop.js";
 import { speak, stopSpeaking } from "../../lib/speech.js";
 
 const BIG_NUMBER = "tabular text-[clamp(4.5rem,18vh,10rem)] font-bold leading-none tracking-[-0.03em]";
@@ -13,14 +15,35 @@ const BIG_NUMBER = "tabular text-[clamp(4.5rem,18vh,10rem)] font-bold leading-no
  * Rest between sets: a countdown, then "Ready when you are". The next set never starts by itself:
  * it starts when they press "I'm ready" (they can press it sooner). Pause holds the countdown; Stop
  * ends the exercise and keeps what they did; "I feel unwell" is always there.
+ * camera (camera sessions): a small picture of them, and raising one hand above the head means "I'm ready",
+ * so they don't have to walk to the computer. Their spot is checked again before the next set counts in.
  */
-export default function RestBetweenSets({ exercise, seconds, nextLabel, subtitle, cameraOn, onReady, onStop, onUnwell }) {
+export default function RestBetweenSets({ exercise, seconds, nextLabel, subtitle, camera, onReady, onStop, onUnwell }) {
   useFullScreenLayout();
   const [left, setLeft] = useState(seconds);
   const [paused, setPaused] = useState(false);
   const [confirmingStop, setConfirmingStop] = useState(false);
   const headingRef = useRef(null);
   const readyRef = useRef(null);
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+  const holdRef = useRef(false); // paused or asking about Stop: a raised hand doesn't count
+  holdRef.current = paused || confirmingStop;
+
+  // A hand held above the head (like stopping on camera) means "I'm ready".
+  useEffect(() => {
+    if (!camera) return undefined;
+    const hand = createHandStop();
+    let done = false;
+    return camera.subscribe((result, now) => {
+      if (done || holdRef.current) return;
+      const raised = result.landmarks.length === 1 && handRaised(result.landmarks[0]);
+      if (hand.update(raised, now).done) {
+        done = true;
+        onReadyRef.current();
+      }
+    });
+  }, [camera]);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -34,15 +57,15 @@ export default function RestBetweenSets({ exercise, seconds, nextLabel, subtitle
       const next = left - 1;
       setLeft(next);
       if (next === 0) {
-        speak(`Ready when you are. ${nextLabel}.`);
+        speak(`Ready when you are. ${nextLabel}.${camera ? " Raise one hand when you are ready." : ""}`);
         readyRef.current?.focus();
       }
     }, 1000);
     return () => clearTimeout(timer);
-  }, [left, paused, confirmingStop, nextLabel]);
+  }, [left, paused, confirmingStop, nextLabel, camera]);
 
   return (
-    <section aria-labelledby="exercise-heading" className="flex min-h-0 flex-1 flex-col gap-6">
+    <section aria-labelledby="exercise-heading" className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
       <SessionBar
         exercise={exercise}
         subtitle={subtitle}
@@ -73,15 +96,23 @@ export default function RestBetweenSets({ exercise, seconds, nextLabel, subtitle
               )}
             </p>
             <div className="flex flex-col gap-4">
+              <p className="text-title font-bold [text-wrap:pretty]">Next: {nextLabel}</p>
               <p className="text-lead [text-wrap:pretty]">Rest. Sit down if you need to, and have a sip of water.</p>
-              <p className="text-body text-ink-soft [text-wrap:pretty]">
-                Next: {nextLabel}. It starts when you press “I’m ready”.
-              </p>
-              {cameraOn && (
-                <p className="flex items-center gap-3 text-body font-bold">
-                  <CameraIcon className="size-8 shrink-0" />
-                  The camera is still on, ready for the next set. Nothing is recorded while you rest.
-                </p>
+              {camera ? (
+                <>
+                  <p className="flex items-center gap-4 text-title font-bold [text-wrap:pretty]">
+                    <RaiseHandIcon className="size-16 shrink-0 text-mint" />
+                    When you’re ready, raise one hand, or press “I’m ready”.
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <CameraView camera={camera} badge={false} className="w-[min(13rem,40%)] shrink-0" />
+                    <p className="text-body text-ink-soft [text-wrap:pretty]">
+                      Camera on, ready for the next set. Nothing is recorded while you rest.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <p className="text-lead [text-wrap:pretty]">It starts when you press “I’m ready”.</p>
               )}
             </div>
           </div>

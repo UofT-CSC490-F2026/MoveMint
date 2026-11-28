@@ -169,7 +169,9 @@ export default function Session() {
     setStep("exercise");
   };
 
-  const resumeAfterRest = () => setStep(mode === "live" ? "countin" : "exercise");
+  // On camera, back to finding their spot first: after resting (maybe sitting, maybe at the computer) the
+  // next set counts in only once they are seen in place again.
+  const resumeAfterRest = () => setStep(mode === "live" ? "camera" : "exercise");
 
   // Back goes one step earlier: camera setup → safety check, and from the first part of the exercise
   // (before anything is counted) → camera setup or the safety check. The camera turns off on the way, so
@@ -203,7 +205,7 @@ export default function Session() {
           camera={camera}
           onReady={() => setStep("countin")}
           onManual={switchToManual}
-          onBack={backToSafety}
+          onBack={firstPart ? backToSafety : undefined}
         />
       );
     case "countin":
@@ -253,7 +255,7 @@ export default function Session() {
           seconds={restBefore(parts, partIndex, stop?.item)}
           nextLabel={partLabel(parts, partIndex)}
           subtitle={`Rest before set ${part.set} · ${stepLabel("Exercise")}`}
-          cameraOn={mode === "live"}
+          camera={mode === "live" ? camera : null}
           onReady={resumeAfterRest}
           onStop={() => {
             camera.stop();
@@ -270,11 +272,11 @@ export default function Session() {
           result={result}
           stepLabel={stepLabel("Summary")}
           onLeave={() => navigate("/")}
-          onSave={async (feeling) => {
+          onSave={async (feeling, final = result) => {
             const index = stop?.index ?? null;
-            if (didAny(result)) {
+            if (didAny(final)) {
               // The landmarks go to /api/sessions (uploaded above), never inside the result.
-              const { setsPlanned, ...saved } = result; // eslint-disable-line no-unused-vars
+              const { setsPlanned, ...saved } = final; // eslint-disable-line no-unused-vars
               const linked = await sessionLinks(recordings.current);
               try {
                 await saveExerciseResult({ ...saved, ...linked, planIndex: index, planItemId: stop?.id ?? undefined, feeling });

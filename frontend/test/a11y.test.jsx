@@ -153,7 +153,7 @@ describe("text size and colours", () => {
     expect(screen.getByText("Text size: Largest.")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: /^Standard colours/ }));
     expect(document.documentElement.dataset.contrast).toBeUndefined();
-    expect(JSON.parse(localStorage.getItem("movemint.display"))).toEqual({ textSize: "largest", contrast: "standard", cameraLayout: null });
+    expect(JSON.parse(localStorage.getItem("movemint.display"))).toEqual({ textSize: "largest", contrast: "standard", captions: null });
     await user.click(screen.getByRole("radio", { name: /^Standard$/ }));
     expect(document.documentElement.dataset.textSize).toBeUndefined();
     localStorage.clear();

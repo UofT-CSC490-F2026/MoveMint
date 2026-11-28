@@ -91,9 +91,11 @@ class User(Base):
     # NULL = not chosen (contrast then follows the device's own setting).
     display_text_size: Mapped[str | None] = mapped_column(String(16))
     display_contrast: Mapped[str | None] = mapped_column(String(16))
-    # How the camera exercise is laid out: side (camera beside the count), big (camera full width, status
-    # bar below) or mirror (camera fills the screen). NULL = not chosen: big.
+    # No longer used: there is one camera view now (full screen). Kept for one release, then dropped.
     display_camera_layout: Mapped[str | None] = mapped_column(String(16))
+    # Whether the camera exercise shows its spoken coaching as words on screen. NULL = not chosen: shown.
+    # (The frontend shows them anyway while sound is off, and always shows safety words and the count.)
+    display_captions: Mapped[bool | None] = mapped_column(Boolean)
     # Clinicians: the zone their alert emails tell the time in (patients' zone is patients.timezone).
     # NULL = not chosen: Toronto.
     timezone: Mapped[str | None] = mapped_column(String(64))

@@ -1,4 +1,4 @@
-// Display settings: text size, colours and the camera exercise layout. Kept on this device (localStorage),
+// Display settings: text size, colours and words on screen during camera exercises. Kept on this device (localStorage),
 // applied to <html> before the app draws, so pages never flash at the wrong size. Everything is sized in rem, so a bigger root size
 // scales the whole layout evenly (like browser zoom), and the browser's own text-size setting still counts.
 //
@@ -6,17 +6,15 @@
 //   html[data-contrast="high"]                 the high-contrast colours in index.css
 // With no saved choice, colours follow the computer's "increase contrast" setting (prefers-contrast: more).
 //
-// cameraLayout: how the camera exercise is laid out (LiveSession.jsx). null = not chosen: "big".
-//   side    camera beside the count and message (the most room for the numbers)
-//   big     camera full width, one status bar below it
-//   mirror  camera fills the screen, the count and message on cards over it
+// captions: whether the camera exercise shows its spoken coaching as words on screen (LiveSession.jsx).
+//   null = not chosen: shown. false = hidden, but only while sound is on (effectiveCaptions), and safety
+//   words ("I can't see you", "Keep your hand up to stop") always show. The count is always shown.
 
 const KEY = "movemint.display";
 export const TEXT_SIZES = ["standard", "large", "largest"];
 export const CONTRASTS = ["standard", "high"];
-export const CAMERA_LAYOUTS = ["side", "big", "mirror"];
-export const DEFAULT_CAMERA_LAYOUT = "big";
-const DEFAULTS = { textSize: "standard", contrast: null, cameraLayout: null }; // null = not chosen
+const DEFAULTS = { textSize: "standard", contrast: null, captions: null }; // null = not chosen
+const isCaptions = (value) => value === true || value === false;
 
 export function readDisplay() {
   try {
@@ -24,16 +22,19 @@ export function readDisplay() {
     return {
       textSize: TEXT_SIZES.includes(saved.textSize) ? saved.textSize : DEFAULTS.textSize,
       contrast: CONTRASTS.includes(saved.contrast) ? saved.contrast : DEFAULTS.contrast,
-      cameraLayout: CAMERA_LAYOUTS.includes(saved.cameraLayout) ? saved.cameraLayout : DEFAULTS.cameraLayout,
+      captions: isCaptions(saved.captions) ? saved.captions : DEFAULTS.captions,
     };
   } catch {
     return { ...DEFAULTS };
   }
 }
 
-/** The camera layout actually in use: the saved choice, else big camera. */
-export function effectiveCameraLayout(settings) {
-  return settings.cameraLayout ?? DEFAULT_CAMERA_LAYOUT;
+/**
+ * Whether the camera exercise shows its words on screen. Hidden only when they chose that AND sound is on:
+ * with sound off, the words are the only feedback, so they always show.
+ */
+export function effectiveCaptions(settings, soundOn) {
+  return settings.captions !== false || !soundOn;
 }
 
 /** The contrast actually in use: the saved choice, else the computer's setting. */
@@ -55,21 +56,22 @@ export function applyDisplay(settings, root = document.documentElement) {
 
 /**
  * At sign-in: the account's choices (GET /api/me display) win, so they follow the person to any device.
- * An account with nothing chosen keeps this device's settings. The camera layout is taken on its own: an
- * account that has chosen text size but not a layout keeps this device's layout.
+ * An account with nothing chosen keeps this device's settings. Captions are taken on their own: an
+ * account that has chosen text size but not captions keeps this device's choice. (An old cameraLayout
+ * value is ignored: there is one camera view now.)
  */
 export function adoptAccountDisplay(display) {
   if (!display) return;
   const device = readDisplay();
-  const layout = CAMERA_LAYOUTS.includes(display.cameraLayout) ? display.cameraLayout : device.cameraLayout;
+  const captions = isCaptions(display.captions) ? display.captions : device.captions;
   if (!display.textSize && !display.contrast) {
-    if (layout !== device.cameraLayout) saveDisplay({ ...device, cameraLayout: layout });
+    if (captions !== device.captions) saveDisplay({ ...device, captions });
     return;
   }
   saveDisplay({
     textSize: TEXT_SIZES.includes(display.textSize) ? display.textSize : "standard",
     contrast: CONTRASTS.includes(display.contrast) ? display.contrast : null,
-    cameraLayout: layout,
+    captions,
   });
 }
 

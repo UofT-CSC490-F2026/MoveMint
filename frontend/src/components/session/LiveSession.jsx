@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Button from "../Button.jsx";
 import { useFullScreenLayout } from "../AppShell.jsx";
-import CameraView from "./CameraView.jsx";
 import SessionBar from "./SessionBar.jsx";
-import SoundToggle from "./SoundToggle.jsx";
-import { CameraLayoutSwitch } from "./CameraLayoutChoice.jsx";
-import useCameraLayout from "../../lib/useCameraLayout.js";
+import SessionHelpButton from "./SessionHelp.jsx";
+import { BigNumberCard, Caption, Corner, FullScreen, RepCount, StopSign } from "./FullScreen.jsx";
 import { ConfirmStop, Paused } from "./TapToCount.jsx";
-import { AlertIcon, CheckIcon } from "../Icons.jsx";
+import { PauseIcon } from "../Icons.jsx";
+import { effectiveCaptions, readDisplay } from "../../lib/display.js";
 import { COUNT_IN_S, createLiveSession } from "../../lib/liveSession.js";
-import { speak, stopSpeaking } from "../../lib/speech.js";
+import { isSoundOn, speak, stopSpeaking } from "../../lib/speech.js";
 import { BEGIN, CALIBRATE, FOUND, GET_READY, LOST, liveRepLine } from "../../lib/spokenLines.js";
 import { streamCoaching } from "../../api/index.js";
 import { createLiveCoaching } from "../../lib/liveCoaching.js";
@@ -27,8 +26,9 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * finished); summary is each rep and message as plain data (see liveSession.js summary()).
  * leaveLabel: where tap-to-count isn't an option (a baseline in clinic), the camera-error button says this.
  * onBack (optional): back to the step before; offered only during the count-in, before anything is recorded.
- * The layout (side by side, big camera or mirror) is the person's saved choice and can be changed at any time
- * without interrupting the count; Pause, Stop and "I feel unwell" stay in the same place in all three.
+ * The screen is the full-screen camera view (FullScreen.jsx): the count bottom left, the words top left (they
+ * can be hidden in Settings, except safety words), Pause, "I feel unwell" and Help top right, and how to stop
+ * hands-free bottom right. Stop is on the Pause screen, and raising a hand stops too.
  */
 export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false }) {
   const requireAssessment = coaching && exercise.id === "sit_to_stand" && import.meta.env.VITE_USE_MOCKS === "false";
@@ -53,8 +53,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
   const remoteUntil = useRef(0);
   const safetyUntil = useRef(0);
   const [coachState, setCoachState] = useState(null);
-  const [layout, setLayout] = useCameraLayout();
-  const [layoutChanged, setLayoutChanged] = useState(false); // then the new view's switch takes focus
+  const [helpOpen, setHelpOpen] = useState(false); // the full-screen view (and its Help button) stays while Help is open
 
   useFullScreenLayout();
   useEffect(() => headingRef.current?.focus(), []);
@@ -240,233 +239,178 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
     setPaused(false);
     sessionRef.current?.resume();
   };
-
-  return (
-    <section aria-labelledby="live-heading" className="flex min-h-0 flex-1 flex-col gap-4">
-      <SessionBar
-        exercise={exercise}
-        subtitle={`${stepLabel}`}
-        headingRef={headingRef}
-        paused={paused}
-        onPause={paused ? carryOn : pause}
-        helpStep="live"
-        onHelp={() => {
-          if (!paused && !confirming) pause();
-        }}
-        onStop={() => { coachingPaused.current = true; coach.current?.suspend(); setConfirming(true); sessionRef.current?.pause(); }}
-        onUnwell={() => {
+  const stop = () => {
+    coachingPaused.current = true;
+    coach.current?.suspend();
+    setConfirming(true);
+    sessionRef.current?.pause();
+  };
+  const unwell = () => {
+    finished.current = true;
+    coach.current?.close();
+    stopSpeaking();
+    onUnwell({ exerciseId: exercise.id, sides: [{ side: null, reps, seconds: 0 }] });
+  };
+  const back =
+    onBack && stage === "countin" && !confirming
+      ? () => {
           finished.current = true;
           coach.current?.close();
           stopSpeaking();
-          onUnwell({ exerciseId: exercise.id, sides: [{ side: null, reps, seconds: 0 }] });
-        }}
-        onBack={
-          onBack && stage === "countin" && !confirming
-            ? () => {
-                finished.current = true;
-                coach.current?.close();
-                stopSpeaking();
-                onBack();
-              }
-            : undefined
+          onBack();
         }
-      />
+      : undefined;
+
+  // Paused, or asking before Stop: the usual top bar (with Stop) over the screen for that.
+  if ((paused && !helpOpen) || confirming) {
+    return (
+      <section aria-labelledby="live-heading" className="flex min-h-0 flex-1 flex-col gap-4">
+        <SessionBar
+          exercise={exercise}
+          subtitle={stepLabel}
+          headingRef={headingRef}
+          paused={paused}
+          onPause={paused ? carryOn : pause}
+          helpStep="live"
+          onHelp={() => {
+            if (!paused && !confirming) pause();
+          }}
+          onStop={stop}
+          onUnwell={unwell}
+          onBack={back}
+          onManual={onManual}
+        />
+        <h2 id="live-heading" className="sr-only">
+          {exercise.name}, camera exercise
+        </h2>
+        {confirming ? (
+          <ConfirmStop
+            onStop={() => finish(true)}
+            onKeepGoing={() => {
+              setConfirming(false);
+              setPaused(false); // Stop is pressed from the Pause screen: keep going means carry on
+              coachingPaused.current = false;
+              sessionRef.current?.resume();
+            }}
+          />
+        ) : (
+          <Paused kind="reps" onCarryOn={carryOn} />
+        )}
+      </section>
+    );
+  }
+
+  const captions = effectiveCaptions(readDisplay(), isSoundOn());
+  const safety = view.lost || SAFETY.some((start) => shown.message.startsWith(start));
+
+  return (
+    <section aria-labelledby="live-heading" className="flex min-h-0 flex-1 flex-col">
+      <h1 ref={headingRef} tabIndex={-1} className="sr-only">
+        {exercise.name}, {stepLabel}
+      </h1>
       <h2 id="live-heading" className="sr-only">
         {exercise.name}, camera exercise
       </h2>
+      <FullScreen camera={camera} guide={stage === "countin" || view.phase === "calibrating"} good={view.calibration > 0}>
+        <Corner at="top-left" card={false} className="flex flex-col items-start gap-3">
+          {stage === "countin"
+            ? captions && <Caption tone="none">Stand tall beside your chair</Caption>
+            : (captions || safety) && (
+                <Caption tone={shown.tone} live={view.lost ? "assertive" : "polite"}>
+                  {captionText(shown.message, total)}
+                </Caption>
+              )}
+          <Notes coachState={coachState} requireAssessment={requireAssessment} />
+        </Corner>
 
-      {confirming ? (
-        <ConfirmStop
-          onStop={() => finish(true)}
-          onKeepGoing={() => {
-            setConfirming(false);
-            coachingPaused.current = false;
-            sessionRef.current?.resume();
-          }}
-        />
-      ) : paused ? (
-        <Paused kind="reps" onCarryOn={carryOn} />
-      ) : (
-        <SessionLayout
-          layout={layout}
-          camera={camera}
-          guide={stage === "countin" || view.phase === "calibrating"}
-          good={view.calibration > 0}
-          count={<CountCard stage={stage} count={count} reps={reps} total={total} view={view} compact={layout !== "side"} />}
-          message={stage === "live" ? <MessageCard view={view} shown={shown} /> : null}
-          tools={
-            <>
-              <SoundToggle />
-              <Button variant="secondary" onClick={onManual}>
-                Turn camera off
-              </Button>
-              <CameraLayoutSwitch
-                layout={layout}
-                focusCurrent={layoutChanged}
-                onChange={(next) => {
-                  setLayout(next);
-                  setLayoutChanged(true);
-                }}
-              />
-            </>
-          }
-          notes={<Notes coachState={coachState} requireAssessment={requireAssessment} />}
-        />
-      )}
+        <Corner at="top-right" card={false} className="flex flex-wrap justify-end gap-3">
+          <Button variant="secondary" onClick={pause}>
+            <PauseIcon className="size-7" />
+            Pause
+          </Button>
+          <Button variant="danger" onClick={unwell}>
+            I feel unwell
+          </Button>
+          <SessionHelpButton
+            step="live"
+            kind={exercise.kind}
+            onOpen={() => {
+              setHelpOpen(true);
+              if (!paused) pause();
+            }}
+            onClose={() => setHelpOpen(false)}
+            onUnwell={unwell}
+            onManual={onManual}
+          />
+          {back && (
+            <Button variant="secondary" onClick={back}>
+              Back
+            </Button>
+          )}
+        </Corner>
+
+        {stage === "countin" ? (
+          <BigNumberCard label="Get ready">
+            <p aria-live="assertive" className="tabular text-[clamp(6rem,26vh,14rem)] font-bold leading-[0.9] text-mint">
+              {count}
+            </p>
+          </BigNumberCard>
+        ) : view.phase === "calibrating" ? (
+          <BigNumberCard label="Stand still">
+            <div
+              role="progressbar"
+              aria-label="Standing still"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(view.calibration * 100)}
+              className="mt-3 h-[clamp(1.25rem,3vh,2rem)] w-[min(24rem,26vw)] overflow-hidden rounded-full border-4 border-mint"
+            >
+              <div className="h-full bg-mint" style={{ width: `${Math.round(view.calibration * 100)}%` }} />
+            </div>
+          </BigNumberCard>
+        ) : (
+          <RepCount reps={reps} total={total} />
+        )}
+
+        <StopSign onCameraOff={onManual} />
+      </FullScreen>
     </section>
   );
 }
 
-/**
- * Where the camera and the status go. side: camera beside a 22rem column (stacked on small screens).
- * big: camera across the screen, the count and message in one row below. mirror: the camera fills the
- * space, showing the whole picture, with the count and message on solid cards over its lower edge.
- * The tools (sound, camera off, view) and notes sit below the camera in big and mirror.
- */
-function SessionLayout({ layout, camera, guide, good, count, message, tools, notes }) {
-  const privacy = <p className="text-body text-ink-soft">The video stays on this computer. Only joint positions are sent.</p>;
+// Words that show even when words on screen are hidden: without them, someone with the sound off
+// wouldn't know why counting stopped or that a raised hand is about to stop the exercise.
+const SAFETY = ["I can’t see you", "Keep your hand up", "Go back to your spot", "Count paused", "Checking your movement"];
 
-  if (layout === "mirror") {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
-        <div className="relative min-h-72 flex-1">
-          <CameraView camera={camera} guide={guide} good={good} fill className="absolute inset-0 size-full" />
-          <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-end gap-3">
-            {count}
-            {message && <div className="min-w-[min(100%,16rem)] flex-1">{message}</div>}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">{tools}</div>
-        {notes}
-        {privacy}
-      </div>
-    );
-  }
-
-  const cameraBox = (
-    <div className={`flex min-h-56 items-center justify-center [container-type:size] ${layout === "big" ? "flex-1" : ""}`}>
-      <CameraView camera={camera} guide={guide} good={good} className="w-[min(100cqw,calc(100cqh*16/9))]" />
-    </div>
-  );
-
-  if (layout === "big") {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
-        {cameraBox}
-        <div className="flex flex-wrap items-stretch gap-3">
-          {count}
-          {message && <div className="flex min-w-[min(100%,16rem)] flex-1 [&>*]:flex-1">{message}</div>}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">{tools}</div>
-        {notes}
-        {privacy}
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      {cameraBox}
-      <div className="flex flex-col gap-4">
-        {count}
-        {message}
-        <div className="mt-auto flex flex-wrap gap-3">{tools}</div>
-        {notes}
-        {privacy}
-      </div>
-    </div>
-  );
-}
-
-/**
- * What can be read from across the room: the count-in, the standing-still check, or the count and target.
- * compact: a smaller card for the big camera and mirror views (the count is still 4.5rem or more).
- */
-function CountCard({ stage, count, reps, total, view, compact }) {
-  const card = `rounded-control border-4 border-mint bg-ground ${compact ? "px-5 py-3" : "p-5"}`;
-  if (stage === "countin") {
-    return (
-      <div className={`${card} text-center`}>
-        <p className="text-lead font-bold">Get ready</p>
-        <p aria-live="assertive" className={`tabular font-bold leading-none text-mint ${compact ? "text-[5rem]" : "text-[8rem]"}`}>
-          {count}
-        </p>
-        <p className="mt-2 text-lead [text-wrap:balance]">Stand tall beside your chair</p>
-      </div>
-    );
-  }
-  if (view.phase === "calibrating") {
-    return (
-      <div className={`${card} ${compact ? "min-w-[min(100%,20rem)]" : ""}`}>
-        <p className="text-title font-bold">Standing still</p>
-        <div
-          role="progressbar"
-          aria-label="Standing still"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(view.calibration * 100)}
-          className="mt-4 h-6 overflow-hidden rounded-full border-4 border-mint"
-        >
-          <div className="h-full bg-mint" style={{ width: `${Math.round(view.calibration * 100)}%` }} />
-        </div>
-        <p className="mt-3 text-lead text-ink-soft">We check how you stand before we count.</p>
-      </div>
-    );
-  }
-  return (
-    <div className={`${card} ${compact ? "max-w-md" : ""}`}>
-      <p className="tabular flex items-baseline gap-3">
-        <span key={reps} className={`count-pulse font-bold leading-none tracking-[-0.03em] text-mint ${compact ? "text-[5rem]" : "text-[6rem]"}`}>
-          {reps}
-        </span>
-        <span className="text-title font-bold">of {total}</span>
-      </p>
-      <p className="sr-only" aria-live="polite">
-        {reps} of {total}
-      </p>
-      {view.formState === "incorrect" && (
-        <p role="status" className="mt-3 text-lead font-bold">Count paused until your next movement passes the form check.</p>
-      )}
-      <p className={`text-lead text-ink-soft [text-wrap:balance] ${compact ? "mt-1" : "mt-3"}`}>To stop, raise one hand above your head.</p>
-    </div>
-  );
-}
-
-/** The one message: Good (tick, mint) or Adjust (alert, outlined): shape and word as well as colour. */
-function MessageCard({ view, shown }) {
-  const good = shown.tone === "good";
-  return (
-    <div
-      aria-live={view.lost ? "assertive" : "polite"}
-      className={[
-        "flex items-center gap-4 rounded-control px-5 py-4",
-        good ? "bg-mint text-ground" : "border-4 border-ink bg-ground text-ink",
-      ].join(" ")}
-    >
-      {good ? <CheckIcon className="size-10 shrink-0" /> : <AlertIcon className="size-10 shrink-0" />}
-      <p className="text-title font-bold [text-wrap:balance]">
-        <span className="sr-only">{good ? "Good: " : "Adjust: "}</span>
-        {shown.message}
-      </p>
-    </div>
-  );
+/** After a counted one the message is just the number, which the count already shows: say something kind instead. */
+function captionText(message, total) {
+  if (!/^\d+$/.test(message)) return message;
+  const n = Number(message);
+  if (n === total - 1) return "One more";
+  if (total >= 6 && n === Math.ceil(total / 2)) return "Halfway there";
+  return "Good";
 }
 
 /** Coaching status, only when there is something to say. */
 function Notes({ coachState, requireAssessment }) {
+  const note =
+    coachState?.status === "unavailable"
+      ? coachState.reason === "assessment_timeout"
+        ? "Movement checking is taking too long. Your count is on hold; you can stop or count by tapping instead."
+        : requireAssessment
+          ? "Form checking is unavailable. Your count is on hold; you can stop or count by tapping instead."
+          : "Form coaching is unavailable. Your reps are still counted."
+      : coachState?.status === "coaching_unavailable"
+        ? "The coaching cue is unavailable. Movement checking is still active; only attempts that pass will count."
+        : coachState?.status === "ready" && coachState.reference_reps_used < coachState.reference_reps_required
+          ? requireAssessment
+            ? "Learning your movement before counting checked reps."
+            : "Form coaching needs a clear reference recording. Your reps are still counted."
+          : null;
+  if (!note) return null;
   return (
-    <>
-      {coachState?.status === "unavailable" && (
-        <p role="status" className="text-body text-ink-soft">{coachState.reason === "assessment_timeout"
-          ? "Movement checking is taking too long. Your count is on hold; you can stop or count by tapping instead."
-          : requireAssessment ? "Form checking is unavailable. Your count is on hold; you can stop or count by tapping instead." : "Form coaching is unavailable. Your reps are still counted."}</p>
-      )}
-      {coachState?.status === "coaching_unavailable" && (
-        <p role="status" className="text-body text-ink-soft">The coaching cue is unavailable. Movement checking is still active; only attempts that pass will count.</p>
-      )}
-      {coachState?.status === "ready" && coachState.reference_reps_used < coachState.reference_reps_required && (
-        <p role="status" className="text-body text-ink-soft">{requireAssessment ? "Learning your movement before counting checked reps." : "Form coaching needs a clear reference recording. Your reps are still counted."}</p>
-      )}
-    </>
+    <p role="status" className="rounded-control border-4 border-ink bg-ground px-4 py-2 text-body font-bold text-ink [text-wrap:pretty]">
+      {note}
+    </p>
   );
 }

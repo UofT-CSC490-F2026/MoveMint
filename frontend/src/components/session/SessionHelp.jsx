@@ -6,6 +6,7 @@ import EmergencyContactSection from "../EmergencyContactSection.jsx";
 import { HelpIcon } from "../Icons.jsx";
 import { stopSpeaking } from "../../lib/speech.js";
 import ReadAloudButton from "./ReadAloudButton.jsx";
+import SoundToggle from "./SoundToggle.jsx";
 
 /**
  * The Help button on session screens. It opens a popup about this step instead of going to the Help page,
@@ -15,8 +16,9 @@ import ReadAloudButton from "./ReadAloudButton.jsx";
  * step: "camera" (finding your spot) | "live" (camera exercise) | "manual" (tap-to-count) | "rest".
  * kind: the exercise kind ("reps" | "hold"), for what Pause keeps.
  * onUnwell (optional): offered inside the popup, the same as the "I feel unwell" button behind it.
+ * onManual (optional, camera steps): "Count by tapping instead", in the popup's "Change this screen".
  */
-export default function SessionHelpButton({ step, kind = "reps", onOpen, onClose, onUnwell }) {
+export default function SessionHelpButton({ step, kind = "reps", onOpen, onClose, onUnwell, onManual }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef(null);
   const wasOpen = useRef(false);
@@ -49,6 +51,14 @@ export default function SessionHelpButton({ step, kind = "reps", onOpen, onClose
           step={step}
           kind={kind}
           onClose={hide}
+          onManual={
+            onManual &&
+            (() => {
+              wasOpen.current = false; // tap-to-count takes focus, not Help
+              setOpen(false);
+              onManual();
+            })
+          }
           onUnwell={
             onUnwell &&
             (() => {
@@ -89,8 +99,9 @@ function helpFor(step, kind) {
       return [
         ["Getting the camera to see you", [...cameraTips, "When the camera can see you, it says “I can see you” and starts by itself."]],
         ["The buttons", [
-          "Sound on or Sound off: turns the spoken instructions on or off.",
-          "Turn camera off: stops the camera. You can turn it on again, or count by tapping instead.",
+          "Back: go back to the safety check.",
+          "Use tap-to-count instead: count your movements by tapping, without the camera.",
+          "Sound, and counting by tapping, are also below, under “Change this screen”.",
         ]],
         ["Your privacy", [privacy]],
       ];
@@ -98,10 +109,9 @@ function helpFor(step, kind) {
       return [
         ["The buttons", [
           `Pause: stop for a moment. ${kept}`,
-          "Stop: end this exercise early. What you have done so far is saved.",
+          "To stop the exercise early, raise one hand above your head. Or press Pause, then Stop. What you have done so far is saved.",
           "I feel unwell: stops at once and shows you who to call.",
-          "Turn camera off: count your movements by tapping instead.",
-          "Sound on or Sound off: turns the spoken coaching on or off.",
+          "Sound, and counting by tapping, are below, under “Change this screen”.",
         ]],
         ["If the count stops", [
           "Step back so your whole body is in the picture again. Counting carries on when the camera can see you.",
@@ -142,10 +152,12 @@ function helpFor(step, kind) {
   }
 }
 
+const CHANGE_SCREEN =
+  "To hide or show the words on the exercise screen, go to Settings, then How MoveMint looks. Your count is always shown.";
 const UNWELL_TEXT = "If you feel unwell, stop and sit down on your chair. Rest until you feel better.";
 const CALL_911 = ["chest pain or pressure", "trouble breathing", "a sudden bad headache, or you feel faint", "a fall where you are hurt"];
 
-function SessionHelp({ step, kind, onClose, onUnwell }) {
+function SessionHelp({ step, kind, onClose, onUnwell, onManual }) {
   const auth = useOptionalAuth();
   const patient = auth?.status === "signedIn" && auth.user?.role === "patient";
   const { title, status, back } = STEPS[step] ?? STEPS.live;
@@ -191,9 +203,11 @@ function SessionHelp({ step, kind, onClose, onUnwell }) {
     }
   };
 
+  const cameraStep = step === "camera" || step === "live";
   const readAloud = [
     `${title}. ${status}`,
     ...groups.map(([heading, lines]) => `${heading}. ${lines.join(" ")}`),
+    ...(cameraStep ? [`Change this screen. ${CHANGE_SCREEN}`] : []),
     `${UNWELL_TEXT} Call 911 now if you have: ${CALL_911.join(", ")}.`,
   ].join(" ");
 
@@ -237,6 +251,23 @@ function SessionHelp({ step, kind, onClose, onUnwell }) {
               </ul>
             </section>
           ))}
+
+          {cameraStep && (
+            <section aria-labelledby="session-help-screen" className="flex flex-col gap-4">
+              <h3 id="session-help-screen" className="text-title font-bold">
+                Change this screen
+              </h3>
+              <div className="flex flex-wrap gap-3">
+                <SoundToggle />
+                {onManual && (
+                  <Button variant="secondary" onClick={onManual}>
+                    Count by tapping instead
+                  </Button>
+                )}
+              </div>
+              <p className="text-lead [text-wrap:pretty]">{CHANGE_SCREEN}</p>
+            </section>
+          )}
 
           <section aria-labelledby="session-help-unwell" className="flex flex-col gap-4">
             <h3 id="session-help-unwell" className="text-title font-bold">

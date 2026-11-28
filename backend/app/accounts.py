@@ -65,7 +65,7 @@ def new_code():
 
 def display_view(user):
     return {"textSize": user.display_text_size, "contrast": user.display_contrast,
-            "cameraLayout": user.display_camera_layout}
+            "captions": user.display_captions}
 
 
 def me_view(user):
@@ -88,11 +88,15 @@ class NameIn(BaseModel):
 
 
 class DisplayIn(BaseModel):
-    """null = not chosen (standard size; colours follow the device; big camera). Fields left out are unchanged."""
+    """null = not chosen (standard size; colours follow the device; words on screen shown). Fields left out
+    are unchanged."""
 
     model_config = {"extra": "forbid"}
     textSize: Literal["standard", "large", "largest"] | None = None
     contrast: Literal["standard", "high"] | None = None
+    captions: bool | None = None
+    # Older apps still send the camera layout they had (side, big or mirror). Accepted and ignored for one
+    # release: there is one camera view now.
     cameraLayout: Literal["side", "big", "mirror"] | None = None
 
 
@@ -231,11 +235,11 @@ def set_display(body: DisplayIn, user=Depends(get_current_user), db=Depends(get_
         user.display_text_size = body.textSize
     if "contrast" in sent:
         user.display_contrast = body.contrast
-    if "cameraLayout" in sent:
-        user.display_camera_layout = body.cameraLayout
+    if "captions" in sent:
+        user.display_captions = body.captions
     record(db, user, "display.changed", user.id if user.role == "patient" else None,
            textSize=user.display_text_size, contrast=user.display_contrast,
-           cameraLayout=user.display_camera_layout)
+           captions=user.display_captions)
     db.commit()
     return display_view(user)
 
