@@ -1,0 +1,17 @@
+% Scoring-window schematic. Each bar contains L+1 tokens, with L input tokens.
+\begin{tikzpicture}[x=1.1cm,y=0.65cm,font=\small]
+  \node[anchor=east] at (-0.25,2.8) {Input length};
+  \node[anchor=west] at (0,2.8) {Earlier document text};
+  \foreach \length/\start/\row in {512/6/2,1024/4/1,2048/0/0} {
+    \node[anchor=east] at (-0.25,\row+0.22) {\length};
+    \fill[MidnightBlue!15] (\start,\row) rectangle (7.5,\row+0.44);
+    \fill[ForestGreen!35] (7.5,\row) rectangle (8,\row+0.44);
+    \draw[gray] (\start,\row) rectangle (8,\row+0.44);
+    \draw[gray] (7.5,\row) -- (7.5,\row+0.44);
+  }
+  \draw[densely dotted,gray] (7.5,-0.12) -- (7.5,2.6);
+  \draw[densely dotted,gray] (8,-0.12) -- (8,2.6);
+  \node[anchor=west,font=\footnotesize] at (0,-0.8)
+    {\textcolor{MidnightBlue}{Blue: unscored prefix}\qquad
+     \textcolor{ForestGreen}{Green: same final 128 scored targets}};
+\end{tikzpicture}
