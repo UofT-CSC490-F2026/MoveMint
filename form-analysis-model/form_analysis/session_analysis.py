@@ -130,7 +130,7 @@ class SessionAnalysis:
             "reference_arm_status": reference_arm_status(references) if arms_checked else None,
             "baseline_used": len(references) >= REFERENCE_REPS,
         }
-        if self.feedback_mode == "heuristic" and len(references) < REFERENCE_REPS:
+        if self.feedback_mode == "heuristic" and (self.heuristic_only or len(references) < REFERENCE_REPS):
             summary["form_analysis"].update(reference_reps_required=0, assessment_basis="heuristic_only" if self.heuristic_only else "heuristic_without_baseline")
         for rep in summary["reps"]:
             row = by_index[rep["rep_index"]]
@@ -238,13 +238,19 @@ class SessionAnalysis:
         for _ in self.iter_feedback(summary):
             pass
 
-    def attach_heuristic_feedback(self, summary: dict, payload: dict) -> None:
+    def attach_heuristic_feedback(self, summary: dict, payload: dict, *, baseline=None) -> None:
         """Evaluate completed, segmented reps only; never retain raw poses in the summary."""
         if self.heuristics is not None:
+            if "form_analysis" in summary:
+                summary["form_analysis"].update(heuristic_baseline=baseline,
+                    heuristic_baseline_reps=(baseline or {}).get("rep_count", 0))
+                if (baseline or {}).get("rep_count") == 3:
+                    summary["form_analysis"]["baseline_used"] = True
             for rep in summary["reps"]:
-                result = self.heuristics.evaluate(payload, rep)
+                result = self.heuristics.evaluate(payload, rep, baseline=baseline)
                 assessment = rep["assessment"]
                 if assessment.get("assessment_basis") in ("heuristic_without_baseline", "heuristic_only"):
+                    assessment["baseline_used"] = (baseline or {}).get("rep_count") == 3
                     if not result["scores"]:
                         assessment.update(status="insufficient_data", predicted_correct=None,
                                           message="This movement could not be checked because the pose tracking was unclear.")

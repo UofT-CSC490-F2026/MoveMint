@@ -75,17 +75,36 @@ def test_heuristic_only_requires_heuristic_feedback(monkeypatch):
         SessionAnalysis(model=Mock())
 
 
-def test_heuristic_only_live_skips_reference_processing_and_classifier(live):
+def test_heuristic_only_live_personalizes_from_cached_references_without_classifier(live):
     processor, estimator, payload = live
     processor.analysis.heuristic_only = True
-    with patch("backend.app.live_inference._recording_rows", side_effect=AssertionError("References were processed")):
+    profile = processor.live_inference.heuristic_baseline(payload, ["approved"])
+    assert profile["rep_count"] == 3
+    with patch("backend.app.live_inference._recording_rows", side_effect=AssertionError("References were recomputed")):
         events = preview(processor, payload)
     estimator.predict_proba.assert_not_called()
     summary = next(event["summary"] for event in events if event["type"] == "complete")
     assert summary["form_analysis"]["assessment_basis"] == "heuristic_only"
-    assert summary["form_analysis"]["baseline_used"] is False
+    assert summary["form_analysis"]["baseline_used"] is True
+    assert summary["form_analysis"]["heuristic_baseline"] == profile
     assert summary["reps"]
     assert all(rep["assessment"]["classifier_status"] == "disabled_by_config" for rep in summary["reps"])
+    assert all(rep["assessment"]["heuristic_feedback"]["baseline_reps_used"] == 3 for rep in summary["reps"])
+
+
+def test_saved_session_uses_same_personalized_baseline_without_classifier(live):
+    processor, estimator, payload = live
+    processor.analysis.heuristic_only = True
+    profile = processor.live_inference.heuristic_baseline(payload, ["approved"])
+    status, summary, _ = processor.process(json.dumps(payload), history_sessions=["approved"],
+                                           reference_sessions=["approved"])
+    assert status == 200
+    assert summary["form_analysis"]["heuristic_baseline"] == profile
+    assert summary["form_analysis"]["assessment_basis"] == "heuristic_only"
+    assert summary["form_analysis"]["baseline_used"] is True
+    assert summary["reps"]
+    assert all(rep["assessment"]["heuristic_feedback"]["baseline_reps_used"] == 3 for rep in summary["reps"])
+    estimator.predict_proba.assert_not_called()
 
 
 @pytest.fixture

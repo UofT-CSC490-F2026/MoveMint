@@ -44,8 +44,6 @@ class LiveInference:
             cache.popitem(last=False)
 
     def _reference_rows(self, payload, reference_sessions):
-        if self.processor.analysis.heuristic_only:
-            return [], {}
         from form_analysis.references import select_references
 
         key = (payload["participant_id"], payload["exercise_id"], payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
@@ -55,7 +53,7 @@ class LiveInference:
             cached["touched"] = monotonic()
             self.references.move_to_end(key)
             return cached["rows"], cached["sources"]
-        rows, sources = [], {}
+        rows, sources, recordings = [], {}, {}
         # Only server-selected clinician or verified patient references enter. No scan of
         # unrelated history, no baseline tables rebuilt for changing snapshots.
         root = Path(self.processor.config.landing_uri) / payload["participant_id"]
@@ -76,11 +74,21 @@ class LiveInference:
                  "exercise_id": approved["exercise_id"], "source_dataset": "frontend",
                  "camera_view": approved.get("camera_view")}, frames, source, metadata, "live")
             sources[recording] = source
+            recordings[recording] = approved
             rows.extend(measured)
         selected = select_references(rows, sources, "frontend:" + payload["participant_id"], payload.get("camera_view"))
-        self.references[key] = {"rows": selected, "sources": sources, "touched": monotonic()}
+        engine = self.processor.analysis.heuristics
+        profile = engine.baseline_profile([(recordings[row["recording_id"]], row) for row in selected]) if engine else None
+        self.references[key] = {"rows": selected, "sources": sources, "profile": profile, "touched": monotonic()}
         self._trim(self.references)
         return selected, sources
+
+    def heuristic_baseline(self, payload, reference_sessions):
+        """Reuse the same bounded, participant/view/reference-scoped cache as live assessment."""
+        with self.lock:
+            self._reference_rows(payload, reference_sessions)
+            key = (payload["participant_id"], payload["exercise_id"], payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
+            return deepcopy(self.references[key]["profile"])
 
     def validate_context(self, payload, reference_sessions):
         token = payload.get("live_context_token")
@@ -140,6 +148,8 @@ class LiveInference:
             rotated = [f for f in rotated if f["timestamp_ms"] >= window.get("end_ms", 0)]
             segments = segment_frames(rotated, standing_deg=standing_threshold(calibration.get("knee_stand_ref_deg")), include_partial=True)
             references, sources = self._reference_rows(payload, reference_sessions)
+            reference_key = (payload["participant_id"], payload["exercise_id"], payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
+            profile = self.references[reference_key]["profile"]
             sources = {**sources, recording: {"captured_at": payload["captured_at"], "session_id": payload["session_id"]}}
             reps = []
             for segment in segments:
@@ -157,7 +167,7 @@ class LiveInference:
                 rep = {**row, "assessment": assessment}
                 heuristic_payload = {**payload, "calibration": window,
                                      "frames": state["raw_calibration"] + [f for f in payload["frames"] if f["t_ms"] >= window.get("end_ms", 0)]}
-                self.processor.analysis.attach_heuristic_feedback({"reps": [rep]}, heuristic_payload)
+                self.processor.analysis.attach_heuristic_feedback({"reps": [rep]}, heuristic_payload, baseline=profile)
                 reps.append(rep)
                 state["next_index"] += 1
                 state["last_end"] = segment["end_ms"]
@@ -174,9 +184,13 @@ class LiveInference:
                       "timings_s": {"assessment": round(perf_counter() - started, 6)},
                       "attempt_status": "assessed" if new_reps else "awaiting_completed_rep",
                       "coaching_transport": {"fast": True, "context_token": state["token"], "next_start_ms": next_start}}
-            if len(references) < 3:
+            result["form_analysis"].update(heuristic_baseline=profile,
+                                           heuristic_baseline_reps=(profile or {}).get("rep_count", 0))
+            if self.processor.analysis.heuristic_only or len(references) < 3:
                 result["form_analysis"].update(reference_reps_required=0, baseline_used=False,
                                                assessment_basis="heuristic_only" if self.processor.analysis.heuristic_only else "heuristic_without_baseline")
             else:
+                result["form_analysis"]["baseline_used"] = True
+            if (profile or {}).get("rep_count") == 3:
                 result["form_analysis"]["baseline_used"] = True
             return result

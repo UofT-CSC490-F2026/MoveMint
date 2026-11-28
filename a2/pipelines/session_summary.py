@@ -15,7 +15,8 @@ def _rounded(value):
 
 
 def summarize(payload, landed, silver_run, gold_paths, timings, *, analysis=None,
-              joint_flag_threshold=0.5, llm=True, sources_override=None, reference_sessions=None):
+              joint_flag_threshold=0.5, llm=True, sources_override=None, reference_sessions=None,
+              heuristic_baseline=None):
     """Plain-JSON view of what each stage produced for one session."""
     silver_dir = Path(silver_run) / "frontend"
     metadata = pq.read_schema(silver_dir / "recordings.parquet").metadata
@@ -66,7 +67,10 @@ def summarize(payload, landed, silver_run, gold_paths, timings, *, analysis=None
         analysis.assess(summary, gold_paths, sources, joint_flag_threshold=joint_flag_threshold, llm=llm,
                         reference_sessions=reference_sessions)
         if hasattr(analysis, "attach_heuristic_feedback"):
-            analysis.attach_heuristic_feedback(summary, payload)
+            if heuristic_baseline is not None:
+                analysis.attach_heuristic_feedback(summary, payload, baseline=heuristic_baseline)
+            else:
+                analysis.attach_heuristic_feedback(summary, payload)
     else:
         summary["form_analysis"] = {"status": "unavailable", "error": "Form analysis dependencies are unavailable on this backend.",
                                     "reference_reps_required": 3, "reference_reps_used": 0,

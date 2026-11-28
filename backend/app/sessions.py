@@ -61,7 +61,9 @@ class SessionProcessor:
                 timings.update(measured)
                 summary = summarize(payload, landed, silver_run, gold_paths, timings,
                                     analysis=self.analysis, llm=False, sources_override=sources,
-                                    reference_sessions=reference_sessions)
+                                    reference_sessions=reference_sessions,
+                                    heuristic_baseline=self.live_inference.heuristic_baseline(payload, reference_sessions)
+                                    if self.analysis is not None and getattr(self.analysis, "heuristics", None) is not None else None)
                 summary["processing_cache"] = counts
 
             except FileExistsError as exc:
@@ -129,7 +131,9 @@ class SessionProcessor:
                     [*history, current], current, gold_uri=root / "gold", current_cache=transient,
                     reference_sessions=reference_sessions)
                 summary = summarize(payload, current, silver, gold, timings, analysis=self.analysis,
-                                    sources_override=sources, reference_sessions=reference_sessions)
+                                    sources_override=sources, reference_sessions=reference_sessions,
+                                    heuristic_baseline=self.live_inference.heuristic_baseline(payload, reference_sessions)
+                                    if self.analysis is not None and getattr(self.analysis, "heuristics", None) is not None else None)
             summary.pop("paths", None)  # temporary files are private and expire with this request
             summary["processing_cache"] = counts
             summary["timings_s"]["assessment"] = round(time.perf_counter() - started, 6)

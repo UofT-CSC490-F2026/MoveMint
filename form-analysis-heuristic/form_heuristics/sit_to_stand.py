@@ -170,7 +170,7 @@ def _heel_pitch(p, heel, toe, vertical):
     return dot(foot, vertical) / length if length > 1e-6 else None
 
 
-def measure(frames, calibration, camera_view=None, *, tolerances=DEFAULT_TOLERANCES):
+def measure(frames, calibration, camera_view=None, *, tolerances=DEFAULT_TOLERANCES, score_limit=1.):
     """Angles remove body scale and individual limb-length effects.
 
     Normalize each limb independently through vector lengths, rather than using
@@ -277,4 +277,5 @@ def measure(frames, calibration, camera_view=None, *, tolerances=DEFAULT_TOLERAN
     descent = _descent_seconds(samples)
     if descent is not None:
         values["fast_descent"] = max(0., tolerances.minimum_descent_middle_s - descent) / .35
-    return {key: round(min(1., value), 6) for key, value in values.items()}
+    return {key: round(min(score_limit, value) if score_limit is not None else value, 6)
+            for key, value in values.items()}
