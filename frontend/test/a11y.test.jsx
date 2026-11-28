@@ -85,7 +85,7 @@ const SCREENS = [
   ["Today", "/", "mock-margaret", /Margaret/],
   ["Progress", "/progress", "mock-margaret", /progress/i],
   ["Help, signed in", "/help", "mock-margaret", "Help"],
-  ["Emergency contact", "/help/contact", "mock-margaret", /emergency contact|someone to call/i],
+  ["Emergency contact", "/settings/contact", "mock-margaret", /emergency contact|someone to call/i],
   ["Settings, patient", "/settings", "mock-margaret", "Settings"],
   ["Who has seen your information", "/settings/history", "mock-margaret", "Who has seen your information"],
   ["Delete account", "/settings/delete", "mock-margaret", "Delete your account"],
@@ -153,7 +153,7 @@ describe("text size and colours", () => {
     expect(screen.getByText("Text size: Largest.")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: /^Standard colours/ }));
     expect(document.documentElement.dataset.contrast).toBeUndefined();
-    expect(JSON.parse(localStorage.getItem("movemint.display"))).toEqual({ textSize: "largest", contrast: "standard", cameraLayout: null });
+    expect(JSON.parse(localStorage.getItem("movemint.display"))).toEqual({ textSize: "largest", contrast: "standard", captions: null });
     await user.click(screen.getByRole("radio", { name: /^Standard$/ }));
     expect(document.documentElement.dataset.textSize).toBeUndefined();
     localStorage.clear();

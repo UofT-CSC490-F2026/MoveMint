@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "../Button.jsx";
 import Pictogram from "../Pictogram.jsx";
-import { ArrowIcon, CheckIcon, FeelEasyIcon, FeelHardIcon, FeelRightIcon } from "../Icons.jsx";
+import { ArrowIcon, CheckIcon, FeelEasyIcon, FeelHardIcon, FeelRightIcon, MinusIcon, PlusIcon } from "../Icons.jsx";
 import { speak, stopSpeaking } from "../../lib/speech.js";
 
 const FEELINGS = [
@@ -22,8 +22,25 @@ function minutesBetween(start, end) {
   return minutes < 1 ? "under a minute" : `${minutes} minute${minutes === 1 ? "" : "s"}`;
 }
 
-/** What they did, as one big line per side: "10 times", "6 of 10", "10 seconds". */
-function Achievement({ result }) {
+/**
+ * One more or one less on a side, for when the count was wrong. The change goes on the last set that has
+ * that side (one less: the last one with any), and the side's total follows. A camera session's own count
+ * stays in its live summary, so the clinician can still see what the camera counted.
+ */
+export function adjustCount(result, side, delta) {
+  const sets = result.sets?.map((entry) => ({ ...entry, sides: entry.sides.map((part) => ({ ...part })) }));
+  for (let i = (sets?.length ?? 0) - 1; i >= 0; i -= 1) {
+    const part = sets[i].sides.find((p) => p.side === side);
+    if (!part || (delta < 0 && part.reps === 0)) continue;
+    part.reps = Math.max(0, part.reps + delta);
+    break;
+  }
+  const sides = result.sides.map((total) => (total.side === side ? { ...total, reps: Math.max(0, total.reps + delta) } : total));
+  return { ...result, sets, sides };
+}
+
+/** What they did, as one big line per side: "10 times", "6 of 10", "10 seconds". onAdjust: − and + (reps only). */
+function Achievement({ result, onAdjust }) {
   const hold = result.kind === "hold";
   const perSet = hold ? result.target?.seconds : result.target?.reps;
   const goal = perSet ? perSet * (result.setsPlanned ?? 1) : perSet; // over every set
@@ -44,6 +61,27 @@ function Achievement({ result }) {
             ) : (
               <span className="text-title font-bold">Not done this time</span>
             )}
+            {onAdjust && (
+              <span className="flex gap-2 self-center">
+                <button
+                  type="button"
+                  onClick={() => onAdjust(side, -1)}
+                  disabled={reps === 0}
+                  aria-label={`One less${side ? `, ${SIDE_NAMES[side].toLowerCase()}` : ""}`}
+                  className="flex size-14 items-center justify-center rounded-control border-4 border-ink bg-ground hover:bg-ground-deep disabled:opacity-60"
+                >
+                  <MinusIcon className="size-7" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAdjust(side, 1)}
+                  aria-label={`One more${side ? `, ${SIDE_NAMES[side].toLowerCase()}` : ""}`}
+                  className="flex size-14 items-center justify-center rounded-control border-4 border-ink bg-ground hover:bg-ground-deep"
+                >
+                  <PlusIcon className="size-7" />
+                </button>
+              </span>
+            )}
           </li>
         );
       })}
@@ -55,8 +93,11 @@ function Achievement({ result }) {
  * The end of a session: what they did, in big plain numbers, and "How did that feel?" for the
  * clinician. Saving marks today's stop done and returns to Today, where the new segment draws in.
  */
-export default function Summary({ exercise, result, stepLabel, onSave, onLeave }) {
-  const did = didAny(result);
+export default function Summary({ exercise, result: counted, stepLabel, onSave, onLeave }) {
+  // What they did, with any correction they make here (− and +). Saved as corrected.
+  const [result, setResult] = useState(counted);
+  const [fixed, setFixed] = useState(false);
+  const did = didAny(counted);
   const complete = did && !result.stoppedEarly;
   const [feeling, setFeeling] = useState(null);
   const [saving, setSaving] = useState("idle"); // idle | saving | error
@@ -78,7 +119,7 @@ export default function Summary({ exercise, result, stepLabel, onSave, onLeave }
   const save = async () => {
     setSaving("saving");
     try {
-      await onSave(feeling);
+      await onSave(feeling, result);
     } catch {
       setSaving("error");
     }
@@ -102,7 +143,26 @@ export default function Summary({ exercise, result, stepLabel, onSave, onLeave }
               minutesBetween(result.startedAt, result.endedAt)].filter(Boolean).join(" · ")}
           </p>
         </header>
-        {did && <Achievement result={result} />}
+        {did && (
+          <div className="flex flex-col gap-2">
+            <Achievement
+              result={result}
+              onAdjust={
+                result.kind === "reps"
+                  ? (side, delta) => {
+                      setResult((current) => adjustCount(current, side, delta));
+                      setFixed(true);
+                    }
+                  : null
+              }
+            />
+            {result.kind === "reps" && (
+              <p aria-live="polite" className="text-body text-ink-soft">
+                {fixed ? "Count corrected. It is saved when you press Save." : "Wrong count? Use − and + to fix it."}
+              </p>
+            )}
+          </div>
+        )}
         {!did && <Pictogram name={exercise.pictogram} className="size-24 text-mint" />}
       </div>
 

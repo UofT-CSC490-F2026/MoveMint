@@ -205,7 +205,7 @@ describe("display settings follow the account", () => {
       }
       if (url === "/api/me") {
         return new Response(JSON.stringify({ id: "u1", role: "patient", first_name: "Ada",
-          display: { textSize: "largest", contrast: "high", cameraLayout: "mirror" } }), { status: 200 });
+          display: { textSize: "largest", contrast: "high", captions: false } }), { status: 200 });
       }
       return new Response(JSON.stringify(url === "/api/me/emergency-contact" ? null : {}), { status: 200 });
     }));
@@ -214,13 +214,13 @@ describe("display settings follow the account", () => {
     await h1("Settings");
     expect(document.documentElement.dataset.textSize).toBe("largest");
     expect(document.documentElement.dataset.contrast).toBe("high");
-    expect(screen.getByRole("radio", { name: /^Mirror/ })).toBeChecked(); // the camera view follows them too
+    expect(screen.getByRole("radio", { name: /^Hide/ })).toBeChecked(); // words on screen follow them too
     expect(screen.getByText(/saved to your account, so they follow you/)).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: /^Large$/ }));
-    expect(puts.at(-1)).toEqual({ textSize: "large", contrast: "high", cameraLayout: "mirror" });
-    await user.click(screen.getByRole("radio", { name: /^Side by side/ }));
-    expect(puts.at(-1)).toEqual({ textSize: "large", contrast: "high", cameraLayout: "side" });
-    expect(screen.getByText("Camera view: Side by side.")).toBeInTheDocument();
+    expect(puts.at(-1)).toEqual({ textSize: "large", contrast: "high", captions: false });
+    await user.click(screen.getByRole("radio", { name: /^Show/ }));
+    expect(puts.at(-1)).toEqual({ textSize: "large", contrast: "high", captions: true });
+    expect(screen.getByText("Words on screen: Show.")).toBeInTheDocument();
     localStorage.clear();
     delete document.documentElement.dataset.textSize;
     delete document.documentElement.dataset.contrast;

@@ -63,6 +63,51 @@ describe("finding Settings", () => {
     expect(await h1("Who has seen your information")).toBeInTheDocument();
   });
 
+  it("old emergency contact link opens it under Settings", async () => {
+    await show("/help/contact", "mock-margaret");
+    expect(await h1("Your emergency contact")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Settings" })).toBeInTheDocument();
+  });
+});
+
+describe("Settings groups", () => {
+  it("patients: groups in order, listed on the page, with the emergency contact under Safety", async () => {
+    await show("/settings", "mock-margaret");
+    await h1("Settings");
+    const groups = ["Your exercises", "Safety", "How MoveMint looks", "About you", "Privacy", "Sign out"];
+    const contents = screen.getByRole("navigation", { name: "On this page" });
+    expect(within(contents).getAllByRole("link").map((l) => l.textContent)).toEqual(groups);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent).slice(1)).toEqual(groups);
+    const safety = await region("Safety");
+    expect(await within(safety).findByRole("link", { name: "416-555-0142" }, T)).toBeInTheDocument();
+    expect(within(safety).getByRole("heading", { level: 3, name: "Your emergency contact" })).toBeInTheDocument();
+    expect(within(await region("Your exercises")).getByRole("heading", { level: 3, name: "Daily reminder" }))
+      .toBeInTheDocument();
+  });
+
+  it("a link in the list moves to its group; Back to the top returns", async () => {
+    const user = userEvent.setup();
+    await show("/settings", "mock-margaret");
+    await h1("Settings");
+    const contents = screen.getByRole("navigation", { name: "On this page" });
+    expect(within(contents).getByRole("link", { name: "Your exercises" })).toHaveAttribute("aria-current", "location");
+    await user.click(within(contents).getByRole("link", { name: "About you" }));
+    expect(screen.getByRole("heading", { level: 2, name: "About you" })).toHaveFocus();
+    expect(within(contents).getByRole("link", { name: "About you" })).toHaveAttribute("aria-current", "location");
+    expect(within(contents).getByRole("link", { name: "Your exercises" })).not.toHaveAttribute("aria-current");
+    await user.click(within(await region("About you")).getByRole("link", { name: "Back to the top" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toHaveFocus();
+  });
+
+  it("clinicians: their own groups", async () => {
+    await show("/settings", "mock-lee");
+    await h1("Settings");
+    const contents = screen.getByRole("navigation", { name: "On this page" });
+    expect(within(contents).getAllByRole("link").map((l) => l.textContent))
+      .toEqual(["Alerts", "About you", "How MoveMint looks", "Sign out"]);
+    expect(screen.queryByRole("region", { name: "Safety" })).toBeNull();
+  });
+
   it("signed out: no Settings, so text size stays on Help", async () => {
     await show("/settings", null);
     await h1(/Welcome/);

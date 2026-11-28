@@ -54,15 +54,16 @@ describe("live camera session", () => {
     const { onFinish } = show(camera);
     expect(screen.getByText("5")).toBeInTheDocument();
     expect(screen.getByText("Camera on")).toBeInTheDocument();
-    for (const name of [/pause/i, /stop/i, /unwell/i]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    for (const name of [/pause/i, /unwell/i, /help/i]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(2000));
     expect(screen.getByText("3")).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(3000));
     expect(screen.getByRole("progressbar", { name: "Standing still" })).toBeInTheDocument();
 
     camera.feed(3100, () => pose());
-    expect(screen.getByText("of 2")).toBeInTheDocument();
+    expect(screen.getByText("2 to do")).toBeInTheDocument();
     sitThenStand(camera);
+    expect(screen.getByText("of 2")).toBeInTheDocument();
     expect(screen.getByText("1 of 2")).toBeInTheDocument(); // the screen-reader copy of the count
     sitThenStand(camera);
     camera.feed(4200, () => pose());
@@ -75,28 +76,29 @@ describe("live camera session", () => {
       client: { live_rep_estimate: 2, video_width: 1280 } });
   });
 
-  it("Stop asks first, then finishes early; stopping during calibration sends no recording", () => {
+  it("Stop (on the Pause screen) asks first, then finishes early; stopping during calibration sends no recording", () => {
     vi.useFakeTimers();
     const camera = fakeCamera();
     const { onFinish } = show(camera);
     countIn();
     camera.feed(1000, () => pose());
-    fireEvent.click(screen.getByRole("button", { name: /stop/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^pause/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^stop/i }));
     fireEvent.click(screen.getByRole("button", { name: /keep going/i }));
     expect(onFinish).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /stop/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^pause/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^stop/i }));
     fireEvent.click(screen.getByRole("button", { name: /yes, stop/i }));
     expect(onFinish.mock.calls[0][0]).toMatchObject({ stoppedEarly: true, recording: { payload: null, liveReps: 0 } });
   });
 
-  it("a hand held above the head finishes early; the Stop button is still there", () => {
+  it("a hand held above the head finishes early", () => {
     vi.useFakeTimers();
     const camera = fakeCamera();
     const { onFinish } = show(camera);
     countIn();
     camera.feed(3100, () => pose());
     expect(screen.getByText("To stop, raise one hand above your head.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /stop/i })).toBeInTheDocument();
     sitThenStand(camera);
     camera.feed(800, () => pose({ hand: true }));
     expect(screen.getByText("Keep your hand up to stop")).toBeInTheDocument();
@@ -145,35 +147,74 @@ describe("live camera session", () => {
   });
 });
 
-describe("camera view layouts", () => {
-  it("opens in the saved view, and changing it mid-set keeps the count and is remembered", () => {
+describe("the full-screen camera view", () => {
+  it("keeps three buttons on screen; Stop is on the Pause screen, and the count is always shown", () => {
     vi.useFakeTimers();
-    localStorage.setItem("movemint.display", JSON.stringify({ cameraLayout: "side" }));
+    localStorage.clear();
     const camera = fakeCamera();
-    show(camera);
-    const pressed = () => screen.getByRole("group", { name: "Camera view" }).querySelector("[aria-pressed=true]");
-    expect(pressed()).toHaveTextContent("Side by side");
+    const { onFinish } = show(camera);
+    countIn();
+    camera.feed(3100, () => pose());
+    expect(screen.getByText("2 to do")).toBeInTheDocument(); // never a big zero
+    for (const name of [/^pause/i, /unwell/i, /^help/i]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^stop/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Camera view" })).not.toBeInTheDocument(); // no layout switch
+    sitThenStand(camera);
+    expect(screen.getByText("of 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^pause/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^stop/i }));
+    fireEvent.click(screen.getByRole("button", { name: /yes, stop/i }));
+    expect(onFinish.mock.calls[0][0]).toMatchObject({ stoppedEarly: true, sides: [{ side: null, reps: 1, seconds: 0 }] });
+  });
+
+  it("a counted one is shown as encouragement, not the number again", () => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    const camera = fakeCamera();
+    show(camera, { target: { reps: 6 } });
     countIn();
     camera.feed(3100, () => pose());
     sitThenStand(camera);
-    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("Good")).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: /^Mirror/ }));
-    expect(pressed()).toHaveTextContent("Mirror");
-    expect(document.activeElement).toBe(pressed()); // focus stays on the switch, not lost
-    expect(screen.getByText("1 of 2")).toBeInTheDocument(); // nothing restarted
-    expect(screen.getByText("Camera on")).toBeInTheDocument();
-    for (const name of [/pause/i, /^stop/i, /unwell/i]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem("movemint.display")).cameraLayout).toBe("mirror");
-    sitThenStand(camera);
-    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+  it("words on screen can be hidden, but safety words still show", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.display", JSON.stringify({ captions: false }));
+    const camera = fakeCamera();
+    show(camera);
+    expect(screen.queryByText("Stand tall beside your chair")).not.toBeInTheDocument();
+    countIn();
+    camera.feed(3100, () => pose());
+    expect(screen.queryByText("Now begin")).not.toBeInTheDocument();
+    camera.feed(2000, () => ({ landmarks: [], worldLandmarks: [] }));
+    expect(screen.getByText("I can’t see you. Step back into view.")).toBeInTheDocument();
     localStorage.clear();
   });
 
-  it("is big camera when nothing is chosen", () => {
+  it("words stay on screen while the sound is off, even if hidden in Settings", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.display", JSON.stringify({ captions: false }));
+    localStorage.setItem("movemint.sound", "off");
+    show(fakeCamera());
+    expect(screen.getByText("Stand tall beside your chair")).toBeInTheDocument();
+    localStorage.clear();
+  });
+
+  it("Help keeps its popup open over the paused exercise, with sound and tapping inside", () => {
     vi.useFakeTimers();
     localStorage.clear();
-    show(fakeCamera());
-    expect(screen.getByRole("button", { name: /^Big camera/ })).toHaveAttribute("aria-pressed", "true");
+    const camera = fakeCamera();
+    const { onManual } = show(camera);
+    countIn();
+    camera.feed(3100, () => pose());
+    fireEvent.click(screen.getByRole("button", { name: /^help/i }));
+    const dialog = screen.getByRole("dialog", { name: "Help with your exercise" });
+    expect(dialog).toHaveTextContent("Change this screen");
+    fireEvent.click(screen.getByRole("button", { name: "Back to my exercise" }));
+    expect(screen.getAllByRole("button", { name: /carry on/i }).length).toBeGreaterThan(0); // closing Help doesn't resume
+    fireEvent.click(screen.getAllByRole("button", { name: /^help/i })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Count by tapping instead" }));
+    expect(onManual).toHaveBeenCalled();
   });
 });

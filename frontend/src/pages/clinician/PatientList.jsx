@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { expireReferralCode, listPatients, listReferralCodes, resendInvite } from "../../api/index.js";
 import BulkReminder from "../../components/clinician/BulkReminder.jsx";
-import { Flags, LoadState, SmallButton, ago, formatDate, formatDateTime, percent } from "../../components/clinician/common.jsx";
+import { Flags, LoadState, SmallButton, When, formatDate, formatDateTime, percent } from "../../components/clinician/common.jsx";
 import { InviteForm, codeStatus, sentMessage } from "../../components/clinician/Invites.jsx";
 
 const COLUMNS = [
@@ -14,6 +14,7 @@ const COLUMNS = [
 
 /** Landing page for clinicians: their patients, the ones needing attention first. */
 export default function PatientList() {
+  const navigate = useNavigate();
   const [state, setState] = useState({ status: "loading", data: null });
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("attention");
@@ -156,12 +157,19 @@ export default function PatientList() {
                 </thead>
                 <tbody>
                   {rows.map((p) => (
-                    <tr key={p.id} className={`border-b border-ink/15 align-top ${chosen.includes(p.id) ? "bg-mint-pale" : ""}`}>
+                    <tr
+                      key={p.id}
+                      // The whole row opens the patient (the name is the real link, for keyboards and screen readers).
+                      onClick={(event) => {
+                        if (!event.target.closest("a, button, input, label")) navigate(`/clinician/patients/${p.id}`);
+                      }}
+                      className={`cursor-pointer border-b border-ink/15 align-top hover:bg-ground-deep ${chosen.includes(p.id) ? "bg-mint-pale" : ""}`}
+                    >
                       <td className="px-3 py-3">
                         <SelectBox label={`Select ${p.firstName}`} checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} />
                       </td>
                       <th scope="row" className="px-3 py-3">
-                        <Link to={`/clinician/patients/${p.id}`} className="text-lg font-bold text-mint">
+                        <Link to={`/clinician/patients/${p.id}`} className="whitespace-nowrap text-lg font-bold text-mint">
                           {p.firstName}
                         </Link>
                         {p.status && p.status !== "active" && (
@@ -174,29 +182,32 @@ export default function PatientList() {
                         {p.age === null || p.age === undefined ? (
                           <span className="text-ink-soft">Not given</span>
                         ) : (
-                          <>
-                            about {p.age}
-                            <span className="sr-only"> (born {p.birthYear})</span>
-                          </>
+                          <span title={`About ${p.age}: born in ${p.birthYear}`}>
+                            {p.age}
+                            <span className="sr-only"> (about {p.age}, born {p.birthYear})</span>
+                          </span>
                         )}
                       </td>
                       <td className="px-3 py-3">
                         <Flags reasons={p.reasons} unacknowledged={p.unacknowledgedUnwell} />
                       </td>
                       <td className="px-3 py-3">
-                        {ago(p.lastActivityAt)}
-                        {p.lastActivityAt && <span className="block text-ink-soft">{formatDate(p.lastActivityAt)}</span>}
+                        <When iso={p.lastActivityAt} />
                       </td>
-                      <td className="tabular px-3 py-3">
+                      <td className="tabular whitespace-nowrap px-3 py-3">
                         {p.last7Days.planned ? `${p.last7Days.done} of ${p.last7Days.planned}` : "Nothing planned"}
                         {p.last7Days.planned > 0 && <span className="block text-ink-soft">{percent(p.last7Days.adherence)}</span>}
                         <Trend trend={p.trend} before={p.previous7Days?.adherence} />
                       </td>
                       <td className="tabular px-3 py-3">
                         {p.last7Days.unwellReports}
-                        {p.lastUnwellAt && <span className="block text-ink-soft">last {formatDateTime(p.lastUnwellAt)}</span>}
+                        {p.lastUnwellAt && (
+                          <span className="block text-ink-soft">
+                            latest: <When iso={p.lastUnwellAt} withTime lower />
+                          </span>
+                        )}
                       </td>
-                      <td className="px-3 py-3">{formatDate(p.joinedAt)}</td>
+                      <td className="whitespace-nowrap px-3 py-3">{formatDate(p.joinedAt)}</td>
                     </tr>
                   ))}
                 </tbody>

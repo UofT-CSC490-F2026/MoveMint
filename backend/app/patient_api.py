@@ -517,6 +517,14 @@ def get_progress(days: int = Query(28, ge=1, le=365), context=Depends(get_patien
     return progress_view(db, user, patient, days, utcnow())
 
 
+def best_set_view(result):
+    """{"value", "unit", "at"}: the most reps (or seconds held) in one set on one side of a saved result."""
+    unit = "seconds" if result.kind == "hold" else "reps"
+    sets = [entry.get("sides") or [] for entry in result.sets] if result.sets else [result.sides or []]
+    value = max((side.get(unit, 0) for sides in sets for side in sides), default=0)
+    return {"value": value, "unit": unit, "at": as_utc(result.created_at)}
+
+
 def progress_view(db, user, patient, days, now):
     """The /api/me/progress body for one patient; clinicians' views reuse it."""
     tz = ZoneInfo(patient.timezone)
@@ -564,6 +572,16 @@ def progress_view(db, user, patient, days, now):
         entry["lastDoneAt"] = as_utc(result.created_at)
         if result.feeling:
             entry["feelings"][result.feeling] += 1
+    # "Now vs when you started": the most in one set (on one side) in their very first result for this
+    # exercise (any time, not only in this window) and in their latest. Only shown when they differ in time.
+    for exercise_id, entry in by_exercise.items():
+        ordered = select(ExerciseResult).where(ExerciseResult.patient_id == user.id,
+                                               ExerciseResult.exercise_id == exercise_id)
+        first_result = db.scalars(ordered.order_by(ExerciseResult.created_at, ExerciseResult.id).limit(1)).first()
+        latest_result = db.scalars(ordered.order_by(ExerciseResult.created_at.desc(), ExerciseResult.id.desc())
+                                   .limit(1)).first()
+        entry["firstBest"] = best_set_view(first_result)
+        entry["latestBest"] = best_set_view(latest_result) if latest_result.id != first_result.id else None
     last_activity = db.scalar(select(ExerciseResult.created_at).where(ExerciseResult.patient_id == user.id)
                               .order_by(ExerciseResult.created_at.desc()).limit(1))
     return {

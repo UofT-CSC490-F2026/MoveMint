@@ -20,6 +20,7 @@ from .paths import DEFAULT_MODEL_PATH, ROOT
 from .references import REFERENCE_REPS, reference_eligible, reference_order, select_references
 from .session_data import load_session_features
 from .runtime_config import feedback_settings, boolean_setting
+from .stance_checks import stance_observation
 
 LOGGER = logging.getLogger(__name__)
 FeedbackGenerator = Callable[[dict], dict]
@@ -140,6 +141,9 @@ class SessionAnalysis:
             if row.get("exercise_id"):
                 assessment.setdefault("exercise_id", row["exercise_id"])
                 assessment.setdefault("exercise", exercise_metadata(row))
+            stance = stance_observation(row, references, sources, approved=bool(reference_sessions))
+            if stance is not None:
+                assessment["stance_width"] = stance
             rep["assessment"] = assessment
             self._attach_movement_observations(rep, row)
 

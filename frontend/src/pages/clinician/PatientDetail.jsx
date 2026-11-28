@@ -72,24 +72,33 @@ export default function PatientDetail() {
         reasons: left ? s.data.reasons : s.data.reasons.filter((r) => r !== "unwell"),
       },
     }));
+  // Introducing an exercise in clinic is something to do now when it blocks today's plan; otherwise it is a record.
+  const baselineNeeded = baselines.some((b) => b.status === "needed");
+  const baselineSection = baselines.length > 0 && (
+    <Baselines patientId={patient.id} firstName={patient.firstName} baselines={baselines} onApproved={introduced} />
+  );
+
+  // Laid out for triage: who they are and how to reach them, what needs acting on, the numbers at a glance,
+  // then the evidence (adherence, sessions, trends) beside the plan and notes. Records are folded away.
   return (
     <div className="flex flex-col gap-8 text-base">
       <div>
         <Link to="/clinician/patients" className="font-bold text-mint">
           ← All patients
         </Link>
-        <header className="mt-3 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-[2rem] font-bold tracking-[-0.01em]">{patient.firstName}</h1>
-            <p className="mt-1 text-ink-soft">
-              Joined {formatDate(patient.joinedAt)} · last exercise {ago(progress.lastActivityAt).toLowerCase()}
-              {progress.lastActivityAt && ` (${formatDateTime(progress.lastActivityAt)})`} · their time zone{" "}
-              {patient.timezone}
+        <header className="mt-3 flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <h1 className="text-[2rem] font-bold tracking-[-0.01em]">{patient.firstName}</h1>
+              <Flags reasons={reasons} unacknowledged={unacknowledgedUnwell} />
+            </div>
+            <p className="text-ink-soft">
+              Joined {formatDate(patient.joinedAt)} · their time zone {patient.timezone}
+              {state.data.asOf && ` · updated ${formatDateTime(state.data.asOf)}`}
             </p>
             <BirthYear patient={patient} onSaved={yearSaved} />
-            {state.data.asOf && <p className="text-ink-soft">Updated {formatDateTime(state.data.asOf)}</p>}
           </div>
-          <Flags reasons={reasons} unacknowledged={unacknowledgedUnwell} />
+          <EmergencyContact contact={emergencyContact} />
         </header>
         {location.state?.notice && (
           <p role="status" className="mt-4 rounded-control border-2 border-mint bg-mint-pale p-3 font-bold">
@@ -102,118 +111,169 @@ export default function PatientDetail() {
         <UnwellReports patientId={patient.id} reports={unwellReports} onAcknowledged={acknowledged} />
       )}
 
-      {baselines.length > 0 && (
-        <Baselines patientId={patient.id} firstName={patient.firstName} baselines={baselines} onApproved={introduced} />
-      )}
+      {baselineNeeded && baselineSection}
 
-      <section aria-labelledby="plan-heading" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="plan-heading" className="text-xl font-bold">
-            Plan for today ({formatDay(plan.today)})
-          </h2>
-          <Link
-            to={`/clinician/patients/${patient.id}/plan`}
-            className="inline-flex min-h-11 items-center rounded-control bg-mint px-4 font-bold text-ground no-underline hover:bg-mint-deep"
-          >
-            Change plan
-          </Link>
+      <AtAGlance progress={progress} recentResults={recentResults} />
+
+      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <div className="flex min-w-0 flex-col gap-8">
+          <section aria-labelledby="trend-heading" className="flex flex-col gap-3">
+            <h2 id="trend-heading" className="text-xl font-bold">
+              Last {DAYS} days
+            </h2>
+            <p>
+              <span className="tabular font-bold">
+                {progress.totals.done} of {progress.totals.planned}
+              </span>{" "}
+              planned exercises done ({percent(progress.totals.adherence)}), on {progress.totals.activeDays} days.
+            </p>
+            <AdherenceChart days={progress.days} />
+            <details>
+              <summary className="min-h-11 cursor-pointer py-2 font-bold text-mint">Show as table</summary>
+              <DayTable days={progress.days} />
+            </details>
+            <p className="text-ink-soft">
+              Counts are what the patient saved in the app. A day with nothing saved shows as none done; missing days
+              are never filled in.
+            </p>
+          </section>
+
+          <section aria-labelledby="results-heading" className="flex flex-col gap-3">
+            <h2 id="results-heading" className="text-xl font-bold">
+              Recent exercises
+            </h2>
+            {recentResults.length === 0 ? (
+              <p className="text-ink-soft">Nothing saved yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[40rem] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b-2 border-ink">
+                      {["When", "Exercise", "Done", "How it felt", "Counted by"].map((label) => (
+                        <th key={label} scope="col" className="px-3 py-2 font-bold">
+                          {label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recentResults.map((r) => (
+                      <ResultRow key={r.id} result={r} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <ExerciseTrends patientId={patient.id} />
         </div>
-        <PlanTable items={plan.current} empty="Nothing planned today." />
-        {plan.upcoming.length > 0 && (
-          <>
-            <h3 className="mt-2 font-bold">Starting later</h3>
-            <PlanTable items={plan.upcoming} showStart />
-          </>
-        )}
-        <PlanHistory changes={planHistory} />
-      </section>
 
-      <Notes patientId={patient.id} firstName={patient.firstName} notes={notes} onAdded={noteAdded} />
+        <aside aria-label="Plan and notes" className="flex min-w-0 flex-col gap-8">
+          <section aria-labelledby="plan-heading" className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="plan-heading" className="text-xl font-bold">
+                Plan for today ({formatDay(plan.today)})
+              </h2>
+              <Link
+                to={`/clinician/patients/${patient.id}/plan`}
+                className="inline-flex min-h-11 items-center rounded-control bg-mint px-4 font-bold text-ground no-underline hover:bg-mint-deep"
+              >
+                Change plan
+              </Link>
+            </div>
+            <PlanTable items={plan.current} empty="Nothing planned today." />
+            {plan.upcoming.length > 0 && (
+              <>
+                <h3 className="mt-2 font-bold">Starting later</h3>
+                <PlanTable items={plan.upcoming} showStart />
+              </>
+            )}
+            <PlanHistory changes={planHistory} />
+          </section>
 
-      <section aria-labelledby="trend-heading" className="flex flex-col gap-3">
-        <h2 id="trend-heading" className="text-xl font-bold">
-          Last {DAYS} days
-        </h2>
-        <p>
-          <span className="tabular font-bold">
-            {progress.totals.done} of {progress.totals.planned}
-          </span>{" "}
-          planned exercises done ({percent(progress.totals.adherence)}), on {progress.totals.activeDays} days.
-        </p>
-        <AdherenceChart days={progress.days} />
-        <details>
-          <summary className="min-h-11 cursor-pointer py-2 font-bold text-mint">Show as table</summary>
-          <DayTable days={progress.days} />
-        </details>
-        <p className="text-ink-soft">
-          Counts are what the patient saved in the app. A day with nothing saved shows as none done; missing days are
-          never filled in.
-        </p>
-      </section>
+          <Notes patientId={patient.id} firstName={patient.firstName} notes={notes} onAdded={noteAdded} />
+        </aside>
+      </div>
 
-      <ExerciseTrends patientId={patient.id} />
-
-      <section aria-labelledby="results-heading" className="flex flex-col gap-3">
-        <h2 id="results-heading" className="text-xl font-bold">
-          Recent exercises
-        </h2>
-        {recentResults.length === 0 ? (
-          <p className="text-ink-soft">Nothing saved yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] border-collapse text-left">
-              <thead>
-                <tr className="border-b-2 border-ink">
-                  {["When", "Exercise", "Done", "How it felt", "Counted by"].map((label) => (
-                    <th key={label} scope="col" className="px-3 py-2 font-bold">
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {recentResults.map((r) => (
-                  <ResultRow key={r.id} result={r} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <Programme
-        patient={patient}
-        onChanged={(status) =>
-          setState((s) => ({
-            ...s,
-            data: {
-              ...s.data,
-              patient: { ...s.data.patient, ...status },
-              reasons: status.status === "active" ? s.data.reasons : s.data.unacknowledgedUnwell ? ["unwell"] : [],
-            },
-          }))
-        }
-      />
-
-      <AccessHistory patientId={patient.id} />
-
-      <section aria-labelledby="contact-heading" className="flex flex-col gap-2">
-        <h2 id="contact-heading" className="text-xl font-bold">
-          Emergency contact
-        </h2>
-        {emergencyContact ? (
-          <p>
-            {emergencyContact.name}
-            {emergencyContact.relationship && ` (${emergencyContact.relationship})`} ·{" "}
-            <a href={`tel:${emergencyContact.phone.replace(/[^\d+]/g, "")}`} className="tabular font-bold text-mint">
-              {emergencyContact.phone}
-            </a>
-          </p>
-        ) : (
-          <p className="text-ink-soft">The patient hasn’t added one.</p>
-        )}
-      </section>
+      <details className="group rounded-control border-2 border-ink/15">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 text-xl font-bold [&::-webkit-details-marker]:hidden">
+          <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">▸</span>
+          Records: first session in clinic, programme and access history
+        </summary>
+        <div className="flex flex-col gap-8 p-4 pt-2">
+          {!baselineNeeded && baselineSection}
+          <Programme
+            patient={patient}
+            onChanged={(status) =>
+              setState((s) => ({
+                ...s,
+                data: {
+                  ...s.data,
+                  patient: { ...s.data.patient, ...status },
+                  reasons: status.status === "active" ? s.data.reasons : s.data.unacknowledgedUnwell ? ["unwell"] : [],
+                },
+              }))
+            }
+          />
+          <AccessHistory patientId={patient.id} />
+        </div>
+      </details>
     </div>
+  );
+}
+
+/** Who to call, at the top of the page (most needed when an unwell report is open). */
+function EmergencyContact({ contact }) {
+  return (
+    <section aria-labelledby="contact-heading" className="flex flex-col gap-1 rounded-control border-2 border-ink/15 px-4 py-3">
+      <h2 id="contact-heading" className="font-bold">
+        Emergency contact
+      </h2>
+      {contact ? (
+        <p>
+          {contact.name}
+          {contact.relationship && ` (${contact.relationship})`} ·{" "}
+          <a href={`tel:${contact.phone.replace(/[^\d+]/g, "")}`} className="tabular whitespace-nowrap font-bold text-mint">
+            {contact.phone}
+          </a>
+        </p>
+      ) : (
+        <p className="text-ink-soft">The patient hasn’t added one.</p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The numbers at a glance, all from data already on the page: this week, the last 28 days, the last
+ * exercise, and how the last few sessions felt. Words with every number; nothing estimated.
+ */
+function AtAGlance({ progress, recentResults }) {
+  const week = progress.days.slice(-7);
+  const planned = week.reduce((sum, d) => sum + d.planned, 0);
+  const done = week.reduce((sum, d) => sum + d.done, 0);
+  const felt = recentResults.slice(0, 5).map((r) => r.feeling).filter(Boolean);
+  const count = (f) => felt.filter((x) => x === f).length;
+  const tiles = [
+    ["This week", planned ? `${done} of ${planned}` : "Nothing planned", planned ? `${percent(done / planned)} done, last 7 days` : "last 7 days"],
+    [`Last ${DAYS} days`, percent(progress.totals.adherence), `${progress.totals.done} of ${progress.totals.planned} done`],
+    ["Last exercise", ago(progress.lastActivityAt), progress.lastActivityAt ? formatDateTime(progress.lastActivityAt) : "Nothing saved yet"],
+    ["How it felt", felt.length ? `${count("hard")} hard` : "—",
+      felt.length ? `of the last ${felt.length}: ${count("easy")} easy, ${count("just_right")} just right` : "No answers yet"],
+  ];
+  return (
+    <section aria-label="At a glance">
+      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {tiles.map(([label, value, detail]) => (
+          <div key={label} className="rounded-control border-2 border-ink/15 px-4 py-3">
+            <dt className="font-bold text-ink-soft">{label}</dt>
+            <dd className="tabular text-[1.75rem] font-bold leading-tight">{value}</dd>
+            <dd className="text-ink-soft">{detail}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -471,7 +531,7 @@ function amount(result) {
 function PlanTable({ items, empty, showStart }) {
   if (!items.length) return <p className="text-ink-soft">{empty}</p>;
   return (
-    <table className="w-full max-w-3xl border-collapse text-left">
+    <table className="w-full border-collapse text-left">
       <thead>
         <tr className="border-b-2 border-ink">
           <th scope="col" className="px-3 py-2 font-bold">#</th>

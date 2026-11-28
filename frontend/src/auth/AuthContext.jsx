@@ -155,6 +155,9 @@ export function useSignedIn() {
   return useContext(AuthContext)?.status === "signedIn";
 }
 
+/** The auth state, or null outside <AuthProvider> (session screens are also rendered on their own). */
+export const useOptionalAuth = () => useContext(AuthContext);
+
 export function useAuth() {
   const value = useContext(AuthContext);
   if (!value) throw new Error("useAuth must be used inside <AuthProvider>");

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createReferralCode, expireReferralCode, listReferralCodes, resendInvite } from "../../api/index.js";
 import { LoadState, SmallButton, formatDate } from "../../components/clinician/common.jsx";
+import { AlertIcon, CheckIcon } from "../../components/Icons.jsx";
 import { InviteForm, codeStatus, sentMessage, spaced } from "../../components/clinician/Invites.jsx";
 
 export default function ReferralCodes() {
@@ -162,7 +163,7 @@ export default function ReferralCodes() {
             <table className="w-full min-w-[52rem] border-collapse text-left">
               <thead>
                 <tr className="border-b-2 border-ink">
-                  {["Code", "Sent to", "Status", "Created", "Works until", "Used by", ""].map((label, i) => (
+                  {["Code", "Sent to", "Status", "Works until", "Used by", ""].map((label, i) => (
                     <th key={label || i} scope="col" className="px-3 py-2 font-bold">
                       {label || <span className="sr-only">Actions</span>}
                     </th>
@@ -172,20 +173,21 @@ export default function ReferralCodes() {
               <tbody>
                 {state.codes.map((c) => (
                   <tr key={c.code} className="border-b border-ink/15 align-middle">
-                    <th scope="row" className="tabular px-3 py-2 font-bold tracking-[0.08em]">{spaced(c.code)}</th>
+                    <th scope="row" className="tabular whitespace-nowrap px-3 py-2 font-bold tracking-[0.08em]" title={`Created ${formatDate(c.created_at)}`}>
+                      {spaced(c.code)}
+                    </th>
                     <td className="px-3 py-2">
                       {c.invite ? (
                         <>
                           <span className="font-bold">{c.invite.first_name}</span>
-                          {c.invite.email && <span className="block break-all text-ink-soft">{c.invite.email}</span>}
+                          {c.invite.email && <span className="block whitespace-nowrap text-ink-soft">{c.invite.email}</span>}
                         </>
                       ) : (
                         <span className="text-ink-soft">Printed or copied</span>
                       )}
                     </td>
-                    <td className="px-3 py-2">{codeStatus(c)}</td>
-                    <td className="px-3 py-2">{formatDate(c.created_at)}</td>
-                    <td className="px-3 py-2">{formatDate(c.expires_at)}</td>
+                    <td className="px-3 py-2"><StatusBadge c={c} /></td>
+                    <td className="whitespace-nowrap px-3 py-2">{formatDate(c.expires_at)}</td>
                     <td className="px-3 py-2">{c.patient?.first_name ?? "—"}</td>
                     <td className="px-3 py-2">
                       <RowActions
@@ -212,6 +214,24 @@ export default function ReferralCodes() {
   );
 }
 
+/** The code's status as a badge: shape and words as well as colour, like the flags on the patient list. */
+function StatusBadge({ c }) {
+  const words = codeStatus(c);
+  const look =
+    c.status === "redeemed"
+      ? "border-mint text-mint"
+      : c.status === "expired"
+        ? "border-dashed border-ink-soft text-ink-soft"
+        : "border-ink text-ink";
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 px-3 py-0.5 text-base font-bold ${look}`}>
+      {c.status === "redeemed" && <CheckIcon className="size-5 shrink-0" />}
+      {words === "Not sent" && <AlertIcon className="size-5 shrink-0" />}
+      {words}
+    </span>
+  );
+}
+
 function RowActions({ c, busy, confirming, onConfirm, onKeep, onExpire, onResend, onHandout, onCopy, onInviteAgain }) {
   const name = spaced(c.code);
   if (c.status === "expired" && c.invite) {
@@ -231,7 +251,7 @@ function RowActions({ c, busy, confirming, onConfirm, onKeep, onExpire, onResend
     );
   }
   return (
-    <span className="flex flex-wrap gap-2">
+    <span className="flex gap-2">
       {c.invite && (
         <SmallButton onClick={onResend} disabled={busy} aria-label={`Resend the invitation to ${c.invite.first_name}`}>Resend</SmallButton>
       )}

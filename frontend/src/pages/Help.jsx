@@ -1,16 +1,15 @@
-import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { getEmergencyContact } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import Button from "../components/Button.jsx";
 import DisplaySettings from "../components/DisplaySettings.jsx";
+import EmergencyContactSection from "../components/EmergencyContactSection.jsx";
 import { Notice } from "../components/TextField.jsx";
+import { CONTACT_SAVED } from "./EmergencyContact.jsx";
 
-const SAVED = { contact: "Saved. This is who we will show when you feel unwell.", removed: "Your emergency contact was removed." };
 
 /**
- * Open to everyone: what to do if unwell and, for patients, who to call. Account choices (text size,
- * reminders, email, sign out) are in Settings; Help points there. Before signing in, text size and
+ * Open to everyone: what to do if unwell and, for patients, who to call (also in Settings, where it's
+ * changed from either page). Account choices (text size, reminders, email, sign out) are in Settings; Help points there. Before signing in, text size and
  * colours are here, since Settings needs an account.
  */
 export default function Help() {
@@ -23,9 +22,9 @@ export default function Help() {
     <section className="flex max-w-3xl flex-col gap-10">
       <header>
         <h1 className="text-display font-bold tracking-[-0.02em]">Help</h1>
-        {SAVED[location.state?.saved] && (
+        {CONTACT_SAVED[location.state?.saved] && (
           <div className="mt-6">
-            <Notice>{SAVED[location.state.saved]}</Notice>
+            <Notice>{CONTACT_SAVED[location.state.saved]}</Notice>
           </div>
         )}
       </header>
@@ -46,7 +45,7 @@ export default function Help() {
         </div>
       </section>
 
-      {patient && <ContactSection />}
+      {patient && <EmergencyContactSection />}
 
       {/* Signed in, it's in Settings; before that (Welcome, sign-in, the code step) it's here. */}
       {!signedIn && <DisplaySettings />}
@@ -58,7 +57,7 @@ export default function Help() {
           </h2>
           <p className="text-lead text-ink-soft [text-wrap:pretty]">
             {patient
-              ? "Text size, reminders, your time zone, your email and signing out are in Settings."
+              ? "Reminders, your emergency contact, text size, your time zone, your email and signing out are in Settings."
               : "Your alert email, the email you sign in with, text size and signing out are in Settings."}
           </p>
           <Button to="/settings" variant="secondary">
@@ -82,73 +81,6 @@ export default function Help() {
       <Button to={signedIn ? "/" : "/welcome"} variant="secondary" className="self-start">
         {patient ? "Back to Today" : signedIn ? "Back to Patients" : "Back"}
       </Button>
-    </section>
-  );
-}
-
-function ContactSection() {
-  const [state, setState] = useState({ status: "loading", contact: null });
-  useEffect(() => {
-    let current = true;
-    getEmergencyContact()
-      // Anything without a name and phone counts as no contact, so a bad answer can't break Help.
-      .then((contact) => current && setState({ status: "ready", contact: contact?.name && contact?.phone ? contact : null }))
-      .catch(() => current && setState({ status: "error", contact: null }));
-    return () => {
-      current = false;
-    };
-  }, []);
-  const { status, contact } = state;
-
-  return (
-    <section aria-labelledby="contact-heading" className="flex flex-col gap-4">
-      <h2 id="contact-heading" className="text-title font-bold">
-        Your emergency contact
-      </h2>
-      {status === "loading" && (
-        <p aria-live="polite" aria-busy="true" className="text-lead text-ink-soft">
-          Getting your contact…
-        </p>
-      )}
-      {status === "error" && (
-        <p role="alert" className="text-lead">
-          We could not load your contact right now. Check that your internet is on.
-        </p>
-      )}
-      {status === "ready" && contact && (
-        <div className="flex flex-col gap-4 rounded-control border-4 border-mint bg-mint-pale p-6 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-lead font-bold">
-              {contact.name}
-              {contact.relationship ? ` (${contact.relationship})` : ""}
-            </p>
-            <a
-              href={`tel:${contact.phone.replace(/[^\d+]/g, "")}`}
-              className="tabular inline-flex min-h-14 items-center text-title font-bold text-mint"
-            >
-              {contact.phone}
-            </a>
-            <p className="text-body text-ink-soft">
-              {contact.textWhenUnwell
-                ? "We text them if you press “I feel unwell”."
-                : "We don’t text them. You can change this."}
-            </p>
-          </div>
-          <Button to="/help/contact" variant="secondary">
-            Change
-          </Button>
-        </div>
-      )}
-      {status === "ready" && !contact && (
-        <div className="flex flex-col items-start gap-4">
-          <p className="text-lead text-ink-soft [text-wrap:pretty]">
-            You haven’t added anyone yet. Add a family member, friend or neighbour you would call if you don’t feel well.
-          </p>
-          <Button to="/help/contact" variant="secondary">
-            Add someone to call
-          </Button>
-        </div>
-      )}
     </section>
   );
 }

@@ -141,3 +141,21 @@ html[data-text-size="largest"] {
     animation: none;
   }
 }
+
+/* Camera exercise: the count card flashes pale mint each time one is counted, so it is seen from across the room. */
+@keyframes count-flash {
+  from {
+    background-color: var(--color-mint-pale);
+  }
+  to {
+    background-color: var(--color-ground);
+  }
+}
+.count-flash {
+  animation: count-flash 600ms var(--ease-out-expo);
+}
+@media (prefers-reduced-motion: reduce) {
+  .count-flash {
+    animation: none;
+  }
+}

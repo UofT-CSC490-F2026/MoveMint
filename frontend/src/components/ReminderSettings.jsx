@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { getReminder, saveReminder } from "../api/index.js";
 import Button from "./Button.jsx";
+import Heading from "./Heading.jsx";
 import TextField, { FormError, Notice } from "./TextField.jsx";
 
 // Every half hour from 6 a.m. to 9 p.m., as "09:00" for the server and "9:00 a.m." to read.
@@ -75,9 +76,9 @@ export default function ReminderSettings() {
 
   return (
     <section aria-labelledby="reminder-heading" className="flex flex-col gap-5">
-      <h2 id="reminder-heading" className="text-title font-bold">
+      <Heading id="reminder-heading">
         Daily reminder
-      </h2>
+      </Heading>
       {status === "loading" && <p className="text-lead text-ink-soft">Getting your reminder…</p>}
       {status === "error" && <p className="text-lead">We could not load your reminder right now.</p>}
       {status === "ready" && (

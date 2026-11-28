@@ -41,15 +41,20 @@ describe("emergency contact + Help", () => {
     expect(screen.getByText("Daniel (Neighbour)")).toBeInTheDocument();
   });
 
-  it("removing asks first, then Help offers to add someone", async () => {
+  it("from Settings: removing asks first, then Settings offers to add someone", async () => {
     const user = userEvent.setup();
-    await start("/help/contact");
+    await start("/settings");
+    await h1("Settings");
+    const safety = await screen.findByRole("region", { name: "Safety" }, T);
+    await user.click(await within(safety).findByRole("link", { name: "Change" }, T));
     await h1("Your emergency contact");
+    expect(screen.getByRole("link", { name: "Back to Settings" })).toHaveAttribute("href", "/settings#safety");
     await user.click(screen.getByRole("button", { name: "Remove this contact" }));
     const confirm = screen.getByRole("alertdialog");
     expect(confirm).toHaveTextContent("Remove Daniel?");
     await user.click(within(confirm).getByRole("button", { name: "Yes, remove" }));
-    await h1("Help");
+    await h1("Settings");
+    expect(screen.getByRole("status")).toHaveTextContent("Your emergency contact was removed.");
     expect(await screen.findByRole("link", { name: "Add someone to call" }, T)).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Add someone to call" }));
     expect(await h1("Add someone to call")).toBeInTheDocument();
@@ -67,18 +72,22 @@ describe("emergency contact + Help", () => {
 });
 
 describe("progress", () => {
-  it("mock: headline, 4 weeks of days with words, each exercise", async () => {
+  it("mock: headline, this week first then the earlier weeks folded away, each exercise now vs at the start", async () => {
     await start("/progress");
     await h1("My progress");
     const summary = await screen.findByRole("region", { name: "Summary" }, T);
     expect(summary).toHaveTextContent(/of 84 planned exercises done/);
-    const weeks = screen.getAllByRole("list").filter((l) => /^Week of/.test(l.getAttribute("aria-label") ?? ""));
+    const weeks = screen.getAllByRole("list").filter((l) => /^(Week of|The last 7 days)/.test(l.getAttribute("aria-label") ?? ""));
     expect(weeks).toHaveLength(4);
+    expect(weeks[0]).toHaveAttribute("aria-label", "The last 7 days"); // this week first
+    expect(screen.getByText("Earlier weeks").closest("details")).not.toHaveAttribute("open");
     expect(within(weeks[0]).getAllByRole("listitem")).toHaveLength(7);
     expect(weeks[0]).toHaveTextContent(/all 3 done/);
     expect(screen.getByText("Calf raises")).toBeInTheDocument();
     expect(screen.getByText(/210 repetitions in all/)).toBeInTheDocument();
     expect(screen.getByText(/340 seconds of holding in all/)).toBeInTheDocument();
+    expect(screen.getByText(/Most in one go: 12 times now. When you started \(.+\): 6 times./)).toBeInTheDocument();
+    expect(screen.getByText(/Longest hold: 13 seconds now/)).toBeInTheDocument();
   });
 
   it("real: nothing done yet never shows a big zero", async () => {
@@ -214,7 +223,7 @@ describe("texting the emergency contact", () => {
     const { default: App } = await import("../src/App.jsx");
     const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
     const user = userEvent.setup();
-    render(<MemoryRouter initialEntries={["/help/contact"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/settings/contact"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     const box = await screen.findByRole("checkbox", { name: /Yes, text Daniel when I press “I feel unwell”/ }, { timeout: 5000 });
     expect(box).not.toBeChecked();
     expect(screen.getByText(/Margaret reported feeling unwell during their exercises at 10:05 a.m. Please check on Margaret./))

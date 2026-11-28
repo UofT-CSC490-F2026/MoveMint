@@ -4,6 +4,7 @@ import { signedInEmail } from "../auth/tokens.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { AuthFailure } from "../auth/providers.js";
 import Button from "./Button.jsx";
+import Heading from "./Heading.jsx";
 import TextField, { FormError, Notice } from "./TextField.jsx";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -77,9 +78,9 @@ export function AlertEmailSection() {
 
   return (
     <section aria-labelledby="alerts-heading" className="flex flex-col gap-4">
-      <h2 id="alerts-heading" className="text-title font-bold">
+      <Heading id="alerts-heading">
         Unwell alerts
-      </h2>
+      </Heading>
       <p className="text-lead text-ink-soft [text-wrap:pretty]">
         When one of your patients presses “I feel unwell”, we email this address straight away.
       </p>
@@ -193,9 +194,9 @@ export function BirthYearSection() {
 
   return (
     <section aria-labelledby="birth-year-heading" id="birth-year" className="flex flex-col gap-4">
-      <h2 id="birth-year-heading" className="text-title font-bold">
+      <Heading id="birth-year-heading">
         Your year of birth
-      </h2>
+      </Heading>
       {status === "loading" && (
         <p aria-live="polite" aria-busy="true" className="text-lead text-ink-soft">
           Getting your year of birth…
@@ -287,9 +288,9 @@ export function NameSection() {
 
   return (
     <section aria-labelledby="name-heading" className="flex flex-col gap-4">
-      <h2 id="name-heading" className="text-title font-bold">
+      <Heading id="name-heading">
         Your name
-      </h2>
+      </Heading>
       {open ? (
         <form onSubmit={submit} noValidate className="flex flex-col gap-6">
           <TextField ref={fieldRef} label="Your first name" autoComplete="given-name" maxLength={100} value={draft}
@@ -419,9 +420,9 @@ export function EmailSection() {
 
   return (
     <section aria-labelledby="email-heading" className="flex flex-col gap-4">
-      <h2 id="email-heading" className="text-title font-bold">
+      <Heading id="email-heading">
         Your email
-      </h2>
+      </Heading>
       {!auth.canChangeEmail ? (
         <p className="text-lead text-ink-soft">Your email can’t be changed on this computer.</p>
       ) : step === "idle" ? (
