@@ -1,4 +1,4 @@
-"""Validate gold inputs and create label-free, disjoint calibration references."""
+"""Validate gold inputs and create disjoint calibration references from correct reps."""
 
 from collections.abc import Iterable
 import math
@@ -111,9 +111,18 @@ def _attach_movement_features(rows: pd.DataFrame, path: Path) -> pd.DataFrame:
 
 
 def prepare_references(rows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """First three usable reps per person are calibration only; labels are never read."""
+    """Each person's first three correct reps are their references, used for calibration only.
+
+    This stands in for a supervised setup session, where the person's three
+    reference reps are checked before the app uses them. A labelled person with
+    fewer than three correct reps is topped up with their earliest other reps,
+    because inference always needs exactly three references.
+    """
     rows = rows.sort_values(["participant_id", "exercise_id", *KEYS]).copy()
-    ordinal = rows.groupby(["participant_id", "exercise_id"]).cumcount()
+    rows["_not_correct"] = ~rows.label_correct.astype(bool)
+    ranked = rows.sort_values(["participant_id", "exercise_id", "_not_correct", *KEYS], kind="stable")
+    ordinal = ranked.groupby(["participant_id", "exercise_id"]).cumcount().reindex(rows.index)
+    rows = rows.drop(columns="_not_correct")
     calibration = rows[ordinal < N_CALIBRATION_REPS].copy()
     evaluation = rows[ordinal >= N_CALIBRATION_REPS].copy()
     baselines = build_baselines(calibration.to_dict("records"))

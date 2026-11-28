@@ -4,24 +4,24 @@ Research candidate; threshold = 0.5.
 
 | Evaluation | Model | Source | Reps | Person mean BA | False alarms | Incorrect detection |
 |---|---|---|---:|---:|---:|---:|
-| CV | logistic | kinecal | 57 | n/a | 0.088 | n/a |
-| CV | logistic | ui_prmd | 136 | 0.881 | 0.016 | 0.778 |
-| CV | logistic | youtube | 4 | 0.500 | 0.000 | 0.000 |
-| Test | logistic | kinecal | 58 | n/a | 0.069 | n/a |
+| CV | logistic | kinecal | 57 | n/a | 0.035 | n/a |
+| CV | logistic | ui_prmd | 136 | 0.912 | 0.000 | 0.825 |
+| CV | logistic | youtube | 4 | n/a | n/a | 0.500 |
+| Test | logistic | kinecal | 58 | n/a | 0.052 | n/a |
 | Test | logistic | kinecal_fallers | 40 | n/a | 0.125 | n/a |
-| Test | logistic | ui_prmd | 34 | 0.806 | 0.000 | 0.611 |
+| Test | logistic | ui_prmd | 34 | 0.750 | 0.000 | 0.500 |
 | Test | logistic | youtube | 4 | n/a | 0.000 | n/a |
 
 Cohort-assumed-normal flag rates (not verified form errors). Calibration reps are excluded.
 
 | Source | Role | Reps assessed | Classifier flags | Form review | Pace cues | Any review |
 |---|---|---:|---:|---:|---:|---:|
-| kinecal | test | 58 | 4 | 4 | 4 | 8 |
-| kinecal | train_pool | 57 | 3 | 3 | 1 | 4 |
+| kinecal | test | 58 | 3 | 3 | 4 | 7 |
+| kinecal | train_pool | 57 | 1 | 1 | 1 | 2 |
 | kinecal_fallers | test | 40 | 5 | 5 | 1 | 6 |
 
 - Ten young UI-PRMD subjects, deliberately incorrect Kinect reps; webcam and senior transfer is unproven.
-- Calibration order is a deterministic offline proxy, not guaranteed acquisition order; references may contain incorrect reps.
+- References are chosen from labels as a stand-in for a supervised setup session; the app does not check its three reference reps.
 - Participants with at most three eligible reps supply calibration only and receive no evaluation score.
 - Existing test data has been used in prior project experiments; this is not a new independent benchmark.
 - No structured mistake-type labels; feature evidence cannot establish a specific correction.

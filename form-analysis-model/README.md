@@ -443,8 +443,9 @@ Each option changes one choice of that recipe:
 
 Before saving, training checks the result against the options and refuses it on a
 mismatch, for example a listed source with no fitted reps (KINECAL without
-`--fit-assumed-normal`) or features that differ from the requested set. On held-out people this model flagged 0/16 correct UI-PRMD
-reps, caught 11/18 incorrect ones, and flagged 6.9% of KINECAL and 12.5% of faller reps.
+`--fit-assumed-normal`) or features that differ from the requested set. On held-out people this model flagged 0/14 correct UI-PRMD
+reps, caught 10/20 incorrect ones, and flagged 5.2% of KINECAL and 12.5% of faller reps.
+In leave-one-person-out CV it caught 66/80 incorrect UI-PRMD reps with no false alarms.
 The original model remains at `artifacts/initial/model.joblib`.
 Generated artifacts and the virtual environment are Git-ignored. Use a fresh
 output path for a new experiment; no registration or production promotion occurs.
@@ -456,10 +457,11 @@ output path for a new experiment; no registration or production promotion occurs
 2. Keep usable reps with dataset-supplied or explicitly reviewed labels, plus
    assumed-normal cohort checks. Exclude
    entire participants whose videos the curated manifest marks as AI-generated.
-3. Reserve each participant's first three eligible reps in
-   `(recording_id, rep_index)` order as calibration. Recompute the relative
-   features using the canonical A2 formulas, without reading correctness labels.
-   Those reps are excluded from **both fitting and scoring**, including for
+3. Reserve each participant's first three correct eligible reps in
+   `(recording_id, rep_index)` order as calibration, topping up with their
+   earliest other reps when fewer than three are correct. This stands in for a
+   supervised setup session in which the person's reference reps are checked.
+   Recompute the relative features using the canonical A2 formulas. Those reps are excluded from **both fitting and scoring**, including for
    held-out participants. This is a personalized assessment protocol: a new user
    must also provide a separate calibration set.
 4. Leave one training-pool participant out. Fit only UI-PRMD by default; other
