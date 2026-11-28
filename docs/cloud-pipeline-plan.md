@@ -50,6 +50,7 @@ gold schema for holds); after that, `run --exercise <id> --sources …`.
 | Keep the workflow guarantees | Version-pinned requests, a separate verify, write-once `SUCCESS.json`, one IAM role per stage |
 | Exercise registry reads `exercises/*.json` | Already on `main` (from `dev`); one list of exercises for app and pipeline |
 | About 6 mid-size PRs, one theme each | Easier to review and merge than one PR per step; the `a2/` move and risky spikes stay alone |
+| YouTube is downloaded on a laptop, then seeded to S3 | YouTube blocks AWS IPs (spike); cookies or proxies would break its terms. Every run after the seed pins the S3 copy |
 
 ## Phase 1: the pipeline in the cloud
 
@@ -57,7 +58,7 @@ gold schema for holds); after that, `run --exercise <id> --sources …`.
 |---|---|---|
 | **1** | 1 KINECAL silver in the cloud · 2 gold accepts KINECAL · 3 cloud training runs the app's trainer · 3b gate · 4 `run` command · 4b Terraform CI on PRs | ran in dev (`sts-001-*`, `gold-sts-001`, `train-sts-001`); draft PR open |
 | **2** | 4c chain in the cloud (`modules/chain`, `modules/alerts`) · 5 UI-PRMD copied once into `raw/datasets/ui_prmd/`, hashed in a task | 4c tested in dev (`chain-sts-002`: every stage, gate registered, resume attached); 5 coded (`seed`, `run --s3-sources`, pinning from stored checksums), not yet deployed |
-| **3** | 7 YouTube download in the cloud (fetch task). Spike first: AWS IPs are often blocked | |
+| **3** | 7 YouTube: a laptop `fetch` command downloads the reviewed manifest's videos with `yt-dlp`, then `seed youtube` copies them once into `raw/datasets/youtube/<batch>/` with provenance; runs pin that copy | spike done 2026-11-28: YouTube answers "Sign in to confirm you're not a bot" to AWS IPs, so a cloud fetch is out |
 | **4** | 6 S3 and models by exercise (`silver/<exercise>/…`, `models/<exercise>/…`) · promote an accepted model to where the app loads it · retire `clinical_compute` (move the ECS cluster into `network` or `workflow`) | |
 
 Lessons from the dev runs, already fixed: verify needed a 60-minute limit; PhysioNet fetches needed
@@ -93,7 +94,7 @@ Collecting data for new exercises (YouTube clips, manifests) can start any time;
 |---|---|---|
 | KINECAL | Laptop lists PhysioNet; Fargate fetches and checks ~29k frames per cohort | Done |
 | UI-PRMD | `seed clinical` copies sit-to-stand (`m05`, 400 files, 24 MB) once from the git copy into `raw/datasets/ui_prmd/v1/`, with a provenance record (`v1.seed.json`: source, citation, git commit, checksums); runs pin it with `--s3-sources` | PR 2. Other movements (`m07`…) needed in Phase 2 are downloaded from the official source, not git, if UI-PRMD still fits those exercises |
-| YouTube | Videos cached on a laptop, then uploaded | PR 3: fetch task with `yt-dlp` on the reviewed manifest |
+| YouTube | Videos cached on a laptop, then uploaded | PR 3: download on the laptop (AWS IPs are blocked), seed once into S3, pin from then on. Cookies or proxies were ruled out (terms of service, account risk) |
 | App sessions | Backend lands them in a local folder by default (`FRONTEND_LANDING_URI`) | Point it at S3 when the backend deploys; the frontend workflow already pins landed sessions |
 
 ## Feedback we need
@@ -102,7 +103,8 @@ Collecting data for new exercises (YouTube clips, manifests) can start any time;
    tables and a long-format baseline. Does this fit the backend's result types?
 2. **Timing of the `a2/` move.** When can `form-analysis-model` work pause briefly, or merge?
 3. **Raw data in git.** About 750 MB is tracked under `a2/data`. Should new raw data live only in S3?
-4. **YouTube in the cloud.** If AWS IPs are blocked, is a laptop-side fetch fallback acceptable?
+4. ~~**YouTube.**~~ Decided 2026-11-28: AWS IPs are blocked (spike), so videos are downloaded on a
+   laptop, seeded once into S3, and pinned from then on.
 5. **Reference reps chosen by label (`2ef07d4`).** Training uses each person's first three *correct*
    reps as references, including test people. The app doesn't check its reference reps, and this
    departs from the label-free rule in `a2/CLAUDE.md`. Add a checked setup session, or go back to

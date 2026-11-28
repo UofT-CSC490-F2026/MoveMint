@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -159,6 +160,23 @@ class LauncherTests(unittest.TestCase):
             chain.run_chain(clients, STORAGE, name="sts", sources=["kinecal"], recipe=RECIPE,
                             requests=Path(self.tmp.name), poll=0, sleep=lambda _: None, now=lambda: 0,
                             settings=lambda dataset: {"state_machine_arn": f"sm:{dataset}"})
+
+    def test_refresh_asks_the_login_session_not_the_expired_bridged_credentials(self):
+        from a2.infra.scripts import s3_runtime
+
+        seen = []
+
+        def cli(*args, env=None):
+            seen.append(env)
+            return {"AccessKeyId": "fresh", "SecretAccessKey": "secret", "SessionToken": "token"}
+
+        with patch.dict("os.environ", {"AWS_ACCESS_KEY_ID": "expired", "AWS_SECRET_ACCESS_KEY": "expired",
+                                       "AWS_SESSION_TOKEN": "expired"}), \
+                patch.object(s3_runtime, "command_json", side_effect=cli):
+            s3_runtime.refresh_credentials("us-east-2")
+            self.assertEqual(os.environ["AWS_ACCESS_KEY_ID"], "fresh")
+        self.assertEqual(len(seen), 2)
+        self.assertTrue(all(env is not None and not set(env) & set(s3_runtime.BRIDGED) for env in seen))
 
     def test_worker_log_lines_are_printed_while_waiting(self):
         logs = Logs([{"timestamp": 5, "logStreamName": "process/worker/abc", "message": "Fetched 1000/2000 frames\n"}])

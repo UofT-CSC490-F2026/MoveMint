@@ -9,8 +9,16 @@ import subprocess
 from a2.pipelines.shared.config import PROJECT_ROOT
 
 
-def command_json(*args):
-    return json.loads(subprocess.check_output(args, text=True, cwd=PROJECT_ROOT))
+BRIDGED = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
+
+
+def command_json(*args, env=None):
+    return json.loads(subprocess.check_output(args, text=True, cwd=PROJECT_ROOT, env=env))
+
+
+def login_env():
+    """This process's environment without bridged credentials, so the AWS CLI reads the aws login session."""
+    return {key: value for key, value in os.environ.items() if key not in BRIDGED}
 
 
 @dataclass(frozen=True)
@@ -55,7 +63,7 @@ DevelopmentStorage = EnvironmentStorage
 
 def credential_settings(region):
     """Current aws login credentials as environment variables (temporary; about an hour)."""
-    credentials = command_json("aws", "configure", "export-credentials", "--format", "process")
+    credentials = command_json("aws", "configure", "export-credentials", "--format", "process", env=login_env())
     if not credentials.get("AccessKeyId") or not credentials.get("SecretAccessKey"):
         raise ValueError("AWS CLI returned incomplete credentials")
     return {"AWS_ACCESS_KEY_ID": credentials["AccessKeyId"],
@@ -68,7 +76,8 @@ def refresh_credentials(region):
     """Renew the bridged credentials inside aws_credentials, for long-running commands."""
     import boto3
 
-    command_json("aws", "sts", "get-caller-identity", "--output", "json")  # renews the login session; export does not
+    # Ask the login session, not the expired credentials bridged into this process's environment.
+    command_json("aws", "sts", "get-caller-identity", "--output", "json", env=login_env())
     os.environ.update(credential_settings(region))
     boto3.setup_default_session()  # the default session caches the credentials it first loaded
 
