@@ -98,6 +98,7 @@ def test_record_in_clinic_approve_then_the_patient_can_start(clinician_client, c
     assert body["participant_id"] == f"frontend:{ada.participant_id}"  # the patient's, not the clinician's
     session = db.scalar(select(models.Session).where(models.Session.session_id == "clinic-1"))
     assert session.purpose == "baseline" and session.recorded_by == clinician.id
+    assert session.summary["baselineCheck"] == {"usableReps": 3, "needed": 3, "ok": True}  # used for approval
     assert statuses(patient_client)[0] == ("sit_to_stand", "locked")  # recorded is not approved
 
     response = approve(clinician_client, ada, exerciseId="sit_to_stand", sessionId="clinic-1", note="Good depth")

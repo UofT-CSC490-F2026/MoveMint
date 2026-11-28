@@ -22,7 +22,7 @@ from sqlalchemy import select
 
 from . import patient_api
 from .baselines import (BASELINE_REPS, CAMERA_EXERCISES, baseline_view, baselines_overview, current_baselines,
-                        usable_reps)
+                        approvable_reps)
 from .audit import record
 from .clinician_api import own_patient
 from .deps import ApiError, get_db, require_clinician
@@ -80,7 +80,7 @@ def approve_baseline(patient_id: uuid.UUID, body: BaselineIn, clinician=Depends(
                 or session.exercise_id != body.exercise_id):
             raise ApiError(HTTPStatus.BAD_REQUEST, "That recording wasn't found for this patient and exercise.",
                            "unknown_session")
-        count = usable_reps(session.summary)
+        count = approvable_reps(session.summary)
         if count < BASELINE_REPS:
             raise ApiError(HTTPStatus.BAD_REQUEST,
                            f"That recording has {count} usable reps; {BASELINE_REPS} are needed. Record again.",

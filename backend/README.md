@@ -222,9 +222,10 @@ so they never see a locked exercise; the lock is the safety net.
   clinician records the patient on their own computer. They upload it with
   `POST /api/patients/{id}/baseline-sessions`: the same payload as `/api/sessions`, saved as the
   patient's, `purpose = "baseline"`. The response is the usual summary plus
-  `baselineCheck: {usableReps, needed: 3, ok}`. The clinician then approves the recording they
+  `baselineCheck: {usableReps, needed: 3, ok}`, where `usableReps` counts reps the classifier can use as
+  references (`reference_eligible`: calibration ok, full seated depth). It's stored on the session. The clinician then approves the recording they
   consider the patient's ideal with `POST /api/patients/{id}/baselines {exerciseId, sessionId, note?}`.
-  It needs at least 3 usable reps, or it's refused with `not_enough_reps`; to record again, just
+  It needs at least 3 of those reps, so an approved baseline always enables the classifier, or it's refused with `not_enough_reps`; to record again, just
   upload another.
 - **Other exercises**: `POST /api/patients/{id}/baselines {exerciseId, note?}`, meaning "done
   together in clinic" (`method: "in_person"`). There's no recording until they get a camera counter.
@@ -245,7 +246,9 @@ pipeline's baseline, as it was when the session was processed, or `null` if the 
 **Form references are wired into the pipeline.** Home uploads and live snapshots use the first
 three eligible reps from the clinician-approved camera recording, in the same participant and
 camera view. Rejected and replaced clinic recordings are excluded from processing history. A
-carried-over introduction without a camera baseline uses the first three eligible home reps.
+carried-over or in-person introduction has no recording: in heuristic mode its sessions use the
+heuristic fallback until the clinician records and approves a camera baseline (which replaces it);
+LLM mode uses the first three eligible home reps.
 If an approved recording is missing or has a different view, coaching waits for usable references;
 it does not silently substitute an unapproved recording.
 
@@ -274,17 +277,12 @@ and model attribution, retaining the correctness classifier. Set `FORM_FAST_LIVE
 the same file to process live reps in memory with cached calibration/reference features and incremental
 uploads. It requires heuristic mode. Full session uploads still use the durable pipeline. Set it to
 `false` to restore the original live preprocessing path.
-If sit-to-stand has no usable movement baseline in heuristic mode, geometric checks determine feedback
-and rep acceptance directly. The baseline-relative classifier is skipped and no probability is reported.
-Today, live coaching, saving results, and recording uploads permit this fallback. Standing camera
+Sit-to-stand is locked until a baseline is approved, like every exercise. If a session still has no usable
+references (an in-person or carried-over baseline, or a different camera view), geometric checks determine
+feedback and rep acceptance directly as a fallback. The baseline-relative classifier is skipped and no
+probability is reported (`classifier_status: "skipped_missing_baseline"`). Standing camera
 calibration and tracking-quality checks remain required. With usable references, classification remains active.
-The patient session now offers optional reference recording before the exercise starts.
-`POST /api/reference-sessions` saves the patient's own capture, checks three usable reps with the
-demo's reference-eligibility rules, and returns `baselineCheck`. These recordings are tagged in
-`Session.summary.reference_capture`; they create no workout result and do not approve a clinician
-baseline. Coaching and session uploads accept an optional `reference_session_id`, verified against
-the authenticated patient, exercise, camera view, and successful capture check. If none is explicitly
-selected, clinician-approved references take priority, then the latest usable patient capture.
+References come only from the clinician-approved camera recording; patients don't record their own.
 The frontend uses the same stream and voice flow. `FORM_HEURISTIC_THRESHOLD=0.35` controls cue
 sensitivity. After three selections for an issue, it is accommodated for the next
 `FORM_HEURISTIC_ACCOMMODATION_REPS=5` completed reps. When all above-threshold issues are accommodated,

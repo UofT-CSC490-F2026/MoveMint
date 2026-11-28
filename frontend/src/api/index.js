@@ -203,21 +203,10 @@ export async function uploadSession(payload) {
   return request("/api/sessions", { method: "POST", ...(await recordingBody(payload)) });
 }
 
-/** Assess a temporary recording snapshot on the authenticated API, without saving a set. */
-export async function uploadReferenceSession(payload) {
-  if (USE_MOCKS) {
-    await wait(MOCK_DELAY_MS);
-    const count = payload.client?.live_rep_estimate ?? 0;
-    return { session_id: payload.session_id, baselineCheck: { usableReps: count, needed: 3, ok: count >= 3 } };
-  }
-  return request("/api/reference-sessions", { method: "POST", ...(await recordingBody(payload)) });
-}
-
-export async function prepareCoaching(exerciseId, referenceSessionId) {
+export async function prepareCoaching(exerciseId) {
   if (USE_MOCKS) return;
   return request("/api/coaching/prepare", { method: "POST",
-    body: JSON.stringify({ exercise_id: exerciseId, camera_view: "front",
-      ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) }) });
+    body: JSON.stringify({ exercise_id: exerciseId, camera_view: "front" }) });
 }
 
 export async function streamCoaching(payload, { signal, onEvent }) {
