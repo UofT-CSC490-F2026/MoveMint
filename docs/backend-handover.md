@@ -128,7 +128,7 @@ Sign-up and sign-in go from the browser straight to Cognito. The API Lambda neve
 | Permission | Why |
 | --- | --- |
 | `AWSLambdaVPCAccessExecutionRole` (managed) | Network interfaces in the VPC, and CloudWatch logs |
-| `s3:GetObject`, `s3:PutObject`, `s3:ListBucket` on the frontend landing, silver and gold prefixes only | The session endpoints (once they run on Lambda) |
+| `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket` on the frontend landing, silver and gold prefixes only | The session endpoints (once they run on Lambda); delete is for account deletion |
 | `polly:SynthesizeSpeech`; `s3:GetObject`, `s3:PutObject` on the `speech/` prefix | Only with `SPEECH_MODE=aws`: the coaching voice and its clip cache |
 | Nothing for Cognito or Step Functions | The API never calls either |
 

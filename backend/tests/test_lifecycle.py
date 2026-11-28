@@ -138,3 +138,35 @@ def test_a_patient_deletes_their_account_and_the_audit_log_stays(clinician_clien
     assert "account.deleted" in actions and "note.added" in actions
     assert clinician_client.get(f"/api/patients/{ada_id}").status_code == 404
     assert patient_client.get("/api/me").status_code == 403  # the account is gone: must sign up again
+
+
+def _stored(root):
+    return sorted(str(path.relative_to(root)) for path in root.rglob("*") if path.is_file())
+
+
+def test_deleting_an_account_removes_their_recordings_from_storage(app, patient_client, ada, data_dirs, tmp_path):
+    other = app.state.processor.process(json.dumps(session_payload(session_id="o-1", participant_id="someone-else")))
+    assert other[0] == 200
+    patient_client.post("/api/sessions", content=json.dumps(session_payload(session_id="s-1")),
+                        headers={"Content-Type": "application/json"})
+    patient_client.post("/api/sessions", content=json.dumps(session_payload(session_id="s-2", seed=1)),
+                        headers={"Content-Type": "application/json"})
+    assert any(ada.participant_id in path for path in _stored(tmp_path / "landing"))
+    response = patient_client.request("DELETE", "/api/me", json={"confirm": "DELETE"})
+    assert response.status_code == 200
+    assert _stored(tmp_path / "landing") == ["someone-else/o-1.json"]
+    for stage in ("silver", "gold"):  # one run left each, the other person's (gold also keeps LATEST)
+        runs = [path for path in (tmp_path / stage).iterdir() if path.is_dir()]
+        assert len(runs) == 1, stage
+    assert sorted(path.name for path in (tmp_path / "debug").iterdir()) == ["o-1.json"]
+
+
+def test_if_storage_cant_be_cleared_the_account_is_kept(app, patient_client, ada, db, monkeypatch):
+    def broken(*args):
+        raise OSError("S3 unavailable")
+    monkeypatch.setattr(app.state.processor, "delete_participant", broken)
+    response = patient_client.request("DELETE", "/api/me", json={"confirm": "DELETE"})
+    assert response.status_code == 503 and response.json()["code"] == "storage_delete_failed"
+    db.expire_all()
+    assert db.get(models.User, ada.id) is not None
+    assert patient_client.get("/api/me").status_code == 200
