@@ -304,6 +304,17 @@ def check_prepare_options(parser, args):
         parser.error("training needs --gold-run")
 
 
+def add_recipe_options(parser):
+    """Training options; defaults come from form_analysis.training.DEFAULT_RECIPE (the app's model)."""
+    parser.add_argument("--exercise", help="Training: exercise to train (default sit_to_stand, the only one supported)")
+    parser.add_argument("--train-sources", nargs="+", metavar="DATASET",
+                        help="Training: datasets to fit (default ui_prmd kinecal)")
+    parser.add_argument("--selection-source", help="Training: dataset whose CV score selects the model (default ui_prmd)")
+    parser.add_argument("--fit-assumed-normal", action=argparse.BooleanOptionalAction,
+                        help="Training: fit KINECAL's assumed-normal reps as correct examples (default on)")
+    parser.add_argument("--model", help="Training: logistic (default), boosted_trees, or auto (best CV score)")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -326,14 +337,18 @@ def main(argv=None):
                                                   "training: training seed (default 490)")
     upload.add_argument("--n-test", type=int, default=GOLD_DEFAULTS.n_test_participants, help="Gold: test participants per dataset")
     upload.add_argument("--gold-run", metavar="RUN_ID", help="Training: accepted gold run to train on")
-    # Training defaults come from form_analysis.training.DEFAULT_RECIPE (the app's model).
-    upload.add_argument("--exercise", help="Training: exercise to train (default sit_to_stand, the only one supported)")
-    upload.add_argument("--train-sources", nargs="+", metavar="DATASET",
-                        help="Training: datasets to fit (default ui_prmd kinecal)")
-    upload.add_argument("--selection-source", help="Training: dataset whose CV score selects the model (default ui_prmd)")
-    upload.add_argument("--fit-assumed-normal", action=argparse.BooleanOptionalAction,
-                        help="Training: fit KINECAL's assumed-normal reps as correct examples (default on)")
-    upload.add_argument("--model", help="Training: logistic (default), boosted_trees, or auto (best CV score)")
+    add_recipe_options(upload)
+    chain = commands.add_parser("run", help="silver → gold → training; rerun the same command to resume")
+    chain.add_argument("--environment", choices=("dev", "prod"), default="dev")
+    chain.add_argument("--name", required=True, help="Run IDs become <name>-<dataset>, gold-<name>, train-<name>")
+    chain.add_argument("--sources", nargs="+", default=[], choices=SILVER_DATASETS, help="Silver datasets to build")
+    chain.add_argument("--silver-runs", nargs="+", default=[], metavar="RUN_ID",
+                       help="Accepted silver runs to include without rebuilding")
+    split = chain.add_mutually_exclusive_group(required=True)
+    split.add_argument("--previous-gold", metavar="RUN_ID", help="Accepted gold run whose split roles are kept")
+    split.add_argument("--fresh-split", action="store_true", help="Draw new split roles (first gold run only)")
+    chain.add_argument("--seed", type=int, help="Training seed (default 490)")
+    add_recipe_options(chain)
     launch = commands.add_parser("start")
     launch.add_argument("--environment", choices=("dev", "prod"), default="dev")
     launch.add_argument("--request-file", type=Path, required=True)
@@ -345,6 +360,15 @@ def main(argv=None):
     if args.command == "prepare":
         check_prepare_options(parser, args)
     with environment_storage(args.environment) as storage:
+        if args.command == "run":
+            from .chain import run_chain
+
+            result = run_chain(aws_client("s3"), aws_client("stepfunctions"), storage, name=args.name,
+                               sources=args.sources, silver_runs=args.silver_runs, previous_gold=args.previous_gold,
+                               recipe=training_recipe(args), exercise_id=args.exercise or "sit_to_stand",
+                               settings=lambda dataset: workflow_settings(dataset, args.environment))
+            print(json.dumps(result, indent=2))
+            return
         s3 = aws_client("s3") if args.command == "prepare" else None
         if args.command == "prepare" and args.dataset == "gold":
             seed = GOLD_DEFAULTS.split_seed if args.seed is None else args.seed

@@ -235,6 +235,18 @@ report's `created_at` and staging path), checks that the report names the pinned
 tables and manifest, and that the model assesses its example input. The A2 model ladder
 (`a2.models.train`) no longer runs in the cloud.
 
+## One command: silver → gold → training
+
+```sh
+python -m a2.infra.scripts.workflow run --name sts-001 --sources kinecal kinecal_fallers --silver-runs clinical-001 youtube-001 --fresh-split
+```
+
+Builds `sts-001-<dataset>` for each source in parallel, then `gold-sts-001` over those plus
+`--silver-runs`, then `train-sts-001` (recipe options as for `prepare training`). Use
+`--previous-gold RUN_ID` instead of `--fresh-split` to keep split roles. Rerun the same
+command to resume: accepted runs are skipped, and failed runs restart from their saved
+request in `a2/infra/.requests/` without re-uploading.
+
 ## Attempts and publication
 
 Each execution allows **two full attempts** (the initial attempt plus one retry).
