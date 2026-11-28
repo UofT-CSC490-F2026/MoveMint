@@ -13,8 +13,10 @@ import hashlib
 import http.client
 import logging
 from pathlib import Path
+import random
 import re
 import threading
+import time
 from urllib.parse import quote, urlencode, urlparse
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
@@ -115,7 +117,15 @@ def _checked(data, entry, name):
 _connections = threading.local()  # one kept-alive HTTPS connection per fetch thread
 
 
-def _get(key, attempts=3):
+def _backoff(attempt, retry_after=None):
+    """Seconds before the next attempt: Retry-After when given, else exponential with jitter (capped at 30 s)."""
+    if retry_after and retry_after.isdigit():
+        return min(int(retry_after), 60)
+    return min(30.0, 2.0 ** attempt) * random.uniform(0.5, 1.5)
+
+
+def _get(key, attempts=5, sleep=time.sleep):
+    """GET one object, retrying network errors, throttling and 5xx with backoff; other statuses fail at once."""
     for attempt in range(attempts):
         connection = getattr(_connections, "value", None)
         if connection is None:
@@ -124,14 +134,24 @@ def _get(key, attempts=3):
             connection.request("GET", "/" + quote(key))
             response = connection.getresponse()
             data = response.read()
-            if response.status != 200:
-                raise OSError(f"PhysioNet returned HTTP {response.status} for {key}")
-            return data
-        except (OSError, http.client.HTTPException):  # a changed object fails the checksum instead
+        except (OSError, http.client.HTTPException):
             connection.close()
             _connections.value = None
             if attempt == attempts - 1:
                 raise
+            sleep(_backoff(attempt))
+            continue
+        if response.status == 200:
+            return data  # a changed object fails the checksum instead
+        error = OSError(f"PhysioNet returned HTTP {response.status} for {key}")
+        if (response.status != 429 and response.status < 500) or attempt == attempts - 1:
+            raise error
+        sleep(_backoff(attempt, response.getheader("Retry-After")))
+
+
+def fetch_register():
+    """The KINECAL register.csv bytes."""
+    return _get(VERSION_PREFIX + "register.csv")
 
 
 def fetch_inventory(inventory, register_bytes, root, *, workers=32):

@@ -78,9 +78,9 @@ def training_recipe(args):
 
 def prepare_kinecal(s3, storage, dataset, run_id):
     """Upload the register and inventory; the Fargate workers fetch the pinned frames."""
-    from a2.pipelines.kinecal import VERSION_PREFIX, _get, build_inventory
+    from a2.pipelines.kinecal import build_inventory, fetch_register
 
-    register = _get(VERSION_PREFIX + "register.csv")
+    register = fetch_register()
     inventory = build_inventory(register.decode("utf-8-sig"), KINECAL_GROUPS[dataset])
     with tempfile.TemporaryDirectory(prefix="movemint-kinecal-") as directory:
         root = Path(directory)
