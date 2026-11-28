@@ -5,14 +5,15 @@ from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
+import tempfile
 
 from botocore.exceptions import ClientError
 
 from a2.pipelines.shared.config import GoldConfig
 from a2.pipelines.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL
 from .workflow_worker import (
-    RUN_ID, SILVER_DATASETS, get_json, json_bytes, load_request_manifest, split_uri, validate_request,
-    validate_source_path,
+    OUTPUT_FILES, RUN_ID, SILVER_DATASETS, download_pinned, get_json, json_bytes, load_request_manifest,
+    read_success, split_uri, validate_request, validate_source_path,
 )
 
 
@@ -191,6 +192,35 @@ def accepted_reference(s3, storage, run_id, dataset):
     if found != dataset:
         raise ValueError(f"{run_id} is not a {dataset} run")
     return reference
+
+
+def promote(s3, storage, run_id, destination):
+    """Copy a registered training run's files into destination with a cloud-run.json record.
+
+    Files are downloaded to a sibling temporary folder and checked against the run's pinned
+    checksums, then renamed into place, so a failure leaves no partial model folder.
+    """
+    destination = Path(destination)
+    if destination.exists():
+        raise ValueError(f"{destination} already exists; choose a new name")
+    reference = accepted_reference(s3, storage, run_id, "training")
+    record = read_success(s3, reference, storage.cleaned_bucket)
+    if record["summary"].get("status") != "registered":
+        raise ValueError(f"{run_id} failed its gate (rejected); only registered runs are promoted")
+    _, names = OUTPUT_FILES["training"]
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".promote-", dir=destination.parent) as directory:
+        staging = Path(directory) / destination.name
+        for name, entry in record["outputs"].items():
+            download_pinned(s3, *split_uri(entry["uri"]), entry, staging / names[name])
+        summary = record["summary"]
+        provenance = {"run_id": run_id, "success_record": reference, "image": record["image"],
+                      "gold_run_id": summary["gold_run_id"], "baseline_run": summary["baseline_run"],
+                      "gate": summary["gate"], "selected_model": summary["selected_model"],
+                      "files": {names[name]: entry["sha256"] for name, entry in sorted(record["outputs"].items())}}
+        (staging / "cloud-run.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+        staging.rename(destination)
+    return provenance
 
 
 def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,

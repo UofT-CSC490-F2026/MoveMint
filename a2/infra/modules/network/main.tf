@@ -66,3 +66,8 @@ resource "aws_vpc_security_group_egress_rule" "https" {
   from_port         = 443
   to_port           = 443
 }
+
+# The Fargate cluster every workflow task runs in. It holds no capacity and costs nothing idle.
+resource "aws_ecs_cluster" "pipeline" {
+  name = "movemint-${var.environment}"
+}

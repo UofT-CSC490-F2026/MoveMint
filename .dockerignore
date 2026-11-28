@@ -4,8 +4,6 @@
 !a2/pipelines/**
 !a2/infra/
 !a2/infra/containers/
-!a2/infra/containers/clinical/
-!a2/infra/containers/clinical/**
 !a2/infra/containers/workflow/
 !a2/infra/containers/workflow/**
 !a2/infra/worker/

@@ -276,6 +276,17 @@ to "silver accepted", but choosing the next run's inputs (which silver runs, pre
 baseline) needs extra compute and stored state. The parent keeps one execution per chain,
 with built-in retries, timeouts and a visible history.
 
+## Promote a model to the app
+
+```sh
+python -m a2.infra.scripts.workflow promote train-sts-002 --name cloud-sts-002
+```
+
+Copies a **registered** training run (gate passed) into `form-analysis-model/artifacts/<name>/`:
+the same files `train.py` writes, each checked against the run's pinned checksum, plus
+`cloud-run.json` (run ID, pinned `SUCCESS.json`, image, gold run, baseline, gate). Rejected
+runs and existing folders are refused. Commit the folder; the app keeps loading models from git.
+
 ## Attempts and publication
 
 Each execution allows **two full attempts** (the initial attempt plus one retry).

@@ -61,7 +61,7 @@ The workflow image also needs the local `a2/models/pose_landmarker_full.task`
 
 ```sh
 python -m pip install -r requirements.txt
-python -m a2.infra.scripts.publish_image --target workflow    # or --target clinical
+python -m a2.infra.scripts.publish_image    # add --repository <ECR URL> without the foundation's local state
 ```
 
 The script:
@@ -69,15 +69,14 @@ The script:
 1. Builds an AMD64 image from a digest-pinned Python base. The build context
    excludes datasets, AWS configuration, Terraform state, and secrets. The image
    runs as UID 10001.
-2. For the workflow image, runs real MediaPipe CPU inference on a blank frame with
+2. Runs real MediaPipe CPU inference on a blank frame, and imports every stage, with
    a read-only root filesystem and non-root scratch volume, before anything is pushed.
 3. Pushes a unique tag to the immutable repository, using a short-lived ECR token
    in a temporary Docker config that is removed afterwards.
-4. Writes the image digest to `envs/dev/workflow.auto.tfvars` (or
-   `release.auto.tfvars` for the clinical image). Commit that file with the code.
+4. Writes the image digest to `envs/dev/workflow.auto.tfvars`. Commit that file with the code.
 
-Until a digest is set, the variable is `null` and the workflow (or clinical task)
-is simply not created, so infrastructure can be planned before any image exists.
+Until a digest is set, the variable is `null` and the workflows are simply not
+created, so infrastructure can be planned before any image exists.
 
 ## 3. Deploy dev
 
@@ -106,7 +105,6 @@ Promote the exact image tested in dev rather than rebuilding it:
 
 ```sh
 cp a2/infra/envs/dev/workflow.auto.tfvars a2/infra/envs/prod/workflow.auto.tfvars
-cp a2/infra/envs/dev/release.auto.tfvars a2/infra/envs/prod/release.auto.tfvars
 terraform -chdir=a2/infra/envs/prod plan -out=prod.tfplan
 terraform -chdir=a2/infra/envs/prod apply prod.tfplan
 ```
@@ -114,14 +112,12 @@ terraform -chdir=a2/infra/envs/prod apply prod.tfplan
 (PowerShell: use `Copy-Item` in place of `cp`.) Check that the plan creates prod's
 own resources and changes nothing in dev.
 
-## Clinical-only task
+## Retired: the clinical-only task
 
-`modules/clinical_compute` holds the ECS cluster and the original clinical-only
-task from the first deployment step. The workflow reuses the cluster; no script
-launches the clinical-only task any more. The task uses 1 vCPU, 2 GiB, a read-only root filesystem, and
-dropped capabilities. Its role reads raw `uploads/` and reads/writes cleaned
-`runs/`, with no delete permission. Logs are under `/movemint/<env>/clinical`.
-Prefer the workflow, which verifies on AWS and records accepted outputs.
+A2's first step ran UI-PRMD as a single Fargate task (`modules/clinical_compute`, its own
+image). The silver workflow replaced it, which verifies on AWS and records accepted outputs.
+The module was removed; its ECS cluster now lives in `modules/network`, carried over with a
+`moved` block so it is not recreated. `evidence/` keeps the original A2 records.
 
 ## Network
 

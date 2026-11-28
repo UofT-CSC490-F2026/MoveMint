@@ -52,11 +52,12 @@ infra/
   modules/
     foundation/        # Versioned state/recovery buckets, backup vault, immutable ECR, budget
     storage/           # Raw and cleaned buckets: private, encrypted, versioned, lifecycle rules
-    network/           # VPC, two task subnets, HTTPS-only egress, S3 gateway endpoint
-    clinical_compute/  # ECS cluster and the original clinical-only Fargate task
+    network/           # VPC, two task subnets, HTTPS-only egress, S3 gateway endpoint, ECS cluster
     workflow/          # Stage tasks and roles, Step Functions, failure alerts
+    chain/             # Parent state machine: silver → gold → training in one execution
+    alerts/            # Failure emails for a state machine
     backup/            # Daily AWS Backup plan for an environment's buckets
-  containers/          # Dockerfiles for the clinical and workflow images
+  containers/          # Dockerfile for the workflow image
   worker/              # Code inside the Fargate tasks: one worker per dataset (packaged in the image)
   scripts/             # Operator CLIs: publish an image, prepare/start/inspect runs, repair restored records
   tests/               # Python unit tests for the scripts and worker (no AWS needed)

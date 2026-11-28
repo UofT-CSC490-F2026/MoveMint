@@ -13,17 +13,14 @@ output "bucket_uris" {
   value       = module.storage.bucket_uris
 }
 
-output "clinical_task" {
-  description = "Launch settings for a one-off clinical Fargate task."
+output "task_network" {
+  description = "Cluster and network settings for running a one-off Fargate task."
   value = {
-    region              = var.aws_region
-    cluster_arn         = module.clinical_compute.cluster_arn
-    task_definition_arn = module.clinical_compute.task_definition_arn
-    subnet_ids          = module.network.subnet_ids
-    security_group_id   = module.network.security_group_id
-    assign_public_ip    = "ENABLED"
-    log_group           = module.clinical_compute.log_group
-    image               = module.clinical_compute.image
+    region            = var.aws_region
+    cluster_arn       = module.network.cluster_arn
+    subnet_ids        = module.network.subnet_ids
+    security_group_id = module.network.security_group_id
+    assign_public_ip  = "ENABLED"
   }
 }
 

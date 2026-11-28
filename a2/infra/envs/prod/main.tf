@@ -59,15 +59,10 @@ module "network" {
   cidr_block  = local.cidr_block
 }
 
-module "clinical_compute" {
-  source             = "../../modules/clinical_compute"
-  environment        = local.environment
-  raw_bucket_arn     = module.storage.bucket_arns["raw"]
-  cleaned_bucket_arn = module.storage.bucket_arns["cleaned"]
-  container_image    = var.container_image
-  image_repository   = local.image_repository
-  memory_mib         = 2048
-  log_retention_days = local.log_retention_days
+# The cluster came from the retired A2 clinical-only module; keep the same cluster.
+moved {
+  from = module.clinical_compute.aws_ecs_cluster.pipeline
+  to   = module.network.aws_ecs_cluster.pipeline
 }
 
 # Created once a workflow image is published and pinned in workflow.auto.tfvars.
@@ -77,7 +72,7 @@ module "workflow" {
   environment        = local.environment
   image              = var.workflow_image
   image_repository   = local.image_repository
-  cluster_arn        = module.clinical_compute.cluster_arn
+  cluster_arn        = module.network.cluster_arn
   subnet_ids         = module.network.subnet_ids
   security_group_id  = module.network.security_group_id
   raw_bucket         = module.storage.bucket_names["raw"]
@@ -106,7 +101,7 @@ module "pipeline_workflows" {
   run_prefix         = each.value
   image              = var.workflow_image
   image_repository   = local.image_repository
-  cluster_arn        = module.clinical_compute.cluster_arn
+  cluster_arn        = module.network.cluster_arn
   subnet_ids         = module.network.subnet_ids
   security_group_id  = module.network.security_group_id
   raw_bucket         = module.storage.bucket_names["raw"]
@@ -122,7 +117,7 @@ module "chain" {
   environment       = local.environment
   image             = var.workflow_image
   image_repository  = local.image_repository
-  cluster_arn       = module.clinical_compute.cluster_arn
+  cluster_arn       = module.network.cluster_arn
   subnet_ids        = module.network.subnet_ids
   security_group_id = module.network.security_group_id
   raw_bucket        = module.storage.bucket_names["raw"]

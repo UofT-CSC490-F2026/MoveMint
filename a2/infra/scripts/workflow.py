@@ -15,7 +15,7 @@ import time
 from uuid import uuid4
 
 from a2.infra.worker.run_requests import (  # noqa: F401  (prepare_training_inputs is re-exported)
-    GOLD_DEFAULTS, accepted_reference, copy_run_sources, pin_object, prepare, prepare_gold, prepare_training,
+    GOLD_DEFAULTS, accepted_reference, copy_run_sources, pin_object, prepare, prepare_gold, prepare_training, promote,
     prepare_training_inputs, publish_source_request, seed, source_request,
 )
 from a2.infra.worker.verify_pipeline_s3 import local_source_files
@@ -31,6 +31,7 @@ from .s3_runtime import command_json, environment_storage
 
 CLINICAL_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/UI-PRMD/Segmented"
 YOUTUBE_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/youtube"
+ARTIFACTS_DIRECTORY = PROJECT_ROOT / "form-analysis-model/artifacts"
 
 
 def prepare_clinical_inputs(source=None):
@@ -251,6 +252,10 @@ def build_parser():
     source.add_argument("--from-run", metavar="RUN_ID",
                         help="Copy an accepted silver run's pinned sources inside S3 instead of uploading local files")
     copy.add_argument("--manifest", type=Path, help="YouTube annotation manifest (defaults to the curated sample)")
+    publish = commands.add_parser("promote", help="Copy a registered training run into form-analysis-model/artifacts/")
+    publish.add_argument("--environment", choices=("dev", "prod"), default="dev")
+    publish.add_argument("run_id", help="Accepted training run whose gate passed (registered)")
+    publish.add_argument("--name", required=True, help="Folder under form-analysis-model/artifacts/ (must not exist)")
     launch = commands.add_parser("start")
     launch.add_argument("--environment", choices=("dev", "prod"), default="dev")
     launch.add_argument("--request-file", type=Path, required=True)
@@ -390,6 +395,12 @@ def main(argv=None):
                 origin = f"git {record['git_commit']}"
             print(f"Seeded {len(record['files'])} files under s3://{storage.raw_bucket}/{record['prefix']} "
                   f"({origin}); provenance in {record['prefix']}.seed.json")
+            return
+        if args.command == "promote":
+            destination = ARTIFACTS_DIRECTORY / args.name
+            record = promote(aws_client("s3"), storage, args.run_id, destination)
+            print(f"Promoted {args.run_id} ({record['selected_model']}) to {destination.relative_to(PROJECT_ROOT)}; "
+                  "commit that folder to ship it")
             return
         if args.command == "prepare":
             request = prepare_request(aws_client("s3"), storage, args)

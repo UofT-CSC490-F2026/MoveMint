@@ -173,6 +173,28 @@ class TrainingWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "gate differs"):
             training.verify(self.s3, request, manifest, attempt, output)
 
+    def test_promote_copies_only_registered_runs(self):
+        record = self.accept("train-001")[-1]
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "cloud-v1"
+            provenance = workflow.promote(self.s3, STORAGE, "train-001", destination)
+            names = worker.OUTPUT_FILES["training"][1]
+            self.assertEqual({path.name for path in destination.iterdir()},
+                             {names[name] for name in record["outputs"]} | {"cloud-run.json"})
+            self.assertEqual(json.loads((destination / "cloud-run.json").read_text(encoding="utf-8")), provenance)
+            self.assertEqual(provenance["gate"]["passed"], True)
+            training.form_analysis("artifacts").load_model(destination / "model.joblib")
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                workflow.promote(self.s3, STORAGE, "train-001", destination)
+            real_gate = training.gate
+            with patch.object(training, "gate", lambda *args: {**real_gate(*args), "passed": False}):
+                self.accept("train-002", baseline="train-001")
+            with self.assertRaisesRegex(ValueError, "rejected"):
+                workflow.promote(self.s3, STORAGE, "train-002", Path(directory) / "cloud-v2")
+            with self.assertRaisesRegex(ValueError, "not a training run"):
+                workflow.promote(self.s3, STORAGE, "gold-001", Path(directory) / "cloud-v3")
+            self.assertEqual(sorted(path.name for path in Path(directory).iterdir()), ["cloud-v1"])
+
     def test_gate_rules(self):
         base = {"test": {"ui_prmd": {"false_alarm_rate": 0.0, "incorrect_detection_rate": 0.5},
                          "kinecal": {"assumed_normal_flag_rate": 0.05}}}

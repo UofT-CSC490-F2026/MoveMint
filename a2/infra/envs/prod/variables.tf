@@ -4,14 +4,8 @@ variable "aws_region" {
   default     = "us-east-2"
 }
 
-variable "container_image" {
-  description = "Clinical-only release pinned as an ECR repository@sha256 digest; null until an image is published."
-  type        = string
-  default     = null
-}
-
 variable "workflow_image" {
-  description = "Clinical/YouTube workflow worker release pinned by SHA-256 digest; null skips the workflow."
+  description = "Workflow worker release pinned by SHA-256 digest; null skips the workflows."
   type        = string
   default     = null
   validation {
