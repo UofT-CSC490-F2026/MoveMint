@@ -10,13 +10,14 @@ from .shared.config import LOCAL_CONFIG, PipelineConfig
 LOGGER = logging.getLogger("movemint.pipeline")
 
 
-def run_pipeline(config: PipelineConfig):
+def run_pipeline(config: PipelineConfig, *, exercise="sit_to_stand"):
     """Write validated tables under the configured output URI / dataset_name."""
     from .adapters.ui_prmd import UIPRMDMapper
 
+    options = {} if exercise == "sit_to_stand" else {"exercise_id": exercise}
     mapper = UIPRMDMapper(config.input_uri, source_unit=config.source_unit,
-                         sample_rate_hz=config.sample_rate_hz, segmented=config.segmented)
-    LOGGER.info("Mapping %s sit-to-stand", mapper.dataset_name)
+                         sample_rate_hz=config.sample_rate_hz, segmented=config.segmented, **options)
+    LOGGER.info("Mapping %s %s", mapper.dataset_name, exercise)
     paths = mapper.write_parquet(config=config)
     for name, path in paths.items():
         LOGGER.info("Saved %s: %s", name, path)
@@ -24,10 +25,12 @@ def run_pipeline(config: PipelineConfig):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Convert UI-PRMD sit-to-stand to validated Parquet.")
+    parser = argparse.ArgumentParser(description="Convert UI-PRMD Kinect exercises to validated Parquet.")
+    parser.add_argument("--exercise", choices=("sit_to_stand", "standing_straight_leg_raise"),
+                        default="sit_to_stand")
     parser.add_argument("input_path", nargs="?",
                         help="Dataset directory or URI; overrides configured input (relative to repository root)")
-    parser.add_argument("--output", help="Output base directory or URI; appends ui_prmd")
+    parser.add_argument("--output", help="Output base directory or URI; appends exercise-specific dataset folder")
     parser.add_argument("--dataset", choices=("ui-prmd",), default="ui-prmd",
                         help="Source adapter (currently only UI-PRMD is supported)")
     parser.add_argument("--source-unit", choices=("m", "cm", "mm"))
@@ -51,7 +54,7 @@ def main(argv=None):
         config = PipelineConfig.load(None if args.env_only else args.config,
                                      overrides={key: str(value) for key, value in overrides.items()
                                                 if value is not None})
-        run_pipeline(config)
+        run_pipeline(config, exercise=args.exercise)
     except Exception as exc:
         LOGGER.error("Pipeline failed (%s): %s", type(exc).__name__, exc)
         return 1

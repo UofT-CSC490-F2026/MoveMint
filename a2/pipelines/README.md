@@ -44,7 +44,8 @@ python -m a2.pipelines.clinical "a2/data/sample-raw-data/UI-PRMD/Segmented" --se
 python -m a2.pipelines.clinical "C:/datasets/UI-PRMD/Unsegmented" --no-segmented --output "a2/data/clean-new-run"
 ```
 
-The `clinical` command selects UI-PRMD, with sit-to-stand (`m05`) selected.
+The `clinical` command selects UI-PRMD, with sit-to-stand (`m05`) selected by default.
+Use `--exercise standing_straight_leg_raise` to select `m06` instead.
 This is a dataset directory, not an arbitrary joint-data file: the adapter needs
 paired `Kinect/Positions` and `Kinect/Angles` files. Add future datasets as new
 adapters, then register their selection in `clinical.py`; keep their source
@@ -92,6 +93,87 @@ python -X utf8 -m a2.models.augment --datasets kinecal --roles train_pool --outp
 
 Generating diagnostics does not enable synthetic training. See the
 [current real-only form training policy](../../form-analysis-model/README.md#kinecal-and-separate-pace-coaching).
+
+## Ingest the new balance and leg-raise datasets
+
+These commands ingest downloaded, **extracted** datasets into the canonical silver
+tables. They do not train or enable a new exercise model. Existing sit-to-stand
+commands and output names remain the defaults. Each new exercise gets a separate
+output folder; existing Parquet files are refused rather than overwritten.
+
+### KINECAL eyes-open balance trials
+
+Download from [PhysioNet KINECAL 1.0.3](https://physionet.org/content/kinecal/1.0.3/).
+The directory passed to `--raw` must contain `register.csv` and the nested
+`kinecal/<participant>/<participant>_<movement>/skel/*.txt` files. Keep the
+original names and nesting. Depth images are unnecessary.
+
+| `--exercise` | Source movement folder suffix | Output folder |
+|---|---|---|
+| `single_leg_balance` | `Unilateral-Stance-Eyes-Open` | `kinecal_single_leg_balance` |
+| `tandem_stance` | `Tandem-Balance` | `kinecal_tandem_stance` |
+| `semi_tandem_stance` | `Semi-Tandem-Balance` | `kinecal_semi_tandem_stance` |
+
+```powershell
+python -m a2.pipelines.kinecal clean --raw "a2/data/sample-raw-data/kinecal" --exercise single_leg_balance
+python -m a2.pipelines.kinecal clean --raw "a2/data/sample-raw-data/kinecal" --exercise tandem_stance
+python -m a2.pipelines.kinecal clean --raw "a2/data/sample-raw-data/kinecal" --exercise semi_tandem_stance
+```
+
+The optional skeleton-only downloader also accepts the same `--exercise` choices.
+Cleaning defaults to healthy adults and older non-fallers (`HA NF`); to include
+all available cohorts, add `--groups HA NF FHs FHm`. A missing movement for an
+individual participant is skipped; no matching recordings is an error.
+
+Balance trials retain every source frame, the source millisecond clocks, metre
+scale, and measured hip offsets. The mapper writes MediaPipe-compatible axes
+and joint IDs for the 12 measured limb joints supported by the existing mapping.
+Missing joints are omitted. Kinect foot joints are not equivalent to MediaPipe
+heel/toe landmarks; those landmarks are not fabricated. In particular, precise
+heel-to-toe contact needs separate validation before tandem-stance coaching.
+
+`rep_annotations.parquet` is intentionally empty for balance trials, with
+`segmentation=none`: the dataset supplies neither reviewed form labels nor hold
+boundaries. Fall history must not be converted to exercise correctness. Future
+hold detection and balance-specific features must also use the preserved
+`hip_world_offset` when measuring global sway; per-frame hip-centred landmarks
+alone remove that translation.
+
+### UI-PRMD standing straight-leg raises
+
+Download the Kinect **Segmented Movements** and **Incorrect Segmented Movements**
+archives from the [UI-PRMD dataset page](https://www.idahofallshighered.org/vakanski/ui-prmd.html).
+Extract both below a common input directory, keeping each archive's
+`Kinect/Positions` and `Kinect/Angles` pairs. The command recursively finds `m06`
+files and excludes `m05` and other movements.
+
+```powershell
+python -m a2.pipelines.clinical "a2/data/sample-raw-data/UI-PRMD/Segmented" --exercise standing_straight_leg_raise --segmented --source-unit mm --output "a2/data/sample-clean-data"
+```
+
+This writes `ui_prmd_standing_straight_leg_raise` with dataset-provided
+correct/incorrect labels, one repetition per segmented file. Participants keep
+their original IDs across exercises. Full recordings can be ingested using
+`--no-segmented`, but have no supplied repetition boundaries, so their annotation
+table is empty.
+
+The command above uses the published source unit, millimetres. Verify a downloaded
+export's scale before using it: the repository's existing export uses centimetres
+and therefore retains the historical `cm` default. Use `--source-unit cm` only for
+a centimetre export. Positions and local rotations are reconstructed through the
+existing Brekel kinematics and normalized to hip-centred MediaPipe axes in metres.
+
+The current gold feature builder and trained form models remain specific to
+sit-to-stand. Gold skips these registered new exercises, including labelled `m06`
+reps, instead of computing sit-to-stand features for them. The silver tables are
+the ingestion handoff for future exercise-specific feature/model work.
+
+**Cloud boundary:** the new `--exercise` options above belong to the local pipeline
+commands. The cloud `workflow seed/prepare/run` commands still select UI-PRMD `m05`
+and KINECAL `STS-5`, and their training worker accepts only `sit_to_stand`.
+Publishing a new worker image alone does not enable the new exercises in the
+cloud chain. See [cloud ingestion and training](../infra/WORKFLOW.md#new-exercise-ingestion-status)
+for the existing route and the remaining integration points.
 
 ## Download YouTube videos
 

@@ -59,6 +59,11 @@ class LocalRunnerTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), self.assertLogs("movemint.pipeline", level="ERROR"):
             self.assertEqual(main(["--env-only"]), 1)
 
+    def test_leg_raise_cli_passes_exercise_selection(self):
+        with patch("a2.pipelines.clinical.run_pipeline") as run:
+            self.assertEqual(main(["raw", "--exercise", "standing_straight_leg_raise", "--segmented"]), 0)
+        self.assertEqual(run.call_args.kwargs, {"exercise": "standing_straight_leg_raise"})
+
     def test_cli_paths_override_environment_and_config(self):
         env = {"PIPELINE_INPUT_URI": "env-input", "PIPELINE_OUTPUT_URI": "env-output"}
         with patch.dict(os.environ, env, clear=True), patch("a2.pipelines.clinical.run_pipeline") as run:

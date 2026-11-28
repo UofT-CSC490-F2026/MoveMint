@@ -287,6 +287,32 @@ the same files `train.py` writes, each checked against the run's pinned checksum
 `cloud-run.json` (run ID, pinned `SUCCESS.json`, image, gold run, baseline, gate). Rejected
 runs and existing folders are refused. Commit the folder; the app keeps loading models from git.
 
+## New exercise ingestion status
+
+The pipeline adapters can now ingest KINECAL eyes-open single-leg, tandem and
+semi-tandem balance trials and UI-PRMD standing straight-leg raises (`m06`) locally.
+This is a silver-ingestion change; the cloud workflows remain sit-to-stand only.
+
+The existing cloud route is implemented in these files:
+
+| Stage | Implementation and data movement |
+|---|---|
+| UI-PRMD upload | `scripts/workflow.py` selects paired segmented `m05` files; `seed clinical` uploads them once to raw `datasets/<source>/<batch>/`. Later preparation pins their S3 versions and checksums. |
+| KINECAL download | `prepare_kinecal` uploads only `register.csv` and `inventory.json` to raw `uploads/<run_id>/sources/`. `worker/kinecal_worker.py` fetches the inventory's STS-5 frames from PhysioNet into Fargate temporary storage, checks size/MD5, and builds silver. Raw skeleton frames are not persisted to our raw bucket by this route. |
+| Silver publication | `worker/workflow_worker.py` processes, independently verifies, and publishes tables in cleaned `runs/<run_id>/attempts/<uuid>/`, then records the accepted attempt in `SUCCESS.json`. |
+| Cloud chain | `scripts/chain.py`, `worker/chain_worker.py` and `modules/chain/` run silver sources in parallel, then gold, then training. The laptop prepares the requests; it can disconnect after the chain starts. |
+| Gold | `worker/gold_worker.py` stages accepted silver versions and runs `a2.pipelines.gold`. Current features are specific to sit-to-stand; the new exercises are skipped. |
+| Training | `worker/training_worker.py` invokes `form-analysis-model/form_analysis/training.py`, verifies by retraining from pinned inputs, and gates against a prior accepted model. It accepts only `sit_to_stand` and the `form` feature set. |
+| App promotion | `workflow promote` downloads a registered model to `form-analysis-model/artifacts/<name>/` with pinned checksums and provenance. Deployment of the app remains separate. |
+
+To connect the new exercises to the cloud, extend the clinical source selectors,
+request contracts, output-folder routing and independent verifiers; pass the
+selected KINECAL movement through inventory preparation and worker mapping. Gold
+and training additionally need exercise-specific features and model support.
+Balance trials have no correctness labels or annotated hold boundaries, so they
+must not become supervised form examples by assigning cohort labels. These steps
+correspond to the multi-exercise phase in [the cloud pipeline plan](../../docs/cloud-pipeline-plan.md#phase-2-more-than-one-exercise).
+
 ## Attempts and publication
 
 Each execution allows **two full attempts** (the initial attempt plus one retry).

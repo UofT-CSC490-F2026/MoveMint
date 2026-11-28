@@ -1,9 +1,9 @@
-"""Download KINECAL sit-to-stand skeletons and clean them into silver Parquet.
+"""Download selected KINECAL skeletons and clean them into silver Parquet.
 
     python -m a2.pipelines.kinecal download            # ~170 MB of STS-5 skeleton files
     python -m a2.pipelines.kinecal clean               # -> a2/data/sample-clean-data/kinecal
 
-Only the register and the STS-5 skeleton frames are fetched from PhysioNet's open S3
+Only the register and selected movement skeleton frames are fetched from PhysioNet's open S3
 bucket (CC0, no account needed); the 86 GB of depth images are skipped.
 """
 
@@ -21,7 +21,9 @@ from urllib.parse import quote, urlencode, urlparse
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
-from .adapters.kinecal import DEFAULT_GROUPS, GROUPS, MOVEMENT, KINECALMapper, register_groups
+from .adapters.kinecal import (
+    DEFAULT_GROUPS, EXERCISE_MOVEMENTS, GROUPS, MOVEMENT, KINECALMapper, register_groups,
+)
 from .shared.config import PROJECT_ROOT, PipelineConfig
 
 
@@ -29,7 +31,7 @@ LOGGER = logging.getLogger("movemint.kinecal")
 BUCKET_URL = "https://physionet-open.s3.amazonaws.com"
 VERSION_PREFIX = "kinecal/1.0.3/"
 INVENTORY_VERSION = 1
-# Movements the adapter can map; other KINECAL folders (balance holds, walks) need their own rules.
+# Cloud inventories remain sit-to-stand only; local ingestion also supports balance.
 MOVEMENTS = (MOVEMENT,)
 ETAG = re.compile(r"[a-f0-9]{32}")  # single-part upload: the ETag is the object's MD5
 DEFAULT_RAW = PROJECT_ROOT / "a2/data/sample-raw-data/kinecal"
@@ -173,15 +175,21 @@ def fetch_inventory(inventory, register_bytes, root, *, workers=32):
     return root
 
 
-def sts_keys():
-    """register.csv plus every STS-5 skeleton frame key, one participant folder at a time."""
+def skeleton_keys(exercise="sit_to_stand"):
+    """Register plus selected movement skeletons; never fetch depth images."""
+    movement = EXERCISE_MOVEMENTS[exercise]
     _, folders = list_keys(VERSION_PREFIX + "kinecal/", delimiter="/")
     keys = [VERSION_PREFIX + "register.csv"]
     for folder in folders:
         number = folder.rstrip("/").rsplit("/", 1)[-1]
-        frames, _ = list_keys(f"{folder}{number}_{MOVEMENT}/skel/")
+        frames, _ = list_keys(f"{folder}{number}_{movement}/skel/")
         keys += [key for key in frames if key.endswith(".txt")]
     return keys
+
+
+def sts_keys():
+    """Backward-compatible sit-to-stand key listing."""
+    return skeleton_keys()
 
 
 def _fetch(key, output):
@@ -197,9 +205,9 @@ def _fetch(key, output):
     return True
 
 
-def download(output, *, workers=16):
+def download(output, *, workers=16, exercise="sit_to_stand"):
     """Mirror the needed keys under output in the bucket's layout; existing files are kept."""
-    keys = sts_keys()
+    keys = skeleton_keys(exercise)
     LOGGER.info("%d files to check under %s", len(keys), output)
     fetched = 0
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -211,8 +219,8 @@ def download(output, *, workers=16):
     return len(keys)
 
 
-def clean(raw, output, *, groups=DEFAULT_GROUPS, dataset_name="kinecal"):
-    mapper = KINECALMapper(raw, groups=groups, dataset_name=dataset_name)
+def clean(raw, output, *, groups=DEFAULT_GROUPS, dataset_name=None, exercise="sit_to_stand"):
+    mapper = KINECALMapper(raw, groups=groups, dataset_name=dataset_name, exercise_id=exercise)
     config = PipelineConfig(input_uri=str(raw), output_uri=str(output))
     return mapper.write_parquet(config=config)
 
@@ -220,22 +228,24 @@ def clean(raw, output, *, groups=DEFAULT_GROUPS, dataset_name="kinecal"):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    get = commands.add_parser("download", help="fetch the register and STS-5 skeleton frames")
+    get = commands.add_parser("download", help="fetch the register and selected movement skeleton frames")
     get.add_argument("--output", type=Path, default=DEFAULT_RAW)
     get.add_argument("--workers", type=int, default=16)
     tidy = commands.add_parser("clean", help="map skeletons to silver Parquet")
     tidy.add_argument("--raw", type=Path, default=DEFAULT_RAW)
     tidy.add_argument("--output", type=Path, default=DEFAULT_SILVER, help="silver base; appends --dataset-name")
     tidy.add_argument("--groups", nargs="+", default=list(DEFAULT_GROUPS), choices=sorted(GROUPS))
-    tidy.add_argument("--dataset-name", default="kinecal")
+    tidy.add_argument("--dataset-name", help="Override source/output name; defaults to a separate folder per exercise")
+    for command in (get, tidy):
+        command.add_argument("--exercise", choices=tuple(EXERCISE_MOVEMENTS), default="sit_to_stand")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
         if args.command == "download":
-            download(args.output, workers=args.workers)
+            download(args.output, workers=args.workers, exercise=args.exercise)
         else:
             for name, path in clean(args.raw, args.output, groups=tuple(args.groups),
-                                    dataset_name=args.dataset_name).items():
+                                    dataset_name=args.dataset_name, exercise=args.exercise).items():
                 LOGGER.info("Saved %s: %s", name, path)
     except Exception as exc:
         LOGGER.error("KINECAL %s failed (%s): %s", args.command, type(exc).__name__, exc)

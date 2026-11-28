@@ -1,4 +1,4 @@
-"""KINECAL Kinect v2 five-times sit-to-stand (STS-5) adapter.
+"""KINECAL Kinect v2 sit-to-stand and eyes-open balance adapter.
 
 Source layout (PhysioNet KINECAL 1.0.3, CC0):
 
@@ -13,6 +13,7 @@ KINECAL has no form labels. Participants were asked to stand up five times "as q
 as possible" with arms crossed. Reps are found automatically from the knee angle and
 labelled correct with ``label_source="assumed_normal"``: a cohort assumption, not a
 review. Only the groups passed in are mapped (default: healthy adults and non-fallers).
+Balance trials retain their frames without repetition annotations or assumed form labels.
 """
 
 import csv
@@ -42,6 +43,13 @@ TRACKING_STATES = ("Tracked", "Inferred", "NotTracked")
 GROUPS = {"HA": "healthy_adult", "NF": "non_faller", "FHs": "faller_single", "FHm": "faller_multiple"}
 DEFAULT_GROUPS = ("HA", "NF")
 MOVEMENT = "STS-5"
+# Exact movement folder suffixes in the public KINECAL 1.0.3 release.
+EXERCISE_MOVEMENTS = {
+    "sit_to_stand": MOVEMENT,
+    "single_leg_balance": "Unilateral-Stance-Eyes-Open",
+    "tandem_stance": "Tandem-Balance",
+    "semi_tandem_stance": "Semi-Tandem-Balance",
+}
 LOGGER = logging.getLogger("movemint.kinecal")
 
 
@@ -61,13 +69,18 @@ def register_groups(text, groups):
 
 
 class KINECALMapper(ClinicalDatasetMapper):
-    """Map KINECAL STS-5 skeletons for the selected register groups into silver tables."""
+    """Map selected KINECAL skeletons and register groups into silver tables."""
 
     _frame_name = re.compile(r"(?:(\d+)_)?(\d+)\.txt")  # some sessions prefix a Kinect body ID
 
-    def __init__(self, source_dir, *, groups=DEFAULT_GROUPS, dataset_name="kinecal",
-                 filesystem=None, exercise_ids=None):
-        self._dataset_name = dataset_name
+    def __init__(self, source_dir, *, groups=DEFAULT_GROUPS, dataset_name=None,
+                 filesystem=None, exercise_ids=None, exercise_id="sit_to_stand"):
+        if exercise_id not in EXERCISE_MOVEMENTS:
+            raise ValueError(f"exercise_id must be one of {sorted(EXERCISE_MOVEMENTS)}")
+        self.exercise_id = exercise_id
+        self.movement = EXERCISE_MOVEMENTS[exercise_id]
+        self._dataset_name = dataset_name or (
+            "kinecal" if exercise_id == "sit_to_stand" else f"kinecal_{exercise_id}")
         super().__init__(exercise_ids=exercise_ids)
         unknown = set(groups) - set(GROUPS)
         if not groups or unknown:
@@ -109,7 +122,7 @@ class KINECALMapper(ClinicalDatasetMapper):
 
     def _frame_files(self, folder):
         """Frame files of one recording as (clock_ms, path), in time order."""
-        skel = self._path("kinecal", folder, f"{folder}_{MOVEMENT}", "skel")
+        skel = self._path("kinecal", folder, f"{folder}_{self.movement}", "skel")
         infos = self.filesystem.get_file_info(fs.FileSelector(skel, allow_not_found=True))
         files, bodies = [], set()
         for info in infos:
@@ -127,18 +140,18 @@ class KINECALMapper(ClinicalDatasetMapper):
         for number, (folder, group) in enumerate(participants, 1):
             files = self._frame_files(folder)
             if not files:
-                continue  # this participant has no STS-5 recording
+                continue  # not every participant completed every movement
             LOGGER.info("Reading participant %s (%d/%d): %d frames", folder, number, len(participants), len(files))
-            recording_id = f"kinecal:{folder}:{MOVEMENT.lower()}"
+            recording_id = f"kinecal:{folder}:{self.movement.lower()}"
             start = files[0][0]
             self._frames[recording_id] = [self._pose_frame(recording_id, index, clock - start, path)
                                           for index, (clock, path) in enumerate(files)]
-            yield {"recording_id": recording_id, "exercise_id": "sit_to_stand",
+            yield {"recording_id": recording_id, "exercise_id": self.exercise_id,
                    "participant_id": f"kinecal:{folder}", "source_dataset": self.dataset_name,
                    "video_uri": None, "frame_count": len(files), "duration_ms": files[-1][0] - start,
                    "camera_view": "front"}  # the Kinect faced the participant
         if not self._frames:
-            raise ValueError(f"No {MOVEMENT} skeleton frames found for groups {self.groups}")
+            raise ValueError(f"No {self.movement} skeleton frames found for groups {self.groups}")
 
     def _pose_frame(self, recording_id, index, timestamp_ms, path):
         points = kinect_to_mediapipe_axes(self.read_frame(path), source_unit="m")
@@ -153,6 +166,10 @@ class KINECALMapper(ClinicalDatasetMapper):
             yield from self._frames[recording["recording_id"]]
 
     def map_rep_annotations(self, recordings):
+        # Balance trials have neither reviewed form labels nor supplied hold boundaries.
+        # Preserve their complete frames; do not apply sit-to-stand segmentation.
+        if self.exercise_id != "sit_to_stand":
+            return
         # No supplied boundaries: one rep per automatically detected stand-up cycle.
         for recording in recordings:
             for rep_index, bounds in enumerate(segment_frames(self._frames[recording["recording_id"]])):
@@ -167,7 +184,11 @@ class KINECALMapper(ClinicalDatasetMapper):
                 "coordinate_transform": "Kinect camera space XYZ -> (-X,-Y,Z); metres",
                 "timestamp_source": "source_pts",
                 "timestamp_provenance": "frame file name is a millisecond clock; offset to first frame",
-                "segmentation": "auto", "movement": MOVEMENT,
+                "segmentation": "auto" if self.exercise_id == "sit_to_stand" else "none",
+                "movement": self.movement, "exercise_id": self.exercise_id,
                 "groups": ",".join(GROUPS[group] for group in self.groups),
-                "label_policy": "assumed_normal: cohort assumption, not form-reviewed",
-                "protocol": "five sit-to-stands, arms crossed, as quickly as possible"}
+                "label_policy": ("assumed_normal: cohort assumption, not form-reviewed"
+                                 if self.exercise_id == "sit_to_stand" else "unlabelled: no rep annotations"),
+                "protocol": ("five sit-to-stands, arms crossed, as quickly as possible"
+                             if self.exercise_id == "sit_to_stand" else
+                             "eyes-open balance trial, up to 20 seconds; no inferred hold boundaries")}

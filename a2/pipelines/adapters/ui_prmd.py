@@ -1,4 +1,4 @@
-"""UI-PRMD Kinect sit-to-stand adapter."""
+"""UI-PRMD Kinect exercise adapter."""
 
 import math
 import posixpath
@@ -13,8 +13,11 @@ from ..shared.coordinates import (
 from ..shared.dataset_mapper import ClinicalDatasetMapper, resolve_filesystem
 
 
+EXERCISE_MOVEMENTS = {"sit_to_stand": "m05", "standing_straight_leg_raise": "m06"}
+
+
 class UIPRMDMapper(ClinicalDatasetMapper):
-    """Map UI-PRMD Kinect sit-to-stand (m05) into canonical Parquet tables.
+    """Map selected UI-PRMD Kinect m05 or m06 into canonical Parquet tables.
 
     Accepts the extraction root or a Kinect directory, local or on S3. Only
     Positions files below Kinect are read; Vicon and other exercises are ignored.
@@ -23,14 +26,16 @@ class UIPRMDMapper(ClinicalDatasetMapper):
     millimetre description; source_unit is explicit and recorded in metadata.
     """
 
-    dataset_name = "ui_prmd"
-
-    _filename = re.compile(r"m05_(s\d{2})(?:_(e\d{2}))?_positions(_inc)?\.txt", re.I)
-
     def __init__(self, source_dir, *, filesystem=None, source_unit="cm",
                  sample_rate_hz=30, segmented=False, exercise_id="sit_to_stand",
                  exercise_ids=None):
+        if exercise_id not in EXERCISE_MOVEMENTS:
+            raise ValueError(f"exercise_id must be one of {sorted(EXERCISE_MOVEMENTS)}")
+        self.movement = EXERCISE_MOVEMENTS[exercise_id]
+        self.exercise_id = exercise_id
         super().__init__(exercise_ids=exercise_ids)
+        self._filename = re.compile(
+            rf"{self.movement}_(s\d{{2}})(?:_(e\d{{2}}))?_positions(_inc)?\.txt", re.I)
         if source_unit not in ("m", "cm", "mm"):
             raise ValueError("source_unit must be m, cm, or mm")
         if not math.isfinite(sample_rate_hz) or not 0 < sample_rate_hz <= 1000:
@@ -39,11 +44,14 @@ class UIPRMDMapper(ClinicalDatasetMapper):
         self.source_unit = source_unit
         self.sample_rate_hz = sample_rate_hz
         self.segmented = segmented
-        self.exercise_id = exercise_id
         self._sources = {}
 
     def _time(self, frame):
         return round(frame * 1000 / self.sample_rate_hz)
+
+    @property
+    def dataset_name(self):
+        return "ui_prmd" if self.movement == "m05" else f"ui_prmd_{self.exercise_id}"
 
     def _read_joints(self, path):
         with self.filesystem.open_input_stream(path) as stream:
@@ -94,7 +102,7 @@ class UIPRMDMapper(ClinicalDatasetMapper):
                    "duration_ms": self._time(len(positions)),
                    "camera_view": "front"}  # Kinect faced the subject (hip-line yaw 0-11 degrees)
         if not self._sources:
-            raise ValueError("No matching m05 Kinect Positions recordings found")
+            raise ValueError(f"No matching {self.movement} Kinect Positions recordings found")
 
     def map_pose_frames(self, recordings):
         for recording in recordings:
@@ -111,7 +119,7 @@ class UIPRMDMapper(ClinicalDatasetMapper):
                        "hip_world_offset": hip_midpoint(points) if world is not None else None}
 
     def map_rep_annotations(self, recordings):
-        # A whole m05 recording has ten repetitions but no supplied boundaries.
+        # Whole recordings have no supplied repetition boundaries.
         # Segmented episodes each have one labeled repetition in their own frame space.
         for recording in recordings:
             _, _, episode, incorrect = self._sources[recording["recording_id"]]
@@ -123,6 +131,7 @@ class UIPRMDMapper(ClinicalDatasetMapper):
 
     def parquet_metadata(self):
         return {"source_dataset": self.dataset_name, "sensor": "kinect_brekel",
+                "movement": self.movement, "exercise_id": self.exercise_id,
                 "pose_model_version": "kinect_brekel|ui_prmd22_to_mp12|fk_v1",
                 "timestamp_source": "derived_fixed_rate", "nominal_fps": f"{self.sample_rate_hz:g}",
                 "segmentation": "dataset_segmented" if self.segmented else "none",

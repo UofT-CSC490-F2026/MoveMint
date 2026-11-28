@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from a2.pipelines.shared.coordinates import kinect_world_to_mediapipe, normalize_world_landmarks, ui_prmd_world_positions
 from a2.pipelines.adapters.ui_prmd import UIPRMDMapper
 from a2.pipelines.shared.config import PipelineConfig
+from a2.pipelines.clinical import main as clinical_main
 
 
 class GeometryTests(unittest.TestCase):
@@ -63,6 +64,36 @@ class GeometryTests(unittest.TestCase):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_leg_raise_selects_m06_and_preserves_supplied_labels(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.fixture(root, "m05_s01_e01")
+            self.fixture(root, "m06_s01_e01")
+            self.fixture(root, "m06_s01_e02_inc")
+            mapper = UIPRMDMapper(root, segmented=True, exercise_id="standing_straight_leg_raise")
+            tables = mapper.map()
+            self.assertEqual(tables.recordings.column("exercise_id").to_pylist(),
+                             ["standing_straight_leg_raise"] * 2)
+            self.assertEqual(tables.recordings.column("participant_id").to_pylist(), ["ui-prmd:s01"] * 2)
+            self.assertEqual(tables.rep_annotations.column("correct").to_pylist(), [True, False])
+            self.assertEqual(tables.rep_annotations.column("label_source").to_pylist(), ["dataset"] * 2)
+            self.assertEqual(mapper.dataset_name, "ui_prmd_standing_straight_leg_raise")
+            self.assertEqual(tables.pose_frames.num_rows, 6)
+            self.assertEqual(clinical_main([root, "--exercise", "standing_straight_leg_raise",
+                                           "--segmented", "--source-unit", "cm", "--env-only",
+                                           "--output", str(Path(root) / "out")]), 0)
+            written = pq.read_table(Path(root) / "out" / mapper.dataset_name / "rep_annotations.parquet")
+            self.assertEqual(written.column("correct").to_pylist(), [True, False])
+            with self.assertRaisesRegex(ValueError, "exercise_id"):
+                UIPRMDMapper(root, exercise_id="unknown")
+
+    def test_full_leg_raise_has_no_guessed_repetitions(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.fixture(root, "m06_s01")
+            tables = UIPRMDMapper(root, exercise_id="standing_straight_leg_raise").map()
+            self.assertEqual(tables.recordings.num_rows, 1)
+            self.assertEqual(tables.rep_annotations.num_rows, 0)
+            self.assertEqual(tables.rep_annotations.schema.metadata[b"segmentation"], b"none")
+
     def fixture(self, root, stem="m05_s01", frames=3):
         kinect = Path(root) / "Movements" / "Kinect"
         offsets = [(0, 0, 0)] * 22
