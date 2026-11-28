@@ -10,7 +10,7 @@ from a2.pipelines.shared.movement_features import VERSION as MOVEMENT_INPUT_VERS
 
 from .attribution import explain_prediction
 from .contracts import LEGACY_INPUT_VERSION, REQUIRED_FEATURES, exercise_metadata, movement_events
-from .data import FEATURES, MOVEMENT_REFERENCES, calibrated_rep, reference_feature_values, relative_movement
+from .data import FEATURES, MOVEMENT_REFERENCES, SHIFT_FEATURES, calibrated_rep, reference_feature_values, relative_movement
 from .comparisons import add_comparisons
 from .estimators import MODEL_NAMES, fit_estimator, make_estimator, validate_synthetic_weight
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, flag_joints, validate_joint_flag_threshold
@@ -29,6 +29,9 @@ def _has_required_signals(row: dict, features: tuple, input_version: str) -> boo
     if input_version != MOVEMENT_INPUT_VERSION:
         return True
     extra_features = tuple(name for name in features if name not in FEATURES)
+    if set(extra_features) <= set(SHIFT_FEATURES):
+        # Hidden feet or arms leave a shift unknown; it is imputed, not a reason to skip the rep.
+        return row.get("movement_feature_version") == MOVEMENT_INPUT_VERSION
     extra_values = np.array([row.get(name) for name in extra_features], dtype=float)
     return (row.get("movement_feature_version") == MOVEMENT_INPUT_VERSION
             and all(name in row for name in extra_features)

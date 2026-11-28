@@ -19,7 +19,11 @@ FEATURE_GROUPS = {
     "knee_peak_velocity_norm": "knee_movement_speed",
     "trunk_lean_delta_deg": "trunk_lean",
     "knee_asymmetry_delta_deg": "knee_asymmetry",
+    "stance_width_shift": "stance_width",
+    "arm_position_shift": "arm_position",
 }
+GROUP_JOINTS = {"trunk_lean": (11, 12, 23, 24), "stance_width": (23, 24, 27, 28),
+                "arm_position": (11, 12, 13, 14, 15, 16)}
 
 
 def validate_joint_flag_threshold(threshold: float) -> float:
@@ -66,8 +70,8 @@ def flag_joints(evidence: list[dict], *, predicted_correct: bool,
             continue
         if group_name == "knee_asymmetry" and signal_leg != "both":
             continue  # Asymmetry cannot be localized from a one-leg measurement.
-        joints = SPECS[feature][2] if feature in SPECS else ((11, 12, 23, 24) if group_name == "trunk_lean" else chains)
-        side = (feature.split("_")[0] if feature.startswith(("left_", "right_")) else "both_or_unresolved") if feature in SPECS else ("both_or_unresolved" if group_name == "trunk_lean" or signal_leg == "both" else signal_leg)
+        joints = SPECS[feature][2] if feature in SPECS else GROUP_JOINTS.get(group_name, chains)
+        side = (feature.split("_")[0] if feature.startswith(("left_", "right_")) else "both_or_unresolved") if feature in SPECS else ("both_or_unresolved" if group_name in GROUP_JOINTS or signal_leg == "both" else signal_leg)
         group = groups.setdefault(group_name, {
             "group": group_name, "joint_ids": list(joints),
             "localization": "measurement_chain",

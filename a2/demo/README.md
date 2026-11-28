@@ -139,12 +139,12 @@ Setup from the repository root, for a fresh environment:
 ```powershell
 python -m venv form-analysis-model/.venv
 form-analysis-model/.venv/Scripts/python.exe -m pip install -r form-analysis-model/requirements.txt -r form-analysis-model/requirements-llm.txt
-form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --output form-analysis-model/artifacts/my-run  # the default kinecal-v2 recipe
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --output form-analysis-model/artifacts/my-run  # the default kinecal-v4 recipe (needs a movement sidecar)
 form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/my-run/model.joblib
 ```
 
 The existing local setup already has dependencies and a trained model. By default,
-the backend loads `form-analysis-model/artifacts/kinecal-v2/model.joblib` once at
+the backend loads `form-analysis-model/artifacts/kinecal-v4/model.joblib` once at
 startup. `--form-model` selects another trusted candidate. Restart the backend to
 load a replacement model. See the [model README](../../form-analysis-model/README.md)
 for training and GPT configuration. A missing model or ML dependency leaves the

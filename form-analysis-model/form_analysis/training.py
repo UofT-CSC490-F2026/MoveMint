@@ -14,12 +14,13 @@ from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES,
 from .contracts import FORM_FEATURES, FORM_INPUT_VERSION, REQUIRED_FEATURES
 from .cohort_checks import cohort_predictions, summarize_cohorts
 from .data import (
-    FEATURES, KEYS, MOVEMENT_REFERENCES, RAW_COLUMNS, load_gold, prepare_references, relative_movement_frame,
+    FEATURES, KEYS, MOVEMENT_REFERENCES, RAW_COLUMNS, SHIFT_FEATURES, load_gold, prepare_references,
+    relative_movement_frame,
 )
 from .estimators import MODEL_NAMES, fit_estimator, validate_synthetic_weight
 from .evaluation import metrics, predictions, source_metrics
 from .model import FormModel
-from .paths import DEFAULT_MANIFEST
+from .paths import DEFAULT_MANIFEST, DEFAULT_SYNTHETIC_PATH
 from .reporting import write_training_outputs
 from .storage import sha256
 from .synthetic import load_synthetic, training_rows, with_real_baselines
@@ -99,10 +100,22 @@ def fitting_rows(pool: pd.DataFrame, sources: tuple[str, ...], synthetic: pd.Dat
     return pd.concat([real, extra]) if not extra.empty else real
 
 
-FEATURE_SETS = ("form", "movement")  # the 5 form features, or those plus the movement sidecar
-# The app's default model (artifacts/kinecal-v2): what train.py builds with no options.
+# The 5 form features; those plus the whole movement sidecar; or those plus how far
+# the feet and wrists moved from the person's reference reps (needs the sidecar).
+FEATURE_SETS = ("form", "movement", "form_stance_arm")
+FEATURE_SET_FEATURES = {"form": FORM_FEATURES, "movement": FORM_FEATURES + MOVEMENT_FEATURES,
+                        "form_stance_arm": FORM_FEATURES + SHIFT_FEATURES}
+
+
+def _input_version(feature_set: str) -> str:
+    return FORM_INPUT_VERSION if feature_set == "form" else VERSION
+# The app's default model (artifacts/kinecal-v4): what train.py builds with no options.
+# Synthetic faults (shallow, trunk lean, asymmetry, feet wider, feet narrower, arms moved;
+# from a2/models/augment.py) get 30% of the incorrect class's weight; too-fast faults are
+# left out because duration is not a classifier input (the pace rule covers speed).
 DEFAULT_RECIPE = {"train_sources": ("ui_prmd", "kinecal"), "fit_assumed_normal": True,
-                  "model_name": "logistic", "feature_set": "form"}
+                  "model_name": "logistic", "feature_set": "form_stance_arm",
+                  "synthetic_path": DEFAULT_SYNTHETIC_PATH, "synthetic_weight": 0.3}
 
 
 @dataclass(frozen=True)
@@ -114,31 +127,34 @@ class PreparedTrainingData:
     features: tuple[str, ...]
     excluded_ai_participants: set[str]
     missing_signal_reps: int
+    feature_set: str = "form"
 
     @property
     def expanded(self) -> bool:
-        return len(self.features) > len(FEATURES)
+        """Whether the inputs include movement-sidecar measurements."""
+        return self.feature_set != "form"
 
 
 def _prepare_training_data(gold_run: Path, manifest: Path, feature_set: str = "form") -> PreparedTrainingData:
     if feature_set not in FEATURE_SETS:
         raise ValueError(f"feature_set must be one of {FEATURE_SETS}")
     raw = load_gold(gold_run)
-    expanded = feature_set == "movement"
+    expanded = feature_set != "form"
     if expanded and "movement_feature_version" not in raw.columns:
-        raise ValueError(f"{gold_run}: the movement feature set needs movement_features.parquet in the gold run")
-    features = FORM_FEATURES + MOVEMENT_FEATURES if expanded else FORM_FEATURES
+        raise ValueError(f"{gold_run}: the {feature_set} feature set needs movement_features.parquet in the gold run")
+    features = FEATURE_SET_FEATURES[feature_set]
     eligible, ai_people = eligible_rows(raw, manifest)
     rows, calibration = prepare_references(eligible)
     # Match inference: asymmetry may be unavailable with a hidden leg.
     required = [name for name in REQUIRED_FEATURES if name in features]
     complete = np.isfinite(rows[required].to_numpy(dtype=float)).all(axis=1)
-    if expanded:
+    if feature_set == "movement":
         complete &= np.isfinite(rows[list(MOVEMENT_FEATURES)].to_numpy(dtype=float)).any(axis=1)
     return PreparedTrainingData(
         raw=raw, eligible=eligible, rows=rows[complete].copy(),
         calibration=calibration, features=features,
         excluded_ai_participants=ai_people, missing_signal_reps=int((~complete).sum()),
+        feature_set=feature_set,
     )
 
 
@@ -147,6 +163,8 @@ def _model_rows(prepared: PreparedTrainingData, movement_reference: str) -> pd.D
     if movement_reference != "person_relative":
         return prepared.rows
     rows = relative_movement_frame(prepared.rows, prepared.calibration)
+    if not set(prepared.features) & set(MOVEMENT_FEATURES):
+        return rows  # shift features may be missing; the model imputes them
     # Match inference: at least one movement measurement must have a personal reference.
     observed = np.isfinite(rows[list(MOVEMENT_FEATURES)].to_numpy(dtype=float)).any(axis=1)
     return rows[observed].copy()
@@ -197,8 +215,10 @@ def train(
     folds. Validation, selection and final evaluation always use real reps.
     fit_assumed_normal fits train-pool assumed-normal reps of listed sources as
     correct examples. model_name fixes the estimator instead of selecting by CV.
-    feature_set chooses the inputs explicitly: "form" (5 features) or "movement"
-    (those plus the movement sidecar, which the gold run must contain).
+    feature_set chooses the inputs explicitly: "form" (5 features), "movement"
+    (those plus the movement sidecar, which the gold run must contain), or
+    "form_stance_arm" (the 5 plus how far stance width and wrist position moved
+    from the person's reference reps; also needs the sidecar).
     movement_reference applies to the movement set: person_relative fits and
     scores it as differences from each person's reference reps. Before anything
     is written, the result is checked against the requested options.
@@ -214,6 +234,8 @@ def train(
     features = prepared.features
     expanded = prepared.expanded
     movement_reference = movement_reference if expanded else "raw"
+    if feature_set == "form_stance_arm" and movement_reference != "person_relative":
+        raise ValueError("form_stance_arm compares with the reference reps; it needs person_relative")
     rows = _model_rows(prepared, movement_reference)
     pool = rows[rows.split_role == "train_pool"]
     test = rows[rows.split_role == "test"]
@@ -246,7 +268,7 @@ def train(
     estimator = fit_estimator(winner, fitting, seed, **_fit_options(features, synthetic_weight))
     tested = predictions(estimator, test)
     model = FormModel(winner, estimator, input_features=features,
-                      model_input_version=VERSION if expanded else FORM_INPUT_VERSION,
+                      model_input_version=_input_version(feature_set),
                       untrained_features=tuple(name for name in features if fitting[name].nunique() < 2),
                       tree_attribution_enabled=winner == "boosted_trees", pace_checks_enabled=True,
                       movement_reference=movement_reference)
@@ -310,7 +332,8 @@ def train(
         report["input_sha256"]["movement_features.parquet"] = sha256(gold_run / "movement_features.parquet")
         report["caveats"].append("Features absent or constant in fitting data cannot learn a detector; replay measurements remain observations. Standing windows and phase events are kinematic proxies, not seat-off or contact measurements.")
     check_recipe(report, train_sources=train_sources, fit_assumed_normal=fit_assumed_normal,
-                 model_name=model_name, feature_set=feature_set)
+                 model_name=model_name, feature_set=feature_set,
+                 synthetic_path=synthetic_path, synthetic_weight=synthetic_weight)
     write_training_outputs(
         output, model=model, report=report, cross_validation=cv,
         tested=tested, example=_prediction_example(prepared),
@@ -320,17 +343,18 @@ def train(
 
 
 def check_recipe(report: dict, *, train_sources, fit_assumed_normal: bool,
-                 model_name: str | None, feature_set: str) -> None:
+                 model_name: str | None, feature_set: str,
+                 synthetic_path: Path | None = None, synthetic_weight: float | None = None) -> None:
     """Refuse to save a model that does not match the options it was trained with.
 
     This catches silent drift, for example a listed source that contributed no
     fitted reps, or a feature set that differs from the one requested.
     """
-    expected = FORM_FEATURES + MOVEMENT_FEATURES if feature_set == "movement" else FORM_FEATURES
+    expected = FEATURE_SET_FEATURES[feature_set]
     problems = []
     if report["features"] != list(expected):
         problems.append(f"features are not the {feature_set} set ({len(report['features'])} vs {len(expected)})")
-    if report["model_input_version"] != (VERSION if feature_set == "movement" else FORM_INPUT_VERSION):
+    if report["model_input_version"] != _input_version(feature_set):
         problems.append(f"model_input_version {report['model_input_version']!r} does not match {feature_set}")
     if model_name is not None and report["selected_model"] != model_name:
         problems.append(f"selected {report['selected_model']} instead of {model_name}")
@@ -341,5 +365,13 @@ def check_recipe(report: dict, *, train_sources, fit_assumed_normal: bool,
     if missing:
         hint = "" if fit_assumed_normal else " (assumed-normal sources such as KINECAL need fit_assumed_normal)"
         problems.append(f"no fitted reps from {', '.join(missing)}{hint}")
+    used = report.get("synthetic_training")
+    if synthetic_path is None and used is not None:
+        problems.append("synthetic reps were fitted but none were requested")
+    if synthetic_path is not None:
+        if used is None or not report["counts"].get("synthetic_fitted_reps"):
+            problems.append("synthetic faults were requested but none were fitted")
+        elif used.get("synthetic_weight") != synthetic_weight:
+            problems.append(f"synthetic_weight {used.get('synthetic_weight')} differs from {synthetic_weight}")
     if problems:
         raise ValueError("trained model does not match the requested options: " + "; ".join(problems))

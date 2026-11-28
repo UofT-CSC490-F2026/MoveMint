@@ -4,8 +4,13 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 ROOT = PACKAGE_ROOT.parent
-# Five-feature logistic model fitted with KINECAL reps as correct examples; see README.
-DEFAULT_MODEL_PATH = PACKAGE_ROOT / "artifacts/kinecal-v2/model.joblib"
+# Logistic model on the 5 form features plus how far stance width and wrist position
+# moved from the person's reference reps, fitted with KINECAL reps as correct examples and
+# synthetic faults as incorrect ones; see README. kinecal-v3 is the 5-feature version,
+# kinecal-v2 the 5-feature version without synthetic faults.
+DEFAULT_MODEL_PATH = PACKAGE_ROOT / "artifacts/kinecal-v4/model.joblib"
+# Training-pool synthetic faults from a2/models/augment.py, used by the default recipe.
+DEFAULT_SYNTHETIC_PATH = PACKAGE_ROOT / "data/synthetic-train-pool.parquet"
 DEFAULT_REPLAY_MODEL_PATH = PACKAGE_ROOT / "artifacts/movement-v2-final/model.joblib"
 DEFAULT_MANIFEST = ROOT / "a2/data/sample-raw-data/manifests/youtube.json"
 

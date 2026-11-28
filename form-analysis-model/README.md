@@ -236,7 +236,7 @@ The additional measurements are defined in
 | Foot setup/movement | Initial stance width, initial forward/backward foot offset, maximum change in relative foot spacing |
 | Each leg separately | Knee range, normalized peak knee speed, peak-speed time within the rep |
 | Each foot separately | Initial heel-to-toe direction relative to body forward; heel-to-toe height increase from rep start |
-| Each arm separately | Wrist excursion relative to shoulder; minimum wrist-to-thigh-segment distance |
+| Each arm separately | Wrist excursion relative to shoulder; minimum wrist-to-thigh-segment distance; median wrist position forward of, above and outward from the shoulder in the trunk's frame (added in `movement_v3`) |
 
 These are observations, not diagnoses. Heel movement is a foot-geometry proxy,
 not confirmed loss of floor contact. Wrist proximity cannot establish pushing
@@ -309,7 +309,7 @@ the feature set by itself, and `--features movement` without one is refused.
 The builder requires matching silver rep keys for every frozen gold rep. It copies
 the original gold tables unchanged and records silver input hashes. The model
 report hashes the sidecar too. Expanded prediction requires all new field names
-(null is allowed), `movement_feature_version: "movement_v2"`, and at least one
+(null is allowed), `movement_feature_version: "movement_v3"`, and at least one
 observed additional measurement, as well as the original five required signals.
 Old six-feature JSON cannot reconstruct the additional measurements.
 
@@ -423,13 +423,34 @@ An existing output directory is refused. Each run saves:
 - `cohort-checks.csv`: app-level cohort flags, when assumed-normal reps exist.
 - `example-input.json`: a complete input for the prediction command.
 
-The demo's default model is `artifacts/kinecal-v2/model.joblib`: the five-feature
-logistic model fitted on UI-PRMD plus train-pool KINECAL reps as correct examples.
-`train.py` with no options builds exactly this recipe (`DEFAULT_RECIPE` in
-`training.py`). Rebuild it from the repository root with:
+The demo's default model is `artifacts/kinecal-v4/model.joblib`: a logistic model on
+the five form features plus two comparisons with the person's three reference reps,
+fitted on UI-PRMD, train-pool KINECAL reps as correct examples, and synthetic faults as
+incorrect examples at 30% of the incorrect class's weight.
+
+- `stance_width_shift`: how far the stance width (ankle distance, in hip widths) moved
+  from the references' median, wider or narrower.
+- `arm_position_shift`: how far either wrist's typical position (relative to its
+  shoulder, in the trunk's own frame, in torso lengths) moved from the references'.
+
+Both ignore normal rep-to-rep variation (0.3 hip widths and 0.35 torso lengths,
+`SHIFT_TOLERANCE` in `data.py`); only the part beyond it counts. They come from the
+movement sidecar, so training needs `movement_features.parquet` (`movement_v3`) in the
+gold run; the app measures them live for every rep.
+
+The synthetic faults (`data/synthetic-train-pool.parquet`, made from train-pool correct
+reps by `a2/models/augment.py`) are shallow, trunk lean, asymmetry, feet wider, feet
+narrower and arms moved. Each is made by rigidly moving the rep's 3D body points (bone
+lengths kept) and re-measuring every feature. Too-fast faults are left out: they only
+change duration, which is not a classifier input, and the pace rule covers speed.
+`artifacts/kinecal-v3` is the five-feature version (signal-edited shallow, trunk-lean
+and asymmetry faults) and `artifacts/kinecal-v2` the five-feature version without
+synthetic faults. `train.py` with no options builds exactly the kinecal-v4 recipe
+(`DEFAULT_RECIPE` in `training.py`). Rebuild it from the repository root with:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --output form-analysis-model/artifacts/kinecal-v2-new
+form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/build_movement_data.py --output form-analysis-model/artifacts/movement-data-new
+form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --gold-run form-analysis-model/artifacts/movement-data-new --output form-analysis-model/artifacts/kinecal-v4-new
 ```
 
 Each option changes one choice of that recipe:
@@ -439,13 +460,33 @@ Each option changes one choice of that recipe:
 | `--train-sources` | `ui_prmd kinecal` | any eligible sources, e.g. `ui_prmd` |
 | `--fit-assumed-normal` | on: KINECAL train-pool reps fitted as correct (test-split people never) | `--no-fit-assumed-normal`: evaluation-only |
 | `--model` | `logistic` | `boosted_trees`, or `auto` to pick the best CV score |
-| `--features` | `form`: the 5 form features | `movement`: plus the 27 movement measurements (needs `movement_features.parquet`) |
+| `--features` | `form_stance_arm`: the 5 form features plus stance and arm shifts | `form`: the 5 only (kinecal-v3); `movement`: plus every movement measurement |
+| `--synthetic` | `data/synthetic-train-pool.parquet` | another `augment.py` output, or `--no-synthetic` for real reps only |
+| `--synthetic-weight` | `0.3` of the incorrect class's weight | any share between 0 and 1 |
 
 Before saving, training checks the result against the options and refuses it on a
 mismatch, for example a listed source with no fitted reps (KINECAL without
-`--fit-assumed-normal`) or features that differ from the requested set. On held-out people this model flagged 0/14 correct UI-PRMD
-reps, caught 10/20 incorrect ones, and flagged 5.2% of KINECAL and 12.5% of faller reps.
-In leave-one-person-out CV it caught 66/80 incorrect UI-PRMD reps with no false alarms.
+`--fit-assumed-normal`) or features that differ from the requested set.
+
+Held-out results (kinecal-v3 in brackets): it flagged 0/14 correct UI-PRMD test reps
+(0/14), caught 15/20 incorrect ones (12/20), and flagged 8.6% of KINECAL (8.6%) and
+17.5% of faller reps (12.5%). In leave-one-person-out CV it caught 66/80 incorrect
+UI-PRMD reps (66/80) and flagged 2/56 correct ones (3/56). On synthetic faults made
+from held-out people it caught 100% of wider-feet, 95% of narrower-feet and 23% of
+moved-arm faults (all 9%), naming stance or arms as the top cause for 91-94% of the
+caught stance faults and 34% of the arm faults; and 75% of shallow, 96% of trunk-lean
+and 51% of asymmetry faults (83%, 93%, 62%). Those synthetic faults come from the same
+generator as the training ones, so they flatter every model. Arm changes are hard to
+learn because wrist tracking is noisy (especially Kinect with crossed arms) and normal
+reps already move the wrists almost as much as a changed arm position. Stance width is
+measured in 3D but is less reliable from a side view.
+
+To regenerate the synthetic training file after the gold run changes:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -X utf8 -m a2.models.augment --roles train_pool --faults too_shallow trunk_lean asymmetry stance_wide stance_narrow arm_position --output form-analysis-model/data/synthetic-train-pool.parquet
+```
+
 The original model remains at `artifacts/initial/model.joblib`.
 Generated artifacts and the virtual environment are Git-ignored. Use a fresh
 output path for a new experiment; no registration or production promotion occurs.
