@@ -144,3 +144,36 @@ describe("live camera session", () => {
     expect(onManual).toHaveBeenCalled();
   });
 });
+
+describe("camera view layouts", () => {
+  it("opens in the saved view, and changing it mid-set keeps the count and is remembered", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.display", JSON.stringify({ cameraLayout: "side" }));
+    const camera = fakeCamera();
+    show(camera);
+    const pressed = () => screen.getByRole("group", { name: "Camera view" }).querySelector("[aria-pressed=true]");
+    expect(pressed()).toHaveTextContent("Side by side");
+    countIn();
+    camera.feed(3100, () => pose());
+    sitThenStand(camera);
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Mirror/ }));
+    expect(pressed()).toHaveTextContent("Mirror");
+    expect(document.activeElement).toBe(pressed()); // focus stays on the switch, not lost
+    expect(screen.getByText("1 of 2")).toBeInTheDocument(); // nothing restarted
+    expect(screen.getByText("Camera on")).toBeInTheDocument();
+    for (const name of [/pause/i, /^stop/i, /unwell/i]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("movemint.display")).cameraLayout).toBe("mirror");
+    sitThenStand(camera);
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    localStorage.clear();
+  });
+
+  it("is big camera when nothing is chosen", () => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    show(fakeCamera());
+    expect(screen.getByRole("button", { name: /^Big camera/ })).toHaveAttribute("aria-pressed", "true");
+  });
+});

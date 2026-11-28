@@ -27,7 +27,7 @@ Endpoints:
   /api/patients/{id}/audit, /api/me/audit  the audit log: see audit.py
   /api/me/reminder                         daily reminder settings: see reminders.py
   pause / resume / discharge / transfer, /api/clinicians, /api/me/export, DELETE /api/me: see lifecycle.py
-  /api/me/display                          text size and colours: see accounts.py
+  /api/me/display                          text size, colours, camera layout: see accounts.py
   POST /api/speech                         the coaching voice: text -> MP3 (Polly): see speech.py
 
 Errors are {"error": <plain-language message>, "code": <for the frontend>}. The session endpoints

@@ -64,12 +64,13 @@ def new_code():
 
 
 def display_view(user):
-    return {"textSize": user.display_text_size, "contrast": user.display_contrast}
+    return {"textSize": user.display_text_size, "contrast": user.display_contrast,
+            "cameraLayout": user.display_camera_layout}
 
 
 def me_view(user):
     # participant_id stays server-side: the server sets it on uploads, the browser never needs it.
-    # display: their text size and colours, so the app can apply them as soon as they sign in.
+    # display: their text size, colours and camera layout, so the app can apply them as soon as they sign in.
     return {"id": str(user.id), "role": user.role, "first_name": user.first_name, "display": display_view(user)}
 
 
@@ -87,11 +88,12 @@ class NameIn(BaseModel):
 
 
 class DisplayIn(BaseModel):
-    """null = not chosen (standard size; colours follow the device). Fields left out are unchanged."""
+    """null = not chosen (standard size; colours follow the device; big camera). Fields left out are unchanged."""
 
     model_config = {"extra": "forbid"}
     textSize: Literal["standard", "large", "largest"] | None = None
     contrast: Literal["standard", "high"] | None = None
+    cameraLayout: Literal["side", "big", "mirror"] | None = None
 
 
 def code_status(code):
@@ -229,8 +231,11 @@ def set_display(body: DisplayIn, user=Depends(get_current_user), db=Depends(get_
         user.display_text_size = body.textSize
     if "contrast" in sent:
         user.display_contrast = body.contrast
+    if "cameraLayout" in sent:
+        user.display_camera_layout = body.cameraLayout
     record(db, user, "display.changed", user.id if user.role == "patient" else None,
-           textSize=user.display_text_size, contrast=user.display_contrast)
+           textSize=user.display_text_size, contrast=user.display_contrast,
+           cameraLayout=user.display_camera_layout)
     db.commit()
     return display_view(user)
 

@@ -964,7 +964,7 @@ export async function deleteMyAccount() {
 
 // ---------------------------------------------------------------------------------------------- display
 
-/** Save text size and colours to the account: { textSize?, contrast? } (null = not chosen). Real: PUT /api/me/display. */
+/** Save display choices to the account: { textSize?, contrast?, cameraLayout? } (null = not chosen). Real: PUT /api/me/display. */
 export async function saveDisplaySettings(settings) {
   if (!USE_MOCKS) return request("/api/me/display", { method: "PUT", body: settings });
   return settings;

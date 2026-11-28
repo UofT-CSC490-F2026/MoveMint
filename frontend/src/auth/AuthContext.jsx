@@ -150,6 +150,11 @@ export function AuthProvider({ children }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/** Whether someone is signed in; false outside <AuthProvider> (screens that also work signed out). */
+export function useSignedIn() {
+  return useContext(AuthContext)?.status === "signedIn";
+}
+
 export function useAuth() {
   const value = useContext(AuthContext);
   if (!value) throw new Error("useAuth must be used inside <AuthProvider>");

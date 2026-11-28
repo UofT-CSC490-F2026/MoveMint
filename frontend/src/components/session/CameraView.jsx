@@ -93,12 +93,15 @@ function draw(canvas, video, result, guide) {
 /**
  * The live camera, mirrored like a mirror, with the skeleton (and, with guide, the outline) drawn over it.
  * The "Camera on" badge is always shown while the view is on screen.
+ * fill: fill the box it is given (any shape) and show the whole picture, with dark bars where the shapes
+ * differ, so the edges (feet, head) are never cut off. Otherwise the view is 16:9 and fills it.
  */
-export default function CameraView({ camera, guide = false, good = false, className = "w-full" }) {
+export default function CameraView({ camera, guide = false, good = false, fill = false, className = "w-full" }) {
   const canvasRef = useRef(null);
   const guideRef = useRef({ centre: 0.5 });
   Object.assign(guideRef.current, { on: guide, good }); // read on every frame
   const { attach, subscribe, videoRef } = camera;
+  const fit = fill ? "object-contain" : "object-cover"; // the skeleton is fitted the same way as the video
 
   useEffect(
     () =>
@@ -113,10 +116,10 @@ export default function CameraView({ camera, guide = false, good = false, classN
   return (
     <figure
       aria-label="Your camera view"
-      className={`relative m-0 aspect-video overflow-hidden rounded-control bg-ink ${className}`}
+      className={`relative m-0 overflow-hidden rounded-control bg-ink ${fill ? "" : "aspect-video"} ${className}`}
     >
-      <video ref={attach} playsInline muted className="absolute inset-0 size-full -scale-x-100 object-cover" />
-      <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 size-full -scale-x-100 object-cover" />
+      <video ref={attach} playsInline muted className={`absolute inset-0 size-full -scale-x-100 ${fit}`} />
+      <canvas ref={canvasRef} aria-hidden="true" className={`absolute inset-0 size-full -scale-x-100 ${fit}`} />
       <figcaption className="absolute left-4 top-4 flex items-center gap-2 rounded-control bg-ink px-4 py-2 text-body font-bold text-ground">
         <CameraIcon className="size-7" />
         Camera on
