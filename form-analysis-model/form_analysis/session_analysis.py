@@ -11,7 +11,7 @@ from typing import Protocol
 from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES
 
 from .artifacts import load_model
-from .arm_checks import arm_position_changed, arm_rule_applies, check_arm_position, reference_arm_status
+from .arm_checks import arm_rule_applies, check_arm_position, reference_arm_status
 from .contracts import exercise_metadata, movement_events, rep_key
 from .errors import FeedbackError
 from .feedback_runtime import FeedbackRuntime
@@ -188,21 +188,10 @@ class SessionAnalysis:
                 "message": "This rep preceded completion of the movement reference set.",
             }
 
+        # The arm rule's findings are kept as observations only: every rep is scored, and
+        # the model itself compares wrist position with the reference reps.
         arms_checked = self._arms_checked(row)
-        if arms_checked and reference_arm_status(references) == "mixed":
-            return {
-                "status": "reference_arm_mismatch", "reference_arm_status": "mixed",
-                "message": ("Some of your reference reps used your hands for support and some did not. Reset "
-                            "references and record three reps the way you usually stand up."),
-            }
         arm_findings = check_arm_position(row, references) if arms_checked else []
-        if arms_checked and arm_position_changed(row, references):
-            # Pushing with the hands changes trunk lean and speed, so form is not compared.
-            return {
-                "status": "arm_position_changed", "arm_findings": arm_findings,
-                "needs_review": bool(arm_findings),
-                "message": "This rep used your hands differently from your reference reps, so its form was not compared.",
-            }
         try:
             predict = (getattr(self.model, "predict_correctness", self.model.predict)
                        if self.feedback_mode == "heuristic" else self.model.predict)
@@ -214,8 +203,6 @@ class SessionAnalysis:
             }
         if arms_checked:
             assessment["arm_findings"] = arm_findings
-        if arm_findings:
-            assessment["needs_review"] = True
         if assessment["status"] == "assessed" and llm and self.feedback_mode == "llm":
             assessment["llm_feedback"] = {"status": "pending"}
         return assessment

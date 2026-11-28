@@ -83,15 +83,15 @@ class ArmDemoTests(unittest.TestCase):
         self.assertEqual(summary["reps"][-1]["arm_position"], "hands_support")
         self.assertEqual(len(model.calls), 1)
 
-    def test_support_after_crossed_references_cues_and_skips_form(self):
+    def test_support_after_crossed_references_is_observed_and_still_scored(self):
         summary, model = self.assess(["crossed"] * 3 + ["hands_support", "crossed"])
         self.assertEqual(summary["form_analysis"]["reference_arm_status"], "ok")
         pushed, normal = (rep["assessment"] for rep in summary["reps"][3:])
-        self.assertEqual(pushed["status"], "arm_position_changed")
-        self.assertTrue(pushed["needs_review"])
+        # The model, not the rule, decides whether the rep needs review.
+        self.assertEqual(pushed["status"], "assessed")
         self.assertEqual(pushed["arm_findings"][0]["cue"], SUPPORT_CUE)
         self.assertEqual((normal["status"], normal["arm_findings"]), ("assessed", []))
-        self.assertEqual(len(model.calls), 1)
+        self.assertEqual(len(model.calls), 2)
 
     def test_people_who_use_their_hands_are_scored_without_cues(self):
         summary, model = self.assess(["hands_support"] * 4)
@@ -102,17 +102,14 @@ class ArmDemoTests(unittest.TestCase):
     def test_crossing_arms_after_hand_references_is_not_cued(self):
         summary, model = self.assess(["hands_support"] * 3 + ["crossed"])
         assessment = summary["reps"][-1]["assessment"]
-        self.assertEqual((assessment["status"], assessment["arm_findings"]), ("arm_position_changed", []))
-        self.assertFalse(assessment["needs_review"])
-        self.assertEqual(model.calls, [])
+        self.assertEqual((assessment["status"], assessment["arm_findings"]), ("assessed", []))
+        self.assertEqual(len(model.calls), 1)
 
-    def test_mixed_references_ask_for_a_reset(self):
+    def test_mixed_references_are_reported_but_reps_are_still_scored(self):
         summary, model = self.assess(["crossed", "hands_support", "crossed", "crossed"])
         self.assertEqual(summary["form_analysis"]["reference_arm_status"], "mixed")
-        assessment = summary["reps"][-1]["assessment"]
-        self.assertEqual((assessment["status"], assessment["reference_arm_status"]),
-                         ("reference_arm_mismatch", "mixed"))
-        self.assertEqual(model.calls, [])
+        self.assertEqual(summary["reps"][-1]["assessment"]["status"], "assessed")
+        self.assertEqual(len(model.calls), 1)
 
     def test_session_data_joins_arm_positions(self):
         with tempfile.TemporaryDirectory() as directory:
