@@ -71,9 +71,9 @@ def form_analysis(module):
 def default_recipe():
     """The app's default model recipe (form_analysis.training.DEFAULT_RECIPE) in request form."""
     recipe = form_analysis("training").DEFAULT_RECIPE
-    return {"train_sources": list(recipe["train_sources"]), "selection_source": "ui_prmd",
+    return {"train_sources": list(recipe["train_sources"]), "selection_source": recipe["selection_source"],
             "fit_assumed_normal": recipe["fit_assumed_normal"], "model": recipe["model_name"],
-            "feature_set": recipe["feature_set"], "seed": 490}
+            "feature_set": recipe["feature_set"], "seed": recipe["seed"]}
 
 
 def read_json(path):

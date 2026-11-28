@@ -100,9 +100,9 @@ def fitting_rows(pool: pd.DataFrame, sources: tuple[str, ...], synthetic: pd.Dat
 
 
 FEATURE_SETS = ("form", "movement")  # the 5 form features, or those plus the movement sidecar
-# The app's default model (artifacts/kinecal-v2): what train.py builds with no options.
+# The app's default model (artifacts/kinecal-v2): what train.py and the cloud build with no options.
 DEFAULT_RECIPE = {"train_sources": ("ui_prmd", "kinecal"), "fit_assumed_normal": True,
-                  "model_name": "logistic", "feature_set": "form"}
+                  "model_name": "logistic", "feature_set": "form", "selection_source": "ui_prmd", "seed": 490}
 
 
 @dataclass(frozen=True)
@@ -180,9 +180,9 @@ def train(
     gold_run: Path,
     output: Path,
     *,
-    seed: int = 490,
+    seed: int = DEFAULT_RECIPE["seed"],
     train_sources: tuple[str, ...] = ("ui_prmd",),
-    selection_source: str = "ui_prmd",
+    selection_source: str = DEFAULT_RECIPE["selection_source"],
     manifest: Path = DEFAULT_MANIFEST,
     synthetic_path: Path | None = None,
     synthetic_weight: float | None = None,
