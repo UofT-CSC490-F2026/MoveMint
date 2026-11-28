@@ -21,6 +21,13 @@ locals {
   # Silver stages read and write tables through Arrow's S3 filesystem;
   # gold, frontend and training use plain boto3 GetObject/PutObject on staged local copies.
   uses_arrow = length(setintersection(var.datasets, ["clinical", "youtube", "kinecal", "kinecal_fallers"])) > 0
+  # Silver process and verify may also read reviewed batches under raw/datasets/ (prepare --s3-prefix).
+  read_paths = {
+    for stage in local.stages : stage => concat(
+      ["${local.raw_arn}/uploads/*", "${local.clean_arn}/runs/*"],
+      local.uses_arrow && stage != "record" ? ["${local.raw_arn}/datasets/*"] : [],
+    )
+  }
 
   task_trust = jsonencode({
     Version = "2012-10-17"
@@ -83,8 +90,7 @@ resource "aws_iam_role_policy" "worker" {
         {
           Effect   = "Allow"
           Action   = ["s3:GetObject", "s3:GetObjectVersion"]
-          Resource = concat(["${local.raw_arn}/uploads/*", "${local.clean_arn}/runs/*"],
-            local.uses_arrow && each.key != "record" ? ["${local.raw_arn}/datasets/*"] : [])
+          Resource = local.read_paths[each.key]
         },
         {
           Effect   = "Allow"

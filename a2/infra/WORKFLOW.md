@@ -84,8 +84,7 @@ remain unchanged while uploading. A custom uploader can implement the same
 versioned manifest contract and manually invoke Step Functions with this JSON.
 The worker checks environment/run ownership, manifest identity/hash, safe unique
 paths, versions, sizes, and source hashes before processing. YouTube requests
-also pin the packaged model hash. A source mismatch or extra clinical source in
-the uploaded prefix causes verification to fail.
+also pin the packaged model hash. Workers read only the pinned files.
 
 ## Start from a batch already in S3
 
@@ -213,52 +212,28 @@ complete previous baseline unchanged.
 
 ## Model training
 
-`movemint-<env>-training` runs [`a2.models.train`](../models/README.md) on an accepted
-gold run, saves the selected model, evaluates it with `a2.models.eval` against the
-frozen baseline, and records the gate. A run whose gate fails still succeeds: its
-model card says `rejected`, and `SUCCESS.json` records why.
-
-```text
-Accepted gold SUCCESS.json + uploaded experiment config, YouTube manifest and frozen baseline
-  → Train, save the selected model, evaluate it against the baseline, record the gate
-  → Verify: predictions vs gold and split roles, model reload, recomputed evaluation and gate
-  → Conditionally create runs/<train-run_id>/SUCCESS.json
-```
+`movemint-<env>-training` trains [form-analysis-model](../../form-analysis-model/README.md)
+(the app's model) on an accepted gold run. With no options it builds the kinecal-v2 recipe.
 
 ```sh
-python -m a2.infra.scripts.workflow prepare training --run-id train-example-001 --gold-run gold-example-001 --experiment a2/models/configs/senior_pooled_v1.json --request-file a2/infra/.requests/training.json
+python -m a2.infra.scripts.workflow prepare training --run-id train-example-001 --gold-run gold-example-001 --request-file a2/infra/.requests/training.json
 python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/training.json --wait
 ```
 
-Preparation uploads these and pins each one:
-
-- the experiment config (required; there is no implicit default);
-- the YouTube annotation manifest (`--manifest`, default the curated one), which marks
-  AI-generated videos. Without it, training would silently treat no one as AI-generated;
-- the frozen baseline: its predictions (`--baseline-predictions`, default the eval
-  module's baseline), its training report, and the two gold tables it was scored on.
-
-`--seed` (490) and `--n-bootstrap` (1000) control the evaluation. Outputs land in
+The request pins the gold run, the YouTube manifest (`--manifest`; marks AI-generated
+videos) and the recipe. Recipe options, defaulting to `DEFAULT_RECIPE`: `--train-sources`,
+`--selection-source`, `--[no-]fit-assumed-normal`, `--model` (`logistic`, `boosted_trees`,
+`auto`), `--seed`. `--exercise` must be `sit_to_stand` for now. Outputs land in
 `runs/<train-run_id>/attempts/<uuid>/training/`:
 
 ```text
-predictions.parquet  report.json  report.md  eval.json  eval.md
-model.joblib  model_card.json  export.json (logreg and rules_v1 only)
+model.joblib  report.json  report.md  test.csv  example-input.json  cv-<model>.csv  [cohort-checks.csv]
 ```
 
-Verification does **not** retrain, because multithreaded LightGBM is not guaranteed
-to be bit-identical. Instead it checks that:
-
-- every prediction is a usable rep of the pinned gold run;
-- test predictions belong to test participants and CV predictions to train_pool ones;
-- the model reloads and matches its card;
-- the report, card, evaluation and export agree;
-- the evaluation and gate, which are deterministic, recompute exactly from the stored predictions.
-
-The git registry (`a2/models/registry/`, `LATEST`) is not changed. In the cloud, an
-accepted training run's `SUCCESS.json`, with `summary.status = "registered"`, is the
-registry entry. To use that model in the app, copy its `model.joblib`,
-`model_card.json` and `export.json` into the git registry deliberately.
+Verification retrains from the same inputs and requires identical outputs (except the
+report's `created_at` and staging path), checks that the report names the pinned gold
+tables and manifest, and that the model assesses its example input. The A2 model ladder
+(`a2.models.train`) no longer runs in the cloud.
 
 ## Attempts and publication
 

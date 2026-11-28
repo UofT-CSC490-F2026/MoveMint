@@ -46,12 +46,14 @@ OUTPUT_FILES = {
     "gold": ("gold", {name: f"{name}.parquet" for name in ("rep_features", "rep_baselines", "participant_splits")}),
     "frontend": ("frontend", {name: f"{name}.parquet" for name in (
         *SILVER_TABLES, "session_calibrations", "session_rep_features", "rep_baselines")}),
-    "training": ("training", {"predictions": "predictions.parquet", "report": "report.json", "report_md": "report.md",
-                              "eval": "eval.json", "eval_md": "eval.md", "model": "model.joblib",
-                              "model_card": "model_card.json", "export": "export.json"}),
+    # form-analysis-model's run directory; one cv-<estimator>.csv per estimator the recipe trains.
+    "training": ("training", {"model": "model.joblib", "report": "report.json", "report_md": "report.md",
+                              "test": "test.csv", "example_input": "example-input.json",
+                              "cohort_checks": "cohort-checks.csv", "cv_logistic": "cv-logistic.csv",
+                              "cv_boosted_trees": "cv-boosted_trees.csv"}),
 }
-# Only logreg and rules_v1 models have a plain-JSON export for the app.
-OPTIONAL_OUTPUTS = {"training": {"export"}}
+# Cohort checks need assumed-normal cohorts; CV tables depend on the recipe's estimators.
+OPTIONAL_OUTPUTS = {"training": {"cohort_checks", "cv_logistic", "cv_boosted_trees"}}
 
 
 def aws_client(service):

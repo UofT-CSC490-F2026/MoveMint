@@ -36,11 +36,11 @@ PhysioNet / UI-PRMD / YouTube → silver (cloud) → gold (cloud) → form-analy
 
 | # | Step | Touches | Conflict risk | Status |
 |---|---|---|---|---|
-| 1 | **KINECAL silver in the cloud**: new `kinecal` and `kinecal_fallers` datasets on the existing silver state machine | `a2/pipelines/kinecal.py`, `adapters/kinecal.py`, `a2/infra/worker`, `a2/infra/scripts/workflow.py`, `modules/workflow` IAM + tftest, both envs | low: no other branch edits these | in progress |
-| 2 | Gold accepts KINECAL silver runs (one run per dataset, split roles carried forward) | `gold_worker.py`, `workflow.py` | low | next |
-| 3 | Training worker runs `form-analysis-model`'s trainer (kinecal-v2 recipe), taking `exercise_id` in the request; the old ladder stays as `--trainer ladder` | `training_worker.py`, workflow Dockerfile | low | |
+| 1 | **KINECAL silver in the cloud**: new `kinecal` and `kinecal_fallers` datasets on the existing silver state machine | `a2/pipelines/kinecal.py`, `adapters/kinecal.py`, `a2/infra/worker`, `a2/infra/scripts/workflow.py`, `modules/workflow` IAM + tftest, both envs | low: no other branch edits these | code done (`f112356`); not yet deployed |
+| 2 | Gold accepts KINECAL silver runs (one run per dataset, split roles carried forward) | `gold_worker.py`, `workflow.py` | low | code done (`f112356`); not yet deployed |
+| 3 | Cloud training runs `form-analysis-model`'s trainer (default: kinecal-v2 recipe), with `exercise_id` in the request; verify retrains and requires identical outputs. The ladder is retired from the cloud (nothing else uses it) | `training_worker.py`, `workflow.py`, Dockerfile | low | code done; not yet deployed |
 | 4 | One command: `run --exercise sit_to_stand --sources ui_prmd kinecal youtube` chains silver → gold → train and passes run IDs forward | `a2/infra/scripts` | low | |
-| 5 | UI-PRMD copied once into `raw/datasets/ui_prmd/`; runs pin those objects instead of re-uploading | `a2/infra/scripts`, worker | low | |
+| 5 | UI-PRMD copied once into `raw/datasets/ui_prmd/`; runs pin those objects instead of re-uploading | `a2/infra/scripts`, worker | low | partly done: `prepare --s3-prefix datasets/...` pins a batch already in S3 (`f112356`). Still to do: the one-time copy, and hashing in a task, because `prepare` currently streams every object through the laptop to compute SHA-256 |
 | 6 | S3 prefixes by exercise (`silver/<exercise>/…`, `models/<exercise>/…`) and IAM by stage | `modules/workflow`, workers | low | |
 | 7 | YouTube download in the cloud (fetch task); spike first, because YouTube often blocks AWS IPs | new fetch stage | low | |
 
@@ -77,8 +77,12 @@ downloading it to a laptop is slow, and why a per-file request manifest would ex
 3. Verify (Fargate): re-lists PhysioNet to confirm the inventory is complete, downloads the frames again,
    maps them independently, and requires identical tables (the same rule UI-PRMD verification uses).
 
-The tasks already allow outbound HTTPS, so no network changes are needed. The only IAM change is
-permission to write the new `kinecal/` and `kinecal_fallers/` output folders.
+The tasks already allow outbound HTTPS (public IP, internet gateway, port 443), so no network changes
+are needed. IAM changes: process may write the new `kinecal/` and `kinecal_fallers/` output folders, and
+the silver process and verify roles may read `raw/datasets/*` (for `--s3-prefix` batches).
+
+Before the first cloud run: publish a new workflow image, pin it in `workflow.auto.tfvars`, then
+`terraform apply`. The image pinned today (2026-10-24) predates KINECAL support and would reject the request.
 
 ## Getting every source into the cloud without a laptop
 
@@ -107,6 +111,11 @@ checksums, so a rerun reads exactly the same bytes.
 4. **Raw data in git.** About 750 MB of raw data is tracked under `a2/data`. Should new raw data live
    only in S3 from now on?
 5. **YouTube in the cloud.** If AWS IPs are blocked, is a laptop-side `fetch --target local` fallback acceptable?
+6. **Reference reps chosen by label (`2ef07d4`).** Training now uses each person's first three *correct*
+   reps as references, including held-out test people, as a stand-in for a supervised setup session.
+   The app doesn't check its three reference reps, so the held-out numbers assume a setup step the app
+   doesn't have yet. It also departs from the label-free baseline rule in `a2/CLAUDE.md`. Should the app
+   add a checked setup session, or should training go back to label-free references?
 
 Comment on the PR or the team chat. Nothing here is deployed: publishing the image and running
 `terraform apply` happen separately, after review.

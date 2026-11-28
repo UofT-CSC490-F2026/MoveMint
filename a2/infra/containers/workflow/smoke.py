@@ -14,7 +14,9 @@ import scipy
 import sklearn
 
 # Each dataset worker imports its pipeline, so a missing package or module fails here, before publishing.
-from a2.infra.worker import frontend_worker, gold_worker, training_worker
+from a2.infra.worker import frontend_worker, gold_worker, kinecal_worker, training_worker
+
+training_worker.default_recipe()  # imports form_analysis, which training loads lazily
 from a2.pipelines.adapters.youtube_pose import pose_detector
 from a2.pipelines.youtube_pose import DEFAULT_MODEL
 
@@ -28,6 +30,6 @@ with pose_detector(DEFAULT_MODEL) as detect:
 print(json.dumps({"av": av.__version__, "mediapipe": mediapipe.__version__,
                   "pyarrow": pyarrow.__version__, "scipy": scipy.__version__,
                   "sklearn": sklearn.__version__, "lightgbm": lightgbm.__version__,
-                  "stages": [m.__name__ for m in (gold_worker, frontend_worker, training_worker)],
+                  "stages": [m.__name__ for m in (gold_worker, frontend_worker, kinecal_worker, training_worker)],
                   "model_bytes": DEFAULT_MODEL.stat().st_size,
                   "native_cpu_inference": "passed", "nonroot_scratch": "passed"}))

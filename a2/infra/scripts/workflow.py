@@ -1,8 +1,9 @@
 """Prepare a complete input manifest, manually start a workflow, or inspect it.
 
 Silver and frontend requests pin uploaded raw sources; gold requests pin accepted silver
-SUCCESS.json records; training requests pin an accepted gold run plus its uploaded config and
-frozen baseline. Requests that build on an earlier run pin that run's SUCCESS.json too.
+SUCCESS.json records; training requests pin an accepted gold run, the YouTube annotation
+manifest and a form-analysis-model recipe. Requests that build on an earlier run pin that
+run's SUCCESS.json too.
 """
 
 import argparse
@@ -30,7 +31,6 @@ from .s3_runtime import command_json, environment_storage
 GOLD_DEFAULTS = GoldConfig(input_uri="", output_uri="")
 CLINICAL_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/UI-PRMD/Segmented"
 YOUTUBE_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/youtube"
-MODELS_DIRECTORY = PROJECT_ROOT / "a2/models"
 
 
 def prepare_clinical_inputs(source=None):
@@ -64,31 +64,33 @@ def prepare_frontend_inputs(source=None):
     return {relative: source / relative for relative in sorted(landed_files(source))}
 
 
-def prepare_training_inputs(experiment, baseline_predictions=None, youtube_manifest=None, gold_base=None,
-                            reports_dir=None):
-    """The experiment config, YouTube manifest, and the frozen baseline's predictions, report and gold tables."""
-    import pyarrow.parquet as pq
+def prepare_training_inputs(youtube_manifest=None):
+    """The YouTube annotation manifest, which tells the trainer which participants are AI-generated."""
+    path = Path(youtube_manifest if youtube_manifest is not None else DEFAULT_MANIFEST)
+    if not path.is_file():
+        raise ValueError(f"Missing training input: {path}")
+    return {"youtube_manifest.json": path}
 
-    from a2.models.eval import BASELINE_PREDICTIONS
 
-    gold_base = Path(gold_base if gold_base is not None else GoldConfig.load().output_uri)
-    predictions = Path(baseline_predictions if baseline_predictions is not None
-                       else gold_base / "predictions" / BASELINE_PREDICTIONS)
-    gold_runs = set(pq.read_table(predictions, columns=["gold_run_id"]).column("gold_run_id").to_pylist())
-    if len(gold_runs) != 1:
-        raise ValueError(f"{predictions}: expected predictions from one gold run")
-    gold_run_id = gold_runs.pop()
-    files = {"experiment.json": Path(experiment),
-             "youtube_manifest.json": Path(youtube_manifest if youtube_manifest is not None else DEFAULT_MANIFEST),
-             f"baseline/predictions/{predictions.name}": predictions,
-             f"baseline/reports/{predictions.stem}.json":
-                 Path(reports_dir if reports_dir is not None else MODELS_DIRECTORY / "reports") / f"{predictions.stem}.json"}
-    for name in ("rep_features", "participant_splits"):
-        files[f"baseline/gold/{gold_run_id}/{name}.parquet"] = gold_base / gold_run_id / f"{name}.parquet"
-    missing = [str(path) for path in files.values() if not path.is_file()]
-    if missing:
-        raise ValueError(f"Missing training inputs: {missing}")
-    return files
+def training_recipe(args):
+    """The request recipe: the app's default recipe, with any options the caller changed."""
+    from a2.infra.worker.training_worker import default_recipe
+
+    recipe = default_recipe()
+    for name in ("train_sources", "selection_source", "fit_assumed_normal", "model", "seed"):
+        if getattr(args, name, None) is not None:
+            recipe[name] = list(args.train_sources) if name == "train_sources" else getattr(args, name)
+    return recipe
+
+
+def prepare_training(s3, storage, run_id, gold_run_id, recipe, *, exercise_id="sit_to_stand", youtube_manifest=None):
+    """Pin an accepted gold run, the manifest and the recipe; the request is checked before any upload."""
+    from a2.infra.worker.training_worker import TRAINER, validate_recipe
+
+    gold_run = accepted_reference(s3, storage, gold_run_id, "gold")
+    extra = {"gold_run": gold_run, "trainer": TRAINER, "exercise_id": exercise_id, "recipe": recipe}
+    validate_recipe(extra)
+    return prepare(s3, storage, "training", run_id, prepare_training_inputs(youtube_manifest), extra)
 
 
 def prepare_kinecal(s3, storage, dataset, run_id):
@@ -284,8 +286,9 @@ def check_prepare_options(parser, args):
                **{dataset: {"s3_prefix"} for dataset in KINECAL_GROUPS},
                "gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test"},
                "frontend": {"source_dir", "previous_run", "fresh_baselines"},
-               "training": {"gold_run", "experiment", "baseline_predictions", "manifest", "seed", "n_bootstrap"}}
-    defaults = {"n_test": GOLD_DEFAULTS.n_test_participants, "n_bootstrap": 1000}
+               "training": {"gold_run", "manifest", "seed", "train_sources", "selection_source",
+                            "fit_assumed_normal", "model", "exercise"}}
+    defaults = {"n_test": GOLD_DEFAULTS.n_test_participants}
     used = {name for name in set().union(*allowed.values())
             if getattr(args, name) not in (None, False, defaults.get(name))}
     extra = used - allowed[args.dataset]
@@ -297,8 +300,8 @@ def check_prepare_options(parser, args):
         parser.error("gold needs --silver-runs and either --previous-run (keep split roles) or --fresh-split")
     if args.dataset == "frontend" and not (args.previous_run or args.fresh_baselines):
         parser.error("frontend needs --previous-run (keep baselines) or --fresh-baselines")
-    if args.dataset == "training" and not (args.gold_run and args.experiment):
-        parser.error("training needs --gold-run and --experiment")
+    if args.dataset == "training" and not args.gold_run:
+        parser.error("training needs --gold-run")
 
 
 def main(argv=None):
@@ -320,13 +323,17 @@ def main(argv=None):
     split.add_argument("--fresh-split", action="store_true", help="Gold: draw new split roles (first gold run only)")
     split.add_argument("--fresh-baselines", action="store_true", help="Frontend: build every baseline from these sessions")
     upload.add_argument("--seed", type=int, help=f"Gold: split seed (default {GOLD_DEFAULTS.split_seed}); "
-                                                  "training: evaluation bootstrap seed (default 490)")
+                                                  "training: training seed (default 490)")
     upload.add_argument("--n-test", type=int, default=GOLD_DEFAULTS.n_test_participants, help="Gold: test participants per dataset")
     upload.add_argument("--gold-run", metavar="RUN_ID", help="Training: accepted gold run to train on")
-    upload.add_argument("--experiment", type=Path, help="Training: experiment config, e.g. a2/models/configs/senior_pooled_v1.json")
-    upload.add_argument("--baseline-predictions", type=Path,
-                        help="Training: frozen baseline predictions (default: the eval module's baseline)")
-    upload.add_argument("--n-bootstrap", type=int, default=1000, help="Training: evaluation bootstrap samples")
+    # Training defaults come from form_analysis.training.DEFAULT_RECIPE (the app's model).
+    upload.add_argument("--exercise", help="Training: exercise to train (default sit_to_stand, the only one supported)")
+    upload.add_argument("--train-sources", nargs="+", metavar="DATASET",
+                        help="Training: datasets to fit (default ui_prmd kinecal)")
+    upload.add_argument("--selection-source", help="Training: dataset whose CV score selects the model (default ui_prmd)")
+    upload.add_argument("--fit-assumed-normal", action=argparse.BooleanOptionalAction,
+                        help="Training: fit KINECAL's assumed-normal reps as correct examples (default on)")
+    upload.add_argument("--model", help="Training: logistic (default), boosted_trees, or auto (best CV score)")
     launch = commands.add_parser("start")
     launch.add_argument("--environment", choices=("dev", "prod"), default="dev")
     launch.add_argument("--request-file", type=Path, required=True)
@@ -347,11 +354,8 @@ def main(argv=None):
             request = prepare(s3, storage, "frontend", args.run_id, prepare_frontend_inputs(args.source_dir),
                               {"previous_frontend": previous})
         elif args.command == "prepare" and args.dataset == "training":
-            gold_run = accepted_reference(s3, storage, args.gold_run, "gold")
-            files = prepare_training_inputs(args.experiment, args.baseline_predictions, args.manifest)
-            request = prepare(s3, storage, "training", args.run_id, files,
-                              {"gold_run": gold_run, "n_bootstrap": args.n_bootstrap,
-                               "seed": 490 if args.seed is None else args.seed})
+            request = prepare_training(s3, storage, args.run_id, args.gold_run, training_recipe(args),
+                                       exercise_id=args.exercise or "sit_to_stand", youtube_manifest=args.manifest)
         elif args.command == "prepare" and args.s3_prefix:
             request = prepare_from_s3(s3, storage, args.dataset, args.run_id, args.s3_prefix)
         elif args.command == "prepare" and args.dataset in KINECAL_GROUPS:

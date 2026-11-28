@@ -8,8 +8,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt && useradd --uid 10001 -
 COPY a2/pipelines /app/a2/pipelines
 COPY a2/infra/worker /app/a2/infra/worker
 COPY a2/models/pose_landmarker_full.task /app/a2/models/pose_landmarker_full.task
-# Training code only; configs, reports and the git registry arrive as pinned run inputs or stay in git.
-COPY a2/models/*.py /app/a2/models/
+COPY form-analysis-model/form_analysis /app/form-analysis-model/form_analysis
 COPY a2/infra/containers/workflow/smoke.py /app/smoke.py
 RUN chmod 1777 /tmp
 VOLUME ["/tmp"]
