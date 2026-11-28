@@ -16,6 +16,9 @@ def render_report(report: dict) -> str:
         "| Evaluation | Model | Source | Reps | Person mean BA | False alarms | Incorrect detection |",
         "|---|---|---|---:|---:|---:|---:|",
     ]
+    if report.get("acceptance_gate") is not None:
+        lines[2] = "Research candidate; classifier threshold = 0.5 plus range-and-distance acceptance gate."
+        lines[4:4] = ["Metrics below include gate vetoes. Classifier-only metrics and gate settings are in report.json.", ""]
     for role, models in (("CV", report["cv"]), ("Test", {winner: report["test"]})):
         for name, sources in models.items():
             for source, scores in sources.items():

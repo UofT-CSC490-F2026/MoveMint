@@ -11,6 +11,7 @@ crash.log
 crash.*.log
 a2/infra/.smoke-*/
 a2/infra/.requests/
+a2/data/
 # Keep local secret inputs out of Git; non-secret environment defaults live in .tf.
 *.secret.tfvars
 *.secret.tfvars.json

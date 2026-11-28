@@ -12,6 +12,7 @@ import pandas as pd
 from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
 
 from .contracts import FORM_FEATURES, FORM_INPUT_VERSION, REQUIRED_FEATURES
+from .acceptance_gate import AcceptanceGate, GateConfig
 from .cohort_checks import cohort_predictions, summarize_cohorts
 from .data import (
     FEATURES, KEYS, MOVEMENT_REFERENCES, RAW_COLUMNS, SHIFT_FEATURES, load_gold, prepare_references,
@@ -38,6 +39,7 @@ def cross_validate(
     synthetic_weight: float | None = None,
     fit_assumed_normal: bool = False,
     model_names: tuple[str, ...] = MODEL_NAMES,
+    gate_config: GateConfig | None = GateConfig(),
 ) -> tuple[dict[str, pd.DataFrame], list[dict]]:
     """Fit on fold-local real/synthetic reps and score only real held-out reps."""
     results = {name: [] for name in model_names}
@@ -45,15 +47,17 @@ def cross_validate(
     for person, validation in pool.groupby("participant_id", sort=True):
         candidates = pool[pool.participant_id != person]
         train = fitting_rows(candidates, train_sources, synthetic, fit_assumed_normal=fit_assumed_normal)
+        gate = AcceptanceGate.fit(train, features, gate_config) if gate_config is not None else None
         people = sorted(train.participant_id.unique().tolist())
         audit.append({
             "validation_participant": person,
             "training_participants": people,
             "synthetic_training_reps": 0 if synthetic is None else int(train.label_source.eq("synthetic").sum()),
+            "acceptance_gate": None if gate is None else gate.summary(),
         })
         for name in model_names:
             estimator = fit_estimator(name, train, seed, **_fit_options(features, synthetic_weight))
-            result = predictions(estimator, validation)
+            result = predictions(estimator, validation, gate=gate)
             result["held_out_participant"] = person
             results[name].append(result)
     return {name: pd.concat(parts, ignore_index=True) for name, parts in results.items()}, audit
@@ -208,6 +212,7 @@ def train(
     model_name: str | None = None,
     movement_reference: str = "person_relative",
     feature_set: str = "form",
+    gate_config: GateConfig | None = GateConfig(),
 ) -> dict:
     """Train a candidate with optional training-only synthetic faults.
 
@@ -222,6 +227,8 @@ def train(
     movement_reference applies to the movement set: person_relative fits and
     scores it as differences from each person's reference reps. Before anything
     is written, the result is checked against the requested options.
+    gate_config enables training-fold-local range/distance support checks on
+    every selected input feature; None keeps classifier-only behavior.
     """
     if output.exists():
         raise ValueError(f"{output}: refusing to overwrite an existing run")
@@ -261,17 +268,19 @@ def train(
         pool, train_sources=train_sources, seed=seed, features=features,
         synthetic=synthetic, synthetic_weight=synthetic_weight,
         fit_assumed_normal=fit_assumed_normal, model_names=model_names,
+        gate_config=gate_config,
     )
     summaries = {name: source_metrics(frame) for name, frame in cv.items()}
     winner = _select_winner(summaries, selection_source, model_names)
     fitting = fitting_rows(pool, train_sources, synthetic, fit_assumed_normal=fit_assumed_normal)
     estimator = fit_estimator(winner, fitting, seed, **_fit_options(features, synthetic_weight))
-    tested = predictions(estimator, test)
+    gate = AcceptanceGate.fit(fitting, features, gate_config) if gate_config is not None else None
+    tested = predictions(estimator, test, gate=gate)
     model = FormModel(winner, estimator, input_features=features,
                       model_input_version=_input_version(feature_set),
                       untrained_features=tuple(name for name in features if fitting[name].nunique() < 2),
                       tree_attribution_enabled=winner == "boosted_trees", pace_checks_enabled=True,
-                      movement_reference=movement_reference)
+                      movement_reference=movement_reference, acceptance_gate=gate)
     cohort_results = cohort_predictions(model, prepared.rows, prepared.calibration)
     report = {
         "created_at": datetime.now(timezone.utc).isoformat(), "status": "research_candidate",
@@ -282,6 +291,10 @@ def train(
         "feature_set": feature_set,
         "features": list(features), "model_input_version": model.model_input_version,
         "movement_reference": model.movement_reference,
+        "acceptance_gate": None if gate is None else gate.summary(),
+        "classifier_only_cv": {name: source_metrics(frame.drop(columns="predicted_correct"))
+                               for name, frame in cv.items()},
+        "classifier_only_test": source_metrics(tested.drop(columns="predicted_correct")),
         "tree_attribution_enabled": model.tree_attribution_enabled,
         "pace_policy": "duration excluded from the form classifier; separate too-fast reference rule; no too-slow flag",
         "pace_minimum_duration_ratio": model.pace_minimum_duration_ratio,
@@ -318,6 +331,7 @@ def train(
         "final_training_participants": sorted(fitting.participant_id.unique().tolist()),
         "test_participants": sorted(test.participant_id.unique().tolist()),
         "caveats": [
+            "Acceptance-gate defaults are prototype tolerances, not validated safety guarantees. Distance thresholds use training-only leave-participant-out scores; test data never calibrates the gate.",
             "Ten young UI-PRMD subjects, deliberately incorrect Kinect reps; webcam and senior transfer is unproven.",
             "References are chosen from labels as a stand-in for a supervised setup session; the app does not check its three reference reps.",
             "Participants with at most three eligible reps supply calibration only and receive no evaluation score.",

@@ -17,6 +17,7 @@ from form_analysis.paths import DEFAULT_MANIFEST, PACKAGE_ROOT, latest_gold_run
 from form_analysis.data import MOVEMENT_REFERENCES
 from form_analysis.estimators import MODEL_NAMES
 from form_analysis.training import DEFAULT_RECIPE, FEATURE_SETS, train
+from form_analysis.acceptance_gate import GateConfig
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -50,11 +51,29 @@ def main(argv: list[str] | None = None) -> int:
                         help="with --features movement: use movement features as differences from each "
                              "person's reference reps (default) or as raw measurements; "
                              "form_stance_arm always uses the reference reps")
+    parser.add_argument("--acceptance-gate", action=argparse.BooleanOptionalAction, default=True,
+                        help="require range and distance support from good training reps (default enabled)")
+    parser.add_argument("--gate-neighbours", type=int, default=2,
+                        help="number of distinct good-reference participants required nearby")
+    parser.add_argument("--gate-range-margin", type=float, default=0.5,
+                        help="expand good-feature 1st/99th percentiles by this many IQRs")
+    parser.add_argument("--gate-distance-quantile", type=float, default=0.95,
+                        help="quantile of training-only leave-participant-out good distances")
+    parser.add_argument("--gate-distance-margin", type=float, default=1.25)
+    parser.add_argument("--gate-minimum-coverage", type=float, default=0.8)
+    parser.add_argument("--gate-include-assumed-normal", action="store_true",
+                        help="also allow fitted cohort-assumed-normal reps as gate references")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
         if args.seed < 0:
             raise ValueError("seed must be nonnegative")
+        gate_config = (GateConfig(neighbours=args.gate_neighbours, range_margin=args.gate_range_margin,
+                                  distance_quantile=args.gate_distance_quantile,
+                                  distance_margin=args.gate_distance_margin,
+                                  minimum_coverage=args.gate_minimum_coverage,
+                                  include_assumed_normal=args.gate_include_assumed_normal)
+                       if args.acceptance_gate else None)
         if args.synthetic is None:
             args.synthetic_weight = None
         gold = args.gold_run if args.gold_run is not None else latest_gold_run()
@@ -64,7 +83,8 @@ def main(argv: list[str] | None = None) -> int:
                        synthetic_path=args.synthetic, synthetic_weight=args.synthetic_weight,
                        fit_assumed_normal=args.fit_assumed_normal,
                        model_name=None if args.model == "auto" else args.model,
-                       movement_reference=args.movement_reference, feature_set=args.features)
+                       movement_reference=args.movement_reference, feature_set=args.features,
+                       gate_config=gate_config)
         logging.info("Selected %s; model and report: %s", report["selected_model"], output)
     except (ValueError, OSError, KeyError) as error:
         logging.error("%s", error)
