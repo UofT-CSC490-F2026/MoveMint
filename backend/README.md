@@ -335,9 +335,16 @@ alter infrastructure. Requests still start during the set, so coaching no longer
   plan, results, unwell reports with the alerts sent, baselines, camera-session summaries, clinician
   notes, plan changes, access history.
 - **Deletion:** `DELETE /api/me {confirm: "DELETE"}` deletes the patient and all their rows. It works
-  with or without database cascades, and the audit log is kept.
-  - **Still needed:** the frontend deletes the Cognito login with the user's own token, and the data
-    track deletes the landed landmark files (`<landing>/<participant_id>/`).
+  with or without database cascades, and the audit log is kept. It first deletes their stored
+  recordings: `<landing>/<participant_id>/`, their processing-cache entries, every gold run made only from their sessions,
+  and their debug summaries. If that fails it answers 503 `storage_delete_failed` and keeps the account,
+  so trying again finishes the job. A run that also holds other people (made by hand with the pipeline
+  CLI) is kept and logged. On S3 the backend role needs `s3:ListBucket` and `s3:DeleteObject` on those
+  prefixes.
+  - **Still needed:** the frontend deletes the Cognito login with the user's own token. On S3, the
+    data buckets are versioned, so a delete leaves a delete marker and keeps the old versions; the
+    frontend prefixes need a noncurrent-version expiry rule (or the deletion must remove versions)
+    before deletion is complete there.
 
 **Display settings:** `GET`/`PUT /api/me/display` `{textSize: standard|large|largest|null, contrast:
 standard|high|null}`, for patients and clinicians. Only the fields sent change, and `null` means not

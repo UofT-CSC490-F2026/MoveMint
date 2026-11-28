@@ -1,4 +1,7 @@
-"""Process complete recordings and temporary live snapshots through the shared pipeline."""
+"""Process complete recordings and temporary live snapshots through the shared pipeline.
+
+delete_participant removes everything the pipeline stored for one person (account deletion).
+"""
 
 from http import HTTPStatus
 import json
@@ -6,9 +9,15 @@ import logging
 from pathlib import Path
 import threading
 import time
+import shutil
 import traceback
 
+import pyarrow.fs as pafs
+import pyarrow.parquet as pq
+
 from a2.pipelines.frontend import land_payload
+from a2.pipelines.gold import _join
+from a2.pipelines.shared.dataset_mapper import resolve_filesystem
 from a2.pipelines.session_cache import SessionProcessingCache
 from a2.pipelines.session_summary import summarize
 from a2.pipelines.adapters.frontend import validate_payload
@@ -135,3 +144,66 @@ class SessionProcessor:
                     yield {"type": "rep_feedback", **update, "elapsed_s": elapsed}
             summary["timings_s"]["feedback_total"] = round(time.perf_counter() - started, 6)
             yield {"type": "complete", "summary": summary}
+
+    def delete_participant(self, participant_id, session_ids=()):
+        """Remove every file the pipeline holds for one person: <landing>/<participant_id>/, their
+        processing-cache entries, each silver and gold run made only from their sessions, and the debug
+        summaries of session_ids.
+
+        Each cache entry and upload run holds only one person's sessions, so whole entries and runs are
+        removed. A run that also holds someone else (made by hand with the pipeline CLI) is left and
+        logged. Safe to repeat: a retry after a failure carries on where it stopped. Returns how many
+        files/folders were removed.
+        """
+        if not participant_id or "/" in participant_id or "\\" in participant_id or participant_id in (".", ".."):
+            raise ValueError(f"unsafe participant id {participant_id!r}")
+        stored_id = f"frontend:{participant_id}"  # how silver and gold rows name them (adapters/frontend.py)
+        removed = 0
+        with self.lock:
+            filesystem, base = resolve_filesystem(self.config.landing_uri)
+            removed += _delete_dir(filesystem, _join(filesystem, base, participant_id))
+            # Cache entries: <cache>/<digest>/<attempt>/silver/<run>/frontend/recordings.parquet
+            for entry in sorted(path for path in self.cache.root.glob("*") if path.is_dir()):
+                owners = set()
+                for table in entry.rglob("recordings.parquet"):
+                    owners |= _participants(pafs.LocalFileSystem(), str(table))
+                if owners == {stored_id}:
+                    shutil.rmtree(entry)
+                    removed += 1
+                elif stored_id in owners:
+                    LOGGER.warning("%s holds other people too, so it was kept", entry)
+            for uri, table in ((self.config.silver_uri, ("frontend", "recordings.parquet")),
+                               (self.config.gold_uri, ("session_calibrations.parquet",))):
+                filesystem, base = resolve_filesystem(uri)
+                for run_dir in _run_dirs(filesystem, base):
+                    owners = _participants(filesystem, _join(filesystem, run_dir, *table))
+                    if owners == {stored_id}:
+                        removed += _delete_dir(filesystem, run_dir)
+                    elif stored_id in owners:
+                        LOGGER.warning("%s holds other people too, so it was kept", run_dir)
+            for session_id in session_ids:
+                debug = self.debug_dir / f"{Path(session_id).name}.json"
+                if debug.is_file():
+                    debug.unlink()
+                    removed += 1
+        LOGGER.info("Deleted %d stored items for a closed account", removed)
+        return removed
+
+
+def _run_dirs(filesystem, base):
+    infos = filesystem.get_file_info(pafs.FileSelector(base, allow_not_found=True))
+    return [info.path for info in infos if info.type == pafs.FileType.Directory]
+
+
+def _participants(filesystem, path):
+    """The participant ids in one run's table, or an empty set when the run has no such table."""
+    if filesystem.get_file_info(path).type != pafs.FileType.File:
+        return set()
+    return set(pq.read_table(path, columns=["participant_id"], filesystem=filesystem)["participant_id"].to_pylist())
+
+
+def _delete_dir(filesystem, path):
+    if filesystem.get_file_info(path).type == pafs.FileType.NotFound:
+        return 0
+    filesystem.delete_dir(path)
+    return 1

@@ -230,6 +230,8 @@ def create_app(settings=None, processor=None, engine=None):
                                                        model_path=settings.form_model_path)
         return app.state.processor
 
+    app.state.get_processor = get_processor  # account deletion removes stored files through it
+
     @app.exception_handler(ApiError)
     async def api_error(request, exc):
         return DemoJSONResponse({"error": exc.message, "code": exc.code}, status_code=exc.status,

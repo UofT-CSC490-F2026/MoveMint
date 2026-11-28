@@ -18,7 +18,9 @@ from http import HTTPStatus
 from typing import Literal
 import uuid
 
-from fastapi import APIRouter, Depends
+import logging
+
+from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from sqlalchemy import delete, or_, select, update
 
@@ -31,6 +33,7 @@ from .models import (Alert, Baseline, ClinicianNote, ExerciseResult, Patient, Pl
 from .patient_api import CamelModel, as_utc, contact_view, get_patient, result_view
 
 router = APIRouter(prefix="/api")
+LOGGER = logging.getLogger("movemint.lifecycle")
 
 
 class ReasonIn(CamelModel):
@@ -152,13 +155,23 @@ def export_my_data(context=Depends(get_patient), db=Depends(get_db)):
 
 
 @router.delete("/me")
-def delete_my_account(body: DeleteIn, context=Depends(get_patient), db=Depends(get_db)):
+def delete_my_account(body: DeleteIn, request: Request, context=Depends(get_patient), db=Depends(get_db)):
     """Delete the patient and everything about them, in an order that works with or without database
     cascades. Kept: the audit log (who accessed what, and this deletion), as health-privacy law expects.
-    Not done here: the Cognito login (the app deletes it with the user's own token) and the landed
-    landmark files in storage (data track: delete <landing>/<participant_id>/ and its silver/gold rows)."""
+
+    Their stored recordings go first (<landing>/<participant_id>/, their silver and gold runs, debug
+    summaries). If that fails nothing in the database is touched, so trying again finishes the job
+    instead of leaving recordings no account points to. Not done here: the Cognito login (the app
+    deletes it with the user's own token)."""
     user, _ = context
     participant = user.participant_id
+    session_ids = list(db.scalars(select(Session.session_id).where(Session.participant_id == participant)))
+    try:
+        request.app.state.get_processor().delete_participant(participant, session_ids)
+    except Exception:
+        LOGGER.exception("Couldn't delete stored recordings for a closing account")
+        raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "Your recordings couldn't be deleted just now, so your "
+                       "account was kept. Please try again.", "storage_delete_failed")
     record(db, user, "account.deleted", user.id)
     reports = select(UnwellReport.id).where(UnwellReport.patient_id == user.id)
     db.execute(delete(Alert).where(or_(Alert.patient_id == user.id, Alert.unwell_report_id.in_(reports))))
