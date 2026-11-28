@@ -39,20 +39,40 @@ Fitted on 193 reps (UI-PRMD 136, KINECAL 57); 136 test reps.
 KINECAL has no form labels. Its false-alarm rates assume every rep is correct, so they are cohort
 proxies, not verified errors.
 
+## Experiment: boosted trees vs logistic (`train-exp-boosted`)
+
+Same gold run (`gold-sts-004`) and recipe; only `--model boosted_trees` changes. The gate is
+against `train-sts-004` (logistic). Result: **rejected**.
+
+| Split | Source | Logistic | Boosted trees |
+|---|---|---:|---:|
+| CV | UI-PRMD person mean BA | **0.912** | 0.883 |
+| CV | UI-PRMD false alarms | **0.000** | 0.071 |
+| CV | KINECAL false alarms | **0.035** | 0.105 |
+| Test | UI-PRMD person mean BA | **0.750** | 0.725 |
+| Test | UI-PRMD incorrect detection | **0.500** | 0.450 |
+| Test | KINECAL false alarms | **0.052** | 0.086 |
+| Test | KINECAL fallers false alarms | 0.125 | **0.100** |
+| Test | YouTube false alarms (4 reps) | **0.000** | 1.000 |
+
+Gate reason: `youtube false_alarm_rate 1.0 vs baseline 0.0 (tolerance 0.05)`. The other metrics
+stay within ±0.05, but boosted trees is worse on almost every one, and it flags every correct
+senior YouTube rep. With 193 fitted reps, the simpler linear model generalizes better and transfers
+better to seniors, which supports keeping logistic as the app's model. This is the first gate rejection in a
+real run: the record is `rejected`, so `promote` refuses it.
+
 ## What this does and doesn't show
 
-- **Shows:** the cloud pipeline is reproducible, and the gate passes an unchanged model (a regression check).
-- **Doesn't show:** model improvement. Every gate compared a model with itself, so the gate has not yet
-  rejected a worse model in a real run; only the unit test (`test_promote_copies_only_registered_runs`)
-  exercises rejection.
+- **Shows:** the cloud pipeline is reproducible; the gate passes an unchanged model and rejects a
+  worse one (`train-exp-boosted`).
+- **Doesn't show:** model improvement over the A2 result, or how stable these numbers are across seeds.
 - **Small test sets:** 4 YouTube and 34 UI-PRMD test reps, from 3 and 2 people. One rep moves the
   YouTube rate by 0.25, which is larger than the ±0.05 tolerance.
 
 ## Next experiments
 
-1. **Stronger baseline:** run `--model boosted_trees` on the same gold run and report it beside
-   logistic. Compare both with A2's frozen ladder result (`a2/models/README.md`, "Evaluation baseline").
-   That way the comparison is against a competing method, not only the previous run.
+1. **A2 baseline:** compare these numbers with A2's frozen ladder result (`a2/models/README.md`,
+   "Evaluation baseline").
 2. **Ablations** using the recipe options `workflow run` already passes through, each one its own
    run ID on the same gold run:
    - `--train-sources ui_prmd` vs `ui_prmd kinecal`;
@@ -61,6 +81,4 @@ proxies, not verified errors.
 
    The worker also accepts `feature_set` (`form` vs `movement`), but `workflow.py` doesn't expose it
    yet. Synthetic faults aren't in the cloud recipe.
-3. **A gate rejection in dev:** train on a deliberately degraded source and confirm the run is
-   recorded as `rejected`.
-4. **New data:** more YouTube senior clips (Phase 2), which also makes the YouTube test rate meaningful.
+3. **New data:** more YouTube senior clips (Phase 2), which also makes the YouTube test rate meaningful.
