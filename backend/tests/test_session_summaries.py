@@ -65,10 +65,19 @@ def test_the_summary_is_saved_and_shown(patient_client, clinician_client, patien
                                                                liveSummary=SUMMARY))
     assert response.status_code == 201, response.text
     shown = response.json()["plan"][0]["result"]
-    assert shown["liveSummary"] == {**SUMMARY, "coaching": []}
+    assert shown["liveSummary"] == {**SUMMARY, "coaching": [], "incomplete": []}
     assert shown["recordingId"] == "rec-1" and shown["sessionId"] == "rec-1"
     detail = clinician_client.get(f"/api/patients/{patient.id}").json()
     assert detail["recentResults"][0]["liveSummary"]["feedback"][1]["tone"] == "adjust"
+
+
+def test_incomplete_attempts_are_saved_with_their_cue(patient_client, patient, plan, db, clock):
+    introduce(db, patient, "sit_to_stand")
+    incomplete = [{"repIndex": 2, "atMs": 9100, "cue": "Try standing a little taller.", "issue": "extension"},
+                  {"repIndex": 3, "atMs": 11800, "cue": None, "issue": None}]
+    response = patient_client.post("/api/results", json=result(liveSummary={**SUMMARY, "incomplete": incomplete}))
+    assert response.status_code == 201, response.text
+    assert response.json()["plan"][0]["result"]["liveSummary"]["incomplete"] == incomplete
 
 
 @pytest.mark.parametrize("bad", [
@@ -76,6 +85,7 @@ def test_the_summary_is_saved_and_shown(patient_client, clinician_client, patien
     {**SUMMARY, "feedback": [{"atMs": 1, "text": "x", "tone": "loud"}]},
     {**SUMMARY, "reps": [{"rep": 0, "atMs": 1, "durationMs": 1}]},
     {**SUMMARY, "feedback": [{"atMs": 1, "text": "x" * 201, "tone": "good"}]},
+    {**SUMMARY, "incomplete": [{"repIndex": 0, "atMs": 1, "issue": "Not A Label"}]},
 ])
 def test_a_malformed_summary_is_refused(patient_client, patient, plan, db, clock, bad):
     introduce(db, patient, "sit_to_stand")

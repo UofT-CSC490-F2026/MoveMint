@@ -114,6 +114,15 @@ class CoachingEntry(CamelModel):
     latency_ms: int = Field(ge=0, le=5 * 60000)
 
 
+class IncompleteEntry(CamelModel):
+    """An attempt the classifier didn't count, and the cue the patient heard for it (if one was spoken)."""
+
+    rep_index: int = Field(ge=0, le=1000)
+    at_ms: int = Field(ge=0, le=24 * 3600 * 1000)
+    cue: str | None = Field(None, min_length=1, max_length=350)
+    issue: str | None = Field(None, pattern=r"^[a-z_]{1,40}$")
+
+
 class LiveSummary(CamelModel):
     """What the browser saw during a camera session (frontend lib/liveSession.js summary())."""
 
@@ -123,7 +132,8 @@ class LiveSummary(CamelModel):
     live_reps: int = Field(0, ge=0, le=1000)
     reps: list[RepEntry] = Field(default_factory=list, max_length=1000)
     feedback: list[FeedbackEntry] = Field(default_factory=list, max_length=1000)
-    coaching: list[CoachingEntry] = Field(default_factory=list, max_length=1000)
+    coaching: list[CoachingEntry] = Field(default_factory=list, max_length=1000)  # older apps; not shown
+    incomplete: list[IncompleteEntry] = Field(default_factory=list, max_length=1000)
 
 
 class ResultIn(PlanRef):

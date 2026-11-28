@@ -26,6 +26,10 @@ const DEFAULT_ASPECT = 16 / 9;
 export const counterFor = (exerciseId) => COUNTERS[getExercise(exerciseId)?.camera?.counter] ?? null;
 export const canTrackLive = (exerciseId) => Boolean(counterFor(exerciseId));
 
+/** Whether a classifier verdict counts the attempt: correct, or accepted with an accommodation. */
+export const attemptCounted = (assessment) =>
+  (assessment.predicted_correct && !assessment.needs_review) || assessment.accepted_with_accommodation === true;
+
 /** Which frame clock to use, chosen once per recording (same order as the capture demo). */
 function timeSourceFor(meta) {
   if (Number.isFinite(meta?.captureTime)) return "captureTime";
@@ -93,6 +97,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
   let calibratedAt = null;
   let repLog = [];
   let feedbackLog = [];
+  let incompleteLog = []; // attempts the classifier didn't count, with the cue spoken for each
   let formState = requireAssessment ? "checking" : null;
   const assessedAttempts = new Set();
 
@@ -296,9 +301,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         return view();
       }
       assessedAttempts.add(rep.rep_index);
-      const correct = (assessment.predicted_correct && !assessment.needs_review) ||
-        assessment.accepted_with_accommodation === true;
-      if (!correct) {
+      if (!attemptCounted(assessment)) {
         formState = "incorrect";
         message = "Count paused. Adjust your movement and try again.";
         tone = "adjust";
@@ -342,10 +345,27 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
       return view();
     },
 
+    /** Log an attempt the classifier checked and didn't count (any mode), once per attempt. */
+    noteAttempt(rep) {
+      const assessment = rep.assessment ?? {};
+      if (phase !== "exercising" || assessment.status !== "assessed" || typeof assessment.predicted_correct !== "boolean"
+          || attemptCounted(assessment) || incompleteLog.some((entry) => entry.repIndex === rep.rep_index)) return;
+      incompleteLog.push({ repIndex: rep.rep_index, atMs: Math.max(0, Math.round(rep.end_ms ?? 0)) });
+    },
+
+    /** Attach a cue the patient heard to its incomplete attempt. False: not an incomplete attempt. */
+    noteCoaching(cue) {
+      const entry = incompleteLog.find((item) => item.repIndex === cue.repIndex);
+      if (!entry || entry.cue) return Boolean(entry);
+      entry.cue = cue.text;
+      if (cue.heuristic) entry.issue = cue.heuristic;
+      return true;
+    },
+
     /**
      * What happened, as plain data (saved with the result, small enough to keep and show anywhere):
      * { version: 1, recordingId, calibrationMs, liveReps, reps: [{ rep, atMs, durationMs }],
-     *   feedback: [{ atMs, text, tone }] }. Times are on the recording's clock; durationMs is since the
+     *   feedback: [{ atMs, text, tone }], incomplete: [{ repIndex, atMs, cue?, issue? }] }. Times are on the recording's clock; durationMs is since the
      * previous rep (the first: since counting started). Only the exercise itself, not calibration.
      */
     summary() {
@@ -356,6 +376,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         liveReps: reps,
         reps: repLog.map((entry) => ({ ...entry })),
         feedback: feedbackLog.map((entry) => ({ ...entry })),
+        incomplete: incompleteLog.map((entry) => ({ ...entry })),
       };
     },
 

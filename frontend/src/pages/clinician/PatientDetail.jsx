@@ -451,6 +451,14 @@ const clock = (ms) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
 const TONES = { good: "Good", adjust: "Adjust", stop: "Stop" };
+// What the form heuristics found (form-analysis-heuristic/form_heuristics/sit_to_stand.py RESPONSES).
+const ISSUES = {
+  extension: "Didn't stand fully", depth: "Didn't sit back far enough", trunk_lean: "Leaned forward",
+  asymmetry: "Uneven legs", excessive_depth: "Sat too low", feet_too_narrow: "Feet too close",
+  feet_too_wide: "Feet too wide", knee_valgus: "Knees falling inward", lateral_lean: "Leaned to the side",
+  heel_lift: "Heels lifted", fast_descent: "Sat down too fast",
+};
+const issueLabel = (issue) => ISSUES[issue] ?? issue.replaceAll("_", " ");
 
 /** What the browser counted and told the patient, from the session's start (after the standing check). */
 function SessionSummary({ summary, uploaded }) {
@@ -510,12 +518,41 @@ function SessionSummary({ summary, uploaded }) {
           ))}
         </ol>
       </div>
+      {/* Sessions saved before this list existed don't have it. */}
+      {summary.incomplete && <IncompleteReps entries={summary.incomplete} since={since} />}
       <p className="text-ink-soft md:col-span-2">
         {uploaded
           ? "Joint positions were uploaded for measuring."
           : "Joint positions haven’t arrived yet, so this session hasn’t been measured."}{" "}
         Times are from when counting started.
       </p>
+    </div>
+  );
+}
+
+/** Attempts the form check didn't count, with what the coach said: where the patient may be struggling. */
+function IncompleteReps({ entries, since }) {
+  return (
+    <div className="md:col-span-2">
+      <h3 className="font-bold">Reps not counted</h3>
+      {entries.length === 0 ? (
+        <p className="text-ink-soft">None. Every checked attempt counted.</p>
+      ) : (
+        <>
+          <p className="text-ink-soft">
+            {entries.length === 1 ? "1 attempt" : `${entries.length} attempts`} didn’t pass the form check.
+          </p>
+          <ol className="mt-2 flex flex-col gap-1">
+            {entries.map((entry) => (
+              <li key={entry.repIndex} className="flex gap-3">
+                <span className="tabular w-12 shrink-0 text-ink-soft">{since(entry.atMs)}</span>
+                <span className="w-48 shrink-0 font-bold">{entry.issue ? issueLabel(entry.issue) : "Form not counted"}</span>
+                <span>{entry.cue ? `Coach: “${entry.cue}”` : <span className="text-ink-soft">No spoken cue</span>}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </div>
   );
 }

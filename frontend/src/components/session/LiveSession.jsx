@@ -49,7 +49,6 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
   const lastSpoken = useRef({ text: "", at: -Infinity });
   const coach = useRef(null);
   const coachingPaused = useRef(false);
-  const remoteLog = useRef([]);
   const remoteUntil = useRef(0);
   const safetyUntil = useRef(0);
   const [coachState, setCoachState] = useState(null);
@@ -86,7 +85,9 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         show(next.message, next.tone, true);
       }
     }, onAssessment(rep) {
-      if (!requireAssessment || finished.current || coachingPaused.current || !sessionRef.current) return;
+      if (finished.current || coachingPaused.current || !sessionRef.current) return;
+      sessionRef.current.noteAttempt(rep); // the clinician's list of incomplete attempts, in either mode
+      if (!requireAssessment) return;
       const previous = sessionRef.current.view;
       const next = sessionRef.current.assessAttempt(rep);
       setView(next);
@@ -100,8 +101,8 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       const current = sessionRef.current?.view;
       if (finished.current || coachingPaused.current || current?.phase !== "exercising" || current.lost
           || performance.now() < safetyUntil.current) return;
-      remoteLog.current.push(cue);
       if (requireAssessment && current.formState !== "incorrect") return;
+      sessionRef.current.noteCoaching(cue); // kept only for an incomplete attempt, and only once it's spoken
       remoteUntil.current = performance.now() + HOLD_MESSAGE_MS;
       show(cue.text, "adjust", true);
       say(cue.text, { urgent: true }); // new cues use the browser voice immediately
@@ -138,7 +139,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         recording: {
           liveReps: reps,
           payload: recorded ? session.payload(camera.videoRef.current ?? videoSize.current, camera.delegate()) : null,
-          summary: session ? { ...session.summary(), coaching: remoteLog.current } : null,
+          summary: session ? session.summary() : null,
         },
       });
     },

@@ -124,6 +124,18 @@ describe("form-gated counting", () => {
     expect(session.summary().reps).toHaveLength(1);
   });
 
+  it("keeps only the attempts that weren't counted, each with the cue spoken for it", () => {
+    const { session } = checkedSession();
+    session.noteAttempt(verdict(0, false));
+    session.noteAttempt(verdict(0, false)); // later snapshots repeat past reps
+    session.noteAttempt(verdict(1, true));
+    session.noteAttempt({ rep_index: 2, end_ms: 9000, assessment: { status: "calibration_reference" } });
+    expect(session.noteCoaching({ repIndex: 1, text: "Nice and steady." })).toBe(false); // a counted rep
+    expect(session.noteCoaching({ repIndex: 0, text: "Try standing a little taller.", heuristic: "extension" })).toBe(true);
+    expect(session.summary().incomplete).toEqual([
+      { repIndex: 0, atMs: 4000, cue: "Try standing a little taller.", issue: "extension" }]);
+  });
+
   it("never treats references, unreliable tracking, unavailable services or review flags as success", () => {
     const { session } = checkedSession();
     session.formUnavailable("assessment_timeout");
