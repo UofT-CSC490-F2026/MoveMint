@@ -18,15 +18,18 @@ const LIGHT_CHECK_MS = 1000;
  * Step 2 of a session. Explains the camera before the browser asks for it, then guides the
  * patient into place and confirms "I can see you" hands-free, then moves on by itself.
  * leaveLabel: where tap-to-count isn't an option (a baseline in clinic), the way out says this instead.
+ * onBack (optional): a Back button to the step before (the safety check in a session).
  */
-export default function CameraSetup({ exercise, stepLabel, camera, onReady, onManual, leaveLabel }) {
+export default function CameraSetup({ exercise, stepLabel, camera, onReady, onManual, onBack, leaveLabel }) {
   const { preload } = camera;
   useEffect(() => {
     preload().catch(() => {}); // a failure here is shown when the camera starts
   }, [preload]);
 
   if (camera.status === "error") {
-    return <CameraProblem problem={camera.problem} onRetry={camera.start} onManual={onManual} leaveLabel={leaveLabel} />;
+    return (
+      <CameraProblem problem={camera.problem} onRetry={camera.start} onManual={onManual} onBack={onBack} leaveLabel={leaveLabel} />
+    );
   }
   if (camera.status === "ready") {
     return (
@@ -36,6 +39,7 @@ export default function CameraSetup({ exercise, stepLabel, camera, onReady, onMa
         camera={camera}
         onReady={onReady}
         onManual={onManual}
+        onBack={onBack}
         leaveLabel={leaveLabel}
       />
     );
@@ -47,8 +51,19 @@ export default function CameraSetup({ exercise, stepLabel, camera, onReady, onMa
       starting={camera.status === "starting"}
       onStart={camera.start}
       onManual={onManual}
+      onBack={onBack}
       leaveLabel={leaveLabel}
     />
+  );
+}
+
+/** The Back button, when the flow offers one. */
+function BackButton({ onBack }) {
+  if (!onBack) return null;
+  return (
+    <Button variant="secondary" onClick={onBack}>
+      Back
+    </Button>
   );
 }
 
@@ -61,7 +76,7 @@ const EXPLAIN_TEXT = [
   "When you press Turn on camera, your browser will ask to use it. Choose Allow.",
 ].join(" ");
 
-function Explain({ exercise, stepLabel, starting, onStart, onManual, leaveLabel }) {
+function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, leaveLabel }) {
   return (
     <section aria-labelledby="camera-heading" className="flex flex-col gap-6 md:gap-8">
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
@@ -109,9 +124,12 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, leaveLabel 
           </span>
           <ArrowIcon className="size-10 shrink-0" />
         </Button>
-        <Button variant="secondary" onClick={onManual}>
-          {leaveLabel ?? "I can’t use a camera"}
-        </Button>
+        <div className="flex flex-wrap gap-4">
+          <Button variant="secondary" onClick={onManual}>
+            {leaveLabel ?? "I can’t use a camera"}
+          </Button>
+          <BackButton onBack={onBack} />
+        </div>
       </div>
     </section>
   );
@@ -156,7 +174,7 @@ function SetupPicture({ className = "" }) {
 
 const INITIAL = { ok: false, code: "start", message: "Step back and stand in the outline" };
 
-function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, leaveLabel }) {
+function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, leaveLabel }) {
   const [status, setStatus] = useState(INITIAL);
   const [confirmed, setConfirmed] = useState(false);
   const headingRef = useRef(null);
@@ -250,6 +268,7 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, leaveLab
             <HelpIcon className="size-8" />
             Help
           </Button>
+          <BackButton onBack={onBack} />
         </div>
       </div>
 
@@ -325,7 +344,7 @@ const PROBLEMS = {
   },
 };
 
-function CameraProblem({ problem, onRetry, onManual, leaveLabel }) {
+function CameraProblem({ problem, onRetry, onManual, onBack, leaveLabel }) {
   const { title, steps } = PROBLEMS[problem] ?? PROBLEMS.unknown;
   const canRetry = problem !== "unsupported";
   const headingRef = useRef(null);
@@ -363,9 +382,12 @@ function CameraProblem({ problem, onRetry, onManual, leaveLabel }) {
             Try again
           </Button>
         )}
-        <Button variant={canRetry ? "secondary" : "primary"} size={canRetry ? "large" : "hero"} onClick={onManual}>
-          {leaveLabel ?? "Use tap-to-count instead"}
-        </Button>
+        <div className="flex flex-wrap gap-4">
+          <Button variant={canRetry ? "secondary" : "primary"} size={canRetry ? "large" : "hero"} onClick={onManual}>
+            {leaveLabel ?? "Use tap-to-count instead"}
+          </Button>
+          <BackButton onBack={onBack} />
+        </div>
       </div>
     </section>
   );

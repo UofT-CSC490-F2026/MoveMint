@@ -24,8 +24,9 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * `recording` = { payload, liveReps, summary }: payload is the landmark upload (null if calibration never
  * finished); summary is each rep and message as plain data (see liveSession.js summary()).
  * leaveLabel: where tap-to-count isn't an option (a baseline in clinic), the camera-error button says this.
+ * onBack (optional): back to the step before; offered only during the count-in, before anything is recorded.
  */
-export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, leaveLabel, coaching = false }) {
+export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false }) {
   const requireAssessment = coaching && exercise.id === "sit_to_stand" && import.meta.env.VITE_USE_MOCKS === "false";
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const headingRef = useRef(null);
@@ -249,6 +250,16 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
           stopSpeaking();
           onUnwell({ exerciseId: exercise.id, sides: [{ side: null, reps, seconds: 0 }] });
         }}
+        onBack={
+          onBack && stage === "countin" && !confirming
+            ? () => {
+                finished.current = true;
+                coach.current?.close();
+                stopSpeaking();
+                onBack();
+              }
+            : undefined
+        }
       />
       <h2 id="live-heading" className="sr-only">
         {exercise.name}, camera exercise
