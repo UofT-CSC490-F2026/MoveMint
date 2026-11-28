@@ -24,8 +24,9 @@ const BIG_NUMBER = "tabular text-[clamp(4.5rem,18vh,10rem)] font-bold leading-no
  * nextLabel: the button when this part is done ("Next: right side", "Next: set 2", "Finish").
  * onFinish(result, stoppedEarly): result is { side, reps, seconds, startedAt, endedAt } for this part.
  * onUnwell(result): the same, so far.
+ * onBack (optional): back to the step before; offered only until a rep or second has been counted.
  */
-export default function TapToCount({ exercise, target, part, partLabel, nextLabel, isLast, stepLabel, onFinish, onUnwell }) {
+export default function TapToCount({ exercise, target, part, partLabel, nextLabel, isLast, stepLabel, onFinish, onUnwell, onBack }) {
   useFullScreenLayout();
   const side = part.side;
   const [current, setResult] = useState({ side, reps: 0, seconds: 0 });
@@ -77,6 +78,14 @@ export default function TapToCount({ exercise, target, part, partLabel, nextLabe
           stopSpeaking();
           onUnwell(soFar());
         }}
+        onBack={
+          onBack && !current.reps && !current.seconds
+            ? () => {
+                stopSpeaking();
+                onBack();
+              }
+            : undefined
+        }
       />
 
       {confirmingStop ? (

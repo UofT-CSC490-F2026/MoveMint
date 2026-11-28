@@ -171,6 +171,19 @@ export default function Session() {
 
   const resumeAfterRest = () => setStep(mode === "live" ? "countin" : "exercise");
 
+  // Back goes one step earlier: camera setup → safety check, and from the first part of the exercise
+  // (before anything is counted) → camera setup or the safety check. The camera turns off on the way, so
+  // camera setup starts again from its explanation rather than moving on by itself.
+  const backToSafety = () => {
+    camera.stop();
+    setStep("safety");
+  };
+  const backToCamera = () => {
+    camera.stop();
+    setStep("camera");
+  };
+  const firstPart = partIndex === 0;
+
   switch (step) {
     case "locked":
       return <NotIntroduced exercise={exercise} />;
@@ -190,6 +203,7 @@ export default function Session() {
           camera={camera}
           onReady={() => setStep("countin")}
           onManual={switchToManual}
+          onBack={backToSafety}
         />
       );
     case "countin":
@@ -216,6 +230,7 @@ export default function Session() {
           }}
           onUnwell={(soFar) => unwellDuring({ reps: soFar?.sides?.[0]?.reps ?? 0, seconds: 0 })}
           onManual={switchToManual}
+          onBack={firstPart ? backToCamera : undefined}
         />
       );
     case "exercise":
@@ -228,6 +243,7 @@ export default function Session() {
           stepLabel={stepLabel("Exercise")}
           onFinish={(finished, stoppedEarly) => partFinished(finished, stoppedEarly, "manual")}
           onUnwell={unwellDuring}
+          onBack={firstPart ? backToSafety : undefined}
         />
       );
     case "rest":
