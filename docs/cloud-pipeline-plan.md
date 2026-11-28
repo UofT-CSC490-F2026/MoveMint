@@ -89,7 +89,7 @@ network drops, which led to 4c.
 | PR | Steps |
 |---|---|
 | **5** | 8 the `a2/` move: pure move in one commit, a rerunnable import rewrite, a temporary re-export shim, tag `a2-final` |
-| **6** | 9 exercise registry (`ExerciseSpec` from `exercises/*.json`) · 10 source movement maps (`datasets/sources.yaml`: UI-PRMD `m05`/`m07`…, KINECAL `STS-5`/`Tandem-Balance`…) · 11 gold schema split for holds (G33–G35; split out if the team wants to approve it first) · 12 new exercises end to end: tandem stance (KINECAL), shoulder abduction (UI-PRMD `m07`), calf raise (YouTube) |
+| **6** | 9 exercise registry (`ExerciseSpec` built on the app's existing `exercises/*.json`, adding pipeline fields only) · 10 source movement maps (`datasets/sources.yaml`: UI-PRMD `m05`/`m07`…, KINECAL `STS-5`/`Tandem-Balance`…) · 11 gold schema split for holds (G33–G35; split out if the team wants to approve it first) · 12 new exercises end to end: tandem stance (KINECAL), shoulder abduction (UI-PRMD `m07`), calf raise (YouTube) |
 | backend | 13 backend routes by `exercise_id`, returning rep or hold results (backend team) |
 
 Collecting data for new exercises (YouTube clips, manifests) can start any time; it adds files only.
@@ -115,17 +115,17 @@ Collecting data for new exercises (YouTube clips, manifests) can start any time;
 
 ## Feedback we need
 
-1. **Gold schema for holds (G33–G35).** A shared `GoldSegment` (rep or hold), per-exercise feature
-   tables and a long-format baseline. Does this fit the backend's result types?
-2. **Timing of the `a2/` move.** When can `form-analysis-model` work pause briefly, or merge?
-3. **Raw data in git.** About 750 MB is tracked under `a2/data`. Should new raw data live only in S3?
-4. ~~**YouTube.**~~ Decided 2026-11-28: AWS IPs are blocked (spike), so videos are downloaded on a
-   laptop, seeded once into S3, and pinned from then on.
-5. **Reference reps chosen by label (`2ef07d4`).** Training uses each person's first three *correct*
-   reps as references, including test people. The app doesn't check its reference reps, and this
-   departs from the label-free rule in `a2/CLAUDE.md`. Add a checked setup session, or go back to
-   label-free references?
-6. **Gate tolerance.** ±0.05 absolute on each held-out rate. Is that the right strictness?
+Proposed answers (2026-11-28), partly from `final-proj-form-analysis-model`, which keeps developing in parallel.
+
+1. **Holds schema (G33–G35): defer.** No camera-measured hold exists yet (`one_leg_stand` is tap-to-count).
+2. **`a2/` move: after PRs 1–4 merge**, with a short sync or a follow-up PR into that branch.
+   New layout: `infra/`, `data-pipeline/`, `data/`; `a2/` keeps `a2.pdf` and points to tag `a2-final`.
+3. **Raw data: S3 only.** Remove the 702 MB UI-PRMD copy from git; keep small files code reads.
+   YouTube can't be re-downloaded, so its S3 copy (versioned, backed up) is the one to protect.
+4. ~~**YouTube.**~~ Decided: download on a laptop, seed once into S3.
+5. **Reference reps by label: keep.** It stands in for the app's clinician-approved baseline session.
+   To do: note this in `a2/CLAUDE.md`.
+6. **Gate tolerance: keep ±0.05** (about 2 reps of slack); tighten as test sets grow.
 
 Deploying: publish the image (`publish_image.py`), review `terraform plan`, then apply. Dev runs
 these PRs; don't apply dev from `main` until they merge. See `a2/infra/DEPLOYMENT.md`.
