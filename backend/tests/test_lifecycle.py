@@ -64,7 +64,7 @@ def test_discharged_patients_go_to_the_bottom_without_flags_unless_unwell(clinic
     clinician_client.post(f"/api/patients/{ada.id}/discharge", json={"reason": "Goals met"})
     listed = clinician_client.get("/api/patients").json()["patients"]
     assert [(p["firstName"], p["status"], p["reasons"]) for p in listed] == [
-        ("Zed", "active", ["no_plan"]), ("Ada", "discharged", [])]
+        ("Zed", "active", ["no_plan", "new"]), ("Ada", "discharged", [])]  # just joined: "new"
     patient_client.post("/api/alerts/unwell", json={})
     listed = clinician_client.get("/api/patients").json()["patients"]
     assert listed[0]["firstName"] == "Ada" and listed[0]["reasons"] == ["unwell"]

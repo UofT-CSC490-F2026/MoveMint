@@ -204,7 +204,8 @@ is `body_position`, because `plan_items.position` was already the item's place i
 
 `reasons`, most urgent first: `unwell` (an unwell report nobody has acknowledged yet, however old),
 `needs_baseline` (an exercise in today's plan isn't introduced yet, so it's locked at home), then over the last 7 days `no_activity` (has a plan, did nothing), `low_adherence` (done ÷ planned
-under 50%), `no_plan` (nothing planned today). The list and detail also give `unacknowledgedUnwell`,
+under 50%), `no_plan` (nothing planned today), and last `new` (joined under 30 days ago). While a
+patient is `new`, `no_activity` and `low_adherence` aren't given: the adherence rules start after their first month. The list and detail also give `unacknowledgedUnwell`,
 and each report its `acknowledgedAt` and `acknowledgedBy`. The list sorts by the most urgent reason, then the latest unwell report, then the longest
 without activity.
 

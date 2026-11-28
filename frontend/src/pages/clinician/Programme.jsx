@@ -101,7 +101,7 @@ export default function Programme({ patient, onChanged }) {
                 value={reason}
                 maxLength={500}
                 onChange={(e) => setReason(e.target.value)}
-                className="min-h-11 rounded-control border-2 border-ink px-3"
+                className={`min-h-11 rounded-lg border-2 border-ink/40 bg-ground px-3`}
               />
             </>
           )}
@@ -115,7 +115,7 @@ export default function Programme({ patient, onChanged }) {
                 id={targetId}
                 value={target}
                 onChange={(e) => setTarget(e.target.value)}
-                className="min-h-11 w-fit rounded-control border-2 border-ink bg-ground px-3"
+                className={`min-h-11 w-fit rounded-lg border-2 border-ink/40 bg-ground px-3`}
               >
                 {clinicians.map((c) => (
                   <option key={c.id} value={c.id}>

@@ -146,7 +146,7 @@ def test_locked_exercises_dont_count_against_adherence(patient_client, clinician
     progress = patient_client.get("/api/me/progress?days=7").json()
     assert progress["totals"]["planned"] == 0 and progress["totals"]["adherence"] is None
     listed = clinician_client.get("/api/patients").json()["patients"][0]
-    assert listed["reasons"] == ["needs_baseline"]  # not "no activity": nothing could be done yet
+    assert listed["reasons"] == ["needs_baseline", "new"]  # not "no activity": nothing could be done yet
 
     # Introduced in clinic yesterday: planned from yesterday on, not before.
     clock["now"] = NOW - timedelta(days=1)

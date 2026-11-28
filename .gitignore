@@ -22,6 +22,9 @@ a2/data/sample-raw-data/youtube/*
 a2/models/*.task
 a2/models/*.download
 
+#local data
+a2/data/frontend
+
 .env
 .env.*
 !.env.example

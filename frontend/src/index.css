@@ -99,10 +99,33 @@ html[data-text-size="largest"] {
   .on-mint :focus-visible {
     outline-color: var(--color-ground);
   }
+  /*
+    Clinician screens are denser, so buttons, links, checkboxes and the like get a thinner ring there:
+    2px with a 2px gap (patients keep 4px and 4px, bold on purpose). The gap keeps it visible on filled
+    mint buttons; the colour rules above still apply. Text fields have their own rule below.
+  */
+  [data-audience="clinician"] :focus-visible {
+    outline-width: 2px;
+    outline-offset: 2px;
+  }
   .tabular {
     font-variant-numeric: tabular-nums lining-nums;
   }
 }
+
+/*
+  Text fields, text areas and dropdowns, for patients and clinicians alike: when focused, the field's own
+  border turns mint with a thin outline hugging it, instead of the 4px ring 4px away used for buttons and
+  links (which crowds the space around a field). Still a clear, high-contrast focus indicator.
+  Unlayered so it applies over each field's own border colour.
+*/
+:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"],
+      [type="button"], [type="submit"], [type="reset"], [type="image"]), textarea, select):focus-visible {
+  border-color: var(--color-mint);
+  outline: 2px solid var(--color-mint);
+  outline-offset: 0;
+}
+
 
 /* The one authored moment: completed track draws in from the start of the route. */
 /* Negative top/bottom/right insets keep the taller terminus bar at the end of the line visible. */

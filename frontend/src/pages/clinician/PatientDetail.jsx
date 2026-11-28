@@ -7,7 +7,7 @@ import AccessHistory from "./AccessHistory.jsx";
 import ExerciseTrends from "../../components/clinician/ExerciseTrends.jsx";
 import Programme from "./Programme.jsx";
 import { AlertIcon, CheckIcon } from "../../components/Icons.jsx";
-import { Flags, LoadState, SmallButton, ago, formatDate, formatDateTime, formatDay, percent } from "../../components/clinician/common.jsx";
+import { Flags, LoadState, SCROLL_FOCUS, SmallButton, ago, formatDate, formatDateTime, formatDay, percent } from "../../components/clinician/common.jsx";
 
 const DAYS = 28;
 const exerciseName = (id) => getExercise(id)?.name ?? id;
@@ -81,27 +81,35 @@ export default function PatientDetail() {
   // Laid out for triage: who they are and how to reach them, what needs acting on, the numbers at a glance,
   // then the evidence (adherence, sessions, trends) beside the plan and notes. Records are folded away.
   return (
-    <div className="flex flex-col gap-8 text-base">
-      <div>
-        <Link to="/clinician/patients" className="font-bold text-mint">
+    <div className="flex flex-col gap-6 text-base">
+      <div className="flex flex-col gap-4">
+        <Link to="/clinician/patients" className="self-start text-sm font-bold text-mint">
           ← All patients
         </Link>
-        <header className="mt-3 flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-          <div className="flex flex-col gap-1">
+        <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4 border-b border-ink/15 pb-5">
+          <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h1 className="text-[2rem] font-bold tracking-[-0.01em]">{patient.firstName}</h1>
+              <h1 className="text-[2rem] font-bold leading-tight tracking-[-0.01em]">{patient.firstName}</h1>
               <Flags reasons={reasons} unacknowledged={unacknowledgedUnwell} />
             </div>
-            <p className="text-ink-soft">
-              Joined {formatDate(patient.joinedAt)} · their time zone {patient.timezone}
-              {state.data.asOf && ` · updated ${formatDateTime(state.data.asOf)}`}
-            </p>
-            <BirthYear patient={patient} onSaved={yearSaved} />
+            <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-soft">
+              <BirthYear patient={patient} onSaved={yearSaved} />
+              <span aria-hidden="true">·</span>
+              <span>Joined {formatDate(patient.joinedAt)}</span>
+              <span aria-hidden="true">·</span>
+              <span>Time zone {patient.timezone}</span>
+              {state.data.asOf && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>Updated {formatDateTime(state.data.asOf)}</span>
+                </>
+              )}
+            </div>
           </div>
           <EmergencyContact contact={emergencyContact} />
         </header>
         {location.state?.notice && (
-          <p role="status" className="mt-4 rounded-control border-2 border-mint bg-mint-pale p-3 font-bold">
+          <p role="status" className="rounded-lg border border-mint bg-mint-pale px-4 py-3 font-bold">
             {location.state.notice}
           </p>
         )}
@@ -111,46 +119,37 @@ export default function PatientDetail() {
         <UnwellReports patientId={patient.id} reports={unwellReports} onAcknowledged={acknowledged} />
       )}
 
-      {baselineNeeded && baselineSection}
+      {baselineNeeded && <div className={CARD}>{baselineSection}</div>}
 
       <AtAGlance progress={progress} recentResults={recentResults} />
 
-      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_26rem]">
-        <div className="flex min-w-0 flex-col gap-8">
-          <section aria-labelledby="trend-heading" className="flex flex-col gap-3">
-            <h2 id="trend-heading" className="text-xl font-bold">
-              Last {DAYS} days
-            </h2>
-            <p>
-              <span className="tabular font-bold">
-                {progress.totals.done} of {progress.totals.planned}
-              </span>{" "}
-              planned exercises done ({percent(progress.totals.adherence)}), on {progress.totals.activeDays} days.
-            </p>
+      {/* Two columns sharing two rows (subgrid): the chart beside the plan, recent exercises beside the notes,
+          each pair the same height. Stacked on narrower screens. */}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_26rem] xl:grid-rows-[auto_auto]">
+        <div className="flex min-w-0 flex-col gap-6 xl:row-span-2 xl:grid xl:grid-rows-subgrid">
+          <Panel
+            id="trend-heading"
+            title={`Last ${DAYS} days`}
+            footnote="Counts are what the patient saved in the app. A day with nothing saved shows as none done; missing days are never filled in."
+          >
             <AdherenceChart days={progress.days} />
             <details>
-              <summary className="min-h-11 cursor-pointer py-2 font-bold text-mint">Show as table</summary>
+              <summary className="cursor-pointer py-1 text-sm font-bold text-mint">Show as table</summary>
               <DayTable days={progress.days} />
             </details>
-            <p className="text-ink-soft">
-              Counts are what the patient saved in the app. A day with nothing saved shows as none done; missing days
-              are never filled in.
-            </p>
-          </section>
+          </Panel>
 
-          <section aria-labelledby="results-heading" className="flex flex-col gap-3">
-            <h2 id="results-heading" className="text-xl font-bold">
-              Recent exercises
-            </h2>
+          <Panel id="results-heading" title="Recent exercises" className={PAIRED}>
             {recentResults.length === 0 ? (
               <p className="text-ink-soft">Nothing saved yet.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div tabIndex={0} aria-label="Recent exercises, scrollable"
+                className={`-mx-5 max-h-[28rem] min-h-0 flex-1 overflow-auto px-5 xl:max-h-none ${SCROLL_FOCUS}`}>
                 <table className="w-full min-w-[40rem] border-collapse text-left">
-                  <thead>
-                    <tr className="border-b-2 border-ink">
+                  <thead className="sticky top-0 z-10 bg-white">
+                    <tr className={HEAD_ROW}>
                       {["When", "Exercise", "Done", "How it felt", "Counted by"].map((label) => (
-                        <th key={label} scope="col" className="px-3 py-2 font-bold">
+                        <th key={label} scope="col" className={TH}>
                           {label}
                         </th>
                       ))}
@@ -164,44 +163,48 @@ export default function PatientDetail() {
                 </table>
               </div>
             )}
-          </section>
+          </Panel>
 
-          <ExerciseTrends patientId={patient.id} />
         </div>
 
-        <aside aria-label="Plan and notes" className="flex min-w-0 flex-col gap-8">
-          <section aria-labelledby="plan-heading" className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="plan-heading" className="text-xl font-bold">
-                Plan for today ({formatDay(plan.today)})
-              </h2>
+        <aside aria-label="Plan and notes" className="flex min-w-0 flex-col gap-6 xl:row-span-2 xl:grid xl:grid-rows-subgrid">
+          <Panel
+            id="plan-heading"
+            title={`Plan for today (${formatDay(plan.today)})`}
+            action={
               <Link
                 to={`/clinician/patients/${patient.id}/plan`}
                 className="inline-flex min-h-11 items-center rounded-control bg-mint px-4 font-bold text-ground no-underline hover:bg-mint-deep"
               >
                 Change plan
               </Link>
-            </div>
+            }
+          >
             <PlanTable items={plan.current} empty="Nothing planned today." />
             {plan.upcoming.length > 0 && (
               <>
-                <h3 className="mt-2 font-bold">Starting later</h3>
+                <h3 className="text-sm font-bold text-ink-soft">Starting later</h3>
                 <PlanTable items={plan.upcoming} showStart />
               </>
             )}
             <PlanHistory changes={planHistory} />
-          </section>
+          </Panel>
 
           <Notes patientId={patient.id} firstName={patient.firstName} notes={notes} onAdded={noteAdded} />
         </aside>
       </div>
 
-      <details className="group rounded-control border-2 border-ink/15">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 text-xl font-bold [&::-webkit-details-marker]:hidden">
-          <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">▸</span>
+      {/* Full width, below the plan and notes: one exercise per row, so the charts and tables have room. */}
+      <div className={CARD}>
+        <ExerciseTrends patientId={patient.id} />
+      </div>
+
+      <details className={`group ${CARD} p-0`}>
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 py-3 text-lg font-bold [&::-webkit-details-marker]:hidden">
+          <span aria-hidden="true" className="inline-block text-ink-soft transition-transform group-open:rotate-90">▸</span>
           Records: first session in clinic, programme and access history
         </summary>
-        <div className="flex flex-col gap-8 p-4 pt-2">
+        <div className="flex flex-col gap-8 border-t border-ink/15 p-5">
           {!baselineNeeded && baselineSection}
           <Programme
             patient={patient}
@@ -223,11 +226,34 @@ export default function PatientDetail() {
   );
 }
 
+// One visual language for every block on the page: a quiet card, a bold heading with its action on the
+// right, and any caveats as a small footnote rather than a paragraph in the way.
+const CARD = "rounded-xl border border-ink/15 bg-white/70 p-5";
+const HEAD_ROW = "border-b border-ink/25";
+const TH = "px-3 py-2 text-sm font-bold text-ink-soft";
+// Recent exercises and Notes sit side by side at this height on wide screens; their lists scroll inside.
+const PAIRED = "xl:h-[36rem]";
+
+function Panel({ id, title, action, footnote, className = "", children }) {
+  return (
+    <section aria-labelledby={id} className={`flex min-h-0 flex-col gap-4 ${CARD} ${className}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id={id} className="text-lg font-bold">
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children}
+      {footnote && <p className="text-sm text-ink-soft">{footnote}</p>}
+    </section>
+  );
+}
+
 /** Who to call, at the top of the page (most needed when an unwell report is open). */
 function EmergencyContact({ contact }) {
   return (
-    <section aria-labelledby="contact-heading" className="flex flex-col gap-1 rounded-control border-2 border-ink/15 px-4 py-3">
-      <h2 id="contact-heading" className="font-bold">
+    <section aria-labelledby="contact-heading" className="flex flex-col gap-0.5 rounded-lg border border-ink/15 bg-white/70 px-4 py-3">
+      <h2 id="contact-heading" className="text-sm font-bold text-ink-soft">
         Emergency contact
       </h2>
       {contact ? (
@@ -264,12 +290,12 @@ function AtAGlance({ progress, recentResults }) {
   ];
   return (
     <section aria-label="At a glance">
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="grid overflow-hidden rounded-xl border border-ink/15 bg-white/70 sm:grid-cols-2 xl:grid-cols-4">
         {tiles.map(([label, value, detail]) => (
-          <div key={label} className="rounded-control border-2 border-ink/15 px-4 py-3">
-            <dt className="font-bold text-ink-soft">{label}</dt>
-            <dd className="tabular text-[1.75rem] font-bold leading-tight">{value}</dd>
-            <dd className="text-ink-soft">{detail}</dd>
+          <div key={label} className="flex flex-col gap-0.5 border-ink/15 px-5 py-4 [&:not(:first-child)]:border-t sm:[&:nth-child(2)]:border-t-0 sm:[&:nth-child(even)]:border-l xl:[&:not(:first-child)]:border-t-0 xl:[&:not(:first-child)]:border-l">
+            <dt className="text-sm font-bold text-ink-soft">{label}</dt>
+            <dd className="tabular text-2xl font-bold leading-tight">{value}</dd>
+            <dd className="text-sm text-ink-soft">{detail}</dd>
           </div>
         ))}
       </dl>
@@ -291,7 +317,7 @@ function Baselines({ patientId, firstName, baselines, onApproved }) {
   const needed = baselines.filter((b) => b.status === "needed").length;
   return (
     <section aria-labelledby="baselines-heading" className="flex flex-col gap-3">
-      <h2 id="baselines-heading" className="text-xl font-bold">
+      <h2 id="baselines-heading" className="text-lg font-bold">
         First session in clinic
       </h2>
       <p className="max-w-3xl">
@@ -384,7 +410,7 @@ function BaselineRow({ patientId, entry, onApproved }) {
             value={note}
             maxLength={1000}
             onChange={(e) => setNote(e.target.value)}
-            className="min-h-11 rounded-control border-2 border-ink px-3"
+            className={`min-h-11 rounded-lg border-2 border-ink/40 bg-ground px-3`}
           />
           {error && (
             <p role="alert" className="font-bold">
@@ -412,7 +438,7 @@ function ResultRow({ result: r }) {
   const summary = r.liveSummary;
   return (
     <Fragment>
-      <tr className={open ? "" : "border-b border-ink/15"}>
+      <tr className={open ? "" : "border-b border-ink/10"}>
         <td className="px-3 py-2">{formatDateTime(r.savedAt)}</td>
         <td className="px-3 py-2">{exerciseName(r.exerciseId)}</td>
         <td className="tabular px-3 py-2">
@@ -428,7 +454,7 @@ function ResultRow({ result: r }) {
               aria-expanded={open}
               aria-controls={detailsId}
               onClick={() => setOpen((o) => !o)}
-              className="ml-2 min-h-11 font-bold text-mint underline underline-offset-4"
+              className="ml-2 min-h-11 text-sm font-bold text-mint underline underline-offset-4"
             >
               {open ? "Hide session" : "Show session"}
             </button>
@@ -570,18 +596,18 @@ function PlanTable({ items, empty, showStart }) {
   return (
     <table className="w-full border-collapse text-left">
       <thead>
-        <tr className="border-b-2 border-ink">
-          <th scope="col" className="px-3 py-2 font-bold">#</th>
-          <th scope="col" className="px-3 py-2 font-bold">Exercise</th>
-          <th scope="col" className="px-3 py-2 font-bold">Prescription</th>
-          <th scope="col" className="px-3 py-2 font-bold">Minutes</th>
-          {showStart && <th scope="col" className="px-3 py-2 font-bold">Starts</th>}
+        <tr className={HEAD_ROW}>
+          <th scope="col" className={TH}>#</th>
+          <th scope="col" className={TH}>Exercise</th>
+          <th scope="col" className={TH}>Prescription</th>
+          <th scope="col" className={TH}>Min</th>
+          {showStart && <th scope="col" className={TH}>Starts</th>}
         </tr>
       </thead>
       <tbody>
         {items.map((item, index) => (
-          <tr key={item.id} className="border-b border-ink/15">
-            <td className="tabular px-3 py-2">{index + 1}</td>
+          <tr key={item.id} className="border-b border-ink/10 last:border-b-0">
+            <td className="tabular px-3 py-2 text-ink-soft">{index + 1}</td>
             <td className="px-3 py-2">{exerciseName(item.exerciseId)}</td>
             <td className="px-3 py-2">{describeForClinician(getExercise(item.exerciseId), item) || JSON.stringify(item.target)}</td>
             <td className="tabular px-3 py-2">{item.minutes}</td>
@@ -621,17 +647,14 @@ function Notes({ patientId, firstName, notes, onAdded }) {
   }
 
   return (
-    <section aria-labelledby="notes-heading" className="flex flex-col gap-3">
-      <h2 id="notes-heading" className="text-xl font-bold">
+    <section aria-labelledby="notes-heading" className={`flex min-h-0 flex-col gap-4 ${CARD} ${PAIRED}`}>
+      <h2 id="notes-heading" className="text-lg font-bold">
         Notes
       </h2>
-      <form onSubmit={save} noValidate className="flex max-w-3xl flex-col gap-2">
-        <label htmlFor={`${id}-body`} className="font-bold">
+      <form onSubmit={save} noValidate className="flex max-w-3xl shrink-0 flex-col gap-2">
+        <label htmlFor={`${id}-body`} className="text-sm font-bold">
           Add a note about {firstName}
         </label>
-        <p id={`${id}-hint`} className="text-ink-soft">
-          Notes can’t be edited or deleted. To correct one, add a new note.
-        </p>
         <textarea
           id={`${id}-body`}
           rows={3}
@@ -640,30 +663,34 @@ function Notes({ patientId, firstName, notes, onAdded }) {
           onChange={(event) => setBody(event.target.value)}
           aria-invalid={error ? true : undefined}
           aria-describedby={`${id}-hint ${id}-count${error ? ` ${id}-error` : ""}`}
-          className="rounded-control border-2 border-ink bg-ground p-3"
+          className={`rounded-lg border-2 border-ink/40 bg-ground p-3`}
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SmallButton type="submit" variant="primary" disabled={saving}>
             {saving ? "Saving…" : "Save note"}
           </SmallButton>
-          <span id={`${id}-count`} className="tabular text-ink-soft">
+          <span id={`${id}-count`} className="tabular text-sm text-ink-soft">
             {body.length} of {NOTE_MAX} characters
           </span>
         </div>
+        <p id={`${id}-hint`} className="text-sm text-ink-soft">
+          Notes can’t be edited or deleted. To correct one, add a new note.
+        </p>
         {error && (
           <p id={`${id}-error`} role="alert" className="font-bold">
             {error}
           </p>
         )}
-        <p aria-live="polite" className="font-bold">{saved}</p>
+        <p aria-live="polite" className="text-sm font-bold empty:hidden">{saved}</p>
       </form>
       {notes.length === 0 ? (
         <p className="text-ink-soft">No notes yet.</p>
       ) : (
-        <ol aria-label="Notes, newest first" className="flex max-w-3xl flex-col divide-y divide-ink/15">
+        <ol aria-label="Notes, newest first" tabIndex={0}
+          className={`-mx-5 flex max-h-[24rem] min-h-0 max-w-3xl flex-1 flex-col divide-y divide-ink/15 overflow-y-auto border-t border-ink/15 px-5 xl:max-h-none ${SCROLL_FOCUS}`}>
           {notes.map((note) => (
             <li key={note.id} className="py-3">
-              <p className="text-ink-soft">
+              <p className="text-sm text-ink-soft">
                 <span className="font-bold text-ink">{note.author?.firstName ?? "A former clinician"}</span> ·{" "}
                 {formatDateTime(note.createdAt)}
               </p>
@@ -678,13 +705,13 @@ function Notes({ patientId, firstName, notes, onAdded }) {
 
 /** Who changed the plan, when, from which day, and to what. */
 function PlanHistory({ changes }) {
-  if (!changes.length) return <p className="text-ink-soft">No plan changes recorded yet.</p>;
+  if (!changes.length) return <p className="text-sm text-ink-soft">No plan changes recorded yet.</p>;
   return (
     <details>
-      <summary className="min-h-11 cursor-pointer py-2 font-bold text-mint">Plan history ({changes.length})</summary>
+      <summary className="cursor-pointer py-1 text-sm font-bold text-mint">Plan history ({changes.length})</summary>
       <ol className="mt-1 flex max-w-3xl flex-col divide-y divide-ink/15">
         {changes.map((change) => (
-          <li key={change.id} className="py-2">
+          <li key={change.id} className="py-2 text-sm">
             <p>
               <span className="font-bold">{formatDateTime(change.createdAt)}</span> ·{" "}
               {change.author?.firstName ?? "A former clinician"} · from {formatDay(change.startDate)}
@@ -729,9 +756,9 @@ function UnwellReports({ patientId, reports, onAcknowledged }) {
   return (
     <section
       aria-labelledby="unwell-heading"
-      className={`rounded-control border-2 p-4 ${waiting ? "border-vermilion" : "border-ink/20"}`}
+      className={`rounded-xl border bg-white/70 p-5 ${waiting ? "border-2 border-vermilion" : "border-ink/15"}`}
     >
-      <h2 id="unwell-heading" className={`text-xl font-bold ${waiting ? "text-vermilion" : ""}`}>
+      <h2 id="unwell-heading" className={`text-lg font-bold ${waiting ? "text-vermilion" : ""}`}>
         Felt unwell ({reports.length}){waiting ? ` · ${waiting} to acknowledge` : ""}
       </h2>
       <ul className="mt-3 flex flex-col divide-y divide-ink/15">
@@ -759,8 +786,8 @@ function UnwellReports({ patientId, reports, onAcknowledged }) {
           </li>
         ))}
       </ul>
-      <p aria-live="polite" className="mt-2 font-bold">{message}</p>
-      <p className="mt-1 text-ink-soft">
+      <p aria-live="polite" className="mt-2 font-bold empty:hidden">{message}</p>
+      <p className="mt-2 text-sm text-ink-soft">
         The patient was shown their emergency contact and when to call 911. Alerts go to your alert email, and
         to the emergency contact by text if the patient agreed.
       </p>
@@ -802,7 +829,7 @@ function AdherenceChart({ days }) {
   const y = (v) => top + plotH - (v / max) * plotH;
   const ticks = Array.from({ length: max + 1 }, (_, i) => i).filter((v) => max <= 6 || v % 2 === 0);
   return (
-    <figure className="max-w-4xl">
+    <figure>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="chart-title" className="w-full">
         <title id="chart-title">Exercises planned and done each day for the last {days.length} days</title>
         {ticks.map((v) => (
@@ -838,7 +865,7 @@ function AdherenceChart({ days }) {
         })}
         <line x1={left} x2={W - 8} y1={y(0)} y2={y(0)} stroke="currentColor" strokeOpacity="0.5" />
       </svg>
-      <figcaption className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-ink-soft">
+      <figcaption className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-soft">
         <span><span aria-hidden="true" className="mr-1 inline-block size-3 border-2 border-ink-soft align-middle" /> Planned</span>
         <span><span aria-hidden="true" className="mr-1 inline-block size-3 bg-mint align-middle" /> Done</span>
         <span><span aria-hidden="true" className="mr-1 font-bold text-vermilion">!</span> Felt unwell that day</span>
@@ -852,10 +879,10 @@ function DayTable({ days }) {
   return (
     <div className="max-h-96 overflow-y-auto">
       <table className="mt-2 w-full max-w-xl border-collapse text-left">
-        <thead className="sticky top-0 bg-ground">
-          <tr className="border-b-2 border-ink">
+        <thead className="sticky top-0 bg-white">
+          <tr className={HEAD_ROW}>
             {["Day", "Planned", "Done", "Extra", "Felt unwell"].map((label) => (
-              <th key={label} scope="col" className="px-3 py-2 font-bold">{label}</th>
+              <th key={label} scope="col" className={TH}>{label}</th>
             ))}
           </tr>
         </thead>
@@ -907,31 +934,40 @@ function BirthYear({ patient, onSaved }) {
 
   if (!editing) {
     return (
-      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="inline-flex flex-wrap items-center gap-x-2">
         {known ? (
-          <span><span className="font-bold">About {patient.age}</span> (born {patient.birthYear})</span>
+          <span><span className="font-bold text-ink">About {patient.age}</span> (born {patient.birthYear})</span>
         ) : (
-          <span className="text-ink-soft">Year of birth not given</span>
+          <span>Year of birth not given</span>
         )}
-        <SmallButton onClick={() => (setDraft(known ? String(patient.birthYear) : ""), setError(""), setEditing(true))}
-          aria-label={known ? `Change ${patient.firstName}’s year of birth` : `Add ${patient.firstName}’s year of birth`}>
+        <button type="button" onClick={() => (setDraft(known ? String(patient.birthYear) : ""), setError(""), setEditing(true))}
+          aria-label={known ? `Change ${patient.firstName}’s year of birth` : `Add ${patient.firstName}’s year of birth`}
+          className="min-h-6 font-bold text-mint underline underline-offset-4">
           {known ? "Change" : "Add"}
-        </SmallButton>
-      </p>
+        </button>
+      </span>
     );
   }
+  // Edited in place on the header line: same height as the text around it, Save and Cancel beside the field.
   return (
-    <form onSubmit={save} noValidate className="mt-2 flex flex-wrap items-end gap-2">
-      <label className="flex flex-col gap-1 font-bold">
+    <form onSubmit={save} noValidate className="inline-flex flex-wrap items-center gap-2 text-ink">
+      <label htmlFor={id} className="font-bold">
         Year of birth
-        <input id={id} type="text" inputMode="numeric" maxLength={4} autoFocus value={draft}
-          onChange={(event) => setDraft(event.target.value)} aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
-          className="tabular min-h-11 w-28 rounded-control border-2 border-ink bg-ground px-2 font-normal" />
       </label>
-      <SmallButton type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</SmallButton>
-      <SmallButton onClick={() => setEditing(false)}>Cancel</SmallButton>
-      {error && <p id={`${id}-error`} className="basis-full font-bold">{error}</p>}
+      <input id={id} type="text" inputMode="numeric" maxLength={4} autoFocus value={draft} placeholder="1948"
+        onChange={(event) => setDraft(event.target.value)} aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onKeyDown={(event) => event.key === "Escape" && setEditing(false)}
+        className={`tabular h-9 w-20 rounded-md border-2 border-ink/40 bg-ground px-2 text-base`} />
+      <button type="submit" disabled={busy}
+        className="h-9 rounded-md bg-mint px-3 font-bold text-ground hover:bg-mint-deep disabled:cursor-not-allowed disabled:opacity-60">
+        {busy ? "Saving…" : "Save"}
+      </button>
+      <button type="button" onClick={() => setEditing(false)}
+        className="h-9 rounded-md border border-ink/30 px-3 font-bold hover:bg-ground-deep">
+        Cancel
+      </button>
+      {error && <span id={`${id}-error`} role="alert" className="font-bold text-vermilion">{error}</span>}
     </form>
   );
 }

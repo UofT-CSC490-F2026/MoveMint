@@ -20,9 +20,9 @@ def clock(monkeypatch):
     return state
 
 
-def make_patient(db, clinician, name, *, plan=True, contact=False, introduced=True):
+def make_patient(db, clinician, name, *, plan=True, contact=False, introduced=True, joined_days_ago=60):
     user = models.User(role="patient", first_name=name, cognito_sub=f"sub-{name.lower()}",
-                       participant_id=f"p{uuid.uuid4().hex[:16]}")
+                       participant_id=f"p{uuid.uuid4().hex[:16]}", created_at=NOW - timedelta(days=joined_days_ago))
     db.add(user)
     db.flush()
     db.add(models.Patient(user_id=user.id, clinician_id=clinician.id if clinician else None,
@@ -77,6 +77,19 @@ def test_list_sorted_by_who_needs_attention(clinician_client, clinician, db, clo
     low_row = next(p for p in body["patients"] if p["firstName"] == "Low")
     assert low_row["last7Days"] == {"planned": 14, "done": 1, "adherence": 0.071, "activeDays": 1, "unwellReports": 0}
     assert next(p for p in body["patients"] if p["firstName"] == "Quiet")["lastActivityAt"] is None
+
+
+def test_new_patients_tagged_new_without_adherence_reasons_for_a_month(clinician_client, clinician, db, clock):
+    fresh = make_patient(db, clinician, "Fresh", joined_days_ago=10)  # nothing done: would be no_activity
+    starting = make_patient(db, clinician, "Starting", joined_days_ago=29)
+    done(db, starting, items(db, starting)[0], NOW - timedelta(days=1))  # 1 of 14: would be low_adherence
+    settled = make_patient(db, clinician, "Settled", joined_days_ago=31)
+    done(db, settled, items(db, settled)[0], NOW - timedelta(days=1))
+    rows = {p["firstName"]: p["reasons"] for p in clinician_client.get("/api/patients").json()["patients"]}
+    assert rows == {"Fresh": ["new"], "Starting": ["new"], "Settled": ["low_adherence"]}
+    db.add(models.UnwellReport(patient_id=fresh.id, reported_at=NOW - timedelta(hours=2)))
+    db.commit()
+    assert clinician_client.get(f"/api/patients/{fresh.id}").json()["reasons"] == ["unwell", "new"]
 
 
 def test_only_own_patients(app, clinician_client, clinician, db, bearer, clock):

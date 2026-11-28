@@ -11,6 +11,7 @@ export const REASONS = {
   no_activity: { label: "No activity", detail: "Has a plan but did nothing in the last 7 days", urgent: true },
   low_adherence: { label: "Low adherence", detail: "Did under half of the planned exercises in the last 7 days" },
   no_plan: { label: "No plan", detail: "Nothing is planned for today" },
+  new: { label: "New", detail: "Joined in the last 30 days. Adherence flags start after their first month", info: true },
 };
 
 /** unacknowledged: how many unwell reports still need acknowledging (shown on the "Felt unwell" flag). */
@@ -26,7 +27,7 @@ export function Flags({ reasons, unacknowledged = 0 }) {
             title={info.detail}
             className={[
               "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 px-3 py-0.5 text-base font-bold",
-              info.urgent ? "border-vermilion text-vermilion" : "border-ink-soft text-ink",
+              info.urgent ? "border-vermilion text-vermilion" : info.info ? "border-mint bg-mint-pale text-mint" : "border-ink-soft text-ink",
             ].join(" ")}
           >
             {info.urgent && <AlertIcon className="size-5 shrink-0" />}
@@ -40,6 +41,9 @@ export function Flags({ reasons, unacknowledged = 0 }) {
     </ul>
   );
 }
+
+/** Focus for a scrollable region (focusable so the keyboard can scroll it): a thin mint outline, like text fields (index.css). */
+export const SCROLL_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-mint";
 
 const DATE = { year: "numeric", month: "short", day: "numeric" };
 const DATE_TIME = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };

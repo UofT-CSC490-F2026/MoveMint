@@ -123,7 +123,8 @@ export default function AppShell({ children, nav = "patient" }) {
   const width = clinician ? "max-w-7xl" : "max-w-6xl";
   return (
     <FullScreenContext.Provider value={setFullScreen}>
-      <div className={`flex flex-col ${fullScreen ? "h-dvh" : "min-h-dvh"}`}>
+      {/* data-audience lets index.css give clinician screens a lighter focus ring than the patient app. */}
+      <div data-audience={clinician ? "clinician" : undefined} className={`flex flex-col ${fullScreen ? "h-dvh" : "min-h-dvh"}`}>
         <a
           href="#main"
           className="sr-only z-50 rounded-control bg-ink px-6 py-4 text-ground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
