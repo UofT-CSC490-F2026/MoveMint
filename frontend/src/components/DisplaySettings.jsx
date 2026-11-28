@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { saveDisplaySettings } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
+import Heading from "./Heading.jsx";
 import { CheckIcon } from "./Icons.jsx";
 import { CONTRASTS, TEXT_SIZES, effectiveCameraLayout, effectiveContrast, readDisplay, saveDisplay } from "../lib/display.js";
 import { LAYOUT_LABELS, LAYOUT_ORDER, LayoutPicture } from "./session/CameraLayoutChoice.jsx";
@@ -36,9 +37,9 @@ export default function DisplaySettings({ camera = false }) {
   return (
     <section aria-labelledby="display-heading" className="flex flex-col gap-6">
       <div>
-        <h2 id="display-heading" className="text-title font-bold">
+        <Heading id="display-heading">
           {camera ? "Text size, colours and camera view" : "Text size and colours"}
-        </h2>
+        </Heading>
         <p className="mt-2 text-lead text-ink-soft [text-wrap:pretty]">
           Changes show straight away.{" "}
           {status === "signedIn" ? "They are saved to your account, so they follow you to other computers." : "They are kept on this computer."}

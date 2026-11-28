@@ -1,21 +1,30 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { getEmergencyContact, removeEmergencyContact, saveEmergencyContact } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import Button from "../components/Button.jsx";
 import { CheckIcon, PhoneIcon } from "../components/Icons.jsx";
 import TextField, { FormError } from "../components/TextField.jsx";
 
+/** What Settings and Help say after a save here (passed as location state `saved`). */
+export const CONTACT_SAVED = {
+  contact: "Saved. This is who we will show when you feel unwell.",
+  removed: "Your emergency contact was removed.",
+};
+
 const PHONE = /^[0-9+()\-.\s]{7,32}$/;
 const digits = (value) => (value.match(/\d/g) ?? []).length;
 
 /**
- * Who to call when exercise doesn't go well. Shown on the "I feel unwell" screen and on Help.
+ * Who to call when exercise doesn't go well. Shown on the "I feel unwell" screen, in Settings and on Help.
+ * Opened from Settings (the default) or Help, and goes back there when done.
  * Matches the backend's rules: a name, and a phone number of 7 to 15 digits. The patient can also agree
  * that this person gets a text when they say they feel unwell (off until they choose it).
  */
 export default function EmergencyContact() {
   const navigate = useNavigate();
+  const fromHelp = useLocation().state?.from === "/help";
+  const back = fromHelp ? "/help" : "/settings#safety";
   const [status, setStatus] = useState("loading"); // loading | ready | error
   const [hasContact, setHasContact] = useState(false);
   const [values, setValues] = useState({ name: "", phone: "", relationship: "", textWhenUnwell: false });
@@ -58,7 +67,7 @@ export default function EmergencyContact() {
     try {
       await saveEmergencyContact({ name: values.name.trim(), phone, relationship: values.relationship.trim() || null,
         textWhenUnwell: values.textWhenUnwell });
-      navigate("/help", { state: { saved: "contact" } });
+      navigate(back, { state: { saved: "contact" } });
     } catch {
       setErrors({ form: "We couldn't save this. Check that your internet is on, then try again." });
       setBusy(false);
@@ -69,7 +78,7 @@ export default function EmergencyContact() {
     setBusy(true);
     try {
       await removeEmergencyContact();
-      navigate("/help", { state: { saved: "removed" } });
+      navigate(back, { state: { saved: "removed" } });
     } catch {
       setErrors({ form: "We couldn't remove this. Check that your internet is on, then try again." });
       setBusy(false);
@@ -160,8 +169,8 @@ export default function EmergencyContact() {
         <Button type="submit" size="hero" disabled={busy} className="sm:min-w-[20rem]">
           {busy ? "Saving…" : "Save"}
         </Button>
-        <Button to="/help" variant="secondary">
-          Back to Help
+        <Button to={back} variant="secondary">
+          {fromHelp ? "Back to Help" : "Back to Settings"}
         </Button>
       </div>
 

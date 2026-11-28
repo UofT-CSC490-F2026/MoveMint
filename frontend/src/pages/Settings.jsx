@@ -5,7 +5,11 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import { AlertEmailSection, BirthYearSection, EmailSection, NameSection } from "../components/AccountSettings.jsx";
 import Button from "../components/Button.jsx";
 import DisplaySettings from "../components/DisplaySettings.jsx";
+import EmergencyContactSection from "../components/EmergencyContactSection.jsx";
+import Heading, { HeadingLevel } from "../components/Heading.jsx";
 import ReminderSettings from "../components/ReminderSettings.jsx";
+import { Notice } from "../components/TextField.jsx";
+import { CONTACT_SAVED } from "./EmergencyContact.jsx";
 
 // Canada's zones, by the city people know. Anything else (from the browser) is named by its city.
 const ZONES = [
@@ -21,64 +25,194 @@ const city = (zone) => zone.split("/").at(-1).replaceAll("_", " ");
 const zoneName = (zone) => ZONES.find(([id]) => id === zone)?.[1] ?? `${city(zone)} time`;
 
 /**
- * Settings for the signed-in person. Patients: reminder, text size, colours and camera view, time zone, name, year of
- * birth, email, their information, sign out. Clinicians: where unwell alerts go, name, email, time zone,
- * text size, sign out. There are no passwords: everyone signs in with a code sent to their email.
- * Help stays for help: what to do if unwell, and who to call.
+ * Settings for the signed-in person, in groups with a list of them at the top ("On this page").
+ * Patients: their exercises (reminder, time zone), safety (emergency contact), how MoveMint looks, about
+ * them (name, year of birth, email), privacy (their information), sign out. Clinicians: alerts (alert
+ * email, time zone), about them (name, email), how MoveMint looks, sign out. There are no passwords:
+ * everyone signs in with a code sent to their email. Help stays for help: what to do if unwell, and who to call.
  */
 export default function Settings() {
   const { user, signOut } = useAuth();
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
 
-  // A link to one section (e.g. /settings#birth-year from Today) scrolls to it once it's there.
+  // A link to one part (e.g. /settings#birth-year from Today, #safety after saving the contact) scrolls to it
+  // once it's there.
   useEffect(() => {
     if (!hash) return undefined;
-    const timer = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: "start" }), 400);
+    const timer = setTimeout(() => goTo(hash.slice(1)), 400);
     return () => clearTimeout(timer);
   }, [hash]);
   const patient = user.role === "patient";
 
-  return (
-    <section className="flex max-w-3xl flex-col gap-10">
-      <header>
-        <h1 className="text-display font-bold tracking-[-0.02em]">Settings</h1>
-      </header>
-
-      {patient ? (
-        <>
-          <ReminderSettings />
-          <DisplaySettings camera />
-          <TimeZoneSection />
-          <NameSection />
-          <BirthYearSection />
-          <EmailSection />
-          <YourInformation />
-        </>
-      ) : (
-        <>
-          <AlertEmailSection />
-          <NameSection />
-          <EmailSection />
-          <TimeZoneSection clinician />
-          <DisplaySettings />
-        </>
-      )}
-
-      <section aria-labelledby="account-heading" className="border-t-2 border-ink/15 pt-8">
-        <h2 id="account-heading" className="text-title font-bold">
-          Sign out
-        </h2>
-        <p className="mt-3 text-lead text-ink-soft">
+  const signOutGroup = {
+    id: "sign-out",
+    title: "Sign out",
+    body: (
+      <>
+        <p className="text-lead text-ink-soft">
           You are signed in as {user.firstName}. On a shared computer, sign out when you are done.
         </p>
-        <Button variant="secondary" className="mt-6" onClick={() => signOut()}>
+        <Button variant="secondary" className="self-start" onClick={() => signOut()}>
           Sign out
         </Button>
-      </section>
+      </>
+    ),
+  };
+  const groups = patient
+    ? [
+        { id: "exercises", title: "Your exercises", body: <><ReminderSettings /><TimeZoneSection /></> },
+        {
+          id: "safety",
+          title: "Safety",
+          body: (
+            <>
+              <Notice>{CONTACT_SAVED[state?.saved]}</Notice>
+              <EmergencyContactSection />
+            </>
+          ),
+        },
+        { id: "display", title: "How MoveMint looks", body: <DisplaySettings camera /> },
+        { id: "about-you", title: "About you", body: <><NameSection /><BirthYearSection /><EmailSection /></> },
+        { id: "privacy", title: "Privacy", body: <YourInformation /> },
+        signOutGroup,
+      ]
+    : [
+        { id: "alerts", title: "Alerts", body: <><AlertEmailSection /><TimeZoneSection clinician /></> },
+        { id: "about-you", title: "About you", body: <><NameSection /><EmailSection /></> },
+        { id: "display", title: "How MoveMint looks", body: <DisplaySettings /> },
+        signOutGroup,
+      ];
 
-      <Button to={patient ? "/" : "/clinician/patients"} variant="secondary" className="self-start">
-        {patient ? "Back to Today" : "Back to Patients"}
-      </Button>
+  return (
+    <section className="flex flex-col gap-8">
+      <h1 id="group-top" tabIndex={-1} className="scroll-mt-6 text-display font-bold tracking-[-0.02em] outline-none">
+        Settings
+      </h1>
+
+      {/* Wide screens: the list sits beside the settings and stays in view. Narrower: it's at the top. */}
+      <div className="flex flex-col gap-14 lg:grid lg:grid-cols-[17rem_minmax(0,48rem)] lg:items-start lg:gap-12">
+        <Contents groups={groups} />
+        <div className="flex flex-col gap-14">
+          {groups.map(({ id, title, body }) => (
+            <Group key={id} id={id} title={title}>
+              {body}
+            </Group>
+          ))}
+
+          <Button to={patient ? "/" : "/clinician/patients"} variant="secondary" className="self-start">
+            {patient ? "Back to Today" : "Back to Patients"}
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The group being read: the last one whose top has scrolled past the top third of the window. */
+function useCurrentGroup(ids) {
+  const [current, setCurrent] = useState(ids[0]);
+  const key = ids.join(" ");
+  useEffect(() => {
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const line = window.innerHeight / 3;
+      let found = ids[0];
+      for (const id of ids) {
+        const top = document.getElementById(id)?.getBoundingClientRect().top;
+        if (top !== undefined && top <= line) found = id;
+      }
+      // At the very bottom, the last group can't scroll up far enough, so count it as current.
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) found = ids.at(-1);
+      setCurrent(found);
+    };
+    const onScroll = () => (frame ||= requestAnimationFrame(check));
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return [current, setCurrent];
+}
+
+/** Scroll to a group (or any section with that id) and, for a group, move focus to its heading. */
+function goTo(id) {
+  const heading = document.getElementById(`group-${id}`);
+  (heading ?? document.getElementById(id))?.scrollIntoView?.({ block: "start" });
+  if (heading?.hasAttribute("tabindex")) heading.focus({ preventScroll: true });
+}
+const jump = (id) => (event) => {
+  event.preventDefault();
+  goTo(id);
+};
+
+/**
+ * The list of groups, as large links: at the top on narrow screens, a sticky column on wide ones, marking the
+ * group being read. Real links, so they also work opened in a new tab.
+ */
+function Contents({ groups }) {
+  const [current, setCurrent] = useCurrentGroup(groups.map(({ id }) => id));
+  return (
+    <nav
+      aria-labelledby="contents-heading"
+      className={[
+        "rounded-control border-4 border-ink/15 p-6",
+        "lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:border-0 lg:p-0",
+      ].join(" ")}
+    >
+      <h2 id="contents-heading" className="text-lead font-bold">
+        On this page
+      </h2>
+      <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+        {groups.map(({ id, title }) => {
+          const here = id === current;
+          return (
+            <li key={id}>
+              <a
+                href={`#${id}`}
+                onClick={(event) => (setCurrent(id), jump(id)(event))}
+                aria-current={here ? "location" : undefined}
+                className={[
+                  "flex min-h-16 items-center rounded-control border-4 px-5 text-lead font-bold text-ink no-underline",
+                  here ? "lg:border-mint lg:bg-mint-pale" : "",
+                  "border-ink bg-ground hover:bg-ground-deep",
+                ].join(" ")}
+              >
+                {title}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** One group of settings. Its sections' headings become h3, under the group's h2. */
+function Group({ id, title, children }) {
+  return (
+    <section id={id} aria-labelledby={`group-${id}`} className="flex flex-col gap-10 border-t-4 border-mint pt-8">
+      <h2
+        id={`group-${id}`}
+        tabIndex={-1}
+        className="scroll-mt-6 text-[2.5rem] leading-tight font-bold tracking-[-0.01em] outline-none"
+      >
+        {title}
+      </h2>
+      <div className="flex flex-col gap-10">
+        <HeadingLevel level={3}>{children}</HeadingLevel>
+      </div>
+      {/* Wide screens keep the list in view, so this is only for narrower ones. */}
+      <a
+        href="#top"
+        onClick={jump("top")}
+        className="inline-flex min-h-14 items-center self-start text-lead font-bold text-ink underline underline-offset-4 lg:hidden"
+      >
+        Back to the top
+      </a>
     </section>
   );
 }
@@ -123,9 +257,9 @@ function TimeZoneSection({ clinician = false }) {
   const options = [...extra.map((id) => [id, zoneName(id)]), ...ZONES];
   return (
     <section aria-labelledby="zone-heading" className="flex flex-col gap-4">
-      <h2 id="zone-heading" className="text-title font-bold">
+      <Heading id="zone-heading">
         Your time zone
-      </h2>
+      </Heading>
       {status === "loading" && (
         <p aria-live="polite" aria-busy="true" className="text-lead text-ink-soft">
           Getting your time zone…
@@ -217,9 +351,9 @@ function YourInformation() {
 
   return (
     <section aria-labelledby="information-heading" className="flex flex-col gap-4">
-      <h2 id="information-heading" className="text-title font-bold">
+      <Heading id="information-heading">
         Your information
-      </h2>
+      </Heading>
       <p className="text-lead text-ink-soft [text-wrap:pretty]">
         Only you and your care team can see your information. Every look or change is written down.
       </p>

@@ -68,11 +68,12 @@ export default function App() {
         {/* Signed-in patients come here only with an emailed invite: joining another clinician. */}
         <Route path="/join" element={patient && hasInvite() ? <Join /> : only(["signedOut", "needsCode"], <Join />)} />
         <Route path="/help" element={<Help />} />
-        <Route path="/help/contact" element={patientOnly(<EmergencyContact />)} />
         <Route path="/settings" element={patient || clinician ? <Settings /> : <Navigate to={home} replace />} />
+        <Route path="/settings/contact" element={patientOnly(<EmergencyContact />)} />
         <Route path="/settings/history" element={patientOnly(<MyHistory />)} />
         <Route path="/settings/delete" element={patientOnly(<DeleteAccount />)} />
         {/* These lived under Help before Settings existed; keep old links working. */}
+        <Route path="/help/contact" element={<Navigate to="/settings/contact" replace />} />
         <Route path="/help/history" element={<Navigate to="/settings/history" replace />} />
         <Route path="/help/delete" element={<Navigate to="/settings/delete" replace />} />
         <Route path="/" element={patientOnly(<Today />)} />

@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { getEmergencyContact } from "../api/index.js";
 import Button from "./Button.jsx";
+import Heading from "./Heading.jsx";
 
 /**
  * The patient's emergency contact, with a phone link that works on phones and tablets.
- * editable: the Help page offers Change / Add; the session Help popup doesn't, because editing would
- * leave the exercise.
+ * Shown in Settings and on Help. editable: both offer Change / Add (the edit page returns to whichever
+ * page it came from); the session Help popup doesn't, because editing would leave the exercise.
  */
-export default function EmergencyContactSection({ editable = true, headingLevel = 2 }) {
+export default function EmergencyContactSection({ editable = true, headingLevel }) {
+  const location = useLocation();
   const [state, setState] = useState({ status: "loading", contact: null });
   useEffect(() => {
     let current = true;
@@ -20,11 +23,10 @@ export default function EmergencyContactSection({ editable = true, headingLevel 
     };
   }, []);
   const { status, contact } = state;
-  const Heading = `h${headingLevel}`;
 
   return (
     <section aria-labelledby="contact-heading" className="flex flex-col gap-4">
-      <Heading id="contact-heading" className="text-title font-bold">
+      <Heading id="contact-heading" level={headingLevel}>
         Your emergency contact
       </Heading>
       {status === "loading" && (
@@ -57,7 +59,7 @@ export default function EmergencyContactSection({ editable = true, headingLevel 
             </p>
           </div>
           {editable && (
-            <Button to="/help/contact" variant="secondary">
+            <Button to="/settings/contact" state={{ from: location.pathname }} variant="secondary">
               Change
             </Button>
           )}
@@ -68,10 +70,10 @@ export default function EmergencyContactSection({ editable = true, headingLevel 
           <p className="text-lead text-ink-soft [text-wrap:pretty]">
             {editable
               ? "You haven’t added anyone yet. Add a family member, friend or neighbour you would call if you don’t feel well."
-              : "You haven’t added anyone yet. After your exercise, you can add someone to call from the Help page."}
+              : "You haven’t added anyone yet. After your exercise, you can add someone to call in Settings."}
           </p>
           {editable && (
-            <Button to="/help/contact" variant="secondary">
+            <Button to="/settings/contact" state={{ from: location.pathname }} variant="secondary">
               Add someone to call
             </Button>
           )}

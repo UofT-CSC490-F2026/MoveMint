@@ -85,7 +85,7 @@ const SCREENS = [
   ["Today", "/", "mock-margaret", /Margaret/],
   ["Progress", "/progress", "mock-margaret", /progress/i],
   ["Help, signed in", "/help", "mock-margaret", "Help"],
-  ["Emergency contact", "/help/contact", "mock-margaret", /emergency contact|someone to call/i],
+  ["Emergency contact", "/settings/contact", "mock-margaret", /emergency contact|someone to call/i],
   ["Settings, patient", "/settings", "mock-margaret", "Settings"],
   ["Who has seen your information", "/settings/history", "mock-margaret", "Who has seen your information"],
   ["Delete account", "/settings/delete", "mock-margaret", "Delete your account"],

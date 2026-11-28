@@ -41,15 +41,20 @@ describe("emergency contact + Help", () => {
     expect(screen.getByText("Daniel (Neighbour)")).toBeInTheDocument();
   });
 
-  it("removing asks first, then Help offers to add someone", async () => {
+  it("from Settings: removing asks first, then Settings offers to add someone", async () => {
     const user = userEvent.setup();
-    await start("/help/contact");
+    await start("/settings");
+    await h1("Settings");
+    const safety = await screen.findByRole("region", { name: "Safety" }, T);
+    await user.click(await within(safety).findByRole("link", { name: "Change" }, T));
     await h1("Your emergency contact");
+    expect(screen.getByRole("link", { name: "Back to Settings" })).toHaveAttribute("href", "/settings#safety");
     await user.click(screen.getByRole("button", { name: "Remove this contact" }));
     const confirm = screen.getByRole("alertdialog");
     expect(confirm).toHaveTextContent("Remove Daniel?");
     await user.click(within(confirm).getByRole("button", { name: "Yes, remove" }));
-    await h1("Help");
+    await h1("Settings");
+    expect(screen.getByRole("status")).toHaveTextContent("Your emergency contact was removed.");
     expect(await screen.findByRole("link", { name: "Add someone to call" }, T)).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Add someone to call" }));
     expect(await h1("Add someone to call")).toBeInTheDocument();
@@ -214,7 +219,7 @@ describe("texting the emergency contact", () => {
     const { default: App } = await import("../src/App.jsx");
     const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
     const user = userEvent.setup();
-    render(<MemoryRouter initialEntries={["/help/contact"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/settings/contact"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     const box = await screen.findByRole("checkbox", { name: /Yes, text Daniel when I press “I feel unwell”/ }, { timeout: 5000 });
     expect(box).not.toBeChecked();
     expect(screen.getByText(/Margaret reported feeling unwell during their exercises at 10:05 a.m. Please check on Margaret./))

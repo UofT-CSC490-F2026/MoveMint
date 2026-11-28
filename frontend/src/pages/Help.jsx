@@ -4,12 +4,12 @@ import Button from "../components/Button.jsx";
 import DisplaySettings from "../components/DisplaySettings.jsx";
 import EmergencyContactSection from "../components/EmergencyContactSection.jsx";
 import { Notice } from "../components/TextField.jsx";
+import { CONTACT_SAVED } from "./EmergencyContact.jsx";
 
-const SAVED = { contact: "Saved. This is who we will show when you feel unwell.", removed: "Your emergency contact was removed." };
 
 /**
- * Open to everyone: what to do if unwell and, for patients, who to call. Account choices (text size,
- * reminders, email, sign out) are in Settings; Help points there. Before signing in, text size and
+ * Open to everyone: what to do if unwell and, for patients, who to call (also in Settings, where it's
+ * changed from either page). Account choices (text size, reminders, email, sign out) are in Settings; Help points there. Before signing in, text size and
  * colours are here, since Settings needs an account.
  */
 export default function Help() {
@@ -22,9 +22,9 @@ export default function Help() {
     <section className="flex max-w-3xl flex-col gap-10">
       <header>
         <h1 className="text-display font-bold tracking-[-0.02em]">Help</h1>
-        {SAVED[location.state?.saved] && (
+        {CONTACT_SAVED[location.state?.saved] && (
           <div className="mt-6">
-            <Notice>{SAVED[location.state.saved]}</Notice>
+            <Notice>{CONTACT_SAVED[location.state.saved]}</Notice>
           </div>
         )}
       </header>
@@ -57,7 +57,7 @@ export default function Help() {
           </h2>
           <p className="text-lead text-ink-soft [text-wrap:pretty]">
             {patient
-              ? "Text size, reminders, your time zone, your email and signing out are in Settings."
+              ? "Reminders, your emergency contact, text size, your time zone, your email and signing out are in Settings."
               : "Your alert email, the email you sign in with, text size and signing out are in Settings."}
           </p>
           <Button to="/settings" variant="secondary">
