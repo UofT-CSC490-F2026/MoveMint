@@ -12,7 +12,7 @@ import pyarrow as pa
 from .features import UP, angle, _prepare, compute_rep_features
 from .schema import MIN_VISIBILITY
 
-VERSION = "movement_v2"
+VERSION = "movement_v3"
 # name -> (readable label, unit, supporting MediaPipe joints)
 SPECS = {
     "standing_knee_deg": ("Knee angle at the standing endpoint", "deg", (23, 24, 25, 26, 27, 28)),
@@ -41,6 +41,10 @@ for side, hip, knee, ankle, shoulder, elbow, wrist, heel, toe in (
         ("heel_rise_norm", "heel-to-toe height increase from rep start", "foot lengths", (heel, toe)),
         ("arm_excursion_norm", "wrist excursion relative to shoulder", "torso lengths", (shoulder, wrist, 23, 24)),
         ("hand_thigh_distance_norm", "minimum wrist distance to thigh segment", "thigh lengths", (wrist, hip, knee)),
+        # Typical wrist position in the trunk's own frame, so leaning does not move it.
+        ("wrist_forward_norm", "median wrist position in front of the shoulder", "torso lengths", (shoulder, elbow, wrist, 11, 12, 23, 24)),
+        ("wrist_up_norm", "median wrist height relative to the shoulder", "torso lengths", (shoulder, elbow, wrist, 11, 12, 23, 24)),
+        ("wrist_out_norm", "median wrist position outward from the shoulder", "torso lengths", (shoulder, elbow, wrist, 11, 12, 23, 24)),
     ):
         SPECS[f"{side}_{suffix}"] = (f"{side.title()} {label}", unit, joints)
 FEATURES = tuple(SPECS)
@@ -117,6 +121,12 @@ def compute_movement_features(frames, start_ms, end_ms):
     lateral[:, 1] = 0
     lateral = lateral / norm(lateral)[:, None]
     forward = np.cross(UP, lateral)
+    # Trunk frame: up along hips->shoulders, lateral along the shoulder line.
+    trunk_up = trunk / norm(trunk)[:, None]
+    trunk_lateral = p[:, 12] - p[:, 11]
+    trunk_lateral = trunk_lateral - np.sum(trunk_lateral*trunk_up, axis=1)[:, None]*trunk_up
+    trunk_lateral = trunk_lateral / norm(trunk_lateral)[:, None]
+    trunk_forward = np.cross(trunk_up, trunk_lateral)
     knee_signals, hip_signals = [], []
     for side, h, k, a, s, w, heel, toe in (("left",23,25,27,11,15,29,31), ("right",24,26,28,12,16,30,32)):
         y = signal(angle(p[:,h], p[:,k], p[:,a]))
@@ -147,6 +157,11 @@ def compute_movement_features(frames, start_ms, end_ms):
         if excursion is not None:
             peak_i = peak(excursion)
             put(f"{side}_arm_excursion_norm", excursion[peak_i], peak_i)
+        outward = -1.0 if side == "left" else 1.0
+        for suffix, axis in (("forward", trunk_forward), ("up", trunk_up), ("out", outward*trunk_lateral)):
+            position = signal(np.sum(arm*axis, axis=1)/torso)
+            if position is not None:
+                put(f"{side}_wrist_{suffix}_norm", np.median(position))
         thigh = p[:,k]-p[:,h]
         alpha = np.clip(np.sum((p[:,w]-p[:,h])*thigh,axis=1)/(norm(thigh)**2),0,1)
         distance = signal(norm(p[:,w]-(p[:,h]+alpha[:,None]*thigh))/scale(norm(thigh)))
