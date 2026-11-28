@@ -2,7 +2,8 @@ import { useState } from "react";
 import { saveDisplaySettings } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { CheckIcon } from "./Icons.jsx";
-import { CONTRASTS, TEXT_SIZES, effectiveContrast, readDisplay, saveDisplay } from "../lib/display.js";
+import { CONTRASTS, TEXT_SIZES, effectiveCameraLayout, effectiveContrast, readDisplay, saveDisplay } from "../lib/display.js";
+import { LAYOUT_LABELS, LAYOUT_ORDER, LayoutPicture } from "./session/CameraLayoutChoice.jsx";
 
 const SIZE_LABELS = { standard: "Standard", large: "Large", largest: "Largest" };
 const SIZE_SAMPLE = { standard: "text-body", large: "text-lead", largest: "text-title" };
@@ -15,12 +16,14 @@ const CONTRAST_LABELS = {
  * Settings > Text size and colours. Each choice applies at once (so it can be judged right there), is
  * remembered on this computer, and, when signed in, saved to their account so it follows them.
  * Plain radio buttons underneath: keyboard and screen readers work as usual.
+ * camera: also offer the camera exercise layout (patients; it can be changed during the exercise too).
  */
-export default function DisplaySettings() {
+export default function DisplaySettings({ camera = false }) {
   const [settings, setSettings] = useState(readDisplay);
   const [said, setSaid] = useState("");
   const { status } = useAuth();
   const contrast = effectiveContrast(settings);
+  const layout = effectiveCameraLayout(settings);
 
   const choose = (change, words) => {
     const next = { ...settings, ...change };
@@ -34,7 +37,7 @@ export default function DisplaySettings() {
     <section aria-labelledby="display-heading" className="flex flex-col gap-6">
       <div>
         <h2 id="display-heading" className="text-title font-bold">
-          Text size and colours
+          {camera ? "Text size, colours and camera view" : "Text size and colours"}
         </h2>
         <p className="mt-2 text-lead text-ink-soft [text-wrap:pretty]">
           Changes show straight away.{" "}
@@ -80,6 +83,27 @@ export default function DisplaySettings() {
           <p className="mt-2 text-body text-ink-soft">This follows your computer’s contrast setting until you choose.</p>
         )}
       </fieldset>
+
+      {camera && (
+        <fieldset>
+          <legend className="text-lead font-bold">Camera view during exercises</legend>
+          <p className="mt-1 text-body text-ink-soft">You can also change this during an exercise.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            {LAYOUT_ORDER.map((value) => (
+              <Choice
+                key={value}
+                name="camera-layout"
+                checked={layout === value}
+                onChange={() => choose({ cameraLayout: value }, `Camera view: ${LAYOUT_LABELS[value].label}.`)}
+              >
+                <LayoutPicture layout={value} className="mb-2 h-14 w-24" />
+                <span className="block text-lead font-bold">{LAYOUT_LABELS[value].label}</span>
+                <span className="block text-body text-ink-soft">{LAYOUT_LABELS[value].detail}</span>
+              </Choice>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <p aria-live="polite" className="text-body font-bold">
         {said}

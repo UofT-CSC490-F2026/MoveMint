@@ -99,6 +99,12 @@ def fitting_rows(pool: pd.DataFrame, sources: tuple[str, ...], synthetic: pd.Dat
     return pd.concat([real, extra]) if not extra.empty else real
 
 
+FEATURE_SETS = ("form", "movement")  # the 5 form features, or those plus the movement sidecar
+# The app's default model (artifacts/kinecal-v2): what train.py builds with no options.
+DEFAULT_RECIPE = {"train_sources": ("ui_prmd", "kinecal"), "fit_assumed_normal": True,
+                  "model_name": "logistic", "feature_set": "form"}
+
+
 @dataclass(frozen=True)
 class PreparedTrainingData:
     raw: pd.DataFrame
@@ -114,9 +120,13 @@ class PreparedTrainingData:
         return len(self.features) > len(FEATURES)
 
 
-def _prepare_training_data(gold_run: Path, manifest: Path) -> PreparedTrainingData:
+def _prepare_training_data(gold_run: Path, manifest: Path, feature_set: str = "form") -> PreparedTrainingData:
+    if feature_set not in FEATURE_SETS:
+        raise ValueError(f"feature_set must be one of {FEATURE_SETS}")
     raw = load_gold(gold_run)
-    expanded = "movement_feature_version" in raw.columns
+    expanded = feature_set == "movement"
+    if expanded and "movement_feature_version" not in raw.columns:
+        raise ValueError(f"{gold_run}: the movement feature set needs movement_features.parquet in the gold run")
     features = FORM_FEATURES + MOVEMENT_FEATURES if expanded else FORM_FEATURES
     eligible, ai_people = eligible_rows(raw, manifest)
     rows, calibration = prepare_references(eligible)
@@ -179,6 +189,7 @@ def train(
     fit_assumed_normal: bool = False,
     model_name: str | None = None,
     movement_reference: str = "person_relative",
+    feature_set: str = "form",
 ) -> dict:
     """Train a candidate with optional training-only synthetic faults.
 
@@ -186,8 +197,11 @@ def train(
     folds. Validation, selection and final evaluation always use real reps.
     fit_assumed_normal fits train-pool assumed-normal reps of listed sources as
     correct examples. model_name fixes the estimator instead of selecting by CV.
-    movement_reference applies to gold with movement features: person_relative
-    fits and scores them as differences from each person's reference reps.
+    feature_set chooses the inputs explicitly: "form" (5 features) or "movement"
+    (those plus the movement sidecar, which the gold run must contain).
+    movement_reference applies to the movement set: person_relative fits and
+    scores it as differences from each person's reference reps. Before anything
+    is written, the result is checked against the requested options.
     """
     if output.exists():
         raise ValueError(f"{output}: refusing to overwrite an existing run")
@@ -196,7 +210,7 @@ def train(
     model_names = MODEL_NAMES if model_name is None else (model_name,)
     if movement_reference not in MOVEMENT_REFERENCES:
         raise ValueError(f"movement_reference must be one of {MOVEMENT_REFERENCES}")
-    prepared = _prepare_training_data(gold_run, manifest)
+    prepared = _prepare_training_data(gold_run, manifest, feature_set)
     features = prepared.features
     expanded = prepared.expanded
     movement_reference = movement_reference if expanded else "raw"
@@ -243,6 +257,7 @@ def train(
         "selection_rule": (f"fixed by caller: {model_name}" if model_name is not None else
                            "highest participant-mean CV balanced accuracy; logistic wins exact ties"),
         "train_sources": list(train_sources), "seed": seed, "threshold": 0.5,
+        "feature_set": feature_set,
         "features": list(features), "model_input_version": model.model_input_version,
         "movement_reference": model.movement_reference,
         "tree_attribution_enabled": model.tree_attribution_enabled,
@@ -256,7 +271,7 @@ def train(
         "cohort_checks": summarize_cohorts(cohort_results),
         "feature_coverage_training": {name: {"observed_reps": int(fitting[name].notna().sum()),
             "total_reps": len(fitting), "distinct_values": int(fitting[name].nunique())} for name in features}, "feature_set_version": "fs_v1", "split_version": "split_v1",
-        "calibration_policy": "first 3 usable eligible reps per participant in recording_id, rep_index order; label-free; excluded from fitting and scoring",
+        "calibration_policy": "first 3 correct usable eligible reps per participant in recording_id, rep_index order (topped up with the earliest other reps if fewer); excluded from fitting and scoring",
         "gold_run": str(gold_run.resolve()),
         "input_sha256": {name: sha256(gold_run / name) for name in
                          ("rep_features.parquet", "participant_splits.parquet")},
@@ -266,7 +281,9 @@ def train(
         "counts": {"input_reps": len(prepared.raw), "eligible_reps": len(prepared.eligible),
                    "calibration_reps": len(prepared.calibration), "missing_signal_reps": prepared.missing_signal_reps,
                    "cv_reps": len(pool), "fitted_reps": len(fitting), "test_reps": len(test),
-                   "synthetic_fitted_reps": int(fitting.label_source.eq("synthetic").sum())},
+                   "synthetic_fitted_reps": int(fitting.label_source.eq("synthetic").sum()),
+                   "fitted_reps_by_source": {str(name): int(count) for name, count in
+                                             fitting.source_dataset.value_counts().sort_index().items()}},
         "synthetic_training": None if synthetic_path is None else {
             "path": str(synthetic_path), "sha256": sha256(synthetic_path),
             "faults": sorted(synthetic.synthetic_fault.unique().tolist()),
@@ -280,7 +297,7 @@ def train(
         "test_participants": sorted(test.participant_id.unique().tolist()),
         "caveats": [
             "Ten young UI-PRMD subjects, deliberately incorrect Kinect reps; webcam and senior transfer is unproven.",
-            "Calibration order is a deterministic offline proxy, not guaranteed acquisition order; references may contain incorrect reps.",
+            "References are chosen from labels as a stand-in for a supervised setup session; the app does not check its three reference reps.",
             "Participants with at most three eligible reps supply calibration only and receive no evaluation score.",
             "Existing test data has been used in prior project experiments; this is not a new independent benchmark.",
             "No structured mistake-type labels; feature evidence cannot establish a specific correction.",
@@ -292,9 +309,37 @@ def train(
     if expanded:
         report["input_sha256"]["movement_features.parquet"] = sha256(gold_run / "movement_features.parquet")
         report["caveats"].append("Features absent or constant in fitting data cannot learn a detector; replay measurements remain observations. Standing windows and phase events are kinematic proxies, not seat-off or contact measurements.")
+    check_recipe(report, train_sources=train_sources, fit_assumed_normal=fit_assumed_normal,
+                 model_name=model_name, feature_set=feature_set)
     write_training_outputs(
         output, model=model, report=report, cross_validation=cv,
         tested=tested, example=_prediction_example(prepared),
         cohort_results=cohort_results,
     )
     return report
+
+
+def check_recipe(report: dict, *, train_sources, fit_assumed_normal: bool,
+                 model_name: str | None, feature_set: str) -> None:
+    """Refuse to save a model that does not match the options it was trained with.
+
+    This catches silent drift, for example a listed source that contributed no
+    fitted reps, or a feature set that differs from the one requested.
+    """
+    expected = FORM_FEATURES + MOVEMENT_FEATURES if feature_set == "movement" else FORM_FEATURES
+    problems = []
+    if report["features"] != list(expected):
+        problems.append(f"features are not the {feature_set} set ({len(report['features'])} vs {len(expected)})")
+    if report["model_input_version"] != (VERSION if feature_set == "movement" else FORM_INPUT_VERSION):
+        problems.append(f"model_input_version {report['model_input_version']!r} does not match {feature_set}")
+    if model_name is not None and report["selected_model"] != model_name:
+        problems.append(f"selected {report['selected_model']} instead of {model_name}")
+    if report["fit_assumed_normal"] != fit_assumed_normal:
+        problems.append("fit_assumed_normal differs from the request")
+    fitted = report["counts"]["fitted_reps_by_source"]
+    missing = [source for source in train_sources if not fitted.get(source)]
+    if missing:
+        hint = "" if fit_assumed_normal else " (assumed-normal sources such as KINECAL need fit_assumed_normal)"
+        problems.append(f"no fitted reps from {', '.join(missing)}{hint}")
+    if problems:
+        raise ValueError("trained model does not match the requested options: " + "; ".join(problems))

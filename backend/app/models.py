@@ -34,6 +34,7 @@ SESSION_PURPOSES = ("home", "baseline")
 PATIENT_STATUSES = ("active", "paused", "discharged")
 TEXT_SIZES = ("standard", "large", "largest")
 CONTRASTS = ("standard", "high")
+CAMERA_LAYOUTS = ("side", "big", "mirror")
 ALERT_RECIPIENTS = ("clinician", "emergency_contact")
 ALERT_CHANNELS = ("email", "sms")
 # pending: not tried yet. sent: handed to the email/text service. logged: written to the log only (dev).
@@ -90,6 +91,9 @@ class User(Base):
     # NULL = not chosen (contrast then follows the device's own setting).
     display_text_size: Mapped[str | None] = mapped_column(String(16))
     display_contrast: Mapped[str | None] = mapped_column(String(16))
+    # How the camera exercise is laid out: side (camera beside the count), big (camera full width, status
+    # bar below) or mirror (camera fills the screen). NULL = not chosen: big.
+    display_camera_layout: Mapped[str | None] = mapped_column(String(16))
     # Clinicians: the zone their alert emails tell the time in (patients' zone is patients.timezone).
     # NULL = not chosen: Toronto.
     timezone: Mapped[str | None] = mapped_column(String(64))

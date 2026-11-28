@@ -21,7 +21,7 @@ const city = (zone) => zone.split("/").at(-1).replaceAll("_", " ");
 const zoneName = (zone) => ZONES.find(([id]) => id === zone)?.[1] ?? `${city(zone)} time`;
 
 /**
- * Settings for the signed-in person. Patients: reminder, text size and colours, time zone, name, year of
+ * Settings for the signed-in person. Patients: reminder, text size, colours and camera view, time zone, name, year of
  * birth, email, their information, sign out. Clinicians: where unwell alerts go, name, email, time zone,
  * text size, sign out. There are no passwords: everyone signs in with a code sent to their email.
  * Help stays for help: what to do if unwell, and who to call.
@@ -47,7 +47,7 @@ export default function Settings() {
       {patient ? (
         <>
           <ReminderSettings />
-          <DisplaySettings />
+          <DisplaySettings camera />
           <TimeZoneSection />
           <NameSection />
           <BirthYearSection />
