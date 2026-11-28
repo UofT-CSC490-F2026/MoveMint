@@ -42,11 +42,15 @@ def synthetic_rows():
 
 
 class CalibrationTests(unittest.TestCase):
-    def test_reference_is_label_free_and_excluded(self):
+    def test_references_are_first_correct_reps_and_excluded(self):
         raw = synthetic_rows()
         scored, calibration = prepare_references(raw)
+        self.assertTrue(calibration.label_correct.all())
+        self.assertEqual(calibration.groupby("participant_id").rep_index.apply(tuple).unique().tolist(), [(0, 2, 4)])
+        # Labels of non-reference reps do not change anyone's features.
         flipped = raw.copy()
-        flipped["label_correct"] = ~flipped.label_correct
+        later = flipped.rep_index > 4
+        flipped.loc[later, "label_correct"] = ~flipped.loc[later, "label_correct"]
         other, _ = prepare_references(flipped)
         np.testing.assert_allclose(scored[list(FEATURES)].astype(float), other[list(FEATURES)].astype(float), equal_nan=True)
         self.assertFalse(set(map(tuple, scored[KEYS].to_numpy())) & set(map(tuple, calibration[KEYS].to_numpy())))
@@ -57,6 +61,12 @@ class CalibrationTests(unittest.TestCase):
         for name in FEATURES:
             if pd.notna(row[name]):
                 self.assertAlmostEqual(rebuilt[name], row[name])
+
+    def test_tops_up_people_with_fewer_than_three_correct_reps(self):
+        raw = synthetic_rows()
+        raw.loc[raw.rep_index.isin([2, 4, 6, 8, 10]), "label_correct"] = False
+        _, calibration = prepare_references(raw)
+        self.assertEqual(calibration.groupby("participant_id").rep_index.apply(tuple).unique().tolist(), [(0, 1, 2)])
 
     def test_rejects_reused_rep_or_other_person(self):
         raw = synthetic_rows().iloc[:4].to_dict("records")

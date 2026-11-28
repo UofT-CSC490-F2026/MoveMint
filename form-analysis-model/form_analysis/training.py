@@ -271,7 +271,7 @@ def train(
         "cohort_checks": summarize_cohorts(cohort_results),
         "feature_coverage_training": {name: {"observed_reps": int(fitting[name].notna().sum()),
             "total_reps": len(fitting), "distinct_values": int(fitting[name].nunique())} for name in features}, "feature_set_version": "fs_v1", "split_version": "split_v1",
-        "calibration_policy": "first 3 usable eligible reps per participant in recording_id, rep_index order; label-free; excluded from fitting and scoring",
+        "calibration_policy": "first 3 correct usable eligible reps per participant in recording_id, rep_index order (topped up with the earliest other reps if fewer); excluded from fitting and scoring",
         "gold_run": str(gold_run.resolve()),
         "input_sha256": {name: sha256(gold_run / name) for name in
                          ("rep_features.parquet", "participant_splits.parquet")},
@@ -297,7 +297,7 @@ def train(
         "test_participants": sorted(test.participant_id.unique().tolist()),
         "caveats": [
             "Ten young UI-PRMD subjects, deliberately incorrect Kinect reps; webcam and senior transfer is unproven.",
-            "Calibration order is a deterministic offline proxy, not guaranteed acquisition order; references may contain incorrect reps.",
+            "References are chosen from labels as a stand-in for a supervised setup session; the app does not check its three reference reps.",
             "Participants with at most three eligible reps supply calibration only and receive no evaluation score.",
             "Existing test data has been used in prior project experiments; this is not a new independent benchmark.",
             "No structured mistake-type labels; feature evidence cannot establish a specific correction.",

@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-11-27T22:44:50.868904+00:00",
+  "created_at": "2026-11-28T02:06:49.303826+00:00",
   "status": "research_candidate",
   "selected_model": "logistic",
   "selection_source": "ui_prmd",
@@ -10,6 +10,7 @@
   ],
   "seed": 490,
   "threshold": 0.5,
+  "feature_set": "form",
   "features": [
     "knee_rom_ratio_to_baseline",
     "knee_peak_velocity_norm",
@@ -32,16 +33,16 @@
       "n_reps": 58,
       "n_assessed": 58,
       "n_participants": 32,
-      "classifier_flagged_count": 4,
-      "form_flagged_count": 4,
+      "classifier_flagged_count": 3,
+      "form_flagged_count": 3,
       "pace_flagged_count": 4,
-      "review_flagged_count": 8,
-      "coaching_available_count": 8,
-      "classifier_flagged_rate": 0.06896551724137931,
-      "form_flagged_rate": 0.06896551724137931,
+      "review_flagged_count": 7,
+      "coaching_available_count": 7,
+      "classifier_flagged_rate": 0.05172413793103448,
+      "form_flagged_rate": 0.05172413793103448,
       "pace_flagged_rate": 0.06896551724137931,
-      "review_flagged_rate": 0.13793103448275862,
-      "coaching_available_rate": 0.13793103448275862
+      "review_flagged_rate": 0.1206896551724138,
+      "coaching_available_rate": 0.1206896551724138
     },
     {
       "source_dataset": "kinecal",
@@ -50,16 +51,16 @@
       "n_reps": 57,
       "n_assessed": 57,
       "n_participants": 30,
-      "classifier_flagged_count": 3,
-      "form_flagged_count": 3,
+      "classifier_flagged_count": 1,
+      "form_flagged_count": 1,
       "pace_flagged_count": 1,
-      "review_flagged_count": 4,
-      "coaching_available_count": 4,
-      "classifier_flagged_rate": 0.05263157894736842,
-      "form_flagged_rate": 0.05263157894736842,
+      "review_flagged_count": 2,
+      "coaching_available_count": 2,
+      "classifier_flagged_rate": 0.017543859649122806,
+      "form_flagged_rate": 0.017543859649122806,
       "pace_flagged_rate": 0.017543859649122806,
-      "review_flagged_rate": 0.07017543859649122,
-      "coaching_available_rate": 0.07017543859649122
+      "review_flagged_rate": 0.03508771929824561,
+      "coaching_available_rate": 0.03508771929824561
     },
     {
       "source_dataset": "kinecal_fallers",
@@ -72,12 +73,12 @@
       "form_flagged_count": 5,
       "pace_flagged_count": 1,
       "review_flagged_count": 6,
-      "coaching_available_count": 5,
+      "coaching_available_count": 6,
       "classifier_flagged_rate": 0.125,
       "form_flagged_rate": 0.125,
       "pace_flagged_rate": 0.025,
       "review_flagged_rate": 0.15,
-      "coaching_available_rate": 0.125
+      "coaching_available_rate": 0.15
     }
   ],
   "feature_coverage_training": {
@@ -109,11 +110,11 @@
   },
   "feature_set_version": "fs_v1",
   "split_version": "split_v1",
-  "calibration_policy": "first 3 usable eligible reps per participant in recording_id, rep_index order; label-free; excluded from fitting and scoring",
-  "gold_run": "/Users/karynal/csc490/a2-models/MoveMint-kinecal/a2/data/gold/gold-20261125T190023Z-03547cac",
+  "calibration_policy": "first 3 correct usable eligible reps per participant in recording_id, rep_index order (topped up with the earliest other reps if fewer); excluded from fitting and scoring",
+  "gold_run": "/tmp/claude-0/s/goldk2/gold-20261123T214551Z-376181c2",
   "input_sha256": {
-    "rep_features.parquet": "8019fb5aab0ae83959ebff0a9a6c953f7ddf182613705d2ade14c832bfa51cc5",
-    "participant_splits.parquet": "e44a2ab40e57698ca582093de3f8e493316094f36b466f1e3c45ba31c9b5d18e"
+    "rep_features.parquet": "853d6b9c5681dec47c95123f067aab492f59e86d4c24a3f266d6ba7daa253377",
+    "participant_splits.parquet": "cdc5315eb3930a8b09e760b05f6209b1adfdc1402d08d3734bde9c3a57a0ae85"
   },
   "manifest_sha256": "e39dfc07a55e2aa677a1bf59eaa395a29a6c21627574c473a321e0b47be1fed1",
   "versions": {
@@ -121,7 +122,7 @@
     "pandas": "2.2.3",
     "scipy": "1.15.2",
     "scikit-learn": "1.6.1",
-    "pyarrow": "26.0.0",
+    "pyarrow": "19.0.1",
     "joblib": "1.6.0"
   },
   "counts": {
@@ -132,7 +133,11 @@
     "cv_reps": 197,
     "fitted_reps": 193,
     "test_reps": 136,
-    "synthetic_fitted_reps": 0
+    "synthetic_fitted_reps": 0,
+    "fitted_reps_by_source": {
+      "kinecal": 57,
+      "ui_prmd": 136
+    }
   },
   "synthetic_training": null,
   "excluded_ai_participants": [
@@ -1420,12 +1425,12 @@
       "participant_id": "ui-prmd:s01"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s01_e01_inc",
+      "recording_id": "ui-prmd:kinect:m05_s01_e02",
       "rep_index": 0,
       "participant_id": "ui-prmd:s01"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s01_e02",
+      "recording_id": "ui-prmd:kinect:m05_s01_e03",
       "rep_index": 0,
       "participant_id": "ui-prmd:s01"
     },
@@ -1435,12 +1440,12 @@
       "participant_id": "ui-prmd:s02"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s02_e01_inc",
+      "recording_id": "ui-prmd:kinect:m05_s02_e02",
       "rep_index": 0,
       "participant_id": "ui-prmd:s02"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s02_e02",
+      "recording_id": "ui-prmd:kinect:m05_s02_e03",
       "rep_index": 0,
       "participant_id": "ui-prmd:s02"
     },
@@ -1450,12 +1455,12 @@
       "participant_id": "ui-prmd:s03"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s03_e01_inc",
+      "recording_id": "ui-prmd:kinect:m05_s03_e02",
       "rep_index": 0,
       "participant_id": "ui-prmd:s03"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s03_e02",
+      "recording_id": "ui-prmd:kinect:m05_s03_e03",
       "rep_index": 0,
       "participant_id": "ui-prmd:s03"
     },
@@ -1465,12 +1470,12 @@
       "participant_id": "ui-prmd:s04"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s04_e01_inc",
+      "recording_id": "ui-prmd:kinect:m05_s04_e02",
       "rep_index": 0,
       "participant_id": "ui-prmd:s04"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s04_e02",
+      "recording_id": "ui-prmd:kinect:m05_s04_e03",
       "rep_index": 0,
       "participant_id": "ui-prmd:s04"
     },
@@ -1480,12 +1485,12 @@
       "participant_id": "ui-prmd:s05"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s05_e01_inc",
+      "recording_id": "ui-prmd:kinect:m05_s05_e02",
       "rep_index": 0,
       "participant_id": "ui-prmd:s05"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s05_e02",
+      "recording_id": "ui-prmd:kinect:m05_s05_e03",
       "rep_index": 0,
       "participant_id": "ui-prmd:s05"
     },
@@ -1495,12 +1500,12 @@
       "participant_id": "ui-prmd:s06"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s06_e01_inc",
+      "recording_id": "ui-prmd:kinect:m05_s06_e02",
       "rep_index": 0,
       "participant_id": "ui-prmd:s06"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s06_e02",
+      "recording_id": "ui-prmd:kinect:m05_s06_e03",
       "rep_index": 0,
       "participant_id": "ui-prmd:s06"
     },
@@ -1510,12 +1515,12 @@
       "participant_id": "ui-prmd:s07"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s07_e01_inc",
+      "recording_id": "ui-prmd:kinect:m05_s07_e02",
       "rep_index": 0,
       "participant_id": "ui-prmd:s07"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s07_e02",
+      "recording_id": "ui-prmd:kinect:m05_s07_e03",
       "rep_index": 0,
       "participant_id": "ui-prmd:s07"
     },
@@ -1525,12 +1530,12 @@
       "participant_id": "ui-prmd:s08"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s08_e01_inc",
+      "recording_id": "ui-prmd:kinect:m05_s08_e02",
       "rep_index": 0,
       "participant_id": "ui-prmd:s08"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s08_e02",
+      "recording_id": "ui-prmd:kinect:m05_s08_e03",
       "rep_index": 0,
       "participant_id": "ui-prmd:s08"
     },
@@ -1540,12 +1545,12 @@
       "participant_id": "ui-prmd:s09"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s09_e01_inc",
+      "recording_id": "ui-prmd:kinect:m05_s09_e02",
       "rep_index": 0,
       "participant_id": "ui-prmd:s09"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s09_e02",
+      "recording_id": "ui-prmd:kinect:m05_s09_e03",
       "rep_index": 0,
       "participant_id": "ui-prmd:s09"
     },
@@ -1555,12 +1560,12 @@
       "participant_id": "ui-prmd:s10"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s10_e01_inc",
+      "recording_id": "ui-prmd:kinect:m05_s10_e02",
       "rep_index": 0,
       "participant_id": "ui-prmd:s10"
     },
     {
-      "recording_id": "ui-prmd:kinect:m05_s10_e02",
+      "recording_id": "ui-prmd:kinect:m05_s10_e03",
       "rep_index": 0,
       "participant_id": "ui-prmd:s10"
     },
@@ -1605,12 +1610,12 @@
       "participant_id": "youtube:unknown:IfgTZt6Z_fs"
     },
     {
-      "recording_id": "youtube:IfgTZt6Z_fs_04",
+      "recording_id": "youtube:IfgTZt6Z_fs_05",
       "rep_index": 0,
       "participant_id": "youtube:unknown:IfgTZt6Z_fs"
     },
     {
-      "recording_id": "youtube:IfgTZt6Z_fs_05",
+      "recording_id": "youtube:IfgTZt6Z_fs_06",
       "rep_index": 0,
       "participant_id": "youtube:unknown:IfgTZt6Z_fs"
     }
@@ -1622,17 +1627,17 @@
         "n_participants": 30,
         "label_basis": "cohort_assumption",
         "n_assumed_normal_reps": 57,
-        "assumed_normal_flag_rate": 0.08771929824561403,
+        "assumed_normal_flag_rate": 0.03508771929824561,
         "balanced_accuracy": null,
         "participant_mean_balanced_accuracy": null,
         "participant_std_balanced_accuracy": null,
-        "false_alarm_rate": 0.08771929824561403,
+        "false_alarm_rate": 0.03508771929824561,
         "incorrect_detection_rate": null,
         "roc_auc": null,
         "confusion_matrix": [
           [
-            52,
-            5
+            55,
+            2
           ],
           [
             0,
@@ -1646,20 +1651,20 @@
         "label_basis": "form_labels",
         "n_assumed_normal_reps": 0,
         "assumed_normal_flag_rate": null,
-        "balanced_accuracy": 0.8810763888888888,
-        "participant_mean_balanced_accuracy": 0.8810763888888888,
-        "participant_std_balanced_accuracy": 0.13044827429517614,
-        "false_alarm_rate": 0.015625,
-        "incorrect_detection_rate": 0.7777777777777778,
-        "roc_auc": 0.9657118055555556,
+        "balanced_accuracy": 0.9125,
+        "participant_mean_balanced_accuracy": 0.9125,
+        "participant_std_balanced_accuracy": 0.11924240017711822,
+        "false_alarm_rate": 0.0,
+        "incorrect_detection_rate": 0.825,
+        "roc_auc": 0.9479910714285715,
         "confusion_matrix": [
           [
-            63,
-            1
+            56,
+            0
           ],
           [
-            16,
-            56
+            14,
+            66
           ]
         ]
       },
@@ -1669,20 +1674,20 @@
         "label_basis": "form_labels",
         "n_assumed_normal_reps": 0,
         "assumed_normal_flag_rate": null,
-        "balanced_accuracy": 0.5,
-        "participant_mean_balanced_accuracy": 0.5,
-        "participant_std_balanced_accuracy": 0.0,
-        "false_alarm_rate": 0.0,
-        "incorrect_detection_rate": 0.0,
-        "roc_auc": 0.6666666666666666,
+        "balanced_accuracy": null,
+        "participant_mean_balanced_accuracy": null,
+        "participant_std_balanced_accuracy": null,
+        "false_alarm_rate": null,
+        "incorrect_detection_rate": 0.5,
+        "roc_auc": null,
         "confusion_matrix": [
           [
-            1,
+            0,
             0
           ],
           [
-            3,
-            0
+            2,
+            2
           ]
         ]
       }
@@ -1694,17 +1699,17 @@
       "n_participants": 32,
       "label_basis": "cohort_assumption",
       "n_assumed_normal_reps": 58,
-      "assumed_normal_flag_rate": 0.06896551724137931,
+      "assumed_normal_flag_rate": 0.05172413793103448,
       "balanced_accuracy": null,
       "participant_mean_balanced_accuracy": null,
       "participant_std_balanced_accuracy": null,
-      "false_alarm_rate": 0.06896551724137931,
+      "false_alarm_rate": 0.05172413793103448,
       "incorrect_detection_rate": null,
       "roc_auc": null,
       "confusion_matrix": [
         [
-          54,
-          4
+          55,
+          3
         ],
         [
           0,
@@ -1741,20 +1746,20 @@
       "label_basis": "form_labels",
       "n_assumed_normal_reps": 0,
       "assumed_normal_flag_rate": null,
-      "balanced_accuracy": 0.8055555555555556,
-      "participant_mean_balanced_accuracy": 0.8055555555555556,
-      "participant_std_balanced_accuracy": 0.08333333333333331,
+      "balanced_accuracy": 0.75,
+      "participant_mean_balanced_accuracy": 0.75,
+      "participant_std_balanced_accuracy": 0.15000000000000002,
       "false_alarm_rate": 0.0,
-      "incorrect_detection_rate": 0.6111111111111112,
-      "roc_auc": 0.8368055555555556,
+      "incorrect_detection_rate": 0.5,
+      "roc_auc": 0.7642857142857142,
       "confusion_matrix": [
         [
-          16,
+          14,
           0
         ],
         [
-          7,
-          11
+          10,
+          10
         ]
       ]
     },
@@ -3562,7 +3567,7 @@
   ],
   "caveats": [
     "Ten young UI-PRMD subjects, deliberately incorrect Kinect reps; webcam and senior transfer is unproven.",
-    "Calibration order is a deterministic offline proxy, not guaranteed acquisition order; references may contain incorrect reps.",
+    "References are chosen from labels as a stand-in for a supervised setup session; the app does not check its three reference reps.",
     "Participants with at most three eligible reps supply calibration only and receive no evaluation score.",
     "Existing test data has been used in prior project experiments; this is not a new independent benchmark.",
     "No structured mistake-type labels; feature evidence cannot establish a specific correction.",

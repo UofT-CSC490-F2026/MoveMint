@@ -1,6 +1,6 @@
 """Chronological, participant/view-scoped references for live assessments.
 
-Offline training uses its separate frozen ordering in data.prepare_references.
+Offline training uses its own choice in data.prepare_references: each person's first three correct reps.
 """
 
 from datetime import datetime
