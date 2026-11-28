@@ -48,17 +48,17 @@ class Tolerances:
 DEFAULT_TOLERANCES = Tolerances()
 
 RESPONSES = {
-    "extension": ("If comfortable, try standing a little taller.", "Please gently straighten a little more as you stand."),
-    "depth": ("If comfortable, try returning a little closer to the chair.", "Please ease back toward your seated position."),
-    "trunk_lean": ("Please try keeping your chest a little more upright.", "If comfortable, try leaning your chest forward a little less."),
-    "asymmetry": ("Please try moving both legs together more evenly.", "If comfortable, try keeping the movement even on both sides."),
-    "excessive_depth": ("Please try a slightly shallower bend as you sit.", "If comfortable, keep your knees closer to a right angle as you sit."),
-    "feet_too_narrow": ("Please move your feet a little farther apart, toward shoulder width.", "If comfortable, widen your feet a little before the next repetition."),
-    "feet_too_wide": ("Please bring your feet a little closer, toward shoulder width.", "If comfortable, narrow your stance a little before the next repetition."),
-    "knee_valgus": ("Please keep your knees in line with your feet.", "If comfortable, keep your knees from drifting inward as you move."),
-    "lateral_lean": ("Please try keeping your shoulders level as you move.", "If comfortable, keep your chest centered between your feet."),
-    "heel_lift": ("Please try keeping your heels on the floor.", "If comfortable, keep your feet flat as you move."),
-    "fast_descent": ("Please lower yourself toward the chair a little more slowly.", "If comfortable, take a little more time as you sit down."),
+    "extension": ("Try standing a little taller.", "Stand up a little straighter.", "If comfortable, straighten a little more as you stand."),
+    "depth": ("Lower a little more toward the chair.", "Try sitting back a little farther.", "If comfortable, go a little lower as you sit."),
+    "trunk_lean": ("Keep your chest up as you finish standing.", "Try leaning forward less when standing tall.", "If comfortable, stand with your chest a little more upright."),
+    "asymmetry": ("Try moving both legs together.", "Keep the movement even on both sides.", "If comfortable, straighten both legs together."),
+    "excessive_depth": ("Try bending your knees a little less as you sit.", "Try not to bend so low as you sit.", "If comfortable, use a smaller bend as you sit."),
+    "feet_too_narrow": ("Move your feet a little farther apart.", "Try a little more space between your feet.", "If comfortable, move your feet closer to shoulder width."),
+    "feet_too_wide": ("Bring your feet a little closer together.", "Try a little less space between your feet.", "If comfortable, bring your feet closer to shoulder width."),
+    "knee_valgus": ("Keep your knees in line with your feet.", "Try not to let your knees fall inward.", "If comfortable, keep your knees from moving inward."),
+    "lateral_lean": ("Keep your chest centered over your feet.", "Try leaning less to the side.", "If comfortable, keep your shoulders level."),
+    "heel_lift": ("Keep your heels on the floor.", "Try keeping your feet flat.", "If comfortable, keep your heels down as you move."),
+    "fast_descent": ("Sit down a little more slowly.", "Take a little more time as you sit.", "If comfortable, lower yourself more slowly."),
 }
 
 
