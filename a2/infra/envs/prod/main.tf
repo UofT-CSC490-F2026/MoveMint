@@ -89,9 +89,10 @@ module "workflow" {
 # image. Each may write only its own runs (gold-*, frontend-*, train-*).
 module "pipeline_workflows" {
   for_each = var.workflow_image == null ? {} : {
-    gold     = "gold-"
-    frontend = "frontend-"
-    training = "train-"
+    gold          = "gold-"
+    frontend      = "frontend-"
+    training      = "train-"
+    exercise_gold = "exercise-gold-"
   }
   source             = "../../modules/workflow"
   environment        = local.environment
@@ -107,7 +108,7 @@ module "pipeline_workflows" {
   raw_bucket         = module.storage.bucket_names["raw"]
   cleaned_bucket     = module.storage.bucket_names["cleaned"]
   log_retention_days = local.log_retention_days
-  alert_emails       = var.alert_emails
+  alert_emails       = each.key == "exercise_gold" ? [] : var.alert_emails
 }
 
 # Runs silver → gold → training in the cloud, so a chain doesn't depend on the laptop.

@@ -242,18 +242,20 @@ def promote(s3, storage, run_id, destination):
 
 
 def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,
-                 split_seed=GOLD_DEFAULTS.split_seed, n_test=GOLD_DEFAULTS.n_test_participants):
+                 split_seed=GOLD_DEFAULTS.split_seed, n_test=GOLD_DEFAULTS.n_test_participants, *, dataset="gold"):
     """Write a gold request pinning accepted silver runs; previous_run=None draws a fresh split."""
-    request = pending_request(storage, "gold", run_id)
+    if dataset not in ("gold", "exercise_gold"):
+        raise ValueError("Unsupported gold workflow")
+    request = pending_request(storage, dataset, run_id)
     if not silver_runs or len(set(silver_runs)) != len(silver_runs):
         raise ValueError("Name each accepted silver run once")
     references = []
     for silver_run in silver_runs:
-        reference, dataset = success_reference(s3, storage.cleaned_bucket, silver_run)
-        if dataset not in SILVER_DATASETS:
+        reference, silver_dataset = success_reference(s3, storage.cleaned_bucket, silver_run)
+        if silver_dataset not in SILVER_DATASETS:
             raise ValueError(f"{silver_run} is not a silver run")
         references.append(reference)
-    manifest = {"schema_version": 1, "run_id": run_id, "dataset": "gold", "silver_runs": references,
+    manifest = {"schema_version": 1, "run_id": run_id, "dataset": dataset, "silver_runs": references,
                 "previous_gold": accepted_reference(s3, storage, previous_run, "gold"),
                 "split_seed": split_seed, "n_test_participants": n_test}
     return publish_manifest(s3, storage, request, manifest)

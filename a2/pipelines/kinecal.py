@@ -31,8 +31,8 @@ LOGGER = logging.getLogger("movemint.kinecal")
 BUCKET_URL = "https://physionet-open.s3.amazonaws.com"
 VERSION_PREFIX = "kinecal/1.0.3/"
 INVENTORY_VERSION = 1
-# Cloud inventories remain sit-to-stand only; local ingestion also supports balance.
-MOVEMENTS = (MOVEMENT,)
+# Exact release folder names supported by the clinical adapters.
+MOVEMENTS = tuple(EXERCISE_MOVEMENTS.values())
 ETAG = re.compile(r"[a-f0-9]{32}")  # single-part upload: the ETag is the object's MD5
 DEFAULT_RAW = PROJECT_ROOT / "a2/data/sample-raw-data/kinecal"
 DEFAULT_SILVER = PROJECT_ROOT / "a2/data/sample-clean-data"

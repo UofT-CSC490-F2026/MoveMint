@@ -11,6 +11,7 @@ crash.log
 crash.*.log
 a2/infra/.smoke-*/
 a2/infra/.requests/
+a2/infra/envs/*/alerts.local.auto.tfvars*
 # Keep local secret inputs out of Git; non-secret environment defaults live in .tf.
 *.secret.tfvars
 *.secret.tfvars.json
@@ -18,6 +19,7 @@ a2/infra/.requests/
 
 # Generated YouTube assets stay local; curated inputs live in a2/data/sample-raw-data/manifests.
 a2/data/sample-raw-data/youtube/*
+a2/data/sample-raw-data/new-exercises/
 
 # Downloaded MediaPipe models and generated YouTube pose tables.
 a2/models/*.task

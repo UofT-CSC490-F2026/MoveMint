@@ -27,6 +27,7 @@ from a2.pipelines.shared.config import PROJECT_ROOT, FrontendConfig
 from a2.pipelines.youtube import load_manifest
 from a2.pipelines.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL, validate_local_inputs
 from .s3_runtime import command_json, environment_storage
+from a2.pipelines.shared.exercise_sources import EXERCISE_SOURCES
 
 
 CLINICAL_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/UI-PRMD/Segmented"
@@ -164,6 +165,8 @@ def workflow_settings(dataset, environment="dev"):
 def check_prepare_options(parser, args):
     """Each dataset accepts only its own options; builds on earlier runs must choose explicitly."""
     allowed = {"clinical": {"source_dir", "s3_prefix"}, "youtube": {"source_dir", "manifest", "s3_prefix"},
+               **{dataset: {"source_dir", "s3_prefix"} for dataset in EXERCISE_SOURCES},
+               "exercise_gold": {"silver_runs", "fresh_split", "seed", "n_test"},
                **{dataset: {"s3_prefix"} for dataset in KINECAL_GROUPS},
                "gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test"},
                "frontend": {"source_dir", "previous_run", "fresh_baselines"},
@@ -177,7 +180,7 @@ def check_prepare_options(parser, args):
         parser.error(f"{args.dataset} does not take " + ", ".join("--" + name.replace("_", "-") for name in sorted(extra)))
     if args.s3_prefix and (args.source_dir or args.manifest):
         parser.error("--s3-prefix uses the files already in S3, including any annotation manifest")
-    if args.dataset == "gold" and (not args.silver_runs or not (args.previous_run or args.fresh_split)):
+    if args.dataset in ("gold", "exercise_gold") and (not args.silver_runs or not (args.previous_run or args.fresh_split)):
         parser.error("gold needs --silver-runs and either --previous-run (keep split roles) or --fresh-split")
     if args.dataset == "frontend" and not (args.previous_run or args.fresh_baselines):
         parser.error("frontend needs --previous-run (keep baselines) or --fresh-baselines")
@@ -268,6 +271,10 @@ def build_parser():
 
 def prepare_request(s3, storage, args):
     """The run request for `prepare <dataset>`, after uploading and pinning its inputs."""
+    if args.dataset == "exercise_gold":
+        return prepare_gold(s3, storage, args.run_id, args.silver_runs,
+                            split_seed=GOLD_DEFAULTS.split_seed if args.seed is None else args.seed,
+                            dataset="exercise_gold")
     if args.dataset == "gold":
         seed = GOLD_DEFAULTS.split_seed if args.seed is None else args.seed
         return prepare_gold(s3, storage, args.run_id, args.silver_runs, args.previous_run, seed, args.n_test)
@@ -281,6 +288,11 @@ def prepare_request(s3, storage, args):
                                 youtube_manifest=args.manifest, gate_tolerance=args.gate_tolerance)
     if args.s3_prefix:
         return prepare_from_s3(s3, storage, args.dataset, args.run_id, args.s3_prefix)
+    if args.dataset in EXERCISE_SOURCES:
+        if not args.source_dir:
+            raise ValueError("New exercises require --source-dir with source.zip/source.json, or --s3-prefix")
+        return prepare(s3, storage, args.dataset, args.run_id,
+                       {name: args.source_dir / name for name in ("source.zip", "source.json")})
     if args.dataset in KINECAL_GROUPS:
         return prepare_kinecal(s3, storage, args.dataset, args.run_id)
     return prepare(s3, storage, args.dataset, args.run_id, local_inputs(args))

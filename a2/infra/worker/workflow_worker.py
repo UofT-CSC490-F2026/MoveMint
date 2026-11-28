@@ -24,6 +24,7 @@ from a2.pipelines.shared.dataset_mapper import resolve_filesystem
 from a2.pipelines.youtube import load_manifest, source_filename
 from a2.pipelines.youtube_pose import DEFAULT_MODEL
 from .verify_pipeline_s3 import local_source_files, verify_clinical, verify_youtube
+from a2.pipelines.shared.exercise_sources import BRONZE_FILES, EXERCISE_SOURCES
 
 # The workflow fails immediately on this exit code instead of retrying: the
 # request, manifest, or sources are wrong, so a fresh attempt cannot succeed.
@@ -32,14 +33,18 @@ MISSING_OBJECT_CODES = ("NoSuchKey", "NoSuchVersion")
 
 
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
-SILVER_DATASETS = ("clinical", "youtube", "kinecal", "kinecal_fallers")
+SILVER_DATASETS = ("clinical", "youtube", "kinecal", "kinecal_fallers", *EXERCISE_SOURCES)
 KINECAL_GROUPS = {"kinecal": ("HA", "NF"), "kinecal_fallers": ("FHs", "FHm")}
 # Datasets with their own workflow; each workflow's IAM may write only runs with its prefix.
-RUN_PREFIXES = {"gold": "gold-", "frontend": "frontend-", "training": "train-"}
+RUN_PREFIXES = {"gold": "gold-", "frontend": "frontend-", "training": "train-", "exercise_gold": "exercise-gold-"}
 DATASETS = SILVER_DATASETS + tuple(RUN_PREFIXES)
 SILVER_TABLES = ("recordings", "pose_frames", "rep_annotations")
 # Folder and file of every output an accepted attempt holds, per dataset.
 OUTPUT_FILES = {
+    **{exercise: (f"{spec['source']}_{exercise}", {name: f"{name}.parquet" for name in SILVER_TABLES})
+       for exercise, spec in EXERCISE_SOURCES.items()},
+    "exercise_gold": ("exercise_gold", {name: f"{name}.parquet" for name in
+                                        ("movement_features", "participant_splits", "feature_dictionary")}),
     "clinical": ("ui_prmd", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     "youtube": ("youtube", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     **{dataset: (dataset, {name: f"{name}.parquet" for name in SILVER_TABLES}) for dataset in KINECAL_GROUPS},
@@ -168,6 +173,8 @@ def download_pinned(s3, bucket, key, entry, path):
 
 def silver_source_files(root, dataset):
     """Relative paths that must be present in the pinned silver source set."""
+    if dataset in EXERCISE_SOURCES:
+        return BRONZE_FILES
     if dataset in KINECAL_GROUPS:
         return {"register.csv", "inventory.json"}
     if dataset == "clinical":
@@ -292,7 +299,10 @@ def process(s3, request, manifest, attempt_id, output):
     bucket, prefix = split_uri(output)
     with staged_sources(s3, manifest) as root:
         config = PipelineConfig(input_uri=str(root), output_uri=output, segmented=True, source_unit="cm", sample_rate_hz=30)
-        if request["dataset"] == "clinical":
+        if request["dataset"] in EXERCISE_SOURCES:
+            from .exercise_worker import build_silver
+            build_silver(root, request["dataset"], output)
+        elif request["dataset"] == "clinical":
             from a2.pipelines.clinical import run_pipeline
             run_pipeline(config)
         elif request["dataset"] in KINECAL_GROUPS:
@@ -328,7 +338,10 @@ def verify(s3, request, manifest, attempt_id, output):
         if object_info(s3, entry["uri"]) != entry:
             raise ValueError("Processed output changed before verification")
     with staged_sources(s3, manifest) as root:
-        if request["dataset"] == "clinical":
+        if request["dataset"] in EXERCISE_SOURCES:
+            from .exercise_worker import verify_silver
+            summary = verify_silver(root, request["dataset"], output)
+        elif request["dataset"] == "clinical":
             summary = verify_clinical(raw=manifest["raw_uri"], cleaned=output, local_source=root, sources_pinned=True)
         elif request["dataset"] in KINECAL_GROUPS:
             from .kinecal_worker import verify_silver

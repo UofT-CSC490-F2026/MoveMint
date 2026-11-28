@@ -1,0 +1,177 @@
+"""Gold measurement tables for balance trials and supplied leg-raise repetitions.
+
+Balance rows describe complete recorded trials, not inferred successful holds.
+Labels remain null without source annotations. No sit-to-stand features or
+personal normality baselines are reused for these exercises.
+"""
+
+from collections import defaultdict
+import hashlib
+import math
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from .shared.exercise_sources import EXERCISE_SOURCES
+
+
+VERSION = "exercise_measurements_v1"
+FLOATS = (
+    "left_hip_min_deg", "left_hip_max_deg", "left_hip_rom_deg",
+    "right_hip_min_deg", "right_hip_max_deg", "right_hip_rom_deg",
+    "left_knee_min_deg", "left_knee_max_deg", "left_knee_rom_deg",
+    "right_knee_min_deg", "right_knee_max_deg", "right_knee_rom_deg",
+    "trunk_lean_max_deg", "ankle_height_difference_max_m",
+    "pelvis_sway_ml_std_m", "pelvis_sway_ap_std_m", "pelvis_path_xz_m",
+    "pelvis_mean_speed_xz_m_s", "median_thigh_length_m", "median_shank_length_m",
+)
+FEATURE_SCHEMA = pa.schema([
+    pa.field("recording_id", pa.string(), False), pa.field("rep_index", pa.int32()),
+    pa.field("exercise_id", pa.string(), False), pa.field("participant_id", pa.string(), False),
+    pa.field("source_dataset", pa.string(), False), pa.field("window_kind", pa.string(), False),
+    pa.field("boundary_source", pa.string(), False),
+    *[pa.field(name, pa.int64(), False) for name in ("start_frame", "end_frame", "start_ms", "end_ms", "duration_ms")],
+    pa.field("label_correct", pa.bool_()), pa.field("label_source", pa.string()),
+    pa.field("n_frames", pa.int32(), False), pa.field("valid_frame_fraction", pa.float32(), False),
+    pa.field("is_usable", pa.bool_(), False), pa.field("exclusion_reason", pa.string()),
+    *[pa.field(name, pa.float32()) for name in FLOATS],
+    pa.field("feature_set_version", pa.string(), False), pa.field("gold_run_id", pa.string(), False),
+], metadata={b"gold_schema_version": b"exercise_v1", b"feature_set_version": VERSION.encode(),
+             b"balance_policy": b"complete recording; no inferred successful hold or correctness label",
+             b"sway_policy": b"measured hip midpoint in sensor frame; x=ML z=AP; adjacent valid frames only"})
+SPLIT_SCHEMA = pa.schema([
+    pa.field("participant_id", pa.string(), False), pa.field("source_family", pa.string(), False),
+    pa.field("split_role", pa.string(), False), pa.field("split_version", pa.string(), False),
+    pa.field("seed", pa.int32(), False),
+])
+
+
+def finite(value):
+    return float(value) if value is not None and math.isfinite(float(value)) else None
+
+
+def angle(a, b, c):
+    u, v = a - b, c - b
+    denom = np.linalg.norm(u) * np.linalg.norm(v)
+    return math.degrees(math.acos(float(np.clip(np.dot(u, v) / denom, -1, 1)))) if denom > 1e-8 else None
+
+
+def measurements(frames):
+    signals = defaultdict(list)
+    pelvis, times, indices = [], [], []
+    valid = 0
+    for f in frames:
+        points = {p["joint_id"]: np.array([p[a] for a in "xyz"], dtype=float)
+                  for p in f["world_landmarks"] or ()}
+        required = (11, 12, 23, 24, 25, 26, 27, 28)
+        if not f["pose_detected"] or not all(j in points and np.isfinite(points[j]).all() for j in required):
+            continue
+        valid += 1
+        for side, shoulder, hip, knee, ankle in (("left", 11, 23, 25, 27), ("right", 12, 24, 26, 28)):
+            for joint, triplet in (("hip", (shoulder, hip, knee)), ("knee", (hip, knee, ankle))):
+                value = angle(*(points[j] for j in triplet))
+                if value is not None:
+                    signals[f"{side}_{joint}"].append(value)
+            signals["thigh"].append(np.linalg.norm(points[hip] - points[knee]))
+            signals["shank"].append(np.linalg.norm(points[knee] - points[ankle]))
+        trunk = (points[11] + points[12] - points[23] - points[24]) / 2
+        if np.linalg.norm(trunk) > 1e-8:
+            signals["lean"].append(math.degrees(math.acos(float(np.clip(-trunk[1] / np.linalg.norm(trunk), -1, 1)))))
+        signals["ankle_difference"].append(abs(points[27][1] - points[28][1]))
+        offset = f.get("hip_world_offset")
+        if offset and all(math.isfinite(offset[a]) for a in "xyz"):
+            pelvis.append([offset["x"], offset["z"]])
+            times.append(f["timestamp_ms"] / 1000)
+            indices.append(f["frame_index"])
+    result = dict.fromkeys(FLOATS)
+    for joint in ("left_hip", "right_hip", "left_knee", "right_knee"):
+        values = signals[joint]
+        if values:
+            result.update({f"{joint}_min_deg": min(values), f"{joint}_max_deg": max(values),
+                           f"{joint}_rom_deg": max(values) - min(values)})
+    for target, source, operation in (("trunk_lean_max_deg", "lean", max),
+                                       ("ankle_height_difference_max_m", "ankle_difference", max),
+                                       ("median_thigh_length_m", "thigh", np.median),
+                                       ("median_shank_length_m", "shank", np.median)):
+        if signals[source]:
+            result[target] = operation(signals[source])
+    if len(pelvis) > 1:
+        p, t, idx = np.array(pelvis), np.array(times), np.array(indices)
+        result["pelvis_sway_ml_std_m"], result["pelvis_sway_ap_std_m"] = p.std(axis=0)
+        dt = np.diff(t)
+        adjacent = (np.diff(idx) == 1) & (dt > 0) & (dt <= 0.2)
+        if adjacent.any():
+            path = np.linalg.norm(np.diff(p, axis=0), axis=1)[adjacent].sum()
+            result["pelvis_path_xz_m"] = path
+            result["pelvis_mean_speed_xz_m_s"] = path / dt[adjacent].sum()
+    fraction = valid / len(frames) if frames else 0.0
+    reason = "missing_required_joints" if fraction < 0.8 else None
+    if not reason and any(result[k] is None or not 0.1 <= result[k] <= 0.8
+                          for k in ("median_thigh_length_m", "median_shank_length_m")):
+        reason = "implausible_bone_scale"
+    return {k: finite(v) for k, v in result.items()}, fraction, reason
+
+
+def build_gold(silver, output, *, run_id, seed=490):
+    rows = []
+    for folder in sorted(Path(silver).iterdir()):
+        recordings = pq.read_table(folder / "recordings.parquet").to_pylist()
+        by_recording, annotations = defaultdict(list), defaultdict(list)
+        for f in pq.read_table(folder / "pose_frames.parquet").to_pylist():
+            by_recording[f["recording_id"]].append(f)
+        for a in pq.read_table(folder / "rep_annotations.parquet").to_pylist():
+            annotations[a["recording_id"]].append(a)
+        for r in recordings:
+            spec = EXERCISE_SOURCES[r["exercise_id"]]
+            frames = sorted(by_recording[r["recording_id"]], key=lambda f: f["frame_index"])
+            if spec["kind"] == "rep":
+                windows = annotations[r["recording_id"]]
+                if not windows:
+                    raise ValueError(f"{r['recording_id']}: leg raise requires supplied segmented repetitions")
+            else:
+                if annotations[r["recording_id"]]:
+                    raise ValueError("Balance trials must not carry invented form labels")
+                windows = [{"rep_index": None, "start_frame": 0, "end_frame": r["frame_count"],
+                            "start_ms": 0, "end_ms": r["duration_ms"], "correct": None, "label_source": None}]
+            for w in windows:
+                window = [f for f in frames if w["start_frame"] <= f["frame_index"] < w["end_frame"]]
+                values, fraction, reason = measurements(window)
+                duration = w["end_ms"] - w["start_ms"]
+                reason = "too_short" if duration < 500 else reason
+                rows.append({"recording_id": r["recording_id"], "rep_index": w["rep_index"],
+                             "exercise_id": r["exercise_id"], "participant_id": r["participant_id"],
+                             "source_dataset": r["source_dataset"], "window_kind": spec["kind"],
+                             "boundary_source": "source_recording" if spec["kind"] == "trial" else "dataset_segmented",
+                             **{k: w[k] for k in ("start_frame", "end_frame", "start_ms", "end_ms")},
+                             "duration_ms": duration, "label_correct": w["correct"], "label_source": w["label_source"],
+                             "n_frames": len(window), "valid_frame_fraction": fraction,
+                             "is_usable": reason is None, "exclusion_reason": reason, **values,
+                             "feature_set_version": VERSION, "gold_run_id": run_id})
+    if not rows:
+        raise ValueError("No selected exercise windows")
+    keys = [(r["recording_id"], r["rep_index"]) for r in rows]
+    if len(set(keys)) != len(keys):
+        raise ValueError("Duplicate gold windows")
+    # Hash the participant identity, never an exercise/rep: one role across all exercises.
+    participants = sorted({r["participant_id"] for r in rows})
+    splits = [{"participant_id": pid, "source_family": pid.split(":", 1)[0],
+               "split_role": "test" if int(hashlib.sha256(f"{seed}:{pid}".encode()).hexdigest()[:8], 16) % 5 == 0 else "train_pool",
+               "split_version": "exercise_participant_hash_v1", "seed": seed} for pid in participants]
+    dictionary = [{"feature": name, "unit": "degrees" if name.endswith("_deg") else "m/s" if name.endswith("_s") else "metres"}
+                  for name in FLOATS]
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    tables = {"movement_features": pa.Table.from_pylist(rows, schema=FEATURE_SCHEMA),
+              "participant_splits": pa.Table.from_pylist(splits, schema=SPLIT_SCHEMA),
+              "feature_dictionary": pa.Table.from_pylist(dictionary)}
+    paths = {}
+    for name, table in tables.items():
+        table.validate(full=True)
+        path = output / f"{name}.parquet"
+        if path.exists():
+            raise FileExistsError(path)
+        pq.write_table(table, path, compression="zstd")
+        paths[name] = path
+    return paths

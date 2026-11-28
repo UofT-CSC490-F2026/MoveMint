@@ -5,13 +5,18 @@ locals {
   runs    = "${local.clean_arn}/runs/${var.run_prefix}*"
   attempt = "${local.runs}/attempts/*"
   dataset_outputs = {
-    clinical        = ["${local.attempt}/ui_prmd/*"]
-    youtube         = ["${local.attempt}/youtube/*", "${local.attempt}/inference_pose_frames.parquet"]
-    kinecal         = ["${local.attempt}/kinecal/*"]
-    kinecal_fallers = ["${local.attempt}/kinecal_fallers/*"]
-    gold            = ["${local.attempt}/gold/*"]
-    frontend        = ["${local.attempt}/frontend/*"]
-    training        = ["${local.attempt}/training/*"]
+    single_leg_balance          = ["${local.attempt}/kinecal_single_leg_balance/*"]
+    tandem_stance               = ["${local.attempt}/kinecal_tandem_stance/*"]
+    semi_tandem_stance          = ["${local.attempt}/kinecal_semi_tandem_stance/*"]
+    standing_straight_leg_raise = ["${local.attempt}/ui_prmd_standing_straight_leg_raise/*"]
+    exercise_gold               = ["${local.attempt}/exercise_gold/*"]
+    clinical                    = ["${local.attempt}/ui_prmd/*"]
+    youtube                     = ["${local.attempt}/youtube/*", "${local.attempt}/inference_pose_frames.parquet"]
+    kinecal                     = ["${local.attempt}/kinecal/*"]
+    kinecal_fallers             = ["${local.attempt}/kinecal_fallers/*"]
+    gold                        = ["${local.attempt}/gold/*"]
+    frontend                    = ["${local.attempt}/frontend/*"]
+    training                    = ["${local.attempt}/training/*"]
   }
   write_paths = {
     process = concat(flatten([for dataset in var.datasets : local.dataset_outputs[dataset]]), ["${local.attempt}/processed.json"])
@@ -20,7 +25,7 @@ locals {
   }
   # Silver stages read and write tables through Arrow's S3 filesystem;
   # gold, frontend and training use plain boto3 GetObject/PutObject on staged local copies.
-  uses_arrow = length(setintersection(var.datasets, ["clinical", "youtube", "kinecal", "kinecal_fallers"])) > 0
+  uses_arrow = length(setintersection(var.datasets, ["clinical", "youtube", "kinecal", "kinecal_fallers", "single_leg_balance", "tandem_stance", "semi_tandem_stance", "standing_straight_leg_raise"])) > 0
   # Silver process and verify may also read reviewed batches under raw/datasets/ (prepare --s3-prefix).
   read_paths = {
     for stage in local.stages : stage => concat(

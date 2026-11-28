@@ -168,12 +168,12 @@ sit-to-stand. Gold skips these registered new exercises, including labelled `m06
 reps, instead of computing sit-to-stand features for them. The silver tables are
 the ingestion handoff for future exercise-specific feature/model work.
 
-**Cloud boundary:** the new `--exercise` options above belong to the local pipeline
-commands. The cloud `workflow seed/prepare/run` commands still select UI-PRMD `m05`
-and KINECAL `STS-5`, and their training worker accepts only `sit_to_stand`.
-Publishing a new worker image alone does not enable the new exercises in the
-cloud chain. See [cloud ingestion and training](../infra/WORKFLOW.md#new-exercise-ingestion-status)
-for the existing route and the remaining integration points.
+**AWS:** use `a2.infra.scripts.exercise_data` to persist selected raw skeletons in
+bronze and `a2.infra.scripts.exercise_run` to run four silver workflows followed by
+measurement gold on Fargate. Gold now has a separate `movement_features` table for
+these exercises, with nullable labels and trial/rep boundaries. Existing
+sit-to-stand gold and training remain separate. See the commands and feature/split
+contracts in [the cloud workflow guide](../infra/WORKFLOW.md#new-exercise-ingestion-status).
 
 ## Download YouTube videos
 
