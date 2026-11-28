@@ -54,6 +54,17 @@ describe("your plan has changed", () => {
 });
 
 describe("mock Today follows days of the week", () => {
+  it("lets a completed exercise start again after the whole plan is done", async () => {
+    window.history.replaceState({}, "", "/?state=allDone");
+    const user = userEvent.setup();
+    await show("/", "mock-margaret");
+    const repeat = await screen.findByRole("link", { name: "Do again: Sit to stand" }, T);
+    expect(repeat).toHaveAttribute("href", "/session/sit_to_stand");
+    expect(screen.getByRole("list", { name: "Today's exercises" })).toHaveTextContent("Done");
+    await user.click(repeat);
+    expect(await screen.findByRole("heading", { name: /Before you start/ }, T)).toBeInTheDocument();
+  });
+
   it("only today's exercises, and saving by place in today's list marks the right one", async () => {
     window.history.replaceState({}, "", "/?state=planChanged");
     const { getToday, saveExerciseResult } = await import("../src/api/index.js");

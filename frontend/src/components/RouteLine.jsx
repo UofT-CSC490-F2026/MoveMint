@@ -1,4 +1,5 @@
 import Pictogram from "./Pictogram.jsx";
+import Button from "./Button.jsx";
 import { CheckIcon, LockIcon } from "./Icons.jsx";
 import { getExercise } from "../data/exercises.js";
 import { describeAmount } from "../lib/prescription.js";
@@ -92,6 +93,12 @@ export default function RouteLine({ plan, justCompleted = null }) {
               </span>
               <span className="mt-1 text-body text-ink-soft">{describeAmount(exercise, item)}</span>
               <StatusLabel status={item.status} />
+              {item.status === "done" && (
+                <Button to={`/session/${exercise.id}`} variant="secondary" className="mt-3"
+                  aria-label={`Do again: ${exercise.name}`}>
+                  Do again
+                </Button>
+              )}
             </li>
           );
         })}

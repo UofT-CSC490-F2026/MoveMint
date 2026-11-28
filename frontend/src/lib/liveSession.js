@@ -296,7 +296,8 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         return view();
       }
       assessedAttempts.add(rep.rep_index);
-      const correct = assessment.predicted_correct && !assessment.needs_review;
+      const correct = (assessment.predicted_correct && !assessment.needs_review) ||
+        assessment.accepted_with_accommodation === true;
       if (!correct) {
         formState = "incorrect";
         message = "Count paused. Adjust your movement and try again.";

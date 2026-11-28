@@ -4,6 +4,7 @@ from collections.abc import Callable
 from concurrent.futures import as_completed
 from copy import deepcopy
 import logging
+import os
 from pathlib import Path
 from typing import Protocol
 
@@ -47,11 +48,19 @@ class SessionAnalysis:
         model: AssessmentModel | None = None,
         feedback_generator: FeedbackGenerator | None = None,
         feedback_runtime: FeedbackRuntime | None = None,
+        feedback_mode: str | None = None,
     ):
         self.model = model
         self.error = None
         self.feedback_generator = feedback_generator
         self.feedback_runtime = feedback_runtime or FeedbackRuntime()
+        self.feedback_mode = feedback_mode or os.getenv("FORM_FEEDBACK_MODE", "llm").strip().lower()
+        if self.feedback_mode not in ("llm", "heuristic"):
+            raise ValueError("FORM_FEEDBACK_MODE must be llm or heuristic")
+        self.heuristics = None
+        if self.feedback_mode == "heuristic":
+            from form_heuristics import FeedbackEngine
+            self.heuristics = FeedbackEngine()
         if self.model is None:
             try:
                 self.model = load_model(model_path)
@@ -71,7 +80,8 @@ class SessionAnalysis:
             "error": self.error,
             "reference_reps_required": REFERENCE_REPS,
             "joint_flag_threshold": DEFAULT_JOINT_FLAG_THRESHOLD,
-            "llm_enabled": True,
+            "llm_enabled": self.feedback_mode == "llm",
+            "feedback_mode": self.feedback_mode,
         }
 
     def assess(
@@ -98,7 +108,7 @@ class SessionAnalysis:
             **self.settings(),
             "reference_reps_used": len(references),
             "joint_flag_threshold": threshold,
-            "llm_enabled": llm,
+            "llm_enabled": llm and self.feedback_mode == "llm",
             "reference_scope": "participant_and_camera_view",
             "reference_arm_status": reference_arm_status(references) if arms_checked else None,
         }
@@ -161,7 +171,9 @@ class SessionAnalysis:
                 "message": "This rep used your hands differently from your reference reps, so its form was not compared.",
             }
         try:
-            assessment = self.model.predict(row, references, joint_flag_threshold=threshold)
+            predict = (getattr(self.model, "predict_correctness", self.model.predict)
+                       if self.feedback_mode == "heuristic" else self.model.predict)
+            assessment = predict(row, references, joint_flag_threshold=threshold)
         except (ValueError, TypeError, KeyError):
             return {
                 "status": "insufficient_data",
@@ -171,7 +183,7 @@ class SessionAnalysis:
             assessment["arm_findings"] = arm_findings
         if arm_findings:
             assessment["needs_review"] = True
-        if assessment["status"] == "assessed" and llm:
+        if assessment["status"] == "assessed" and llm and self.feedback_mode == "llm":
             assessment["llm_feedback"] = {"status": "pending"}
         return assessment
 
@@ -197,8 +209,22 @@ class SessionAnalysis:
         for _ in self.iter_feedback(summary):
             pass
 
+    def attach_heuristic_feedback(self, summary: dict, payload: dict) -> None:
+        """Evaluate completed, segmented reps only; never retain raw poses in the summary."""
+        if self.heuristics is not None:
+            for rep in summary["reps"]:
+                result = self.heuristics.evaluate(payload, rep)
+                rep["assessment"]["heuristic_feedback"] = result
+                rep["assessment"]["accepted_with_accommodation"] = result.get("accepted_with_accommodation", False)
+
     def iter_feedback(self, summary: dict):
         """Publish each validated/local/error result as it completes, preserving rep order."""
+        if self.feedback_mode == "heuristic":
+            for index, rep in enumerate(summary["reps"]):
+                if "heuristic_feedback" in rep.get("assessment", {}):
+                    yield {"rep_index": rep.get("rep_index", index),
+                           "feedback": rep["assessment"]["heuristic_feedback"]}
+            return
         generator = self.feedback_generator or self.feedback_runtime.generate
         pending = {}
         for index, rep in enumerate(summary["reps"]):

@@ -128,6 +128,7 @@ class SessionProcessor:
             for rep in summary["reps"]:
                 if rep is not latest:
                     rep.get("assessment", {}).pop("llm_feedback", None)
+                    rep.get("assessment", {}).pop("heuristic_feedback", None)
             yield {"type": "snapshot", "summary": summary}
             if self.analysis is not None:
                 for update in self.analysis.iter_feedback(summary):

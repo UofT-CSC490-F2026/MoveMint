@@ -268,6 +268,16 @@ evaluation; no model is retrained or replaced automatically. Set `OPENAI_API_KEY
 stays on hold. A missing key affects generated coaching language; it does not disable the local
 classifier. Incorrect attempts remain on hold until a later attempt passes classification.
 
+For local geometric feedback, set `FORM_FEEDBACK_MODE=heuristic` in the backend process environment
+and restart it. This disables LLM feedback and model attribution, retaining the correctness classifier.
+The frontend uses the same stream and voice flow. `FORM_HEURISTIC_THRESHOLD=0.35` controls cue
+sensitivity. After three selections for an issue, it is accommodated for the next
+`FORM_HEURISTIC_ACCOMMODATION_REPS=5` completed reps. When all above-threshold issues are accommodated,
+the frontend permits the rep to count while preserving the original classifier verdict. Set
+`FORM_FEEDBACK_MODE=llm` to restore the existing behavior (the compatibility default when unset).
+See [heuristic feedback](../form-analysis-heuristic/README.md) for formulas, per-issue thresholds,
+tracking requirements, exercise extensions, and process-local adaptation limits.
+
 The processor and LLM client pool are reused across requests. Durable recordings are measured once
 per content/pipeline version; every snapshot rebuilds reference context. Changing snapshots and
 their cache entries are deleted when the stream closes. `timings_s`, cache hit/miss counts, and

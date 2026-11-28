@@ -7,6 +7,9 @@ import sys
 
 def load_analysis(model_path=None):
     package = Path(__file__).resolve().parents[2] / "form-analysis-model"
+    heuristics = package.parent / "form-analysis-heuristic"
+    if str(heuristics) not in sys.path:
+        sys.path.insert(0, str(heuristics))
     if str(package) not in sys.path:
         sys.path.insert(0, str(package))
     try:

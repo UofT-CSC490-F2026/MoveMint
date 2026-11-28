@@ -16,6 +16,19 @@ function attempt(controller, start = 0) {
 }
 
 describe("live coaching", () => {
+  it("delivers a complete heuristic cue through the existing stream", async () => {
+    vi.useFakeTimers();
+    const onCue = vi.fn();
+    const coach = createLiveCoaching({ onCue, request: async (_, { onEvent }) => {
+      onEvent({ type: "rep_feedback", rep_index: 3, feedback: { status: "generated",
+        source: "heuristic", selected: "depth", summary: "Please ease back toward your seated position." } });
+    } });
+    coach.submit(() => ({ frames: [] }));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(onCue).toHaveBeenCalledWith(expect.objectContaining({ source: "heuristic", heuristic: "depth", repIndex: 3 }));
+    coach.close();
+  });
+
   it("sends shallow attempts, coalesces requests, and retains active feedback while a retry waits", async () => {
     vi.useFakeTimers();
     const calls = [];

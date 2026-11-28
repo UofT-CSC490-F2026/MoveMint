@@ -56,6 +56,7 @@ export function createLiveCoaching({ request, onCue, onState = () => {}, onAsses
         }
         if (feedback?.status !== "generated" || !feedback.summary?.trim()) return;
         onCue({ text: feedback.summary, repIndex: event.rep_index,
+          source: feedback.source ?? "llm", heuristic: feedback.selected ?? null,
           latencyMs: Math.round(clock() - item.startedAt), telemetry: feedback.telemetry });
       } });
     } catch (error) {

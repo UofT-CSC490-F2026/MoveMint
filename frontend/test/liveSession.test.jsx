@@ -86,6 +86,14 @@ describe("form-gated counting", () => {
     return { session, t };
   }
 
+  it("counts an explicitly accommodated attempt once while retaining ordinary failure gating", () => {
+    const { session } = checkedSession();
+    expect(session.assessAttempt(verdict(0, false)).reps).toBe(0);
+    const accommodated = verdict(1, false, { accepted_with_accommodation: true });
+    expect(session.assessAttempt(accommodated).reps).toBe(1);
+    expect(session.assessAttempt(accommodated).reps).toBe(1);
+  });
+
   it("does not count or finish before assessment, holds on failure, and recovers only on a new success", () => {
     const { session, t } = checkedSession();
     const attempt = rep(session, t);

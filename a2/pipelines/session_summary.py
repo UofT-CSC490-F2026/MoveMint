@@ -65,6 +65,8 @@ def summarize(payload, landed, silver_run, gold_paths, timings, *, analysis=None
     if analysis is not None:
         analysis.assess(summary, gold_paths, sources, joint_flag_threshold=joint_flag_threshold, llm=llm,
                         reference_sessions=reference_sessions)
+        if hasattr(analysis, "attach_heuristic_feedback"):
+            analysis.attach_heuristic_feedback(summary, payload)
     else:
         summary["form_analysis"] = {"status": "unavailable", "error": "Form analysis dependencies are unavailable on this backend.",
                                     "reference_reps_required": 3, "reference_reps_used": 0,
