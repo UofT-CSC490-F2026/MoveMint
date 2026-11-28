@@ -44,6 +44,8 @@ class LiveInference:
             cache.popitem(last=False)
 
     def _reference_rows(self, payload, reference_sessions):
+        if self.processor.analysis.heuristic_only:
+            return [], {}
         from form_analysis.references import select_references
 
         key = (payload["participant_id"], payload["exercise_id"], payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
@@ -174,7 +176,7 @@ class LiveInference:
                       "coaching_transport": {"fast": True, "context_token": state["token"], "next_start_ms": next_start}}
             if len(references) < 3:
                 result["form_analysis"].update(reference_reps_required=0, baseline_used=False,
-                                               assessment_basis="heuristic_without_baseline")
+                                               assessment_basis="heuristic_only" if self.processor.analysis.heuristic_only else "heuristic_without_baseline")
             else:
                 result["form_analysis"]["baseline_used"] = True
             return result

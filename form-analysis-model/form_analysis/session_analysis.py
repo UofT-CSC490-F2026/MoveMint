@@ -60,6 +60,9 @@ class SessionAnalysis:
         if self.feedback_mode not in ("llm", "heuristic"):
             raise ValueError("FORM_FEEDBACK_MODE must be llm or heuristic")
         self.heuristics = None
+        self.heuristic_only = boolean_setting(config, "FORM_HEURISTIC_ONLY")
+        if self.heuristic_only and self.feedback_mode != "heuristic":
+            raise ValueError("FORM_HEURISTIC_ONLY=true requires FORM_FEEDBACK_MODE=heuristic")
         self.fast_live_enabled = boolean_setting(config, "FORM_FAST_LIVE_ENABLED")
         if self.fast_live_enabled and self.feedback_mode != "heuristic":
             raise ValueError("FORM_FAST_LIVE_ENABLED=true requires FORM_FEEDBACK_MODE=heuristic")
@@ -69,8 +72,8 @@ class SessionAnalysis:
                 sys.path.insert(0, package)
             from form_heuristics import FeedbackEngine, Config
             self.heuristics = FeedbackEngine(Config.from_env(config))
-        LOGGER.info("Feedback mode=%s fast_live_enabled=%s", self.feedback_mode, self.fast_live_enabled)
-        if self.model is None:
+        LOGGER.info("Feedback mode=%s fast_live_enabled=%s heuristic_only=%s", self.feedback_mode, self.fast_live_enabled, self.heuristic_only)
+        if self.model is None and not self.heuristic_only:
             try:
                 self.model = load_model(model_path)
             except Exception as error:
@@ -83,14 +86,16 @@ class SessionAnalysis:
 
     def settings(self) -> dict:
         return {
-            "status": "ready" if self.model is not None else "unavailable",
+            "status": "ready" if self.model is not None or self.heuristic_only else "unavailable",
             "model_input_version": getattr(self.model, "model_input_version", None),
             "untrained_features": list(getattr(self.model, "untrained_features", ())),
             "error": self.error,
-            "reference_reps_required": REFERENCE_REPS,
+            "reference_reps_required": 0 if self.heuristic_only else REFERENCE_REPS,
             "joint_flag_threshold": DEFAULT_JOINT_FLAG_THRESHOLD,
             "llm_enabled": self.feedback_mode == "llm",
             "feedback_mode": self.feedback_mode,
+            "heuristic_only": self.heuristic_only,
+            "classifier_enabled": not self.heuristic_only,
             "fast_live_enabled": self.fast_live_enabled,
         }
 
@@ -112,7 +117,7 @@ class SessionAnalysis:
         view = summary.get("camera_view", current[0].get("camera_view") if current else None)
         reference_rows = rows if reference_sessions is None else [
             row for row in rows if sources[row["recording_id"]]["session_id"] in reference_sessions]
-        if self.feedback_mode == "heuristic" and not reference_sessions:
+        if self.heuristic_only or (self.feedback_mode == "heuristic" and not reference_sessions):
             reference_rows = []
         references = select_references(reference_rows, sources, summary["participant_id"], view)
         by_index = {row["rep_index"]: row for row in current}
@@ -126,7 +131,7 @@ class SessionAnalysis:
             "baseline_used": len(references) >= REFERENCE_REPS,
         }
         if self.feedback_mode == "heuristic" and len(references) < REFERENCE_REPS:
-            summary["form_analysis"].update(reference_reps_required=0, assessment_basis="heuristic_without_baseline")
+            summary["form_analysis"].update(reference_reps_required=0, assessment_basis="heuristic_only" if self.heuristic_only else "heuristic_without_baseline")
         for rep in summary["reps"]:
             row = by_index[rep["rep_index"]]
             assessment = self._assess_rep(
@@ -152,12 +157,15 @@ class SessionAnalysis:
                 "status": "insufficient_data",
                 "message": "This rep could not be assessed because camera calibration or movement tracking was unreliable.",
             }
-        if len(references) < REFERENCE_REPS and self.feedback_mode == "heuristic" and row.get("exercise_id") == "sit_to_stand":
+        if self.heuristic_only and row.get("exercise_id") != "sit_to_stand":
+            return {"status": "unavailable", "message": "Heuristic-only assessment is not supported for this exercise."}
+        if (self.heuristic_only or len(references) < REFERENCE_REPS) and self.feedback_mode == "heuristic" and row.get("exercise_id") == "sit_to_stand":
             # Finalized from raw poses in attach_heuristic_feedback. The trained
             # classifier requires person-relative features and is skipped here.
             return {"status": "assessed", "predicted_correct": False, "probability_correct": None,
                     "needs_review": True, "exercise_id": row["exercise_id"], "baseline_used": False,
-                    "assessment_basis": "heuristic_without_baseline", "classifier_status": "skipped_missing_baseline"}
+                    "assessment_basis": "heuristic_only" if self.heuristic_only else "heuristic_without_baseline",
+                    "classifier_status": "disabled_by_config" if self.heuristic_only else "skipped_missing_baseline"}
         if self.model is None:
             return {"status": "unavailable", "message": self.error}
         if rep_key(row) in {rep_key(reference) for reference in references}:
@@ -236,7 +244,7 @@ class SessionAnalysis:
             for rep in summary["reps"]:
                 result = self.heuristics.evaluate(payload, rep)
                 assessment = rep["assessment"]
-                if assessment.get("assessment_basis") == "heuristic_without_baseline":
+                if assessment.get("assessment_basis") in ("heuristic_without_baseline", "heuristic_only"):
                     if not result["scores"]:
                         assessment.update(status="insufficient_data", predicted_correct=None,
                                           message="This movement could not be checked because the pose tracking was unclear.")

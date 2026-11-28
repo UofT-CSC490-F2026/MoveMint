@@ -41,10 +41,58 @@ def test_settings_read_local_file_and_environment_wins(tmp_path, monkeypatch):
     analysis.feedback_runtime.close()
 
 
+def test_heuristic_only_skips_model_loading_and_existing_references(monkeypatch):
+    monkeypatch.setenv("FORM_FEEDBACK_MODE", "heuristic")
+    monkeypatch.setenv("FORM_HEURISTIC_ONLY", "true")
+    with patch("form_analysis.session_analysis.load_model") as load:
+        analysis = SessionAnalysis()
+    try:
+        load.assert_not_called()
+        assert analysis.settings()["status"] == "ready"
+        assert analysis.settings()["classifier_enabled"] is False
+        result = analysis._assess_rep(
+            {"calibration_status": "ok", "is_usable": True, "exercise_id": "sit_to_stand"},
+            [{}, {}, {}], {}, threshold=.5, llm=False)
+        assert result["assessment_basis"] == "heuristic_only"
+        assert result["classifier_status"] == "disabled_by_config"
+        assert result["probability_correct"] is None
+        assert analysis._assess_rep(
+            {"calibration_status": "bad", "is_usable": True}, [], {}, threshold=.5, llm=False
+        )["status"] == "insufficient_data"
+        for score, correct in ((0.0, True), (1.0, False)):
+            analysis.heuristics.evaluate = Mock(return_value={"scores": {"extension": score}})
+            rep = {"assessment": dict(result)}
+            analysis.attach_heuristic_feedback({"reps": [rep]}, {})
+            assert rep["assessment"]["predicted_correct"] is correct
+    finally:
+        analysis.feedback_runtime.close()
+
+
+def test_heuristic_only_requires_heuristic_feedback(monkeypatch):
+    monkeypatch.setenv("FORM_FEEDBACK_MODE", "llm")
+    monkeypatch.setenv("FORM_HEURISTIC_ONLY", "true")
+    with pytest.raises(ValueError, match="FORM_HEURISTIC_ONLY"):
+        SessionAnalysis(model=Mock())
+
+
+def test_heuristic_only_live_skips_reference_processing_and_classifier(live):
+    processor, estimator, payload = live
+    processor.analysis.heuristic_only = True
+    with patch("backend.app.live_inference._recording_rows", side_effect=AssertionError("References were processed")):
+        events = preview(processor, payload)
+    estimator.predict_proba.assert_not_called()
+    summary = next(event["summary"] for event in events if event["type"] == "complete")
+    assert summary["form_analysis"]["assessment_basis"] == "heuristic_only"
+    assert summary["form_analysis"]["baseline_used"] is False
+    assert summary["reps"]
+    assert all(rep["assessment"]["classifier_status"] == "disabled_by_config" for rep in summary["reps"])
+
+
 @pytest.fixture
 def live(tmp_path, monkeypatch):
     monkeypatch.setenv("FORM_FEEDBACK_MODE", "heuristic")
     monkeypatch.setenv("FORM_FAST_LIVE_ENABLED", "true")
+    monkeypatch.setenv("FORM_HEURISTIC_ONLY", "false")
     estimator = Mock()
     estimator.predict_proba.return_value = np.array([[.99, .01]])
     config = FrontendConfig(str(tmp_path / "landing"), str(tmp_path / "silver"), str(tmp_path / "gold"))
