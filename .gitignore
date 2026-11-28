@@ -38,10 +38,10 @@ a2/models/*.download
 .env
 .env.*
 !.env.example
-.env
-.env.*
-!.env.example
-
-
-
 a2/data/frontend/debug/80df5d62-3047-47ff-824c-a7d186c9a5f8.json
+# Backend local settings.
+backend/.env
+.pytest_cache/
+backend/*.db
+backend/.dev-keys/
+backend/.speech-cache/

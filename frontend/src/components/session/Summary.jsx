@@ -25,7 +25,8 @@ function minutesBetween(start, end) {
 /** What they did, as one big line per side: "10 times", "6 of 10", "10 seconds". */
 function Achievement({ result }) {
   const hold = result.kind === "hold";
-  const goal = hold ? result.target?.seconds : result.target?.reps;
+  const perSet = hold ? result.target?.seconds : result.target?.reps;
+  const goal = perSet ? perSet * (result.setsPlanned ?? 1) : perSet; // over every set
   return (
     <ul className="flex flex-col gap-2">
       {result.sides.map(({ side, reps, seconds }) => {
@@ -97,7 +98,8 @@ export default function Summary({ exercise, result, stepLabel, onSave, onLeave }
           </h1>
           <p className="mt-2 max-w-2xl text-lead [text-wrap:pretty]">{message}</p>
           <p className="mt-1 text-body text-ink-soft">
-            {exercise.name} · {stepLabel} · {minutesBetween(result.startedAt, result.endedAt)}
+            {[exercise.name, result.setsPlanned > 1 && `${result.sets?.length ?? 0} of ${result.setsPlanned} sets`, stepLabel,
+              minutesBetween(result.startedAt, result.endedAt)].filter(Boolean).join(" · ")}
           </p>
         </header>
         {did && <Achievement result={result} />}

@@ -1,0 +1,377 @@
+// The live camera session, without any React: calibration, counting, losing and finding the person,
+// and recording frames in the payload_version "1" shape (a2/pipelines/README.md, "Frontend sessions").
+// The screen (components/session/LiveSession.jsx) feeds it every pose result and shows what it says.
+//
+// The first CALIBRATION_MS of the recording is the standing calibration the pipeline expects, so
+// recording starts (or restarts) with calibration: if the person moves, sits or leaves the frame,
+// the calibration and the recording begin again.
+import { checkFraming, spotOf, stoodStill } from "./framing.js";
+import { HAND_NOTICE_MS, createHandStop, handRaised } from "./handStop.js";
+import { getExercise } from "../data/exercises.js";
+import { COUNTERS } from "./counters/index.js";
+import { buildPayload, landmarkRows } from "./pose.js";
+
+export const COUNT_IN_S = 5;
+export const CALIBRATION_MS = 3000;
+export const LOST_AFTER_MS = 1500; // no single person this long = "I can't see you"
+export const FINISH_AFTER_TARGET_MS = 4000; // reached the target: finish by itself after this
+// A rep ends where it began, so walking isn't counted (it bends the knees too); same limits as
+// a2/pipelines/shared/rep_screen.py (torso lengths). Prototype values.
+const MAX_SIZE_RATIO = 1.3;
+const MAX_RETURN_TORSOS = 0.5;
+const MAX_FEET_SHIFT_TORSOS = 0.35; // planted feet: leaning changes how big the torso looks, not where the feet are
+const DEFAULT_ASPECT = 16 / 9;
+
+/** The camera counter for an exercise (exercises/<id>.json "camera.counter", in lib/counters/), or null. */
+export const counterFor = (exerciseId) => COUNTERS[getExercise(exerciseId)?.camera?.counter] ?? null;
+export const canTrackLive = (exerciseId) => Boolean(counterFor(exerciseId));
+
+/** Which frame clock to use, chosen once per recording (same order as the capture demo). */
+function timeSourceFor(meta) {
+  if (Number.isFinite(meta?.captureTime)) return "captureTime";
+  if (Number.isFinite(meta?.mediaTime)) return "mediaTime";
+  return "performance.now";
+}
+function frameTime(source, now, meta) {
+  if (source === "captureTime") return meta.captureTime;
+  if (source === "mediaTime") return meta.mediaTime * 1000;
+  return now;
+}
+
+const roundMs = (ms) => Math.round(ms * 1000) / 1000; // frame times
+
+function sameSpot(before, after, calibrated, aspect) {
+  const nearLaptop = after.torso / calibrated.torso > MAX_SIZE_RATIO;
+  if (before.feet && after.feet) {
+    const shift = Math.hypot((after.feet.x - before.feet.x) * aspect, after.feet.y - before.feet.y);
+    if (shift / Math.max(before.torso, after.torso) <= MAX_FEET_SHIFT_TORSOS) return !nearLaptop;
+  }
+  const ratio = after.torso / before.torso;
+  const moved = Math.hypot((after.x - before.x) * aspect, after.y - before.y) / before.torso;
+  return ratio <= MAX_SIZE_RATIO && ratio >= 1 / MAX_SIZE_RATIO && moved <= MAX_RETURN_TORSOS && !nearLaptop;
+}
+
+/**
+ * createLiveSession({ exerciseId, target, clock? }) → session with:
+ *   startCalibration()               after the count-in
+ *   frame(result, now, meta)         every pose result; returns the current view (below)
+ *   pause() / resume()               paused frames are not recorded or counted
+ *   payload(video, delegate)         the upload body, from the frames recorded so far
+ *   summary()                        what happened, as plain data: each rep and each message shown (below)
+ *   view                             { phase, reps, target, message, tone, calibration (0–1), lost, handStopped, events }
+ * phase: "calibrating" | "exercising" | "done". tone: "good" | "adjust" (never colour alone: the screen
+ * also shows a word and an icon). events (this frame only): "calibrated", "rep", "lost", "found",
+ * "target", "recalibrate", "moved" (a stand-up that was really walking: not counted), "hand" (a hand is
+ * up: keep holding to stop), "handdown" (lowered before that).
+ */
+export function createLiveSession({ exerciseId, target, clock = () => new Date(), requireAssessment = false }) {
+  const definition = counterFor(exerciseId);
+  if (!definition) throw new Error(`No live counter for ${exerciseId}`);
+  const counter = { make: definition.create, current: null };
+  let phase = "idle";
+  let frames = [];
+  let t0 = null;
+  let timeSource = null;
+  let capturedAt = null;
+  let stillFrom = null;
+  let lostSince = null;
+  let lost = false;
+  let paused = false;
+  let reps = 0;
+  let targetAt = null;
+  let spot = null; // calibrated standing place
+  let standing = null; // where they last stood, before this rep
+  let standUps = 0; // every stand-up the counter saw, counted or not
+  let hand = createHandStop();
+  let handNoticed = false;
+  let handStopped = false;
+  let sessionId = null;
+  let message = definition.startMessage;
+  let tone = "adjust";
+  let calibration = 0;
+  // The session as plain data, on the recording's clock (ms since its first frame, like the frames' t_ms).
+  let calibratedAt = null;
+  let repLog = [];
+  let feedbackLog = [];
+  let formState = requireAssessment ? "checking" : null;
+  const assessedAttempts = new Set();
+
+  const at = (t) => Math.round(t - t0);
+  function note(t, text, noteTone) {
+    const last = feedbackLog.at(-1);
+    if (last?.text === text) return;
+    feedbackLog.push({ atMs: at(t), text, tone: noteTone });
+  }
+
+  const view = (events = []) => ({ phase, reps, target, message, tone, calibration, lost, paused, handStopped, formState, events });
+
+  function restartCalibration(reason) {
+    frames = [];
+    t0 = null;
+    stillFrom = null;
+    calibration = 0;
+    message = reason;
+    tone = "adjust";
+  }
+
+  function record(result, t) {
+    const single = result.landmarks.length === 1;
+    frames.push({
+      t_ms: roundMs(t - t0),
+      n_poses: result.landmarks.length,
+      image: single ? landmarkRows(result.landmarks[0]) : null,
+      world: single ? landmarkRows(result.worldLandmarks[0]) : null,
+    });
+  }
+
+  return {
+    get view() {
+      return view();
+    },
+    get frameCount() {
+      return frames.length;
+    },
+
+    startCalibration() {
+      phase = "calibrating";
+      sessionId = crypto.randomUUID();
+      counter.current = counter.make();
+      restartCalibration(definition.startMessage);
+      return view();
+    },
+
+    frame(result, now, meta = {}) {
+      if (phase !== "calibrating" && phase !== "exercising") return view();
+      if (paused) return view();
+      timeSource ??= timeSourceFor(meta);
+      const t = frameTime(timeSource, now, meta);
+      const events = [];
+      const single = result.landmarks.length === 1;
+      const world = single ? result.worldLandmarks[0] : null;
+
+      if (phase === "calibrating") {
+        const framing = checkFraming(result);
+        if (!framing.ok) {
+          if (t0 !== null) events.push("recalibrate");
+          restartCalibration(framing.message);
+          return view(events);
+        }
+        if (!definition.inStartPosition(world)) {
+          if (t0 !== null) events.push("recalibrate");
+          restartCalibration(definition.notInStartMessage);
+          return view(events);
+        }
+        const here = spotOf(result.landmarks[0]);
+        if (stillFrom && !stoodStill(stillFrom, here)) {
+          events.push("recalibrate");
+          restartCalibration("Stay still for a moment");
+          return view(events);
+        }
+        stillFrom ??= here;
+        if (t0 === null) {
+          t0 = t;
+          capturedAt = clock().toISOString(); // when these frames began (calibration may have restarted)
+        }
+        record(result, t);
+        calibration = Math.min(1, (t - t0) / CALIBRATION_MS);
+        message = "Hold still…";
+        tone = "good";
+        if (t - t0 >= CALIBRATION_MS) {
+          phase = "exercising";
+          spot = here;
+          standing = here;
+          message = "Now begin";
+          calibratedAt = at(t);
+          note(t, message, tone);
+          events.push("calibrated");
+        }
+        return view(events);
+      }
+
+      // exercising
+      record(result, t);
+      if (!single) {
+        lostSince ??= t;
+        if (!lost && t - lostSince >= LOST_AFTER_MS) {
+          lost = true;
+          message = "I can’t see you. Step back into view.";
+          tone = "adjust";
+          note(t, message, tone);
+          events.push("lost");
+        }
+        return view(events);
+      }
+      lostSince = null;
+      if (lost) {
+        lost = false;
+        message = "I can see you again";
+        tone = "good";
+        note(t, message, tone);
+        events.push("found");
+      }
+      const points = result.landmarks[0];
+      const raised = hand.update(handRaised(points), t);
+      if (raised.done) {
+        // Leave out the raised hand and whatever follows, such as walking back to the laptop.
+        const cut = roundMs(raised.startedAt - t0);
+        frames = frames.filter((frame) => frame.t_ms < cut);
+        handStopped = true;
+        phase = "done";
+        return view(events);
+      }
+      if (!handNoticed && raised.held >= HAND_NOTICE_MS) {
+        handNoticed = true;
+        message = "Keep your hand up to stop";
+        tone = "adjust";
+        note(t, message, tone);
+        events.push("hand");
+      } else if (handNoticed && raised.startedAt === null) {
+        handNoticed = false;
+        message = "Keep going";
+        tone = "good";
+        note(t, message, tone);
+        events.push("handdown");
+      }
+
+      const here = spotOf(points);
+      const aspect = meta.width > 0 && meta.height > 0 ? meta.width / meta.height : DEFAULT_ASPECT;
+      const seenBefore = standUps;
+      standUps = counter.current.update(world, t - t0);
+      const stoodUp = standUps > seenBefore;
+      const inPlace = !stoodUp || sameSpot(standing, here, spot, aspect);
+      if (counter.current.atStart) standing = here;
+      if (!inPlace) {
+        message = "Go back to your spot, so I can count";
+        tone = "adjust";
+        note(t, message, tone);
+        events.push("moved");
+      } else if (stoodUp) {
+        if (requireAssessment) {
+          events.push("attempt");
+          if (formState !== "incorrect") {
+            message = "Checking your movement. This attempt has not been counted yet.";
+            tone = "adjust";
+            formState = "checking";
+          }
+        } else {
+          reps += 1;
+          events.push("rep");
+          message = reps >= target ? `${reps}. That’s all ${target}. Well done!` : `${reps}`;
+          tone = "good";
+          const previous = repLog.at(-1)?.atMs ?? calibratedAt;
+          repLog.push({ rep: reps, atMs: at(t), durationMs: at(t) - previous });
+          note(t, message, tone);
+        }
+      }
+      if (requireAssessment && formState === "incorrect" && !handNoticed && !events.includes("moved")) {
+        message = "Count paused. Adjust your movement and try again.";
+        tone = "adjust";
+      }
+      if (reps >= target && targetAt === null) {
+        targetAt = t;
+        events.push("target");
+      }
+      if (targetAt !== null && t - targetAt >= FINISH_AFTER_TARGET_MS) phase = "done";
+      return view(events);
+    },
+
+    assessAttempt(rep) {
+      const assessment = rep.assessment ?? {};
+      if (!requireAssessment || phase !== "exercising" || paused || reps >= target || assessedAttempts.has(rep.rep_index)) return view();
+      if (assessment.status === "calibration_reference") {
+        assessedAttempts.add(rep.rep_index);
+        if (formState !== "incorrect") {
+          formState = "reference";
+          message = "Learning your movement. These reference attempts do not count toward your target.";
+          tone = "adjust";
+        }
+        return view();
+      }
+      if (assessment.status !== "assessed" || typeof assessment.predicted_correct !== "boolean") {
+        if (formState !== "incorrect") {
+          formState = "checking";
+          message = "This attempt could not be checked yet. Your count is on hold.";
+          tone = "adjust";
+        }
+        return view();
+      }
+      assessedAttempts.add(rep.rep_index);
+      const correct = assessment.predicted_correct && !assessment.needs_review;
+      if (!correct) {
+        formState = "incorrect";
+        message = "Count paused. Adjust your movement and try again.";
+        tone = "adjust";
+        targetAt = null;
+        return view(["form_incorrect"]);
+      }
+      reps += 1;
+      formState = "correct";
+      message = reps >= target ? `${reps}. That is all ${target}. Well done!` : `${reps}. Movement checked.`;
+      tone = "good";
+      const previous = repLog.at(-1)?.atMs ?? calibratedAt;
+      const atMs = Math.max(previous, Math.round(rep.end_ms));
+      repLog.push({ rep: reps, atMs, durationMs: atMs - previous });
+      return view(["rep"]);
+    },
+
+    formUnavailable(reason) {
+      if (requireAssessment && formState !== "incorrect") {
+        formState = "unavailable";
+        message = reason === "assessment_timeout"
+          ? "Movement checking is taking too long. Your count is on hold."
+          : "Form checking is unavailable. Your count is on hold.";
+        tone = "adjust";
+      }
+      return view();
+    },
+
+    pause() {
+      paused = true;
+      return view();
+    },
+    resume() {
+      paused = false;
+      lostSince = null;
+      hand = createHandStop();
+      handNoticed = false;
+      return view();
+    },
+    finish() {
+      phase = "done";
+      return view();
+    },
+
+    /**
+     * What happened, as plain data (saved with the result, small enough to keep and show anywhere):
+     * { version: 1, recordingId, calibrationMs, liveReps, reps: [{ rep, atMs, durationMs }],
+     *   feedback: [{ atMs, text, tone }] }. Times are on the recording's clock; durationMs is since the
+     * previous rep (the first: since counting started). Only the exercise itself, not calibration.
+     */
+    summary() {
+      return {
+        version: 1,
+        recordingId: sessionId,
+        calibrationMs: calibratedAt === null ? null : CALIBRATION_MS,
+        liveReps: reps,
+        reps: repLog.map((entry) => ({ ...entry })),
+        feedback: feedbackLog.map((entry) => ({ ...entry })),
+      };
+    },
+
+    /** The POST /api/sessions body. calibrationMs only when calibration finished. */
+    payload(video, delegate) {
+      return buildPayload({
+        sessionId,
+        exerciseId,
+        cameraView: "front",
+        capturedAt,
+        calibrationMs: phase === "calibrating" ? null : CALIBRATION_MS,
+        frames,
+        video,
+        delegate,
+        timeSource,
+        liveRepEstimate: reps,
+      });
+    },
+  };
+}

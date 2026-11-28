@@ -1,0 +1,13 @@
+{
+  "$schema": "./exercise.schema.json",
+  "id": "sit_to_stand",
+  "name": "Sit to stand",
+  "bodyArea": "lower",
+  "kind": "reps",
+  "sides": "none",
+  "positions": [],
+  "loads": false,
+  "defaultTarget": { "reps": 10 },
+  "instructions": "Sit near the front of a sturdy chair. Stand up tall, then sit down slowly.",
+  "camera": { "counter": "sit_to_stand", "view": "front" }
+}

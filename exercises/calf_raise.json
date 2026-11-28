@@ -1,0 +1,13 @@
+{
+  "$schema": "./exercise.schema.json",
+  "id": "calf_raise",
+  "name": "Calf raises",
+  "bodyArea": "lower",
+  "kind": "reps",
+  "sides": "none",
+  "positions": ["standing_with_support", "standing"],
+  "loads": false,
+  "defaultTarget": { "reps": 10 },
+  "instructions": "Hold the back of a chair. Rise up onto your toes, then lower slowly.",
+  "camera": null
+}

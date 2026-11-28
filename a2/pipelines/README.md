@@ -22,6 +22,7 @@ a2/pipelines/
     coordinates.py      # world-coordinate normalization and Kinect kinematics
     calibration.py      # standing calibration: tilt correction, framing and visibility checks
     segmentation.py     # automatic sit-to-stand rep segmentation (knee-angle hysteresis)
+    rep_screen.py       # frontend sessions: flags walking as moved_from_spot, not a sit-to-stand
     schema.py           # canonical Arrow schemas
     validation.py       # canonical data integrity checks
   tests/

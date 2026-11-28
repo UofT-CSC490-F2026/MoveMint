@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "exercise.schema.json",
+  "title": "MoveMint exercise",
+  "description": "One exercise. The file name must be <id>.json. Read by the frontend (src/data/exercises.js) and the backend (app/exercises.py), which check the same rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "bodyArea", "kind", "sides", "positions", "loads", "defaultTarget", "instructions", "camera"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$", "description": "Stable id, snake_case. Never rename: plans and results keep it." },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60, "description": "What patients and clinicians see, e.g. \"Arm raises\"." },
+    "bodyArea": { "enum": ["upper", "lower"] },
+    "kind": { "enum": ["reps", "hold", "walk"], "description": "reps: count repetitions. hold: a timed hold. walk: steps." },
+    "sides": { "enum": ["none", "each"], "description": "each: done on the left and the right separately (the clinician can choose one side)." },
+    "positions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["seated", "standing_with_support", "standing"] },
+      "description": "The positions a clinician may choose. Empty: the exercise has its own fixed position (e.g. sit to stand)."
+    },
+    "loads": { "type": "boolean", "description": "true: the clinician can add something to hold or wear (a weight, a band, a water bottle)." },
+    "defaultTarget": {
+      "description": "Matches kind: {reps} for reps, {seconds} for hold, {steps} for walk. Only used when the plan can't be loaded.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["reps"], "properties": { "reps": { "type": "integer", "minimum": 1, "maximum": 100 } } },
+        { "type": "object", "additionalProperties": false, "required": ["seconds"], "properties": { "seconds": { "type": "integer", "minimum": 1, "maximum": 600 } } },
+        { "type": "object", "additionalProperties": false, "required": ["steps"], "properties": { "steps": { "type": "integer", "minimum": 1, "maximum": 10000 } } }
+      ]
+    },
+    "instructions": { "type": "string", "minLength": 1, "maxLength": 300, "description": "One or two short sentences, grade 6 reading level." },
+    "camera": {
+      "description": "null: tap-to-count only. Otherwise the camera counts it: frontend/src/lib/counters/<counter>.js and the pipeline (a2/pipelines) must both support it.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["counter", "view"],
+          "properties": {
+            "counter": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },
+            "view": { "enum": ["front", "side", "oblique"], "description": "Where the camera should be, relative to the person." }
+          }
+        }
+      ]
+    }
+  }
+}

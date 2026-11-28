@@ -190,7 +190,7 @@ class ProcessingCacheTests(unittest.TestCase):
             silver, _ = run_silver(paths, str(root / "uncached-silver"))
             expected = run_gold(silver, str(root / "uncached-gold"))
             cache = SessionProcessingCache(root / "cache", root / "gold")
-            with patch("a2.demo.processing_cache.run_silver", wraps=run_silver) as clean:
+            with patch("a2.pipelines.session_cache.run_silver", wraps=run_silver) as clean:
                 cache.process(paths[:1], paths[0])
                 _, actual, sources, _, counts = cache.process(paths, paths[1])
                 self.assertEqual((counts["hits"], counts["misses"]), (1, 1))
