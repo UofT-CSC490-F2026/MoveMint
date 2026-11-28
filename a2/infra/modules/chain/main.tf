@@ -30,6 +30,8 @@ resource "aws_ecs_task_definition" "prepare" {
   memory                   = "512"
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.prepare.arn
+  # Keep old revisions active: running executions still launch the revision they started with.
+  skip_destroy = true
 
   runtime_platform {
     operating_system_family = "LINUX"
