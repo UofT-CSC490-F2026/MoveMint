@@ -11,12 +11,15 @@ from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
+import tempfile
 import time
 from uuid import uuid4
 
 from a2.infra.worker.verify_pipeline_s3 import local_source_files
 from a2.infra.worker.workflow_worker import (
-    RUN_ID, RUN_PREFIXES, aws_client, json_bytes, put_json, validate_request, validate_source_path,
+    KINECAL_GROUPS, RUN_ID, RUN_PREFIXES, SILVER_DATASETS, aws_client, download_pinned, json_bytes, object_info, put_json,
+    silver_source_files,
+    validate_request, validate_source_path,
 )
 from a2.pipelines.shared.config import PROJECT_ROOT, FrontendConfig, GoldConfig
 from a2.pipelines.youtube import load_manifest
@@ -88,19 +91,94 @@ def prepare_training_inputs(experiment, baseline_predictions=None, youtube_manif
     return files
 
 
-def prepare(s3, storage, dataset, run_id, files, extra=None):
-    prefix = f"uploads/{run_id}"
-    # Validate identity before any upload. Uploading request.json is the commit
-    # point: no run request is returned unless every versioned source was saved.
-    request = {"dataset": dataset, "run_id": run_id, "manifest_uri": f"s3://{storage.raw_bucket}/{prefix}/request.json",
+def prepare_kinecal(s3, storage, dataset, run_id):
+    """Upload the register and inventory; the Fargate workers fetch the pinned frames."""
+    from a2.pipelines.kinecal import VERSION_PREFIX, _get, build_inventory
+
+    register = _get(VERSION_PREFIX + "register.csv")
+    inventory = build_inventory(register.decode("utf-8-sig"), KINECAL_GROUPS[dataset])
+    with tempfile.TemporaryDirectory(prefix="movemint-kinecal-") as directory:
+        root = Path(directory)
+        (root / "register.csv").write_bytes(register)
+        (root / "inventory.json").write_bytes(json_bytes(inventory))
+        return prepare(s3, storage, dataset, run_id, {path.name: path for path in sorted(root.iterdir())})
+
+
+def prepare_from_s3(s3, storage, dataset, run_id, prefix):
+    """Pin a reviewed batch already uploaded under raw/datasets/."""
+    prefix = validate_source_path(prefix.rstrip("/"))
+    if not prefix.startswith("datasets/") or dataset not in SILVER_DATASETS:
+        raise ValueError("S3 silver sources must be under datasets/ in the environment's raw bucket")
+    request, manifest = source_request(storage, dataset, run_id, prefix)
+    folder = prefix + "/"
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=storage.raw_bucket, Prefix=folder):
+        for item in page.get("Contents", []):
+            key = item["Key"]
+            if key.endswith("/") and item["Size"] == 0:
+                continue
+            path = validate_source_path(key[len(folder):])
+            entry = object_info(s3, f"s3://{storage.raw_bucket}/{key}")
+            manifest["files"].append({"path": path, **{name: entry[name] for name in ("version_id", "size", "sha256")}})
+    if not manifest["files"]:
+        raise ValueError("No source files under the S3 batch prefix")
+    entries = {entry["path"]: entry for entry in manifest["files"]}
+    if dataset == "clinical":
+        positions = {path for path in entries if path.startswith("Kinect/Positions/m05_") and path.endswith("_positions.txt")}
+        paired = {path.replace("Kinect/Positions/", "Kinect/Angles/", 1).removesuffix("_positions.txt") + "_angles.txt"
+                  for path in positions}
+        if not positions or set(entries) != positions | paired:
+            raise ValueError("Clinical batch requires matching sit-to-stand position and angle files")
+    else:
+        with tempfile.TemporaryDirectory(prefix="movemint-batch-") as directory:
+            root = Path(directory)
+            if dataset == "youtube":
+                for path, entry in entries.items():
+                    if path == "manifest.json" or path.endswith(".info.json"):
+                        download_pinned(s3, storage.raw_bucket, folder + path, entry, root / path)
+            try:
+                if dataset == "youtube":
+                    from a2.pipelines.adapters.youtube_pose import YouTubePoseMapper
+
+                    YouTubePoseMapper(load_manifest(root / "manifest.json"), root, DEFAULT_MODEL)
+                expected = silver_source_files(root, dataset)
+            except FileNotFoundError as error:
+                raise ValueError("S3 batch is missing a manifest or video sidecar") from error
+            if expected != set(entries):
+                raise ValueError("Manifest file set does not match the selected dataset")
+    return publish_source_request(s3, storage, request, manifest)
+
+
+def source_request(storage, dataset, run_id, source_prefix):
+    request = {"dataset": dataset, "run_id": run_id,
+               "manifest_uri": f"s3://{storage.raw_bucket}/uploads/{run_id}/request.json",
                "manifest_version": "pending", "manifest_sha256": "0" * 64}
     validate_request(request)
+    manifest = {"schema_version": 1, "run_id": run_id, "dataset": dataset,
+                "raw_uri": f"s3://{storage.raw_bucket}/{source_prefix}", "files": []}
+    return request, manifest
+
+
+def publish_source_request(s3, storage, request, manifest):
+    if request["dataset"] == "youtube":
+        manifest["model_sha256"] = hashlib.sha256(DEFAULT_MODEL.read_bytes()).hexdigest()
+    content = json_bytes(manifest)
+    if len(content) > 2 * 1024 * 1024:
+        raise ValueError("Request manifest exceeds 2 MiB")
+    response = put_json(s3, storage.raw_bucket, f"uploads/{request['run_id']}/request.json", manifest)
+    if response.get("VersionId") in (None, "", "null"):
+        raise ValueError("Request manifest needs an S3 version")
+    return {**request, "manifest_version": response["VersionId"],
+            "manifest_sha256": hashlib.sha256(content).hexdigest()}
+
+
+def prepare(s3, storage, dataset, run_id, files, extra=None):
+    prefix = f"uploads/{run_id}"
+    request, manifest = source_request(storage, dataset, run_id, prefix + "/sources")
     if not files:
         raise ValueError("A complete nonempty file manifest is required")
     for relative in files:
         validate_source_path(relative)
-    manifest = {"schema_version": 1, "run_id": run_id, "dataset": dataset,
-                "raw_uri": f"s3://{storage.raw_bucket}/{prefix}/sources", "files": [], **(extra or {})}
+    manifest.update(extra or {})
     for relative, path in files.items():
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256")
@@ -115,13 +193,7 @@ def prepare(s3, storage, dataset, run_id, files, extra=None):
                                    "sha256": digest.hexdigest()})
         if len(manifest["files"]) % 100 == 0:
             print(f"Uploaded {len(manifest['files'])} manifest sources", flush=True)
-    if dataset == "youtube":
-        manifest["model_sha256"] = hashlib.sha256(DEFAULT_MODEL.read_bytes()).hexdigest()
-    response = put_json(s3, storage.raw_bucket, prefix + "/request.json", manifest)
-    if response.get("VersionId") in (None, "", "null"):
-        raise ValueError("Request manifest needs an S3 version")
-    request.update(manifest_version=response["VersionId"], manifest_sha256=hashlib.sha256(json_bytes(manifest)).hexdigest())
-    return request
+    return publish_source_request(s3, storage, request, manifest)
 
 
 def success_reference(s3, cleaned_bucket, run_id):
@@ -154,7 +226,7 @@ def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,
     references = []
     for silver_run in silver_runs:
         reference, dataset = success_reference(s3, storage.cleaned_bucket, silver_run)
-        if dataset not in ("clinical", "youtube"):
+        if dataset not in SILVER_DATASETS:
             raise ValueError(f"{silver_run} is not a silver run")
         references.append(reference)
     previous = None
@@ -208,7 +280,8 @@ def workflow_settings(dataset, environment="dev"):
 
 def check_prepare_options(parser, args):
     """Each dataset accepts only its own options; builds on earlier runs must choose explicitly."""
-    allowed = {"clinical": {"source_dir"}, "youtube": {"source_dir", "manifest"},
+    allowed = {"clinical": {"source_dir", "s3_prefix"}, "youtube": {"source_dir", "manifest", "s3_prefix"},
+               **{dataset: {"s3_prefix"} for dataset in KINECAL_GROUPS},
                "gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test"},
                "frontend": {"source_dir", "previous_run", "fresh_baselines"},
                "training": {"gold_run", "experiment", "baseline_predictions", "manifest", "seed", "n_bootstrap"}}
@@ -218,6 +291,8 @@ def check_prepare_options(parser, args):
     extra = used - allowed[args.dataset]
     if extra:
         parser.error(f"{args.dataset} does not take " + ", ".join("--" + name.replace("_", "-") for name in sorted(extra)))
+    if args.s3_prefix and (args.source_dir or args.manifest):
+        parser.error("--s3-prefix uses the files already in S3, including any annotation manifest")
     if args.dataset == "gold" and (not args.silver_runs or not (args.previous_run or args.fresh_split)):
         parser.error("gold needs --silver-runs and either --previous-run (keep split roles) or --fresh-split")
     if args.dataset == "frontend" and not (args.previous_run or args.fresh_baselines):
@@ -231,10 +306,11 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     upload = commands.add_parser("prepare")
     upload.add_argument("--environment", choices=("dev", "prod"), default="dev")
-    upload.add_argument("dataset", choices=("clinical", "youtube", "gold", "frontend", "training"))
+    upload.add_argument("dataset", choices=(*SILVER_DATASETS, *RUN_PREFIXES))
     upload.add_argument("--run-id", required=True)
     upload.add_argument("--request-file", type=Path, required=True)
     upload.add_argument("--source-dir", type=Path, help="Local dataset directory (defaults to the cached sample)")
+    upload.add_argument("--s3-prefix", help="Reviewed source batch under datasets/ in the raw S3 bucket")
     upload.add_argument("--manifest", type=Path, help="YouTube annotation manifest (defaults to the curated sample)")
     upload.add_argument("--silver-runs", nargs="+", metavar="RUN_ID", help="Gold: accepted silver run IDs, one per dataset")
     split = upload.add_mutually_exclusive_group()
@@ -276,6 +352,10 @@ def main(argv=None):
             request = prepare(s3, storage, "training", args.run_id, files,
                               {"gold_run": gold_run, "n_bootstrap": args.n_bootstrap,
                                "seed": 490 if args.seed is None else args.seed})
+        elif args.command == "prepare" and args.s3_prefix:
+            request = prepare_from_s3(s3, storage, args.dataset, args.run_id, args.s3_prefix)
+        elif args.command == "prepare" and args.dataset in KINECAL_GROUPS:
+            request = prepare_kinecal(s3, storage, args.dataset, args.run_id)
         elif args.command == "prepare":
             options = {"source": args.source_dir} if args.source_dir else {}
             if args.dataset == "youtube" and args.manifest:

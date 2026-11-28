@@ -7,7 +7,7 @@ worker image:
 
 | State machine | Request `dataset` | Run IDs | Inputs | Pipeline |
 |---|---|---|---|---|
-| `movemint-<env>-pipeline` | `clinical`, `youtube` | any other | Uploaded raw sources | bronze → silver |
+| `movemint-<env>-pipeline` | `clinical`, `youtube`, `kinecal`, `kinecal_fallers` | any other | Uploaded raw sources | bronze → silver |
 | `movemint-<env>-gold` | `gold` | `gold-*` | Accepted silver runs | silver → gold ([below](#silver-to-gold)) |
 | `movemint-<env>-frontend` | `frontend` | `frontend-*` | Uploaded webcam session JSON | sessions → silver → session gold ([below](#frontend-sessions)) |
 | `movemint-<env>-training` | `training` | `train-*` | An accepted gold run + uploaded config and baseline | train → evaluate → gate ([below](#model-training)) |
@@ -86,6 +86,44 @@ The worker checks environment/run ownership, manifest identity/hash, safe unique
 paths, versions, sizes, and source hashes before processing. YouTube requests
 also pin the packaged model hash. A source mismatch or extra clinical source in
 the uploaded prefix causes verification to fail.
+
+## Start from a batch already in S3
+
+Upload the reviewed inputs once under `datasets/<source>/<batch>/` in the
+environment's **raw** bucket, using the S3 console or your team's uploader.
+Use a separate prefix for each reviewed revision. Preserve the expected layout:
+UI-PRMD uses `Kinect/Positions/` and `Kinect/Angles/`. YouTube uses
+`manifest.json`, videos and sidecars at the batch root.
+
+```powershell
+python -m a2.infra.scripts.workflow prepare clinical --s3-prefix datasets/ui_prmd/reviewed-v1 --run-id clinical-s3-001 --request-file a2/infra/.requests/clinical-s3.json
+python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/clinical-s3.json --wait
+```
+
+Preparation checks the file set, reads the S3 objects to compute SHA-256, and
+publishes a run manifest pinned to those object versions. Use a stable prefix
+during preparation. The command streams the input bytes through the machine
+running it and does not keep a local copy or re-upload the files. The worker
+uses the pinned versions even when a newer version exists. The same prefix
+can be used with a new run ID. Keep referenced versions for reproducibility.
+
+## KINECAL from PhysioNet
+
+```powershell
+python -m a2.infra.scripts.workflow prepare kinecal --run-id kinecal-001 --request-file a2/infra/.requests/kinecal.json
+python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/kinecal.json --wait
+```
+
+Preparation reads the public register and lists the STS-5 skeleton files, then
+uploads only the register and inventory to S3. Fargate fetches the frames
+directly from PhysioNet and verifies them against the pinned inventory. The
+verify task checks the inventory against PhysioNet and independently rebuilds
+the silver tables. Use `kinecal` for healthy adults and non-fallers and
+`kinecal_fallers` for the two fall-history groups. Both accepted silver runs
+can be supplied to gold with `--silver-runs`. You can also point
+`--s3-prefix` at a previously uploaded batch containing `register.csv` and
+`inventory.json`. In these runs, raw frames come from PhysioNet and are staged
+only for the task. KINECAL labels retain their `assumed_normal` provenance.
 
 ## Silver to gold
 

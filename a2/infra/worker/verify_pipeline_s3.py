@@ -63,19 +63,22 @@ def local_source_files(source):
     return files
 
 
-def verify_clinical(*, raw, cleaned, local_source):
+def verify_clinical(*, raw, cleaned, local_source, sources_pinned=False):
     """Read back sources and compare outputs against independently mapped local data."""
     source = Path(local_source)
     local_files = local_source_files(source)
-    raw_fs, raw_path = resolve_filesystem(raw)
-    remote_files = {
-        info.path[len(raw_path.rstrip("/")) + 1:]: info
-        for info in raw_fs.get_file_info(fs.FileSelector(raw_path, recursive=True))
-        if info.type == fs.FileType.File
-    }
-    if set(remote_files) != set(local_files):
-        raise ValueError("Uploaded source file set does not match local sit-to-stand inputs")
-    verified_bytes = verify_source_bytes(local_files, raw_fs, raw_path)
+    if sources_pinned:
+        verified_bytes = sum(path.stat().st_size for path in local_files.values())
+    else:
+        raw_fs, raw_path = resolve_filesystem(raw)
+        remote_files = {
+            info.path[len(raw_path.rstrip("/")) + 1:]: info
+            for info in raw_fs.get_file_info(fs.FileSelector(raw_path, recursive=True))
+            if info.type == fs.FileType.File
+        }
+        if set(remote_files) != set(local_files):
+            raise ValueError("Uploaded source file set does not match local sit-to-stand inputs")
+        verified_bytes = verify_source_bytes(local_files, raw_fs, raw_path)
 
     expected = UIPRMDMapper(source, segmented=True, source_unit="cm", sample_rate_hz=30).map()
     tables = read_tables(cleaned, "ui_prmd")
@@ -93,7 +96,7 @@ def verify_clinical(*, raw, cleaned, local_source):
     }
 
 
-def verify_youtube(*, raw, cleaned, local_source, manifest, expected_pose_frames=None):
+def verify_youtube(*, raw, cleaned, local_source, manifest, expected_pose_frames=None, sources_pinned=False):
     """Check raw hashes, schemas, provenance, clip counts, and durable video URIs.
 
     A runner can additionally compare stored poses to the inference result without
@@ -102,7 +105,6 @@ def verify_youtube(*, raw, cleaned, local_source, manifest, expected_pose_frames
     manifest_path = Path(manifest)
     selected = load_manifest(manifest_path)
     local_source = Path(local_source)
-    raw_fs, raw_path = resolve_filesystem(raw)
     source_uris = {}
     local_files = {}
     for source in selected["sources"]:
@@ -112,10 +114,14 @@ def verify_youtube(*, raw, cleaned, local_source, manifest, expected_pose_frames
         source_uris[video_id] = raw.rstrip("/") + "/" + filename
         for local in (local_source / filename, sidecar):
             local_files[local.name] = local
-    verified_bytes = verify_source_bytes(local_files, raw_fs, raw_path)
-    with raw_fs.open_input_stream(raw_path.rstrip("/") + "/manifest.json") as stream:
-        if stream.read() != manifest_path.read_bytes():
-            raise ValueError("S3 manifest mismatch")
+    if sources_pinned:
+        verified_bytes = sum(path.stat().st_size for path in local_files.values())
+    else:
+        raw_fs, raw_path = resolve_filesystem(raw)
+        verified_bytes = verify_source_bytes(local_files, raw_fs, raw_path)
+        with raw_fs.open_input_stream(raw_path.rstrip("/") + "/manifest.json") as stream:
+            if stream.read() != manifest_path.read_bytes():
+                raise ValueError("S3 manifest mismatch")
 
     tables = read_tables(cleaned, "youtube")
     recordings, frames, reps = (tables[name].to_pylist() for name in ("recordings", "pose_frames", "rep_annotations"))
