@@ -49,6 +49,8 @@ export default function RestBetweenSets({ exercise, seconds, nextLabel, subtitle
         headingRef={headingRef}
         paused={paused}
         onPause={() => setPaused((value) => !value)}
+        helpStep="rest"
+        onHelp={() => setPaused(true)}
         onStop={() => setConfirmingStop(true)}
         onUnwell={() => {
           stopSpeaking();

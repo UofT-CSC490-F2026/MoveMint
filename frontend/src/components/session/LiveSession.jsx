@@ -249,6 +249,10 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         headingRef={headingRef}
         paused={paused}
         onPause={paused ? carryOn : pause}
+        helpStep="live"
+        onHelp={() => {
+          if (!paused && !confirming) pause();
+        }}
         onStop={() => { coachingPaused.current = true; coach.current?.suspend(); setConfirming(true); sessionRef.current?.pause(); }}
         onUnwell={() => {
           finished.current = true;

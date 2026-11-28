@@ -4,7 +4,8 @@ import { useFullScreenLayout } from "../AppShell.jsx";
 import CameraView from "./CameraView.jsx";
 import ReadAloudButton from "./ReadAloudButton.jsx";
 import SoundToggle from "./SoundToggle.jsx";
-import { ArrowIcon, CameraIcon, CheckIcon, ClearSpaceIcon, HelpIcon, LockIcon } from "../Icons.jsx";
+import { ArrowIcon, CameraIcon, CheckIcon, ClearSpaceIcon, LockIcon } from "../Icons.jsx";
+import SessionHelpButton from "./SessionHelp.jsx";
 import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodStill } from "../../lib/framing.js";
 import { speak, stopSpeaking } from "../../lib/speech.js";
 
@@ -177,6 +178,10 @@ const INITIAL = { ok: false, code: "start", message: "Step back and stand in the
 function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, leaveLabel }) {
   const [status, setStatus] = useState(INITIAL);
   const [confirmed, setConfirmed] = useState(false);
+  // While Help is open nothing moves on: no "I can see you", no spoken instructions, no count-in.
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpOpenRef = useRef(false);
+  helpOpenRef.current = helpOpen;
   const headingRef = useRef(null);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
@@ -197,6 +202,10 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, 
     let done = false;
     return subscribe((result, now) => {
       if (done) return;
+      if (helpOpenRef.current) {
+        okSince = null; // once Help closes, they are seen standing still afresh
+        return;
+      }
       if (now - lastLightCheck > LIGHT_CHECK_MS) {
         lastLightCheck = now;
         dark = measureBrightness(videoRef.current) < DARK_LEVEL;
@@ -229,18 +238,18 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, 
   const message = confirmed ? "I can see you. Get ready to start." : status.message;
   useEffect(() => {
     // "I can see you" is shown at once but spoken only when confirmed, so it is not said twice.
-    if (status.ok && !confirmed) return undefined;
+    if (helpOpen || (status.ok && !confirmed)) return undefined;
     speak(message);
     if (confirmed) return undefined;
     const timer = setInterval(() => speak(message), REPEAT_MS);
     return () => clearInterval(timer);
-  }, [message, confirmed, status.ok]);
+  }, [message, confirmed, status.ok, helpOpen]);
 
   useEffect(() => {
-    if (!confirmed) return undefined;
+    if (!confirmed || helpOpen) return undefined;
     const timer = setTimeout(() => onReadyRef.current(), ADVANCE_MS);
     return () => clearTimeout(timer);
-  }, [confirmed]);
+  }, [confirmed, helpOpen]);
 
   useEffect(() => stopSpeaking, []);
 
@@ -264,10 +273,7 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, 
           <Button variant="secondary" onClick={stop}>
             Turn camera off
           </Button>
-          <Button variant="secondary" to="/help">
-            <HelpIcon className="size-8" />
-            Help
-          </Button>
+          <SessionHelpButton step="camera" onOpen={() => setHelpOpen(true)} onClose={() => setHelpOpen(false)} />
           <BackButton onBack={onBack} />
         </div>
       </div>

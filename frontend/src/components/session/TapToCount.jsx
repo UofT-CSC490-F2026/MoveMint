@@ -73,6 +73,8 @@ export default function TapToCount({ exercise, target, part, partLabel, nextLabe
         headingRef={headingRef}
         paused={paused}
         onPause={togglePause}
+        helpStep="manual"
+        onHelp={() => setPaused(true)}
         onStop={askStop}
         onUnwell={() => {
           stopSpeaking();
