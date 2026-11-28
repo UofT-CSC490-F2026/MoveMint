@@ -40,6 +40,7 @@ outputs/
 .venv*/
 venv/
 env/
+.vscode/
 
 # Python caches
 __pycache__/
