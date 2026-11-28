@@ -142,6 +142,8 @@ A small committed palette: one saturated mint that carries the shell and the act
 - **Body** (400, 1.25rem / 20px, line-height 1.5): the floor for all patient text. Phone nav labels may drop to 18px.
 
 ### Named Rules
+**The Across-the-Room Rule.** On the camera screens, anything meant to be read from where the patient stands is at least 48px and sized by the window height (see Camera Screens). Buttons and links there are pressed up close, so they keep the normal sizes.
+
 **The Twenty-Pixel Floor Rule.** No patient-facing text is set below 20px (18px for phone nav labels only). Clinician screens may use 14–16px body.
 
 **The Big Zero Rule.** Never lead with a signage-size zero. Before anything is done, count what is planned ("3 exercises today").
@@ -150,7 +152,7 @@ A small committed palette: one saturated mint that carries the shell and the act
 
 Content sits in a centred column up to 72rem (1152px), with 24px side gutters on phones and 40px from 640px up. The vertical stack uses 24px gaps on phones and 40px from 768px up. On laptops (1280×720, the primary device), the greeting, the route and the primary action must all fit in the first viewport.
 
-Navigation is the same three destinations everywhere: Today, My Progress, Help. From 768px up they sit in the mint header bar. Below 768px they form a fixed 96px bottom bar. On short screens (max-height 540px, for example 200% zoom on a laptop), the bottom bar joins the page flow and a Help link appears in the header so help is never out of view.
+Navigation is the same four destinations everywhere: Today, My Progress, Settings, Help (clinicians: Patients, Referral codes, Settings, Help). From 1024px up they sit in the mint header bar. Below 1024px they form a fixed 96px bottom bar. On short screens (max-height 540px, for example 200% zoom on a laptop), the bottom bar joins the page flow and a Help link appears in the header so help is never out of view.
 
 The route line divides its width into equal columns, one per stop. The track runs from the first stop's centre to the last.
 
@@ -181,8 +183,19 @@ Shapes are geometric: circles for stops and pictogram heads, round-capped stroke
 - **Size:** 56px in the header, beside the "MoveMint" wordmark in title-size bold.
 
 ### Navigation
-- **Header (768px and up):** three items in the mint bar, each 64px tall, with icon and label. Inactive items are ground text; active is a ground pill with mint text.
-- **Bottom bar (phones):** three equal columns, 96px tall, with icon and label. Active is mint text with a solid 8px mint tab at the top edge (like the current line on a route map). Inactive is soft ink.
+- **Header (1024px and up):** four items in the mint bar, each 64px tall, with icon and label. Inactive items are ground text; active is a ground pill with mint text. Clinician pages use a compact 64px bar with 48px items and 18px labels, and a wider page (up to 1280px), so their tables have room.
+- **Bottom bar (phones and tablets):** four equal columns, 96px tall, with icon and label. Active is mint text with a solid 8px mint tab at the top edge (like the current line on a route map). Inactive is soft ink.
+
+### Camera Screens (Find your spot and the exercise)
+The patient is two to three metres away, so these screens are read like signs and used hands-free.
+- **One view, full screen.** The camera fills the window and shows the whole picture (never cropped). Everything else sits in the four corners, where the body never is: the head is top middle and the feet are bottom middle. There is no layout choice.
+- **Corners.** Top left: the one message (caption). Top right: Pause, I feel unwell, Help (and Back before anything is counted). Bottom left: the rep count with one dot per rep, or the count-in, the standing-still bar, or on Find your spot the Too close · Just right · Too far meter. Bottom right: the raised-hand "To stop" sign, "Camera on" and a "Turn camera off" link.
+- **Sized by the window, not rem.** Captions `clamp(2.25rem, 7vh, 4.5rem)`; the count `clamp(6rem, 26vh, 14rem)` (about 190px on a 720px-tall laptop). The text-size setting does not shrink the camera.
+- **Cards are solid** ground or mint with a 4px border, never see-through, so contrast holds over any room.
+- **Stop** is on the Pause screen, and a hand held above the head stops hands-free. Pause and "I feel unwell" never move.
+- **Words on screen** (captions) can be hidden in Settings, but only while sound is on, and safety words ("I can't see you", "Keep your hand up to stop", "Count paused…") always show. The count always shows.
+- **Outline vs skeleton.** The "where to stand" outline is mint on a ground edge, dashed until they are in place, then solid and filled. The person's own skeleton is ground on an ink edge.
+- **No big zero.** Before the first rep the count reads "10 to do".
 
 ### Route Line (signature)
 - **Stops:** circles 112px across (80px on phones), each with its exercise pictogram. Done stops are solid mint with a ground pictogram and a check badge. The next stop is pale mint with a 5px mint ring plus an outer ring. Later stops are ground with a 5px soft-ink ring.
@@ -201,6 +214,7 @@ Authored SVG on a 64-unit grid (icons on a 32-unit grid): solid circular heads a
 - **Do** write every status in words as well as colour and shape.
 - **Do** keep patient text at 20px or above and touch targets at 56px or above.
 - **Do** keep Help reachable from every screen at every zoom level.
+- **Do** keep the camera screens to the corner layout: the middle of the picture belongs to the patient.
 - **Do** theme browser surfaces: mint text selection, mint caret, mint scrollbar, navy focus rings.
 
 ### Don't:

@@ -9,8 +9,9 @@
 }
 
 /*
-  MoveMint tokens. Contrast on the ground colour:
-  ink 13.9:1, ink-soft 8.7:1, mint 7.05:1; ground on mint 7.05:1; white on vermilion 7.0:1.
+  MoveMint tokens. Every text/background pair the screens use is at least 7:1 (WCAG AAA), in both
+  themes; test/a11y.test.jsx checks. On ground: ink 13.9:1, ink-soft 8.7:1, mint 7.9:1, vermilion 7.1:1.
+  Mint also stays 7:1 on ground-deep (hover) and mint-pale.
 */
 @theme {
   --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
@@ -19,10 +20,10 @@
   --color-ground-deep: #ebe5d4;
   --color-ink: #102341;
   --color-ink-soft: #34445f;
-  --color-mint: #065c4a;
+  --color-mint: #055443;
   --color-mint-deep: #044536;
   --color-mint-pale: #d5e9e0;
-  --color-vermilion: #a3300f;
+  --color-vermilion: #942c0e;
 
   /* Patient type scale: body never below 20px. */
   --text-body: 1.25rem;
@@ -41,12 +42,38 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/*
+  High contrast (Help > Text size and colours, or the computer's "increase contrast"). Every pair is at
+  least 7:1 (test/a11y.test.jsx checks): near-black ink on off-white, never pure black on pure white.
+*/
+html[data-contrast="high"] {
+  --color-ground: #fffdf8;
+  --color-ground-deep: #ece7da;
+  --color-ink: #050b16;
+  --color-ink-soft: #1c2a40;
+  --color-mint: #003d30;
+  --color-mint-deep: #002a21;
+  --color-mint-pale: #d0e8dd;
+  --color-vermilion: #7d1f05;
+}
+/* Borders that were faint become solid in high contrast. */
+html[data-contrast="high"] [class*="border-ink/"] {
+  border-color: var(--color-ink);
+}
+
+/* Bigger text scales everything (all sizes are rem), on top of the browser's own text size. */
+html[data-text-size="large"] {
+  font-size: 112.5%;
+}
+html[data-text-size="largest"] {
+  font-size: 125%;
+}
+
 @layer base {
   html {
     background: var(--color-ground);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 100%;
     scrollbar-color: var(--color-mint) var(--color-ground-deep);
     -webkit-text-size-adjust: 100%;
   }
@@ -111,6 +138,24 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .count-pulse {
+    animation: none;
+  }
+}
+
+/* Camera exercise: the count card flashes pale mint each time one is counted, so it is seen from across the room. */
+@keyframes count-flash {
+  from {
+    background-color: var(--color-mint-pale);
+  }
+  to {
+    background-color: var(--color-ground);
+  }
+}
+.count-flash {
+  animation: count-flash 600ms var(--ease-out-expo);
+}
+@media (prefers-reduced-motion: reduce) {
+  .count-flash {
     animation: none;
   }
 }

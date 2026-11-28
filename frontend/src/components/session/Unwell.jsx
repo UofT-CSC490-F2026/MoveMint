@@ -1,17 +1,19 @@
 import { useEffect, useRef } from "react";
 import Button from "../Button.jsx";
 import { speak, stopSpeaking } from "../../lib/speech.js";
+import { UNWELL_LINE } from "../../lib/spokenLines.js";
 
 /**
- * First version of the "I feel unwell" path: the exercise has already stopped. Calm, short,
- * and clear about when to call 911. The full flow (who to call, the emergency contact) comes
- * with the Help page.
+ * The "I feel unwell" path: the exercise has already stopped. Calm, short, and clear about when to
+ * call 911. answer = what POST /api/alerts/unwell said: null while it is being saved, then
+ * { alertSent, alerts, careTeam, emergencyContact } or { failed: true }. The screen says exactly who was
+ * told (each alert's status), and never claims someone was told when they weren't.
  */
-export default function Unwell() {
+export default function Unwell({ answer = null }) {
   const headingRef = useRef(null);
   useEffect(() => {
     headingRef.current?.focus();
-    speak("Stop and sit down. If you have chest pain, trouble breathing, or feel faint, call 9 1 1 now.");
+    speak(UNWELL_LINE, { urgent: true }); // never waits on the network
     return stopSpeaking;
   }, []);
 
@@ -34,8 +36,11 @@ export default function Unwell() {
         </ul>
       </div>
 
-      <p className="text-lead [text-wrap:pretty]">
-        If you just feel a little unwell, rest and try again another day. We have let your care team know you stopped.
+      {answer?.emergencyContact && <Contact contact={answer.emergencyContact} texted={sentTo(answer, "emergency_contact")} />}
+
+      <p className="text-lead [text-wrap:pretty]">If you just feel a little unwell, rest and try again another day.</p>
+      <p aria-live="polite" className="text-lead text-ink-soft [text-wrap:pretty]">
+        <ReportStatus answer={answer} />
       </p>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -47,5 +52,41 @@ export default function Unwell() {
         </Button>
       </div>
     </section>
+  );
+}
+
+const sentTo = (answer, to) => Boolean(answer?.alerts?.some((a) => a.to === to && a.status === "sent"));
+
+/** Plain words for who was told, from each alert's status. Never claims someone was told when they weren't. */
+function ReportStatus({ answer }) {
+  if (answer === null) return "Saving that you stopped…";
+  if (answer.failed) return "We could not save this. Please tell your care team that you stopped.";
+  const who = answer.careTeam?.clinicianFirstName;
+  const clinician = who ? `${who}, your clinician` : "your care team";
+  const alert = answer.alerts?.find((a) => a.to === "clinician");
+  // "Lee, your clinician," needs its closing comma mid-sentence.
+  if (sentTo(answer, "clinician")) return `We emailed ${who ? `${clinician},` : clinician} to say you stopped because you felt unwell.`;
+  if (alert?.status === "failed" || alert?.status === "pending") {
+    return `We saved that you stopped. We are still trying to tell ${clinician}.`;
+  }
+  const seen = who ? `${who}, your clinician, will see it` : "Your care team will see it";
+  return `We saved that you stopped. ${seen}, but they are not told right away.`;
+}
+
+/** The person they chose to call, with a phone link that works on phones and tablets. */
+function Contact({ contact, texted }) {
+  const dial = contact.phone.replace(/[^\d+]/g, "");
+  return (
+    <div className="rounded-control border-4 border-mint bg-mint-pale p-6">
+      <p className="text-title font-bold [text-wrap:balance]">Need someone with you?</p>
+      <p className="mt-2 text-lead">
+        Call {contact.name}
+        {contact.relationship ? ` (${contact.relationship})` : ""}:
+      </p>
+      <a href={`tel:${dial}`} className="tabular mt-1 inline-flex min-h-14 items-center text-display font-bold text-mint">
+        {contact.phone}
+      </a>
+      {texted && <p className="mt-2 text-lead">We sent {contact.name} a text asking them to check on you.</p>}
+    </div>
   );
 }

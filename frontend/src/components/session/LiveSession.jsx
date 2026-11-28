@@ -1,0 +1,425 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import Button from "../Button.jsx";
+import { useFullScreenLayout } from "../AppShell.jsx";
+import SessionBar from "./SessionBar.jsx";
+import SessionHelpButton from "./SessionHelp.jsx";
+import { BigNumberCard, Caption, Corner, FullScreen, RepCount, StopSign } from "./FullScreen.jsx";
+import { ConfirmStop, Paused } from "./TapToCount.jsx";
+import { PauseIcon } from "../Icons.jsx";
+import { effectiveCaptions, readDisplay } from "../../lib/display.js";
+import { COUNT_IN_S, createLiveSession } from "../../lib/liveSession.js";
+import { isSoundOn, speak, stopSpeaking } from "../../lib/speech.js";
+import { BEGIN, CALIBRATE, FOUND, GET_READY, LOST, liveRepLine } from "../../lib/spokenLines.js";
+import { streamCoaching } from "../../api/index.js";
+import { createLiveCoaching } from "../../lib/liveCoaching.js";
+import { kneeAngle } from "../../lib/pose.js";
+
+const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
+const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown"]);
+const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this often
+
+/**
+ * The camera exercise: a 5 s count-in, a 3 s standing calibration (the start of the recording), then
+ * live counting. Hands-free: everything is shown large and spoken, and a hand held above the head stops
+ * it as well as the Stop button. Pause, Stop and "I feel unwell" are always there. onFinish gets the same result shape as tap-to-count (mode "live"), plus
+ * `recording` = { payload, liveReps, summary }: payload is the landmark upload (null if calibration never
+ * finished); summary is each rep and message as plain data (see liveSession.js summary()).
+ * leaveLabel: where tap-to-count isn't an option (a baseline in clinic), the camera-error button says this.
+ * onBack (optional): back to the step before; offered only during the count-in, before anything is recorded.
+ * The screen is the full-screen camera view (FullScreen.jsx): the count bottom left, the words top left (they
+ * can be hidden in Settings, except safety words), Pause, "I feel unwell" and Help top right, and how to stop
+ * hands-free bottom right. Stop is on the Pause screen, and raising a hand stops too.
+ */
+export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false, referenceSessionId = null }) {
+  const requireAssessment = coaching && exercise.id === "sit_to_stand" && import.meta.env.VITE_USE_MOCKS === "false";
+  const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
+  const headingRef = useRef(null);
+  const sessionRef = useRef(null);
+  const startedAt = useRef(new Date().toISOString());
+  const [stage, setStage] = useState("countin"); // countin | live
+  const [count, setCount] = useState(COUNT_IN_S);
+  const [view, setView] = useState({ phase: "idle", reps: 0, target: total, message: "Get ready", tone: "adjust", calibration: 0, lost: false });
+  const [paused, setPaused] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [shown, setShown] = useState({ message: "Get ready", tone: "adjust", at: 0 });
+  const finished = useRef(false);
+  // The camera view unmounts while Stop is being confirmed or the session is paused (videoRef is then null),
+  // so the video size for the upload is kept from the last frame seen.
+  const videoSize = useRef({ videoWidth: 0, videoHeight: 0 });
+  const lastSpoken = useRef({ text: "", at: -Infinity });
+  const coach = useRef(null);
+  const coachingPaused = useRef(false);
+  const remoteLog = useRef([]);
+  const remoteUntil = useRef(0);
+  const safetyUntil = useRef(0);
+  const [coachState, setCoachState] = useState(null);
+  const [helpOpen, setHelpOpen] = useState(false); // the full-screen view (and its Help button) stays while Help is open
+
+  useFullScreenLayout();
+  useEffect(() => headingRef.current?.focus(), []);
+  useEffect(() => stopSpeaking, []);
+
+  // urgent: counts and "can't see you" are said on time, in the browser's voice if the clip isn't here yet.
+  const say = useCallback((text, { always = false, urgent = false } = {}) => {
+    const now = performance.now();
+    if (!always && text === lastSpoken.current.text && now - lastSpoken.current.at < REPEAT_SPOKEN_MS) return;
+    lastSpoken.current = { text, at: now };
+    speak(text, { urgent });
+  }, []);
+
+  // Show a message for at least HOLD_MESSAGE_MS; "can't see you" and the count replace it at once.
+  const show = useCallback((message, tone, urgent = false) => {
+    setShown((current) => {
+      if (current.message === message) return current;
+      if (!urgent && performance.now() - current.at < HOLD_MESSAGE_MS) return current;
+      return { message, tone, at: performance.now() };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!coaching || exercise.id !== "sit_to_stand") return undefined;
+    const controller = createLiveCoaching({ request: streamCoaching, onState(state) {
+      setCoachState(state);
+      if (state?.status === "unavailable" && requireAssessment && sessionRef.current) {
+        const next = sessionRef.current.formUnavailable(state.reason);
+        setView(next);
+        show(next.message, next.tone, true);
+      }
+    }, onAssessment(rep) {
+      if (!requireAssessment || finished.current || coachingPaused.current || !sessionRef.current) return;
+      const previous = sessionRef.current.view;
+      const next = sessionRef.current.assessAttempt(rep);
+      setView(next);
+      if (!next.lost && performance.now() >= safetyUntil.current) {
+        if (previous.formState !== next.formState || next.events.includes("rep")
+            || (next.formState !== "incorrect" && previous.message !== next.message)) show(next.message, next.tone, true);
+        if (next.events.includes("form_incorrect") && previous.formState !== "incorrect") say(next.message, { urgent: true });
+        if (next.events.includes("rep")) say(liveRepLine(next.reps, total), { always: true, urgent: true });
+      }
+    }, onCue(cue) {
+      const current = sessionRef.current?.view;
+      if (finished.current || coachingPaused.current || current?.phase !== "exercising" || current.lost
+          || performance.now() < safetyUntil.current) return;
+      remoteLog.current.push(cue);
+      if (requireAssessment && current.formState !== "incorrect") return;
+      remoteUntil.current = performance.now() + HOLD_MESSAGE_MS;
+      show(cue.text, "adjust", true);
+      say(cue.text, { urgent: true }); // new cues use the browser voice immediately
+    } });
+    coach.current = controller;
+    return () => { controller.close(); coach.current = null; };
+  }, [coaching, exercise.id, requireAssessment, total, say, show]);
+
+  useEffect(() => {
+    if (camera.status === "error") {
+      coachingPaused.current = true;
+      coach.current?.suspend();
+    }
+  }, [camera.status]);
+
+  const finish = useCallback(
+    (stoppedEarly) => {
+      if (finished.current) return;
+      finished.current = true;
+      coach.current?.close();
+      stopSpeaking();
+      const session = sessionRef.current;
+      const reps = session?.view.reps ?? 0;
+      const recorded = session && session.view.phase !== "calibrating" && session.frameCount > 0;
+      onFinish({
+        exerciseId: exercise.id,
+        kind: exercise.kind,
+        mode: "live",
+        target: { reps: total },
+        sides: [{ side: null, reps, seconds: 0 }],
+        stoppedEarly,
+        startedAt: startedAt.current,
+        endedAt: new Date().toISOString(),
+        recording: {
+          liveReps: reps,
+          payload: recorded ? { ...session.payload(camera.videoRef.current ?? videoSize.current, camera.delegate()),
+            ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) } : null,
+          summary: session ? { ...session.summary(), coaching: remoteLog.current } : null,
+        },
+      });
+    },
+    [camera, exercise, onFinish, total, referenceSessionId],
+  );
+
+  // Count-in: 5, 4, 3, 2, 1, shown and spoken; Pause holds it, Carry on starts it again.
+  useEffect(() => {
+    if (stage !== "countin" || paused || confirming) return undefined;
+    setCount(COUNT_IN_S);
+    say(GET_READY, { always: true });
+    let left = COUNT_IN_S;
+    const timer = setInterval(() => {
+      left -= 1;
+      if (left > 0) {
+        setCount(left);
+        say(String(left), { always: true, urgent: true });
+        return;
+      }
+      clearInterval(timer);
+      sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, requireAssessment });
+      const first = sessionRef.current.startCalibration();
+      setView(first);
+      show(first.message, first.tone, true);
+      say(CALIBRATE, { always: true });
+      setStage("live");
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [stage, paused, confirming, exercise.id, total, requireAssessment, say, show]);
+
+  // Every pose result goes to the session; the screen updates only when what it shows changes.
+  const { subscribe } = camera;
+  useEffect(() => {
+    if (stage !== "live") return undefined;
+    let last = null;
+    return subscribe((result, now, meta) => {
+      const session = sessionRef.current;
+      if (!session || finished.current) return;
+      const video = camera.videoRef.current;
+      if (video?.videoWidth) videoSize.current = { videoWidth: video.videoWidth, videoHeight: video.videoHeight };
+      const next = session.frame(result, now, meta);
+      if (next.events.some((event) => ["hand", "handdown", "moved", "lost", "found"].includes(event))) {
+        safetyUntil.current = performance.now() + HOLD_MESSAGE_MS;
+        coach.current?.suspend();
+      }
+      for (const event of next.events) {
+        if (event === "calibrated") say(BEGIN, { always: true });
+        if (event === "rep") say(liveRepLine(next.reps, total), { always: true, urgent: true });
+        if (event === "lost") say(LOST, { always: true, urgent: true });
+        if (event === "found") say(FOUND, { always: true });
+        if (event === "recalibrate" || event === "moved") say(next.message);
+        if (event === "hand" || event === "handdown") say(next.message, { always: true });
+      }
+      const urgent = next.events.some((e) => URGENT.has(e));
+      if (urgent || (next.formState !== "incorrect" && performance.now() >= remoteUntil.current)) show(next.message, next.tone, urgent);
+      if (next.phase === "exercising" && !next.lost && !coachingPaused.current) {
+        if (next.events.includes("attempt")) coach.current?.submit(
+          () => ({ ...session.payload(camera.videoRef.current, camera.delegate()),
+            ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) }));
+        coach.current?.observe(kneeAngle(result.worldLandmarks?.[0]), now,
+          () => ({ ...session.payload(camera.videoRef.current, camera.delegate()),
+            ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) }));
+      } else if (next.lost || next.phase === "calibrating") coach.current?.suspend();
+      const key = `${next.phase}|${next.reps}|${next.lost}|${next.formState}|${Math.round(next.calibration * 10)}`;
+      if (key !== last) {
+        last = key;
+        setView(next);
+      }
+      if (next.phase === "done") finish(next.handStopped && next.reps < total);
+    });
+  }, [stage, subscribe, camera.videoRef, say, show, total, finish, referenceSessionId]);
+
+  // The camera can fail mid-session (unplugged, turned off by the system).
+  if (camera.status === "error") {
+    return (
+      <section role="alert" className="flex flex-1 flex-col justify-center gap-6">
+        <h1 ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
+          The camera stopped
+        </h1>
+        <p className="max-w-2xl text-lead text-ink-soft">
+          {leaveLabel ? "Nothing was recorded. Check the camera, then try again." : "You can carry on by tapping a button for each one."}
+        </p>
+        <Button size="hero" onClick={onManual} className="self-start">
+          {leaveLabel ?? "Count by tapping instead"}
+        </Button>
+      </section>
+    );
+  }
+
+  const reps = view.reps;
+  const pause = () => {
+    coachingPaused.current = true;
+    coach.current?.suspend();
+    setPaused(true);
+    sessionRef.current?.pause();
+    stopSpeaking();
+  };
+  const carryOn = () => {
+    coachingPaused.current = false;
+    setPaused(false);
+    sessionRef.current?.resume();
+  };
+  const stop = () => {
+    coachingPaused.current = true;
+    coach.current?.suspend();
+    setConfirming(true);
+    sessionRef.current?.pause();
+  };
+  const unwell = () => {
+    finished.current = true;
+    coach.current?.close();
+    stopSpeaking();
+    onUnwell({ exerciseId: exercise.id, sides: [{ side: null, reps, seconds: 0 }] });
+  };
+  const back =
+    onBack && stage === "countin" && !confirming
+      ? () => {
+          finished.current = true;
+          coach.current?.close();
+          stopSpeaking();
+          onBack();
+        }
+      : undefined;
+
+  // Paused, or asking before Stop: the usual top bar (with Stop) over the screen for that.
+  if ((paused && !helpOpen) || confirming) {
+    return (
+      <section aria-labelledby="live-heading" className="flex min-h-0 flex-1 flex-col gap-4">
+        <SessionBar
+          exercise={exercise}
+          subtitle={stepLabel}
+          headingRef={headingRef}
+          paused={paused}
+          onPause={paused ? carryOn : pause}
+          helpStep="live"
+          onHelp={() => {
+            if (!paused && !confirming) pause();
+          }}
+          onStop={stop}
+          onUnwell={unwell}
+          onBack={back}
+          onManual={onManual}
+        />
+        <h2 id="live-heading" className="sr-only">
+          {exercise.name}, camera exercise
+        </h2>
+        {confirming ? (
+          <ConfirmStop
+            onStop={() => finish(true)}
+            onKeepGoing={() => {
+              setConfirming(false);
+              setPaused(false); // Stop is pressed from the Pause screen: keep going means carry on
+              coachingPaused.current = false;
+              sessionRef.current?.resume();
+            }}
+          />
+        ) : (
+          <Paused kind="reps" onCarryOn={carryOn} />
+        )}
+      </section>
+    );
+  }
+
+  const captions = effectiveCaptions(readDisplay(), isSoundOn());
+  const safety = view.lost || SAFETY.some((start) => shown.message.startsWith(start));
+
+  return (
+    <section aria-labelledby="live-heading" className="flex min-h-0 flex-1 flex-col">
+      <h1 ref={headingRef} tabIndex={-1} className="sr-only">
+        {exercise.name}, {stepLabel}
+      </h1>
+      <h2 id="live-heading" className="sr-only">
+        {exercise.name}, camera exercise
+      </h2>
+      <FullScreen camera={camera} guide={stage === "countin" || view.phase === "calibrating"} good={view.calibration > 0}>
+        <Corner at="top-left" card={false} className="flex flex-col items-start gap-3">
+          {stage === "countin"
+            ? captions && <Caption tone="none">Stand tall beside your chair</Caption>
+            : (captions || safety) && (
+                <Caption tone={shown.tone} live={view.lost ? "assertive" : "polite"}>
+                  {captionText(shown.message, total)}
+                </Caption>
+              )}
+          <Notes coachState={coachState} requireAssessment={requireAssessment} />
+        </Corner>
+
+        <Corner at="top-right" card={false} className="flex flex-wrap justify-end gap-3">
+          <Button variant="secondary" onClick={pause}>
+            <PauseIcon className="size-7" />
+            Pause
+          </Button>
+          <Button variant="danger" onClick={unwell}>
+            I feel unwell
+          </Button>
+          <SessionHelpButton
+            step="live"
+            kind={exercise.kind}
+            onOpen={() => {
+              setHelpOpen(true);
+              if (!paused) pause();
+            }}
+            onClose={() => setHelpOpen(false)}
+            onUnwell={unwell}
+            onManual={onManual}
+          />
+          {back && (
+            <Button variant="secondary" onClick={back}>
+              Back
+            </Button>
+          )}
+        </Corner>
+
+        {stage === "countin" ? (
+          <BigNumberCard label="Get ready">
+            <p aria-live="assertive" className="tabular text-[clamp(6rem,26vh,14rem)] font-bold leading-[0.9] text-mint">
+              {count}
+            </p>
+          </BigNumberCard>
+        ) : view.phase === "calibrating" ? (
+          <BigNumberCard label="Stand still">
+            <div
+              role="progressbar"
+              aria-label="Standing still"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(view.calibration * 100)}
+              className="mt-3 h-[clamp(1.25rem,3vh,2rem)] w-[min(24rem,26vw)] overflow-hidden rounded-full border-4 border-mint"
+            >
+              <div className="h-full bg-mint" style={{ width: `${Math.round(view.calibration * 100)}%` }} />
+            </div>
+          </BigNumberCard>
+        ) : (
+          <RepCount reps={reps} total={total} />
+        )}
+
+        <StopSign onCameraOff={onManual} />
+      </FullScreen>
+    </section>
+  );
+}
+
+// Words that show even when words on screen are hidden: without them, someone with the sound off
+// wouldn't know why counting stopped or that a raised hand is about to stop the exercise.
+const SAFETY = ["I can’t see you", "Keep your hand up", "Go back to your spot", "Count paused", "Checking your movement"];
+
+/** After a counted one the message is just the number, which the count already shows: say something kind instead. */
+function captionText(message, total) {
+  if (!/^\d+$/.test(message)) return message;
+  const n = Number(message);
+  if (n === total - 1) return "One more";
+  if (total >= 6 && n === Math.ceil(total / 2)) return "Halfway there";
+  return "Good";
+}
+
+/** Coaching status, only when there is something to say. */
+function Notes({ coachState, requireAssessment }) {
+  const note =
+    coachState?.status === "unavailable"
+      ? coachState.reason === "assessment_timeout"
+        ? "Movement checking is taking too long. Your count is on hold; you can stop or count by tapping instead."
+        : requireAssessment
+          ? "Form checking is unavailable. Your count is on hold; you can stop or count by tapping instead."
+          : "Form coaching is unavailable. Your reps are still counted."
+      : coachState?.status === "coaching_unavailable"
+        ? "The coaching cue is unavailable. Movement checking is still active; only attempts that pass will count."
+        : ["checking", "awaiting_completed_rep", "assessment_blocked"].includes(coachState?.status)
+          ? coachState.message
+          : coachState?.status === "ready" && coachState.reference_reps_used < coachState.reference_reps_required
+            ? requireAssessment
+              ? "Learning your movement before counting checked reps."
+              : "Form coaching needs a clear reference recording. Your reps are still counted."
+            : null;
+  if (!note) return null;
+  return (
+    <p
+      role="status"
+      aria-busy={coachState?.status === "checking" || undefined}
+      className="rounded-control border-4 border-ink bg-ground px-4 py-2 text-body font-bold text-ink [text-wrap:pretty]"
+    >
+      {note}
+    </p>
+  );
+}

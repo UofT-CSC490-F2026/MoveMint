@@ -11,8 +11,7 @@ const ITEMS = [
   { id: "phone", label: "Phone nearby", detail: "Keep your phone where you can reach it.", Icon: PhoneIcon },
 ];
 
-const STOP_NOTE =
-  "Stop if you feel pain, dizzy or short of breath. The “I feel unwell” button stays on screen the whole time.";
+const STOP_NOTE = "Stop if you feel pain, dizzy or short of breath. “I feel unwell” is always on screen.";
 
 const READ_ALOUD = [
   "Before you start, check these four things.",
@@ -55,7 +54,8 @@ export default function SafetyCheck({ exercise, stepLabel, onReady }) {
   const missingNames = ITEMS.filter((item) => missing.includes(item.id)).map((item) => item.label.toLowerCase());
 
   return (
-    <section aria-labelledby="safety-heading" className="flex flex-col gap-6 md:gap-8">
+    // Fits a 1280×720 laptop with "I'm ready" in view: compact cards, one short safety line.
+    <section aria-labelledby="safety-heading" className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <header>
           <h1 id="safety-heading" className="text-display font-bold tracking-[-0.02em]">
@@ -70,14 +70,14 @@ export default function SafetyCheck({ exercise, stepLabel, onReady }) {
 
       <fieldset>
         <legend className="text-lead font-bold">Tick each one when it is true</legend>
-        <ul className="mt-4 grid gap-4 md:grid-cols-2">
+        <ul className="mt-3 grid gap-3 md:grid-cols-2">
           {ITEMS.map(({ id, label, detail, Icon }) => {
             const on = Boolean(checked[id]);
             return (
               <li key={id}>
                 <label
                   className={[
-                    "relative flex h-full min-h-24 cursor-pointer items-center gap-4 rounded-control border-4 bg-ground px-5 py-3",
+                    "relative flex h-full min-h-20 cursor-pointer items-center gap-4 rounded-control border-4 bg-ground px-5 py-2",
                     "transition-[background-color] duration-150",
                     "has-[input:focus-visible]:outline-4 has-[input:focus-visible]:outline-offset-4 has-[input:focus-visible]:outline-ink",
                     on ? "border-mint" : "border-ink hover:bg-ground-deep",
@@ -116,8 +116,8 @@ export default function SafetyCheck({ exercise, stepLabel, onReady }) {
         </ul>
       </fieldset>
 
-      <div className="flex flex-col gap-2">
-        <p className="max-w-4xl text-body text-ink [text-wrap:pretty]">{STOP_NOTE}</p>
+      <div className="flex flex-col gap-1">
+        <p className="max-w-4xl text-body font-bold text-ink [text-wrap:pretty]">{STOP_NOTE}</p>
         <p aria-live="polite" className="text-lead font-bold text-ink">
           {missingNames.length > 0 && `Please tick ${listNames(missingNames)} first.`}
         </p>

@@ -1,0 +1,47 @@
+{
+  "method": "OLS log(BPB) against log(N_scaling/100M); no loss floor",
+  "calibration_depths": [
+    8,
+    10,
+    12,
+    14
+  ],
+  "calibration_sha256": "c5c20bcd607c75cee1fbaf49c64d35530f819b399b224ce400be172332884d64",
+  "coefficients": {
+    "a": 0.8630504382208157,
+    "alpha": 0.11031459585613894
+  },
+  "target": {
+    "depth": 20,
+    "scaling_params": 435160240,
+    "total_params": 896584946
+  },
+  "predicted_bpb": 0.7338103757235314,
+  "leave_one_out_fits": [
+    {
+      "omitted_depth": 8,
+      "a": 0.8635729226401337,
+      "alpha": 0.11324354786071338
+    },
+    {
+      "omitted_depth": 10,
+      "a": 0.8625434865018051,
+      "alpha": 0.10980686954224808
+    },
+    {
+      "omitted_depth": 12,
+      "a": 0.8631324986260601,
+      "alpha": 0.11023387113648245
+    },
+    {
+      "omitted_depth": 14,
+      "a": 0.8635481274517501,
+      "alpha": 0.10927421143427193
+    }
+  ],
+  "loo_min": 0.7310988730261984,
+  "loo_max": 0.7353577235518407,
+  "range_interpretation": "Leave-one-out sensitivity, not a confidence interval",
+  "frozen_at_utc": "2026-11-06T02:32:18.156272+00:00",
+  "timing": "Frozen before launching d20 BPB/CORE evaluation; no d20 metrics used"
+}

@@ -1,23 +1,57 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { getToday, reportUnwell, saveExerciseResult } from "../api/index.js";
+import { ApiError, getToday, prepareCoaching, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
+import { queueUpload, shouldRetry } from "../lib/pendingUploads.js";
 import { getExercise } from "../data/exercises.js";
+import { combineParts, restBefore, sessionParts } from "../lib/prescription.js";
+import { LockIcon } from "../components/Icons.jsx";
 import { useCamera } from "../lib/useCamera.js";
 import Button from "../components/Button.jsx";
 import CameraView from "../components/session/CameraView.jsx";
 import CameraSetup from "../components/session/CameraSetup.jsx";
+import LiveSession from "../components/session/LiveSession.jsx";
+import RestBetweenSets from "../components/session/RestBetweenSets.jsx";
 import SafetyCheck from "../components/session/SafetyCheck.jsx";
+import ReferenceSetup from "../components/session/ReferenceSetup.jsx";
 import Summary, { didAny } from "../components/session/Summary.jsx";
 import TapToCount from "../components/session/TapToCount.jsx";
 import Unwell from "../components/session/Unwell.jsx";
+import { preloadSpeech } from "../lib/speech.js";
+import { sessionLines } from "../lib/spokenLines.js";
 
 // A session is a fixed sequence of steps. Each step is its own component; this page decides
 // which one is showing, owns the camera (so it stays on from setup to the end), and saves the result.
-// Still to build for camera sessions: count-in and calibration, the live exercise view, landmark upload.
+// Camera sessions: camera setup, then LiveSession (count-in, calibration, live count). When it ends, the
+// joint positions upload in the background while the patient answers "How did that feel?"; the result is
+// then saved with the session summary (each rep and message) and linked to the upload. If the upload
+// fails, the result is saved anyway and the upload is tried again later (lib/pendingUploads.js).
+//
+// The exercise goes through its parts in order: each set, and within a set each side (lib/prescription.js
+// sessionParts), with a rest between sets that ends when they say they're ready. On camera, each set is
+// its own recording, uploaded with set_index and side. The result is saved set by set.
+const UPLOAD_WAIT_MS = 15000; // how long Save waits for the upload before saving without it
+
 const STEPS = {
   live: ["Safety check", "Camera setup", "Exercise", "Summary"],
   manual: ["Safety check", "Exercise", "Summary"],
 };
+
+const SIDE_NAMES = { left: "Left side", right: "Right side" };
+
+/** "Set 1 of 2 · Left side"; empty for a single set on no particular side. */
+function partLabel(parts, index) {
+  const part = parts[index];
+  const sets = parts.at(-1).set;
+  return [sets > 1 && `Set ${part.set} of ${sets}`, part.side && SIDE_NAMES[part.side]].filter(Boolean).join(" · ");
+}
+
+/** What comes after this part: "Finish", "Next: set 2" or "Next: right side". */
+function nextLabel(parts, index) {
+  const next = parts[index + 1];
+  if (!next) return "Finish";
+  if (next.set !== parts[index].set) return `Next: set ${next.set}`;
+  return `Next: ${next.side} side`;
+}
 
 /** Which of today's stops this session is for: the first one for this exercise not done yet. */
 function findStop(plan, exerciseId) {
@@ -29,19 +63,32 @@ export default function Session() {
   const { exerciseId } = useParams();
   const navigate = useNavigate();
   const exercise = getExercise(exerciseId);
-  const [step, setStep] = useState("safety");
+  const [step, setStep] = useState(exerciseId === "sit_to_stand" ? "references" : "safety");
+  const [referenceSessionId, setReferenceSessionId] = useState(null);
   // "live" uses the camera; "manual" is tap-to-count (no pose model yet, or the camera can't be used).
   const [mode, setMode] = useState(exercise?.tracking === "live" ? "live" : "manual");
-  const [stop, setStop] = useState(null); // { index, target } in today's plan
+  const [stop, setStop] = useState(null); // { index, id, item } in today's plan
+  const [unwellAnswer, setUnwellAnswer] = useState(null); // null while saving, then the answer or { failed }
   const [result, setResult] = useState(null);
+  const [partIndex, setPartIndex] = useState(0);
+  const done = useRef([]); // each finished part: { set, side, reps, seconds, startedAt, endedAt }
   const camera = useCamera();
+  // Each set's recording and its background upload (resolves to { sessionId } or { error }).
+  const recordings = useRef([]);
 
   useEffect(() => {
     let current = true;
     getToday()
       .then((today) => {
         const index = findStop(today.plan, exerciseId);
-        if (current && index >= 0) setStop({ index, target: today.plan[index].target });
+        if (current && index >= 0) {
+          setStop({ index, id: today.plan[index].id ?? null, item: today.plan[index] });
+          // Opened directly (a bookmark, the back button) before it was introduced in clinic.
+          if (today.plan[index].status === "locked") setStep((s) => (["safety", "references"].includes(s) ? "locked" : s));
+          else if (exerciseId === "sit_to_stand") {
+            void prepareCoaching(exerciseId).catch(() => {}); // the live request still reports any failure
+          }
+        }
       })
       .catch(() => {}); // the registry's default target is used instead
     return () => {
@@ -49,11 +96,77 @@ export default function Session() {
     };
   }, [exerciseId]);
 
+  const parts = useMemo(() => (exercise ? sessionParts(exercise, stop?.item) : []), [exercise, stop]);
+
+  // Fetch the natural voice for what this session will say while they read the safety check, so
+  // counts and cues play on time (lib/speech.js). The "I feel unwell" message comes first.
+  useEffect(() => {
+    if (!exercise) return;
+    const target = stop?.item?.target ?? exercise.defaultTarget;
+    const sides = [...new Set(parts.map((p) => p.side ?? null))];
+    preloadSpeech(sessionLines(exercise, target, { sides: sides.length ? sides : [null], live: mode === "live" }));
+  }, [exercise, stop, parts, mode]);
+
   if (!exercise) return <UnknownExercise />;
 
-  const target = stop?.target ?? exercise.defaultTarget;
+  const target = stop?.item?.target ?? exercise.defaultTarget;
+  const part = parts[Math.min(partIndex, parts.length - 1)];
+  const partProps = {
+    part,
+    partLabel: partLabel(parts, partIndex),
+    nextLabel: nextLabel(parts, partIndex),
+    isLast: partIndex === parts.length - 1,
+  };
+
+  /** Everything done so far as one result (set by set, and each side's total). */
+  const resultSoFar = (finishedMode, stoppedEarly) => {
+    const all = done.current;
+    const now = new Date().toISOString();
+    return {
+      exerciseId: exercise.id,
+      kind: exercise.kind,
+      mode: finishedMode,
+      target,
+      ...combineParts(all.length ? all : [{ ...part, reps: 0, seconds: 0 }]),
+      stoppedEarly,
+      startedAt: all[0]?.startedAt ?? now,
+      endedAt: all.at(-1)?.endedAt ?? now,
+      setsPlanned: parts.at(-1).set, // for the summary only
+    };
+  };
+
+  /** A part is done: go on to the next (resting first between sets), or to the summary. */
+  const partFinished = (partResult, stoppedEarly, finishedMode) => {
+    done.current = [...done.current, { set: part.set, side: part.side, reps: partResult.reps ?? 0,
+      seconds: partResult.seconds ?? 0, startedAt: partResult.startedAt, endedAt: partResult.endedAt }];
+    const nextIndex = partIndex + 1;
+    if (stoppedEarly || nextIndex >= parts.length) {
+      camera.stop(); // the camera turns off as soon as the exercise ends
+      setResult(resultSoFar(finishedMode, stoppedEarly));
+      setStep("summary");
+      return;
+    }
+    setPartIndex(nextIndex);
+    if (restBefore(parts, nextIndex, stop?.item) > 0) setStep("rest");
+    else setStep(finishedMode === "live" ? "countin" : "exercise");
+  };
+
+  /** "I feel unwell" in the middle: what was done, including the part they were on. */
+  const unwellDuring = (current) => {
+    const all = current ? [...done.current, { set: part.set, side: part.side, reps: current.reps ?? 0,
+      seconds: current.seconds ?? 0 }] : done.current;
+    reportAndShowUnwell({ exerciseId: exercise.id, sides: combineParts(all).sides });
+  };
   const steps = STEPS[mode];
   const stepLabel = (name) => `Step ${steps.indexOf(name) + 1} of ${steps.length}`;
+
+  const reportAndShowUnwell = (soFar) => {
+    camera.stop();
+    reportUnwell({ ...soFar, planIndex: stop?.index ?? null, planItemId: stop?.id ?? undefined })
+      .then(setUnwellAnswer)
+      .catch(() => setUnwellAnswer({ failed: true }));
+    setStep("unwell");
+  };
 
   const switchToManual = () => {
     camera.stop();
@@ -61,7 +174,34 @@ export default function Session() {
     setStep("exercise");
   };
 
+  // On camera, back to finding their spot first: after resting (maybe sitting, maybe at the computer) the
+  // next set counts in only once they are seen in place again.
+  const resumeAfterRest = () => setStep(mode === "live" ? "camera" : "exercise");
+
+  // Back goes one step earlier: camera setup → safety check, and from the first part of the exercise
+  // (before anything is counted) → camera setup or the safety check. The camera turns off on the way, so
+  // camera setup starts again from its explanation rather than moving on by itself.
+  const backToSafety = () => {
+    camera.stop();
+    setStep("safety");
+  };
+  const backToCamera = () => {
+    camera.stop();
+    setStep("camera");
+  };
+  const firstPart = partIndex === 0;
+
   switch (step) {
+    case "references":
+      return <ReferenceSetup exercise={exercise} camera={camera}
+        onUnwell={() => reportAndShowUnwell({ exerciseId: exercise.id })}
+        onDone={(recordingId) => {
+          setReferenceSessionId(recordingId);
+          if (recordingId) void prepareCoaching(exerciseId, recordingId).catch(() => {});
+          setStep("safety");
+        }} />;
+    case "locked":
+      return <NotIntroduced exercise={exercise} />;
     case "safety":
       return (
         <SafetyCheck
@@ -78,24 +218,65 @@ export default function Session() {
           camera={camera}
           onReady={() => setStep("countin")}
           onManual={switchToManual}
+          onBack={firstPart ? backToSafety : undefined}
         />
       );
     case "countin":
-      return <CountInNotBuilt exercise={exercise} camera={camera} onBack={() => setStep("camera")} onManual={switchToManual} />;
+      return (
+        <LiveSession
+          key={partIndex}
+          coaching
+          referenceSessionId={referenceSessionId}
+          exercise={exercise}
+          target={target}
+          stepLabel={[partProps.partLabel, stepLabel("Exercise")].filter(Boolean).join(" · ")}
+          camera={camera}
+          onFinish={(finished) => {
+            // Each set is its own recording, uploaded in the background with which set and side it is.
+            const recorded = finished.recording?.payload;
+            const payload = recorded ? { ...recorded, set_index: part.set, side: part.side } : null;
+            recordings.current.push({
+              recording: { ...finished.recording, payload },
+              upload: payload
+                ? uploadSession(payload).then((answer) => ({ sessionId: answer.session_id }), (error) => ({ error }))
+                : null,
+            });
+            partFinished({ reps: finished.sides[0]?.reps ?? 0, seconds: 0, startedAt: finished.startedAt,
+              endedAt: finished.endedAt }, finished.stoppedEarly, "live");
+          }}
+          onUnwell={(soFar) => unwellDuring({ reps: soFar?.sides?.[0]?.reps ?? 0, seconds: 0 })}
+          onManual={switchToManual}
+          onBack={firstPart ? backToCamera : undefined}
+        />
+      );
     case "exercise":
       return (
         <TapToCount
+          key={partIndex}
           exercise={exercise}
           target={target}
+          {...partProps}
           stepLabel={stepLabel("Exercise")}
-          onFinish={(finished) => {
-            setResult(finished);
+          onFinish={(finished, stoppedEarly) => partFinished(finished, stoppedEarly, "manual")}
+          onUnwell={unwellDuring}
+          onBack={firstPart ? backToSafety : undefined}
+        />
+      );
+    case "rest":
+      return (
+        <RestBetweenSets
+          exercise={exercise}
+          seconds={restBefore(parts, partIndex, stop?.item)}
+          nextLabel={partLabel(parts, partIndex)}
+          subtitle={`Rest before set ${part.set} · ${stepLabel("Exercise")}`}
+          camera={mode === "live" ? camera : null}
+          onReady={resumeAfterRest}
+          onStop={() => {
+            camera.stop();
+            setResult(resultSoFar(mode, true));
             setStep("summary");
           }}
-          onUnwell={(soFar) => {
-            reportUnwell({ ...soFar, planIndex: stop?.index ?? null }).catch(() => {});
-            setStep("unwell");
-          }}
+          onUnwell={() => unwellDuring(null)}
         />
       );
     case "summary":
@@ -105,34 +286,67 @@ export default function Session() {
           result={result}
           stepLabel={stepLabel("Summary")}
           onLeave={() => navigate("/")}
-          onSave={async (feeling) => {
+          onSave={async (feeling, final = result) => {
             const index = stop?.index ?? null;
-            if (didAny(result)) await saveExerciseResult({ ...result, planIndex: index, feeling });
+            if (didAny(final)) {
+              // The landmarks go to /api/sessions (uploaded above), never inside the result.
+              const { setsPlanned, ...saved } = final; // eslint-disable-line no-unused-vars
+              const linked = await sessionLinks(recordings.current);
+              try {
+                await saveExerciseResult({ ...saved, ...linked, planIndex: index, planItemId: stop?.id ?? undefined, feeling });
+              } catch (error) {
+                if (error instanceof ApiError && error.code === "needs_baseline") {
+                  setStep("locked");
+                  return;
+                }
+                throw error; // the summary offers "Try again"
+              }
+            }
             navigate("/", { state: { justCompleted: index } });
           }}
         />
       );
     default:
-      return <Unwell />;
+      return <Unwell answer={unwellAnswer} />;
   }
 }
 
-// Camera sessions stop here until the count-in and live exercise view are built.
-function CountInNotBuilt({ exercise, camera, onBack, onManual }) {
+/**
+ * What a camera result carries about its recordings: the first set's summary, its recording's id, and
+ * its uploaded session's id once the upload has gone through (every set's recording is uploaded, with
+ * its set_index and side). A failed or slow upload is queued to try
+ * again; the server links the first one to this result by recordingId when it arrives.
+ */
+async function sessionLinks(recordings) {
+  const timeout = () => new Promise((resolve) => setTimeout(() => resolve({ error: new Error("timeout") }), UPLOAD_WAIT_MS));
+  const outcomes = await Promise.all(recordings.map(({ recording, upload }) =>
+    recording?.payload && upload ? Promise.race([upload, timeout()]) : Promise.resolve(null)));
+  outcomes.forEach((outcome, index) => {
+    const payload = recordings[index].recording?.payload;
+    if (outcome && !outcome.sessionId && shouldRetry(outcome.error)) queueUpload(payload);
+  });
+  const first = recordings.findIndex(({ recording }) => recording);
+  if (first < 0) return {};
+  const { payload, summary } = recordings[first].recording;
+  const link = { liveSummary: summary ?? undefined, recordingId: payload?.session_id };
+  return outcomes[first]?.sessionId ? { ...link, sessionId: outcomes[first].sessionId } : link;
+}
+
+/** Not introduced in clinic yet, so it can't be done at home. Calm, and says what happens next. */
+function NotIntroduced({ exercise }) {
   return (
-    <section className="flex max-w-3xl flex-col gap-6">
-      {camera.status === "ready" && <CameraView camera={camera} className="w-full max-w-xl" />}
-      <div>
-        <h1 className="text-display font-bold tracking-[-0.02em]">Get ready</h1>
-        <p className="mt-2 text-lead text-ink-soft">{exercise.name}</p>
-        <p className="mt-4 text-body text-ink-soft">The count-in and camera exercise are being built.</p>
-      </div>
-      <div className="flex flex-wrap gap-4">
-        <Button onClick={onManual}>Use tap-to-count instead</Button>
-        <Button variant="secondary" onClick={onBack}>
-          Back to camera setup
-        </Button>
-      </div>
+    <section aria-labelledby="locked-heading" className="flex max-w-3xl flex-col gap-4">
+      <LockIcon className="size-14 text-ink-soft" />
+      <h1 id="locked-heading" className="text-display font-bold tracking-[-0.02em] [text-wrap:balance]">
+        Your care team will show you this one first
+      </h1>
+      <p className="text-lead [text-wrap:pretty]">
+        {exercise.name} isn’t ready to do at home yet. At your next visit, your clinician will do it with you. After
+        that, it will be ready on Today.
+      </p>
+      <Button to="/" size="hero" className="mt-4 self-start">
+        Back to Today
+      </Button>
     </section>
   );
 }

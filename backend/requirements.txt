@@ -1,0 +1,19 @@
+# API runtime, kept small for the Lambda image.
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+mangum==0.22.0
+sqlalchemy==2.1.9
+alembic==1.20.1
+psycopg[binary]==3.3.9
+pyjwt[crypto]==2.15.1
+# Time zone rules for zoneinfo, so "today" is right even where the OS has none (e.g. slim Lambda images).
+tzdata==2026.6
+# What a2/pipelines needs for frontend sessions. Keep these pins the same as ../requirements.txt.
+pyarrow==26.0.0
+numpy==2.2.4
+scipy==1.15.2
+# Shared form classifier and coaching runtime (do not import the training pyarrow pin).
+pandas==2.2.3
+scikit-learn==1.6.1
+joblib==1.6.0
+-r ../form-analysis-model/requirements-llm.txt

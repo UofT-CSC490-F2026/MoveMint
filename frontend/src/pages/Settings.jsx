@@ -1,0 +1,376 @@
+import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { browserTimeZone, exportMyData, getTimeZone, setTimeZone } from "../api/index.js";
+import { useAuth } from "../auth/AuthContext.jsx";
+import { AlertEmailSection, BirthYearSection, EmailSection, NameSection } from "../components/AccountSettings.jsx";
+import Button from "../components/Button.jsx";
+import DisplaySettings from "../components/DisplaySettings.jsx";
+import EmergencyContactSection from "../components/EmergencyContactSection.jsx";
+import Heading, { HeadingLevel } from "../components/Heading.jsx";
+import ReminderSettings from "../components/ReminderSettings.jsx";
+import { Notice } from "../components/TextField.jsx";
+import { CONTACT_SAVED } from "./EmergencyContact.jsx";
+
+// Canada's zones, by the city people know. Anything else (from the browser) is named by its city.
+const ZONES = [
+  ["America/Vancouver", "Pacific time (Vancouver)"],
+  ["America/Edmonton", "Mountain time (Edmonton, Calgary)"],
+  ["America/Regina", "Saskatchewan time (Regina)"],
+  ["America/Winnipeg", "Central time (Winnipeg)"],
+  ["America/Toronto", "Eastern time (Toronto, Ottawa)"],
+  ["America/Halifax", "Atlantic time (Halifax)"],
+  ["America/St_Johns", "Newfoundland time (St. John’s)"],
+];
+const city = (zone) => zone.split("/").at(-1).replaceAll("_", " ");
+const zoneName = (zone) => ZONES.find(([id]) => id === zone)?.[1] ?? `${city(zone)} time`;
+
+/**
+ * Settings for the signed-in person, in groups with a list of them at the top ("On this page").
+ * Patients: their exercises (reminder, time zone), safety (emergency contact), how MoveMint looks, about
+ * them (name, year of birth, email), privacy (their information), sign out. Clinicians: alerts (alert
+ * email, time zone), about them (name, email), how MoveMint looks, sign out. There are no passwords:
+ * everyone signs in with a code sent to their email. Help stays for help: what to do if unwell, and who to call.
+ */
+export default function Settings() {
+  const { user, signOut } = useAuth();
+  const { hash, state } = useLocation();
+
+  // A link to one part (e.g. /settings#birth-year from Today, #safety after saving the contact) scrolls to it
+  // once it's there.
+  useEffect(() => {
+    if (!hash) return undefined;
+    const timer = setTimeout(() => goTo(hash.slice(1)), 400);
+    return () => clearTimeout(timer);
+  }, [hash]);
+  const patient = user.role === "patient";
+
+  const signOutGroup = {
+    id: "sign-out",
+    title: "Sign out",
+    body: (
+      <>
+        <p className="text-lead text-ink-soft">
+          You are signed in as {user.firstName}. On a shared computer, sign out when you are done.
+        </p>
+        <Button variant="secondary" className="self-start" onClick={() => signOut()}>
+          Sign out
+        </Button>
+      </>
+    ),
+  };
+  const groups = patient
+    ? [
+        { id: "exercises", title: "Your exercises", body: <><ReminderSettings /><TimeZoneSection /></> },
+        {
+          id: "safety",
+          title: "Safety",
+          body: (
+            <>
+              <Notice>{CONTACT_SAVED[state?.saved]}</Notice>
+              <EmergencyContactSection />
+            </>
+          ),
+        },
+        { id: "display", title: "How MoveMint looks", body: <DisplaySettings camera /> },
+        { id: "about-you", title: "About you", body: <><NameSection /><BirthYearSection /><EmailSection /></> },
+        { id: "privacy", title: "Privacy", body: <YourInformation /> },
+        signOutGroup,
+      ]
+    : [
+        { id: "alerts", title: "Alerts", body: <><AlertEmailSection /><TimeZoneSection clinician /></> },
+        { id: "about-you", title: "About you", body: <><NameSection /><EmailSection /></> },
+        { id: "display", title: "How MoveMint looks", body: <DisplaySettings /> },
+        signOutGroup,
+      ];
+
+  return (
+    <section className="flex flex-col gap-8">
+      <h1 id="group-top" tabIndex={-1} className="scroll-mt-6 text-display font-bold tracking-[-0.02em] outline-none">
+        Settings
+      </h1>
+
+      {/* Wide screens: the list sits beside the settings and stays in view. Narrower: it's at the top. */}
+      <div className="flex flex-col gap-14 lg:grid lg:grid-cols-[17rem_minmax(0,48rem)] lg:items-start lg:gap-12">
+        <Contents groups={groups} />
+        <div className="flex flex-col gap-14">
+          {groups.map(({ id, title, body }) => (
+            <Group key={id} id={id} title={title}>
+              {body}
+            </Group>
+          ))}
+
+          <Button to={patient ? "/" : "/clinician/patients"} variant="secondary" className="self-start">
+            {patient ? "Back to Today" : "Back to Patients"}
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The group being read: the last one whose top has scrolled past the top third of the window. */
+function useCurrentGroup(ids) {
+  const [current, setCurrent] = useState(ids[0]);
+  const key = ids.join(" ");
+  useEffect(() => {
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const line = window.innerHeight / 3;
+      let found = ids[0];
+      for (const id of ids) {
+        const top = document.getElementById(id)?.getBoundingClientRect().top;
+        if (top !== undefined && top <= line) found = id;
+      }
+      // At the very bottom, the last group can't scroll up far enough, so count it as current.
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) found = ids.at(-1);
+      setCurrent(found);
+    };
+    const onScroll = () => (frame ||= requestAnimationFrame(check));
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return [current, setCurrent];
+}
+
+/** Scroll to a group (or any section with that id) and, for a group, move focus to its heading. */
+function goTo(id) {
+  const heading = document.getElementById(`group-${id}`);
+  (heading ?? document.getElementById(id))?.scrollIntoView?.({ block: "start" });
+  if (heading?.hasAttribute("tabindex")) heading.focus({ preventScroll: true });
+}
+const jump = (id) => (event) => {
+  event.preventDefault();
+  goTo(id);
+};
+
+/**
+ * The list of groups, as large links: at the top on narrow screens, a sticky column on wide ones, marking the
+ * group being read. Real links, so they also work opened in a new tab.
+ */
+function Contents({ groups }) {
+  const [current, setCurrent] = useCurrentGroup(groups.map(({ id }) => id));
+  return (
+    <nav
+      aria-labelledby="contents-heading"
+      className={[
+        "rounded-control border-4 border-ink/15 p-6",
+        "lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:border-0 lg:p-0",
+      ].join(" ")}
+    >
+      <h2 id="contents-heading" className="text-lead font-bold">
+        On this page
+      </h2>
+      <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+        {groups.map(({ id, title }) => {
+          const here = id === current;
+          return (
+            <li key={id}>
+              <a
+                href={`#${id}`}
+                onClick={(event) => (setCurrent(id), jump(id)(event))}
+                aria-current={here ? "location" : undefined}
+                className={[
+                  "flex min-h-16 items-center rounded-control border-4 px-5 text-lead font-bold text-ink no-underline",
+                  here ? "lg:border-mint lg:bg-mint-pale" : "",
+                  "border-ink bg-ground hover:bg-ground-deep",
+                ].join(" ")}
+              >
+                {title}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** One group of settings. Its sections' headings become h3, under the group's h2. */
+function Group({ id, title, children }) {
+  return (
+    <section id={id} aria-labelledby={`group-${id}`} className="flex flex-col gap-10 border-t-4 border-mint pt-8">
+      <h2
+        id={`group-${id}`}
+        tabIndex={-1}
+        className="scroll-mt-6 text-[2.5rem] leading-tight font-bold tracking-[-0.01em] outline-none"
+      >
+        {title}
+      </h2>
+      <div className="flex flex-col gap-10">
+        <HeadingLevel level={3}>{children}</HeadingLevel>
+      </div>
+      {/* Wide screens keep the list in view, so this is only for narrower ones. */}
+      <a
+        href="#top"
+        onClick={jump("top")}
+        className="inline-flex min-h-14 items-center self-start text-lead font-bold text-ink underline underline-offset-4 lg:hidden"
+      >
+        Back to the top
+      </a>
+    </section>
+  );
+}
+
+/** Which calendar day counts as "today" for their plan and progress. */
+function TimeZoneSection({ clinician = false }) {
+  const [zone, setZone] = useState(null);
+  const [status, setStatus] = useState("loading"); // loading | ready | error | saving
+  const [choosing, setChoosing] = useState(false);
+  const [choice, setChoice] = useState("");
+  const [message, setMessage] = useState("");
+  const here = browserTimeZone();
+
+  useEffect(() => {
+    let current = true;
+    getTimeZone()
+      .then((value) => current && (setZone(value), setStatus("ready")))
+      .catch(() => current && setStatus("error"));
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  async function save(next) {
+    setStatus("saving");
+    setMessage("");
+    try {
+      const saved = await setTimeZone(next);
+      setZone(saved);
+      setChoosing(false);
+      const zoneWords = zoneName(saved).replace(/ \(.*\)$/, "");
+      setMessage(clinician ? `Saved. Your alert emails now use ${zoneWords}.` : `Saved. Your days now follow ${zoneWords}.`);
+      setStatus("ready");
+    } catch {
+      setMessage("We couldn’t save that. Check that your internet is on, then try again.");
+      setStatus("ready");
+    }
+  }
+
+  // The saved zone and this computer's zone are always choices, even when they aren't Canadian.
+  const extra = [...new Set([zone, here])].filter((id) => id && !ZONES.some(([known]) => known === id));
+  const options = [...extra.map((id) => [id, zoneName(id)]), ...ZONES];
+  return (
+    <section aria-labelledby="zone-heading" className="flex flex-col gap-4">
+      <Heading id="zone-heading">
+        Your time zone
+      </Heading>
+      {status === "loading" && (
+        <p aria-live="polite" aria-busy="true" className="text-lead text-ink-soft">
+          Getting your time zone…
+        </p>
+      )}
+      {status === "error" && (
+        <p role="alert" className="text-lead">
+          We could not load your time zone right now.
+        </p>
+      )}
+      {zone && status !== "loading" && (
+        <>
+          <p className="text-lead [text-wrap:pretty]">
+            {clinician ? (
+              <>Times in your alert emails are in <strong>{zoneName(zone)}</strong>.</>
+            ) : (
+              <>Your days follow <strong>{zoneName(zone)}</strong>. This decides which day your exercises count for.</>
+            )}
+          </p>
+          {here && here !== zone && !choosing && (
+            <div className="flex flex-col items-start gap-3 rounded-control border-4 border-mint bg-mint-pale p-5">
+              <p className="text-lead font-bold [text-wrap:pretty]">This computer is set to {zoneName(here)}.</p>
+              <Button variant="secondary" onClick={() => save(here)} disabled={status === "saving"}>
+                Use {city(here)} time
+              </Button>
+            </div>
+          )}
+          {choosing ? (
+            <form
+              onSubmit={(event) => (event.preventDefault(), save(choice))}
+              className="flex flex-col items-start gap-4"
+            >
+              <label className="flex flex-col gap-2 text-lead font-bold">
+                Choose your time zone
+                <select
+                  value={choice}
+                  onChange={(event) => setChoice(event.target.value)}
+                  className="min-h-16 rounded-control border-4 border-ink bg-ground px-4 text-lead font-normal"
+                >
+                  {options.map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex flex-wrap gap-4">
+                <Button type="submit" disabled={status === "saving"}>
+                  {status === "saving" ? "Saving…" : "Save"}
+                </Button>
+                <Button variant="secondary" onClick={() => setChoosing(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button variant="secondary" className="self-start" onClick={() => (setChoice(zone), setChoosing(true))}>
+              Change time zone
+            </Button>
+          )}
+        </>
+      )}
+      <p aria-live="polite" className="text-lead font-bold">{message}</p>
+    </section>
+  );
+}
+
+/** What MoveMint holds about them: who has seen it, download it, delete it. */
+function YourInformation() {
+  const [download, setDownload] = useState("");
+
+  async function save() {
+    setDownload("Getting your information…");
+    try {
+      const data = await exportMyData();
+      const file = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = `movemint-my-information-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(link.href);
+      setDownload("Downloaded. Look in your Downloads folder for a file starting with “movemint”.");
+    } catch {
+      setDownload("We couldn’t get your information. Check that your internet is on, then try again.");
+    }
+  }
+
+  return (
+    <section aria-labelledby="information-heading" className="flex flex-col gap-4">
+      <Heading id="information-heading">
+        Your information
+      </Heading>
+      <p className="text-lead text-ink-soft [text-wrap:pretty]">
+        Only you and your care team can see your information. Every look or change is written down.
+      </p>
+      <div className="flex flex-wrap gap-4">
+        <Button to="/settings/history" variant="secondary">
+          Who has seen your information
+        </Button>
+        <Button variant="secondary" onClick={save}>
+          Download my information
+        </Button>
+      </div>
+      <p aria-live="polite" className="text-body font-bold">
+        {download}
+      </p>
+      <Button to="/settings/delete" variant="secondary" className="self-start">
+        Delete my account
+      </Button>
+    </section>
+  );
+}
