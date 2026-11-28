@@ -16,7 +16,7 @@
 \newcommand{\testlink}[2]{\href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/a5/a5/tests/test_a5_training_depth.py\#L#1}{\nolinkurl{#2}}}
 \input{evidence/metrics.tex}
 \input{evidence/tables.tex}
-\title{\textcolor{mint}{\Huge MoveMint}\\[8pt]CSC490 Assignment A5\\Testing the Project: Parts 1--4}
+\title{\textcolor{mint}{\Huge MoveMint}\\[8pt]CSC490 Assignment A5\\Testing the Project}
 \author{\begin{tabular}{ll}
 Alessia Ruberto & 1008910680\\
 Emily Shen & 1009055898\\
@@ -31,8 +31,8 @@ Karyna Lim & 1008846082
 
 \textbf{Delivered scope.} This submission profiles five production functions,
 implements and verifies performance improvements, measures Python and React
-coverage, adds an automated GitHub coverage workflow, and deepens tests of the
-training module. Part Five is excluded as requested.
+coverage, adds an automated GitHub coverage workflow, deepens tests of the
+training module, and presents two memorable bugs in a video walkthrough (Part Five).
 
 \textbf{Measured result.} The final local suite contains \PythonTests{} Python
 tests, \PythonSubtests{} additional unittest subtests, and \FrontendTests{}
@@ -391,6 +391,22 @@ only the estimator boundary; source metrics, fold construction, threshold
 calibration and selection execute production code. Existing tests continue to
 fit real logistic/tree/rule models. This combination makes boundary tests fast
 and auditable without replacing model integration coverage with stubs.
+
+\section{Part Five: Two Memorable Bugs}
+
+\textbf{Video walkthrough:} \url{https://drive.google.com/file/d/11fdAUKxcCtmHHKsOOjVupN9GdYKvFAlG/view?usp=drive_link}
+
+To rerun each bug's regression tests from the repository root:
+\begin{lstlisting}
+# Bug A, walking counted as reps: fix 3a7b85e (branch dev)
+git worktree add --detach /tmp/bug-a 3a7b85e && cd /tmp/bug-a
+python -m unittest a2.pipelines.tests.test_frontend.RepScreenTests -v
+
+# Bug B, shallow attempts missed: fix 13dc308 (on a5)
+python -m unittest discover -s form-analysis-model/tests -p test_movement_checks.py -v
+python -m unittest a2.pipelines.tests.test_frontend.SegmentationTests -v
+\end{lstlisting}
+The scripts that produce the video's evidence, with usage, are in \path{a5/bug_demos/}.
 
 \appendix
 \section{Reproducing the Evidence}
