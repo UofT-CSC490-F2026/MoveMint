@@ -45,6 +45,21 @@ MOVEMENT = "STS-5"
 LOGGER = logging.getLogger("movemint.kinecal")
 
 
+def register_groups(text, groups):
+    """{folder number: group code} for register.csv participants in the given groups."""
+    selected = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        match = re.fullmatch(r"SPPB(\d+)", (row.get("part_id") or "").strip())
+        if match is None:
+            raise ValueError(f"register.csv: unexpected part_id {row.get('part_id')!r}")
+        group = (row.get("group") or "").strip()
+        if group not in GROUPS:
+            raise ValueError(f"register.csv: unknown group {group!r} for {row['part_id']}")
+        if group in groups:
+            selected[match.group(1)] = group
+    return selected
+
+
 class KINECALMapper(ClinicalDatasetMapper):
     """Map KINECAL STS-5 skeletons for the selected register groups into silver tables."""
 
@@ -74,18 +89,7 @@ class KINECALMapper(ClinicalDatasetMapper):
 
     def read_register(self):
         """{folder number: group code} for participants in the selected groups."""
-        rows = csv.DictReader(io.StringIO(self._read_text(self._path("register.csv"))))
-        selected = {}
-        for row in rows:
-            match = re.fullmatch(r"SPPB(\d+)", (row.get("part_id") or "").strip())
-            if match is None:
-                raise ValueError(f"register.csv: unexpected part_id {row.get('part_id')!r}")
-            group = (row.get("group") or "").strip()
-            if group not in GROUPS:
-                raise ValueError(f"register.csv: unknown group {group!r} for {row['part_id']}")
-            if group in self.groups:
-                selected[match.group(1)] = group
-        return selected
+        return register_groups(self._read_text(self._path("register.csv")), self.groups)
 
     def read_frame(self, path):
         """{Kinect joint index: (x, y, z)} for tracked or inferred joints in one frame file."""

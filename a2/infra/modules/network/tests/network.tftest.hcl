@@ -44,3 +44,12 @@ run "egress_is_https_only_with_private_s3_route" {
     error_message = "S3 traffic must use the gateway endpoint."
   }
 }
+
+run "cluster_keeps_its_name" {
+  command = apply
+
+  assert {
+    condition     = aws_ecs_cluster.pipeline.name == "movemint-dev"
+    error_message = "The cluster must keep its original name so the moved block carries it over unchanged."
+  }
+}

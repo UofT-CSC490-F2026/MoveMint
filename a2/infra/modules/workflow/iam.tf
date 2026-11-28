@@ -5,20 +5,29 @@ locals {
   runs    = "${local.clean_arn}/runs/${var.run_prefix}*"
   attempt = "${local.runs}/attempts/*"
   dataset_outputs = {
-    clinical = ["${local.attempt}/ui_prmd/*"]
-    youtube  = ["${local.attempt}/youtube/*", "${local.attempt}/inference_pose_frames.parquet"]
-    gold     = ["${local.attempt}/gold/*"]
-    frontend = ["${local.attempt}/frontend/*"]
-    training = ["${local.attempt}/training/*"]
+    clinical        = ["${local.attempt}/ui_prmd/*"]
+    youtube         = ["${local.attempt}/youtube/*", "${local.attempt}/inference_pose_frames.parquet"]
+    kinecal         = ["${local.attempt}/kinecal/*"]
+    kinecal_fallers = ["${local.attempt}/kinecal_fallers/*"]
+    gold            = ["${local.attempt}/gold/*"]
+    frontend        = ["${local.attempt}/frontend/*"]
+    training        = ["${local.attempt}/training/*"]
   }
   write_paths = {
     process = concat(flatten([for dataset in var.datasets : local.dataset_outputs[dataset]]), ["${local.attempt}/processed.json"])
     verify  = ["${local.attempt}/verified.json"]
     record  = ["${local.runs}/SUCCESS.json"]
   }
-  # Clinical and YouTube stages read and write tables through Arrow's S3 filesystem;
+  # Silver stages read and write tables through Arrow's S3 filesystem;
   # gold, frontend and training use plain boto3 GetObject/PutObject on staged local copies.
-  uses_arrow = length(setintersection(var.datasets, ["clinical", "youtube"])) > 0
+  uses_arrow = length(setintersection(var.datasets, ["clinical", "youtube", "kinecal", "kinecal_fallers"])) > 0
+  # Silver process and verify may also read reviewed batches under raw/datasets/ (prepare --s3-prefix).
+  read_paths = {
+    for stage in local.stages : stage => concat(
+      ["${local.raw_arn}/uploads/*", "${local.clean_arn}/runs/*"],
+      local.uses_arrow && stage != "record" ? ["${local.raw_arn}/datasets/*"] : [],
+    )
+  }
 
   task_trust = jsonencode({
     Version = "2012-10-17"
@@ -81,7 +90,7 @@ resource "aws_iam_role_policy" "worker" {
         {
           Effect   = "Allow"
           Action   = ["s3:GetObject", "s3:GetObjectVersion"]
-          Resource = ["${local.raw_arn}/uploads/*", "${local.clean_arn}/runs/*"]
+          Resource = local.read_paths[each.key]
         },
         {
           Effect   = "Allow"

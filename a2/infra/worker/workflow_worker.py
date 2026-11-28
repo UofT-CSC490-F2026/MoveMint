@@ -32,7 +32,8 @@ MISSING_OBJECT_CODES = ("NoSuchKey", "NoSuchVersion")
 
 
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
-SILVER_DATASETS = ("clinical", "youtube")
+SILVER_DATASETS = ("clinical", "youtube", "kinecal", "kinecal_fallers")
+KINECAL_GROUPS = {"kinecal": ("HA", "NF"), "kinecal_fallers": ("FHs", "FHm")}
 # Datasets with their own workflow; each workflow's IAM may write only runs with its prefix.
 RUN_PREFIXES = {"gold": "gold-", "frontend": "frontend-", "training": "train-"}
 DATASETS = SILVER_DATASETS + tuple(RUN_PREFIXES)
@@ -41,15 +42,18 @@ SILVER_TABLES = ("recordings", "pose_frames", "rep_annotations")
 OUTPUT_FILES = {
     "clinical": ("ui_prmd", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     "youtube": ("youtube", {name: f"{name}.parquet" for name in SILVER_TABLES}),
+    **{dataset: (dataset, {name: f"{name}.parquet" for name in SILVER_TABLES}) for dataset in KINECAL_GROUPS},
     "gold": ("gold", {name: f"{name}.parquet" for name in ("rep_features", "rep_baselines", "participant_splits")}),
     "frontend": ("frontend", {name: f"{name}.parquet" for name in (
         *SILVER_TABLES, "session_calibrations", "session_rep_features", "rep_baselines")}),
-    "training": ("training", {"predictions": "predictions.parquet", "report": "report.json", "report_md": "report.md",
-                              "eval": "eval.json", "eval_md": "eval.md", "model": "model.joblib",
-                              "model_card": "model_card.json", "export": "export.json"}),
+    # form-analysis-model's run directory; one cv-<estimator>.csv per estimator the recipe trains.
+    "training": ("training", {"model": "model.joblib", "report": "report.json", "report_md": "report.md",
+                              "test": "test.csv", "example_input": "example-input.json",
+                              "cohort_checks": "cohort-checks.csv", "cv_logistic": "cv-logistic.csv",
+                              "cv_boosted_trees": "cv-boosted_trees.csv"}),
 }
-# Only logreg and rules_v1 models have a plain-JSON export for the app.
-OPTIONAL_OUTPUTS = {"training": {"export"}}
+# Cohort checks need assumed-normal cohorts; CV tables depend on the recipe's estimators.
+OPTIONAL_OUTPUTS = {"training": {"cohort_checks", "cv_logistic", "cv_boosted_trees"}}
 
 
 def aws_client(service):
@@ -122,8 +126,14 @@ def load_request_manifest(s3, request, raw_bucket):
         raise ValueError("Request manifest SHA-256 mismatch")
     if manifest.get("schema_version") != 1 or any(manifest.get(name) != request[name] for name in ("run_id", "dataset")):
         raise ValueError("Manifest identity does not match run request")
-    if manifest.get("raw_uri") != f"s3://{raw_bucket}/uploads/{request['run_id']}/sources":
-        raise ValueError("Invalid raw source prefix")
+    raw_uri = manifest.get("raw_uri")
+    uploaded = f"s3://{raw_bucket}/uploads/{request['run_id']}/sources"
+    existing = f"s3://{raw_bucket}/datasets/"
+    if raw_uri != uploaded:
+        if request["dataset"] not in SILVER_DATASETS or not isinstance(raw_uri, str) or not raw_uri.startswith(existing):
+            raise ValueError("Invalid raw source prefix")
+        validate_source_path(raw_uri[len(existing):])
+        split_uri(raw_uri)
     files = manifest.get("files")
     if not isinstance(files, list) or not files:
         raise ValueError("A complete nonempty file manifest is required")
@@ -157,7 +167,9 @@ def download_pinned(s3, bucket, key, entry, path):
 
 
 def silver_source_files(root, dataset):
-    """Relative paths a complete clinical or YouTube upload must contain, from the staged sources."""
+    """Relative paths that must be present in the pinned silver source set."""
+    if dataset in KINECAL_GROUPS:
+        return {"register.csv", "inventory.json"}
     if dataset == "clinical":
         return set(local_source_files(root))
     curated = load_manifest(root / "manifest.json")
@@ -283,6 +295,9 @@ def process(s3, request, manifest, attempt_id, output):
         if request["dataset"] == "clinical":
             from a2.pipelines.clinical import run_pipeline
             run_pipeline(config)
+        elif request["dataset"] in KINECAL_GROUPS:
+            from .kinecal_worker import build_silver
+            build_silver(root, request["dataset"], output)
         else:
             from a2.pipelines.youtube_pose import run_pipeline
             if hashlib.sha256(DEFAULT_MODEL.read_bytes()).hexdigest() != manifest.get("model_sha256"):
@@ -296,9 +311,8 @@ def process(s3, request, manifest, attempt_id, output):
             result = run_pipeline(config, manifest=root / "manifest.json", source_video_uris=sources)
             filesystem, path = resolve_filesystem(output + "/inference_pose_frames.parquet")
             pq.write_table(result.pose_frames, path, filesystem=filesystem, compression="zstd")
-    folder = "ui_prmd" if request["dataset"] == "clinical" else "youtube"
-    outputs = {name: object_info(s3, f"{output}/{folder}/{name}.parquet")
-               for name in ("recordings", "pose_frames", "rep_annotations")}
+    dataset = request["dataset"]
+    outputs = {name: object_info(s3, output_uri(output, dataset, name)) for name in SILVER_TABLES}
     receipt = {"request": request, "attempt_id": attempt_id, "outputs": outputs, "image": os.environ.get("WORKFLOW_IMAGE", "local")}
     if request["dataset"] == "youtube":
         receipt["inference"] = object_info(s3, output + "/inference_pose_frames.parquet")
@@ -315,7 +329,10 @@ def verify(s3, request, manifest, attempt_id, output):
             raise ValueError("Processed output changed before verification")
     with staged_sources(s3, manifest) as root:
         if request["dataset"] == "clinical":
-            summary = verify_clinical(raw=manifest["raw_uri"], cleaned=output, local_source=root)
+            summary = verify_clinical(raw=manifest["raw_uri"], cleaned=output, local_source=root, sources_pinned=True)
+        elif request["dataset"] in KINECAL_GROUPS:
+            from .kinecal_worker import verify_silver
+            summary = verify_silver(root, request["dataset"], output)
         else:
             inference = receipt["inference"]
             if inference["uri"] != output + "/inference_pose_frames.parquet":
@@ -324,7 +341,8 @@ def verify(s3, request, manifest, attempt_id, output):
                 raise ValueError("Inference reference changed before verification")
             filesystem, path = resolve_filesystem(inference["uri"])
             summary = verify_youtube(raw=manifest["raw_uri"], cleaned=output, local_source=root,
-                                     manifest=root / "manifest.json", expected_pose_frames=pq.read_table(path, filesystem=filesystem))
+                                     manifest=root / "manifest.json", expected_pose_frames=pq.read_table(path, filesystem=filesystem),
+                                     sources_pinned=True)
     report = {**receipt, "verified": True, "summary": summary,
               "verified_at": datetime.now(timezone.utc).isoformat()}
     put_json(s3, bucket, prefix + "/verified.json", report)

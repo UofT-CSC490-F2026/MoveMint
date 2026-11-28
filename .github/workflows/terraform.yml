@@ -1,0 +1,49 @@
+name: Terraform checks
+
+# Offline checks only: no AWS credentials, no state, no plan or apply.
+on:
+  pull_request:
+    paths:
+      - 'a2/infra/**/*.tf'
+      - 'a2/infra/**/*.tftest.hcl'
+      - 'a2/infra/**/*.tftpl'
+      - 'a2/infra/**/*.tfvars'
+      - '.github/workflows/terraform.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TF_IN_AUTOMATION: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.0
+      - name: Format
+        run: terraform fmt -check -recursive a2/infra
+      - name: Validate stacks
+        run: |
+          for stack in foundation envs/dev envs/prod; do
+            terraform -chdir=a2/infra/$stack init -backend=false -input=false
+            terraform -chdir=a2/infra/$stack validate
+          done
+      - name: Module tests (mock providers)
+        run: |
+          for module in a2/infra/modules/*/; do
+            if [ -d "$module/tests" ]; then
+              terraform -chdir="$module" init -backend=false -input=false
+              terraform -chdir="$module" test
+            fi
+          done

@@ -1,5 +1,6 @@
 """Training workflow contracts on synthetic gold; all S3 interactions stay in memory."""
 
+import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -9,22 +10,18 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-import pyarrow.parquet as pq
-
 from a2.infra.scripts import workflow
 from a2.infra.tests.test_workflow import MemoryS3
 from a2.infra.worker import training_worker as training, workflow_worker as worker
-from a2.models import train
-from a2.models.experiment import load_experiment
 from a2.pipelines.gold import run_gold
 from a2.pipelines.shared.config import GoldConfig
 from a2.pipelines.tests.gold_fixtures import write_silver
 
 
 STORAGE = SimpleNamespace(raw_bucket="raw", cleaned_bucket="cleaned")
-# Small and fast: two models, the synthetic "clinic" source as the selection headline.
-EXPERIMENT = {"name": "test_v1", "train_datasets": ["clinic"], "models": ["rules_v1", "logreg"],
-              "source_shares": None, "selection": {"metric_source": "clinic"}}
+# Small and fast: the synthetic "clinic" source is both fitted and the selection headline.
+RECIPE = {"train_sources": ["clinic"], "selection_source": "clinic", "fit_assumed_normal": False,
+          "model": "logistic", "feature_set": "form", "seed": 490}
 
 
 class TrainingWorkflowTests(unittest.TestCase):
@@ -32,21 +29,13 @@ class TrainingWorkflowTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         root = cls.root = Path(cls.tmp.name)
-        write_silver(root / "silver", "clinic", n_participants=6, reps=6)
-        write_silver(root / "silver", "web", n_participants=2, reps=2, single_class=True)
-        cls.gold_base = root / "gold"
-        cls.experiment = root / "experiment.json"
-        cls.experiment.write_text(json.dumps(EXPERIMENT), encoding="utf-8")
+        # Ten reps per person: three correct references, then a mix of correct and incorrect reps.
+        write_silver(root / "silver", "clinic", n_participants=6, reps=10)
+        write_silver(root / "silver", "web", n_participants=2, reps=6, single_class=True)
+        config = GoldConfig(str(root / "silver"), str(root / "gold"), 490, 2)
+        cls.gold = Path(run_gold(config, now=datetime(2026, 1, 2, tzinfo=timezone.utc))["rep_features"]).parent
         cls.manifest = root / "youtube_manifest.json"
         cls.manifest.write_text(json.dumps({"sources": []}), encoding="utf-8")
-        # The frozen baseline: the same protocol on an earlier gold build of the same data.
-        config = GoldConfig(str(root / "silver"), str(cls.gold_base), 490, 2)
-        baseline_gold = Path(run_gold(config, now=datetime(2026, 1, 1, tzinfo=timezone.utc))["rep_features"]).parent
-        rows, report = train.run_training(train.load_gold(baseline_gold), experiment=load_experiment(cls.experiment),
-                                          timestamp="20260101T000000Z")
-        paths = train.write_outputs(rows, report, cls.gold_base / "predictions", root / "reports")
-        cls.baseline = paths["predictions"]
-        cls.candidate_gold = Path(run_gold(config, now=datetime(2026, 1, 2, tzinfo=timezone.utc))["rep_features"]).parent
 
     @classmethod
     def tearDownClass(cls):
@@ -54,7 +43,7 @@ class TrainingWorkflowTests(unittest.TestCase):
 
     def setUp(self):
         self.s3 = MemoryS3()
-        self.accept_gold("gold-001", self.candidate_gold)
+        self.accept_gold("gold-001", self.gold)
 
     def accept_gold(self, run_id, gold_dir):
         """Store a local gold build as an accepted gold run with its SUCCESS.json."""
@@ -72,81 +61,188 @@ class TrainingWorkflowTests(unittest.TestCase):
         worker.put_json(self.s3, *worker.split_uri(output + "/verified.json"), report)
         worker.record_success(self.s3, request, attempt, output)
 
-    def prepared(self, run_id="train-001"):
-        files = workflow.prepare_training_inputs(self.experiment, self.baseline, self.manifest,
-                                                 gold_base=self.gold_base, reports_dir=self.root / "reports")
-        gold_run = workflow.accepted_reference(self.s3, STORAGE, "gold-001", "gold")
-        request = workflow.prepare(self.s3, STORAGE, "training", run_id, files,
-                                   {"gold_run": gold_run, "n_bootstrap": 20, "seed": 490})
+    def prepared(self, run_id="train-001", recipe=RECIPE, baseline=None):
+        request = workflow.prepare_training(self.s3, STORAGE, run_id, "gold-001", dict(recipe),
+                                            baseline_run_id=baseline, youtube_manifest=self.manifest)
         manifest = training.load_manifest(self.s3, request, "raw", "cleaned")
         attempt = str(uuid4())
         return request, manifest, attempt, worker.attempt_location(request, attempt, "cleaned")
 
-    def test_trains_evaluates_gates_and_publishes(self):
+    def test_trains_verifies_by_retraining_and_publishes(self):
         request, manifest, attempt, output = self.prepared()
         training.process(self.s3, request, manifest, attempt, output)
         training.verify(self.s3, request, manifest, attempt, output)
         record = worker.record_success(self.s3, request, attempt, output)
         summary = record["summary"]
-        self.assertEqual(summary["gold_run_id"], self.candidate_gold.name)
-        self.assertTrue(summary["gate"]["passed"])  # same data and protocol as the baseline
-        self.assertEqual(summary["status"], "registered")
-        self.assertEqual(summary["experiment"], "test_v1")
-        self.assertTrue({"predictions", "model", "model_card", "eval", "export"} <= set(record["outputs"]))
-        card_entry = record["outputs"]["model_card"]
-        card = json.loads(self.s3.objects[worker.split_uri(card_entry["uri"])][0])
-        self.assertEqual(card["artifacts"]["predictions"], "predictions.parquet")
-        self.assertEqual(card["model_id"], summary["model_id"])
+        self.assertEqual(summary["gold_run_id"], self.gold.name)
+        self.assertEqual(summary["trainer"], "form_analysis")
+        self.assertEqual(summary["exercise_id"], "sit_to_stand")
+        self.assertEqual(summary["selected_model"], "logistic")
+        self.assertEqual(summary["train_sources"], ["clinic"])
+        self.assertEqual(set(record["outputs"]),
+                         {"model", "report", "report_md", "test", "example_input", "cv_logistic"})
+        report_entry = record["outputs"]["report"]
+        report = json.loads(self.s3.objects[worker.split_uri(report_entry["uri"])][0])
+        self.assertEqual(report["input_sha256"]["rep_features.parquet"], training.sha256(self.gold / "rep_features.parquet"))
 
-    def test_changed_artifact_is_rejected_before_verification(self):
+    def test_auto_model_publishes_every_estimators_cv_table(self):
+        request, manifest, attempt, output = self.prepared(recipe={**RECIPE, "model": "auto"})
+        training.process(self.s3, request, manifest, attempt, output)
+        training.verify(self.s3, request, manifest, attempt, output)
+        receipt, _ = worker.get_json(self.s3, *worker.split_uri(output + "/processed.json"))
+        self.assertTrue({"cv_logistic", "cv_boosted_trees"} <= set(receipt["outputs"]))
+
+    def test_changed_output_is_rejected_before_verification(self):
         request, manifest, attempt, output = self.prepared()
         training.process(self.s3, request, manifest, attempt, output)
         self.s3.put_object(*worker.split_uri(worker.output_uri(output, "training", "model")), Body=b"tampered")
         with self.assertRaisesRegex(ValueError, "changed"):
             training.verify(self.s3, request, manifest, attempt, output)
 
-    def test_prediction_for_the_wrong_split_role_is_not_verified(self):
+    def test_outputs_that_a_retrain_does_not_reproduce_are_not_verified(self):
         request, manifest, attempt, output = self.prepared()
         real_train = training.train
 
-        def leaky_train(*args):
-            paths = real_train(*args)
-            table = pq.read_table(paths["predictions"])
-            rows = table.to_pylist()
-            index = next(i for i, row in enumerate(rows) if row["eval_role"] == "test")
-            rows[index]["eval_role"] = "cv_validation"  # a test participant scored as if in CV
-            pq.write_table(type(table).from_pylist(rows, schema=table.schema), paths["predictions"])
+        def edited_train(work, gold_run_id, manifest, out):
+            paths = real_train(work, gold_run_id, manifest, out)
+            if out.name == "model":  # processing only; the verification retrain stays honest
+                text = paths["test"].read_text(encoding="utf-8").splitlines()
+                paths["test"].write_text("\n".join([text[0], *reversed(text[1:])]) + "\n", encoding="utf-8")
             return paths
 
-        with patch.object(training, "train", leaky_train):
+        with patch.object(training, "train", edited_train):
             training.process(self.s3, request, manifest, attempt, output)
-        with self.assertRaisesRegex(ValueError, "belongs to a test participant"):
+        with self.assertRaisesRegex(ValueError, "test differs from a retrain"):
             training.verify(self.s3, request, manifest, attempt, output)
         self.assertNotIn(worker.split_uri(output + "/verified.json"), self.s3.objects)
 
-    def test_upload_must_hold_one_consistent_baseline(self):
-        files = workflow.prepare_training_inputs(self.experiment, self.baseline, self.manifest,
-                                                 gold_base=self.gold_base, reports_dir=self.root / "reports")
-        self.assertEqual(training.source_files(self.stage(files)), set(files))
-        extra = {**files, "baseline/predictions/20250101T000000Z.parquet": self.baseline}
-        with self.assertRaisesRegex(ValueError, "exactly one baseline/predictions"):
-            training.source_files(self.stage(extra))
-        with self.assertRaisesRegex(ValueError, "Missing training inputs"):
-            workflow.prepare_training_inputs(self.experiment, self.baseline, self.manifest,
-                                             gold_base=self.gold_base, reports_dir=self.root / "missing")
+    def test_report_must_name_the_pinned_inputs(self):
+        request, manifest, attempt, output = self.prepared()
+        with training.staged_inputs(self.s3, manifest, "cleaned") as (work, gold_run_id):
+            accepted = training.train(work, gold_run_id, manifest, work / "model")
+            recomputed = training.train(work, gold_run_id, manifest, work / "recheck")
+            training.check_training(work, gold_run_id, accepted, recomputed, manifest)
+            for paths in (accepted, recomputed):
+                report = json.loads(paths["report"].read_text(encoding="utf-8"))
+                report["manifest_sha256"] = "0" * 64
+                paths["report"].write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "pinned gold tables and manifest"):
+                training.check_training(work, gold_run_id, accepted, recomputed, manifest)
 
-    def stage(self, files):
-        root = Path(tempfile.mkdtemp(dir=self.root))
-        for relative, path in files.items():
-            (root / relative).parent.mkdir(parents=True, exist_ok=True)
-            (root / relative).write_bytes(path.read_bytes())
-        return root
+    def test_invalid_recipes_are_refused_before_any_upload(self):
+        for change, message in (({"model": "rules_v1"}, "estimator"), ({"feature_set": "movement"}, "feature_set"),
+                                ({"train_sources": []}, "train_sources"), ({"seed": -1}, "seed"),
+                                ({"fit_assumed_normal": "yes"}, "fit_assumed_normal")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", {**RECIPE, **change},
+                                          baseline_run_id=None, youtube_manifest=self.manifest)
+        with self.assertRaisesRegex(ValueError, "exercise_id"):
+            workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE), baseline_run_id=None,
+                                      exercise_id="tandem_stance", youtube_manifest=self.manifest)
+        with self.assertRaisesRegex(ValueError, "exactly these fields"):
+            workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", {**RECIPE, "extra": 1},
+                                      baseline_run_id=None, youtube_manifest=self.manifest)
+        with self.assertRaisesRegex(ValueError, "gate_tolerance"):
+            workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE), baseline_run_id=None,
+                                      youtube_manifest=self.manifest, gate_tolerance=2)
+        with self.assertRaisesRegex(ValueError, "not a training run"):
+            workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE),
+                                      baseline_run_id="gold-001", youtube_manifest=self.manifest)
+        self.accept("train-001")
+        old_records = ((lambda *_: {"summary": {}}, "not the form_analysis trainer"),  # before the trainer field
+                       (ValueError("Receipt must identify every output"), "not a usable training run"))
+        for record, message in old_records:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message), \
+                    patch("a2.infra.worker.run_requests.read_success", side_effect=record):
+                workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE),
+                                          baseline_run_id="train-001", youtube_manifest=self.manifest)
+        self.assertFalse([key for _, key in self.s3.objects if key.startswith("uploads/train-bad/")])
+
+    def accept(self, run_id, baseline=None):
+        request, manifest, attempt, output = self.prepared(run_id, baseline=baseline)
+        training.process(self.s3, request, manifest, attempt, output)
+        training.verify(self.s3, request, manifest, attempt, output)
+        return request, manifest, attempt, output, worker.record_success(self.s3, request, attempt, output)
+
+    def test_a_second_model_is_gated_against_the_frozen_baseline(self):
+        first = self.accept("train-001")[-1]["summary"]
+        self.assertEqual((first["status"], first["gate"]["reasons"]), ("registered", ["no baseline: first model"]))
+        second = self.accept("train-002", baseline="train-001")[-1]["summary"]
+        self.assertEqual(second["baseline_run"], "train-001")
+        self.assertEqual(second["status"], "registered")  # same data and recipe as its baseline
+        self.assertTrue(second["gate"]["checks"])
+
+    def test_a_tampered_gate_is_not_verified(self):
+        self.accept("train-001")
+        request, manifest, attempt, output = self.prepared("train-002", baseline="train-001")
+        real_gate = training.gate
+        with patch.object(training, "gate", lambda *args: {**real_gate(*args), "passed": False}):
+            training.process(self.s3, request, manifest, attempt, output)
+        with self.assertRaisesRegex(ValueError, "gate differs"):
+            training.verify(self.s3, request, manifest, attempt, output)
+
+    def test_promote_copies_only_registered_runs(self):
+        record = self.accept("train-001")[-1]
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "cloud-v1"
+            provenance = workflow.promote(self.s3, STORAGE, "train-001", destination)
+            names = worker.OUTPUT_FILES["training"][1]
+            self.assertEqual({path.name for path in destination.iterdir()},
+                             {names[name] for name in record["outputs"]} | {"cloud-run.json"})
+            self.assertEqual(json.loads((destination / "cloud-run.json").read_text(encoding="utf-8")), provenance)
+            self.assertEqual(provenance["gate"]["passed"], True)
+            training.form_analysis("artifacts").load_model(destination / "model.joblib")
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                workflow.promote(self.s3, STORAGE, "train-001", destination)
+            real_gate = training.gate
+            with patch.object(training, "gate", lambda *args: {**real_gate(*args), "passed": False}):
+                self.accept("train-002", baseline="train-001")
+            with self.assertRaisesRegex(ValueError, "rejected"):
+                workflow.promote(self.s3, STORAGE, "train-002", Path(directory) / "cloud-v2")
+            with self.assertRaisesRegex(ValueError, "not a training run"):
+                workflow.promote(self.s3, STORAGE, "gold-001", Path(directory) / "cloud-v3")
+            self.assertEqual(sorted(path.name for path in Path(directory).iterdir()), ["cloud-v1"])
+
+    def test_gate_rules(self):
+        base = {"test": {"ui_prmd": {"false_alarm_rate": 0.0, "incorrect_detection_rate": 0.5},
+                         "kinecal": {"assumed_normal_flag_rate": 0.05}}}
+        same = training.gate(base, base, 0.05)
+        self.assertTrue(same["passed"])
+        self.assertEqual(len(same["checks"]), 3)
+        worse = {"test": {"ui_prmd": {"false_alarm_rate": 0.1, "incorrect_detection_rate": 0.5},
+                          "kinecal": {"assumed_normal_flag_rate": 0.2}}}
+        result = training.gate(worse, base, 0.05)
+        self.assertFalse(result["passed"])
+        self.assertEqual([reason.split()[:2] for reason in result["reasons"]],
+                         [["kinecal", "assumed_normal_flag_rate"], ["ui_prmd", "false_alarm_rate"]])
+        self.assertFalse(training.gate({"test": {}}, base, 0.05)["passed"])  # a metric the baseline had is gone
+        self.assertFalse(training.gate(base, {"test": {}}, 0.05)["passed"])  # nothing to compare is not a pass
+
+    def test_old_ladder_requests_are_refused(self):
+        request = workflow.prepare(self.s3, STORAGE, "training", "train-ladder",
+                                   workflow.prepare_training_inputs(self.manifest),
+                                   {"gold_run": workflow.accepted_reference(self.s3, STORAGE, "gold-001", "gold"),
+                                    "n_bootstrap": 20, "seed": 490})
+        with self.assertRaisesRegex(ValueError, "form_analysis trainer"):
+            training.load_manifest(self.s3, request, "raw", "cleaned")
+
+    def test_default_recipe_is_the_apps_model(self):
+        self.assertEqual(training.default_recipe(),
+                         {"train_sources": ["ui_prmd", "kinecal"], "selection_source": "ui_prmd",
+                          "fit_assumed_normal": True, "model": "logistic", "feature_set": "form", "seed": 490})
+        args = argparse.Namespace(train_sources=["ui_prmd"], selection_source=None, fit_assumed_normal=False,
+                                  model="auto", seed=None)
+        self.assertEqual(workflow.training_recipe(args),
+                         {**training.default_recipe(), "train_sources": ["ui_prmd"], "fit_assumed_normal": False,
+                          "model": "auto"})
 
     def test_training_run_ids_and_inputs_are_checked(self):
         with self.assertRaisesRegex(ValueError, "start with train-"):
-            workflow.prepare(self.s3, STORAGE, "training", "model-001", {"experiment.json": self.experiment})
+            workflow.prepare(self.s3, STORAGE, "training", "model-001", {"youtube_manifest.json": self.manifest})
         with self.assertRaisesRegex(ValueError, "gold-001 is not a frontend run"):
             workflow.accepted_reference(self.s3, STORAGE, "gold-001", "frontend")
+        with self.assertRaisesRegex(ValueError, "Missing training input"):
+            workflow.prepare_training_inputs(self.root / "missing.json")
 
 
 if __name__ == "__main__":

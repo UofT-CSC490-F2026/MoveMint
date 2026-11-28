@@ -9,8 +9,21 @@ import subprocess
 from a2.pipelines.shared.config import PROJECT_ROOT
 
 
-def command_json(*args):
-    return json.loads(subprocess.check_output(args, text=True, cwd=PROJECT_ROOT))
+BRIDGED = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
+_bridged = {}  # credential values this process bridged from the login session; empty for exported keys
+
+
+def command_json(*args, env=None):
+    return json.loads(subprocess.check_output(args, text=True, cwd=PROJECT_ROOT, env=env))
+
+
+def login_env():
+    """This process's environment without the credentials it bridged, so the AWS CLI reads the login session.
+
+    Credentials the operator exported themselves (aws-vault, SSO or STS keys) are kept.
+    """
+    return {key: value for key, value in os.environ.items()
+            if key not in BRIDGED or value != _bridged.get(key)}
 
 
 @dataclass(frozen=True)
@@ -53,21 +66,44 @@ def development_storage():
 DevelopmentStorage = EnvironmentStorage
 
 
+def credential_settings(region):
+    """Current aws login credentials as environment variables (temporary; about an hour)."""
+    credentials = command_json("aws", "configure", "export-credentials", "--format", "process", env=login_env())
+    if not credentials.get("AccessKeyId") or not credentials.get("SecretAccessKey"):
+        raise ValueError("AWS CLI returned incomplete credentials")
+    return {"AWS_ACCESS_KEY_ID": credentials["AccessKeyId"],
+            "AWS_SECRET_ACCESS_KEY": credentials["SecretAccessKey"],
+            "AWS_SESSION_TOKEN": credentials.get("SessionToken") or "",
+            "AWS_REGION": region, "AWS_DEFAULT_REGION": region}
+
+
+def refresh_credentials(region):
+    """Renew the bridged credentials inside aws_credentials, for long-running commands."""
+    import boto3
+
+    # Ask the login session, not the expired credentials bridged into this process's environment.
+    command_json("aws", "sts", "get-caller-identity", "--output", "json", env=login_env())
+    settings = credential_settings(region)
+    os.environ.update(settings)
+    if _bridged:
+        _bridged.update((key, settings[key]) for key in BRIDGED)
+    boto3.setup_default_session()  # the default session caches the credentials it first loaded
+
+
 @contextmanager
 def aws_credentials(region):
     """Bridge aws login credentials to Arrow and Terraform's S3 backend in memory."""
-    credentials = command_json("aws", "configure", "export-credentials", "--format", "process")
-    if not credentials.get("AccessKeyId") or not credentials.get("SecretAccessKey"):
-        raise ValueError("AWS CLI returned incomplete credentials")
-    settings = {"AWS_ACCESS_KEY_ID": credentials["AccessKeyId"],
-                "AWS_SECRET_ACCESS_KEY": credentials["SecretAccessKey"],
-                "AWS_SESSION_TOKEN": credentials.get("SessionToken") or "",
-                "AWS_REGION": region, "AWS_DEFAULT_REGION": region}
+    exported = bool(os.environ.get("AWS_ACCESS_KEY_ID"))  # the operator's own keys, kept on refresh
+    settings = credential_settings(region)
     previous = {key: os.environ.get(key) for key in settings}
     try:
         os.environ.update(settings)
+        if not exported:
+            _bridged.update((key, settings[key]) for key in BRIDGED)
         yield
     finally:
+        if not exported:
+            _bridged.clear()
         for key, value in previous.items():
             if value is None:
                 os.environ.pop(key, None)

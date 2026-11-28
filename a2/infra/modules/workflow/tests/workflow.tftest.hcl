@@ -50,6 +50,8 @@ run "each_stage_writes_only_its_own_objects" {
       "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/ui_prmd/*",
       "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/youtube/*",
       "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/inference_pose_frames.parquet",
+      "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/kinecal/*",
+      "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/kinecal_fallers/*",
       "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/processed.json",
     ]
     error_message = "Process may write only its tables, inference reference and receipt."
@@ -153,24 +155,10 @@ run "unsuccessful_executions_email_the_team" {
     alert_emails = ["team@example.com"]
   }
 
+  # The alert rules themselves are tested in modules/alerts.
   assert {
-    condition = jsondecode(aws_cloudwatch_event_rule.execution_failed.event_pattern).detail == {
-      stateMachineArn = ["arn:aws:states:us-east-2:123456789012:stateMachine:movemint-dev-pipeline"]
-      status          = ["FAILED", "TIMED_OUT", "ABORTED"]
-    }
-    error_message = "Alert on every unsuccessful outcome of this state machine only."
-  }
-  assert {
-    condition     = aws_cloudwatch_event_target.alerts.arn == aws_sns_topic.alerts.arn
-    error_message = "Matching events must be sent to the alert topic."
-  }
-  assert {
-    condition     = jsondecode(aws_sns_topic_policy.alerts.policy).Statement[0].Condition.ArnEquals["aws:SourceArn"] == aws_cloudwatch_event_rule.execution_failed.arn
-    error_message = "Only the failure rule may publish to the alert topic."
-  }
-  assert {
-    condition     = keys(aws_sns_topic_subscription.email) == ["team@example.com"] && aws_sns_topic_subscription.email["team@example.com"].protocol == "email"
-    error_message = "Each alert address gets an email subscription."
+    condition     = output.alerts_topic_arn == "arn:aws:sns:us-east-2:123456789012:movemint-dev-pipeline-alerts"
+    error_message = "The workflow must expose its alert topic."
   }
 }
 

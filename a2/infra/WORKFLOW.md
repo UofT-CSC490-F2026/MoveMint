@@ -7,7 +7,7 @@ worker image:
 
 | State machine | Request `dataset` | Run IDs | Inputs | Pipeline |
 |---|---|---|---|---|
-| `movemint-<env>-pipeline` | `clinical`, `youtube` | any other | Uploaded raw sources | bronze → silver |
+| `movemint-<env>-pipeline` | `clinical`, `youtube`, `kinecal`, `kinecal_fallers` | any other | Uploaded raw sources | bronze → silver |
 | `movemint-<env>-gold` | `gold` | `gold-*` | Accepted silver runs | silver → gold ([below](#silver-to-gold)) |
 | `movemint-<env>-frontend` | `frontend` | `frontend-*` | Uploaded webcam session JSON | sessions → silver → session gold ([below](#frontend-sessions)) |
 | `movemint-<env>-training` | `training` | `train-*` | An accepted gold run + uploaded config and baseline | train → evaluate → gate ([below](#model-training)) |
@@ -79,13 +79,63 @@ source succeeds, then saves a small local run request:
 ```
 
 No execution starts during preparation. A partial upload produces no request
-manifest; use a new run ID after an interrupted preparation. Source files must
+manifest; rerunning the same preparation reuses the files already uploaded, while
+different content under the same run ID is refused (use a new run ID). Source files must
 remain unchanged while uploading. A custom uploader can implement the same
 versioned manifest contract and manually invoke Step Functions with this JSON.
 The worker checks environment/run ownership, manifest identity/hash, safe unique
 paths, versions, sizes, and source hashes before processing. YouTube requests
-also pin the packaged model hash. A source mismatch or extra clinical source in
-the uploaded prefix causes verification to fail.
+also pin the packaged model hash. Workers read only the pinned files.
+
+## Start from a batch already in S3
+
+Copy a reviewed source set once under `datasets/<source>/<batch>/` in the
+environment's **raw** bucket; use a new prefix for each reviewed revision. `seed`
+uploads with a SHA-256 checksum and never overwrites; rerunning it reuses the copy.
+
+```powershell
+python -m a2.infra.scripts.workflow seed clinical --s3-prefix datasets/ui_prmd/v1
+python -m a2.infra.scripts.workflow prepare clinical --s3-prefix datasets/ui_prmd/v1 --run-id clinical-s3-001 --request-file a2/infra/.requests/clinical-s3.json
+```
+
+In a chain, `run --sources clinical … --s3-sources clinical=datasets/ui_prmd/v1` does the
+same.
+
+YouTube media isn't in git, and YouTube blocks downloads from AWS. New clips are downloaded on
+a laptop with the existing downloader, then seeded; videos already uploaded by an accepted run
+are copied inside S3 instead, with nothing passing through the laptop:
+
+```powershell
+python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/manifests/youtube.json
+python -m a2.infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v2
+python -m a2.infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v1 --from-run youtube-20261024-infra
+```
+
+Each seed writes `<prefix>.seed.json`: the source, the git commit (or none, for media), each
+video's URL, and every file's pinned version and SHA-256. Preparation checks the file set and pins each object's current version and the
+SHA-256 S3 stored at upload, so nothing is downloaded. Objects uploaded another way
+(console, other tools) without a SHA-256 checksum are hashed instead, which streams them
+through the machine. The worker uses the pinned versions even when a newer version exists.
+UI-PRMD keeps its `Kinect/Positions/` and `Kinect/Angles/` layout; YouTube uses
+`manifest.json`, videos and sidecars at the batch root.
+
+## KINECAL from PhysioNet
+
+```powershell
+python -m a2.infra.scripts.workflow prepare kinecal --run-id kinecal-001 --request-file a2/infra/.requests/kinecal.json
+python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/kinecal.json --wait
+```
+
+Preparation reads the public register and lists the STS-5 skeleton files, then
+uploads only the register and inventory to S3. Fargate fetches the frames
+directly from PhysioNet and verifies them against the pinned inventory. The
+verify task checks the inventory against PhysioNet and independently rebuilds
+the silver tables. Use `kinecal` for healthy adults and non-fallers and
+`kinecal_fallers` for the two fall-history groups. Both accepted silver runs
+can be supplied to gold with `--silver-runs`. You can also point
+`--s3-prefix` at a previously uploaded batch containing `register.csv` and
+`inventory.json`. In these runs, raw frames come from PhysioNet and are staged
+only for the task. KINECAL labels retain their `assumed_normal` provenance.
 
 ## Silver to gold
 
@@ -175,52 +225,67 @@ complete previous baseline unchanged.
 
 ## Model training
 
-`movemint-<env>-training` runs [`a2.models.train`](../models/README.md) on an accepted
-gold run, saves the selected model, evaluates it with `a2.models.eval` against the
-frozen baseline, and records the gate. A run whose gate fails still succeeds: its
-model card says `rejected`, and `SUCCESS.json` records why.
-
-```text
-Accepted gold SUCCESS.json + uploaded experiment config, YouTube manifest and frozen baseline
-  → Train, save the selected model, evaluate it against the baseline, record the gate
-  → Verify: predictions vs gold and split roles, model reload, recomputed evaluation and gate
-  → Conditionally create runs/<train-run_id>/SUCCESS.json
-```
+`movemint-<env>-training` trains [form-analysis-model](../../form-analysis-model/README.md)
+(the app's model) on an accepted gold run. With no options it builds the kinecal-v2 recipe.
 
 ```sh
-python -m a2.infra.scripts.workflow prepare training --run-id train-example-001 --gold-run gold-example-001 --experiment a2/models/configs/senior_pooled_v1.json --request-file a2/infra/.requests/training.json
+python -m a2.infra.scripts.workflow prepare training --run-id train-example-002 --gold-run gold-example-001 --baseline-run train-example-001 --request-file a2/infra/.requests/training.json
 python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/training.json --wait
 ```
 
-Preparation uploads these and pins each one:
-
-- the experiment config (required; there is no implicit default);
-- the YouTube annotation manifest (`--manifest`, default the curated one), which marks
-  AI-generated videos. Without it, training would silently treat no one as AI-generated;
-- the frozen baseline: its predictions (`--baseline-predictions`, default the eval
-  module's baseline), its training report, and the two gold tables it was scored on.
-
-`--seed` (490) and `--n-bootstrap` (1000) control the evaluation. Outputs land in
+The request pins the gold run, the YouTube manifest (`--manifest`; marks AI-generated
+videos) and the recipe. Recipe options, defaulting to `DEFAULT_RECIPE`: `--train-sources`,
+`--selection-source`, `--[no-]fit-assumed-normal`, `--model` (`logistic`, `boosted_trees`,
+`auto`), `--seed`. `--exercise` must be `sit_to_stand` for now. Outputs land in
 `runs/<train-run_id>/attempts/<uuid>/training/`:
 
 ```text
-predictions.parquet  report.json  report.md  eval.json  eval.md
-model.joblib  model_card.json  export.json (logreg and rules_v1 only)
+model.joblib  report.json  report.md  test.csv  example-input.json  cv-<model>.csv  [cohort-checks.csv]
 ```
 
-Verification does **not** retrain, because multithreaded LightGBM is not guaranteed
-to be bit-identical. Instead it checks that:
+Verification retrains from the same inputs and requires identical outputs (except the
+report's `created_at` and staging path), checks that the report names the pinned gold
+tables and manifest, and that the model assesses its example input. The A2 model ladder
+(`a2.models.train`) no longer runs in the cloud.
 
-- every prediction is a usable rep of the pinned gold run;
-- test predictions belong to test participants and CV predictions to train_pool ones;
-- the model reloads and matches its card;
-- the report, card, evaluation and export agree;
-- the evaluation and gate, which are deterministic, recompute exactly from the stored predictions.
+**Gate.** `--baseline-run` pins an accepted training run as the frozen baseline (`--no-baseline`
+only for the first model). For every source the baseline tested, the candidate's held-out false
+alarm, incorrect-detection and assumed-normal flag rates may not be worse by more than
+`--gate-tolerance` (0.05). A failed gate still succeeds: `SUCCESS.json` records
+`summary.status = "rejected"` and the reasons. Verify recomputes the gate.
 
-The git registry (`a2/models/registry/`, `LATEST`) is not changed. In the cloud, an
-accepted training run's `SUCCESS.json`, with `summary.status = "registered"`, is the
-registry entry. To use that model in the app, copy its `model.joblib`,
-`model_card.json` and `export.json` into the git registry deliberately.
+## One command: silver → gold → training in the cloud
+
+```sh
+python -m a2.infra.scripts.workflow run --name sts-002 --sources kinecal kinecal_fallers --silver-runs clinical-001 youtube-001 --previous-gold gold-sts-001 --baseline-run train-sts-001 --no-wait
+```
+
+The laptop prepares each source's silver request (`sts-002-<dataset>`) and uploads one pinned
+chain request (`uploads/chain-sts-002/request.json`). `movemint-<env>-chain` then runs the rest
+in AWS: the silver workflows in parallel, then a prepare task writes `gold-sts-002`'s request
+over those plus `--silver-runs`, then gold, then `train-sts-002` (recipe options as for
+`prepare training`). With `--no-wait` the command returns once the chain starts; without it,
+it prints progress and worker logs until the chain ends.
+
+Rerun the same command to resume: accepted runs are skipped, a running chain is attached to,
+and saved silver requests in `a2/infra/.requests/<raw bucket>/` are reused. Changing options under the
+same `--name` is refused; use a new name. Chain failures are emailed like workflow failures.
+
+Why a parent state machine rather than EventBridge rules on `SUCCESS.json`: a rule can react
+to "silver accepted", but choosing the next run's inputs (which silver runs, previous gold,
+baseline) needs extra compute and stored state. The parent keeps one execution per chain,
+with built-in retries, timeouts and a visible history.
+
+## Promote a model to the app
+
+```sh
+python -m a2.infra.scripts.workflow promote train-sts-002 --name cloud-sts-002
+```
+
+Copies a **registered** training run (gate passed) into `form-analysis-model/artifacts/<name>/`:
+the same files `train.py` writes, each checked against the run's pinned checksum, plus
+`cloud-run.json` (run ID, pinned `SUCCESS.json`, image, gold run, baseline, gate). Rejected
+runs and existing folders are refused. Commit the folder; the app keeps loading models from git.
 
 ## Attempts and publication
 

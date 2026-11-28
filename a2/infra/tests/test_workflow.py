@@ -1,5 +1,6 @@
 """Manifest and accepted-output contracts; all S3 interactions stay in memory."""
 
+import base64
 from copy import deepcopy
 import hashlib
 import io
@@ -23,6 +24,7 @@ class MemoryS3:
 
     def __init__(self):
         self.objects = {}
+        self.checksums = {}  # (bucket, key) -> ChecksumSHA256 per version, as S3 stores them
         self.calls = []
 
     def put_object(self, Bucket, Key, Body, **options):
@@ -32,7 +34,23 @@ class MemoryS3:
             raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
         content = Body.read() if hasattr(Body, "read") else Body
         versions.append(content)
+        self.checksums.setdefault((Bucket, Key), []).append(options.get("ChecksumSHA256"))
         return {"VersionId": str(len(versions))}
+
+    def copy_object(self, Bucket, Key, CopySource, ChecksumAlgorithm=None):
+        content = self.get_object(CopySource["Bucket"], CopySource["Key"], CopySource.get("VersionId"))["Body"].read()
+        checksum = base64.b64encode(hashlib.sha256(content).digest()).decode() if ChecksumAlgorithm == "SHA256" else None
+        return self.put_object(Bucket, Key, content, **({"ChecksumSHA256": checksum} if checksum else {}))
+
+    def head_object(self, Bucket, Key, ChecksumMode=None):
+        if not self.objects.get((Bucket, Key)):
+            raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
+        versions = self.objects[(Bucket, Key)]
+        head = {"VersionId": str(len(versions)), "ContentLength": len(versions[-1])}
+        checksum = self.checksums[(Bucket, Key)][-1]
+        if ChecksumMode == "ENABLED" and checksum:
+            head.update(ChecksumSHA256=checksum, ChecksumType="FULL_OBJECT")
+        return head
 
     def get_object(self, Bucket, Key, VersionId=None):
         versions = self.objects[(Bucket, Key)]
@@ -93,6 +111,99 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(manifest["files"][0]["version_id"], "1")
         self.assertEqual(manifest["files"][0]["sha256"], hashlib.sha256(b"source").hexdigest())
         self.assertTrue(all(call[2]["IfNoneMatch"] == "*" for call in self.s3.calls))
+
+    def test_s3_batch_requires_a_pair_and_pins_the_published_versions(self):
+        prefix = "datasets/ui_prmd/reviewed"
+        position = "Kinect/Positions/m05_s01_e01_positions.txt"
+        angle = "Kinect/Angles/m05_s01_e01_angles.txt"
+        storage = SimpleNamespace(raw_bucket="raw")
+        self.s3.put_object(Bucket="raw", Key=f"{prefix}/{position}", Body=b"positions")
+
+        def pages(**options):
+            self.assertEqual(options, {"Bucket": "raw", "Prefix": prefix + "/"})
+            yield {"Contents": [{"Key": key, "Size": len(versions[-1])}
+                                for (bucket, key), versions in self.s3.objects.items()
+                                if bucket == "raw" and key.startswith(prefix + "/")]}
+
+        with patch.object(self.s3, "get_paginator", create=True, return_value=SimpleNamespace(paginate=pages)):
+            with self.assertRaisesRegex(ValueError, "matching"):
+                workflow.prepare_from_s3(self.s3, storage, "clinical", "test-run", prefix)
+            self.assertNotIn(("raw", "uploads/test-run/request.json"), self.s3.objects)
+            self.s3.put_object(Bucket="raw", Key=f"{prefix}/{angle}", Body=b"angles")
+            request = workflow.prepare_from_s3(self.s3, storage, "clinical", "test-run", prefix)
+
+        self.s3.put_object(Bucket="raw", Key=f"{prefix}/{position}", Body=b"updated")
+        manifest = worker.load_request_manifest(self.s3, request, "raw")
+        self.assertEqual(manifest["raw_uri"], f"s3://raw/{prefix}")
+        with worker.staged_sources(self.s3, manifest) as root:
+            self.assertEqual((root / position).read_bytes(), b"positions")
+            self.assertEqual((root / angle).read_bytes(), b"angles")
+
+    def test_s3_batch_pairs_incorrect_reps_too(self):
+        """UI-PRMD names incorrect reps *_positions_inc.txt / *_angles_inc.txt."""
+        prefix = "datasets/ui_prmd/v1"
+        storage = SimpleNamespace(raw_bucket="raw")
+        for name in ("Positions/m05_s01_e01_positions.txt", "Angles/m05_s01_e01_angles.txt",
+                     "Positions/m05_s01_e01_positions_inc.txt"):
+            self.s3.put_object(Bucket="raw", Key=f"{prefix}/Kinect/{name}", Body=name.encode())
+
+        def pages(**options):
+            yield {"Contents": [{"Key": key, "Size": len(versions[-1])}
+                                for (bucket, key), versions in self.s3.objects.items() if key.startswith(prefix + "/")]}
+
+        with patch.object(self.s3, "get_paginator", create=True, return_value=SimpleNamespace(paginate=pages)):
+            with self.assertRaisesRegex(ValueError, "matching"):  # the incorrect rep's angles are missing
+                workflow.prepare_from_s3(self.s3, storage, "clinical", "inc-run", prefix)
+            self.s3.put_object(Bucket="raw", Key=f"{prefix}/Kinect/Angles/m05_s01_e01_angles_inc.txt", Body=b"a")
+            request = workflow.prepare_from_s3(self.s3, storage, "clinical", "inc-run", prefix)
+        self.assertEqual(len(worker.load_request_manifest(self.s3, request, "raw")["files"]), 4)
+
+    def test_kinecal_prepare_uploads_only_inventory_and_register(self):
+        for dataset, groups in worker.KINECAL_GROUPS.items():
+            with self.subTest(dataset=dataset), \
+                 patch("a2.pipelines.kinecal._get", return_value=b"register") as get, \
+                 patch("a2.pipelines.kinecal.build_inventory", return_value={"groups": list(groups)}) as build:
+                storage = SimpleNamespace(raw_bucket="raw")
+                request = workflow.prepare_kinecal(self.s3, storage, dataset, dataset)
+                manifest = worker.load_request_manifest(self.s3, request, "raw")
+                self.assertEqual({entry["path"] for entry in manifest["files"]}, {"register.csv", "inventory.json"})
+                get.assert_called_once_with("kinecal/1.0.3/register.csv")
+                build.assert_called_once_with("register", groups)
+
+    def test_kinecal_worker_checks_inventory_and_preserves_label_provenance(self):
+        from a2.infra.worker import kinecal_worker
+        from a2.pipelines import kinecal
+        from a2.pipelines.tests.test_kinecal import write_kinecal
+
+        def info(data):
+            return {"size": len(data), "etag": hashlib.md5(data, usedforsecurity=False).hexdigest()}
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, staged, output = root / "source", root / "staged", root / "silver"
+            write_kinecal(source, {"2": "HA", "300": "FHs"})
+            staged.mkdir()
+            register = (source / "register.csv").read_bytes()
+            (staged / "register.csv").write_bytes(register)
+            frames = {path.relative_to(source).as_posix(): path.read_bytes()
+                      for path in sorted((source / "kinecal" / "2").rglob("*.txt"))}
+            inventory = {"schema_version": 1, "release": kinecal.VERSION_PREFIX, "movement": "STS-5",
+                         "groups": ["HA", "NF"], "register": info(register),
+                         "objects": [{"key": key, **info(data)} for key, data in frames.items()]}
+            (staged / "inventory.json").write_bytes(worker.json_bytes(inventory))
+            with patch.object(kinecal, "_get", side_effect=lambda key: frames[key.removeprefix(kinecal.VERSION_PREFIX)]):
+                with self.assertRaisesRegex(ValueError, "cohort"):
+                    kinecal_worker.build_silver(staged, "kinecal_fallers", str(output))
+                kinecal_worker.build_silver(staged, "kinecal", str(output))
+                with patch.object(kinecal_worker, "build_inventory", return_value=inventory):
+                    summary = kinecal_worker.verify_silver(staged, "kinecal", str(output))
+                with patch.object(kinecal_worker, "build_inventory", return_value={**inventory, "objects": []}):
+                    with self.assertRaisesRegex(ValueError, "complete"):
+                        kinecal_worker.verify_silver(staged, "kinecal", str(output))
+            self.assertEqual(summary["participants"], 1)
+            self.assertEqual(summary["source_frames_verified"], len(frames))
+            reps = kinecal_worker.read_tables(str(output), "kinecal")["rep_annotations"]
+            self.assertEqual(set(reps["label_source"].to_pylist()), {"assumed_normal"})
 
     def test_partial_upload_and_empty_or_unsafe_inputs_never_commit_manifest(self):
         with tempfile.TemporaryDirectory() as directory:

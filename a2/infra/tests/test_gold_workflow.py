@@ -33,7 +33,7 @@ class GoldWorkflowTests(unittest.TestCase):
 
     def accept_silver(self, run_id, dataset, **options):
         """Store synthetic silver tables as an accepted attempt with its SUCCESS.json."""
-        folder = "ui_prmd" if dataset == "clinical" else "youtube"
+        folder, _ = worker.output_tables(dataset)
         local = write_silver(Path(self.tmp.name) / run_id, folder, prefix="ui-prmd" if dataset == "clinical" else folder, **options)
         request = dict(run_id=run_id, dataset=dataset, manifest_uri=f"s3://raw/uploads/{run_id}/request.json",
                        manifest_version="1", manifest_sha256="0" * 64)
@@ -75,6 +75,14 @@ class GoldWorkflowTests(unittest.TestCase):
         self.assertEqual(summary["carried_forward_participants"], 0)
         features = self.table(record, "rep_features")
         self.assertEqual({row["gold_run_id"] for row in features}, {summary["gold_run_id"]})
+
+    def test_gold_accepts_both_kinecal_cohorts(self):
+        self.accept_silver("kinecal-001", "kinecal", n_participants=4, single_class=True)
+        self.accept_silver("kinecal-fallers-001", "kinecal_fallers", n_participants=2, single_class=True)
+        record = self.run_gold("gold-kinecal", ("clinical-001", "kinecal-001", "kinecal-fallers-001"))
+        datasets = record["summary"]["datasets"]
+        self.assertEqual(datasets["kinecal"]["split_roles"], {"test": 2, "train_pool": 2})
+        self.assertEqual(datasets["kinecal_fallers"]["split_roles"], {"test": 2})
 
     def test_previous_gold_run_keeps_every_split_role(self):
         first = self.run_gold("gold-001")

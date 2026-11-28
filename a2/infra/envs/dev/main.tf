@@ -59,15 +59,10 @@ module "network" {
   cidr_block  = local.cidr_block
 }
 
-module "clinical_compute" {
-  source             = "../../modules/clinical_compute"
-  environment        = local.environment
-  raw_bucket_arn     = module.storage.bucket_arns["raw"]
-  cleaned_bucket_arn = module.storage.bucket_arns["cleaned"]
-  container_image    = var.container_image
-  image_repository   = local.image_repository
-  memory_mib         = 2048
-  log_retention_days = local.log_retention_days
+# The cluster came from the retired A2 clinical-only module; keep the same cluster.
+moved {
+  from = module.clinical_compute.aws_ecs_cluster.pipeline
+  to   = module.network.aws_ecs_cluster.pipeline
 }
 
 # Created once a workflow image is published and pinned in workflow.auto.tfvars.
@@ -77,17 +72,17 @@ module "workflow" {
   environment        = local.environment
   image              = var.workflow_image
   image_repository   = local.image_repository
-  cluster_arn        = module.clinical_compute.cluster_arn
+  cluster_arn        = module.network.cluster_arn
   subnet_ids         = module.network.subnet_ids
   security_group_id  = module.network.security_group_id
   raw_bucket         = module.storage.bucket_names["raw"]
   cleaned_bucket     = module.storage.bucket_names["cleaned"]
   log_retention_days = local.log_retention_days
   alert_emails       = var.alert_emails
-  # The full YouTube manifest (18 clips) needs more than the default 20-minute
-  # process stage on 1 vCPU; the execution limit must still fit two full attempts.
-  stage_timeout_seconds     = { process = 3600, verify = 1200, record = 600 }
-  execution_timeout_seconds = 10800
+  # On 1 vCPU, the full YouTube manifest and KINECAL (~40 min to fetch and map) both
+  # outgrow 20 minutes, and verify redoes that work; the execution must fit two attempts.
+  stage_timeout_seconds     = { process = 3600, verify = 3600, record = 600 }
+  execution_timeout_seconds = 16200
 }
 
 # Gold, frontend and training each get their own state machine from the same module and
@@ -106,11 +101,32 @@ module "pipeline_workflows" {
   run_prefix         = each.value
   image              = var.workflow_image
   image_repository   = local.image_repository
-  cluster_arn        = module.clinical_compute.cluster_arn
+  cluster_arn        = module.network.cluster_arn
   subnet_ids         = module.network.subnet_ids
   security_group_id  = module.network.security_group_id
   raw_bucket         = module.storage.bucket_names["raw"]
   cleaned_bucket     = module.storage.bucket_names["cleaned"]
+  log_retention_days = local.log_retention_days
+  alert_emails       = var.alert_emails
+}
+
+# Runs silver → gold → training in the cloud, so a chain doesn't depend on the laptop.
+module "chain" {
+  count             = var.workflow_image == null ? 0 : 1
+  source            = "../../modules/chain"
+  environment       = local.environment
+  image             = var.workflow_image
+  image_repository  = local.image_repository
+  cluster_arn       = module.network.cluster_arn
+  subnet_ids        = module.network.subnet_ids
+  security_group_id = module.network.security_group_id
+  raw_bucket        = module.storage.bucket_names["raw"]
+  cleaned_bucket    = module.storage.bucket_names["cleaned"]
+  workflows = {
+    silver   = module.workflow[0].state_machine_arn
+    gold     = module.pipeline_workflows["gold"].state_machine_arn
+    training = module.pipeline_workflows["training"].state_machine_arn
+  }
   log_retention_days = local.log_retention_days
   alert_emails       = var.alert_emails
 }

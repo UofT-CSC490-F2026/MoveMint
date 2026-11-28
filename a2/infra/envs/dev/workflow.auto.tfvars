@@ -1,2 +1,2 @@
-# Published release: workflow-20261024T065413Z-e6662a44
-workflow_image = "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:543c14936ad36e56ca2409245a709462bbc0f8b59d8c6fcf2feb4fd17497678b"
+# Published release: workflow-20261128T162822Z-07047528
+workflow_image = "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:23aa190008cd878881920f05bc5de741ab5b701396c015c949d45243367c07d1"

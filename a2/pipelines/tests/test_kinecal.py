@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from copy import deepcopy
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -213,6 +214,49 @@ class DownloadTests(unittest.TestCase):
                 self.assertFalse(kinecal._fetch("kinecal/1.0.3/register.csv", Path(tmp)))
             fetch.assert_not_called()
 
+
+
+class FakeConnection:
+    """Answers each GET with the next (status, headers) or raises the next exception."""
+
+    def __init__(self, replies):
+        self.replies = replies
+
+    def request(self, method, path):
+        if isinstance(self.replies[0], Exception):
+            raise self.replies.pop(0)
+
+    def getresponse(self):
+        status, headers = self.replies.pop(0)
+        return SimpleNamespace(status=status, read=lambda: b"data", getheader=headers.get)
+
+    def close(self):
+        pass
+
+
+class PhysioNetGetTests(unittest.TestCase):
+    def get(self, replies, **options):
+        connection, waits = FakeConnection(replies), []
+        with patch.object(kinecal.http.client, "HTTPSConnection", return_value=connection):
+            kinecal._connections.value = None
+            try:
+                return kinecal._get("k", sleep=waits.append, **options), waits
+            finally:
+                self.waits = waits
+
+    def test_throttling_and_network_errors_back_off_then_succeed(self):
+        data, waits = self.get([(503, {"Retry-After": "7"}), ConnectionResetError(), (200, {})])
+        self.assertEqual(data, b"data")
+        self.assertEqual(waits[0], 7)  # Retry-After is honoured
+        self.assertTrue(1 <= waits[1] <= 3)  # then exponential backoff with jitter
+
+    def test_client_errors_fail_at_once_and_retries_are_bounded(self):
+        with self.assertRaisesRegex(OSError, "HTTP 404"):
+            self.get([(404, {})])
+        self.assertEqual(self.waits, [])
+        with self.assertRaisesRegex(OSError, "HTTP 500"):
+            self.get([(500, {})] * 3, attempts=3)
+        self.assertEqual(len(self.waits), 2)
 
 if __name__ == "__main__":
     unittest.main()

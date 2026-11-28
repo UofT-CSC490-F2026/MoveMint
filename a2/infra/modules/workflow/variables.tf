@@ -117,10 +117,10 @@ variable "log_name" {
 variable "datasets" {
   description = "Request datasets this state machine accepts; processing may write only their output folders."
   type        = list(string)
-  default     = ["clinical", "youtube"]
+  default     = ["clinical", "youtube", "kinecal", "kinecal_fallers"]
   validation {
-    condition     = length(var.datasets) > 0 && alltrue([for dataset in var.datasets : contains(["clinical", "youtube", "gold", "frontend", "training"], dataset)])
-    error_message = "Datasets must be a nonempty subset of clinical, youtube, gold, frontend and training."
+    condition     = length(var.datasets) > 0 && alltrue([for dataset in var.datasets : contains(["clinical", "youtube", "kinecal", "kinecal_fallers", "gold", "frontend", "training"], dataset)])
+    error_message = "Datasets must be a nonempty subset of clinical, youtube, kinecal, kinecal_fallers, gold, frontend and training."
   }
 }
 

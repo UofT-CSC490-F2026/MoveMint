@@ -20,9 +20,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gold-run", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--seed", type=int, default=490)
+    parser.add_argument("--seed", type=int, default=DEFAULT_RECIPE["seed"])
     parser.add_argument("--train-sources", nargs="+", default=list(DEFAULT_RECIPE["train_sources"]))
-    parser.add_argument("--selection-source", default="ui_prmd")
+    parser.add_argument("--selection-source", default=DEFAULT_RECIPE["selection_source"])
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--synthetic", type=Path,
                         help="experimental opt-in synthetic fitting from a2/models/augment.py; default is real-only")
