@@ -90,7 +90,76 @@ One user pool and one public app client. The frontend talks to Cognito directly 
 
 **Public keys for the API image:** download `https://cognito-idp.us-east-2.amazonaws.com/<pool id>/.well-known/jwks.json` into `cognito-jwks.json` when building the image. Cognito rarely rotates these keys, but if it does, sign-in fails until the image is rebuilt.
 
-**Clinician accounts:** create the user in the Cognito console with their email marked verified and no temporary password (suppress the invitation email); their first sign-in is an email code. Then add them to the database with `python -m backend.app.admin add-clinician --first-name <name> --cognito-sub <their sub>`. That command needs database access; see Open questions.
+**Clinician accounts:** created by invite, never in the Cognito console. See Clinics and care teams.
+
+## Clinics and care teams
+
+Agreed 2026-11-28 by the backend track; being built (migration `0018`). Until it ships, the old `add-clinician` command still works as described in Open questions.
+
+**Setting up a clinic**
+
+1. Someone at MoveMint runs `create-clinic` (admin command, or the migrate Lambda). It creates the clinic and emails an invite to its first head.
+2. The head signs up in the app like anyone else. No Cognito console step and no Cognito groups: the API takes roles only from its database.
+3. The head invites the clinic's other clinicians from the app.
+4. If a clinic has no head who can sign in (the only head left or lost their email), MoveMint runs `invite-head` to invite a new one.
+
+Invite emails need `NOTIFY_MODE=aws` and `APP_URL`. While SES is in the sandbox, every invited email address must be a verified SES identity.
+
+**Clinic structure**
+
+1. A clinician belongs to one clinic. The tables could allow more later; the app doesn't.
+2. A clinic can have more than one head and always has at least one.
+3. Head is extra permissions on top of being a clinician. Heads can treat patients too.
+
+**Who sees which patients**
+
+4. Clinicians see only the patients on their care team. Heads see every patient in their clinic.
+5. To change anything for a patient, a head first adds themselves to that patient's care team, so the record shows who was involved in their care.
+6. A clinician in another clinic gets 404 for a patient, not 403, so they can't tell whether the patient exists.
+7. A clinician with no active clinic (for example, after being removed) gets no access and sees "You're no longer part of a clinic."
+
+**Access levels**
+
+| Action | Full | View only | Head, not on the care team |
+| --- | --- | --- | --- |
+| See progress, history, notes | ✓ | ✓ | ✓ |
+| Write notes | ✓ | ✓ | ✗ |
+| Change the plan, approve baselines, pause or discharge | ✓ | ✗ | ✗ |
+| Acknowledge "I feel unwell" | ✓ | ✗ | ✗ |
+| Change the care team | heads only | heads only | ✓ |
+
+Notes can't be edited or deleted and show who wrote them, so a covering clinician can add one. Acknowledging clears the patient's flag, so only someone with full access can.
+
+**Alerts**
+
+8. "I feel unwell" emails go only to the patient's main clinician. Each patient has exactly one, and they always have full access.
+9. A retried alert goes to whoever is the main clinician at the time of the retry.
+10. If nobody acknowledges a report, no one else is told. See Open questions.
+
+**Invites and referral codes**
+
+11. Only heads invite clinicians. An invite lasts 7 days and can be resent, with the same resend limit as patient invites.
+12. The invite is matched to the person's verified sign-in email (the `X-Id-Token` header). The emailed link opens the normal sign-in page and carries no token.
+13. The patient-email check happens on accepting, not on sending, because the database doesn't store patient emails. If the sign-in already belongs to a patient or a clinician, the app refuses: "Use your work email."
+14. One email can't have an open clinician invite and an open patient invite at once. If both exist, the clinician invite wins.
+15. Any clinician can create referral codes. A patient who redeems one joins the clinic with the code's creator as main clinician.
+
+**Removing a clinician**
+
+16. The head picks a new main clinician for each of their patients before the removal goes through.
+17. Removal cancels their unused referral codes and pending invites.
+18. Their notes and approvals keep their name: the membership is marked removed, not deleted.
+
+**Patients**
+
+19. Patients see their care team by first name (Settings or Help).
+20. A care-team change shows in the patient's history, with no email.
+
+**Existing data**
+
+21. Migration `0018` makes each existing clinician head of their own one-person clinic, and their patients' main clinician.
+22. `seed.py` builds one demo clinic, "Maple Street Physio (demo)": head Lee, clinicians Sam and Priya, patients split between them.
+23. `add-clinician` stops working once `0018` ships: it would create a clinician with no clinic. Use `create-clinic` or a head's invite.
 
 ## Database
 
@@ -185,9 +254,10 @@ A deploy works when every box below can be ticked, in this order.
 These need a decision between the cloud and backend tracks before or during the first deploy.
 
 1. **Database password.** `DATABASE_URL` holds it. Simplest: Terraform reads it from Secrets Manager and sets the Lambda variable (encrypted at rest). Fetching the secret at runtime instead would need a Secrets Manager interface endpoint, which is billed hourly.
-2. **Running migrations and admin commands.** Aurora is only reachable inside the VPC. Built: `backend.app.migrate.handler`, for a second Lambda from the same image (same `DATABASE_URL`, same VPC, invoked from the console or CLI only). Commands: `{"command": "upgrade"}` (default), `"current"`, `{"command": "add-clinician", "firstName": "Lee", "cognitoSub": "<sub>"}`, and `"seed"` (only with `ALLOW_SEED=true`). Still to decide: whether the deploy runs `upgrade` automatically.
+2. **Running migrations and admin commands.** Aurora is only reachable inside the VPC. Built: `backend.app.migrate.handler`, for a second Lambda from the same image (same `DATABASE_URL`, same VPC, invoked from the console or CLI only). Commands: `{"command": "upgrade"}` (default), `"current"`, `{"command": "add-clinician", "firstName": "Lee", "cognitoSub": "<sub>"}`, and `"seed"` (only with `ALLOW_SEED=true`). Migration `0018` replaces `add-clinician` with `create-clinic` and `invite-head` (see Clinics and care teams). Still to decide: whether the deploy runs `upgrade` automatically.
 3. **Which `/api/*` origin:** API Gateway HTTP API or a function URL with a secret header (see Frontend and CloudFront).
 4. **Camera session uploads.** `POST /api/sessions` runs the pipeline inside the request and writes a debug file to a local folder next to the gold location, which fails on Lambda's read-only disk. Request bodies are also capped at 6 to 10 MB, and recordings can be larger. Build step 5 replaces this with uploads straight to S3 and Step Functions; until then, leave the endpoint unused in dev.
 5. **Clinician MFA: decided.** No MFA and no passwords: everyone signs in with an email code (see Cognito). The authenticator-app steps and the `reset-mfa` admin command were removed.
 6. **Unwell alerts.** Reports are saved, but nobody is notified (`alertSent: false`). Delivery to the clinician or emergency contact (SNS or email) is a later cloud-track item.
 7. **Patients' time zones** default to `America/Toronto`; nothing sets another zone yet.
+8. **No backup for unacknowledged unwell reports.** Only the main clinician is emailed (see Clinics and care teams). If they never acknowledge, nobody else is told. A possible fix: email the clinic's heads after a set time. Not planned yet.
