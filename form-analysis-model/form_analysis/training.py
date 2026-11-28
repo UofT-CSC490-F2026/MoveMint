@@ -13,7 +13,9 @@ from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES,
 
 from .contracts import FORM_FEATURES, FORM_INPUT_VERSION, REQUIRED_FEATURES
 from .cohort_checks import cohort_predictions, summarize_cohorts
-from .data import FEATURES, KEYS, RAW_COLUMNS, load_gold, prepare_references
+from .data import (
+    FEATURES, KEYS, MOVEMENT_REFERENCES, RAW_COLUMNS, load_gold, prepare_references, relative_movement_frame,
+)
 from .estimators import MODEL_NAMES, fit_estimator, validate_synthetic_weight
 from .evaluation import metrics, predictions, source_metrics
 from .model import FormModel
@@ -33,20 +35,22 @@ def cross_validate(
     features: tuple[str, ...] = FEATURES,
     synthetic: pd.DataFrame | None = None,
     synthetic_weight: float | None = None,
+    fit_assumed_normal: bool = False,
+    model_names: tuple[str, ...] = MODEL_NAMES,
 ) -> tuple[dict[str, pd.DataFrame], list[dict]]:
     """Fit on fold-local real/synthetic reps and score only real held-out reps."""
-    results = {name: [] for name in MODEL_NAMES}
+    results = {name: [] for name in model_names}
     audit = []
     for person, validation in pool.groupby("participant_id", sort=True):
         candidates = pool[pool.participant_id != person]
-        train = fitting_rows(candidates, train_sources, synthetic)
+        train = fitting_rows(candidates, train_sources, synthetic, fit_assumed_normal=fit_assumed_normal)
         people = sorted(train.participant_id.unique().tolist())
         audit.append({
             "validation_participant": person,
             "training_participants": people,
             "synthetic_training_reps": 0 if synthetic is None else int(train.label_source.eq("synthetic").sum()),
         })
-        for name in MODEL_NAMES:
+        for name in model_names:
             estimator = fit_estimator(name, train, seed, **_fit_options(features, synthetic_weight))
             result = predictions(estimator, validation)
             result["held_out_participant"] = person
@@ -76,14 +80,17 @@ def eligible_rows(raw: pd.DataFrame, manifest: Path) -> tuple[pd.DataFrame, set[
     return eligible[reviewed].copy(), ai_people
 
 
-def fitting_rows(pool: pd.DataFrame, sources: tuple[str, ...], synthetic: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Cohort assumptions never become supervised labels, even with explicit sources.
+def fitting_rows(pool: pd.DataFrame, sources: tuple[str, ...], synthetic: pd.DataFrame | None = None,
+                 *, fit_assumed_normal: bool = False) -> pd.DataFrame:
+    """Cohort assumptions stay out of supervised fitting unless explicitly opted in.
 
-    An explicitly supplied synthetic file may use train-pool KINECAL participants;
-    their original assumed-normal reps still stay outside estimator fitting.
+    By default assumed-normal reps (KINECAL) only calibrate and measure false alarms,
+    even when their source is listed. fit_assumed_normal=True fits them as correct
+    examples for listed sources. An explicitly supplied synthetic file may use
+    train-pool KINECAL participants either way.
     """
     candidates = pool[pool.source_dataset.isin(sources)]
-    real = candidates[~candidates.label_source.eq("assumed_normal")]
+    real = candidates if fit_assumed_normal else candidates[~candidates.label_source.eq("assumed_normal")]
     if synthetic is None:
         return real
     extra = training_rows(
@@ -125,7 +132,20 @@ def _prepare_training_data(gold_run: Path, manifest: Path) -> PreparedTrainingDa
     )
 
 
-def _select_winner(summaries: dict, selection_source: str) -> str:
+def _model_rows(prepared: PreparedTrainingData, movement_reference: str) -> pd.DataFrame:
+    """Rows in the model's input space; prepared.rows stay raw for inference-path checks."""
+    if movement_reference != "person_relative":
+        return prepared.rows
+    rows = relative_movement_frame(prepared.rows, prepared.calibration)
+    # Match inference: at least one movement measurement must have a personal reference.
+    observed = np.isfinite(rows[list(MOVEMENT_FEATURES)].to_numpy(dtype=float)).any(axis=1)
+    return rows[observed].copy()
+
+
+def _select_winner(summaries: dict, selection_source: str, model_names: tuple[str, ...]) -> str:
+    if len(model_names) == 1:
+        return model_names[0]  # chosen by the caller, not by CV
+
     def selection_score(name: str) -> float:
         value = summaries[name].get(selection_source, {}).get("participant_mean_balanced_accuracy")
         if value is None:
@@ -133,7 +153,7 @@ def _select_winner(summaries: dict, selection_source: str) -> str:
         return value
 
     # Stable iteration favours logistic on an exact tie. Test never enters here.
-    return max(MODEL_NAMES, key=selection_score)
+    return max(model_names, key=selection_score)
 
 
 def _prediction_example(prepared: PreparedTrainingData) -> dict:
@@ -156,24 +176,38 @@ def train(
     manifest: Path = DEFAULT_MANIFEST,
     synthetic_path: Path | None = None,
     synthetic_weight: float | None = None,
+    fit_assumed_normal: bool = False,
+    model_name: str | None = None,
+    movement_reference: str = "person_relative",
 ) -> dict:
     """Train a candidate with optional training-only synthetic faults.
 
     Synthetic reps use real calibration and join only their participants' fitting
     folds. Validation, selection and final evaluation always use real reps.
+    fit_assumed_normal fits train-pool assumed-normal reps of listed sources as
+    correct examples. model_name fixes the estimator instead of selecting by CV.
+    movement_reference applies to gold with movement features: person_relative
+    fits and scores them as differences from each person's reference reps.
     """
     if output.exists():
         raise ValueError(f"{output}: refusing to overwrite an existing run")
+    if model_name is not None and model_name not in MODEL_NAMES:
+        raise ValueError(f"model must be one of {MODEL_NAMES}")
+    model_names = MODEL_NAMES if model_name is None else (model_name,)
+    if movement_reference not in MOVEMENT_REFERENCES:
+        raise ValueError(f"movement_reference must be one of {MOVEMENT_REFERENCES}")
     prepared = _prepare_training_data(gold_run, manifest)
     features = prepared.features
     expanded = prepared.expanded
-    pool = prepared.rows[prepared.rows.split_role == "train_pool"]
-    test = prepared.rows[prepared.rows.split_role == "test"]
+    movement_reference = movement_reference if expanded else "raw"
+    rows = _model_rows(prepared, movement_reference)
+    pool = rows[rows.split_role == "train_pool"]
+    test = rows[rows.split_role == "test"]
     if pool.participant_id.nunique() < 2 or test.empty:
         raise ValueError("need at least two training-pool participants and a nonempty frozen test set")
     if not set(train_sources).issubset(set(pool.source_dataset)):
         raise ValueError("a requested training source has no eligible training reps")
-    labeled = fitting_rows(pool, train_sources)
+    labeled = fitting_rows(pool, train_sources, fit_assumed_normal=fit_assumed_normal)
     if labeled.empty or labeled.label_correct.nunique() < 2:
         raise ValueError("training needs real form labels from both classes; assumed_normal is evaluation-only")
     synthetic_weight = validate_synthetic_weight(synthetic_weight)
@@ -182,33 +216,43 @@ def train(
     synthetic = None
     if synthetic_path is not None:
         synthetic = with_real_baselines(load_synthetic(synthetic_path), prepared.calibration)
+        if movement_reference == "person_relative":
+            synthetic = relative_movement_frame(synthetic, prepared.calibration)
         synthetic = synthetic[synthetic.participant_id.isin(set(pool.participant_id))]
         if synthetic.empty:
             raise ValueError(f"{synthetic_path}: no synthetic reps from training-pool participants")
     cv, audit = cross_validate(
         pool, train_sources=train_sources, seed=seed, features=features,
         synthetic=synthetic, synthetic_weight=synthetic_weight,
+        fit_assumed_normal=fit_assumed_normal, model_names=model_names,
     )
     summaries = {name: source_metrics(frame) for name, frame in cv.items()}
-    winner = _select_winner(summaries, selection_source)
-    fitting = fitting_rows(pool, train_sources, synthetic)
+    winner = _select_winner(summaries, selection_source, model_names)
+    fitting = fitting_rows(pool, train_sources, synthetic, fit_assumed_normal=fit_assumed_normal)
     estimator = fit_estimator(winner, fitting, seed, **_fit_options(features, synthetic_weight))
     tested = predictions(estimator, test)
     model = FormModel(winner, estimator, input_features=features,
                       model_input_version=VERSION if expanded else FORM_INPUT_VERSION,
                       untrained_features=tuple(name for name in features if fitting[name].nunique() < 2),
-                      tree_attribution_enabled=winner == "boosted_trees", pace_checks_enabled=True)
+                      tree_attribution_enabled=winner == "boosted_trees", pace_checks_enabled=True,
+                      movement_reference=movement_reference)
     cohort_results = cohort_predictions(model, prepared.rows, prepared.calibration)
     report = {
         "created_at": datetime.now(timezone.utc).isoformat(), "status": "research_candidate",
         "selected_model": winner, "selection_source": selection_source,
-        "selection_rule": "highest participant-mean CV balanced accuracy; logistic wins exact ties",
+        "selection_rule": (f"fixed by caller: {model_name}" if model_name is not None else
+                           "highest participant-mean CV balanced accuracy; logistic wins exact ties"),
         "train_sources": list(train_sources), "seed": seed, "threshold": 0.5,
         "features": list(features), "model_input_version": model.model_input_version,
+        "movement_reference": model.movement_reference,
         "tree_attribution_enabled": model.tree_attribution_enabled,
         "pace_policy": "duration excluded from the form classifier; separate too-fast reference rule; no too-slow flag",
         "pace_minimum_duration_ratio": model.pace_minimum_duration_ratio,
-        "label_policy": "dataset/reviewed labels for supervised fitting; assumed_normal only for calibration and cohort flag-rate checks",
+        "label_policy": ("dataset/reviewed labels, plus train-pool assumed_normal reps of listed sources as correct examples; "
+                         "test assumed_normal reps only for calibration and cohort flag-rate checks"
+                         if fit_assumed_normal else
+                         "dataset/reviewed labels for supervised fitting; assumed_normal only for calibration and cohort flag-rate checks"),
+        "fit_assumed_normal": fit_assumed_normal,
         "cohort_checks": summarize_cohorts(cohort_results),
         "feature_coverage_training": {name: {"observed_reps": int(fitting[name].notna().sum()),
             "total_reps": len(fitting), "distinct_values": int(fitting[name].nunique())} for name in features}, "feature_set_version": "fs_v1", "split_version": "split_v1",

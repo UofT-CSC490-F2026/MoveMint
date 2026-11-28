@@ -353,6 +353,17 @@ class FrontendGoldTests(unittest.TestCase):
         self.assertEqual([row["is_usable"] for row in rows], [True, False, False])
         self.assertEqual(self.read(paths, "rep_baselines")[0]["n_reps_used"], 1)
 
+    def test_arm_positions_table(self):
+        run_dir, _ = run_silver([self.landing], self.root / "silver", now=NOW)
+        paths = run_gold(run_dir, self.root / "gold", now=NOW)
+        arms = self.read(paths, "arm_positions")
+        features = self.read(paths, "session_rep_features")
+        self.assertEqual([(r["recording_id"], r["rep_index"]) for r in arms],
+                         [(r["recording_id"], r["rep_index"]) for r in features])
+        # Fixture hands hang beside the hips while seated.
+        self.assertEqual({r["arm_position"] for r in arms}, {"hands_support"})
+        self.assertEqual({r["arm_position_version"] for r in arms}, {"arm_position_v1"})
+
     def test_feature_columns_match_training_gold(self):
         training = [f for f in REP_FEATURES_SCHEMA if f.name not in LABEL_COLUMNS]
         session = {f.name: f for f in SESSION_REP_FEATURES_SCHEMA}

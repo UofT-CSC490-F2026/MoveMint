@@ -10,6 +10,7 @@ from typing import Protocol
 from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES
 
 from .artifacts import load_model
+from .arm_checks import arm_position_changed, arm_rule_applies, check_arm_position, reference_arm_status
 from .contracts import exercise_metadata, movement_events, rep_key
 from .errors import FeedbackError
 from .feedback_runtime import FeedbackRuntime
@@ -87,6 +88,7 @@ class SessionAnalysis:
         threshold = validate_joint_flag_threshold(joint_flag_threshold)
         rows = load_session_features(gold_paths)
         current = [row for row in rows if row["recording_id"] == summary["recording_id"]]
+        arms_checked = bool(current) and self._arms_checked(current[0])
         view = summary.get("camera_view", current[0].get("camera_view") if current else None)
         reference_rows = rows if reference_sessions is None else [
             row for row in rows if sources[row["recording_id"]]["session_id"] in reference_sessions]
@@ -98,6 +100,7 @@ class SessionAnalysis:
             "joint_flag_threshold": threshold,
             "llm_enabled": llm,
             "reference_scope": "participant_and_camera_view",
+            "reference_arm_status": reference_arm_status(references) if arms_checked else None,
         }
         for rep in summary["reps"]:
             row = by_index[rep["rep_index"]]
@@ -142,6 +145,21 @@ class SessionAnalysis:
                 "message": "This rep preceded completion of the movement reference set.",
             }
 
+        arms_checked = self._arms_checked(row)
+        if arms_checked and reference_arm_status(references) == "mixed":
+            return {
+                "status": "reference_arm_mismatch", "reference_arm_status": "mixed",
+                "message": ("Some of your reference reps used your hands for support and some did not. Reset "
+                            "references and record three reps the way you usually stand up."),
+            }
+        arm_findings = check_arm_position(row, references) if arms_checked else []
+        if arms_checked and arm_position_changed(row, references):
+            # Pushing with the hands changes trunk lean and speed, so form is not compared.
+            return {
+                "status": "arm_position_changed", "arm_findings": arm_findings,
+                "needs_review": bool(arm_findings),
+                "message": "This rep used your hands differently from your reference reps, so its form was not compared.",
+            }
         try:
             assessment = self.model.predict(row, references, joint_flag_threshold=threshold)
         except (ValueError, TypeError, KeyError):
@@ -149,9 +167,18 @@ class SessionAnalysis:
                 "status": "insufficient_data",
                 "message": "Required movement measurements or reference values were unavailable.",
             }
+        if arms_checked:
+            assessment["arm_findings"] = arm_findings
+        if arm_findings:
+            assessment["needs_review"] = True
         if assessment["status"] == "assessed" and llm:
             assessment["llm_feedback"] = {"status": "pending"}
         return assessment
+
+    @staticmethod
+    def _arms_checked(row: dict) -> bool:
+        """Arm checks run for sit-to-stand reps that carry arm-position data."""
+        return arm_rule_applies(row) and "arm_position_version" in row
 
     @staticmethod
     def _attach_movement_observations(rep: dict, row: dict) -> None:
@@ -161,6 +188,9 @@ class SessionAnalysis:
                 name: row.get(name) for name in MOVEMENT_FEATURES
             }
             rep["movement_events"] = movement_events(row)
+        if "arm_position_version" in row:
+            rep["arm_position"] = row.get("arm_position")
+            rep["arm_support_type"] = row.get("arm_support_type")
 
     def complete_feedback(self, summary: dict) -> None:
         """Generate only pending feedback; completed results stay cached in the summary."""

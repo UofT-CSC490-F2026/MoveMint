@@ -18,6 +18,7 @@ from a2.pipelines.shared.features import apply_baselines, build_baselines
 from a2.pipelines.shared.gold_schema import REP_BASELINE_SCHEMA, SESSION_CALIBRATION_SCHEMA, SESSION_REP_FEATURES_SCHEMA
 from a2.pipelines.shared.gold_validation import validate_baselines, validate_calibrations, validate_session_features
 from a2.pipelines.shared.movement_features import SCHEMA as MOVEMENT_SCHEMA
+from a2.pipelines.shared.arm_position import SCHEMA as ARM_POSITION_SCHEMA
 
 
 def pipeline_version():
@@ -91,7 +92,7 @@ class SessionProcessingCache:
                    for path in locations}
         current_entry = entries[str(Path(current).resolve())]
         started = perf_counter()
-        tables = {name: [] for name in ("session_calibrations", "session_rep_features", "movement_features")}
+        tables = {name: [] for name in ("session_calibrations", "session_rep_features", "movement_features", "arm_positions")}
         sources, recordings, versions = {}, {}, set()
         for entry in entries.values():
             recording_table = pq.read_table(Path(entry["silver"]) / "frontend/recordings.parquet")
@@ -121,6 +122,7 @@ class SessionProcessingCache:
             ("session_calibrations", tables["session_calibrations"], SESSION_CALIBRATION_SCHEMA),
             ("session_rep_features", tables["session_rep_features"], SESSION_REP_FEATURES_SCHEMA),
             ("movement_features", tables["movement_features"], MOVEMENT_SCHEMA),
+            ("arm_positions", tables["arm_positions"], ARM_POSITION_SCHEMA),
             ("rep_baselines", baselines, REP_BASELINE_SCHEMA),
         ):
             if "gold_run_id" in schema.names:

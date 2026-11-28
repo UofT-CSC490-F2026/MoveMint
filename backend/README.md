@@ -262,7 +262,7 @@ form assessments; the cues actually delivered are saved in the result's `liveSum
 
 Install `backend/requirements-dev.txt` for local development (it includes inference and coaching
 packages). Set `FORM_MODEL_PATH` to a trusted trained `model.joblib`; the default remains the existing
-`form-analysis-model/artifacts/initial/model.joblib`. Choose a real-only, pace-separated artifact after
+`form-analysis-model/artifacts/kinecal-v2/model.joblib`. Choose a real-only, pace-separated artifact after
 evaluation; no model is retrained or replaced automatically. Set `OPENAI_API_KEY` on the server (or in
 `form-analysis-model/.env`). Never put this key in a Vite variable. Without a model, checked progress
 stays on hold. A missing key affects generated coaching language; it does not disable the local

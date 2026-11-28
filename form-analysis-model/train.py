@@ -6,6 +6,8 @@ import logging
 from pathlib import Path
 
 from form_analysis.paths import DEFAULT_MANIFEST, PACKAGE_ROOT, latest_gold_run
+from form_analysis.data import MOVEMENT_REFERENCES
+from form_analysis.estimators import MODEL_NAMES
 from form_analysis.training import train
 
 
@@ -22,6 +24,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--synthetic-weight", type=float,
                         help="share of the incorrect class's weight given to synthetic reps, 0-1 "
                              "(default: weighted like real reps)")
+    parser.add_argument("--fit-assumed-normal", action="store_true",
+                        help="also fit train-pool assumed-normal reps (KINECAL) of --train-sources as correct "
+                             "examples; default keeps them evaluation-only")
+    parser.add_argument("--model", choices=MODEL_NAMES,
+                        help="train this estimator instead of selecting the best CV score")
+    parser.add_argument("--movement-reference", choices=MOVEMENT_REFERENCES, default="person_relative",
+                        help="with a movement sidecar: use movement features as differences from each "
+                             "person's reference reps (default) or as raw measurements")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
@@ -31,7 +41,9 @@ def main(argv: list[str] | None = None) -> int:
         output = args.output or PACKAGE_ROOT / "artifacts" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         report = train(gold, output, seed=args.seed, train_sources=tuple(args.train_sources),
                        selection_source=args.selection_source, manifest=args.manifest,
-                       synthetic_path=args.synthetic, synthetic_weight=args.synthetic_weight)
+                       synthetic_path=args.synthetic, synthetic_weight=args.synthetic_weight,
+                       fit_assumed_normal=args.fit_assumed_normal, model_name=args.model,
+                       movement_reference=args.movement_reference)
         logging.info("Selected %s; model and report: %s", report["selected_model"], output)
     except (ValueError, OSError, KeyError) as error:
         logging.error("%s", error)

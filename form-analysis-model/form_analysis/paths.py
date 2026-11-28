@@ -4,7 +4,8 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 ROOT = PACKAGE_ROOT.parent
-DEFAULT_MODEL_PATH = PACKAGE_ROOT / "artifacts/initial/model.joblib"
+# Five-feature logistic model fitted with KINECAL reps as correct examples; see README.
+DEFAULT_MODEL_PATH = PACKAGE_ROOT / "artifacts/kinecal-v2/model.joblib"
 DEFAULT_REPLAY_MODEL_PATH = PACKAGE_ROOT / "artifacts/movement-v2-final/model.joblib"
 DEFAULT_MANIFEST = ROOT / "a2/data/sample-raw-data/manifests/youtube.json"
 

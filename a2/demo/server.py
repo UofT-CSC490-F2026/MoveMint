@@ -347,7 +347,7 @@ def main(argv=None):
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8490)
     parser.add_argument("--config", type=Path, default=LOCAL_CONFIG)
-    parser.add_argument("--form-model", type=Path, help="Trusted form-analysis-model model.joblib (defaults to artifacts/initial/model.joblib)")
+    parser.add_argument("--form-model", type=Path, help="Trusted form-analysis-model model.joblib (defaults to artifacts/kinecal-v2/model.joblib)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = FrontendConfig.load(args.config)

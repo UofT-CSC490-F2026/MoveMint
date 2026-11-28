@@ -42,6 +42,8 @@ def test_live_shallow_feedback_uses_approved_references_and_cleans_up_snapshots(
         summary = first["summary"]
         assert summary["sessions_in_run"] == 2  # rejected clinic recording is absent
         assert summary["form_analysis"]["reference_reps_used"] == 3
+        assert summary["form_analysis"]["reference_arm_status"] == "ok"
+        assert "arm_position" in summary["reps"][0]
         assert "paths" not in summary
         assert summary["reps"][-1]["assessment"]["movement_findings"][0]["issue"] == "shallower_knee_bend"
         rest = list(stream)

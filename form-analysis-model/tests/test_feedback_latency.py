@@ -196,6 +196,8 @@ class ProcessingCacheTests(unittest.TestCase):
                 self.assertEqual((counts["hits"], counts["misses"]), (1, 1))
                 self.assertEqual(clean.call_count, 2)
                 self.assertTrue(all(len(call.args[0]) == 1 for call in clean.call_args_list))
+                # Every table the full pipeline writes, such as arm_positions, must survive caching.
+                self.assertEqual(set(actual), set(expected))
                 for name in actual:
                     def records(path):
                         rows = pq.read_table(path).to_pylist()

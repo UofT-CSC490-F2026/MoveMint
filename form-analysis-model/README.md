@@ -419,7 +419,19 @@ An existing output directory is refused. Each run saves:
 - `cohort-checks.csv`: app-level cohort flags, when assumed-normal reps exist.
 - `example-input.json`: a complete input for the prediction command.
 
-The initial trained model is available locally at `artifacts/initial/model.joblib`.
+The demo's default model is `artifacts/kinecal-v2/model.joblib`: the five-feature
+logistic model fitted on UI-PRMD plus train-pool KINECAL reps as correct examples.
+Rebuild it from the repository root with:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --train-sources ui_prmd kinecal --fit-assumed-normal --model logistic --output form-analysis-model/artifacts/kinecal-v2
+```
+
+`--fit-assumed-normal` fits KINECAL's cohort-assumed normal reps as correct examples
+(test-split KINECAL people are never fitted). `--model` fixes the estimator instead of
+picking the best CV score. On held-out people this model flagged 0/16 correct UI-PRMD
+reps, caught 11/18 incorrect ones, and flagged 6.9% of KINECAL and 12.5% of faller reps.
+The original model remains at `artifacts/initial/model.joblib`.
 Generated artifacts and the virtual environment are Git-ignored. Use a fresh
 output path for a new experiment; no registration or production promotion occurs.
 

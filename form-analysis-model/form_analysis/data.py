@@ -19,8 +19,12 @@ from .paths import ROOT
 __all__ = [
     "FEATURES", "KEYS", "RAW_COLUMNS", "ROOT", "build_baselines",
     "calibrated_rep", "load_gold", "prepare_references", "require_columns",
-    "model_input",
+    "model_input", "MOVEMENT_REFERENCES", "relative_movement", "relative_movement_frame",
 ]
+# How movement measurements enter a model: as measured, or as differences from
+# the same person's reference reps. Absolute values shift with sensor, camera and
+# dataset protocol (for example how arms are held); personal differences do not.
+MOVEMENT_REFERENCES = ("raw", "person_relative")
 
 
 def require_columns(frame: pd.DataFrame, columns: Iterable[str], context: str) -> None:
@@ -150,6 +154,33 @@ def calibrated_rep(rep: dict, calibration: list[dict]) -> dict:
            or row["rep_duration_ms"] is None or row["rep_duration_ms"] <= 0 for row in calibration):
         raise ValueError("calibration needs measurable knee range and positive duration")
     return apply_baselines([dict(rep)], build_baselines(calibration))[0]
+
+
+def relative_movement(row: dict, calibration: list[dict]) -> dict:
+    """Movement measurements minus the median of the same person's reference reps.
+
+    A measurement without a finite value or reference observation becomes null.
+    """
+    out = dict(row)
+    for name in MOVEMENT_FEATURES:
+        observed = [float(r[name]) for r in calibration
+                    if r.get(name) is not None and np.isfinite(float(r[name]))]
+        value = row.get(name)
+        finite_value = value is not None and np.isfinite(float(value))
+        out[name] = float(value) - float(np.median(observed)) if observed and finite_value else None
+    return out
+
+
+def relative_movement_frame(rows: pd.DataFrame, calibration: pd.DataFrame) -> pd.DataFrame:
+    """relative_movement for many rows; each row uses its own participant's references."""
+    names = [name for name in MOVEMENT_FEATURES if name in rows]
+    rows = rows.copy()
+    if not names:
+        return rows
+    medians = calibration.groupby("participant_id")[names].median()
+    rows[names] = (rows[names].to_numpy(dtype=float)
+                   - medians.reindex(rows.participant_id).to_numpy(dtype=float))
+    return rows
 
 
 def reference_feature_values(calibration: list[dict]) -> dict:

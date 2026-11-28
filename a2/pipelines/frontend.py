@@ -21,6 +21,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
+from .shared.arm_position import SCHEMA as ARM_POSITION_SCHEMA, compute_arm_position
 from .shared.movement_features import SCHEMA as MOVEMENT_SCHEMA, compute_movement_features
 
 from .adapters.frontend import FrontendSessionMapper, validate_payload
@@ -126,6 +127,8 @@ def _recording_rows(recording, frames, source, metadata, gold_run_id):
         # Keep the row but flag it: walking to the camera is not a sit-to-stand.
         if stays_in_place(rep, aspect=aspect, standing_start=values["start_posture"] != "seated") is False:
             values.update(is_usable=False, exclusion_reason=NOT_IN_PLACE)
+
+        values.update(compute_arm_position(rep, exercise_id))
         rows.append({
             "recording_id": recording["recording_id"],
             "rep_index": rep_index,
@@ -232,6 +235,7 @@ def run_gold(silver_run_dir, gold_uri, *, baselines=None, filesystem=None, now=N
     outputs = {}
     for name, rows, schema in (("session_calibrations", calibrations, SESSION_CALIBRATION_SCHEMA),
                                ("movement_features", feature_rows, MOVEMENT_SCHEMA),
+                               ("arm_positions", feature_rows, ARM_POSITION_SCHEMA),
                                ("session_rep_features", feature_rows, SESSION_REP_FEATURES_SCHEMA),
                                ("rep_baselines", baseline_rows, REP_BASELINE_SCHEMA)):
         table = pa.Table.from_pylist(rows, schema=schema)
