@@ -216,7 +216,7 @@ complete previous baseline unchanged.
 (the app's model) on an accepted gold run. With no options it builds the kinecal-v2 recipe.
 
 ```sh
-python -m a2.infra.scripts.workflow prepare training --run-id train-example-001 --gold-run gold-example-001 --request-file a2/infra/.requests/training.json
+python -m a2.infra.scripts.workflow prepare training --run-id train-example-002 --gold-run gold-example-001 --baseline-run train-example-001 --request-file a2/infra/.requests/training.json
 python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/training.json --wait
 ```
 
@@ -235,10 +235,16 @@ report's `created_at` and staging path), checks that the report names the pinned
 tables and manifest, and that the model assesses its example input. The A2 model ladder
 (`a2.models.train`) no longer runs in the cloud.
 
+**Gate.** `--baseline-run` pins an accepted training run as the frozen baseline (`--no-baseline`
+only for the first model). For every source the baseline tested, the candidate's held-out false
+alarm, incorrect-detection and assumed-normal flag rates may not be worse by more than
+`--gate-tolerance` (0.05). A failed gate still succeeds: `SUCCESS.json` records
+`summary.status = "rejected"` and the reasons. Verify recomputes the gate.
+
 ## One command: silver → gold → training
 
 ```sh
-python -m a2.infra.scripts.workflow run --name sts-001 --sources kinecal kinecal_fallers --silver-runs clinical-001 youtube-001 --fresh-split
+python -m a2.infra.scripts.workflow run --name sts-002 --sources kinecal kinecal_fallers --silver-runs clinical-001 youtube-001 --previous-gold gold-sts-001 --baseline-run train-sts-001
 ```
 
 Builds `sts-001-<dataset>` for each source in parallel, then `gold-sts-001` over those plus

@@ -83,13 +83,16 @@ def training_recipe(args):
     return recipe
 
 
-def prepare_training(s3, storage, run_id, gold_run_id, recipe, *, exercise_id="sit_to_stand", youtube_manifest=None):
-    """Pin an accepted gold run, the manifest and the recipe; the request is checked before any upload."""
-    from a2.infra.worker.training_worker import TRAINER, validate_recipe
+def prepare_training(s3, storage, run_id, gold_run_id, recipe, *, baseline_run_id, exercise_id="sit_to_stand",
+                     youtube_manifest=None, gate_tolerance=None):
+    """Pin the gold run, manifest, recipe and frozen baseline; the request is checked before any upload."""
+    from a2.infra.worker.training_worker import DEFAULT_GATE_TOLERANCE, TRAINER, validate_training_request
 
     gold_run = accepted_reference(s3, storage, gold_run_id, "gold")
-    extra = {"gold_run": gold_run, "trainer": TRAINER, "exercise_id": exercise_id, "recipe": recipe}
-    validate_recipe(extra)
+    extra = {"gold_run": gold_run, "trainer": TRAINER, "exercise_id": exercise_id, "recipe": recipe,
+             "baseline_run": accepted_reference(s3, storage, baseline_run_id, "training"),
+             "gate_tolerance": DEFAULT_GATE_TOLERANCE if gate_tolerance is None else gate_tolerance}
+    validate_training_request(extra)
     return prepare(s3, storage, "training", run_id, prepare_training_inputs(youtube_manifest), extra)
 
 
@@ -287,7 +290,7 @@ def check_prepare_options(parser, args):
                "gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test"},
                "frontend": {"source_dir", "previous_run", "fresh_baselines"},
                "training": {"gold_run", "manifest", "seed", "train_sources", "selection_source",
-                            "fit_assumed_normal", "model", "exercise"}}
+                            "fit_assumed_normal", "model", "exercise", "baseline_run", "no_baseline", "gate_tolerance"}}
     defaults = {"n_test": GOLD_DEFAULTS.n_test_participants}
     used = {name for name in set().union(*allowed.values())
             if getattr(args, name) not in (None, False, defaults.get(name))}
@@ -302,6 +305,13 @@ def check_prepare_options(parser, args):
         parser.error("frontend needs --previous-run (keep baselines) or --fresh-baselines")
     if args.dataset == "training" and not args.gold_run:
         parser.error("training needs --gold-run")
+    if args.dataset == "training":
+        check_baseline_option(parser, args)
+
+
+def check_baseline_option(parser, args):
+    if bool(args.baseline_run) == bool(args.no_baseline):
+        parser.error("training needs --baseline-run RUN_ID (gate against it) or --no-baseline (first model)")
 
 
 def add_recipe_options(parser):
@@ -313,6 +323,9 @@ def add_recipe_options(parser):
     parser.add_argument("--fit-assumed-normal", action=argparse.BooleanOptionalAction,
                         help="Training: fit KINECAL's assumed-normal reps as correct examples (default on)")
     parser.add_argument("--model", help="Training: logistic (default), boosted_trees, or auto (best CV score)")
+    parser.add_argument("--baseline-run", metavar="RUN_ID", help="Training: accepted training run the gate compares with")
+    parser.add_argument("--no-baseline", action="store_true", help="Training: first model, no gate comparison")
+    parser.add_argument("--gate-tolerance", type=float, help="Training: allowed worsening per gate metric (default 0.05)")
 
 
 def main(argv=None):
@@ -359,6 +372,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "prepare":
         check_prepare_options(parser, args)
+    if args.command == "run":
+        check_baseline_option(parser, args)
     with environment_storage(args.environment) as storage:
         if args.command == "run":
             from .chain import run_chain
@@ -372,6 +387,7 @@ def main(argv=None):
             result = run_chain(clients, storage, name=args.name,
                                sources=args.sources, silver_runs=args.silver_runs, previous_gold=args.previous_gold,
                                recipe=training_recipe(args), exercise_id=args.exercise or "sit_to_stand",
+                               baseline_run=args.baseline_run, gate_tolerance=args.gate_tolerance,
                                settings=lambda dataset: workflow_settings(dataset, args.environment))
             print(json.dumps(result, indent=2))
             return
@@ -385,7 +401,8 @@ def main(argv=None):
                               {"previous_frontend": previous})
         elif args.command == "prepare" and args.dataset == "training":
             request = prepare_training(s3, storage, args.run_id, args.gold_run, training_recipe(args),
-                                       exercise_id=args.exercise or "sit_to_stand", youtube_manifest=args.manifest)
+                                       baseline_run_id=args.baseline_run, exercise_id=args.exercise or "sit_to_stand",
+                                       youtube_manifest=args.manifest, gate_tolerance=args.gate_tolerance)
         elif args.command == "prepare" and args.s3_prefix:
             request = prepare_from_s3(s3, storage, args.dataset, args.run_id, args.s3_prefix)
         elif args.command == "prepare" and args.dataset in KINECAL_GROUPS:

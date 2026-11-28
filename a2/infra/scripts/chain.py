@@ -52,19 +52,14 @@ def print_new_logs(logs, group, since_ms):
     return since_ms
 
 
-def run_stage(clients, storage, stage, *, settings, requests=REQUESTS, poll=5, sleep=time.sleep,
-              log_every=30, now=time.time):
-    """Run each {run_id: (dataset, prepare(s3))} not yet accepted; wait for all; fail on any failure.
+def launch(clients, storage, stage, settings, requests):
+    """Start each {run_id: (dataset, prepare(s3))} not yet accepted; return {run_id: execution ARN}.
 
-    A running execution is waited on; a saved request is restarted as is (a retry). Worker log
-    lines are printed while waiting. clients(refresh) returns (s3, stepfunctions, logs);
-    refresh=True first renews expired credentials.
+    A running execution is attached to; a saved request is restarted as is (a retry).
     """
-    from .workflow import start, status
+    from .workflow import start
 
-    s3, sfn, logs = clients(True)
-    log_groups = {settings(dataset).get("log_group") for dataset, _ in stage.values()} - {None}
-    since_ms, logged_at = int(now() * 1000), 0.0
+    s3, sfn, _ = clients(True)
     executions = {}
     for run_id, (dataset, prepare) in stage.items():
         found = accepted_dataset(s3, storage, run_id)
@@ -88,10 +83,21 @@ def run_stage(clients, storage, stage, *, settings, requests=REQUESTS, poll=5, s
             path.write_text(json.dumps(request, indent=2) + "\n", encoding="utf-8")
         if request.get("run_id") != run_id or request.get("dataset") != dataset:
             raise ValueError(f"{path} is not a {dataset} request for {run_id}")
-        s3, sfn, logs = clients(True)  # preparation can outlast the credentials
+        s3, sfn, _ = clients(True)  # preparation can outlast the credentials
         executions[run_id] = start(sfn, machine, request)
         print(f"{run_id}: started {executions[run_id]}", flush=True)
-    results, expired = {}, 0
+    return executions
+
+
+def wait(clients, executions, log_groups, *, poll, sleep, log_every, now):
+    """Poll until no execution is running, printing worker logs; return {run_id: final status}.
+
+    Expired credentials are renewed (up to 3 times in a row); network drops are waited out.
+    """
+    from .workflow import status
+
+    _, sfn, logs = clients(False)
+    results, expired, since_ms, logged_at = {}, 0, int(now() * 1000), 0.0
     while True:
         try:
             results = {run_id: status(sfn, arn) if results.get(run_id, {}).get("status", "RUNNING") == "RUNNING"
@@ -104,18 +110,30 @@ def run_stage(clients, storage, stage, *, settings, requests=REQUESTS, poll=5, s
             if expired > 3:
                 raise RuntimeError("AWS credentials stay expired after refreshing; run `aws login`, "
                                    "then rerun this command to resume") from error
-            s3, sfn, logs = clients(True)
+            _, sfn, logs = clients(True)
             continue
         except (EndpointConnectionError, ConnectionClosedError):
             sleep(poll * 6)  # laptop offline or asleep; the executions keep running in AWS
             continue
-        if now() - logged_at >= log_every or not any(r["status"] == "RUNNING" for r in results.values()):
+        running = any(result["status"] == "RUNNING" for result in results.values())
+        if now() - logged_at >= log_every or not running:
             for group in sorted(log_groups):
                 since_ms = print_new_logs(logs, group, since_ms)
             logged_at = now()
-        if not any(result["status"] == "RUNNING" for result in results.values()):
-            break
+        if not running:
+            return results
         sleep(poll)
+
+
+def run_stage(clients, storage, stage, *, settings, requests=REQUESTS, poll=5, sleep=time.sleep,
+              log_every=30, now=time.time):
+    """Launch a stage and wait for it; fail if any of its executions does not succeed.
+
+    clients(refresh) returns (s3, stepfunctions, logs); refresh=True first renews credentials.
+    """
+    executions = launch(clients, storage, stage, settings, requests)
+    log_groups = {settings(dataset).get("log_group") for dataset, _ in stage.values()} - {None}
+    results = wait(clients, executions, log_groups, poll=poll, sleep=sleep, log_every=log_every, now=now)
     failed = {run_id: result for run_id, result in results.items() if result["status"] != "SUCCEEDED"}
     if failed:
         raise RuntimeError("Failed: " + ", ".join(f"{run_id} ({result['status']})" for run_id, result in failed.items()))
@@ -127,7 +145,7 @@ def check_name(name):
 
 
 def run_chain(clients, storage, *, name, sources, silver_runs=(), previous_gold=None, recipe,
-              exercise_id="sit_to_stand", settings, **options):
+              exercise_id="sit_to_stand", baseline_run=None, gate_tolerance=None, settings, **options):
     """Build silver for each source, then gold over those plus silver_runs, then train on it."""
     from . import workflow
 
@@ -149,5 +167,6 @@ def run_chain(clients, storage, *, name, sources, silver_runs=(), previous_gold=
         s3, storage, gold_run, [*built, *silver_runs], previous_gold))}, settings=settings, **options)
     training_run = f"train-{name}"
     run_stage(clients, storage, {training_run: ("training", lambda s3: workflow.prepare_training(
-        s3, storage, training_run, gold_run, recipe, exercise_id=exercise_id))}, settings=settings, **options)
+        s3, storage, training_run, gold_run, recipe, baseline_run_id=baseline_run, exercise_id=exercise_id,
+        gate_tolerance=gate_tolerance))}, settings=settings, **options)
     return {"silver": [*built, *silver_runs], "gold": gold_run, "training": training_run}

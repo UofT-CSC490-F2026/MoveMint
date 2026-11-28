@@ -36,12 +36,15 @@ PhysioNet / UI-PRMD / YouTube → silver (cloud) → gold (cloud) → form-analy
 
 | # | Step | Touches | Conflict risk | Status |
 |---|---|---|---|---|
-| 1 | **KINECAL silver in the cloud**: new `kinecal` and `kinecal_fallers` datasets on the existing silver state machine | `a2/pipelines/kinecal.py`, `adapters/kinecal.py`, `a2/infra/worker`, `a2/infra/scripts/workflow.py`, `modules/workflow` IAM + tftest, both envs | low: no other branch edits these | code done (`f112356`); not yet deployed |
-| 2 | Gold accepts KINECAL silver runs (one run per dataset, split roles carried forward) | `gold_worker.py`, `workflow.py` | low | code done (`f112356`); not yet deployed |
-| 3 | Cloud training runs `form-analysis-model`'s trainer (default: kinecal-v2 recipe), with `exercise_id` in the request; verify retrains and requires identical outputs. The ladder is retired from the cloud (nothing else uses it) | `training_worker.py`, `workflow.py`, Dockerfile | low | code done; not yet deployed |
-| 4 | One command: `run --name … --sources …` chains silver → gold → train; reruns resume | `a2/infra/scripts` | low | code done; not yet deployed |
+| 1 | **KINECAL silver in the cloud**: new `kinecal` and `kinecal_fallers` datasets on the existing silver state machine | `a2/pipelines/kinecal.py`, `adapters/kinecal.py`, `a2/infra/worker`, `a2/infra/scripts/workflow.py`, `modules/workflow` IAM + tftest, both envs | low: no other branch edits these | done; ran in dev (`sts-001-kinecal*`) |
+| 2 | Gold accepts KINECAL silver runs (one run per dataset, split roles carried forward) | `gold_worker.py`, `workflow.py` | low | done; ran in dev (`gold-sts-001`) |
+| 3 | Cloud training runs `form-analysis-model`'s trainer (default: kinecal-v2 recipe), with `exercise_id` in the request; verify retrains and requires identical outputs. The ladder is retired from the cloud (nothing else uses it) | `training_worker.py`, `workflow.py`, Dockerfile | low | done; ran in dev (`train-sts-001`) |
+| 3b | Training gate against a frozen baseline training run (A2 stage ⑤); failed gates are recorded as rejected | `training_worker.py`, `workflow.py` | low | code done; not yet deployed |
+| 4 | One command: `run --name … --sources …` chains silver → gold → train; reruns resume | `a2/infra/scripts` | low | done; ran in dev |
+| 4b | Terraform CI on pull requests touching `a2/infra` (fmt, validate, module tests; no AWS access) | `.github/workflows/terraform.yml` | low | code done |
+| 4c | Chain in the cloud (EventBridge on `SUCCESS.json` or a parent state machine), so a run doesn't depend on the laptop staying awake and signed in | `modules/workflow` | low | |
 | 5 | UI-PRMD copied once into `raw/datasets/ui_prmd/`; runs pin those objects instead of re-uploading | `a2/infra/scripts`, worker | low | partly done: `prepare --s3-prefix datasets/...` pins a batch already in S3 (`f112356`). Still to do: the one-time copy, and hashing in a task, because `prepare` currently streams every object through the laptop to compute SHA-256 |
-| 6 | S3 prefixes by exercise (`silver/<exercise>/…`, `models/<exercise>/…`) and IAM by stage | `modules/workflow`, workers | low | |
+| 6 | S3 prefixes by exercise (`silver/<exercise>/…`, `models/<exercise>/…`), a promotion step from accepted training runs to where the app loads models, and retiring `clinical_compute` (move the ECS cluster into `workflow` or `network`) | `modules/*`, workers | low | |
 | 7 | YouTube download in the cloud (fetch task); spike first, because YouTube often blocks AWS IPs | new fetch stage | low | |
 
 After steps 1–4 the current sit-to-stand model can be rebuilt entirely in the cloud. Steps 5–7 remove

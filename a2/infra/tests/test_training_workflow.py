@@ -61,9 +61,9 @@ class TrainingWorkflowTests(unittest.TestCase):
         worker.put_json(self.s3, *worker.split_uri(output + "/verified.json"), report)
         worker.record_success(self.s3, request, attempt, output)
 
-    def prepared(self, run_id="train-001", recipe=RECIPE):
+    def prepared(self, run_id="train-001", recipe=RECIPE, baseline=None):
         request = workflow.prepare_training(self.s3, STORAGE, run_id, "gold-001", dict(recipe),
-                                            youtube_manifest=self.manifest)
+                                            baseline_run_id=baseline, youtube_manifest=self.manifest)
         manifest = training.load_manifest(self.s3, request, "raw", "cleaned")
         attempt = str(uuid4())
         return request, manifest, attempt, worker.attempt_location(request, attempt, "cleaned")
@@ -135,14 +135,58 @@ class TrainingWorkflowTests(unittest.TestCase):
                                 ({"fit_assumed_normal": "yes"}, "fit_assumed_normal")):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
                 workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", {**RECIPE, **change},
-                                          youtube_manifest=self.manifest)
+                                          baseline_run_id=None, youtube_manifest=self.manifest)
         with self.assertRaisesRegex(ValueError, "exercise_id"):
-            workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE),
+            workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE), baseline_run_id=None,
                                       exercise_id="tandem_stance", youtube_manifest=self.manifest)
         with self.assertRaisesRegex(ValueError, "exactly these fields"):
             workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", {**RECIPE, "extra": 1},
-                                      youtube_manifest=self.manifest)
+                                      baseline_run_id=None, youtube_manifest=self.manifest)
+        with self.assertRaisesRegex(ValueError, "gate_tolerance"):
+            workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE), baseline_run_id=None,
+                                      youtube_manifest=self.manifest, gate_tolerance=2)
+        with self.assertRaisesRegex(ValueError, "not a training run"):
+            workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE),
+                                      baseline_run_id="gold-001", youtube_manifest=self.manifest)
         self.assertFalse([key for _, key in self.s3.objects if key.startswith("uploads/train-bad/")])
+
+    def accept(self, run_id, baseline=None):
+        request, manifest, attempt, output = self.prepared(run_id, baseline=baseline)
+        training.process(self.s3, request, manifest, attempt, output)
+        training.verify(self.s3, request, manifest, attempt, output)
+        return request, manifest, attempt, output, worker.record_success(self.s3, request, attempt, output)
+
+    def test_a_second_model_is_gated_against_the_frozen_baseline(self):
+        first = self.accept("train-001")[-1]["summary"]
+        self.assertEqual((first["status"], first["gate"]["reasons"]), ("registered", ["no baseline: first model"]))
+        second = self.accept("train-002", baseline="train-001")[-1]["summary"]
+        self.assertEqual(second["baseline_run"], "train-001")
+        self.assertEqual(second["status"], "registered")  # same data and recipe as its baseline
+        self.assertTrue(second["gate"]["checks"])
+
+    def test_a_tampered_gate_is_not_verified(self):
+        self.accept("train-001")
+        request, manifest, attempt, output = self.prepared("train-002", baseline="train-001")
+        real_gate = training.gate
+        with patch.object(training, "gate", lambda *args: {**real_gate(*args), "passed": False}):
+            training.process(self.s3, request, manifest, attempt, output)
+        with self.assertRaisesRegex(ValueError, "gate differs"):
+            training.verify(self.s3, request, manifest, attempt, output)
+
+    def test_gate_rules(self):
+        base = {"test": {"ui_prmd": {"false_alarm_rate": 0.0, "incorrect_detection_rate": 0.5},
+                         "kinecal": {"assumed_normal_flag_rate": 0.05}}}
+        same = training.gate(base, base, 0.05)
+        self.assertTrue(same["passed"])
+        self.assertEqual(len(same["checks"]), 3)
+        worse = {"test": {"ui_prmd": {"false_alarm_rate": 0.1, "incorrect_detection_rate": 0.5},
+                          "kinecal": {"assumed_normal_flag_rate": 0.2}}}
+        result = training.gate(worse, base, 0.05)
+        self.assertFalse(result["passed"])
+        self.assertEqual([reason.split()[:2] for reason in result["reasons"]],
+                         [["kinecal", "assumed_normal_flag_rate"], ["ui_prmd", "false_alarm_rate"]])
+        self.assertFalse(training.gate({"test": {}}, base, 0.05)["passed"])  # a metric the baseline had is gone
+        self.assertFalse(training.gate(base, {"test": {}}, 0.05)["passed"])  # nothing to compare is not a pass
 
     def test_old_ladder_requests_are_refused(self):
         request = workflow.prepare(self.s3, STORAGE, "training", "train-ladder",
