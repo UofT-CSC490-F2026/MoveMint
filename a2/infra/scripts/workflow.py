@@ -328,7 +328,7 @@ def add_recipe_options(parser):
     parser.add_argument("--gate-tolerance", type=float, help="Training: allowed worsening per gate metric (default 0.05)")
 
 
-def main(argv=None):
+def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     upload = commands.add_parser("prepare")
@@ -369,6 +369,63 @@ def main(argv=None):
     inspect = commands.add_parser("status")
     inspect.add_argument("--environment", choices=("dev", "prod"), default="dev")
     inspect.add_argument("execution_arn")
+    return parser
+
+
+def prepare_request(s3, storage, args):
+    """The run request for `prepare <dataset>`, after uploading and pinning its inputs."""
+    if args.dataset == "gold":
+        seed = GOLD_DEFAULTS.split_seed if args.seed is None else args.seed
+        return prepare_gold(s3, storage, args.run_id, args.silver_runs, args.previous_run, seed, args.n_test)
+    if args.dataset == "frontend":
+        previous = accepted_reference(s3, storage, args.previous_run, "frontend")
+        return prepare(s3, storage, "frontend", args.run_id, prepare_frontend_inputs(args.source_dir),
+                       {"previous_frontend": previous})
+    if args.dataset == "training":
+        return prepare_training(s3, storage, args.run_id, args.gold_run, training_recipe(args),
+                                baseline_run_id=args.baseline_run, exercise_id=args.exercise or "sit_to_stand",
+                                youtube_manifest=args.manifest, gate_tolerance=args.gate_tolerance)
+    if args.s3_prefix:
+        return prepare_from_s3(s3, storage, args.dataset, args.run_id, args.s3_prefix)
+    if args.dataset in KINECAL_GROUPS:
+        return prepare_kinecal(s3, storage, args.dataset, args.run_id)
+    options = {"source": args.source_dir} if args.source_dir else {}
+    if args.dataset == "youtube" and args.manifest:
+        options["manifest_path"] = args.manifest
+    files = {"clinical": prepare_clinical_inputs, "youtube": prepare_youtube_inputs}[args.dataset](**options)
+    return prepare(s3, storage, args.dataset, args.run_id, files)
+
+
+def run_command(storage, args):
+    from .chain import run_chain
+    from .s3_runtime import refresh_credentials
+
+    def clients(refresh=False):
+        if refresh:
+            refresh_credentials(storage.region)
+        return aws_client("s3"), aws_client("stepfunctions"), aws_client("logs")
+
+    return run_chain(clients, storage, name=args.name, sources=args.sources, silver_runs=args.silver_runs,
+                     previous_gold=args.previous_gold, recipe=training_recipe(args),
+                     exercise_id=args.exercise or "sit_to_stand", baseline_run=args.baseline_run,
+                     gate_tolerance=args.gate_tolerance,
+                     settings=lambda dataset: workflow_settings(dataset, args.environment))
+
+
+def start_command(client, args):
+    """Start the request in --request-file; with --wait, poll until it finishes."""
+    request = json.loads(args.request_file.read_text(encoding="utf-8"))
+    arn = start(client, workflow_settings(request.get("dataset"), args.environment), request)
+    print(f"Execution: {arn}", flush=True)
+    result = status(client, arn)
+    while args.wait and result["status"] == "RUNNING":
+        time.sleep(5)
+        result = status(client, arn)
+    return result
+
+
+def main(argv=None):
+    parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "prepare":
         check_prepare_options(parser, args)
@@ -376,61 +433,17 @@ def main(argv=None):
         check_baseline_option(parser, args)
     with environment_storage(args.environment) as storage:
         if args.command == "run":
-            from .chain import run_chain
-            from .s3_runtime import refresh_credentials
-
-            def clients(refresh=False):
-                if refresh:
-                    refresh_credentials(storage.region)
-                return aws_client("s3"), aws_client("stepfunctions"), aws_client("logs")
-
-            result = run_chain(clients, storage, name=args.name,
-                               sources=args.sources, silver_runs=args.silver_runs, previous_gold=args.previous_gold,
-                               recipe=training_recipe(args), exercise_id=args.exercise or "sit_to_stand",
-                               baseline_run=args.baseline_run, gate_tolerance=args.gate_tolerance,
-                               settings=lambda dataset: workflow_settings(dataset, args.environment))
-            print(json.dumps(result, indent=2))
+            print(json.dumps(run_command(storage, args), indent=2))
             return
-        s3 = aws_client("s3") if args.command == "prepare" else None
-        if args.command == "prepare" and args.dataset == "gold":
-            seed = GOLD_DEFAULTS.split_seed if args.seed is None else args.seed
-            request = prepare_gold(s3, storage, args.run_id, args.silver_runs, args.previous_run, seed, args.n_test)
-        elif args.command == "prepare" and args.dataset == "frontend":
-            previous = accepted_reference(s3, storage, args.previous_run, "frontend")
-            request = prepare(s3, storage, "frontend", args.run_id, prepare_frontend_inputs(args.source_dir),
-                              {"previous_frontend": previous})
-        elif args.command == "prepare" and args.dataset == "training":
-            request = prepare_training(s3, storage, args.run_id, args.gold_run, training_recipe(args),
-                                       baseline_run_id=args.baseline_run, exercise_id=args.exercise or "sit_to_stand",
-                                       youtube_manifest=args.manifest, gate_tolerance=args.gate_tolerance)
-        elif args.command == "prepare" and args.s3_prefix:
-            request = prepare_from_s3(s3, storage, args.dataset, args.run_id, args.s3_prefix)
-        elif args.command == "prepare" and args.dataset in KINECAL_GROUPS:
-            request = prepare_kinecal(s3, storage, args.dataset, args.run_id)
-        elif args.command == "prepare":
-            options = {"source": args.source_dir} if args.source_dir else {}
-            if args.dataset == "youtube" and args.manifest:
-                options["manifest_path"] = args.manifest
-            files = {"clinical": prepare_clinical_inputs, "youtube": prepare_youtube_inputs}[args.dataset](**options)
-            request = prepare(s3, storage, args.dataset, args.run_id, files)
         if args.command == "prepare":
+            request = prepare_request(aws_client("s3"), storage, args)
             path = args.request_file if args.request_file.is_absolute() else PROJECT_ROOT / args.request_file
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(request, indent=2) + "\n", encoding="utf-8")
             print(json.dumps(request, indent=2))
             return
         client = aws_client("stepfunctions")
-        if args.command == "status":
-            result = status(client, args.execution_arn)
-        else:
-            request = json.loads(args.request_file.read_text(encoding="utf-8"))
-            settings = workflow_settings(request.get("dataset"), args.environment)
-            arn = start(client, settings, request)
-            print(f"Execution: {arn}", flush=True)
-            result = status(client, arn)
-            while args.wait and result["status"] == "RUNNING":
-                time.sleep(5)
-                result = status(client, arn)
+        result = status(client, args.execution_arn) if args.command == "status" else start_command(client, args)
         print(json.dumps(result, indent=2))
         if result["status"] not in ("RUNNING", "SUCCEEDED"):
             raise SystemExit(1)
