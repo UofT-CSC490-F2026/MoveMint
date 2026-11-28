@@ -114,3 +114,24 @@ module "pipeline_workflows" {
   log_retention_days = local.log_retention_days
   alert_emails       = var.alert_emails
 }
+
+# Runs silver → gold → training in the cloud, so a chain doesn't depend on the laptop.
+module "chain" {
+  count             = var.workflow_image == null ? 0 : 1
+  source            = "../../modules/chain"
+  environment       = local.environment
+  image             = var.workflow_image
+  image_repository  = local.image_repository
+  cluster_arn       = module.clinical_compute.cluster_arn
+  subnet_ids        = module.network.subnet_ids
+  security_group_id = module.network.security_group_id
+  raw_bucket        = module.storage.bucket_names["raw"]
+  cleaned_bucket    = module.storage.bucket_names["cleaned"]
+  workflows = {
+    silver   = module.workflow[0].state_machine_arn
+    gold     = module.pipeline_workflows["gold"].state_machine_arn
+    training = module.pipeline_workflows["training"].state_machine_arn
+  }
+  log_retention_days = local.log_retention_days
+  alert_emails       = var.alert_emails
+}

@@ -1,11 +1,23 @@
-"""Run silver → gold → training as one chain. Accepted runs are skipped, so rerunning resumes."""
+"""Start the cloud chain: silver → gold → training run in AWS, so the laptop can disconnect.
 
+The laptop prepares the silver requests (uploads or PhysioNet listing) and one pinned chain
+request; the movemint-<env>-chain state machine runs everything else. Rerunning with the same
+name resumes: accepted runs are skipped and a running chain is attached to.
+"""
+
+import hashlib
 import json
+import subprocess
 import time
+from uuid import uuid4
 
 from botocore.exceptions import ClientError, ConnectionClosedError, EndpointConnectionError
 
-from a2.infra.worker.workflow_worker import KINECAL_GROUPS, RUN_ID, RUN_PREFIXES, SILVER_DATASETS
+from a2.infra.worker.chain_worker import chain_key
+from a2.infra.worker.run_requests import (
+    GOLD_DEFAULTS, accepted_dataset, create_once, prepare_training_inputs, upload_file,
+)
+from a2.infra.worker.workflow_worker import KINECAL_GROUPS, RUN_ID, RUN_PREFIXES, SILVER_DATASETS, json_bytes
 from a2.pipelines.shared.config import PROJECT_ROOT
 
 
@@ -15,18 +27,6 @@ EXPIRED = ("ExpiredToken", "ExpiredTokenException", "RequestExpired")
 
 def error_code(error):
     return error.response.get("Error", {}).get("Code")
-
-
-def accepted_dataset(s3, storage, run_id):
-    """Dataset of an accepted run, or None if the run has no SUCCESS.json."""
-    from .workflow import success_reference
-
-    try:
-        return success_reference(s3, storage.cleaned_bucket, run_id)[1]
-    except ClientError as error:
-        if error_code(error) in ("NoSuchKey", "404"):
-            return None
-        raise
 
 
 def running_execution(sfn, state_machine_arn, run_id):
@@ -52,45 +52,8 @@ def print_new_logs(logs, group, since_ms):
     return since_ms
 
 
-def launch(clients, storage, stage, settings, requests):
-    """Start each {run_id: (dataset, prepare(s3))} not yet accepted; return {run_id: execution ARN}.
-
-    A running execution is attached to; a saved request is restarted as is (a retry).
-    """
-    from .workflow import start
-
-    s3, sfn, _ = clients(True)
-    executions = {}
-    for run_id, (dataset, prepare) in stage.items():
-        found = accepted_dataset(s3, storage, run_id)
-        if found == dataset:
-            print(f"{run_id}: already accepted", flush=True)
-            continue
-        if found is not None:
-            raise ValueError(f"{run_id} is an accepted {found} run, not {dataset}")
-        machine = settings(dataset)
-        running = machine.get("state_machine_arn") and running_execution(sfn, machine["state_machine_arn"], run_id)
-        if running:
-            executions[run_id] = running
-            print(f"{run_id}: waiting on running {running}", flush=True)
-            continue
-        path = requests / f"{run_id}.json"
-        if path.is_file():
-            request = json.loads(path.read_text(encoding="utf-8"))
-        else:
-            request = prepare(s3)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(request, indent=2) + "\n", encoding="utf-8")
-        if request.get("run_id") != run_id or request.get("dataset") != dataset:
-            raise ValueError(f"{path} is not a {dataset} request for {run_id}")
-        s3, sfn, _ = clients(True)  # preparation can outlast the credentials
-        executions[run_id] = start(sfn, machine, request)
-        print(f"{run_id}: started {executions[run_id]}", flush=True)
-    return executions
-
-
-def wait(clients, executions, log_groups, *, poll, sleep, log_every, now):
-    """Poll until no execution is running, printing worker logs; return {run_id: final status}.
+def wait(clients, executions, log_groups, *, poll=5, sleep=time.sleep, log_every=30, now=time.time):
+    """Poll until no execution is running, printing worker logs; return {name: final status}.
 
     Expired credentials are renewed (up to 3 times in a row); network drops are waited out.
     """
@@ -100,17 +63,20 @@ def wait(clients, executions, log_groups, *, poll, sleep, log_every, now):
     results, expired, since_ms, logged_at = {}, 0, int(now() * 1000), 0.0
     while True:
         try:
-            results = {run_id: status(sfn, arn) if results.get(run_id, {}).get("status", "RUNNING") == "RUNNING"
-                       else results[run_id] for run_id, arn in executions.items()}
+            results = {name: status(sfn, arn) if results.get(name, {}).get("status", "RUNNING") == "RUNNING"
+                       else results[name] for name, arn in executions.items()}
             expired = 0
         except ClientError as error:
             if error_code(error) not in EXPIRED:
                 raise
             expired += 1
             if expired > 3:
-                raise RuntimeError("AWS credentials stay expired after refreshing; run `aws login`, "
-                                   "then rerun this command to resume") from error
-            _, sfn, logs = clients(True)
+                raise RuntimeError("AWS credentials stay expired after refreshing. The chain keeps running in AWS; "
+                                   "run `aws login`, then rerun this command to watch it again") from error
+            try:
+                _, sfn, logs = clients(True)
+            except subprocess.CalledProcessError:  # the AWS CLI itself failed: login ended or network down
+                sleep(poll * 6)
             continue
         except (EndpointConnectionError, ConnectionClosedError):
             sleep(poll * 6)  # laptop offline or asleep; the executions keep running in AWS
@@ -125,48 +91,93 @@ def wait(clients, executions, log_groups, *, poll, sleep, log_every, now):
         sleep(poll)
 
 
-def run_stage(clients, storage, stage, *, settings, requests=REQUESTS, poll=5, sleep=time.sleep,
-              log_every=30, now=time.time):
-    """Launch a stage and wait for it; fail if any of its executions does not succeed.
-
-    clients(refresh) returns (s3, stepfunctions, logs); refresh=True first renews credentials.
-    """
-    executions = launch(clients, storage, stage, settings, requests)
-    log_groups = {settings(dataset).get("log_group") for dataset, _ in stage.values()} - {None}
-    results = wait(clients, executions, log_groups, poll=poll, sleep=sleep, log_every=log_every, now=now)
-    failed = {run_id: result for run_id, result in results.items() if result["status"] != "SUCCEEDED"}
-    if failed:
-        raise RuntimeError("Failed: " + ", ".join(f"{run_id} ({result['status']})" for run_id, result in failed.items()))
-
-
 def check_name(name):
-    if not RUN_ID.fullmatch(f"train-{name}-kinecal_fallers") or name.startswith(tuple(RUN_PREFIXES.values())):
-        raise ValueError("--name must be a short run ID that does not start with gold-, frontend- or train-")
+    if not RUN_ID.fullmatch(f"train-{name}-kinecal_fallers") or name.startswith((*RUN_PREFIXES.values(), "chain-")):
+        raise ValueError("--name must be a short run ID that does not start with gold-, frontend-, train- or chain-")
 
 
-def run_chain(clients, storage, *, name, sources, silver_runs=(), previous_gold=None, recipe,
-              exercise_id="sit_to_stand", baseline_run=None, gate_tolerance=None, settings, **options):
-    """Build silver for each source, then gold over those plus silver_runs, then train on it."""
+def silver_requests(s3, storage, name, sources, requests, s3_sources=None):
+    """Requests for each source's silver run that is not accepted yet; saved requests are reused.
+
+    s3_sources maps a dataset to a batch already under raw/datasets/, pinned without re-uploading.
+    """
     from . import workflow
+
+    s3_sources = s3_sources or {}
+
+    pending = []
+    for dataset in sources:
+        run_id = f"{name}-{dataset}"
+        found = accepted_dataset(s3, storage, run_id)
+        if found == dataset:
+            print(f"{run_id}: already accepted", flush=True)
+            continue
+        if found is not None:
+            raise ValueError(f"{run_id} is an accepted {found} run, not {dataset}")
+        path = requests / f"{run_id}.json"
+        if path.is_file():
+            request = json.loads(path.read_text(encoding="utf-8"))
+        else:
+            if dataset in s3_sources:
+                request = workflow.prepare_from_s3(s3, storage, dataset, run_id, s3_sources[dataset])
+            elif dataset in KINECAL_GROUPS:
+                request = workflow.prepare_kinecal(s3, storage, dataset, run_id)
+            else:
+                inputs = {"clinical": workflow.prepare_clinical_inputs, "youtube": workflow.prepare_youtube_inputs}
+                request = workflow.prepare(s3, storage, dataset, run_id, inputs[dataset]())
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(request, indent=2) + "\n", encoding="utf-8")
+        if request.get("run_id") != run_id or request.get("dataset") != dataset:
+            raise ValueError(f"{path} is not a {dataset} request for {run_id}")
+        pending.append(request)
+    return pending
+
+
+def publish_chain(s3, storage, chain_id, gold, training, youtube_manifest=None):
+    """Upload the chain request (and the training manifest) once; return its pinned reference."""
+    manifest_key = chain_key(chain_id, "sources/youtube_manifest.json")
+    entry = upload_file(s3, storage.raw_bucket, manifest_key, prepare_training_inputs(youtube_manifest)["youtube_manifest.json"])
+    chain = {"schema_version": 1, "chain_id": chain_id, "gold": gold,
+             "training": {**training, "youtube_manifest": {"uri": f"s3://{storage.raw_bucket}/{manifest_key}", **entry}}}
+    content = json_bytes(chain)
+    version = create_once(s3, storage.raw_bucket, chain_key(chain_id), content, ContentType="application/json")
+    return {"chain_id": chain_id, "manifest_uri": f"s3://{storage.raw_bucket}/{chain_key(chain_id)}",
+            "manifest_version": version, "manifest_sha256": hashlib.sha256(content).hexdigest()}
+
+
+def run_chain(clients, storage, *, name, sources, s3_sources=None, silver_runs=(), previous_gold=None, recipe,
+              exercise_id="sit_to_stand", baseline_run=None, gate_tolerance=None, settings,
+              requests=REQUESTS, block=True, **wait_options):
+    """Prepare silver, publish the chain request and start (or attach to) the cloud chain."""
+    from a2.infra.worker.training_worker import DEFAULT_GATE_TOLERANCE
 
     check_name(name)
     unknown = set(sources) - set(SILVER_DATASETS)
     if unknown or (not sources and not silver_runs):
         raise ValueError(f"Sources must be silver datasets {SILVER_DATASETS}, or give --silver-runs")
-
-    def silver(dataset, run_id):
-        if dataset in KINECAL_GROUPS:
-            return lambda s3: workflow.prepare_kinecal(s3, storage, dataset, run_id)
-        inputs = {"clinical": workflow.prepare_clinical_inputs, "youtube": workflow.prepare_youtube_inputs}[dataset]
-        return lambda s3: workflow.prepare(s3, storage, dataset, run_id, inputs())
-
-    built = {f"{name}-{dataset}": (dataset, silver(dataset, f"{name}-{dataset}")) for dataset in sources}
-    run_stage(clients, storage, built, settings=settings, **options)
-    gold_run = f"gold-{name}"
-    run_stage(clients, storage, {gold_run: ("gold", lambda s3: workflow.prepare_gold(
-        s3, storage, gold_run, [*built, *silver_runs], previous_gold))}, settings=settings, **options)
-    training_run = f"train-{name}"
-    run_stage(clients, storage, {training_run: ("training", lambda s3: workflow.prepare_training(
-        s3, storage, training_run, gold_run, recipe, baseline_run_id=baseline_run, exercise_id=exercise_id,
-        gate_tolerance=gate_tolerance))}, settings=settings, **options)
-    return {"silver": [*built, *silver_runs], "gold": gold_run, "training": training_run}
+    s3, sfn, _ = clients(True)
+    pending = silver_requests(s3, storage, name, sources, requests, s3_sources)
+    chain_id, runs = f"chain-{name}", [*(f"{name}-{dataset}" for dataset in sources), *silver_runs]
+    gold = {"run_id": f"gold-{name}", "silver_runs": runs, "previous_gold": previous_gold,
+            "split_seed": GOLD_DEFAULTS.split_seed, "n_test": GOLD_DEFAULTS.n_test_participants}
+    training = {"run_id": f"train-{name}", "recipe": recipe, "exercise_id": exercise_id, "baseline_run": baseline_run,
+                "gate_tolerance": DEFAULT_GATE_TOLERANCE if gate_tolerance is None else gate_tolerance}
+    reference = publish_chain(s3, storage, chain_id, gold, training)
+    s3, sfn, _ = clients(True)  # preparation can outlast the credentials
+    machine = settings("chain").get("state_machine_arn")
+    if not machine:
+        raise ValueError("Deploy the chain workflow and its pinned image first")
+    execution = running_execution(sfn, machine, chain_id)
+    if execution:
+        print(f"{chain_id}: attaching to running {execution}", flush=True)
+    else:
+        execution = sfn.start_execution(stateMachineArn=machine, name=f"{chain_id}-{uuid4().hex[:8]}",
+                                        input=json.dumps({**reference, "silver": pending}))["executionArn"]
+        print(f"{chain_id}: started {execution}", flush=True)
+    result = {"execution_arn": execution, "silver": runs, "gold": gold["run_id"], "training": training["run_id"]}
+    if block:
+        groups = {settings(dataset).get("log_group") for dataset in (*sources, "gold", "training", "chain")} - {None}
+        final = wait(clients, {chain_id: execution}, groups, **wait_options)[chain_id]
+        if final["status"] != "SUCCEEDED":
+            raise RuntimeError(f"{chain_id} {final['status']}: {final.get('error')} {final.get('cause')}")
+    return result

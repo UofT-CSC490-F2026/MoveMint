@@ -50,3 +50,13 @@ output "pipeline_workflows" {
     }
   }
 }
+
+output "chain_workflow" {
+  description = "Settings the workflow CLI uses to start silver → gold → training chains."
+  value = {
+    region            = var.aws_region
+    state_machine_arn = try(module.chain[0].state_machine_arn, null)
+    log_group         = try(module.chain[0].log_group, null)
+    alerts_topic_arn  = try(module.chain[0].alerts_topic_arn, null)
+  }
+}

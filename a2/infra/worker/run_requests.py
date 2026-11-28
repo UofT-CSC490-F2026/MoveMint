@@ -1,0 +1,197 @@
+"""Build version-pinned run requests; shared by the operator CLI and the cloud chain."""
+
+import base64
+from contextlib import closing
+import hashlib
+import json
+from pathlib import Path
+
+from botocore.exceptions import ClientError
+
+from a2.pipelines.shared.config import GoldConfig
+from a2.pipelines.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL
+from .workflow_worker import RUN_ID, SILVER_DATASETS, json_bytes, validate_request, validate_source_path
+
+
+GOLD_DEFAULTS = GoldConfig(input_uri="", output_uri="")
+
+
+def create_once(s3, bucket, key, body, **options):
+    """Create an object and return its version; an identical existing object is reused (a retry)."""
+    try:
+        response = s3.put_object(Bucket=bucket, Key=key, Body=body, IfNoneMatch="*", **options)
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") != "PreconditionFailed":
+            raise
+        response = s3.get_object(Bucket=bucket, Key=key)
+        with closing(response["Body"]) as stream:
+            existing = stream.read()
+        if existing != (body if isinstance(body, bytes) else Path(body.name).read_bytes()):
+            raise ValueError(f"s3://{bucket}/{key} already exists with different content; use a new run ID") from error
+    if response.get("VersionId") in (None, "", "null"):
+        raise ValueError(f"s3://{bucket} must have versioning enabled")
+    return response["VersionId"]
+
+
+def source_request(storage, dataset, run_id, source_prefix):
+    request = {"dataset": dataset, "run_id": run_id,
+               "manifest_uri": f"s3://{storage.raw_bucket}/uploads/{run_id}/request.json",
+               "manifest_version": "pending", "manifest_sha256": "0" * 64}
+    validate_request(request)
+    manifest = {"schema_version": 1, "run_id": run_id, "dataset": dataset,
+                "raw_uri": f"s3://{storage.raw_bucket}/{source_prefix}", "files": []}
+    return request, manifest
+
+
+def publish_manifest(s3, storage, request, manifest):
+    """Store the request manifest once and pin its version and SHA-256 in the request."""
+    content = json_bytes(manifest)
+    if len(content) > 2 * 1024 * 1024:
+        raise ValueError("Request manifest exceeds 2 MiB")
+    version = create_once(s3, storage.raw_bucket, f"uploads/{request['run_id']}/request.json", content,
+                          ContentType="application/json")
+    return {**request, "manifest_version": version, "manifest_sha256": hashlib.sha256(content).hexdigest()}
+
+
+def publish_source_request(s3, storage, request, manifest):
+    if request["dataset"] == "youtube":
+        manifest["model_sha256"] = hashlib.sha256(DEFAULT_MODEL.read_bytes()).hexdigest()
+    return publish_manifest(s3, storage, request, manifest)
+
+
+def upload_file(s3, bucket, key, path):
+    """Upload a local file once; return its pinned {version_id, size, sha256}."""
+    with Path(path).open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256")
+        stream.seek(0)
+        version = create_once(s3, bucket, key, stream, ChecksumSHA256=base64.b64encode(digest.digest()).decode())
+    return {"version_id": version, "size": Path(path).stat().st_size, "sha256": digest.hexdigest()}
+
+
+def pin_object(s3, bucket, key):
+    """{version_id, size, sha256} of an object's current version, without downloading it when S3 stored
+    a full-object SHA-256 at upload (upload_file and seed do); otherwise the bytes are hashed."""
+    head = s3.head_object(Bucket=bucket, Key=key, ChecksumMode="ENABLED")
+    if head.get("VersionId") in (None, "", "null"):
+        raise ValueError(f"s3://{bucket} must have versioning enabled")
+    checksum = head.get("ChecksumSHA256")
+    if checksum and "-" not in checksum and head.get("ChecksumType", "FULL_OBJECT") == "FULL_OBJECT":
+        return {"version_id": head["VersionId"], "size": head["ContentLength"],
+                "sha256": base64.b64decode(checksum).hex()}
+    response = s3.get_object(Bucket=bucket, Key=key, VersionId=head["VersionId"])
+    with closing(response["Body"]) as stream:
+        digest = hashlib.file_digest(stream, "sha256")
+    return {"version_id": head["VersionId"], "size": head["ContentLength"], "sha256": digest.hexdigest()}
+
+
+def seed(s3, storage, prefix, files, provenance):
+    """Copy a reviewed source set once under raw/datasets/<prefix>/, with SHA-256 checksums.
+
+    <prefix>.seed.json records where the copy came from (provenance) and pins every file; it sits
+    beside the batch so the batch keeps exactly the source files.
+    """
+    prefix = validate_source_path(prefix.rstrip("/"))
+    if not prefix.startswith("datasets/") or not files:
+        raise ValueError("Seed a nonempty file set under datasets/ in the raw bucket")
+    entries = [{"path": relative, **upload_file(s3, storage.raw_bucket, f"{prefix}/{validate_source_path(relative)}", path)}
+               for relative, path in sorted(files.items())]
+    record = {"schema_version": 1, "prefix": prefix, **provenance, "files": entries}
+    create_once(s3, storage.raw_bucket, f"{prefix}.seed.json", json_bytes(record), ContentType="application/json")
+    return record
+
+
+def prepare(s3, storage, dataset, run_id, files, extra=None):
+    """Upload every source file under uploads/<run_id>/sources/, then publish the pinned request."""
+    prefix = f"uploads/{run_id}"
+    request, manifest = source_request(storage, dataset, run_id, prefix + "/sources")
+    if not files:
+        raise ValueError("A complete nonempty file manifest is required")
+    for relative in files:
+        validate_source_path(relative)
+    manifest.update(extra or {})
+    for relative, path in files.items():
+        entry = upload_file(s3, storage.raw_bucket, f"{prefix}/sources/{relative}", path)
+        manifest["files"].append({"path": relative, **entry})
+        if len(manifest["files"]) % 100 == 0:
+            print(f"Uploaded {len(manifest['files'])} manifest sources", flush=True)
+    return publish_source_request(s3, storage, request, manifest)
+
+
+def success_reference(s3, cleaned_bucket, run_id):
+    """Pin the current SUCCESS.json of an accepted run; return (reference, dataset)."""
+    if not RUN_ID.fullmatch(run_id):
+        raise ValueError(f"Invalid run ID: {run_id}")
+    key = f"runs/{run_id}/SUCCESS.json"
+    response = s3.get_object(Bucket=cleaned_bucket, Key=key)
+    with closing(response["Body"]) as stream:
+        content = stream.read()
+    record = json.loads(content)
+    if record.get("status") != "SUCCEEDED" or record.get("request", {}).get("run_id") != run_id:
+        raise ValueError(f"Not an accepted run: {run_id}")
+    if response.get("VersionId") in (None, "", "null"):
+        raise ValueError("Cleaned bucket must have versioning enabled")
+    reference = {"run_id": run_id, "uri": f"s3://{cleaned_bucket}/{key}", "version_id": response["VersionId"],
+                 "sha256": hashlib.sha256(content).hexdigest(), "size": len(content)}
+    return reference, record["request"]["dataset"]
+
+
+def accepted_dataset(s3, storage, run_id):
+    """Dataset of an accepted run, or None if the run has no SUCCESS.json."""
+    try:
+        return success_reference(s3, storage.cleaned_bucket, run_id)[1]
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
+            return None
+        raise
+
+
+def accepted_reference(s3, storage, run_id, dataset):
+    """Pinned SUCCESS.json reference to an accepted run of the given dataset (None passes through)."""
+    if run_id is None:
+        return None
+    reference, found = success_reference(s3, storage.cleaned_bucket, run_id)
+    if found != dataset:
+        raise ValueError(f"{run_id} is not a {dataset} run")
+    return reference
+
+
+def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,
+                 split_seed=GOLD_DEFAULTS.split_seed, n_test=GOLD_DEFAULTS.n_test_participants):
+    """Write a gold request pinning accepted silver runs; previous_run=None draws a fresh split."""
+    request = {"dataset": "gold", "run_id": run_id,
+               "manifest_uri": f"s3://{storage.raw_bucket}/uploads/{run_id}/request.json",
+               "manifest_version": "pending", "manifest_sha256": "0" * 64}
+    validate_request(request)
+    if not silver_runs or len(set(silver_runs)) != len(silver_runs):
+        raise ValueError("Name each accepted silver run once")
+    references = []
+    for silver_run in silver_runs:
+        reference, dataset = success_reference(s3, storage.cleaned_bucket, silver_run)
+        if dataset not in SILVER_DATASETS:
+            raise ValueError(f"{silver_run} is not a silver run")
+        references.append(reference)
+    manifest = {"schema_version": 1, "run_id": run_id, "dataset": "gold", "silver_runs": references,
+                "previous_gold": accepted_reference(s3, storage, previous_run, "gold"),
+                "split_seed": split_seed, "n_test_participants": n_test}
+    return publish_manifest(s3, storage, request, manifest)
+
+
+def prepare_training_inputs(youtube_manifest=None):
+    """The YouTube annotation manifest, which tells the trainer which participants are AI-generated."""
+    path = Path(youtube_manifest if youtube_manifest is not None else DEFAULT_MANIFEST)
+    if not path.is_file():
+        raise ValueError(f"Missing training input: {path}")
+    return {"youtube_manifest.json": path}
+
+
+def prepare_training(s3, storage, run_id, gold_run_id, recipe, *, baseline_run_id, exercise_id="sit_to_stand",
+                     youtube_manifest=None, gate_tolerance=None):
+    """Pin the gold run, manifest, recipe and frozen baseline; the request is checked before any upload."""
+    from .training_worker import DEFAULT_GATE_TOLERANCE, TRAINER, validate_training_request
+
+    gold_run = accepted_reference(s3, storage, gold_run_id, "gold")
+    extra = {"gold_run": gold_run, "trainer": TRAINER, "exercise_id": exercise_id, "recipe": recipe,
+             "baseline_run": accepted_reference(s3, storage, baseline_run_id, "training"),
+             "gate_tolerance": DEFAULT_GATE_TOLERANCE if gate_tolerance is None else gate_tolerance}
+    validate_training_request(extra)
+    return prepare(s3, storage, "training", run_id, prepare_training_inputs(youtube_manifest), extra)

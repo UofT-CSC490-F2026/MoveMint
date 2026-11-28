@@ -7,28 +7,28 @@ run's SUCCESS.json too.
 """
 
 import argparse
-import base64
-from contextlib import closing
-import hashlib
 import json
+import re
 from pathlib import Path
 import tempfile
 import time
 from uuid import uuid4
 
+from a2.infra.worker.run_requests import (  # noqa: F401  (prepare_training_inputs is re-exported)
+    GOLD_DEFAULTS, accepted_reference, pin_object, prepare, prepare_gold, prepare_training, prepare_training_inputs,
+    publish_source_request, seed, source_request,
+)
 from a2.infra.worker.verify_pipeline_s3 import local_source_files
 from a2.infra.worker.workflow_worker import (
-    KINECAL_GROUPS, RUN_ID, RUN_PREFIXES, SILVER_DATASETS, aws_client, download_pinned, json_bytes, object_info, put_json,
-    silver_source_files,
-    validate_request, validate_source_path,
+    KINECAL_GROUPS, RUN_PREFIXES, SILVER_DATASETS, aws_client, download_pinned, json_bytes,
+    silver_source_files, validate_request, validate_source_path,
 )
-from a2.pipelines.shared.config import PROJECT_ROOT, FrontendConfig, GoldConfig
+from a2.pipelines.shared.config import PROJECT_ROOT, FrontendConfig
 from a2.pipelines.youtube import load_manifest
 from a2.pipelines.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL, validate_local_inputs
 from .s3_runtime import command_json, environment_storage
 
 
-GOLD_DEFAULTS = GoldConfig(input_uri="", output_uri="")
 CLINICAL_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/UI-PRMD/Segmented"
 YOUTUBE_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/youtube"
 
@@ -64,14 +64,6 @@ def prepare_frontend_inputs(source=None):
     return {relative: source / relative for relative in sorted(landed_files(source))}
 
 
-def prepare_training_inputs(youtube_manifest=None):
-    """The YouTube annotation manifest, which tells the trainer which participants are AI-generated."""
-    path = Path(youtube_manifest if youtube_manifest is not None else DEFAULT_MANIFEST)
-    if not path.is_file():
-        raise ValueError(f"Missing training input: {path}")
-    return {"youtube_manifest.json": path}
-
-
 def training_recipe(args):
     """The request recipe: the app's default recipe, with any options the caller changed."""
     from a2.infra.worker.training_worker import default_recipe
@@ -81,19 +73,6 @@ def training_recipe(args):
         if getattr(args, name, None) is not None:
             recipe[name] = list(args.train_sources) if name == "train_sources" else getattr(args, name)
     return recipe
-
-
-def prepare_training(s3, storage, run_id, gold_run_id, recipe, *, baseline_run_id, exercise_id="sit_to_stand",
-                     youtube_manifest=None, gate_tolerance=None):
-    """Pin the gold run, manifest, recipe and frozen baseline; the request is checked before any upload."""
-    from a2.infra.worker.training_worker import DEFAULT_GATE_TOLERANCE, TRAINER, validate_training_request
-
-    gold_run = accepted_reference(s3, storage, gold_run_id, "gold")
-    extra = {"gold_run": gold_run, "trainer": TRAINER, "exercise_id": exercise_id, "recipe": recipe,
-             "baseline_run": accepted_reference(s3, storage, baseline_run_id, "training"),
-             "gate_tolerance": DEFAULT_GATE_TOLERANCE if gate_tolerance is None else gate_tolerance}
-    validate_training_request(extra)
-    return prepare(s3, storage, "training", run_id, prepare_training_inputs(youtube_manifest), extra)
 
 
 def prepare_kinecal(s3, storage, dataset, run_id):
@@ -122,14 +101,15 @@ def prepare_from_s3(s3, storage, dataset, run_id, prefix):
             if key.endswith("/") and item["Size"] == 0:
                 continue
             path = validate_source_path(key[len(folder):])
-            entry = object_info(s3, f"s3://{storage.raw_bucket}/{key}")
-            manifest["files"].append({"path": path, **{name: entry[name] for name in ("version_id", "size", "sha256")}})
+            manifest["files"].append({"path": path, **pin_object(s3, storage.raw_bucket, key)})
     if not manifest["files"]:
         raise ValueError("No source files under the S3 batch prefix")
     entries = {entry["path"]: entry for entry in manifest["files"]}
     if dataset == "clinical":
-        positions = {path for path in entries if path.startswith("Kinect/Positions/m05_") and path.endswith("_positions.txt")}
-        paired = {path.replace("Kinect/Positions/", "Kinect/Angles/", 1).removesuffix("_positions.txt") + "_angles.txt"
+        # Correct reps end _positions.txt, incorrect ones _positions_inc.txt; each has a matching angles file.
+        position = re.compile(r"Kinect/Positions/(m05_s\d+_e\d+)_positions(_inc)?\.txt")
+        positions = {path for path in entries if position.fullmatch(path)}
+        paired = {"Kinect/Angles/{}_angles{}.txt".format(*position.fullmatch(path).groups(""))
                   for path in positions}
         if not positions or set(entries) != positions | paired:
             raise ValueError("Clinical batch requires matching sit-to-stand position and angle files")
@@ -153,111 +133,6 @@ def prepare_from_s3(s3, storage, dataset, run_id, prefix):
     return publish_source_request(s3, storage, request, manifest)
 
 
-def source_request(storage, dataset, run_id, source_prefix):
-    request = {"dataset": dataset, "run_id": run_id,
-               "manifest_uri": f"s3://{storage.raw_bucket}/uploads/{run_id}/request.json",
-               "manifest_version": "pending", "manifest_sha256": "0" * 64}
-    validate_request(request)
-    manifest = {"schema_version": 1, "run_id": run_id, "dataset": dataset,
-                "raw_uri": f"s3://{storage.raw_bucket}/{source_prefix}", "files": []}
-    return request, manifest
-
-
-def publish_source_request(s3, storage, request, manifest):
-    if request["dataset"] == "youtube":
-        manifest["model_sha256"] = hashlib.sha256(DEFAULT_MODEL.read_bytes()).hexdigest()
-    content = json_bytes(manifest)
-    if len(content) > 2 * 1024 * 1024:
-        raise ValueError("Request manifest exceeds 2 MiB")
-    response = put_json(s3, storage.raw_bucket, f"uploads/{request['run_id']}/request.json", manifest)
-    if response.get("VersionId") in (None, "", "null"):
-        raise ValueError("Request manifest needs an S3 version")
-    return {**request, "manifest_version": response["VersionId"],
-            "manifest_sha256": hashlib.sha256(content).hexdigest()}
-
-
-def prepare(s3, storage, dataset, run_id, files, extra=None):
-    prefix = f"uploads/{run_id}"
-    request, manifest = source_request(storage, dataset, run_id, prefix + "/sources")
-    if not files:
-        raise ValueError("A complete nonempty file manifest is required")
-    for relative in files:
-        validate_source_path(relative)
-    manifest.update(extra or {})
-    for relative, path in files.items():
-        with path.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256")
-            stream.seek(0)
-            response = s3.put_object(Bucket=storage.raw_bucket, Key=f"{prefix}/sources/{relative}",
-                                      Body=stream, IfNoneMatch="*",
-                                      ChecksumSHA256=base64.b64encode(digest.digest()).decode())
-        version = response.get("VersionId")
-        if version in (None, "", "null"):
-            raise ValueError("Raw bucket must have versioning enabled")
-        manifest["files"].append({"path": relative, "version_id": version, "size": path.stat().st_size,
-                                   "sha256": digest.hexdigest()})
-        if len(manifest["files"]) % 100 == 0:
-            print(f"Uploaded {len(manifest['files'])} manifest sources", flush=True)
-    return publish_source_request(s3, storage, request, manifest)
-
-
-def success_reference(s3, cleaned_bucket, run_id):
-    """Pin the current SUCCESS.json of an accepted run; return (reference, dataset)."""
-    if not RUN_ID.fullmatch(run_id):
-        raise ValueError(f"Invalid run ID: {run_id}")
-    key = f"runs/{run_id}/SUCCESS.json"
-    response = s3.get_object(Bucket=cleaned_bucket, Key=key)
-    with closing(response["Body"]) as stream:
-        content = stream.read()
-    record = json.loads(content)
-    if record.get("status") != "SUCCEEDED" or record.get("request", {}).get("run_id") != run_id:
-        raise ValueError(f"Not an accepted run: {run_id}")
-    if response.get("VersionId") in (None, "", "null"):
-        raise ValueError("Cleaned bucket must have versioning enabled")
-    reference = {"run_id": run_id, "uri": f"s3://{cleaned_bucket}/{key}", "version_id": response["VersionId"],
-                 "sha256": hashlib.sha256(content).hexdigest(), "size": len(content)}
-    return reference, record["request"]["dataset"]
-
-
-def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,
-                 split_seed=GOLD_DEFAULTS.split_seed, n_test=GOLD_DEFAULTS.n_test_participants):
-    """Write a gold request pinning accepted silver runs; previous_run=None draws a fresh split."""
-    prefix = f"uploads/{run_id}"
-    request = {"dataset": "gold", "run_id": run_id, "manifest_uri": f"s3://{storage.raw_bucket}/{prefix}/request.json",
-               "manifest_version": "pending", "manifest_sha256": "0" * 64}
-    validate_request(request)
-    if not silver_runs or len(set(silver_runs)) != len(silver_runs):
-        raise ValueError("Name each accepted silver run once")
-    references = []
-    for silver_run in silver_runs:
-        reference, dataset = success_reference(s3, storage.cleaned_bucket, silver_run)
-        if dataset not in SILVER_DATASETS:
-            raise ValueError(f"{silver_run} is not a silver run")
-        references.append(reference)
-    previous = None
-    if previous_run is not None:
-        previous, dataset = success_reference(s3, storage.cleaned_bucket, previous_run)
-        if dataset != "gold":
-            raise ValueError(f"{previous_run} is not a gold run")
-    manifest = {"schema_version": 1, "run_id": run_id, "dataset": "gold", "silver_runs": references,
-                "previous_gold": previous, "split_seed": split_seed, "n_test_participants": n_test}
-    response = put_json(s3, storage.raw_bucket, prefix + "/request.json", manifest)
-    if response.get("VersionId") in (None, "", "null"):
-        raise ValueError("Request manifest needs an S3 version")
-    request.update(manifest_version=response["VersionId"], manifest_sha256=hashlib.sha256(json_bytes(manifest)).hexdigest())
-    return request
-
-
-def accepted_reference(s3, storage, run_id, dataset):
-    """Pinned SUCCESS.json reference to an accepted run of the given dataset (None passes through)."""
-    if run_id is None:
-        return None
-    reference, found = success_reference(s3, storage.cleaned_bucket, run_id)
-    if found != dataset:
-        raise ValueError(f"{run_id} is not a {dataset} run")
-    return reference
-
-
 def start(client, settings, request):
     validate_request(request)
     if not settings.get("state_machine_arn"):
@@ -276,7 +151,9 @@ def status(client, arn):
 
 
 def workflow_settings(dataset, environment="dev"):
-    """Terraform settings of the state machine that runs this dataset's requests."""
+    """Terraform settings of the state machine that runs this dataset's requests (or the chain)."""
+    if dataset == "chain":
+        return command_json("terraform", f"-chdir=a2/infra/envs/{environment}", "output", "-json", "chain_workflow")
     if dataset in RUN_PREFIXES:
         workflows = command_json("terraform", f"-chdir=a2/infra/envs/{environment}", "output", "-json", "pipeline_workflows")
         return workflows.get(dataset) or {}
@@ -351,7 +228,7 @@ def build_parser():
     upload.add_argument("--n-test", type=int, default=GOLD_DEFAULTS.n_test_participants, help="Gold: test participants per dataset")
     upload.add_argument("--gold-run", metavar="RUN_ID", help="Training: accepted gold run to train on")
     add_recipe_options(upload)
-    chain = commands.add_parser("run", help="silver → gold → training; rerun the same command to resume")
+    chain = commands.add_parser("run", help="silver → gold → training in the cloud chain; rerun to resume")
     chain.add_argument("--environment", choices=("dev", "prod"), default="dev")
     chain.add_argument("--name", required=True, help="Run IDs become <name>-<dataset>, gold-<name>, train-<name>")
     chain.add_argument("--sources", nargs="+", default=[], choices=SILVER_DATASETS, help="Silver datasets to build")
@@ -361,7 +238,16 @@ def build_parser():
     split.add_argument("--previous-gold", metavar="RUN_ID", help="Accepted gold run whose split roles are kept")
     split.add_argument("--fresh-split", action="store_true", help="Draw new split roles (first gold run only)")
     chain.add_argument("--seed", type=int, help="Training seed (default 490)")
+    chain.add_argument("--no-wait", action="store_true", help="Return once the cloud chain has started")
+    chain.add_argument("--s3-sources", nargs="+", default=[], metavar="DATASET=PREFIX",
+                       help="Build these sources from a batch already in S3, e.g. clinical=datasets/ui_prmd/v1")
     add_recipe_options(chain)
+    copy = commands.add_parser("seed", help="Copy a local source set once into raw/datasets/ (UI-PRMD, YouTube)")
+    copy.add_argument("--environment", choices=("dev", "prod"), default="dev")
+    copy.add_argument("dataset", choices=("clinical", "youtube"))
+    copy.add_argument("--s3-prefix", required=True, help="Destination under datasets/, e.g. datasets/ui_prmd/v1")
+    copy.add_argument("--source-dir", type=Path, help="Local dataset directory (defaults to the cached sample)")
+    copy.add_argument("--manifest", type=Path, help="YouTube annotation manifest (defaults to the curated sample)")
     launch = commands.add_parser("start")
     launch.add_argument("--environment", choices=("dev", "prod"), default="dev")
     launch.add_argument("--request-file", type=Path, required=True)
@@ -389,14 +275,57 @@ def prepare_request(s3, storage, args):
         return prepare_from_s3(s3, storage, args.dataset, args.run_id, args.s3_prefix)
     if args.dataset in KINECAL_GROUPS:
         return prepare_kinecal(s3, storage, args.dataset, args.run_id)
+    return prepare(s3, storage, args.dataset, args.run_id, local_inputs(args))
+
+
+# Where each seeded source set comes from, recorded in its <prefix>.seed.json.
+SEED_SOURCES = {
+    "clinical": {"source": "UI-PRMD, segmented Kinect positions and angles, sit-to-stand (m05) only",
+                 "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5773117",
+                 "citation": "Vakanski A, Jun H, Paul D, Baker R. A Data Set of Human Body Movements for Physical "
+                             "Rehabilitation Exercises. Data. 2018;3(1):2."},
+    "youtube": {"source": "YouTube videos and sidecars named in the reviewed annotation manifest",
+                "source_url": None, "citation": None},
+}
+
+
+def seed_provenance(dataset, files):
+    """Source, citation and the git commit the local copy matches; refuses uncommitted changes."""
+    import subprocess
+
+    paths = [str(path) for path in files.values()]
+    inside = all(Path(path).resolve().is_relative_to(PROJECT_ROOT) for path in paths)
+    commit = None
+    if inside:
+        if subprocess.run(["git", "status", "--porcelain", "--", *paths], cwd=PROJECT_ROOT, check=True,
+                          capture_output=True, text=True).stdout.strip():
+            raise ValueError("The local source copy has uncommitted changes; commit them before seeding")
+        commit = subprocess.run(["git", "log", "-1", "--format=%H", "--", *paths], cwd=PROJECT_ROOT, check=True,
+                                capture_output=True, text=True).stdout.strip() or None
+    return {"dataset": dataset, **SEED_SOURCES[dataset], "git_commit": commit,
+            "copied_from": "repository" if inside else "local files outside the repository"}
+
+
+def local_inputs(args):
+    """Local UI-PRMD or YouTube source files to upload, checked first."""
     options = {"source": args.source_dir} if args.source_dir else {}
     if args.dataset == "youtube" and args.manifest:
         options["manifest_path"] = args.manifest
-    files = {"clinical": prepare_clinical_inputs, "youtube": prepare_youtube_inputs}[args.dataset](**options)
-    return prepare(s3, storage, args.dataset, args.run_id, files)
+    return {"clinical": prepare_clinical_inputs, "youtube": prepare_youtube_inputs}[args.dataset](**options)
 
 
-def run_command(storage, args):
+def parse_s3_sources(parser, args):
+    """{dataset: prefix} from --s3-sources DATASET=PREFIX; each must also be in --sources."""
+    sources = {}
+    for item in args.s3_sources:
+        dataset, _, prefix = item.partition("=")
+        if dataset not in args.sources or not prefix.startswith("datasets/"):
+            parser.error(f"--s3-sources {item}: use DATASET=datasets/... for a dataset listed in --sources")
+        sources[dataset] = prefix
+    return sources
+
+
+def run_command(storage, args, s3_sources):
     from .chain import run_chain
     from .s3_runtime import refresh_credentials
 
@@ -405,10 +334,10 @@ def run_command(storage, args):
             refresh_credentials(storage.region)
         return aws_client("s3"), aws_client("stepfunctions"), aws_client("logs")
 
-    return run_chain(clients, storage, name=args.name, sources=args.sources, silver_runs=args.silver_runs,
-                     previous_gold=args.previous_gold, recipe=training_recipe(args),
+    return run_chain(clients, storage, name=args.name, sources=args.sources, s3_sources=s3_sources,
+                     silver_runs=args.silver_runs, previous_gold=args.previous_gold, recipe=training_recipe(args),
                      exercise_id=args.exercise or "sit_to_stand", baseline_run=args.baseline_run,
-                     gate_tolerance=args.gate_tolerance,
+                     gate_tolerance=args.gate_tolerance, block=not args.no_wait,
                      settings=lambda dataset: workflow_settings(dataset, args.environment))
 
 
@@ -431,9 +360,16 @@ def main(argv=None):
         check_prepare_options(parser, args)
     if args.command == "run":
         check_baseline_option(parser, args)
+        s3_sources = parse_s3_sources(parser, args)
     with environment_storage(args.environment) as storage:
         if args.command == "run":
-            print(json.dumps(run_command(storage, args), indent=2))
+            print(json.dumps(run_command(storage, args, s3_sources), indent=2))
+            return
+        if args.command == "seed":
+            files = local_inputs(args)
+            record = seed(aws_client("s3"), storage, args.s3_prefix, files, seed_provenance(args.dataset, files))
+            print(f"Seeded {len(record['files'])} files under s3://{storage.raw_bucket}/{record['prefix']} "
+                  f"(git {record['git_commit']}); provenance in {record['prefix']}.seed.json")
             return
         if args.command == "prepare":
             request = prepare_request(aws_client("s3"), storage, args)

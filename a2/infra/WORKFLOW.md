@@ -79,7 +79,8 @@ source succeeds, then saves a small local run request:
 ```
 
 No execution starts during preparation. A partial upload produces no request
-manifest; use a new run ID after an interrupted preparation. Source files must
+manifest; rerunning the same preparation reuses the files already uploaded, while
+different content under the same run ID is refused (use a new run ID). Source files must
 remain unchanged while uploading. A custom uploader can implement the same
 versioned manifest contract and manually invoke Step Functions with this JSON.
 The worker checks environment/run ownership, manifest identity/hash, safe unique
@@ -88,23 +89,22 @@ also pin the packaged model hash. Workers read only the pinned files.
 
 ## Start from a batch already in S3
 
-Upload the reviewed inputs once under `datasets/<source>/<batch>/` in the
-environment's **raw** bucket, using the S3 console or your team's uploader.
-Use a separate prefix for each reviewed revision. Preserve the expected layout:
-UI-PRMD uses `Kinect/Positions/` and `Kinect/Angles/`. YouTube uses
-`manifest.json`, videos and sidecars at the batch root.
+Copy a reviewed source set once under `datasets/<source>/<batch>/` in the
+environment's **raw** bucket; use a new prefix for each reviewed revision. `seed`
+uploads with a SHA-256 checksum and never overwrites; rerunning it reuses the copy.
 
 ```powershell
-python -m a2.infra.scripts.workflow prepare clinical --s3-prefix datasets/ui_prmd/reviewed-v1 --run-id clinical-s3-001 --request-file a2/infra/.requests/clinical-s3.json
-python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/clinical-s3.json --wait
+python -m a2.infra.scripts.workflow seed clinical --s3-prefix datasets/ui_prmd/v1
+python -m a2.infra.scripts.workflow prepare clinical --s3-prefix datasets/ui_prmd/v1 --run-id clinical-s3-001 --request-file a2/infra/.requests/clinical-s3.json
 ```
 
-Preparation checks the file set, reads the S3 objects to compute SHA-256, and
-publishes a run manifest pinned to those object versions. Use a stable prefix
-during preparation. The command streams the input bytes through the machine
-running it and does not keep a local copy or re-upload the files. The worker
-uses the pinned versions even when a newer version exists. The same prefix
-can be used with a new run ID. Keep referenced versions for reproducibility.
+In a chain, `run --sources clinical … --s3-sources clinical=datasets/ui_prmd/v1` does the
+same. Preparation checks the file set and pins each object's current version and the
+SHA-256 S3 stored at upload, so nothing is downloaded. Objects uploaded another way
+(console, other tools) without a SHA-256 checksum are hashed instead, which streams them
+through the machine. The worker uses the pinned versions even when a newer version exists.
+UI-PRMD keeps its `Kinect/Positions/` and `Kinect/Angles/` layout; YouTube uses
+`manifest.json`, videos and sidecars at the batch root.
 
 ## KINECAL from PhysioNet
 
@@ -241,19 +241,27 @@ alarm, incorrect-detection and assumed-normal flag rates may not be worse by mor
 `--gate-tolerance` (0.05). A failed gate still succeeds: `SUCCESS.json` records
 `summary.status = "rejected"` and the reasons. Verify recomputes the gate.
 
-## One command: silver → gold → training
+## One command: silver → gold → training in the cloud
 
 ```sh
-python -m a2.infra.scripts.workflow run --name sts-002 --sources kinecal kinecal_fallers --silver-runs clinical-001 youtube-001 --previous-gold gold-sts-001 --baseline-run train-sts-001
+python -m a2.infra.scripts.workflow run --name sts-002 --sources kinecal kinecal_fallers --silver-runs clinical-001 youtube-001 --previous-gold gold-sts-001 --baseline-run train-sts-001 --no-wait
 ```
 
-Builds `sts-001-<dataset>` for each source in parallel, then `gold-sts-001` over those plus
-`--silver-runs`, then `train-sts-001` (recipe options as for `prepare training`). Use
-`--previous-gold RUN_ID` instead of `--fresh-split` to keep split roles. Rerun the same
-command to resume: accepted runs are skipped, and failed runs restart from their saved
-request in `a2/infra/.requests/` without re-uploading. A rerun also waits on executions that
-are still running. Executions keep going if the laptop sleeps, but the chain only advances
-while it's awake; on macOS, prefix the command with `caffeinate -i`.
+The laptop prepares each source's silver request (`sts-002-<dataset>`) and uploads one pinned
+chain request (`uploads/chain-sts-002/request.json`). `movemint-<env>-chain` then runs the rest
+in AWS: the silver workflows in parallel, then a prepare task writes `gold-sts-002`'s request
+over those plus `--silver-runs`, then gold, then `train-sts-002` (recipe options as for
+`prepare training`). With `--no-wait` the command returns once the chain starts; without it,
+it prints progress and worker logs until the chain ends.
+
+Rerun the same command to resume: accepted runs are skipped, a running chain is attached to,
+and saved silver requests in `a2/infra/.requests/` are reused. Changing options under the
+same `--name` is refused; use a new name. Chain failures are emailed like workflow failures.
+
+Why a parent state machine rather than EventBridge rules on `SUCCESS.json`: a rule can react
+to "silver accepted", but choosing the next run's inputs (which silver runs, previous gold,
+baseline) needs extra compute and stored state. The parent keeps one execution per chain,
+with built-in retries, timeouts and a visible history.
 
 ## Attempts and publication
 

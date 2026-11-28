@@ -23,6 +23,7 @@ class MemoryS3:
 
     def __init__(self):
         self.objects = {}
+        self.checksums = {}  # (bucket, key) -> ChecksumSHA256 per version, as S3 stores them
         self.calls = []
 
     def put_object(self, Bucket, Key, Body, **options):
@@ -32,7 +33,16 @@ class MemoryS3:
             raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
         content = Body.read() if hasattr(Body, "read") else Body
         versions.append(content)
+        self.checksums.setdefault((Bucket, Key), []).append(options.get("ChecksumSHA256"))
         return {"VersionId": str(len(versions))}
+
+    def head_object(self, Bucket, Key, ChecksumMode=None):
+        versions = self.objects[(Bucket, Key)]
+        head = {"VersionId": str(len(versions)), "ContentLength": len(versions[-1])}
+        checksum = self.checksums[(Bucket, Key)][-1]
+        if ChecksumMode == "ENABLED" and checksum:
+            head.update(ChecksumSHA256=checksum, ChecksumType="FULL_OBJECT")
+        return head
 
     def get_object(self, Bucket, Key, VersionId=None):
         versions = self.objects[(Bucket, Key)]
@@ -120,6 +130,25 @@ class WorkflowTests(unittest.TestCase):
         with worker.staged_sources(self.s3, manifest) as root:
             self.assertEqual((root / position).read_bytes(), b"positions")
             self.assertEqual((root / angle).read_bytes(), b"angles")
+
+    def test_s3_batch_pairs_incorrect_reps_too(self):
+        """UI-PRMD names incorrect reps *_positions_inc.txt / *_angles_inc.txt."""
+        prefix = "datasets/ui_prmd/v1"
+        storage = SimpleNamespace(raw_bucket="raw")
+        for name in ("Positions/m05_s01_e01_positions.txt", "Angles/m05_s01_e01_angles.txt",
+                     "Positions/m05_s01_e01_positions_inc.txt"):
+            self.s3.put_object(Bucket="raw", Key=f"{prefix}/Kinect/{name}", Body=name.encode())
+
+        def pages(**options):
+            yield {"Contents": [{"Key": key, "Size": len(versions[-1])}
+                                for (bucket, key), versions in self.s3.objects.items() if key.startswith(prefix + "/")]}
+
+        with patch.object(self.s3, "get_paginator", create=True, return_value=SimpleNamespace(paginate=pages)):
+            with self.assertRaisesRegex(ValueError, "matching"):  # the incorrect rep's angles are missing
+                workflow.prepare_from_s3(self.s3, storage, "clinical", "inc-run", prefix)
+            self.s3.put_object(Bucket="raw", Key=f"{prefix}/Kinect/Angles/m05_s01_e01_angles_inc.txt", Body=b"a")
+            request = workflow.prepare_from_s3(self.s3, storage, "clinical", "inc-run", prefix)
+        self.assertEqual(len(worker.load_request_manifest(self.s3, request, "raw")["files"]), 4)
 
     def test_kinecal_prepare_uploads_only_inventory_and_register(self):
         for dataset, groups in worker.KINECAL_GROUPS.items():
