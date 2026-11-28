@@ -10,6 +10,7 @@ from a2.pipelines.shared.config import PROJECT_ROOT
 
 
 BRIDGED = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
+_bridged = {}  # credential values this process bridged from the login session; empty for exported keys
 
 
 def command_json(*args, env=None):
@@ -17,8 +18,12 @@ def command_json(*args, env=None):
 
 
 def login_env():
-    """This process's environment without bridged credentials, so the AWS CLI reads the aws login session."""
-    return {key: value for key, value in os.environ.items() if key not in BRIDGED}
+    """This process's environment without the credentials it bridged, so the AWS CLI reads the login session.
+
+    Credentials the operator exported themselves (aws-vault, SSO or STS keys) are kept.
+    """
+    return {key: value for key, value in os.environ.items()
+            if key not in BRIDGED or value != _bridged.get(key)}
 
 
 @dataclass(frozen=True)
@@ -78,19 +83,27 @@ def refresh_credentials(region):
 
     # Ask the login session, not the expired credentials bridged into this process's environment.
     command_json("aws", "sts", "get-caller-identity", "--output", "json", env=login_env())
-    os.environ.update(credential_settings(region))
+    settings = credential_settings(region)
+    os.environ.update(settings)
+    if _bridged:
+        _bridged.update((key, settings[key]) for key in BRIDGED)
     boto3.setup_default_session()  # the default session caches the credentials it first loaded
 
 
 @contextmanager
 def aws_credentials(region):
     """Bridge aws login credentials to Arrow and Terraform's S3 backend in memory."""
+    exported = bool(os.environ.get("AWS_ACCESS_KEY_ID"))  # the operator's own keys, kept on refresh
     settings = credential_settings(region)
     previous = {key: os.environ.get(key) for key in settings}
     try:
         os.environ.update(settings)
+        if not exported:
+            _bridged.update((key, settings[key]) for key in BRIDGED)
         yield
     finally:
+        if not exported:
+            _bridged.clear()
         for key, value in previous.items():
             if value is None:
                 os.environ.pop(key, None)

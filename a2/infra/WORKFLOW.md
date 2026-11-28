@@ -268,7 +268,7 @@ over those plus `--silver-runs`, then gold, then `train-sts-002` (recipe options
 it prints progress and worker logs until the chain ends.
 
 Rerun the same command to resume: accepted runs are skipped, a running chain is attached to,
-and saved silver requests in `a2/infra/.requests/` are reused. Changing options under the
+and saved silver requests in `a2/infra/.requests/<raw bucket>/` are reused. Changing options under the
 same `--name` is refused; use a new name. Chain failures are emailed like workflow failures.
 
 Why a parent state machine rather than EventBridge rules on `SUCCESS.json`: a rule can react

@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from .run_requests import accepted_dataset, create_once, prepare_gold, prepare_training
+from .run_requests import accepted_dataset, accepted_inputs, create_once, prepare_gold, prepare_training
 from .workflow_worker import INVALID_INPUT_EXIT, aws_client, download_pinned, get_json, json_bytes, split_uri
 
 
@@ -40,11 +40,42 @@ def load_chain(s3, raw_bucket, uri, version, sha256):
     return chain
 
 
+def requested_inputs(chain, dataset):
+    """What the chain asks this stage to be built from, in comparable form."""
+    stage = chain[dataset]
+    if dataset == "gold":
+        return {"silver_runs": stage["silver_runs"], "previous_gold": stage["previous_gold"],
+                "split_seed": stage["split_seed"], "n_test_participants": stage["n_test"]}
+    return {"gold_run": chain["gold"]["run_id"], "recipe": stage["recipe"], "exercise_id": stage["exercise_id"],
+            "baseline_run": stage["baseline_run"], "gate_tolerance": stage["gate_tolerance"],
+            "youtube_manifest": stage["youtube_manifest"]["sha256"]}
+
+
+def built_inputs(manifest, dataset):
+    """What an accepted run was built from, in the same form as requested_inputs."""
+    def run_id(reference):
+        return reference and reference["run_id"]
+
+    if dataset == "gold":
+        return {"silver_runs": [run_id(reference) for reference in manifest["silver_runs"]],
+                "previous_gold": run_id(manifest.get("previous_gold")),
+                "split_seed": manifest["split_seed"], "n_test_participants": manifest["n_test_participants"]}
+    files = {entry["path"]: entry["sha256"] for entry in manifest["files"]}
+    return {"gold_run": run_id(manifest["gold_run"]), "recipe": manifest["recipe"],
+            "exercise_id": manifest["exercise_id"], "baseline_run": run_id(manifest.get("baseline_run")),
+            "gate_tolerance": manifest["gate_tolerance"], "youtube_manifest": files.get("youtube_manifest.json")}
+
+
 def stage_request(s3, storage, chain, dataset):
-    """The next workflow's request, or None when that run is already accepted."""
+    """The next workflow's request, or None when that run is already accepted with the chain's inputs."""
     stage = chain[dataset]
     found = accepted_dataset(s3, storage, stage["run_id"])
     if found == dataset:
+        wanted, built = requested_inputs(chain, dataset), built_inputs(accepted_inputs(s3, storage, stage["run_id"]), dataset)
+        differ = sorted(name for name in wanted if wanted[name] != built[name])
+        if differ:
+            raise ValueError(f"{stage['run_id']} is accepted but was built with other {', '.join(differ)}; "
+                             "use a new --name")
         return None
     if found is not None:
         raise ValueError(f"{stage['run_id']} is an accepted {found} run, not {dataset}")
@@ -60,13 +91,26 @@ def stage_request(s3, storage, chain, dataset):
                                 youtube_manifest=manifest, gate_tolerance=stage["gate_tolerance"])
 
 
+def write_reference(s3, bucket, key, reference, run_id):
+    """Write the stage reference once; a rerun may only turn this run's pending request into accepted."""
+    body = json_bytes(reference)
+    try:
+        return create_once(s3, bucket, key, body, ContentType="application/json")
+    except ValueError:
+        existing, _ = get_json(s3, bucket, key)
+        pending = existing.get("accepted") is False and (existing.get("request") or {}).get("run_id") == run_id
+        if not (reference["accepted"] and pending):
+            raise
+    return s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType="application/json")["VersionId"]
+
+
 def run(s3, storage, step, uri, version, sha256):
     chain = load_chain(s3, storage.raw_bucket, uri, version, sha256)
     dataset = STAGES[step]
     request = stage_request(s3, storage, chain, dataset)
     reference = {"accepted": request is None, "request": request}
-    create_once(s3, storage.raw_bucket, chain_key(chain["chain_id"], f"requests/{dataset}.json"),
-                json_bytes(reference), ContentType="application/json")
+    write_reference(s3, storage.raw_bucket, chain_key(chain["chain_id"], f"requests/{dataset}.json"),
+                    reference, chain[dataset]["run_id"])
     logging.info("%s: %s", step, "already accepted" if request is None else request["manifest_uri"])
     return reference
 

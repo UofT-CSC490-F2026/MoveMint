@@ -148,6 +148,14 @@ class TrainingWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not a training run"):
             workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE),
                                       baseline_run_id="gold-001", youtube_manifest=self.manifest)
+        self.accept("train-001")
+        old_records = ((lambda *_: {"summary": {}}, "not the form_analysis trainer"),  # before the trainer field
+                       (ValueError("Receipt must identify every output"), "not a usable training run"))
+        for record, message in old_records:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message), \
+                    patch("a2.infra.worker.run_requests.read_success", side_effect=record):
+                workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE),
+                                          baseline_run_id="train-001", youtube_manifest=self.manifest)
         self.assertFalse([key for _, key in self.s3.objects if key.startswith("uploads/train-bad/")])
 
     def accept(self, run_id, baseline=None):

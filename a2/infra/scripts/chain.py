@@ -11,17 +11,18 @@ import subprocess
 import time
 from uuid import uuid4
 
-from botocore.exceptions import ClientError, ConnectionClosedError, EndpointConnectionError
+from botocore.exceptions import ClientError, ConnectionError as NetworkError, HTTPClientError
 
 from a2.infra.worker.chain_worker import chain_key
 from a2.infra.worker.run_requests import (
-    GOLD_DEFAULTS, accepted_dataset, create_once, prepare_training_inputs, upload_file,
+    GOLD_DEFAULTS, accepted_dataset, accepted_inputs, create_once, prepare_training_inputs, upload_file,
 )
 from a2.infra.worker.workflow_worker import KINECAL_GROUPS, RUN_ID, RUN_PREFIXES, SILVER_DATASETS, json_bytes
 from a2.pipelines.shared.config import PROJECT_ROOT
 
 
 REQUESTS = PROJECT_ROOT / "a2/infra/.requests"
+NETWORK_ERRORS = (NetworkError, HTTPClientError)  # refused, dropped, timed out, SSL and proxy failures
 EXPIRED = ("ExpiredToken", "ExpiredTokenException", "RequestExpired")
 
 
@@ -47,7 +48,7 @@ def print_new_logs(logs, group, since_ms):
                 stage = event["logStreamName"].split("/", 1)[0]
                 print(f"  [{stage}] {event['message'].strip()}", flush=True)
                 since_ms = max(since_ms, event["timestamp"])
-    except (ClientError, EndpointConnectionError, ConnectionClosedError):
+    except (ClientError, *NETWORK_ERRORS):
         pass
     return since_ms
 
@@ -78,7 +79,7 @@ def wait(clients, executions, log_groups, *, poll=5, sleep=time.sleep, log_every
             except subprocess.CalledProcessError:  # the AWS CLI itself failed: login ended or network down
                 sleep(poll * 6)
             continue
-        except (EndpointConnectionError, ConnectionClosedError):
+        except NETWORK_ERRORS:
             sleep(poll * 6)  # laptop offline or asleep; the executions keep running in AWS
             continue
         running = any(result["status"] == "RUNNING" for result in results.values())
@@ -110,14 +111,22 @@ def silver_requests(s3, storage, name, sources, requests, s3_sources=None):
         run_id = f"{name}-{dataset}"
         found = accepted_dataset(s3, storage, run_id)
         if found == dataset:
+            wanted = f"s3://{storage.raw_bucket}/{s3_sources[dataset].rstrip('/')}" if dataset in s3_sources else None
+            if wanted and accepted_inputs(s3, storage, run_id).get("raw_uri") != wanted:
+                raise ValueError(f"{run_id} is accepted but was not built from {wanted}; use a new --name")
             print(f"{run_id}: already accepted", flush=True)
             continue
         if found is not None:
             raise ValueError(f"{run_id} is an accepted {found} run, not {dataset}")
-        path = requests / f"{run_id}.json"
-        if path.is_file():
-            request = json.loads(path.read_text(encoding="utf-8"))
-        else:
+        path = requests / storage.raw_bucket / f"{run_id}.json"  # one folder per environment
+        request = None
+        for saved in (path, requests / f"{run_id}.json"):  # then the flat layout used before
+            if saved.is_file():
+                found = json.loads(saved.read_text(encoding="utf-8"))
+                if found.get("manifest_uri", "").startswith(f"s3://{storage.raw_bucket}/"):
+                    request = found  # another environment's request is prepared again here
+                    break
+        if request is None:
             if dataset in s3_sources:
                 request = workflow.prepare_from_s3(s3, storage, dataset, run_id, s3_sources[dataset])
             elif dataset in KINECAL_GROUPS:

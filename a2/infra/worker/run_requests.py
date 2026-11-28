@@ -37,11 +37,15 @@ def create_once(s3, bucket, key, body, **options):
     return response["VersionId"]
 
 
+def pending_request(storage, dataset, run_id):
+    """A checked request for run_id whose manifest is not published yet."""
+    return validate_request({"dataset": dataset, "run_id": run_id,
+                             "manifest_uri": f"s3://{storage.raw_bucket}/uploads/{run_id}/request.json",
+                             "manifest_version": "pending", "manifest_sha256": "0" * 64})
+
+
 def source_request(storage, dataset, run_id, source_prefix):
-    request = {"dataset": dataset, "run_id": run_id,
-               "manifest_uri": f"s3://{storage.raw_bucket}/uploads/{run_id}/request.json",
-               "manifest_version": "pending", "manifest_sha256": "0" * 64}
-    validate_request(request)
+    request = pending_request(storage, dataset, run_id)
     manifest = {"schema_version": 1, "run_id": run_id, "dataset": dataset,
                 "raw_uri": f"s3://{storage.raw_bucket}/{source_prefix}", "files": []}
     return request, manifest
@@ -184,6 +188,20 @@ def accepted_dataset(s3, storage, run_id):
         raise
 
 
+def accepted_inputs(s3, storage, run_id):
+    """The pinned request manifest an accepted run was built from."""
+    record, _ = get_json(s3, storage.cleaned_bucket, f"runs/{run_id}/SUCCESS.json")
+    request = record["request"]
+    validate_request(request)
+    bucket, key = split_uri(request["manifest_uri"])
+    if bucket != storage.raw_bucket or key != f"uploads/{run_id}/request.json":
+        raise ValueError(f"{run_id}'s request manifest is not in this environment")
+    manifest, content = get_json(s3, bucket, key, request["manifest_version"])
+    if hashlib.sha256(content).hexdigest() != request["manifest_sha256"]:
+        raise ValueError(f"{run_id}'s request manifest SHA-256 mismatch")
+    return manifest
+
+
 def accepted_reference(s3, storage, run_id, dataset):
     """Pinned SUCCESS.json reference to an accepted run of the given dataset (None passes through)."""
     if run_id is None:
@@ -226,10 +244,7 @@ def promote(s3, storage, run_id, destination):
 def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,
                  split_seed=GOLD_DEFAULTS.split_seed, n_test=GOLD_DEFAULTS.n_test_participants):
     """Write a gold request pinning accepted silver runs; previous_run=None draws a fresh split."""
-    request = {"dataset": "gold", "run_id": run_id,
-               "manifest_uri": f"s3://{storage.raw_bucket}/uploads/{run_id}/request.json",
-               "manifest_version": "pending", "manifest_sha256": "0" * 64}
-    validate_request(request)
+    request = pending_request(storage, "gold", run_id)
     if not silver_runs or len(set(silver_runs)) != len(silver_runs):
         raise ValueError("Name each accepted silver run once")
     references = []
@@ -258,8 +273,16 @@ def prepare_training(s3, storage, run_id, gold_run_id, recipe, *, baseline_run_i
     from .training_worker import DEFAULT_GATE_TOLERANCE, TRAINER, validate_training_request
 
     gold_run = accepted_reference(s3, storage, gold_run_id, "gold")
+    baseline_run = accepted_reference(s3, storage, baseline_run_id, "training")
+    if baseline_run is not None:  # checked now, before the request uses up run_id
+        try:
+            trainer = read_success(s3, baseline_run, storage.cleaned_bucket)["summary"].get("trainer")
+        except (KeyError, ValueError) as error:
+            raise ValueError(f"Baseline {baseline_run_id} is not a usable training run: {error}") from error
+        if trainer != TRAINER:
+            raise ValueError(f"Baseline {baseline_run_id} was trained by {trainer!r}, not the {TRAINER} trainer")
     extra = {"gold_run": gold_run, "trainer": TRAINER, "exercise_id": exercise_id, "recipe": recipe,
-             "baseline_run": accepted_reference(s3, storage, baseline_run_id, "training"),
+             "baseline_run": baseline_run,
              "gate_tolerance": DEFAULT_GATE_TOLERANCE if gate_tolerance is None else gate_tolerance}
     validate_training_request(extra)
     return prepare(s3, storage, "training", run_id, prepare_training_inputs(youtube_manifest), extra)

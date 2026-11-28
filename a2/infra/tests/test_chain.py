@@ -28,8 +28,18 @@ class S3(MemoryS3):
             raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
         return super().get_object(Bucket, Key, VersionId)
 
-    def accept(self, run_id, dataset):
-        record = {"status": "SUCCEEDED", "request": {"run_id": run_id, "dataset": dataset}}
+    def accept(self, run_id, dataset, manifest=None):
+        """Write SUCCESS.json, pinning the run's request manifest when there is one."""
+        key = f"uploads/{run_id}/request.json"
+        if manifest is not None:
+            self.put_object("raw", key, json.dumps({"schema_version": 1, "run_id": run_id, "dataset": dataset,
+                                                    **manifest}).encode())
+        request = {"run_id": run_id, "dataset": dataset}
+        if self.objects.get(("raw", key)):
+            content = self.objects[("raw", key)][-1]
+            request.update(manifest_uri=f"s3://raw/{key}", manifest_version=str(len(self.objects[("raw", key)])),
+                           manifest_sha256=hashlib.sha256(content).hexdigest())
+        record = {"status": "SUCCEEDED", "request": request}
         self.put_object("cleaned", f"runs/{run_id}/SUCCESS.json", json.dumps(record).encode())
 
 
@@ -132,6 +142,22 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(self.prepared, ["sts-kinecal"])  # prepared once, then accepted
         self.assertEqual(len(self.s3.objects[("raw", "uploads/chain-sts/request.json")]), 1)
 
+    def test_saved_silver_requests_are_kept_per_environment(self):
+        self.run_chain(StepFunctions())
+        prod = SimpleNamespace(raw_bucket="raw-prod", cleaned_bucket="cleaned-prod")
+        prepared_in = {}
+
+        def fake_prepare(s3, storage, dataset, run_id, *rest):
+            prepared_in[run_id] = storage.raw_bucket
+            return {**silver_request(run_id, dataset), "manifest_uri": f"s3://{storage.raw_bucket}/uploads/{run_id}/request.json"}
+
+        with patch.object(workflow, "prepare_kinecal", fake_prepare):
+            (request,) = chain.silver_requests(self.s3, prod, "sts", ["kinecal"], Path(self.tmp.name))
+        self.assertEqual(prepared_in, {"sts-kinecal": "raw-prod"})  # dev's saved request was not reused
+        self.assertTrue(request["manifest_uri"].startswith("s3://raw-prod/"))
+        self.assertTrue((Path(self.tmp.name) / "raw" / "sts-kinecal.json").is_file())
+        self.assertTrue((Path(self.tmp.name) / "raw-prod" / "sts-kinecal.json").is_file())
+
     def test_changed_options_under_the_same_name_are_refused(self):
         self.run_chain(StepFunctions())
         with self.assertRaisesRegex(ValueError, "different content"):
@@ -164,19 +190,52 @@ class LauncherTests(unittest.TestCase):
     def test_refresh_asks_the_login_session_not_the_expired_bridged_credentials(self):
         from a2.infra.scripts import s3_runtime
 
-        seen = []
+        seen, keys = [], iter(["first", "fresh"])
 
         def cli(*args, env=None):
             seen.append(env)
-            return {"AccessKeyId": "fresh", "SecretAccessKey": "secret", "SessionToken": "token"}
+            key = next(keys) if "export-credentials" in args else None
+            return {"AccessKeyId": key, "SecretAccessKey": "secret", "SessionToken": "token"}
 
-        with patch.dict("os.environ", {"AWS_ACCESS_KEY_ID": "expired", "AWS_SECRET_ACCESS_KEY": "expired",
-                                       "AWS_SESSION_TOKEN": "expired"}), \
-                patch.object(s3_runtime, "command_json", side_effect=cli):
-            s3_runtime.refresh_credentials("us-east-2")
-            self.assertEqual(os.environ["AWS_ACCESS_KEY_ID"], "fresh")
-        self.assertEqual(len(seen), 2)
+        clean = {key: value for key, value in os.environ.items() if key not in s3_runtime.BRIDGED}
+        with patch.dict("os.environ", clean, clear=True), patch.object(s3_runtime, "command_json", side_effect=cli):
+            with s3_runtime.aws_credentials("us-east-2"):  # bridged from the login session
+                s3_runtime.refresh_credentials("us-east-2")
+                self.assertEqual(os.environ["AWS_ACCESS_KEY_ID"], "fresh")
+        self.assertEqual(len(seen), 3)
         self.assertTrue(all(env is not None and not set(env) & set(s3_runtime.BRIDGED) for env in seen))
+
+    def test_credentials_the_operator_exported_are_kept(self):
+        from a2.infra.scripts import s3_runtime
+
+        seen = []
+
+        def cli(*args, env=None):
+            seen.append(env.get("AWS_ACCESS_KEY_ID"))
+            return {"AccessKeyId": "vault", "SecretAccessKey": "secret", "SessionToken": "token"}
+
+        with patch.dict("os.environ", {"AWS_ACCESS_KEY_ID": "vault", "AWS_SECRET_ACCESS_KEY": "secret",
+                                       "AWS_SESSION_TOKEN": "token"}), \
+                patch.object(s3_runtime, "command_json", side_effect=cli):
+            with s3_runtime.aws_credentials("us-east-2"):
+                s3_runtime.refresh_credentials("us-east-2")
+        self.assertEqual(seen, ["vault", "vault", "vault"])  # the CLI saw the exported keys every time
+
+    def test_network_timeouts_are_waited_out(self):
+        from botocore.exceptions import ConnectTimeoutError, ReadTimeoutError
+
+        sfn = StepFunctions()
+        errors = [ReadTimeoutError(endpoint_url="x"), ConnectTimeoutError(endpoint_url="x")]
+        describe = sfn.describe_execution
+
+        def flaky(executionArn):
+            if errors:
+                raise errors.pop()
+            return describe(executionArn)
+
+        sfn.describe_execution = flaky
+        self.assertEqual(self.run_chain(sfn)["gold"], "gold-sts")
+        self.assertEqual(errors, [])
 
     def test_worker_log_lines_are_printed_while_waiting(self):
         logs = Logs([{"timestamp": 5, "logStreamName": "process/worker/abc", "message": "Fetched 1000/2000 frames\n"}])
@@ -202,6 +261,13 @@ class LauncherTests(unittest.TestCase):
         pinned.assert_called_once()
         self.assertEqual(self.prepared, ["sts-kinecal"])  # only KINECAL went through the usual path
         self.assertEqual(sfn.started[0]["silver"][0]["prefix"], "datasets/ui_prmd/v1")
+
+    def test_an_accepted_silver_run_from_another_s3_batch_is_refused(self):
+        self.s3.accept("sts-clinical", "clinical", {"raw_uri": "s3://raw/datasets/ui_prmd/v1", "files": []})
+        options = {"sources": ["clinical"], "s3_sources": {"clinical": "datasets/ui_prmd/v1"}}
+        self.assertEqual(self.run_chain(StepFunctions(), **options)["silver"][0], "sts-clinical")
+        with self.assertRaisesRegex(ValueError, "not built from s3://raw/datasets/ui_prmd/v2"):
+            self.run_chain(StepFunctions(), **{**options, "s3_sources": {"clinical": "datasets/ui_prmd/v2"}})
 
     def test_cli_requires_split_and_baseline_choices(self):
         with self.assertRaises(SystemExit), patch("sys.stderr"):
@@ -249,9 +315,45 @@ class PrepareStepTests(unittest.TestCase):
         self.assertEqual(self.run_step("prepare-gold"), first)
         self.assertEqual(len(self.s3.objects[("raw", "uploads/gold-sts/request.json")]), 1)
 
+    def accept_gold(self, **changes):
+        manifest = {"silver_runs": [{"run_id": "sts-kinecal"}, {"run_id": "clinical-001"}], "previous_gold": None,
+                    "split_seed": 490, "n_test_participants": 2, **changes}
+        self.s3.accept("gold-sts", "gold", manifest)
+
     def test_an_accepted_run_is_marked_and_skipped(self):
-        self.s3.accept("gold-sts", "gold")
+        self.accept_gold()
         self.assertEqual(self.run_step("prepare-gold"), {"accepted": True, "request": None})
+
+    def test_an_accepted_run_built_from_other_inputs_is_refused(self):
+        self.accept_gold(silver_runs=[{"run_id": "clinical-001"}], previous_gold={"run_id": "gold-000"})
+        with self.assertRaisesRegex(ValueError, "built with other previous_gold, silver_runs"):
+            self.run_step("prepare-gold")
+
+    def test_an_accepted_training_run_with_another_recipe_is_refused(self):
+        self.accept_gold()
+        self.run_step("prepare-training")
+        self.s3.accept("train-sts", "training")
+        self.assertTrue(self.run_step("prepare-training")["accepted"])  # resumed with the same inputs
+        manifest = json.loads(self.s3.objects[("raw", "uploads/train-sts/request.json")][-1])
+        manifest["recipe"] = {**RECIPE, "model": "lightgbm"}
+        self.s3.objects[("raw", "uploads/train-sts/request.json")].clear()
+        self.s3.accept("train-sts", "training", manifest)
+        with self.assertRaisesRegex(ValueError, "built with other recipe"):
+            self.run_step("prepare-training")
+
+    def test_a_resumed_chain_marks_a_stage_accepted_after_its_first_attempt(self):
+        self.assertFalse(self.run_step("prepare-gold")["accepted"])
+        self.s3.accept("gold-sts", "gold")  # gold finished, then training failed; the operator reruns
+        self.assertEqual(self.run_step("prepare-gold"), {"accepted": True, "request": None})
+        stored = json.loads(self.s3.objects[("raw", "uploads/chain-sts/requests/gold.json")][-1])
+        self.assertTrue(stored["accepted"])
+
+    def test_an_accepted_reference_is_never_turned_back_into_a_request(self):
+        self.accept_gold()
+        self.run_step("prepare-gold")
+        self.s3.objects.pop(("cleaned", "runs/gold-sts/SUCCESS.json"))
+        with self.assertRaisesRegex(ValueError, "different content"):
+            self.run_step("prepare-gold")
 
     def test_training_request_pins_gold_and_the_chain_manifest(self):
         self.s3.accept("gold-sts", "gold")
