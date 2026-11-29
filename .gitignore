@@ -12,7 +12,7 @@ crash.*.log
 infra/.smoke-*/
 infra/.requests/
 infra/envs/*/alerts.local.auto.tfvars*
-data/
+/data/
 # Keep local secret inputs out of Git; non-secret environment defaults live in .tf.
 *.secret.tfvars
 *.secret.tfvars.json
