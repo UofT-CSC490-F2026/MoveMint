@@ -24,6 +24,8 @@ def cohort_predictions(model, rows: pd.DataFrame, calibration: pd.DataFrame) -> 
             **{key: row[key] for key in (*KEYS, "participant_id", "source_dataset", "split_role")},
             "status": prediction["status"],
             "classifier_flagged": prediction.get("predicted_correct") is False,
+            "raw_classifier_flagged": prediction.get("classifier_predicted_correct", prediction.get("predicted_correct")) is False,
+            "gate_rejected": prediction.get("acceptance_gate", {}).get("passed") is False,
             "form_flagged": prediction.get("form_needs_review", False),
             "pace_flagged": bool(prediction.get("pace_findings")),
             "review_flagged": prediction.get("needs_review", False),
@@ -44,10 +46,10 @@ def summarize_cohorts(predictions: pd.DataFrame) -> list[dict]:
             "n_reps": len(group), "n_assessed": len(assessed),
             "n_participants": int(group.participant_id.nunique()),
             **{name + "_count": int(assessed[name].sum()) for name in (
-                "classifier_flagged", "form_flagged", "pace_flagged", "review_flagged", "coaching_available",
+                "classifier_flagged", "raw_classifier_flagged", "gate_rejected", "form_flagged", "pace_flagged", "review_flagged", "coaching_available",
             )},
             **{name + "_rate": float(assessed[name].mean()) if len(assessed) else None for name in (
-                "classifier_flagged", "form_flagged", "pace_flagged", "review_flagged", "coaching_available",
+                "classifier_flagged", "raw_classifier_flagged", "gate_rejected", "form_flagged", "pace_flagged", "review_flagged", "coaching_available",
             )},
         })
     return results

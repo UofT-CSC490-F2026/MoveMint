@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import func, select
 
-from a2.pipelines.tests.frontend_fixtures import session_payload
+from data_pipeline.tests.frontend_fixtures import session_payload
 from backend.app import models, patient_api
 
 from .conftest import introduce, assign, make_clinician

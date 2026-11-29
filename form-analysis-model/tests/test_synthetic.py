@@ -22,12 +22,12 @@ from form_analysis.synthetic import (
     flag_summary, score_flags, top_flag, training_rows, with_real_baselines,
 )
 from form_analysis.training import cross_validate, train
-from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
+from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
 from test_form_analysis import synthetic_rows as real_rows
 
 
 def fake_synthetic(real: pd.DataFrame) -> pd.DataFrame:
-    """Two leaning copies of every correct rep, marked like a2/models/augment.py output."""
+    """Two leaning copies of every correct rep, marked like data_pipeline/synthetic.py output."""
     rows = real[real.label_correct].copy()
     out = []
     for copy in range(2):

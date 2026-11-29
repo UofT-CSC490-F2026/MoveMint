@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
-from a2.pipelines.adapters.frontend import ID_PATTERN
+from data_pipeline.adapters.frontend import ID_PATTERN
 from backend.app.accounts import CODE_ALPHABET, CODE_LENGTH
 from .conftest import make_clinician, clinic_of
 from backend.app.admin import ADD_CLINICIAN_GONE, main as admin_main

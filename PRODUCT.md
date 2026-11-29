@@ -8,9 +8,9 @@ web
 
 ## Stack
 
-React + Vite, JSX (no TypeScript), Tailwind CSS. Chosen by the team to match the existing capture demo (`a2/demo/frontend`, React 18 + Vite). Browser pose estimation uses `@mediapipe/tasks-vision` 1.1.1, kept in sync with the Python `mediapipe==1.1.1`. The new app lives in `frontend/` at the repo root; the demo stays as a reference.
+React + Vite, JSX (no TypeScript), Tailwind CSS. Chosen by the team to match the existing capture demo (`data_pipeline/demo/frontend`, React 18 + Vite). Browser pose estimation uses `@mediapipe/tasks-vision` 1.1.1, kept in sync with the Python `mediapipe==1.1.1`. The new app lives in `frontend/` at the repo root; the demo stays as a reference.
 
-Frontend-first: anything the backend does not yet provide is served from a mock API layer that matches the real contract where one exists (`POST /api/sessions`, payload_version "1", see `a2/pipelines/README.md`).
+Frontend-first: anything the backend does not yet provide is served from a mock API layer that matches the real contract where one exists (`POST /api/sessions`, payload_version "1", see `data_pipeline/README.md`).
 
 ## Users
 
@@ -33,7 +33,7 @@ Camera-based coaching that runs pose estimation in the patient's own browser and
 - Clinician entry is by an emailed invitation: MoveMint sets up each clinic and invites its first head; heads invite the rest. Clinicians sign up themselves with the invited email.
 - Each patient has a care team in their clinic: one main clinician (full access, gets "I feel unwell" emails) and others with full or view-only access. Clinicians see only their care-team patients; heads see the whole clinic but join a care team before changing anything. Patients see their care team by first name.
 - A session: safety check → positioning guide ("Find your spot", full screen) → 5 s count-in → 3 s standing calibration → exercise → stop → summary (where a miscount can be corrected with − and +). Between sets: rest (a raised hand or "I'm ready" ends it) → positioning guide again → count-in. The browser posts the landmark payload; the backend runs land → silver → gold and returns calibration status, auto-segmented reps with features, and ratios to the person's baseline.
-- A trained correct/incorrect rep model exists (logistic regression, exported as plain JSON by `a2/models/export.py`) but is not yet called by the server.
+- A trained correct/incorrect rep model exists (logistic regression, exported as plain JSON by `a2-final:a2/models/export.py`) but is not yet called by the server.
 - Clinicians work from a patient list sorted by need for attention, patient detail with trends, plan assignment and referral code management. Heads also have a Team page (members, roles, invitations, removing someone).
 
 ## Capabilities and Constraints
@@ -52,10 +52,10 @@ Voice: plain, warm, calm and direct. Grade 6 reading level for patients; everyda
 
 ## Evidence on Hand
 
-- Working capture demo: `a2/demo/frontend` (camera, calibration, live rep count, upload) and `a2/demo/server.py`.
-- Sample session payloads: `a2/data/frontend/landing/demo-user/*.json`.
-- Model reports and cards: `a2/models/reports/`, `a2/models/registry/`.
-- Schemas: `a2/diagrams/schema-overview.md`, `data-schema.dbml`, `gold_schema.dbml`.
+- Working capture demo: `data_pipeline/demo/frontend` (camera, calibration, live rep count, upload) and `data_pipeline/demo/server.py`.
+- Sample session payloads: `data/frontend/landing/demo-user/*.json`.
+- Model reports and cards: `a2-final:a2/models/reports/`, `a2-final:a2/models/registry/`.
+- Schemas: `data_pipeline/diagrams/schema-overview.md`, `data-schema.dbml`, `gold_schema.dbml`.
 - No real patients, testimonials, clinical outcomes or partner organisations exist. Do not fabricate them; mock data must be obviously fictional.
 
 ## Product Principles

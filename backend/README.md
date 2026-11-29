@@ -5,8 +5,8 @@ through Mangum (`backend.app.main.handler`), so the code only has to be written 
 build order are in the "MoveMint backend: proposed decisions" doc.
 
 Done so far:
-- Step 1: `GET /api/health` and `GET`/`POST /api/sessions`, ported from `a2/demo/server.py` with the
-  same responses. Uploads go through the local pipeline (`a2/pipelines/frontend.py`).
+- Step 1: `GET /api/health` and `GET`/`POST /api/sessions`, ported from `data_pipeline/demo/server.py` with the
+  same responses. Uploads go through the local pipeline (`data_pipeline/frontend.py`).
 - Step 2: Postgres tables and the first Alembic migration. Each processed upload is saved in the
   `sessions` table, so `GET /api/sessions` survives restarts.
 - Step 3 (backend): sign-in with Cognito access tokens, roles, patient sign-up with a referral code,
@@ -100,8 +100,8 @@ Not done yet (needs the cloud track): the Cognito user pool, app client and `pat
 groups in Terraform, with passwordless email-code sign-in and MFA off (see `docs/backend-handover.md`).
 The API doesn't depend on the groups; roles come from the database.
 
-Uploaded sessions go to the `FRONTEND_*` locations in `a2/envs/.env.configs.local`
-(`a2/data/frontend/`), or wherever `FRONTEND_LANDING_URI` / `FRONTEND_SILVER_URI` / `FRONTEND_GOLD_URI` point.
+Uploaded sessions go to the `FRONTEND_*` locations in `data_pipeline/envs/.env.configs.local`
+(`data/frontend/`), or wherever `FRONTEND_LANDING_URI` / `FRONTEND_SILVER_URI` / `FRONTEND_GOLD_URI` point.
 
 ## Patient endpoints
 
@@ -322,8 +322,9 @@ form assessments; the cues actually delivered are saved in the result's `liveSum
 
 Install `backend/requirements-dev.txt` for local development (it includes inference and coaching
 packages). Set `FORM_MODEL_PATH` to a trusted trained `model.joblib`; the default remains the existing
-`form-analysis-model/artifacts/kinecal-v2/model.joblib`. Choose a real-only, pace-separated artifact after
-evaluation; no model is retrained or replaced automatically. Set `OPENAI_API_KEY` on the server (or in
+`form-analysis-model/artifacts/kinecal-v4/model.joblib` (the 5 form features plus stance-width and
+wrist-position changes from the reference reps, real reps plus synthetic faults;
+`kinecal-v3` is the 5-feature version and `kinecal-v2` the 5-feature real-only version). Choose a pace-separated artifact after evaluation; no model is retrained or replaced automatically. Set `OPENAI_API_KEY` on the server (or in
 `form-analysis-model/.env`). Never put this key in a Vite variable. Without a model, checked progress
 stays on hold. A missing key affects generated coaching language; it does not disable the local
 classifier. Incorrect attempts remain on hold until a later attempt passes classification.
@@ -485,7 +486,7 @@ the "I feel unwell" message never wait for the network.
 | `SPEECH_ENGINE` | `neural` | `neural`, `generative` or `standard` |
 | `SPEECH_CACHE_URI` | unset (no cache) | Where clips are kept: a folder or `s3://bucket/prefix` |
 | `ALLOW_SEED` | unset | `true` lets the migrate handler's `seed` command run (dev only) |
-| `FRONTEND_CONFIG` | `a2/envs/.env.configs.local` | `.env` file with the `FRONTEND_*` paths; `none` = environment only (Lambda) |
+| `FRONTEND_CONFIG` | `data_pipeline/envs/.env.configs.local` | `.env` file with the `FRONTEND_*` paths; `none` = environment only (Lambda) |
 | `FRONTEND_*_URI` | from that file | Override landing / silver / gold locations (local paths or `s3://`) |
 
 ## Tables
@@ -560,7 +561,7 @@ app/db.py         engine, sessions, declarative base
 app/models.py     the tables
 app/seed.py       dev data (Margaret with clinician Lee and emergency contact Daniel, code DEMO2026)
 migrations/       Alembic migrations
-app/sessions.py   land -> silver -> gold for an upload, and the summary it returns (from a2/demo/server.py)
+app/sessions.py   land -> silver -> gold for an upload, and the summary it returns (from data_pipeline/demo/server.py)
 app/config.py     settings from environment variables
 tests/
 ```

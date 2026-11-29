@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import create_engine, make_url, select, text
 from sqlalchemy.exc import OperationalError
 
-from a2.pipelines.shared.config import FrontendConfig
+from data_pipeline.shared.config import FrontendConfig
 from backend.app.config import Settings
 from backend.app.db import Base, make_engine, make_sessionmaker
 from backend.app.dev_auth import issue_token

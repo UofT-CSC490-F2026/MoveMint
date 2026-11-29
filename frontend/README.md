@@ -238,7 +238,7 @@ runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame 
   changes how big the torso looks, not where the feet are). When the feet aren't seen, it must end
   where it began, at the same size and place in the picture. Either way, not right up at the laptop;
   otherwise "Go back to your spot, so I can count". The
-  pipeline checks each rep the same way (`a2/pipelines/shared/rep_screen.py`): walking is kept but
+  pipeline checks each rep the same way (`data_pipeline/shared/rep_screen.py`): walking is kept but
   marked `moved_from_spot` and not usable. Neither tells a squat from a sit-to-stand.
 - **Raised hand:** one hand held above the head for 1.5 s stops the session, as well as the Stop button
   (never instead of it). Lowering it carries on. The raised hand is left out of the recording.
@@ -407,7 +407,7 @@ src/
   mocks/        fictional demo data
   data/         reads the exercise registry (../exercises/*.json); screens get exercises from here
   lib/counters/ camera counters, one per exercise the camera counts
-  lib/pose.js   MediaPipe capture + payload_version "1" contract, copied from a2/demo/frontend
+  lib/pose.js   MediaPipe capture + payload_version "1" contract, copied from data_pipeline/demo/frontend
   components/   AppShell (header + nav), RouteLine, Pictogram, Icons, Button, AccountSettings
   pages/        Today, Session, Welcome / SignIn / Join, Progress, Help, Settings, EmergencyContact
   pages/clinician/  PatientList, PatientDetail, PlanEditor, ReferralCodes

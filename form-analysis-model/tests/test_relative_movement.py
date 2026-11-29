@@ -16,7 +16,7 @@ from form_analysis.model import FormModel, fit_estimator
 from test_form_analysis import synthetic_rows
 
 sys.path.insert(0, str(ROOT))
-from a2.pipelines.shared.movement_features import FEATURES as EXTRA, VERSION
+from data_pipeline.shared.movement_features import FEATURES as EXTRA, VERSION
 
 STANCE = "stance_width_norm"
 

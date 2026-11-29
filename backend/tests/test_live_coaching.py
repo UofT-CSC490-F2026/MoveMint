@@ -8,7 +8,7 @@ from unittest.mock import Mock
 from fastapi.testclient import TestClient
 import pytest
 
-from a2.pipelines.tests.frontend_fixtures import session_payload
+from data_pipeline.tests.frontend_fixtures import session_payload
 from backend.app import main
 from backend.app.config import Settings
 from backend.app.deps import ApiError, get_current_user, get_db

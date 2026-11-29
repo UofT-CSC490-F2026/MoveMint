@@ -86,6 +86,24 @@ describe("form-gated counting", () => {
     return { session, t };
   }
 
+  it("waits for heuristic review without recording an incorrect attempt, then counts its pass once", () => {
+    const { session } = checkedSession();
+    const pending = verdict(0, false, { heuristic_review_required: true, heuristic_review_status: "pending" });
+    const waiting = session.assessAttempt(pending);
+    expect(waiting.events).not.toContain("form_incorrect");
+    expect(waiting.reps).toBe(0);
+    const resolved = verdict(0, true, { heuristic_review_required: true, heuristic_review_status: "complete" });
+    expect(session.assessAttempt(resolved).reps).toBe(1);
+    expect(session.assessAttempt(resolved).reps).toBe(1);
+  });
+
+  it("keeps a heuristic-confirmed error uncounted after a gate referral", () => {
+    const { session } = checkedSession();
+    const result = session.assessAttempt(verdict(0, false, { heuristic_review_required: true, heuristic_review_status: "complete" }));
+    expect(result.reps).toBe(0);
+    expect(result.events).toContain("form_incorrect");
+  });
+
   it("counts an explicitly accommodated attempt once while retaining ordinary failure gating", () => {
     const { session } = checkedSession();
     expect(session.assessAttempt(verdict(0, false)).reps).toBe(0);

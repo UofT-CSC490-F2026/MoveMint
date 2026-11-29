@@ -8,13 +8,13 @@ from threading import Lock
 from time import monotonic, perf_counter
 from uuid import uuid4
 
-from a2.pipelines.adapters.frontend import clean_frames, recording_id_for
-from a2.pipelines.frontend import _recording_rows
-from a2.pipelines.shared.calibration import calibrate, apply_rotation, reject_implausible
-from a2.pipelines.shared.features import compute_rep_features
-from a2.pipelines.shared.movement_features import compute_movement_features
-from a2.pipelines.shared.rep_screen import aspect_ratio, stays_in_place, NOT_IN_PLACE
-from a2.pipelines.shared.segmentation import segment_frames, standing_threshold
+from data_pipeline.adapters.frontend import clean_frames, recording_id_for
+from data_pipeline.frontend import recording_rows
+from data_pipeline.shared.calibration import calibrate, apply_rotation, reject_implausible
+from data_pipeline.shared.features import compute_rep_features
+from data_pipeline.shared.movement_features import compute_movement_features
+from data_pipeline.shared.rep_screen import aspect_ratio, stays_in_place, NOT_IN_PLACE
+from data_pipeline.shared.segmentation import segment_frames, standing_threshold
 
 
 class ContextExpired(ValueError):
@@ -69,7 +69,7 @@ class LiveInference:
             source = {"calibration": approved.get("calibration"), "client": approved["client"],
                       "captured_at": approved["captured_at"], "session_id": session}
             metadata = {"pose_model_version": "live", "schema_version": "1", "sensor": "mediapipe_pose_web"}
-            _, measured = _recording_rows(
+            _, measured = recording_rows(
                 {"recording_id": recording, "participant_id": "frontend:" + payload["participant_id"],
                  "exercise_id": approved["exercise_id"], "source_dataset": "frontend",
                  "camera_view": approved.get("camera_view")}, frames, source, metadata, "live")
@@ -163,7 +163,8 @@ class LiveInference:
                 row = {**values, **segment, "recording_id": recording, "participant_id": "frontend:" + payload["participant_id"],
                        "exercise_id": payload["exercise_id"], "camera_view": payload.get("camera_view"),
                        "rep_index": state["next_index"], "calibration_status": calibration["calibration_status"]}
-                assessment = self.processor.analysis._assess_rep(row, references, sources, threshold=.5, llm=False)
+                assessment = self.processor.analysis._assess_rep(row, references, sources, threshold=.5, llm=False,
+                                                               approved_baseline=bool(reference_sessions))
                 rep = {**row, "assessment": assessment}
                 heuristic_payload = {**payload, "calibration": window,
                                      "frames": state["raw_calibration"] + [f for f in payload["frames"] if f["t_ms"] >= window.get("end_ms", 0)]}

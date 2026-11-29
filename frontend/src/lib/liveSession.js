@@ -1,5 +1,5 @@
 // The live camera session, without any React: calibration, counting, losing and finding the person,
-// and recording frames in the payload_version "1" shape (a2/pipelines/README.md, "Frontend sessions").
+// and recording frames in the payload_version "1" shape (data_pipeline/README.md, "Frontend sessions").
 // The screen (components/session/LiveSession.jsx) feeds it every pose result and shows what it says.
 //
 // The first CALIBRATION_MS of the recording is the standing calibration the pipeline expects, so
@@ -16,7 +16,7 @@ export const CALIBRATION_MS = 3000;
 export const LOST_AFTER_MS = 1500; // no single person this long = "I can't see you"
 export const FINISH_AFTER_TARGET_MS = 4000; // reached the target: finish by itself after this
 // A rep ends where it began, so walking isn't counted (it bends the knees too); same limits as
-// a2/pipelines/shared/rep_screen.py (torso lengths). Prototype values.
+// data_pipeline/shared/rep_screen.py (torso lengths). Prototype values.
 const MAX_SIZE_RATIO = 1.3;
 const MAX_RETURN_TORSOS = 0.5;
 const MAX_FEET_SHIFT_TORSOS = 0.35; // planted feet: leaning changes how big the torso looks, not where the feet are
@@ -292,7 +292,8 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         }
         return view();
       }
-      if (assessment.status !== "assessed" || typeof assessment.predicted_correct !== "boolean") {
+      if ((assessment.heuristic_review_required && assessment.heuristic_review_status !== "complete") ||
+          assessment.status !== "assessed" || typeof assessment.predicted_correct !== "boolean") {
         if (formState !== "incorrect") {
           formState = "checking";
           message = assessment.message ?? "This attempt could not be checked yet. Your count is on hold.";
