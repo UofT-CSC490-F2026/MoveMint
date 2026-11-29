@@ -15,7 +15,7 @@ Frontend-first: anything the backend does not yet provide is served from a mock 
 ## Users
 
 1. **Older adults (patients).** Doing the Otago Exercise Programme (fall-prevention strength, balance and mobility exercises) at home, referred by their healthcare professional. Many have reduced vision, hearing, dexterity or memory and low confidence with technology. They exercise standing or holding a chair, two to three metres from a **laptop or desktop webcam**, so they mostly cannot touch the screen mid-exercise.
-2. **Clinicians.** Family doctors, physiotherapists and other healthcare professionals on desktop or tablet. They triage many patients quickly, assign and progress exercise plans, issue referral codes, and need to trust the data.
+2. **Clinicians.** Family doctors, physiotherapists and other healthcare professionals on desktop or tablet. They triage many patients quickly, assign and progress exercise plans, issue referral codes, and need to trust the data. Each works in one clinic; the clinic's **heads** (also treating clinicians) invite colleagues and decide each patient's care team.
 
 Family members and caregivers are a confirmed future audience (fall alerts, setup help, progress) but **out of scope for the current frontend**. Do not build caregiver screens yet; a patient can still name an emergency contact.
 
@@ -30,14 +30,16 @@ Camera-based coaching that runs pose estimation in the patient's own browser and
 ## Operating Context
 
 - Patient entry is by a referral code from their clinician.
+- Clinician entry is by an emailed invitation: MoveMint sets up each clinic and invites its first head; heads invite the rest. Clinicians sign up themselves with the invited email.
+- Each patient has a care team in their clinic: one main clinician (full access, gets "I feel unwell" emails) and others with full or view-only access. Clinicians see only their care-team patients; heads see the whole clinic but join a care team before changing anything. Patients see their care team by first name.
 - A session: safety check → positioning guide ("Find your spot", full screen) → 5 s count-in → 3 s standing calibration → exercise → stop → summary (where a miscount can be corrected with − and +). Between sets: rest (a raised hand or "I'm ready" ends it) → positioning guide again → count-in. The browser posts the landmark payload; the backend runs land → silver → gold and returns calibration status, auto-segmented reps with features, and ratios to the person's baseline.
 - A trained correct/incorrect rep model exists (logistic regression, exported as plain JSON by `a2/models/export.py`) but is not yet called by the server.
-- Clinicians work from a patient list sorted by need for attention, patient detail with trends, plan assignment and referral code management.
+- Clinicians work from a patient list sorted by need for attention, patient detail with trends, plan assignment and referral code management. Heads also have a Team page (members, roles, invitations, removing someone).
 
 ## Capabilities and Constraints
 
 - **Exercises:** sit-to-stand is the only exercise supported end to end today. The exercise model must be data-driven (an exercise registry with id, name, type such as reps or hold, per-side flag, instructions and demo media) so more Otago exercises can be added without rewriting screens.
-- **Backend today:** `GET /api/health`, `POST /api/sessions`, `GET /api/sessions` (in-memory summaries). No users, auth, roles, database, clinician endpoints, referral codes, plans, adherence, alerts or fall detection yet; these are mocked in the frontend.
+- **Backend today:** FastAPI with Postgres and Cognito sign-in (email codes, no passwords): accounts and roles, clinics and care teams, referral codes and invitations, plans and prescriptions, results and adherence, baselines, unwell alerts, reminders, notes and the audit log (see `backend/README.md`). Fall detection isn't built; the frontend's mock mode still works without a backend.
 - **Privacy:** video never leaves the device. Patient data is health information: role-based access, no patient data in URLs, session timeout with warning, visible camera-on indicator.
 - **Fall detection:** planned stretch feature; design for it, mock it.
 - University project (UofT CSC490); undecided: deployment target for the frontend, final product name usage and logo.

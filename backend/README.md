@@ -29,12 +29,12 @@ docker compose -f backend/docker-compose.yml up -d     # Postgres on localhost:5
 cp backend/.env.example backend/.env                    # then: set -a; source backend/.env; set +a
 
 alembic -c backend/alembic.ini upgrade head            # create / update the tables
-python -m backend.app.seed                              # dev accounts: Margaret, clinician Lee, code DEMO2026
+python -m backend.app.seed                              # a demo clinic (Lee, Sam, Priya), patients, code DEMO2026
 
 uvicorn backend.app.main:app --reload --port 8000
 ```
 
-Then the frontend against it, signed in as Margaret:
+Then the frontend against it, signed in as Margaret (the seed's other people: see "Clinics and care teams"):
 
 ```bash
 TOKEN=$(python -m backend.app.dev_auth token dev-margaret)      # needs AUTH_MODE=dev (in .env)
@@ -167,15 +167,71 @@ Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `un
 `kind: "walk"` isn't accepted yet (the frontend registry allows it,
 but no exercise uses it); it needs a `steps` target first.
 
+## Clinics and care teams
+
+Every clinician is in one clinic (`clinic_members`), as a `head` or a `clinician`; a clinic always has
+at least one head. Each patient has a care team (`patient_care_team`): clinicians with `full` or `view`
+access, exactly one of them the main clinician (full access, gets the unwell emails). `app/access.py`
+decides every patient request:
+
+| Who | Sees the patient | Adds notes | Changes plan, baselines, status; acknowledges unwell |
+|---|---|---|---|
+| On the care team, full access | ✓ | ✓ | ✓ |
+| On the care team, view only | ✓ | ✓ | 403 `view_only` |
+| A head of the patient's clinic, not on the care team | ✓ | 403 `not_on_care_team` | 403 `not_on_care_team` |
+| Anyone else (another clinic, or not on the team) | 404 | 404 | 404 |
+
+A clinician removed from their clinic keeps their sign-in but gets 403 `no_clinic` on every clinician
+endpoint. A patient's clinic is their main clinician's clinic. A referral code belongs to its creator's
+clinic and stops working if they leave it; redeeming one puts the patient on the creator's care team, as
+main (switching clinicians with a new code replaces the old care team). The decisions behind this are in
+`docs/backend-handover.md`, "Clinics and care teams".
+
+Clinics are set up by MoveMint (`python -m backend.app.admin create-clinic`, see "Running on Lambda");
+heads invite everyone else from the app. An invitation is matched to the verified email in the ID token
+(`X-Id-Token`), so there's no Cognito console step and nothing secret in the emailed link.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/me/clinician-invite` | signed in, no account yet | the invitation for their verified email: `{id, clinicName, invitedByFirstName (null: from MoveMint), role, firstName, status: open/expired, expiresAt}`, or `null` |
+| `POST /api/me/clinician-invite/accept` | signed in, no account yet | become a clinician in that clinic (201, like `/api/me`); 404 `no_invite`, 409 `invite_expired`, 409 `use_work_email` (the sign-in already has an account, e.g. a patient's) |
+| `GET /api/clinic` | clinician | `{id, name, myRole}` |
+| `GET /api/clinic/members` | head | `[{id, firstName, role, joinedAt, mainPatients, totalPatients}]`, heads first |
+| `PATCH /api/clinic/members/{userId}` | head | `{role}`; 409 `last_head` |
+| `POST /api/clinic/members/{userId}/remove` | head | `{reassign: {patientId: newMainClinicianId}}` for each patient they're main for (400 `reassign_needed` with `patientIds` otherwise); takes them off every care team, expires their unused codes, cancels the invitations they sent; 409 `last_head` |
+| `GET` / `POST /api/clinic/invites` | head | open invitations; `POST {firstName, email, role?}` (7 days) → 201; 409 `invite_open`, `patient_invite_open`, `already_member` |
+| `POST /api/clinic/invites/{id}/resend`, `DELETE /api/clinic/invites/{id}` | head | send again (5 in all, then 429 `too_many_sends`); cancel (forgets the address) |
+| `GET /api/patients/{id}/care-team` | view access | `[{clinicianId, firstName, access, isMain, addedAt}]`, main first |
+| `PUT /api/patients/{id}/care-team` | head of the patient's clinic | the whole team, `[{clinicianId, access, isMain}]`: exactly one main, with full access, all in the clinic (400 `one_main_needed`, `main_needs_full_access`, `invalid_care_team`, `unknown_clinician`) |
+| `POST /api/patients/{id}/care-team/me` | head of the patient's clinic | add themselves with full access |
+| `GET /api/me/care-team` | patient | `[{firstName, isMain}]` |
+
+Every change is in the audit log (`clinic.created`, `clinician.invited` / `invite_resent` /
+`invite_cancelled` / `joined` / `role_changed` / `removed`, `care_team.added` / `removed` /
+`access_changed` / `main_changed`), with ids only. Care-team changes are on the patient's own record,
+so they show in their history.
+
+The seed (`python -m backend.app.seed`) makes one demo clinic, "Maple Street Physio (demo)". Dev tokens
+for each person: `python -m backend.app.dev_auth token <sub>`.
+
+| sub | Who |
+|---|---|
+| `dev-clinician` | Lee, head; Margaret's main clinician |
+| `dev-sam` | Sam, clinician; Walter's main clinician |
+| `dev-priya` | Priya, clinician; Ruth's main clinician, and view only on Margaret |
+| `dev-margaret`, `dev-walter`, `dev-ruth` | patients |
+
+Plus an open invitation for Jordan (`jordan@clinic.example`) and the code `DEMO2026` (Lee's).
+
 ## Clinician endpoints
 
-All need a signed-in clinician, and show only their own patients (the ones who redeemed their
-codes); anyone else's patient is a 404. camelCase, ISO 8601 times, patients' own calendar days.
+All need a signed-in clinician in a clinic, and show only the patients they can see (above): anyone
+else's patient is a 404. camelCase, ISO 8601 times, patients' own calendar days.
 
 | Endpoint | What |
 |---|---|
-| `GET /api/patients` | `{asOf, windowDays: 7, patients: [{id, firstName, birthYear, age, reasons, last7Days, lastActivityAt, lastUnwellAt, ...}]}`, most urgent first |
-| `GET /api/patients/{id}?days=28` | `patient` (with `birthYear` and `age`: this year minus the year of birth, so up to one more than it is before their birthday; both `null` for patients who joined before it was asked), `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults`, `unwellReports` and `notes`, last 10 `planHistory` |
+| `GET /api/patients` | `{asOf, windowDays: 7, patients: [{id, firstName, birthYear, age, reasons, last7Days, lastActivityAt, lastUnwellAt, myAccess, mainClinicianId, ...}]}`, most urgent first; `myAccess` is `full`, `view` or `head` (a head not on the care team) |
+| `GET /api/patients/{id}?days=28` | `patient` (with `birthYear` and `age`: this year minus the year of birth, so up to one more than it is before their birthday; both `null` for patients who joined before it was asked), `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults`, `unwellReports` and `notes`, last 10 `planHistory`, `myAccess`, `mainClinician` |
 | `POST /api/patients/{id}/unwell-reports/{reportId}/acknowledge` | Mark a report as seen → `{report, unacknowledgedUnwell}`; repeating it keeps the first acknowledgement |
 | `GET` / `POST /api/patients/{id}/notes` | Clinician notes, newest first; `POST {body}` (1–2000 characters) → 201. Add-only: no edit or delete, a correction is a new note |
 | `GET /api/patients/{id}/baselines`, `.../baselines/history`, `POST .../baselines`, `POST .../baseline-sessions` | See "Baselines" below |
@@ -405,8 +461,11 @@ the "I feel unwell" message never wait for the network.
 - API: `backend.app.main.handler`.
 - Admin tasks: a second function from the same image with `backend.app.migrate.handler`, invoked
   from the console or CLI only: `{"command": "upgrade"}` (default), `"current"`,
-  `{"command": "add-clinician", "firstName": ..., "cognitoSub": ...}`, and `"seed"` (only with
-  `ALLOW_SEED=true`). See `docs/backend-handover.md` for the rest of the deploy.
+  `{"command": "create-clinic", "name": ..., "headFirstName": ..., "headEmail": ...}` (a clinic and an
+  emailed invitation for its first head), `{"command": "invite-head", "clinicId": ..., "firstName": ...,
+  "email": ...}` (a new head for a clinic left without one), `"list-clinics"`, and `"seed"` (only with
+  `ALLOW_SEED=true`). The same as `python -m backend.app.admin create-clinic | invite-head | list-clinics`.
+  `add-clinician` is gone. See `docs/backend-handover.md` for the rest of the deploy.
 
 ## Settings
 
@@ -434,10 +493,14 @@ the "I feel unwell" message never wait for the network.
 | Table | What's in it |
 |---|---|
 | `users` | patients and clinicians; each patient gets a random `participant_id` (never their id or email) |
-| `patients` | per patient: their clinician (who issued their code), emergency contact, time zone |
+| `patients` | per patient: their main clinician (`clinician_id`, kept equal to the care team's main; to be dropped), emergency contact, time zone |
+| `clinics` | a practice: id and name |
+| `clinic_members` | a clinician in a clinic, `head` or `clinician`; removal sets `removed_at` (one active membership each) |
+| `clinician_invites` | an emailed invitation to join a clinic; the address is kept only while it can be used |
+| `patient_care_team` | who looks after a patient: `full` or `view` access, one `is_main` |
 | `clinician_notes` | notes on a patient, with author and time; never edited or deleted |
 | `plan_changes` | each saved plan change: author, time, start date, the plan as sent |
-| `referral_codes` | codes a clinician creates and a patient redeems once (step 3) |
+| `referral_codes` | codes a clinician creates and a patient redeems once, with the clinic the patient joins |
 | `plan_items` | one exercise in a patient's plan: target reps *or* seconds (per set), minutes, active dates, and the prescription: sets, side, body_position, load, rest_seconds, days_of_week |
 | `exercise_results` | what `saveExerciseResult()` sends: sides (totals), sets (set by set, when sent), mode, feeling, and `target`, the prescription it was done against. Camera results also have `session_id` (the upload), `recording_id` and `live_summary` |
 | `unwell_reports` | what `reportUnwell()` sends |
