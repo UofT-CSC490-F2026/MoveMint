@@ -8,7 +8,7 @@ import random
 from threading import Lock
 from time import monotonic
 
-from . import sit_to_stand
+from . import side_leg_raise, sit_to_stand
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,8 @@ class FeedbackEngine:
     def __init__(self, config=None, *, choose=random.choice):
         self.config = config or Config.from_env()
         self.choose = choose
-        self.exercises = {"sit_to_stand": (self._measure_sit_to_stand, sit_to_stand.RESPONSES)}
+        self.exercises = {"sit_to_stand": (self._measure_sit_to_stand, sit_to_stand.RESPONSES),
+                          "side_leg_raise": (self._measure_side_leg_raise, side_leg_raise.RESPONSES)}
         self.sessions = OrderedDict()
         self.lock = Lock()
 
@@ -50,6 +51,10 @@ class FeedbackEngine:
         # Subtract the personal baseline before clipping, so severe deviations
         # do not all saturate at 1 and conceal further deterioration.
         return sit_to_stand.measure(frames, standing, view, score_limit=None)
+
+    @staticmethod
+    def _measure_side_leg_raise(frames, standing, view):
+        return side_leg_raise.measure(frames, standing, view, score_limit=None)
 
     def measure_rep(self, payload, rep):
         exercise = self.exercises.get(payload["exercise_id"])
