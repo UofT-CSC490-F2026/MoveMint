@@ -13,7 +13,8 @@ _SCHEMA_METADATA = {b"schema_version": SCHEMA_VERSION.encode("utf-8")}
 
 # Canonical exercise IDs; adapters must write these spellings (Postgres Exercise registry).
 EXERCISE_IDS = frozenset({"sit_to_stand", "single_leg_balance", "tandem_stance",
-                          "semi_tandem_stance", "standing_straight_leg_raise"})
+                          "semi_tandem_stance", "standing_straight_leg_raise",
+                          "shoulder_abduction", "side_leg_raise"})
 
 # A landmark counts as present when finite and visibility is null or >= this.
 # Null visibility means the sensor gives no confidence (Kinect), not "invisible".

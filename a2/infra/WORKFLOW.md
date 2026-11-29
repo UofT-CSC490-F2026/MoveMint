@@ -290,8 +290,8 @@ runs and existing folders are refused. Commit the folder; the app keeps loading 
 
 ## New exercise ingestion status
 
-KINECAL eyes-open single-leg, tandem and semi-tandem balance trials and UI-PRMD
-standing straight-leg raises (`m06`) have cloud silver workflows and a separate
+KINECAL eyes-open single-leg, tandem and semi-tandem balance trials, UI-PRMD
+standing straight-leg raises (`m06`) and UI-PRMD shoulder abduction (`m07`) have cloud silver workflows and a separate
 measurement gold workflow. The existing sit-to-stand gold and training contracts
 remain separate.
 
@@ -300,6 +300,10 @@ remain separate.
 python -m a2.infra.scripts.exercise_data --batch mobility-20261128-v1
 # Run four silver workflows in AWS, then measurement gold; no training is started.
 python -m a2.infra.scripts.exercise_run --batch mobility-20261128-v1
+# Only some exercises (here a new one): gold covers just those, under its own run ID
+# (exercise-gold-<batch>-<exercises>), so an accepted all-exercise gold is never reused.
+python -m a2.infra.scripts.exercise_data --batch mobility-20261129-v1 --exercise shoulder_abduction
+python -m a2.infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise shoulder_abduction
 ```
 
 `exercise_data` downloads the three KINECAL movement sets from PhysioNet, checks
@@ -307,7 +311,7 @@ every frame against its listed size and MD5 ETag, and archives the original fram
 register and inventory per exercise. All four register cohorts are included.
 For UI-PRMD it uses the already-downloaded segmented Kinect export at
 `a2/data/sample-raw-data/UI-PRMD/Segmented` (override with `--ui-prmd-root`), selecting
-only paired `m06` positions/angles. Its centimetre scale is checked from median
+only the exercise's own paired positions/angles (`m06` or `m07`, from `exercise_sources.py`). Its centimetre scale is checked from median
 bone lengths and recorded explicitly; the unit must not be assumed from the paper.
 
 Bronze batches are `raw/datasets/<exercise>/<batch>/source.zip` and `source.json`,

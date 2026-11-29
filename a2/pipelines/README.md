@@ -45,7 +45,8 @@ python -m a2.pipelines.clinical "C:/datasets/UI-PRMD/Unsegmented" --no-segmented
 ```
 
 The `clinical` command selects UI-PRMD, with sit-to-stand (`m05`) selected by default.
-Use `--exercise standing_straight_leg_raise` to select `m06` instead.
+Use `--exercise standing_straight_leg_raise` to select `m06`, or `--exercise shoulder_abduction`
+to select `m07` (one arm raised out to the side), instead.
 This is a dataset directory, not an arbitrary joint-data file: the adapter needs
 paired `Kinect/Positions` and `Kinect/Angles` files. Add future datasets as new
 adapters, then register their selection in `clinical.py`; keep their source
@@ -162,6 +163,21 @@ export's scale before using it: the repository's existing export uses centimetre
 and therefore retains the historical `cm` default. Use `--source-unit cm` only for
 a centimetre export. Positions and local rotations are reconstructed through the
 existing Brekel kinematics and normalized to hip-centred MediaPipe axes in metres.
+
+### UI-PRMD shoulder abduction
+
+`m07` is read the same way from the same segmented archives: 10 people, each with
+10 correct and 10 incorrect single-arm raises, one repetition per file. The
+repository's export is centimetre-sized (shoulders about 0.33 m apart with `cm`),
+so pass `--source-unit cm`:
+
+```powershell
+python -m a2.pipelines.clinical "a2/data/sample-raw-data/UI-PRMD/Segmented" --exercise shoulder_abduction --segmented --source-unit cm --output "a2/data/sample-clean-data"
+```
+
+This writes `ui_prmd_shoulder_abduction`. People do not all use the same arm
+(s01 raises the right arm, s10 the left), so later feature code must find the
+moving arm per repetition.
 
 The current gold feature builder and trained form models remain specific to
 sit-to-stand. Gold skips these registered new exercises, including labelled `m06`

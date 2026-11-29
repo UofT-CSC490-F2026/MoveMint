@@ -20,6 +20,8 @@ from a2.pipelines.shared.exercise_sources import EXERCISE_SOURCES
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--batch", required=True)
+    parser.add_argument("--exercise", nargs="+", choices=tuple(EXERCISE_SOURCES), default=list(EXERCISE_SOURCES),
+                        help="Exercises to run (default: all); gold then covers only these")
     parser.add_argument("--environment", choices=("dev", "prod"), default="dev")
     parser.add_argument("--report", type=Path, default=PROJECT_ROOT / "a2/infra/.requests/exercise-runs.json")
     args = parser.parse_args(argv)
@@ -39,7 +41,7 @@ def main(argv=None):
                         return execution["executionArn"]
             return start(sfn, workflow_settings(dataset, args.environment), request)
         runs = {}
-        for exercise in EXERCISE_SOURCES:
+        for exercise in args.exercise:
             run_id = f"{args.batch}-{exercise}"
             runs[run_id] = exercise
             if accepted_dataset(s3, storage, run_id) == exercise:
@@ -76,7 +78,9 @@ def main(argv=None):
                 checked += 1
                 time.sleep(10)
         wait_for(runs)
-        gold_id = f"exercise-gold-{args.batch}"
+        selected = sorted(set(args.exercise))
+        gold_id = (f"exercise-gold-{args.batch}" if selected == sorted(EXERCISE_SOURCES)
+                   else f"exercise-gold-{args.batch}-" + "-".join(selected))
         if accepted_dataset(s3, storage, gold_id) != "exercise_gold":
             request = prepare_gold(s3, storage, gold_id, list(runs), dataset="exercise_gold")
             report["executions"][gold_id] = launch("exercise_gold", gold_id, request)

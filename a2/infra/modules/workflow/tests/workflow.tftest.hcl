@@ -56,6 +56,7 @@ run "each_stage_writes_only_its_own_objects" {
       "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/kinecal_tandem_stance/*",
       "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/kinecal_semi_tandem_stance/*",
       "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/ui_prmd_standing_straight_leg_raise/*",
+      "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/ui_prmd_shoulder_abduction/*",
       "arn:aws:s3:::movemint-dev-cleaned-x/runs/*/attempts/*/processed.json",
     ]
     error_message = "Process may write only its tables, inference reference and receipt."
