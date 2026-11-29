@@ -39,6 +39,7 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual(options["movement_reference"], "person_relative")
         self.assertEqual(options["synthetic_path"], DEFAULT_RECIPE["synthetic_path"])
         self.assertEqual(options["synthetic_weight"], 0.3)
+        self.assertIsNone(options["gate_config"])
         self.assertTrue(DEFAULT_RECIPE["synthetic_path"].exists())
 
     def test_cli_can_train_on_real_reps_only(self):

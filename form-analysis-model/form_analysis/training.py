@@ -19,7 +19,7 @@ from .data import (
     relative_movement_frame,
 )
 from .estimators import MODEL_NAMES, fit_estimator, validate_synthetic_weight
-from .evaluation import metrics, predictions, source_metrics
+from .evaluation import gate_diagnostics, metrics, predictions, source_metrics
 from .model import FormModel
 from .paths import DEFAULT_MANIFEST, DEFAULT_SYNTHETIC_PATH
 from .reporting import write_training_outputs
@@ -39,7 +39,7 @@ def cross_validate(
     synthetic_weight: float | None = None,
     fit_assumed_normal: bool = False,
     model_names: tuple[str, ...] = MODEL_NAMES,
-    gate_config: GateConfig | None = GateConfig(),
+    gate_config: GateConfig | None = None,
 ) -> tuple[dict[str, pd.DataFrame], list[dict]]:
     """Fit on fold-local real/synthetic reps and score only real held-out reps."""
     results = {name: [] for name in model_names}
@@ -212,7 +212,7 @@ def train(
     model_name: str | None = None,
     movement_reference: str = "person_relative",
     feature_set: str = "form",
-    gate_config: GateConfig | None = GateConfig(),
+    gate_config: GateConfig | None = None,
 ) -> dict:
     """Train a candidate with optional training-only synthetic faults.
 
@@ -292,6 +292,10 @@ def train(
         "features": list(features), "model_input_version": model.model_input_version,
         "movement_reference": model.movement_reference,
         "acceptance_gate": None if gate is None else gate.summary(),
+        "gate_diagnostics_cv": {name: {str(source): gate_diagnostics(group)
+                                      for source, group in frame.groupby("source_dataset")}
+                                for name, frame in cv.items()},
+        "gate_diagnostics_test": {str(source): gate_diagnostics(group) for source, group in tested.groupby("source_dataset")},
         "classifier_only_cv": {name: source_metrics(frame.drop(columns="predicted_correct"))
                                for name, frame in cv.items()},
         "classifier_only_test": source_metrics(tested.drop(columns="predicted_correct")),
@@ -331,7 +335,7 @@ def train(
         "final_training_participants": sorted(fitting.participant_id.unique().tolist()),
         "test_participants": sorted(test.participant_id.unique().tolist()),
         "caveats": [
-            "Acceptance-gate defaults are prototype tolerances, not validated safety guarantees. Distance thresholds use training-only leave-participant-out scores; test data never calibrates the gate.",
+            "Acceptance-gate defaults are prototype tolerances, not validated safety guarantees. Gate metrics describe referrals before heuristic resolution, not confirmed form errors. Test data never calibrates the gate.",
             "Ten young UI-PRMD subjects, deliberately incorrect Kinect reps; webcam and senior transfer is unproven.",
             "References are chosen from labels as a stand-in for a supervised setup session; the app does not check its three reference reps.",
             "Participants with at most three eligible reps supply calibration only and receive no evaluation score.",

@@ -9,63 +9,105 @@ these classifiers and optional GPT feedback; see [demo setup](../a2/demo/README.
 
 ## Range-and-distance acceptance gate
 
-New training runs enable an acceptance gate in addition to the classifier. A rep
-is accepted as correct only if its classifier score passes, its observed features
-pass robust range limits, and its feature combination has nearby good references.
-The gate uses the artifact's complete input list, including all inputs with
-`--features movement`; it does not hard-code the five original form features.
-It also supports a 32-feature input list without changes to the gate.
+In live **heuristic mode**, an ungated classifier such as v4 now automatically
+uses a personal baseline gate when three approved, usable reference reps exist
+for the same participant and camera view. Both fast live assessment and uploaded
+sessions use it. No classifier retraining or artifact replacement is required;
+restart the backend to load this code. Without an approved baseline, the existing
+heuristic-without-baseline path remains in use. Explicit heuristic-only mode
+continues to skip the classifier and gate. LLM mode retains its existing behavior.
 
-For a gold run containing `movement_features.parquet`, train a new artifact with:
+This personal gate compares the selected measurements with the three reference
+reps, expanding ranges by three robust scales with the noise floors described
+below. Its distance cutoff is also three scales. These are broad prototype
+tolerances, not thresholds statistically calibrated from three observations.
+Gate referrals reach the existing heuristic before counting; they do not alone
+establish a form error. Per-rep `acceptance_gate.source: personal_baseline` and
+`enabled: true` identify activation. `FORM_BASELINE_GATE_ENABLED=false` disables
+automatic personal gating if needed. Artifacts already containing a population
+gate retain that gate instead of receiving a second personal gate.
 
-```powershell
-form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --gold-run PATH_TO_MOVEMENT_GOLD --features movement --output form-analysis-model/artifacts/movement-gated
+The offline population gate is **experimental and opt-in** in both the Python training API and CLI.
+The demo default remains `kinecal-v4`; ordinary retraining does not enable a gate.
+The previous full-feature gate rejected most normal webcam reps. Its functional
+tests did not establish useful performance on webcam or older-adult movement.
+
+The revised gate defaults to a subset of the classifier inputs: knee ROM ratio,
+trunk lean delta, knee asymmetry delta, and standing knee angle when available.
+The classifier's feature list and weights are independent of that choice.
+Override the subset with `--gate-features NAME ...`.
+
+Prototype noise floors are 0.1 for ROM ratio and 5 degrees for the angular inputs.
+They set minimum range margins and scale floors, replacing microscopic numerical
+tolerances. These values have **not** been estimated from approved webcam data.
+Supply `--gate-noise-floors tolerances.json` to override them, for example:
+
+```json
+{"knee_rom_ratio_to_baseline": 0.15, "trunk_lean_delta_deg": 7.0}
 ```
 
-Existing artifacts retain their original behavior and require retraining to gain
-the gate. The app must be configured to load the resulting `model.joblib`.
-`--no-acceptance-gate` provides a classifier-only training baseline.
+Limits use the good-reference 1st/99th percentiles plus the larger of the noise
+floor and 0.5 IQR. Nearly constant features are excluded from multivariate
+distance; a known noise floor still permits a broad range check. Features with
+fewer than five observations are excluded. Unsupported measurements are reported
+without automatically rejecting a rep. Missing measurements are never imputed
+into support; inadequate coverage produces `status: unavailable`, not evidence
+of a specific form mistake.
 
-The gate fits only real correct fitting reps; synthetic reps and incorrect reps
-cannot expand its acceptance region. Cohort `assumed_normal` reps are excluded
-unless `--gate-include-assumed-normal` is supplied (and the training recipe fits
-them). Reports record reference label counts and features without training data.
-At most 64 reps per participant are retained, selected deterministically.
+Distance uses shared observed coordinates and neighbours from distinct people.
+Initial cutoffs use training-only leave-participant-out distances. The gate uses
+real correct fitting reps only, excluding synthetic and assumed-normal examples
+by default. Each participant supplies at most 64 reference reps.
 
-Each feature's default limits are its good-reference 1st and 99th percentiles,
-expanded by 0.5 IQR on each side (`--gate-range-margin`). Features are centered
-on the median and scaled by IQR, with a small numerical floor for constant
-features. Distance is root mean squared scaled difference on jointly observed
-features. The score is the second nearest distinct participant's closest rep
-(`--gate-neighbours`); the same participant never supplies both neighbours.
-When fewer reference participants exist, the effective neighbour count is reduced
-to allow training-only leave-participant-out threshold calibration. One or zero
-good-reference participants cannot calibrate the gate and cause it to defer.
+To experiment during classifier training, explicitly add `--acceptance-gate`:
 
-The distance cutoff is the 95th percentile of training-only leave-participant-out
-good-reference distances, multiplied by 1.25, with a numerical floor of 0.25
-scaled units. `--gate-distance-quantile` and `--gate-distance-margin` adjust this.
-These are prototype defaults, not thresholds optimized or validated for safety.
-Every outer CV fold fits its own gate; frozen test participants never affect it.
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --gold-run PATH_TO_MOVEMENT_GOLD --features movement --acceptance-gate --output form-analysis-model/artifacts/experimental-gated
+```
 
-Missing features are never imputed into support. At least 80% of trained features
-must be observed in a query and each eligible neighbour pair
-(`--gate-minimum-coverage`). A measurement observed at inference but entirely
-absent from good-reference training causes review rather than extrapolation.
-Constant features remain checked. The gate cannot detect unusual motion that
-produces ordinary values across every measured feature.
+For a controlled v4 comparison, **keep the existing classifier frozen** and use
+the new calibration command instead. Prepare a gold run containing approved
+normal webcam reps from several people, canonical labels and participant splits.
+Expanded classifiers need a matching-version movement sidecar. Each participant
+needs three usable reference reps plus separate scored reps. Reserve entire
+`train_pool` participants for budget calibration, different participants for gate
+fitting, and independent `test` participants for evaluation. Do not label webcam
+reps correct using this classifier's own predictions. Use new participants or
+sessions for evaluating transfer; an old classifier may already have seen its
+original training participants.
 
-Both prediction paths preserve `probability_correct` and expose
-`classifier_predicted_correct` plus `acceptance_gate` diagnostics: pass/fail,
-reasons, out-of-range/unsupported/missing features, coverage, distance and cutoff.
-`predicted_correct` now reflects the combined decision for gated models;
-`needs_review` becomes true on a veto, which reaches the existing heuristic path.
-A veto alone does not create joint-error attribution or a specific correction.
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/calibrate_gate.py `
+  --model form-analysis-model/artifacts/kinecal-v4/model.joblib `
+  --gold-run PATH_TO_APPROVED_WEBCAM_GOLD `
+  --calibration-participants webcam:person-a webcam:person-b `
+  --referral-budget 0.10 `
+  --output form-analysis-model/artifacts/v4-gate-calibrated
+```
 
-CV/test metrics and CSV predictions use the combined decision. Reports also
-retain `classifier_only_cv`, `classifier_only_test`, gate rejection rates and
-incorrect acceptance rates, so the extra heuristic referrals can be compared with
-the classifier alone. ROC AUC continues to describe the original classifier score.
+The command excludes calibration people from gate fitting, then expands the joint
+range/distance limits to meet the empirical additional-referral budget on approved
+normal calibration reps that the classifier accepts. It refuses insufficient
+coverage instead of silently widening around missing data. Classifier weights,
+imputation and probabilities are preserved. Test data never tunes the limits.
+A 10% calibration budget is not a guarantee of 10% on new users.
+
+The immutable output contains `model.joblib`, `report.json`, `calibration.csv`,
+and `test.csv` when test rows exist. Inspect `gate_diagnostics_test` (and
+`gate_diagnostics_cv` for training): range-only, distance-only, combined and
+unavailable counts, reasons, normal out-of-range feature counts, and additional
+normal referrals. Classifier-only metrics are retained for direct comparison.
+Gate metrics describe **referrals before heuristic review**, not confirmed errors.
+Compare webcam referrals and real/synthetic extreme-error detection before
+selecting a candidate. Existing gate artifacts must be rebuilt to get new scales
+and feature selection. This command never changes the demo model path.
+
+Predictions preserve `probability_correct` and `classifier_predicted_correct`.
+A gate-only referral sets `heuristic_review_required` and a pending review status.
+In heuristic mode, heuristic results resolve the final verdict: normal movement
+can count, while a confirmed mistake remains uncounted. Pending or unavailable
+review remains unassessed in the frontend and does not become a cached incorrect
+attempt. LLM mode does not silently accept an unresolved heuristic referral.
 
 ## Package organization
 

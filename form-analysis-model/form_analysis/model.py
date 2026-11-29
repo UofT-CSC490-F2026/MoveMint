@@ -80,13 +80,16 @@ class FormModel:
         probability = float(self.estimator.predict_proba(frame)[0, 1])
         classifier_correct = probability >= self.threshold
         gate = self.acceptance_gate
-        if gate is not None and gate.features != tuple(features):
-            raise ValueError("acceptance gate features do not match model inputs")
-        gate_result = (gate.assess(values[0]) if gate is not None else
+        if gate is not None and not set(gate.features) <= set(features):
+            raise ValueError("acceptance gate features must be a subset of model inputs")
+        gate_result = (gate.assess([scored.get(f) for f in gate.features]) if gate is not None else
                        {"enabled": False, "passed": None, "reasons": []})
         correct = classifier_correct and (gate is None or gate_result["passed"])
         decision = {"classifier_predicted_correct": bool(classifier_correct),
-                    "acceptance_gate": gate_result}
+                    "acceptance_gate": gate_result,
+                    "heuristic_review_required": bool(classifier_correct and gate is not None and not gate_result["passed"])}
+        if decision["heuristic_review_required"]:
+            decision["heuristic_review_status"] = "pending"
         if classification_only:
             return {"status": "assessed", "predicted_correct": bool(correct),
                     "probability_correct": probability, "threshold": self.threshold,
