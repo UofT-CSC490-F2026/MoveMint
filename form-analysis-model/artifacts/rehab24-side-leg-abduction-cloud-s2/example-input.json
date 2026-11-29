@@ -1,0 +1,41 @@
+{
+  "participant_id": "rehab24:3",
+  "rep": {
+    "recording_id": "rehab24:PM_027:camera17",
+    "rep_index": 0,
+    "leg_peak_abduction_deg": 39.49236297607422,
+    "leg_knee_min_deg": 148.0875244140625,
+    "leg_forward_deg": 7.169651508331299,
+    "leg_hip_hike_norm": 0.13749058544635773,
+    "leg_trunk_side_lean_deg": 9.334050178527832
+  },
+  "references": [
+    {
+      "recording_id": "rehab24:PM_027:camera17",
+      "rep_index": 5,
+      "leg_peak_abduction_deg": 43.316078186035156,
+      "leg_knee_min_deg": 150.0271759033203,
+      "leg_forward_deg": 9.414878845214844,
+      "leg_hip_hike_norm": 0.14656458795070648,
+      "leg_trunk_side_lean_deg": 15.812535285949707
+    },
+    {
+      "recording_id": "rehab24:PM_027:camera17",
+      "rep_index": 6,
+      "leg_peak_abduction_deg": 44.294620513916016,
+      "leg_knee_min_deg": 144.66221618652344,
+      "leg_forward_deg": 9.510354042053223,
+      "leg_hip_hike_norm": 0.1327652782201767,
+      "leg_trunk_side_lean_deg": 13.592848777770996
+    },
+    {
+      "recording_id": "rehab24:PM_027:camera17",
+      "rep_index": 8,
+      "leg_peak_abduction_deg": 45.60855484008789,
+      "leg_knee_min_deg": 149.20701599121094,
+      "leg_forward_deg": 7.207781791687012,
+      "leg_hip_hike_norm": 0.14254319667816162,
+      "leg_trunk_side_lean_deg": 12.353363990783691
+    }
+  ]
+}

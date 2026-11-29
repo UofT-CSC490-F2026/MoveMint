@@ -1,0 +1,8 @@
+participant_id,cv_fold,real_correct,false_alarms,real_incorrect,caught
+rehab24:1,0,6,2,10,9
+rehab24:2,1,8,0,9,8
+rehab24:4,2,8,2,10,9
+rehab24:6,3,8,2,9,7
+rehab24:7,4,16,8,1,1
+rehab24:8,5,11,1,9,5
+rehab24:9,6,10,2,10,7

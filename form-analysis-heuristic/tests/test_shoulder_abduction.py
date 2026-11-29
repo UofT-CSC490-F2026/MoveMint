@@ -141,3 +141,37 @@ def test_tolerances():
     for changes in ({"elbow_scale_deg": 0}, {"minimum_axis_alignment": 2}, {"minimum_abduction_deg": float("nan")}):
         with pytest.raises(ValueError):
             Tolerances(**changes)
+
+
+def mirrored(frames):
+    from data_pipeline.shared.mirror import mirror_world_landmarks
+    result = []
+    for f in frames:
+        points = [{"joint_id": i, **dict(zip(("x", "y", "z", "visibility", "presence"), p))}
+                  for i, p in enumerate(f["world"])]
+        world = [[p[k] for k in ("x", "y", "z", "visibility", "presence")]
+                 for p in mirror_world_landmarks(points)]
+        result.append({**f, "world": world})
+    return result
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize("view", ["front", "side", "oblique", None])
+@pytest.mark.parametrize("faults", [{}, {"peak": 35}, {"elbow_bend": 40}, {"plane": 50},
+                                   {"plane": -50}, {"hike": .08}, {"lean": 20}, {"lean": -20},
+                                   {"peak": 35, "elbow_bend": 30, "plane": 40, "hike": .05, "lean": 15}])
+def test_mirror_preserves_raw_scores_personalization_and_cue(side, view, faults):
+    frames, calibration = cycle(side=side, **faults), standing()
+    a = measure(frames, calibration, view, score_limit=None)
+    b = measure(mirrored(frames), mirrored(calibration), view, score_limit=None)
+    assert b == pytest.approx(a, abs=1e-6)
+    p = payload(frames, view=view)
+    reflected = {**p, "frames": mirrored(p["frames"])}
+    reference = payload(cycle(peak=60, side=side), view=view)
+    mirrored_reference = {**reference, "frames": mirrored(reference["frames"])}
+    engines = [FeedbackEngine(choose=lambda options: options[0]) for _ in range(2)]
+    baselines = [e.baseline_profile([(r, rep(i)) for i in range(3)])
+                 for e, r in zip(engines, (reference, mirrored_reference))]
+    assert baselines[1] == baselines[0]
+    results = [e.evaluate(r, rep(), baseline=baseline) for e, r, baseline in zip(engines, (p, reflected), baselines)]
+    assert results[1] == results[0]
