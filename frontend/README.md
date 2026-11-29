@@ -53,10 +53,11 @@ below), so you can tell at a glance who you are.
 | Walter | `dev-walter` | Patient (Sam's) | Today |
 | Ruth | `dev-ruth` | Patient (Priya's) | Today |
 | Jordan | `dev-jordan jordan@clinic.example` | Invited clinician, not joined yet | The invitation: "Lee invited you to join…" |
+| Anyone else | any unlisted name, e.g. `dev-new` | No account | The patient "Enter your code" screen (try `DEMO2026`) |
+| Someone you invite | `dev-<name> <the invited email>` | Invited clinician or head | The invitation for that email |
 
-Lee's sign-in is `dev-clinician`, not `dev-lee` (it was named before the clinic existed). A name that isn't
-listed (e.g. `dev-lee`, `dev-new`) is someone with no account: the patient "Enter your code" screen
-(try `DEMO2026`).
+Lee's sign-in is `dev-clinician`, not `dev-lee` (it was named before the clinic existed), so `dev-lee` is
+"anyone else".
 
 ### Things to try
 
@@ -79,8 +80,19 @@ Some of these change the data (removing Sam, accepting invitations). `python -m 
 what's missing but doesn't undo changes; for a clean start, drop and recreate the `movemint` database, then run
 the migrations and the seed again.
 
-Without a backend, mock mode has the same clinic: sign in as `lee@example.com` (head) or `margaret@example.com`,
-and accept Jordan's invitation at `/clinician-invite` with `jordan@example.com`. Any 6 digits work as the code.
+### Without a backend (mock mode)
+
+`npm run dev` with no `.env.local` (or `VITE_USE_MOCKS` unset). Data lives in the browser tab: open a new tab to
+start over. Any 6 digits work as the email code.
+
+| Person | Sign in with | Role |
+|---|---|---|
+| Lee | `lee@example.com` | Head; every mock patient's main clinician |
+| Margaret | `margaret@example.com` | Patient |
+| Jordan | `jordan@example.com`, at `/clinician-invite` | Invited clinician: makes an account and accepts |
+| Anyone else | any other email, at `/clinician-invite` | No invitation found |
+
+Sam and Priya are in Lee's clinic (Team page, care teams), but mock mode can't sign in as them.
 
 ## Mock data vs. the real backend
 
