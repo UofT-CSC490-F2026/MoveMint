@@ -67,7 +67,10 @@ function StepsPanel({ steps, title, step }) {
   );
 }
 
-/** A heading and a row of small cards, each a question and what to do (a link, usually). Falsy items are skipped. */
+/**
+ * A heading and a row of small cards, each a question and what to do (a link, usually), with an optional icon
+ * beside the question (decoration: the words carry the meaning). Falsy items are skipped.
+ */
 export function LinkCards({ id, heading, items }) {
   const cards = items.filter(Boolean);
   return (
@@ -76,10 +79,17 @@ export function LinkCards({ id, heading, items }) {
         {heading}
       </h2>
       <ul className={`grid gap-4 sm:grid-cols-2 ${cards.length === 3 ? "lg:grid-cols-3" : ""}`}>
-        {cards.map(({ question, action }) => (
-          <li key={question} className="flex flex-col gap-2 rounded-control border-2 border-ink/15 bg-ground-deep/50 p-5">
-            <p className="text-lead font-bold [text-wrap:balance]">{question}</p>
-            <p className="text-body [text-wrap:pretty]">{action}</p>
+        {cards.map(({ question, action, Icon }) => (
+          <li key={question} className="flex gap-4 rounded-control border-2 border-ink/15 bg-ground-deep/50 p-5">
+            {Icon && (
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-mint text-ground">
+                <Icon className="size-7" />
+              </span>
+            )}
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="text-lead font-bold [text-wrap:balance]">{question}</p>
+              <p className="text-body [text-wrap:pretty]">{action}</p>
+            </div>
           </li>
         ))}
       </ul>

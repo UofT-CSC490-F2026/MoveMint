@@ -6,6 +6,7 @@ import { AuthFailure } from "../auth/providers.js";
 import { AlertEmailSection, NameSection } from "../components/AccountSettings.jsx";
 import Button from "../components/Button.jsx";
 import { HeadingLevel } from "../components/Heading.jsx";
+import { HelpIcon, MailIcon, PeopleIcon, TeamIcon } from "../components/Icons.jsx";
 import StepLayout, { LINK, LinkCards } from "../components/StepLayout.jsx";
 import TextField, { FormError } from "../components/TextField.jsx";
 import { TimeZoneSection } from "./Settings.jsx";
@@ -89,6 +90,7 @@ function InviteLinks() {
       items={[
         {
           question: "Not a clinician?",
+          Icon: PeopleIcon,
           action: (
             <>
               Patients sign in on the{" "}
@@ -101,11 +103,13 @@ function InviteLinks() {
         },
         {
           question: "No invitation email?",
+          Icon: MailIcon,
           action: "Look in your junk or spam mail. Still nothing? Ask the head of your clinic to send you one.",
         },
         // Clinics aren't self-service: we set each one up by hand, so a new clinic writes to us first.
         {
           question: "Want MoveMint for your clinic?",
+          Icon: TeamIcon,
           action: (
             <>
               Email us and we will set it up for you:
@@ -117,6 +121,7 @@ function InviteLinks() {
         },
         {
           question: "Trouble with the code?",
+          Icon: HelpIcon,
           action: (
             <Link to="/help" state={{ from: "/clinician-invite" }} className={LINK}>
               See help with signing in

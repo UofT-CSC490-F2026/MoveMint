@@ -98,6 +98,16 @@ export function TicketIcon(props) {
   );
 }
 
+export function MailIcon(props) {
+  // an envelope: a code or an invitation sent by email
+  return (
+    <svg {...base} {...props}>
+      <rect x="3" y="7" width="26" height="18" rx="3" />
+      <path d="M4 9l12 9 12-9" />
+    </svg>
+  );
+}
+
 // Safety check items
 
 export function ClearSpaceIcon(props) {

@@ -74,13 +74,13 @@ describe("mock mode", () => {
     await user.click(screen.getByRole("button", { name: "Send a new code" }));
     expect(await screen.findByText(/We sent a new code to margaret@example.com/, {}, { timeout: 5000 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Use a different email" }));
-    expect(await heading("Sign in")).toBeInTheDocument();
+    expect(await heading("Welcome back")).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toHaveValue("margaret@example.com");
   });
 
   it("the old forgot-password address goes to Sign in", async () => {
     await start("/forgot-password");
-    expect(await heading("Sign in")).toBeInTheDocument();
+    expect(await heading("Welcome back")).toBeInTheDocument();
   });
 
   it("new patient joins in 5 steps, with no password, and lands on Today", async () => {

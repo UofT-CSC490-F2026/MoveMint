@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { HelpIcon, PeopleIcon, ProgressIcon, SettingsIcon, TeamIcon, TicketIcon, TodayIcon } from "./Icons.jsx";
 import Logo from "./Logo.jsx";
@@ -21,6 +21,9 @@ const NAVS = {
 };
 // Heads of a clinic also manage its team.
 NAVS.head = [...NAVS.clinician.slice(0, 2), { to: "/clinician/team", label: "Team", Icon: TeamIcon }, ...NAVS.clinician.slice(2)];
+
+// Where the logo and name lead when signed in: each audience's home page.
+const HOMES = { patient: "/", clinician: "/clinician/patients", head: "/clinician/patients" };
 
 function Wordmark({ compact = false }) {
   return (
@@ -160,7 +163,17 @@ export default function AppShell({ children, nav = "patient" }) {
         {!fullScreen && (
           <header className="on-mint bg-mint text-ground print:hidden">
             <div className={`mx-auto flex ${clinician ? "h-16" : "h-24"} w-full ${width} items-center justify-between gap-6 px-6 sm:px-10`}>
-              <Wordmark compact={clinician} />
+              {nav ? (
+                <Link
+                  to={HOMES[nav]}
+                  aria-label="MoveMint home"
+                  className="-mx-2 rounded-control px-2 py-1 text-ground no-underline hover:bg-mint-deep"
+                >
+                  <Wordmark compact={clinician} />
+                </Link>
+              ) : (
+                <Wordmark compact={clinician} />
+              )}
               <div className="flex items-center gap-4">
                 {items && <TopNav items={items} compact={clinician} />}
                 {/* Short phone-width screens (e.g. 200% zoom on a laptop) push the bottom bar into the page flow,

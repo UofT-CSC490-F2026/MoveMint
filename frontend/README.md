@@ -34,7 +34,7 @@ NOTIFY_MODE=log uvicorn backend.app.main:app --reload --port 8000
 **Each time you switch person** (second terminal, any folder in the repo):
 
 ```bash
-sh frontend/scripts/dev-as.sh dev-sam      
+sh frontend/scripts/dev-as.sh dev-margaret      
 cd frontend && npm run dev                
 ```
 

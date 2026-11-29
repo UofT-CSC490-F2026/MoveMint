@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { AuthFailure } from "../auth/providers.js";
 import Button from "../components/Button.jsx";
+import { HelpIcon, MailIcon, TeamIcon, TicketIcon } from "../components/Icons.jsx";
 import StepLayout, { LINK, LinkCards } from "../components/StepLayout.jsx";
 import TextField, { FormError, Notice } from "../components/TextField.jsx";
 import { hasInvite } from "../lib/invite.js";
@@ -91,8 +92,9 @@ export default function SignIn() {
     <StepLayout steps={STEPS} title="Signing in takes 2 steps" step={devMode ? null : 1} below={<OtherWaysIn canSignUp={auth.canSignUp} />}>
       <form onSubmit={submit} noValidate aria-labelledby="sign-in-heading" className="flex flex-col gap-6 md:gap-8">
         <header>
+          {/* Not "Sign in": that's the button's job, and the same words on both read as two of one control. */}
           <h1 id="sign-in-heading" className="text-display font-bold tracking-[-0.02em]">
-            Sign in
+            Welcome back
           </h1>
           {!devMode && (
             <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
@@ -123,6 +125,7 @@ export default function SignIn() {
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <Button type="submit" size="hero" disabled={busy} className="sm:min-w-[20rem]">
+            {!devMode && <MailIcon className="size-9 shrink-0" />}
             {devMode ? (busy ? "Signing in…" : "Sign in") : busy ? "Sending…" : "Email me a code"}
           </Button>
           <Button to="/welcome" variant="secondary">
@@ -247,6 +250,7 @@ function OtherWaysIn({ canSignUp }) {
   const ways = [
     canSignUp && {
       question: "New to MoveMint?",
+      Icon: TicketIcon,
       action: (
         <Link to="/join" className={link}>
           Start with the code from your care team
@@ -255,6 +259,7 @@ function OtherWaysIn({ canSignUp }) {
     },
     {
       question: "Invited to join a clinic?",
+      Icon: MailIcon,
       action: (
         <Link to="/clinician-invite" className={link}>
           Accept your invitation
@@ -264,6 +269,7 @@ function OtherWaysIn({ canSignUp }) {
     // Clinics aren't self-service: we set each one up by hand, so a new clinic writes to us first.
     {
       question: "Want MoveMint for your clinic?",
+      Icon: TeamIcon,
       action: (
         <>
           Email us and we will set it up for you:
@@ -276,6 +282,7 @@ function OtherWaysIn({ canSignUp }) {
     // Help opens on its "Help signing in" section when it knows it came from here.
     {
       question: "Trouble signing in?",
+      Icon: HelpIcon,
       action: (
         <>
           No email, or the code doesn’t work?{" "}
