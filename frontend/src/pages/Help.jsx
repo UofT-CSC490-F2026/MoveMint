@@ -43,10 +43,11 @@ export default function Help() {
         ["/sign-in", "/clinician-invite"].includes(from) ? <SignInHelp canSignUp={canSignUp} /> : <WelcomeHelp canSignUp={canSignUp} />
       )}
 
-      {/* Patients: what to do if unwell, beside who to call. Signed out: beside text size and colours. */}
-      {/* Items stretch, so the box on the right is as tall as the unwell advice beside it. */}
-      <div className="grid gap-10 lg:grid-cols-2">
-        <UnwellHelp />
+      {/* Patients: what to do if unwell, beside who to call. Items stretch, so both end level. */}
+      {/* Signed out: the unwell advice gets its own row (advice beside the 911 box), and text size and
+          colours a full-width row under it, since it is much taller than the advice and left a gap beside it. */}
+      <div className={`grid gap-10 ${patient ? "lg:grid-cols-2" : ""}`}>
+        <UnwellHelp wide={!patient} />
         {/* No box around it: its own green card stretches to end level with the 911 box on the left. */}
         {patient && <EmergencyContactSection />}
         {/* Signed in, it's in Settings; before that (Welcome, sign-in, the code step) it's here. */}
@@ -105,13 +106,19 @@ export default function Help() {
 }
 
 /** Stop, sit, rest; and when to call 911. The warning box is the strongest thing on the page. */
-function UnwellHelp() {
+/** wide: it has the whole row, so the advice sits beside the 911 box on wide screens. */
+function UnwellHelp({ wide = false }) {
   return (
-    <section aria-labelledby="unwell-heading" className="flex flex-col gap-4">
-      <h2 id="unwell-heading" className="text-title font-bold">
-        If you feel unwell
-      </h2>
-      <p className="text-lead [text-wrap:pretty]">Stop exercising and sit down on your chair. Rest until you feel better.</p>
+    <section
+      aria-labelledby="unwell-heading"
+      className={`grid content-start gap-4 ${wide ? "lg:grid-cols-2 lg:items-start lg:gap-x-10" : ""}`}
+    >
+      <div className="flex flex-col gap-4">
+        <h2 id="unwell-heading" className="text-title font-bold">
+          If you feel unwell
+        </h2>
+        <p className="text-lead [text-wrap:pretty]">Stop exercising and sit down on your chair. Rest until you feel better.</p>
+      </div>
       <div className="rounded-control border-4 border-ink p-6">
         <p className="flex items-center gap-3 text-title font-bold [text-wrap:balance]">
           <AlertIcon className="size-10 shrink-0" />
