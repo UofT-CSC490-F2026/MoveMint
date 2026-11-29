@@ -161,6 +161,12 @@ def make_clinician(db, first_name, cognito_sub=None, role="clinician", clinic=No
     return user
 
 
+def clinic_of(db, user):
+    """The id of the clinic `user` is an active member of."""
+    return db.scalar(select(ClinicMember.clinic_id).where(ClinicMember.user_id == user.id,
+                                                          ClinicMember.removed_at.is_(None)))
+
+
 def assign(db, patient_id, clinician_id, access="full", main=True):
     """Put a clinician on a patient's care team (as main clinician by default). Tests that make a Patient
     row with clinician_id call this too, as access.py keeps the two equal."""

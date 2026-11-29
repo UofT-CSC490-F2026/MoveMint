@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from a2.pipelines.adapters.frontend import ID_PATTERN
 from backend.app.accounts import CODE_ALPHABET, CODE_LENGTH
-from .conftest import make_clinician
+from .conftest import make_clinician, clinic_of
 from backend.app.admin import add_clinician
 from backend.app.models import ReferralCode, User
 from backend.app.seed import CLINICIAN_SUB, DEMO_CODE, MARGARET_SUB, seed
@@ -13,7 +13,7 @@ from backend.app.seed import CLINICIAN_SUB, DEMO_CODE, MARGARET_SUB, seed
 
 @pytest.fixture
 def code(db, clinician):
-    row = ReferralCode(code="ABCD2345", clinician_id=clinician.id,
+    row = ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
                        expires_at=datetime.now(timezone.utc) + timedelta(days=7))
     db.add(row)
     db.commit()
@@ -44,7 +44,7 @@ def test_code_works_once(client, bearer, code):
 
 def test_account_signs_up_once(client, bearer, code, db, clinician):
     assert sign_up(client, bearer).status_code == 201
-    db.add(ReferralCode(code="WXYZ2345", clinician_id=clinician.id,
+    db.add(ReferralCode(code="WXYZ2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
                         expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
     db.commit()
     response = sign_up(client, bearer, code="WXYZ2345")
@@ -53,7 +53,7 @@ def test_account_signs_up_once(client, bearer, code, db, clinician):
 
 @pytest.mark.parametrize("value, error", [("NOPE9999", "invalid_code"), ("OLD23456", "code_expired")])
 def test_bad_codes(client, bearer, db, clinician, value, error):
-    db.add(ReferralCode(code="OLD23456", clinician_id=clinician.id,
+    db.add(ReferralCode(code="OLD23456", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
                         expires_at=datetime.now(timezone.utc) - timedelta(minutes=1)))
     db.commit()
     response = sign_up(client, bearer, code=value)

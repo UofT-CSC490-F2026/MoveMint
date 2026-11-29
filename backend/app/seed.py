@@ -71,7 +71,7 @@ def seed(db):
         details.emergency_contact_phone = "416-555-0142"  # 555-01xx: reserved fictional numbers
         details.emergency_contact_relationship = "Son"
     if db.get(ReferralCode, DEMO_CODE) is None:
-        db.add(ReferralCode(code=DEMO_CODE, clinician_id=clinician.id,
+        db.add(ReferralCode(code=DEMO_CODE, clinician_id=clinician.id, clinic_id=membership(db, clinician).clinic_id,
                             expires_at=datetime.now(timezone.utc) + timedelta(days=365)))
     db.commit()
     return margaret

@@ -237,3 +237,24 @@ def test_a_patient_moving_clinics_by_code_leaves_their_old_care_team(world, as_,
     for person in ("lee", "sam", "hana"):
         assert as_(world[person]).get(f"/api/patients/{ada.id}").status_code == 404
     assert as_(world["bo"]).get(f"/api/patients/{ada.id}").json()["myAccess"] == "full"
+
+
+def test_codes_and_email_invites_belong_to_their_creators_clinic(world, as_, db, app):
+    from .test_invites import FakeSender
+
+    app.state.sender = FakeSender()
+    sam = as_(world["sam"])
+    plain = sam.post("/api/referral-codes", json={}).json()["code"]
+    emailed = sam.post("/api/invites", json={"first_name": "Dee", "email": "dee@example.com"}).json()["code"]
+    sam_clinic = db.scalar(select(models.ClinicMember.clinic_id).where(models.ClinicMember.user_id == world["sam"].id))
+    assert {db.get(models.ReferralCode, c).clinic_id for c in (plain, emailed)} == {sam_clinic}
+
+
+def test_a_code_stops_working_once_its_creator_leaves_the_clinic(world, as_, client, bearer, db):
+    code = as_(world["sam"]).post("/api/referral-codes", json={}).json()["code"]
+    member = db.scalar(select(models.ClinicMember).where(models.ClinicMember.user_id == world["sam"].id))
+    member.removed_at = datetime.now(timezone.utc)
+    db.commit()
+    signed_up = TestClient(client.app, headers=bearer("sub-new")).post(
+        "/api/patients", json={"referral_code": code, "first_name": "Dee", "birth_year": 1948})
+    assert signed_up.status_code == 400 and signed_up.json()["code"] == "code_expired"

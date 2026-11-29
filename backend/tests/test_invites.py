@@ -14,7 +14,7 @@ from backend.app.migrate import handler
 from backend.app.notify import AwsSender, SendError
 from backend.app.sessions import SessionProcessor
 
-from .conftest import TEST_DATABASE_URL, assign, make_clinician
+from .conftest import TEST_DATABASE_URL, assign, make_clinician, clinic_of
 
 
 class FakeSender:
@@ -244,7 +244,7 @@ def test_an_existing_patient_joins_a_new_clinician(app, db, clinician, bearer, m
     db.add(models.Patient(user_id=grace.id, clinician_id=kim.id, status="discharged"))
     db.flush()
     assign(db, grace.id, kim.id)
-    db.add(models.ReferralCode(code="OLDC2345", clinician_id=kim.id, patient_id=grace.id,
+    db.add(models.ReferralCode(code="OLDC2345", clinician_id=kim.id, clinic_id=clinic_of(db, kim), patient_id=grace.id,
                                expires_at=datetime.now(timezone.utc), redeemed_at=datetime.now(timezone.utc)))
     db.commit()
     lee_client = TestClient(app, headers=bearer(clinician.cognito_sub))

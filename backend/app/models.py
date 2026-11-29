@@ -168,9 +168,9 @@ class ReferralCode(Base):
     invite_delivery: Mapped[str | None] = mapped_column(String(16))
     invite_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     invite_sends: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    # The clinic the patient joins by redeeming it: the creator's clinic when the code was made. NULL only
-    # until code creation sets it (build step 6); a later migration then makes it required.
-    clinic_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clinics.id", ondelete="CASCADE"), index=True)
+    # The clinic the patient joins by redeeming it: the creator's clinic when the code was made. The code
+    # stops working if the creator leaves that clinic.
+    clinic_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clinics.id", ondelete="CASCADE"), index=True)
 
 
 class Clinic(Base):

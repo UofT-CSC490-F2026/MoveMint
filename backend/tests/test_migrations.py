@@ -219,3 +219,32 @@ def test_one_open_clinician_invite_per_email(db):
     db.add(ClinicianInvite(clinic_id=clinic.id, first_name="Sam", email="sam@clinic.example", role="head",
                            expires_at=later))
     db.flush()
+
+
+def test_0019_gives_every_code_a_clinic(engine):
+    """A clinician added after 0018 without a clinic (old add-clinician) gets their own, and so do their codes."""
+    from datetime import datetime, timedelta, timezone
+    import uuid
+
+    from alembic import command
+    from sqlalchemy import text
+
+    from .conftest import alembic_config
+
+    with engine.begin() as connection:
+        command.downgrade(alembic_config(connection), "0018")
+    kim = uuid.uuid4()
+    key = kim.hex if engine.dialect.name == "sqlite" else kim
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO users (id, role, first_name) VALUES (:id, 'clinician', 'Kim')"),
+                           {"id": key})
+        connection.execute(text("INSERT INTO referral_codes (code, clinician_id, expires_at) VALUES "
+                                "('KIM23456', :id, :later)"),
+                           {"id": key, "later": datetime.now(timezone.utc) + timedelta(days=1)})
+    migrate(engine, "head")
+    with engine.connect() as connection:
+        member = connection.execute(text("SELECT clinic_id, role FROM clinic_members WHERE user_id = :id"),
+                                    {"id": key}).one()
+        code_clinic = connection.scalar(text("SELECT clinic_id FROM referral_codes WHERE code = 'KIM23456'"))
+        name = connection.scalar(text("SELECT name FROM clinics WHERE id = :id"), {"id": member.clinic_id})
+    assert member.role == "head" and code_clinic == member.clinic_id and name == "Kim's clinic"

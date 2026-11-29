@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from backend.app import models, patient_api
-from .conftest import assign, make_clinician
+from .conftest import assign, make_clinician, clinic_of
 from backend.app.models import Patient, ReferralCode, User
 
 NOW = datetime(2026, 11, 26, 15, 0, tzinfo=timezone.utc)
@@ -15,7 +15,7 @@ NOW = datetime(2026, 11, 26, 15, 0, tzinfo=timezone.utc)
 
 @pytest.fixture
 def code(db, clinician):
-    db.add(ReferralCode(code="YEAR2345", clinician_id=clinician.id, expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
+    db.add(ReferralCode(code="YEAR2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician), expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
     db.commit()
 
 
