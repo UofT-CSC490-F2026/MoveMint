@@ -1,0 +1,173 @@
+{
+  "exercise_id": "side_leg_raise",
+  "input_version": "exercise_measurements_v4",
+  "recipe": {
+    "synthetic_weight": 0.2,
+    "C": 1.0,
+    "reference_reps": 3
+  },
+  "gold": "data/training/side-leg-abduction-v1/gold",
+  "synthetic": "data/training/side-leg-abduction-v1/synthetic-checked.parquet",
+  "sklearn": "1.6.1",
+  "people": 9,
+  "test_people": [
+    "rehab24:1",
+    "rehab24:4",
+    "rehab24:6",
+    "rehab24:8"
+  ],
+  "coefficients_per_sd": {
+    "leg_height_drop_deg": -0.407,
+    "knee_bend_deg": 0.244,
+    "leg_forward_shift_deg": -0.274,
+    "hip_hike_shift": -0.096,
+    "leg_side_lean_shift_deg": 1.2
+  },
+  "cv_leave_one_person_out": {
+    "real_correct": 82,
+    "false_alarms": 22,
+    "real_incorrect": 83,
+    "caught": 67,
+    "synthetic": {
+      "hip_hike": {
+        "n": 156,
+        "caught": 53,
+        "right_cause": 6
+      },
+      "knee_bent": {
+        "n": 159,
+        "caught": 54,
+        "right_cause": 14
+      },
+      "leg_forward": {
+        "n": 116,
+        "caught": 31,
+        "right_cause": 0
+      },
+      "too_low": {
+        "n": 133,
+        "caught": 25,
+        "right_cause": 6
+      },
+      "trunk_lean": {
+        "n": 158,
+        "caught": 122,
+        "right_cause": 113
+      }
+    }
+  },
+  "test": {
+    "real_correct": 33,
+    "false_alarms": 11,
+    "real_incorrect": 38,
+    "caught": 31,
+    "synthetic": {
+      "hip_hike": {
+        "n": 64,
+        "caught": 24,
+        "right_cause": 0
+      },
+      "knee_bent": {
+        "n": 62,
+        "caught": 29,
+        "right_cause": 3
+      },
+      "leg_forward": {
+        "n": 59,
+        "caught": 14,
+        "right_cause": 1
+      },
+      "too_low": {
+        "n": 58,
+        "caught": 13,
+        "right_cause": 3
+      },
+      "trunk_lean": {
+        "n": 66,
+        "caught": 57,
+        "right_cause": 51
+      }
+    }
+  },
+  "data_provenance": {
+    "accepted_silver": {
+      "run_id": "rehab24-v1-20261129-r2",
+      "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/rehab24-v1-20261129-r2/SUCCESS.json",
+      "version_id": "QA4Atq6YG5fyLynuB5iq3dgWJTMjV5VG",
+      "sha256": "4b518c92e82ab172cce8f5cbe125e1424195d8b844f493f276290526901a8598",
+      "size": 2122
+    },
+    "record": {
+      "accepted_attempt": "45dfb6c7-e8aa-4197-b5bb-e25c3164f613",
+      "accepted_output_uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/rehab24-v1-20261129-r2/attempts/45dfb6c7-e8aa-4197-b5bb-e25c3164f613",
+      "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:b4463f53ed4e1893cc41dd09b4bfabd7a314f6b2f756e3ff3c31925991062165",
+      "outputs": {
+        "pose_frames": {
+          "sha256": "0aa55ab42efed05a7e31551c5a2a6783630e0c36281006bfc6d2884d5071eb05",
+          "size": 71652890,
+          "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/rehab24-v1-20261129-r2/attempts/45dfb6c7-e8aa-4197-b5bb-e25c3164f613/rehab24/pose_frames.parquet",
+          "version_id": "iMsRUVslfROiix9TPKNPoTQ2cs1ggZ8g"
+        },
+        "recordings": {
+          "sha256": "e5037d881ccd7ba71edb1c5b8109700fe6ff1cfc644787a003f10548f04bdb3e",
+          "size": 299502,
+          "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/rehab24-v1-20261129-r2/attempts/45dfb6c7-e8aa-4197-b5bb-e25c3164f613/rehab24/recordings.parquet",
+          "version_id": "naz8bfRR2kB1pnBGBEsRDWSPQYbvaCYW"
+        },
+        "rep_annotations": {
+          "sha256": "fd520f2eaa1484aa50e7159725f4bd1dbdd566c9bd2726b7a2991bd49de3368c",
+          "size": 304045,
+          "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/rehab24-v1-20261129-r2/attempts/45dfb6c7-e8aa-4197-b5bb-e25c3164f613/rehab24/rep_annotations.parquet",
+          "version_id": "xM634zWTTt6RBFoV1mpRVioJ2sLolM7m"
+        }
+      },
+      "request": {
+        "dataset": "rehab24",
+        "manifest_sha256": "0eef1da1b559628141ab32e23d43bfa27cbbefe5975cdc969318c4abdf097169",
+        "manifest_uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/uploads/rehab24-v1-20261129-r2/request.json",
+        "manifest_version": "QvMoWTkEHzz2lQXV16yBdwpiDa14gokd",
+        "run_id": "rehab24-v1-20261129-r2"
+      },
+      "schema_version": 1,
+      "status": "SUCCEEDED",
+      "summary": {
+        "correct_reps": 210,
+        "incorrect_reps": 178,
+        "rows": {
+          "pose_frames": 64765,
+          "recordings": 25,
+          "rep_annotations": 388
+        },
+        "source_videos": 25
+      },
+      "verification": {
+        "sha256": "63831ce18f93c8abc95ff519bee22e044947e45bdd79cff818de124e03cb5838",
+        "size": 1688,
+        "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/rehab24-v1-20261129-r2/attempts/45dfb6c7-e8aa-4197-b5bb-e25c3164f613/verified.json",
+        "version_id": "o_X5_LSImHemQCTDyIDsCJ4h4P0TAC5R"
+      }
+    },
+    "training_exercise": "side_leg_raise",
+    "source_dataset": "rehab24"
+  },
+  "training_rows": {
+    "real": 94,
+    "synthetic": 413
+  },
+  "test_rows": {
+    "real": 71,
+    "synthetic": 309
+  },
+  "data_selection": {
+    "real_repetitions": 210,
+    "usable_real_repetitions": 192,
+    "reference_reps_per_person": 3,
+    "evaluated_non_reference_real_repetitions": 165,
+    "excluded_people_without_references": []
+  },
+  "negative_direction_inputs": [
+    "leg_height_drop_deg",
+    "leg_forward_shift_deg",
+    "hip_hike_shift"
+  ]
+}

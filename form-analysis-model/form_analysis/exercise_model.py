@@ -1,4 +1,4 @@
-"""Per-exercise form models for exercises beyond sit to stand (first: shoulder abduction).
+"""Separate per-exercise form models for shoulder and side-leg abduction.
 
 Same recipe as the sit-to-stand default: each rep is compared with the person's 3
 reference reps (the median of each measurement), and a logistic model on those
@@ -6,8 +6,8 @@ person-relative values says whether the rep differs in a way that matters. Real 
 reps train it, plus synthetic faults (data_pipeline/synthetic_arm) at a fixed share of the
 incorrect-class weight. The reported cause is the fault whose input pushed the score up most.
 
-Inputs come from exercise gold (data_pipeline/exercise_gold, feature_set_version
-exercise_measurements_v2). Nothing here imports the sit-to-stand FormModel.
+Shoulder inputs keep the v2 contract; side-leg inputs require exercise gold v4.
+Nothing here imports the sit-to-stand FormModel.
 """
 
 from dataclasses import dataclass, field
@@ -25,6 +25,21 @@ INPUT_VERSION = "exercise_measurements_v2"
 # Per exercise: (input name, gold column, sign). input = sign * (rep - reference median), so a
 # larger input always means "further from the references in the faulty direction".
 RECIPES = {
+    "side_leg_raise": {
+        "inputs": (
+            ("leg_height_drop_deg", "leg_peak_abduction_deg", -1.0),
+            ("knee_bend_deg", "leg_knee_min_deg", -1.0),
+            ("leg_forward_shift_deg", "leg_forward_deg", 1.0),
+            ("hip_hike_shift", "leg_hip_hike_norm", 1.0),
+            ("leg_side_lean_shift_deg", "leg_trunk_side_lean_deg", 1.0),
+        ),
+        "causes": {"leg_height_drop_deg": "too_low", "knee_bend_deg": "knee_bent",
+                   "leg_forward_shift_deg": "leg_forward", "hip_hike_shift": "hip_hike",
+                   "leg_side_lean_shift_deg": "trunk_lean"},
+        "synthetic_weight": 0.2,
+        "C": 1.0,
+        "input_version": "exercise_measurements_v4",
+    },
     "shoulder_abduction": {
         "inputs": (
             ("height_drop_deg", "arm_peak_elevation_deg", -1.0),
@@ -153,6 +168,7 @@ def fit(table, exercise_id, *, synthetic_weight=None, seed=490):
                          ("logistic", LogisticRegression(C=recipe["C"], max_iter=2000, random_state=seed))])
     pipeline.fit(table[list(names)], ~table.label_correct, logistic__sample_weight=sample_weights(table, weight))
     return ExerciseFormModel(exercise_id, names, pipeline,
+                             input_version=recipe.get("input_version", INPUT_VERSION),
                              recipe={"synthetic_weight": weight, "C": recipe["C"], "reference_reps": REFERENCE_REPS})
 
 

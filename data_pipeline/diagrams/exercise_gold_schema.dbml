@@ -1,4 +1,4 @@
-// Gold exercise measurement schema, exercise_v3. Silver tables are unchanged.
+// Gold exercise measurement schema, exercise_v4. Silver tables are unchanged.
 // Trial rows use complete recording bounds and have null rep_index/correctness.
 // These tables are separate from the sit-to-stand training gold contract.
 
@@ -54,6 +54,12 @@ Table GoldMovementFeatures {
   arm_plane_deg float32 [null]
   arm_shoulder_hike_norm float32 [null]
   arm_trunk_side_lean_deg float32 [null]
+  leg_moving_side string [null]
+  leg_peak_abduction_deg float32 [null]
+  leg_knee_min_deg float32 [null]
+  leg_forward_deg float32 [null]
+  leg_hip_hike_norm float32 [null]
+  leg_trunk_side_lean_deg float32 [null]
   feature_set_version string [not null]
   gold_run_id string [not null]
 }

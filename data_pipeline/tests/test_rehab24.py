@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 import csv
 from pathlib import Path
+import math
 from types import SimpleNamespace
 import tempfile
 import unittest
@@ -48,6 +49,10 @@ def detector(model):
                             (23, -.1, 0), (24, .1, 0), (25, -.1, .4), (26, .1, .4),
                             (27, -.1, .8), (28, .1, .8)):
             points[joint].x, points[joint].y = x, y
+        # Supply an actual lateral leg movement so leg-specific gold has a plane to measure.
+        movement = .1 * math.sin(math.pi * timestamp / 2000)
+        points[26].x += movement
+        points[28].x += 2 * movement
         count = 0 if timestamp == 167 else 1
         return SimpleNamespace(pose_landmarks=[points] * count, pose_world_landmarks=[points] * count)
     yield detect

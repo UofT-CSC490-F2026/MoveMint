@@ -1,4 +1,4 @@
-"""Train and check the form model for one non-sit-to-stand exercise (first: shoulder abduction).
+"""Train and check a separate form model for shoulder or side-leg abduction.
 
     python form-analysis-model/train_exercise.py --exercise shoulder_abduction \
         --gold data/gold/<exercise gold run> --synthetic data/synthetic/shoulder-abduction.parquet \
@@ -51,7 +51,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--exercise", choices=tuple(RECIPES), default="shoulder_abduction")
     parser.add_argument("--gold", required=True)
-    parser.add_argument("--synthetic", help="Synthetic reps parquet (data_pipeline.synthetic_arm); omit for real-only")
+    parser.add_argument("--synthetic", help="Synthetic reps parquet (synthetic_arm or synthetic_leg); omit for real-only")
     parser.add_argument("--synthetic-weight", type=float)
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
@@ -80,6 +80,17 @@ def main(argv=None):
               "gold": str(args.gold), "synthetic": args.synthetic, "sklearn": sklearn.__version__,
               "people": int(table.participant_id.nunique()), "test_people": sorted(test_people),
               "coefficients_per_sd": coefficients, "cv_leave_one_person_out": cv_total, "test": test_counts}
+    provenance = Path(args.gold) / "source.json"
+    if provenance.exists():
+        report["data_provenance"] = json.loads(provenance.read_text(encoding="utf-8"))
+    report["training_rows"] = {"real": int((~train.synthetic).sum()), "synthetic": int(train.synthetic.sum())}
+    report["test_rows"] = {"real": int((~test.synthetic).sum()), "synthetic": int(test.synthetic.sum())}
+    real = rows[(rows.exercise_id == args.exercise) & (rows.label_source.fillna("dataset") != "synthetic")]
+    report["data_selection"] = {"real_repetitions": len(real), "usable_real_repetitions": int(real.is_usable.sum()),
+                              "reference_reps_per_person": model.recipe["reference_reps"],
+                              "evaluated_non_reference_real_repetitions": int((~table.synthetic).sum()),
+                              "excluded_people_without_references": sorted(set(real.participant_id) - set(table.participant_id))}
+    report["negative_direction_inputs"] = [name for name, value in coefficients.items() if value < 0]
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     md = [f"# {args.exercise} form model", "",
           f"Logistic on {len(model.inputs)} inputs, each the rep minus the median of the person's "
@@ -89,6 +100,12 @@ def main(argv=None):
     md += lines("Leave one person out (all people)", cv_total)
     if test_counts:
         md += lines("Held-out test people (model fitted on train_pool)", test_counts)
+    if report["negative_direction_inputs"]:
+        md += ["### Interpretation limits", "",
+               "The unconstrained classifier fitted negative coefficients for "
+               + ", ".join(report["negative_direction_inputs"]) + ". These inputs therefore do not follow their "
+               "intended fault direction in the fitted decision rule. Cause names are experimental; "
+               "the synthetic cause counts above measure their limitations. Real data has binary labels only.", ""]
     (output / "report.md").write_text("\n".join(md), encoding="utf-8")
     print("\n".join(md))
     return 0

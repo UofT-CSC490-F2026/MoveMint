@@ -508,6 +508,6 @@ verification. Accepted gold attempts contain
 Each stage publishes through the existing conditional SUCCESS record protocol.
 
 Use `exercise_gold` for Ex1/Ex4. The `gold` and automatic training chain remain
-specific to sit-to-stand. Exercise gold version 3 combines shoulder and moving-arm measurements and
+specific to sit-to-stand. Exercise gold version 4 combines shoulder, moving-arm and moving-leg measurements and
 supports `side_leg_raise`; it preserves dataset correctness labels and groups
 both camera views of a participant into one split. It does not train a classifier.
