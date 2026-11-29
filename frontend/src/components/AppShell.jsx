@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { HelpIcon, PeopleIcon, ProgressIcon, SettingsIcon, TeamIcon, TicketIcon, TodayIcon } from "./Icons.jsx";
 import Logo from "./Logo.jsx";
@@ -143,6 +143,9 @@ export default function AppShell({ children, nav = "patient" }) {
   // Clinicians triage tables on desktops: a wider page and a compact header. Patients keep the large one.
   const clinician = nav === "clinician" || nav === "head";
   const width = clinician ? "max-w-7xl" : "max-w-6xl";
+  // Help tailors itself to the page it was opened from (signed out: Welcome or Sign in) and goes back there.
+  const location = useLocation();
+  const helpFrom = location.pathname === "/help" ? location.state?.from : location.pathname;
   return (
     <FullScreenContext.Provider value={setFullScreen}>
       {/* data-audience lets index.css give clinician screens a lighter focus ring than the patient app. */}
@@ -164,6 +167,7 @@ export default function AppShell({ children, nav = "patient" }) {
                     so Help stays reachable from the header. */}
                 <NavLink
                   to="/help"
+                  state={{ from: helpFrom }}
                   className={[
                     "min-h-14 items-center gap-2 rounded-control px-4 text-lead font-bold text-ground no-underline hover:bg-mint-deep",
                     nav ? "hidden max-lg:[@media(max-height:540px)]:flex" : "flex",

@@ -1,4 +1,4 @@
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import Button from "../components/Button.jsx";
 import DisplaySettings from "../components/DisplaySettings.jsx";
@@ -11,12 +11,14 @@ import ClinicianHelp from "./clinician/ClinicianHelp.jsx";
 /**
  * Open to everyone. Clinicians get their own page (ClinicianHelp), styled like the rest of their screens.
  * Patients and anyone signed out: what to do if unwell and, for patients, who to call (also in Settings, where it's
- * changed from either page). Account choices (text size, reminders, email, sign out) are in Settings; Help points there. Before signing in, text size and
+ * changed from either page). Signed out, it starts with help for the page it was opened from (Welcome or Sign in,
+ * passed as location.state.from by the header's Help link) and goes back there. Account choices (text size, reminders, email, sign out) are in Settings; Help points there. Before signing in, text size and
  * colours are here, since Settings needs an account.
  */
 export default function Help() {
-  const { status, user, signOut } = useAuth();
+  const { status, user, signOut, canSignUp } = useAuth();
   const location = useLocation();
+  const from = SIGNED_OUT_PAGES.includes(location.state?.from) ? location.state.from : "/welcome";
   const signedIn = status === "signedIn";
   const patient = signedIn && user.role === "patient";
 
@@ -32,6 +34,10 @@ export default function Help() {
           </div>
         )}
       </header>
+
+      {!signedIn && status !== "needsCode" && (
+        ["/sign-in", "/clinician-invite"].includes(from) ? <SignInHelp canSignUp={canSignUp} /> : <WelcomeHelp canSignUp={canSignUp} />
+      )}
 
       <section aria-labelledby="unwell-heading" className="flex flex-col gap-4">
         <h2 id="unwell-heading" className="text-title font-bold">
@@ -80,9 +86,87 @@ export default function Help() {
         </section>
       )}
 
-      <Button to={signedIn ? "/" : "/welcome"} variant="secondary" className="self-start">
+      <Button to={signedIn ? "/" : from} variant="secondary" className="self-start">
         {signedIn ? "Back to Today" : "Back"}
       </Button>
+    </section>
+  );
+}
+
+// Signed-out pages the Help page can tailor itself to and go back to.
+const SIGNED_OUT_PAGES = ["/welcome", "/sign-in", "/join", "/clinician-invite"];
+
+/** A short help topic: a bold question and a plain answer. */
+function Topic({ question, children }) {
+  return (
+    <li className="flex flex-col gap-1">
+      <p className="text-lead font-bold [text-wrap:balance]">{question}</p>
+      <p className="text-lead text-ink-soft [text-wrap:pretty]">{children}</p>
+    </li>
+  );
+}
+
+/** Opened from Welcome: how to get in, for people who've used MoveMint and people who haven't. */
+function WelcomeHelp({ canSignUp }) {
+  return (
+    <section aria-labelledby="start-heading" className="flex flex-col gap-6">
+      <h2 id="start-heading" className="text-title font-bold">
+        Getting started
+      </h2>
+      <ul className="flex flex-col gap-6">
+        <Topic question="Used MoveMint before?">
+          Choose <strong className="text-ink">Sign in</strong>. Type your email and we will email you a code with 6
+          numbers. There is no password to remember.
+        </Topic>
+        {canSignUp && (
+          <Topic question="New to MoveMint?">
+            You need the code from your care team. It is on the paper they gave you. If you can’t find it, call your
+            care team and ask for it. Then choose <strong className="text-ink">I have a code</strong>.
+          </Topic>
+        )}
+        <Topic question="Want someone to help?">
+          A family member or friend can sit with you and help you set up. They can use your phone, tablet or computer
+          with you.
+        </Topic>
+      </ul>
+      <Button to="/sign-in" variant="secondary" className="self-start">
+        Go to Sign in
+      </Button>
+    </section>
+  );
+}
+
+/** Opened from Sign in: the email code, and what to do when it doesn't come. */
+function SignInHelp({ canSignUp }) {
+  return (
+    <section aria-labelledby="sign-in-help-heading" className="flex flex-col gap-6">
+      <h2 id="sign-in-help-heading" className="text-title font-bold">
+        Help signing in
+      </h2>
+      <ul className="flex flex-col gap-6">
+        <Topic question="How do I sign in?">
+          Type the email you use for MoveMint. We will email you a code with 6 numbers. Type the code to sign in.
+        </Topic>
+        <Topic question="The code hasn’t come">
+          It can take a minute. Look in your junk or spam mail too. Still nothing? Choose{" "}
+          <strong className="text-ink">Send a new code</strong>, and use the newest email.
+        </Topic>
+        <Topic question="The code doesn’t work">
+          Check that you typed all 6 numbers. If you asked for more than one code, only the newest one works.
+        </Topic>
+        <Topic question="Not sure which email you used?">
+          Try any other email you use. If none of them work, call your care team for help.
+        </Topic>
+      </ul>
+      {canSignUp && (
+        <p className="text-lead [text-wrap:pretty]">
+          Never used MoveMint?{" "}
+          <Link to="/join" className="font-bold text-mint underline">
+            Start with the code from your care team
+          </Link>
+          .
+        </p>
+      )}
     </section>
   );
 }

@@ -3,14 +3,15 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { AuthFailure } from "../auth/providers.js";
 import Button from "../components/Button.jsx";
+import StepLayout, { LINK, LinkCards } from "../components/StepLayout.jsx";
 import TextField, { FormError, Notice } from "../components/TextField.jsx";
 import { hasInvite } from "../lib/invite.js";
 
 export const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
-const BUSINESS_EMAIL = "business@movemint.ca";
-const OFFLINE ="We couldn't reach MoveMint. Check that your internet is on, then try again.";
+export const BUSINESS_EMAIL = "business@movemint.ca";
+const OFFLINE = "We couldn't reach MoveMint. Check that your internet is on, then try again.";
 
 /**
  * Sign in with no password: the email, then the 6-digit code we email to it. Patients and clinicians
@@ -87,74 +88,49 @@ export default function SignIn() {
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-labelledby="sign-in-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
-      <header>
-        <h1 id="sign-in-heading" className="text-display font-bold tracking-[-0.02em]">
-          Sign in
-        </h1>
+    <StepLayout steps={STEPS} title="Signing in takes 2 steps" step={devMode ? null : 1} below={<OtherWaysIn canSignUp={auth.canSignUp} />}>
+      <form onSubmit={submit} noValidate aria-labelledby="sign-in-heading" className="flex flex-col gap-6 md:gap-8">
+        <header>
+          <h1 id="sign-in-heading" className="text-display font-bold tracking-[-0.02em]">
+            Sign in
+          </h1>
+          {!devMode && (
+            <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
+              Type the email you use for MoveMint. We will email you a code with 6 numbers. There is no password to
+              remember.
+            </p>
+          )}
+        </header>
+
+        <Notice>{location.state?.notice}</Notice>
+
         {!devMode && (
-          <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
-            Type the email you use for MoveMint. We will email you a code with 6 numbers. There is no password to
-            remember.
-          </p>
+          <TextField
+            ref={emailRef}
+            label="Email"
+            type="email"
+            inputMode="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            error={errors.email}
+          />
         )}
-      </header>
 
-      <Notice>{location.state?.notice}</Notice>
+        <FormError>{errors.form}</FormError>
 
-      {!devMode && (
-        <TextField
-          ref={emailRef}
-          label="Email"
-          type="email"
-          inputMode="email"
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          error={errors.email}
-        />
-      )}
-
-      <FormError>{errors.form}</FormError>
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="submit" size="hero" disabled={busy} className="sm:min-w-[20rem]">
-          {devMode ? (busy ? "Signing in…" : "Sign in") : busy ? "Sending…" : "Email me a code"}
-        </Button>
-        <Button to="/welcome" variant="secondary">
-          Back
-        </Button>
-      </div>
-
-      {auth.canSignUp && (
-        <p className="text-lead [text-wrap:pretty]">
-          New to MoveMint?{" "}
-          <Link to="/join" className="font-bold text-mint underline">
-            Start with the code from your care team
-          </Link>
-          .
-        </p>
-      )}
-
-      <p className="text-lead [text-wrap:pretty]">
-        Invited to join a clinic?{" "}
-        <Link to="/clinician-invite" className="font-bold text-mint underline">
-          Accept your invitation
-        </Link>
-        .
-      </p>
-
-      {/* Clinics aren't self-service: we set each one up by hand, so a new clinic writes to us first. */}
-      <p className="border-t border-ink/15 pt-6 text-body text-ink-soft [text-wrap:pretty]">
-        Are you a clinician who wants to use MoveMint with your patients? Email us at{" "}
-        <a href={`mailto:${BUSINESS_EMAIL}`} className="break-all font-bold text-mint underline">
-          {BUSINESS_EMAIL}
-        </a>{" "}
-        and we will set up your clinic.
-      </p>
-    </form>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <Button type="submit" size="hero" disabled={busy} className="sm:min-w-[20rem]">
+            {devMode ? (busy ? "Signing in…" : "Sign in") : busy ? "Sending…" : "Email me a code"}
+          </Button>
+          <Button to="/welcome" variant="secondary">
+            Back
+          </Button>
+        </div>
+      </form>
+    </StepLayout>
   );
 }
 
@@ -207,45 +183,108 @@ function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-labelledby="code-step-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
-      <header>
-        <h1 ref={headingRef} tabIndex={-1} id="code-step-heading" className="text-display font-bold tracking-[-0.02em] outline-none">
-          Check your email
-        </h1>
-        <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
-          We sent a code with 6 numbers to <strong className="break-all text-ink">{pending.email}</strong>. It can take a
-          minute to arrive. Check your junk mail too.
-        </p>
-      </header>
+    <StepLayout steps={STEPS} title="Signing in takes 2 steps" step={2}>
+      <form onSubmit={submit} noValidate aria-labelledby="code-step-heading" className="flex flex-col gap-6 md:gap-8">
+        <header>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            id="code-step-heading"
+            className="text-display font-bold tracking-[-0.02em] outline-none"
+          >
+            Check your email
+          </h1>
+          <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
+            We sent a code with 6 numbers to <strong className="break-all text-ink">{pending.email}</strong>. It can
+            take a minute to arrive. Check your junk mail too.
+          </p>
+        </header>
 
-      <TextField
-        ref={codeRef}
-        label="Code from the email"
-        size="code"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        maxLength={6}
-        value={code}
-        onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
-        error={error}
-        inputClassName="max-w-xs tabular tracking-widest"
-      />
-      {sentAgain && <Notice>We sent a new code to {pending.email}. Use the newest email.</Notice>}
-      {auth.providerKind === "mock" && <p className="text-body text-ink-soft">Demo mode: any 6 numbers work.</p>}
+        <TextField
+          ref={codeRef}
+          label="Code from the email"
+          size="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          value={code}
+          onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+          error={error}
+          inputClassName="max-w-xs tabular tracking-widest"
+        />
+        {sentAgain && <Notice>We sent a new code to {pending.email}. Use the newest email.</Notice>}
+        {auth.providerKind === "mock" && <p className="text-body text-ink-soft">Demo mode: any 6 numbers work.</p>}
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="submit" size="hero" disabled={busy} className="sm:min-w-[20rem]">
-          {busy ? "Checking…" : "Sign in"}
-        </Button>
-        <div className="flex flex-wrap gap-4">
-          <Button variant="secondary" onClick={sendAgain}>
-            Send a new code
+        <div className="flex flex-col items-start gap-4">
+          <Button type="submit" size="hero" disabled={busy} className="w-full sm:w-auto sm:min-w-[20rem]">
+            {busy ? "Checking…" : "Sign in"}
           </Button>
-          <Button variant="secondary" onClick={onChangeEmail}>
-            Use a different email
-          </Button>
+          <div className="flex flex-wrap gap-4">
+            <Button variant="secondary" onClick={sendAgain}>
+              Send a new code
+            </Button>
+            <Button variant="secondary" onClick={onChangeEmail}>
+              Use a different email
+            </Button>
+          </div>
         </div>
-      </div>
-    </form>
+      </form>
+    </StepLayout>
   );
+}
+
+const STEPS = [
+  { title: "Type your email", tip: "There is no password to remember." },
+  {
+    title: "Type the 6-number code we email you",
+    tip: "It can take a minute to arrive. Look in your junk or spam mail too.",
+  },
+];
+
+/** Below step 1: the other ways into MoveMint, each a small card. */
+function OtherWaysIn({ canSignUp }) {
+  const link = LINK;
+  const ways = [
+    canSignUp && {
+      question: "New to MoveMint?",
+      action: (
+        <Link to="/join" className={link}>
+          Start with the code from your care team
+        </Link>
+      ),
+    },
+    {
+      question: "Invited to join a clinic?",
+      action: (
+        <Link to="/clinician-invite" className={link}>
+          Accept your invitation
+        </Link>
+      ),
+    },
+    // Clinics aren't self-service: we set each one up by hand, so a new clinic writes to us first.
+    {
+      question: "Want MoveMint for your clinic?",
+      action: (
+        <>
+          Email us and we will set it up for you:
+          <a href={`mailto:${BUSINESS_EMAIL}`} className={`block whitespace-nowrap ${link}`}>
+            {BUSINESS_EMAIL}
+          </a>
+        </>
+      ),
+    },
+    // Help opens on its "Help signing in" section when it knows it came from here.
+    {
+      question: "Trouble signing in?",
+      action: (
+        <>
+          No email, or the code doesn’t work?{" "}
+          <Link to="/help" state={{ from: "/sign-in" }} className={link}>
+            See help with signing in
+          </Link>
+        </>
+      ),
+    },
+  ];
+  return <LinkCards id="other-ways-heading" heading="Other ways in" items={ways} />;
 }
