@@ -12,7 +12,7 @@ from sqlalchemy import select
 from a2.pipelines.tests.frontend_fixtures import session_payload
 from backend.app import exercises, models, patient_api
 
-from .conftest import introduce
+from .conftest import introduce, assign
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)  # Monday 23 November, 10:00 in Toronto
 TODAY = date(2026, 11, 23)
@@ -41,6 +41,8 @@ def ada(db, clinician):
     db.add(user)
     db.flush()
     db.add(models.Patient(user_id=user.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, user.id, clinician.id)
     db.commit()
     introduce(db, user, "arm_raise", "calf_raise", "one_leg_stand", "sit_to_stand")
     return user

@@ -12,7 +12,7 @@ from sqlalchemy import select
 from a2.pipelines.tests.frontend_fixtures import session_payload
 from backend.app import models, patient_api
 
-from .conftest import introduce
+from .conftest import introduce, assign, make_clinician
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 11, 23)
@@ -29,6 +29,8 @@ def clock(monkeypatch):
 def ada(db, patient, clinician):
     """The patient, Lee's, with a plan of sit to stand then calf raise, nothing introduced yet."""
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, patient.id, clinician.id)
     db.add_all([models.PlanItem(patient_id=patient.id, exercise_id="sit_to_stand", position=0, target_reps=10,
                                 minutes=3, start_date=TODAY - timedelta(days=1)),
                 models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=1, target_reps=10,
@@ -164,7 +166,7 @@ def test_approval_is_checked(clinician_client, patient_client, ada, db, clock, b
 
 
 def test_only_the_patients_own_clinician(app, ada, patient_client, bearer, db, clock):
-    other = models.User(role="clinician", first_name="Kim", cognito_sub="sub-kim")
+    other = make_clinician(db, "Kim", "sub-kim")
     db.add(other)
     db.commit()
     kim = TestClient(app, headers=bearer("sub-kim"))

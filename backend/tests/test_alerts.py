@@ -12,7 +12,7 @@ from backend.app.config import Settings
 from backend.app.migrate import handler
 from backend.app.notify import AwsSender, SendError, retry_alerts, textable
 
-from .conftest import TEST_DATABASE_URL
+from .conftest import TEST_DATABASE_URL, assign
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)  # 10:00 a.m. in Toronto, Monday
 
@@ -47,6 +47,8 @@ def ada(db, patient, clinician):
     clinician.alert_email = "lee@clinic.example"
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id, emergency_contact_name="Daniel",
                           emergency_contact_phone="416-555-0142", emergency_contact_relationship="Son"))
+    db.flush()
+    assign(db, patient.id, clinician.id)
     db.commit()
     return patient
 

@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from backend.app import models, patient_api
+from .conftest import assign, make_clinician
 from backend.app.admin import add_clinician
 from backend.app.audit import ACTIONS, record
 
@@ -25,6 +26,8 @@ def clock(monkeypatch):
 @pytest.fixture
 def ada(db, patient, clinician):
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, patient.id, clinician.id)
     db.add(models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=0, target_reps=10, minutes=2,
                            start_date=TODAY - timedelta(days=3)))
     db.commit()
@@ -93,7 +96,7 @@ def test_patients_see_who_looked_at_their_information(clinician_client, patient_
 
 
 def test_only_the_patients_own_clinician_can_read_it(app, ada, bearer, db, patient_client):
-    db.add(models.User(role="clinician", first_name="Kim", cognito_sub="sub-kim"))
+    make_clinician(db, "Kim", "sub-kim")
     db.commit()
     assert TestClient(app, headers=bearer("sub-kim")).get(f"/api/patients/{ada.id}/audit").status_code == 404
     assert patient_client.get(f"/api/patients/{ada.id}/audit").status_code == 403

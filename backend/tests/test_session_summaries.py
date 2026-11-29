@@ -11,7 +11,7 @@ from sqlalchemy import select
 from a2.pipelines.tests.frontend_fixtures import session_payload
 from backend.app import main, models, patient_api
 
-from .conftest import introduce
+from .conftest import introduce, assign
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 11, 23)
@@ -31,6 +31,8 @@ def clock(monkeypatch):
 @pytest.fixture
 def plan(db, patient, clinician):
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, patient.id, clinician.id)
     item = models.PlanItem(patient_id=patient.id, exercise_id="sit_to_stand", position=0, target_reps=10, minutes=3,
                            start_date=TODAY - timedelta(days=6))
     db.add(item)

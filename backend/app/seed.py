@@ -5,7 +5,7 @@
 - Patient Margaret (cognito_sub dev-margaret) with the plan from frontend/src/mocks/today.js,
   clinician Lee and a fictional emergency contact. Her exercises have "carried_over" baselines so
   she can try them at home; delete her sit_to_stand baseline to try recording one as Lee.
-- Clinician Lee (cognito_sub dev-clinician)
+- Clinician Lee (cognito_sub dev-clinician), head of the demo clinic "Maple Street Physio (demo)"
 - Referral code DEMO2026 from Lee, unused, to try patient sign-up
 
 Safe to run again: it only adds what's missing. With AUTH_MODE=dev, get tokens with
@@ -18,11 +18,13 @@ from sqlalchemy import select
 
 from .config import Settings
 from .db import make_engine, make_sessionmaker
-from .models import Baseline, Patient, PlanItem, ReferralCode, User, new_participant_id
+from .access import main_clinician_id, membership, set_main_clinician
+from .models import Baseline, Clinic, ClinicMember, Patient, PlanItem, ReferralCode, User, new_participant_id
 
 MARGARET_SUB = "dev-margaret"
 CLINICIAN_SUB = "dev-clinician"
 DEMO_CODE = "DEMO2026"
+DEMO_CLINIC = "Maple Street Physio (demo)"
 MARGARET_PLAN = [
     {"exercise_id": "calf_raise", "target_reps": 10, "sets": 2, "rest_seconds": 30, "body_position": "standing_with_support",
      "minutes": 3},
@@ -50,13 +52,20 @@ def seed(db):
                          alert_email="lee@clinic.example")  # .example: never delivered
         db.add(clinician)
         db.flush()
+    if membership(db, clinician) is None:
+        clinic = Clinic(name=DEMO_CLINIC)
+        db.add(clinic)
+        db.flush()
+        db.add(ClinicMember(clinic_id=clinic.id, user_id=clinician.id, role="head"))
+        db.flush()
     # Margaret seeded before migration 0002 already has a backfilled row with no clinician: fill it in.
     details = db.get(Patient, margaret.id)
     if details is None:
         details = Patient(birth_year=1948, user_id=margaret.id)
         db.add(details)
-    if details.clinician_id is None:
-        details.clinician_id = clinician.id
+    db.flush()
+    if main_clinician_id(db, margaret.id) is None:
+        set_main_clinician(db, details, details.clinician_id or clinician.id)
     if details.emergency_contact_name is None:
         details.emergency_contact_name = "Daniel"
         details.emergency_contact_phone = "416-555-0142"  # 555-01xx: reserved fictional numbers

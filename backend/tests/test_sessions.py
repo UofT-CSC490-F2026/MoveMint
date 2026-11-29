@@ -11,7 +11,7 @@ from backend.app import models
 from backend.app.main import create_app
 from backend.app.sessions import MAX_BODY_BYTES, SessionProcessor
 
-from .conftest import introduce
+from .conftest import introduce, assign
 
 
 @pytest.fixture(autouse=True)
@@ -69,6 +69,8 @@ def test_everyone_sees_only_their_own_sessions(app, patient_client, patient, cli
                                               clinician_client):
     """Patients see their own; clinicians see only their own patients' (Ada is Lee's, Bo isn't)."""
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, patient.id, clinician.id)
     db.commit()
     post(patient_client, session_payload(session_id="sess-ada"))
     other = models.User(role="patient", first_name="Bo", cognito_sub="sub-bo", participant_id="pbo0000000000000")

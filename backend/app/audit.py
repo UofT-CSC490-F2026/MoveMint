@@ -102,9 +102,9 @@ def events_for(db, patient_id, limit):
 @router.get("/patients/{patient_id}/audit")
 def patient_audit(patient_id: uuid.UUID, limit: int = Query(200, ge=1, le=1000),
                   clinician=Depends(require_clinician), db=Depends(get_db)):
-    from .clinician_api import own_patient  # here to avoid an import cycle
+    from .access import patient_for  # here to avoid an import cycle
 
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "view")
     record(db, clinician, "audit.viewed", user.id, commit=True)
     return events_for(db, user.id, limit)
 

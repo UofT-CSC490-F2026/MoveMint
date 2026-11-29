@@ -1,8 +1,8 @@
-"""Clinician endpoints (build step 6). A clinician sees only their own patients: patients.clinician_id,
-set when the patient redeemed that clinician's referral code. Anyone else's patient is a 404, so the
-API doesn't reveal who exists.
+"""Clinician endpoints (build step 6). Which patients a clinician sees, and what they may change, is decided
+by access.py (care teams; heads see their whole clinic). Anyone else's patient is a 404, so the API doesn't
+reveal who exists.
 
-  GET /api/patients                    own patients, the ones needing attention first, with the reasons,
+  GET /api/patients                    visible patients, the ones needing attention first, with the reasons,
                                        and adherence this week vs last (trend: up / down / steady)
   GET /api/patients/{id}?days=28       one patient: plan, progress, recent results and unwell reports
   PUT /api/patients/{id}/plan          a new plan from a date (today or later) onward, each item with its
@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import Field, field_validator, model_validator
 from sqlalchemy import func, select
 
+from .access import access_for, patient_for, visible_patients
 from .audit import record
 from .baselines import baselines_overview, current_baselines
 from .birth_year import age
@@ -69,15 +70,6 @@ def trend(this_week, last_week):
         return None
     change = this_week - last_week
     return "up" if change >= TREND_STEP else "down" if change <= -TREND_STEP else "steady"
-
-
-def own_patient(db, clinician, patient_id):
-    """(user, patients row) for one of this clinician's patients, else 404."""
-    row = db.get(Patient, patient_id)
-    user = db.get(User, patient_id) if row else None
-    if row is None or user is None or row.clinician_id != clinician.id:
-        raise ApiError(HTTPStatus.NOT_FOUND, "No such patient.", "not_found")
-    return user, row
 
 
 def is_new(user, now):
@@ -198,8 +190,9 @@ def plan_item_view(item):
 @router.get("/patients")
 def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
     now = patient_api.utcnow()
+    visible = visible_patients(db, clinician)
     rows = db.execute(select(User, Patient).join(Patient, Patient.user_id == User.id)
-                      .where(Patient.clinician_id == clinician.id)).all()
+                      .where(User.id.in_(visible))).all() if visible else []
     patients = []
     for user, patient in rows:
         today = now.astimezone(ZoneInfo(patient.timezone)).date()
@@ -228,6 +221,8 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
             "previous7Days": before,
             "trend": trend(totals["adherence"], before["adherence"]),
             "joinedAt": as_utc(user.created_at),
+            # full / view on their care team, or head (sees them as head of the clinic, not on the team).
+            "myAccess": visible[user.id],
         })
 
     def order(entry):
@@ -247,7 +242,7 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
 @router.get("/patients/{patient_id}")
 def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365),
                        clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, patient = own_patient(db, clinician, patient_id)
+    user, patient = patient_for(db, clinician, patient_id, "view")
     now = patient_api.utcnow()
     today = now.astimezone(ZoneInfo(patient.timezone)).date()
     current = active_items(db, user.id, today)
@@ -289,6 +284,8 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
         "planHistory": recent_changes(db, user.id, 10),
         "baselines": baselines_overview(db, user.id, list(dict.fromkeys(
             i.exercise_id for i in [*current, *upcoming]))),
+        # What the viewer may do (access.py): full, view (read and add notes), or head (not on the care team).
+        "myAccess": access_for(db, clinician, user.id),
     }
 
 
@@ -374,7 +371,7 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
     plan is left exactly as it is. Dropped items end the day before start_date, or are removed if
     they hadn't started yet.
     """
-    user, patient = own_patient(db, clinician, patient_id)
+    user, patient = patient_for(db, clinician, patient_id, "edit")
     today = patient_api.utcnow().astimezone(ZoneInfo(patient.timezone)).date()
     start = body.start_date or today
     if start < today:
@@ -426,7 +423,7 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
 def acknowledge_unwell(patient_id: uuid.UUID, report_id: int, clinician=Depends(require_clinician),
                        db=Depends(get_db)):
     """Mark one unwell report as seen. Doing it again changes nothing (the first acknowledgement stands)."""
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "edit")
     report = db.get(UnwellReport, report_id)
     if report is None or report.patient_id != user.id:
         raise ApiError(HTTPStatus.NOT_FOUND, "No such report.", "not_found")
@@ -453,14 +450,14 @@ class NoteIn(CamelModel):
 
 @router.get("/patients/{patient_id}/notes")
 def list_notes(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "view")
     record(db, clinician, "notes.viewed", user.id, commit=True)
     return recent_notes(db, user.id, 500)
 
 
 @router.post("/patients/{patient_id}/notes", status_code=HTTPStatus.CREATED)
 def add_note(patient_id: uuid.UUID, body: NoteIn, clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "note")
     note = ClinicianNote(patient_id=user.id, author_id=clinician.id, body=body.body, created_at=patient_api.utcnow())
     db.add(note)
     db.flush()
@@ -471,6 +468,6 @@ def add_note(patient_id: uuid.UUID, body: NoteIn, clinician=Depends(require_clin
 
 @router.get("/patients/{patient_id}/plan/history")
 def plan_history(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "view")
     record(db, clinician, "plan_history.viewed", user.id, commit=True)
     return recent_changes(db, user.id, 500)

@@ -32,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .audit import record
 from .birth_year import check_birth_year
+from .access import replace_care_team
 from .deps import ApiError, get_claims, get_current_user, get_db, get_verified_email, require_clinician, require_patient
 from .models import DEFAULT_TIMEZONE, Patient, ReferralCode, User, known_timezone, new_participant_id
 
@@ -280,8 +281,10 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), email=Depends(ge
     try:
         db.flush()
         # Their clinician is whoever gave them the code.
-        db.add(Patient(user_id=user.id, clinician_id=code.clinician_id, timezone=body.timezone or DEFAULT_TIMEZONE,
-                       birth_year=body.birth_year))
+        patient = Patient(user_id=user.id, clinician_id=code.clinician_id,
+                          timezone=body.timezone or DEFAULT_TIMEZONE, birth_year=body.birth_year)
+        db.add(patient)
+        replace_care_team(db, patient, code.clinician_id)
         code.patient_id, code.redeemed_at = user.id, now()
         code.invite_email = None  # done with: the patient's own sign-in email is kept by Cognito
         record(db, user, "account.created", user.id, code=code.code)
@@ -310,7 +313,7 @@ def redeem_code(body: RedeemIn, user=Depends(require_patient), email=Depends(get
     if patient.birth_year is None:
         patient.birth_year = body.birth_year
         record(db, user, "birth_year.changed", user.id, previous=None, birthYear=body.birth_year)
-    patient.clinician_id = code.clinician_id
+    replace_care_team(db, patient, code.clinician_id)  # the old care team (and clinic) loses access
     if patient.status == "discharged":
         patient.status, patient.status_changed_at, patient.status_reason = "active", now(), None
     code.patient_id, code.redeemed_at, code.invite_email = user.id, now(), None

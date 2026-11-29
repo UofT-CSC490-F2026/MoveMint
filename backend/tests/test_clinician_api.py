@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from backend.app import models, patient_api
 
-from .conftest import introduce
+from .conftest import introduce, make_clinician, assign
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)  # 10:00 in Toronto
 TODAY = date(2026, 11, 23)
@@ -28,6 +28,9 @@ def make_patient(db, clinician, name, *, plan=True, contact=False, introduced=Tr
     db.add(models.Patient(user_id=user.id, clinician_id=clinician.id if clinician else None,
                           emergency_contact_name="Sam" if contact else None,
                           emergency_contact_phone="416-555-0199" if contact else None))
+    if clinician:
+        db.flush()
+        assign(db, user.id, clinician.id)
     if plan:
         db.add_all([models.PlanItem(patient_id=user.id, exercise_id="calf_raise", position=0, target_reps=10,
                                     minutes=2, start_date=TODAY - timedelta(days=14)),
@@ -94,7 +97,7 @@ def test_new_patients_tagged_new_without_adherence_reasons_for_a_month(clinician
 
 def test_only_own_patients(app, clinician_client, clinician, db, bearer, clock):
     mine = make_patient(db, clinician, "Mine")
-    other = models.User(role="clinician", first_name="Other", cognito_sub="sub-other-clinician")
+    other = make_clinician(db, "Other", "sub-other-clinician")
     db.add(other)
     db.flush()
     theirs = make_patient(db, other, "Theirs")
@@ -283,7 +286,7 @@ def test_acknowledging_twice_keeps_the_first(clinician_client, clinician, db, cl
 def test_acknowledge_is_limited_to_own_patients_and_their_reports(app, clinician_client, clinician, db, bearer, clock,
                                                                   patient_client):
     mine = make_patient(db, clinician, "Mine")
-    other = models.User(role="clinician", first_name="Other", cognito_sub="sub-other-clinician")
+    other = make_clinician(db, "Other", "sub-other-clinician")
     db.add(other)
     db.flush()
     theirs = make_patient(db, other, "Theirs")
@@ -353,7 +356,7 @@ def test_a_refused_plan_change_is_not_recorded(clinician_client, clinician, db, 
 
 
 def test_notes_and_history_are_limited_to_own_patients(app, clinician_client, clinician, db, bearer, clock, patient_client):
-    other = models.User(role="clinician", first_name="Other", cognito_sub="sub-other-clinician")
+    other = make_clinician(db, "Other", "sub-other-clinician")
     db.add(other)
     db.flush()
     theirs = make_patient(db, other, "Theirs")

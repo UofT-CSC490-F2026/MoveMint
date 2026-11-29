@@ -65,7 +65,8 @@ from .reminders import router as reminders_router
 from .bulk_reminders import router as bulk_reminders_router
 from .baselines import (CAMERA_EXERCISES, baseline_check, require_baseline, pipeline_baseline_sessions,
                         store_baseline_check)
-from .clinician_api import own_patient, router as clinician_router
+from .access import patient_for, visible_patients
+from .clinician_api import router as clinician_router
 from .patient_api import router as patient_router
 from .trends import router as trends_router
 from .birth_year import router as birth_year_router
@@ -268,14 +269,13 @@ def create_app(settings=None, processor=None, engine=None):
 
     @app.get("/api/sessions")
     def list_sessions(user=Depends(get_current_user), db=Depends(get_db)):
-        """Patients: their own. Clinicians: their own patients' (like every other clinician endpoint)."""
+        """Patients: their own. Clinicians: those of the patients they can view (access.py)."""
         query = select(models.Session.summary).order_by(models.Session.id.desc())
         if user.role == "patient":
             query = query.where(models.Session.participant_id == user.participant_id)
         else:
-            own = (select(models.User.participant_id).join(models.Patient, models.Patient.user_id == models.User.id)
-                   .where(models.Patient.clinician_id == user.id))
-            query = query.where(models.Session.participant_id.in_(own))
+            visible = select(models.User.participant_id).where(models.User.id.in_(visible_patients(db, user)))
+            query = query.where(models.Session.participant_id.in_(visible))
         sessions = list(db.scalars(query))
         if user.role != "patient":
             record(db, user, "sessions.listed", commit=True, count=len(sessions))
@@ -396,7 +396,7 @@ def create_app(settings=None, processor=None, engine=None):
         It isn't the baseline until the clinician approves it (POST /api/patients/{id}/baselines);
         baselineCheck says whether it has enough usable reps to be approved.
         """
-        user, _ = await run_in_threadpool(own_patient, db, clinician, patient_id)
+        user, _ = await run_in_threadpool(patient_for, db, clinician, patient_id, "edit")
         if (error := body_size_error(request)) is not None:
             return error
         body = with_participant(await read_upload(request), user.participant_id)

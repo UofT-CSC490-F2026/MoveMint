@@ -24,7 +24,7 @@ from . import patient_api
 from .baselines import (BASELINE_REPS, CAMERA_EXERCISES, baseline_view, baselines_overview, current_baselines,
                         approvable_reps)
 from .audit import record
-from .clinician_api import own_patient
+from .access import patient_for
 from .deps import ApiError, get_db, require_clinician
 from .models import Baseline, PlanItem, Session, User
 from .patient_api import EXERCISE_ID, CamelModel, active_items
@@ -48,7 +48,7 @@ def plan_exercises(db, patient_id, today):
 
 @router.get("/patients/{patient_id}/baselines")
 def list_baselines(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, patient = own_patient(db, clinician, patient_id)
+    user, patient = patient_for(db, clinician, patient_id, "view")
     today = patient_api.utcnow().astimezone(ZoneInfo(patient.timezone)).date()
     record(db, clinician, "baselines.viewed", user.id, commit=True)
     return {"neededReps": BASELINE_REPS, "cameraExercises": sorted(CAMERA_EXERCISES),
@@ -57,7 +57,7 @@ def list_baselines(patient_id: uuid.UUID, clinician=Depends(require_clinician), 
 
 @router.get("/patients/{patient_id}/baselines/history")
 def baseline_history(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "view")
     record(db, clinician, "baselines.viewed", user.id, commit=True, history=True)
     rows = list(db.scalars(select(Baseline).where(Baseline.patient_id == user.id)
                            .order_by(Baseline.approved_at.desc(), Baseline.id.desc())))
@@ -69,7 +69,7 @@ def baseline_history(patient_id: uuid.UUID, clinician=Depends(require_clinician)
 @router.post("/patients/{patient_id}/baselines", status_code=HTTPStatus.CREATED)
 def approve_baseline(patient_id: uuid.UUID, body: BaselineIn, clinician=Depends(require_clinician),
                      db=Depends(get_db)):
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "edit")
     camera = body.exercise_id in CAMERA_EXERCISES
     count = None
     if camera:

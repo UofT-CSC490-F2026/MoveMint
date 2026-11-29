@@ -14,7 +14,7 @@ from backend.app.migrate import handler
 from backend.app.notify import AwsSender, SendError
 from backend.app.sessions import SessionProcessor
 
-from .conftest import TEST_DATABASE_URL
+from .conftest import TEST_DATABASE_URL, assign, make_clinician
 
 
 class FakeSender:
@@ -148,7 +148,7 @@ def test_cancel_forgets_the_address_and_stops_resends(clinician_client, sender, 
 def test_plain_codes_and_other_clinicians_invites_cannot_be_resent(clinician_client, app, bearer, db):
     plain = clinician_client.post("/api/referral-codes").json()["code"]
     assert clinician_client.post(f"/api/invites/{plain}/resend").status_code == 404
-    db.add(models.User(role="clinician", first_name="Kim", cognito_sub="sub-kim"))
+    make_clinician(db, "Kim", "sub-kim")
     db.commit()
     code = invite(clinician_client).json()["code"]
     kim = TestClient(app, headers=bearer("sub-kim"))
@@ -236,12 +236,14 @@ def test_plain_codes_need_no_id_token(client, clinician_client, bearer):
 
 
 def test_an_existing_patient_joins_a_new_clinician(app, db, clinician, bearer, make_token):
-    kim = models.User(role="clinician", first_name="Kim", cognito_sub="sub-kim")
+    kim = make_clinician(db, "Kim", "sub-kim")
     grace = models.User(role="patient", first_name="Grace", cognito_sub="sub-grace",
                         participant_id=models.new_participant_id())
     db.add_all([kim, grace])
     db.flush()
     db.add(models.Patient(user_id=grace.id, clinician_id=kim.id, status="discharged"))
+    db.flush()
+    assign(db, grace.id, kim.id)
     db.add(models.ReferralCode(code="OLDC2345", clinician_id=kim.id, patient_id=grace.id,
                                expires_at=datetime.now(timezone.utc), redeemed_at=datetime.now(timezone.utc)))
     db.commit()

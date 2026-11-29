@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from a2.pipelines.adapters.frontend import ID_PATTERN
 from backend.app.accounts import CODE_ALPHABET, CODE_LENGTH
+from .conftest import make_clinician
 from backend.app.admin import add_clinician
 from backend.app.models import ReferralCode, User
 from backend.app.seed import CLINICIAN_SUB, DEMO_CODE, MARGARET_SUB, seed
@@ -96,7 +97,7 @@ def test_redeemed_code_shows_the_patient(clinician_client, client, bearer):
 
 def test_codes_are_private_to_their_clinician(app, clinician_client, bearer, db):
     value = clinician_client.post("/api/referral-codes").json()["code"]
-    db.add(User(role="clinician", first_name="Other", cognito_sub="sub-other"))
+    make_clinician(db, "Other", "sub-other")
     db.commit()
     from fastapi.testclient import TestClient
     other = TestClient(app, headers=bearer("sub-other"))
