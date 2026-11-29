@@ -72,7 +72,7 @@ describe("calibration", () => {
   });
 
   it("refuses an exercise with no live counter", () => {
-    expect(() => createLiveSession({ exerciseId: "calf_raise", target: 10 })).toThrow(/No live counter/);
+    expect(() => createLiveSession({ exerciseId: "arm_abduction", target: 10 })).toThrow(/No live counter/);
   });
 });
 

@@ -272,8 +272,8 @@ same words.
   Sep 14"). A week with nothing saved is a dashed gap, never a zero bar. Pointing at a week shows its
   numbers under the chart; "Show as table" has every week: sessions, sets, total, per set, most in
   one set, left and right for exercises done on each side, and load in kg when the clinician gave it.
-- Mock mode: `?state=withSets` on Today previews two sets of calf raises and one leg stand on the left.
-  Mock Today follows days of the week like the server: `?state=planChanged` puts calf raises on another
+- Mock mode: `?state=withSets` on Today previews two sets of arm raises and side leg raises on the left.
+  Mock Today follows days of the week like the server: `?state=planChanged` puts arm raises on another
   day (so they aren't listed) and shows the plan-changed note.
 - **"Your plan has changed"** on Today, above the plan, when the care team changed the plan (or set up
   the first one: "Your exercises are ready") and the change started in the last week: who changed it

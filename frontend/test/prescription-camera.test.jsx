@@ -1,6 +1,6 @@
 // Camera sessions with sets: each set is its own recording, uploaded with set_index and side, and the
-// result is saved set by set. Also the plan editor's load, for an exercise that takes one (added here,
-// as the registry has none yet). Camera steps are stand-ins (they have their own tests).
+// result is saved set by set. Also the plan editor's load, for an exercise that takes one (a test-only one
+// added here). Camera steps are stand-ins (they have their own tests).
 import { gunzipSync } from "node:zlib";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -136,7 +136,7 @@ describe("plan editor: load", () => {
     await user.selectOptions(within(row).getByLabelText("Exercise"), "arm_raise");
     await user.type(within(row).getByLabelText("Use (optional)"), "Red band");
     await user.selectOptions(within(row).getByLabelText("Side"), "left");
-    await user.selectOptions(within(row).getByLabelText("Exercise"), "calf_raise");
+    await user.selectOptions(within(row).getByLabelText("Exercise"), "sit_to_stand");
     expect(within(row).queryByLabelText("Use (optional)")).toBeNull();
     expect(within(row).queryByLabelText("Side")).toBeNull();
     await user.selectOptions(within(row).getByLabelText("Exercise"), "arm_raise");
