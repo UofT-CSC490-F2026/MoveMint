@@ -86,6 +86,23 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "exercise_id"):
                 UIPRMDMapper(root, exercise_id="unknown")
 
+    def test_shoulder_abduction_selects_m07_only(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.fixture(root, "m06_s01_e01")
+            self.fixture(root, "m07_s02_e01")
+            self.fixture(root, "m07_s02_e01_inc")
+            mapper = UIPRMDMapper(root, segmented=True, exercise_id="shoulder_abduction")
+            tables = mapper.map()
+            self.assertEqual(tables.recordings.column("exercise_id").to_pylist(),
+                             ["shoulder_abduction"] * 2)
+            self.assertEqual(tables.recordings.column("participant_id").to_pylist(), ["ui-prmd:s02"] * 2)
+            self.assertEqual(tables.rep_annotations.column("correct").to_pylist(), [True, False])
+            self.assertEqual(mapper.dataset_name, "ui_prmd_shoulder_abduction")
+            self.assertEqual(clinical_main([root, "--exercise", "shoulder_abduction",
+                                           "--segmented", "--source-unit", "cm", "--env-only",
+                                           "--output", str(Path(root) / "out")]), 0)
+            self.assertTrue((Path(root) / "out" / mapper.dataset_name / "pose_frames.parquet").is_file())
+
     def test_full_leg_raise_has_no_guessed_repetitions(self):
         with tempfile.TemporaryDirectory() as root:
             self.fixture(root, "m06_s01")

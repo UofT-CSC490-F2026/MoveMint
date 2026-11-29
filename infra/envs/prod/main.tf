@@ -79,10 +79,11 @@ module "workflow" {
   cleaned_bucket     = module.storage.bucket_names["cleaned"]
   log_retention_days = local.log_retention_days
   alert_emails       = var.alert_emails
-  # The full YouTube manifest (18 clips) needs more than the default 20-minute
-  # process stage on 1 vCPU; the execution limit must still fit two full attempts.
-  stage_timeout_seconds     = { process = 3600, verify = 3600, record = 600 }
-  execution_timeout_seconds = 16200
+  # REHAB24 processes full 1080p recordings from both cameras; retain enough
+  # memory for canonical tables and execution time for two complete attempts.
+  task_memory_mib           = 8192
+  stage_timeout_seconds     = { process = 14400, verify = 3600, record = 600 }
+  execution_timeout_seconds = 37800
 }
 
 # Gold, frontend and training each get their own state machine from the same module and
@@ -99,6 +100,7 @@ module "pipeline_workflows" {
   name               = each.key
   log_name           = each.key
   datasets           = [each.key]
+  task_memory_mib    = each.key == "exercise_gold" ? 8192 : 4096
   run_prefix         = each.value
   image              = var.workflow_image
   image_repository   = local.image_repository

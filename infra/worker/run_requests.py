@@ -62,7 +62,7 @@ def publish_manifest(s3, storage, request, manifest):
 
 
 def publish_source_request(s3, storage, request, manifest):
-    if request["dataset"] == "youtube":
+    if request["dataset"] in ("youtube", "rehab24"):
         manifest["model_sha256"] = hashlib.sha256(DEFAULT_MODEL.read_bytes()).hexdigest()
     return publish_manifest(s3, storage, request, manifest)
 

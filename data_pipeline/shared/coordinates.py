@@ -99,6 +99,17 @@ UI_PRMD_TO_MEDIAPIPE = {
 }
 
 
+# REHAB24-6 (Zenodo 13305826) 3d_joints: 26 OptiTrack skeleton joints, ordered as in
+# its joints_names.txt. BVH-style names: <Side>Arm is the shoulder joint (<Side>Shoulder
+# is the clavicle), <Side>ForeArm the elbow, <Side>Hand the wrist, <Side>UpLeg the hip,
+# <Side>Leg the knee, <Side>Foot the ankle. Left/right are the subject's own sides,
+# as in MediaPipe; check this against a recording before relying on it.
+REHAB24_TO_MEDIAPIPE = {
+    7: 11, 8: 13, 9: 15, 12: 12, 13: 14, 14: 16,
+    16: 23, 17: 25, 18: 27, 21: 24, 22: 26, 23: 28,
+}
+
+
 def _multiply(a, b):
     return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(3))
                        for j in range(3)) for i in range(3))
