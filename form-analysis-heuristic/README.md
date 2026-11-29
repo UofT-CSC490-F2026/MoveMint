@@ -90,6 +90,7 @@ the top use frames within 10 degrees of the 90th-percentile thigh excursion.
 | `knee_bent` | `(calibrated knee target - 5° - top-phase knee angle) / 20°`; target capped at 175° | any supplied view with usable joints |
 | `leg_forward` | `(75th-percentile horizontal thigh deviation from the outside direction - 15°) / 30°` | side, oblique |
 | `hip_hike` | `(90th-percentile rise of moving hip relative to other hip and calibration, in torso lengths - .03) / .10` | front, oblique |
+| `knee_back` | `(-25th-percentile signed horizontal thigh angle - 15 degrees) / 30 degrees`; positive angle is forward | side, oblique |
 | `trunk_lean` | `(90th-percentile sideways torso tilt from calibrated upright - 5°) / 15°` | front, oblique |
 
 View-sensitive scores require the current hip axis to remain aligned with
@@ -119,13 +120,57 @@ profile = engine.baseline_profile(reference_recordings)  # three separate (paylo
 feedback = engine.evaluate(payload, rep, baseline=profile)
 ```
 
-Tests cover both legs, five deviations, camera
+`leg_forward` measures forward drift only; `knee_back` separately measures the
+raised knee drifting behind the hip. It does not estimate knee hyperextension.
+Both use the calibrated anatomical forward axis.
+
+Tests cover both legs, six deviations, camera
 rotation/scale/translation, visibility failures, ambiguous motion, view exclusions,
 baseline subtraction, classifier gating, retries and accommodations.
 
 This is registry-level support for completed leg repetitions. The current live
 API, segmentation and heuristic-only fallback still route sit-to-stand; this
 module alone does not enable side-leg capture or classifier routing in the app.
+
+### Arm abduction
+
+`form_heuristics/shoulder_abduction.py` is registered as `shoulder_abduction`,
+matching the arm model and data schema. It uses the same completed-rep interface,
+incorrect-classifier gate, three-reference baseline subtraction, cue ranking,
+retry cache and temporary accommodations as the other modules. Its runtime uses
+only the Python standard library.
+
+Required joints are shoulders (11, 12), elbows (13, 14), wrists (15, 16), and
+hips (23, 24); leg tracking is not required. Calibration needs five usable frames,
+and the rep needs eight usable frames and 80% coverage. Confidence and finite-value
+checks match the existing modules. The moving arm is identified from smoothed
+three-dimensional excursion relative to standing calibration. Similar motion in
+both arms is ambiguous and returns insufficient data. Top-phase frames lie within
+20 degrees of the 90th-percentile excursion.
+
+| Issue | Nonnegative deviation before clipping | Supported views |
+|---|---|---|
+| `too_low` | `(80 degrees - frontal lift beyond calibrated rest) / 30 degrees` | front, oblique |
+| `elbow_bent` | `(calibrated elbow target - 5 degrees - 25th-percentile top-phase elbow angle) / 20 degrees`; target capped at 175 degrees | any view with usable joints |
+| `arm_plane` | `(75th-percentile horizontal upper-arm deviation from the outside direction - 15 degrees) / 30 degrees` | side, oblique |
+| `shoulder_hike` | `(90th-percentile shoulder rise relative to the other shoulder and calibration, in torso lengths - .03) / .10` | front, oblique |
+| `trunk_lean` | `(90th-percentile sideways torso tilt from calibrated upright - 5 degrees) / 15 degrees` | front, oblique |
+
+The arm-plane check covers both forward and backward drift. View-sensitive checks
+require hip-axis alignment with calibration (dot product at least .85) for 80% of
+the rep and top phase. Nearly vertical upper arms omit the plane check. A still
+frontal recording can report only low range; other views return insufficient data.
+Alignment issues take precedence over low range when scores tie. Three-frame
+medians and percentiles reduce tracking spikes. Geometry is invariant to scale,
+translation and joint camera/calibration rotation.
+
+`Tolerances` exposes all numeric defaults. These are prototype tuning settings,
+not prescribed ranges of motion or validated clinical thresholds. Personalized
+baseline scores are subtracted before clipping. This module provides registry
+support for completed single-arm repetitions; live API segmentation, capture,
+classifier routing and the heuristic-only fallback still need exercise support
+before it can be used through the app. Tests cover both arms, all five deviations,
+view exclusions, tracking failures, invariance, baselines, retries and accommodation.
 
 ### Adding further exercises
 

@@ -23,6 +23,8 @@ class Tolerances:
     knee_scale_deg: float = 20.
     forward_grace_deg: float = 15.
     forward_scale_deg: float = 30.
+    backward_grace_deg: float = 15.
+    backward_scale_deg: float = 30.
     hip_hike_grace_ratio: float = .03
     hip_hike_scale_ratio: float = .10
     trunk_lean_grace_deg: float = 5.
@@ -35,7 +37,7 @@ class Tolerances:
         if any(not isfinite(v) or v < 0 for v in vars(self).values()):
             raise ValueError("Side-leg tolerances must be finite and nonnegative")
         if min(self.abduction_scale_deg, self.knee_scale_deg, self.forward_scale_deg,
-               self.hip_hike_scale_ratio, self.trunk_lean_scale_deg, self.top_band_deg) <= 0:
+               self.backward_scale_deg, self.hip_hike_scale_ratio, self.trunk_lean_scale_deg, self.top_band_deg) <= 0:
             raise ValueError("Score scales and top band must be positive")
         if not 0 < self.minimum_axis_alignment <= 1:
             raise ValueError("Axis alignment must be in (0, 1]")
@@ -49,7 +51,10 @@ RESPONSES = {
     "knee_bent": ("Try keeping your raised leg a little straighter.",
                   "If comfortable, straighten the knee of your raised leg a little.",
                   "Keep a little less bend in your raised knee."),
-    "leg_forward": ("Try moving your leg sideways rather than forward or back.",
+    "knee_back": ("Try keeping your raised knee from moving behind your hip.",
+                  "Bring your raised leg a little more to the side, if comfortable.",
+                  "Keep the sideways lift from drifting backward."),
+    "leg_forward": ("Try moving your leg sideways rather than forward.",
                     "Keep the lift out to your side.",
                     "If comfortable, bring your leg more to the side as you lift."),
     "hip_hike": ("Try keeping your hips level as you lift your leg.",
@@ -175,14 +180,15 @@ def measure(frames, calibration, camera_view=None, *, tolerances=DEFAULT_TOLERAN
             for i in visible_top:
                 thigh = sub(samples[i]["p"][knee], samples[i]["p"][hip])
                 across = dot(thigh, lateral) * (1 if side == "right" else -1)
-                ahead = abs(dot(thigh, forward))
+                ahead = dot(thigh, forward)
                 if hypot(across, ahead) >= .1 * norm(thigh):
                     planes.append(degrees(atan2(ahead, across)))
             if len(planes) >= .8 * len(visible_top):
                 values["leg_forward"] = max(0., percentile(planes, .75) - tolerances.forward_grace_deg) / tolerances.forward_scale_deg
+                values["knee_back"] = max(0., -percentile(planes, .25) - tolerances.backward_grace_deg) / tolerances.backward_scale_deg
     if values is None:
         return None
     # Resolve equal saturated scores towards alignment before asking for more range.
-    order = ("leg_forward", "knee_bent", "hip_hike", "trunk_lean", "too_low")
+    order = ("leg_forward", "knee_back", "knee_bent", "hip_hike", "trunk_lean", "too_low")
     return {key: round(min(score_limit, values[key]) if score_limit is not None else values[key], 6)
             for key in order if key in values}

@@ -68,7 +68,7 @@ def test_healthy_raise_and_each_fault_on_both_sides(side):
     assert set(good) == set(RESPONSES)
     assert all(score == 0 for score in good.values())
     cases = (("too_low", {"peak": 8}), ("knee_bent", {"knee_bend": 40}),
-             ("leg_forward", {"forward": 50}), ("hip_hike", {"hike": .08}),
+             ("leg_forward", {"forward": 50}), ("knee_back", {"forward": -50}), ("hip_hike", {"hike": .08}),
              ("trunk_lean", {"lean": 20}))
     for issue, kwargs in cases:
         scores = measure(cycle(side=side, **kwargs), standing(), "oblique")
@@ -78,7 +78,7 @@ def test_healthy_raise_and_each_fault_on_both_sides(side):
 
 def test_view_reliability_and_turning_away_omit_checks():
     assert set(measure(cycle(), standing(), "front")) == {"too_low", "knee_bent", "hip_hike", "trunk_lean"}
-    assert set(measure(cycle(), standing(), "side")) == {"knee_bent", "leg_forward"}
+    assert set(measure(cycle(), standing(), "side")) == {"knee_bent", "leg_forward", "knee_back"}
     assert set(measure(cycle(), standing())) == {"knee_bent"}
     frames = cycle()
     for f in frames:
@@ -159,6 +159,15 @@ def test_registry_classifier_gate_cues_and_threshold_overrides():
     assert engine.evaluate(p, rep()) is result
     relaxed = FeedbackEngine(Config(thresholds={"knee_bent": 1.}))
     assert relaxed.evaluate(p, rep())["selected"] is None
+
+
+@pytest.mark.parametrize("direction,issue,opposite", [(50, "leg_forward", "knee_back"), (-50, "knee_back", "leg_forward")])
+def test_forward_and_backward_drift_are_distinct(direction, issue, opposite):
+    p = payload(cycle(forward=direction))
+    result = FeedbackEngine(choose=lambda options: options[0]).evaluate(p, rep())
+    assert result["selected"] == issue
+    assert result["scores"][opposite] == 0
+    assert result["summary"] in RESPONSES[issue]
 
 
 def test_three_reference_personalization_unclipped_scores_and_accommodation():
