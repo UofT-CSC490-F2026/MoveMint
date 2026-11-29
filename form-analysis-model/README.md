@@ -58,8 +58,17 @@ synthetic rows. New training runs require exercise-scoped seeded gold splits wit
 CV folds (`exercise_seeded_split_v2`). CV uses train-pool participants only; test
 participants and all synthetic rows derived from them are excluded from every CV
 fit and validation fold. `cv.csv` includes the frozen fold ID. The saved classifier
-also excludes all gold test people. Earlier reports that ran CV over all people
-remain historical and must not be interpreted as train-pool-only CV. Reported real
+also excludes all gold test people. Unlabelled reps are left out, never counted as
+incorrect.
+
+`train_exercise.py` refuses gold whose `feature_set_version` the recipe was not written
+for, and a synthetic file that doesn't name the gold run it was made from
+(`synthetic_arm`/`synthetic_leg` record it). The report holds `gold_run_id`,
+`input_sha256` and the synthetic file's checksum, generator and source roles.
+`side-leg-abduction-v1` and `shoulder-abduction-v1` predate these checks: their CV
+included test people and their reports name local paths only. The training code lives in
+`form_analysis/exercise_training.py`; shoulder abduction also trains in the cloud with a
+gate and `promote`, as does side leg raise (`infra/WORKFLOW.md`, "Shoulder abduction and side leg raise: cloud training"). Reported real
 results contain only observed repetitions, and synthetic detection/cause counts
 are listed separately. Cause labels are available for synthetic faults; the real
 dataset supplies binary correctness labels only.

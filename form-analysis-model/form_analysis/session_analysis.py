@@ -82,13 +82,13 @@ class SessionAnalysis:
         self.exercise_models = {}
         if not self.heuristic_only:
             import joblib
-            from .exercise_model import ExerciseFormModel, RECIPES, INPUT_VERSION
+            from .exercise_model import ExerciseFormModel, RECIPES
             for exercise_id, name in (("shoulder_abduction", "shoulder-abduction-v1"), ("side_leg_raise", "side-leg-abduction-v1")):
                 path = Path(os.environ.get(exercise_id.upper() + "_MODEL_PATH") or ROOT / "form-analysis-model" / "artifacts" / name / "model.joblib")
                 try:
                     candidate = joblib.load(path)
                     if (not isinstance(candidate, ExerciseFormModel) or candidate.exercise_id != exercise_id
-                            or candidate.input_version != RECIPES[exercise_id].get("input_version", INPUT_VERSION)):
+                            or candidate.input_version not in RECIPES[exercise_id]["gold_versions"]):
                         raise ValueError("Unsupported exercise artifact")
                     self.exercise_models[exercise_id] = candidate
                 except Exception as error:

@@ -13,9 +13,11 @@ import numpy as np
 import pandas as pd
 
 from form_analysis.exercise_model import (
-    REFERENCE_REPS, build_table, fit, leave_one_person_out, relative_inputs, reference_medians, sample_weights, partition_table,
+    REFERENCE_REPS, build_table, check_gold_version, fit, leave_one_person_out, partition_table, relative_inputs,
+    reference_medians, sample_weights,
 )
 
+V4 = "exercise_measurements_v4"
 GOOD = {"arm_peak_elevation_deg": 155.0, "arm_elbow_min_deg": 162.0, "arm_plane_deg": 15.0,
         "arm_shoulder_hike_norm": 0.2, "arm_trunk_side_lean_deg": 1.5}
 
@@ -59,7 +61,7 @@ class ExerciseModelTests(unittest.TestCase):
         self.assertEqual(test.participant_id.nunique(), 2)
         self.assertFalse(set(train.participant_id) & set(test.participant_id))
         self.assertTrue(test.synthetic.any())
-        _, cv = leave_one_person_out(train, "shoulder_abduction")
+        _, cv = leave_one_person_out(train, "shoulder_abduction", input_version=V4)
         self.assertEqual(set(cv.participant_id), set(train.participant_id))
         self.assertFalse(set(cv.participant_id) & set(test.participant_id))
         self.assertEqual(set(cv.cv_fold), set(train.cv_fold))
@@ -73,7 +75,7 @@ class ExerciseModelTests(unittest.TestCase):
         data = rows()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            data.to_parquet(root / "movement_features.parquet", index=False)
+            data.assign(gold_run_id="g", feature_set_version=V4).to_parquet(root / "movement_features.parquet", index=False)
             self.split_rows(data).to_parquet(root / "participant_splits.parquet", index=False)
             train_exercise.main(["--exercise", "shoulder_abduction", "--gold", str(root), "--output", str(root / "model")])
             report = json.loads((root / "model/report.json").read_text())
@@ -110,7 +112,7 @@ class ExerciseModelTests(unittest.TestCase):
 
     def test_fit_flags_faults_names_causes_and_survives_saving(self):
         data = rows()
-        model = fit(build_table(data, "shoulder_abduction"), "shoulder_abduction")
+        model = fit(build_table(data, "shoulder_abduction"), "shoulder_abduction", input_version=V4)
         refs = data[data.recording_id.str.endswith(("r00", "r01", "r02")) & (data.participant_id == "d:p0")]
         references = refs.to_dict("records")
         with tempfile.TemporaryDirectory() as tmp:
@@ -126,9 +128,27 @@ class ExerciseModelTests(unittest.TestCase):
 
     def test_leave_one_person_out_scores_every_real_rep_once(self):
         table = build_table(rows(), "shoulder_abduction")
-        total, per_person = leave_one_person_out(table, "shoulder_abduction")
+        total, per_person = leave_one_person_out(table, "shoulder_abduction", input_version=V4)
         self.assertEqual(total["real_correct"] + total["real_incorrect"], int((~table.synthetic).sum()))
         self.assertEqual(len(per_person), 5)
+
+    def test_unlabelled_reps_are_left_out_not_counted_incorrect(self):
+        data = rows()
+        data["label_correct"] = data.label_correct.astype(object)
+        unlabelled = data.recording_id.str.endswith("_r08")
+        data.loc[unlabelled, "label_correct"] = None
+        table = build_table(data, "shoulder_abduction")
+        self.assertEqual(len(table), 5 * (10 - REFERENCE_REPS + 2) - 5)
+        self.assertFalse(table.recording_id.str.endswith("_r08").any())
+
+    def test_gold_version_must_match_the_recipe_and_is_recorded(self):
+        model = fit(build_table(rows(), "shoulder_abduction"), "shoulder_abduction",
+                    input_version="exercise_measurements_v3")
+        self.assertEqual(model.input_version, "exercise_measurements_v3")
+        with self.assertRaisesRegex(ValueError, "this gold is exercise_measurements_v9"):
+            check_gold_version("shoulder_abduction", "exercise_measurements_v9")
+        with self.assertRaises(ValueError):
+            check_gold_version("side_leg_raise", "exercise_measurements_v3")
 
 
 if __name__ == "__main__":

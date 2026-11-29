@@ -67,9 +67,23 @@ def prepare_frontend_inputs(source=None):
 
 
 def training_recipe(args):
-    """The request recipe: the app's default recipe, with any options the caller changed."""
+    """The request recipe: the app's default recipe, with any options the caller changed.
+    Per-exercise models (exercise_training.EXERCISES) take only --seed, --synthetic-weight and --no-synthetic."""
+    from infra.worker import exercise_training
     from infra.worker.training_worker import default_recipe
 
+    if getattr(args, "exercise", None) in exercise_training.EXERCISES:
+        other = [name for name in ("train_sources", "selection_source", "fit_assumed_normal", "model", "feature_set")
+                 if getattr(args, name, None) is not None]
+        if other:
+            raise ValueError(f"{args.exercise} training does not take " + ", ".join("--" + n.replace("_", "-") for n in other))
+        recipe = exercise_training.default_recipe(args.exercise)
+        for name in ("seed", "synthetic_weight"):
+            if getattr(args, name, None) is not None:
+                recipe[name] = getattr(args, name)
+        if getattr(args, "no_synthetic", False):
+            recipe["synthetic_weight"] = None
+        return recipe
     recipe = default_recipe()
     for name in ("train_sources", "selection_source", "fit_assumed_normal", "model", "seed", "feature_set",
                  "synthetic_weight"):
@@ -218,7 +232,8 @@ def check_baseline_option(parser, args):
 
 def add_recipe_options(parser):
     """Training options; defaults come from form_analysis.training.DEFAULT_RECIPE (the app's model)."""
-    parser.add_argument("--exercise", help="Training: exercise to train (default sit_to_stand, the only one supported)")
+    parser.add_argument("--exercise", help="Training: exercise to train (default sit_to_stand; shoulder_abduction "
+                                           "trains the per-exercise model on an exercise_gold --gold-run)")
     parser.add_argument("--train-sources", nargs="+", metavar="DATASET",
                         help="Training: datasets to fit (default ui_prmd kinecal)")
     parser.add_argument("--selection-source", help="Training: dataset whose CV score selects the model (default ui_prmd)")

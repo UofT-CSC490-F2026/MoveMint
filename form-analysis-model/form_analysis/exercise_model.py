@@ -6,8 +6,9 @@ person-relative values says whether the rep differs in a way that matters. Real 
 reps train it, plus synthetic faults (data_pipeline/synthetic_arm) at a fixed share of the
 incorrect-class weight. The reported cause is the fault whose input pushed the score up most.
 
-Shoulder inputs keep the v2 contract; side-leg inputs require exercise gold v4.
-Nothing here imports the sit-to-stand FormModel.
+Each recipe lists the exercise gold feature sets (feature_set_version) its input columns
+mean the same thing in; the model records the one it was trained on. Reps without a
+label are never training or test data. Nothing here imports the sit-to-stand FormModel.
 """
 
 from dataclasses import dataclass, field
@@ -20,7 +21,6 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 REFERENCE_REPS = 3
-INPUT_VERSION = "exercise_measurements_v2"
 
 # Per exercise: (input name, gold column, sign). input = sign * (rep - reference median), so a
 # larger input always means "further from the references in the faulty direction".
@@ -38,7 +38,7 @@ RECIPES = {
                    "leg_side_lean_shift_deg": "trunk_lean"},
         "synthetic_weight": 0.2,
         "C": 1.0,
-        "input_version": "exercise_measurements_v4",
+        "gold_versions": ("exercise_measurements_v4",),  # leg columns arrived in v4
     },
     "shoulder_abduction": {
         "inputs": (
@@ -53,11 +53,23 @@ RECIPES = {
             "height_drop_deg": "too_low", "elbow_bend_deg": "elbow_bent", "arm_forward_deg": "arm_forward",
             "shoulder_hike_shift": "shrug", "side_lean_shift_deg": "trunk_lean",
         },
-        # 0.2: on UI-PRMD m07 leave-one-person-out, 0.3 raised real false alarms from 1/70 to 7/70
+        # 0.2: on UI-PRMD m07 leave-one-person-out, 0.3 raised real false alarms from 1/70 to 7/70.
+        # That CV included the test people; re-check on train_pool-only CV at the next retrain.
         "synthetic_weight": 0.2,
         "C": 1.0,
+        # arm columns arrived in v2 and are unchanged since
+        "gold_versions": ("exercise_measurements_v2", "exercise_measurements_v3", "exercise_measurements_v4"),
     },
 }
+
+
+def check_gold_version(exercise_id, feature_set_version):
+    """Refuse gold whose feature set this recipe's input columns were not written for."""
+    accepted = RECIPES[exercise_id]["gold_versions"]
+    if feature_set_version not in accepted:
+        raise ValueError(f"{exercise_id} trains on exercise gold {', '.join(accepted)}; "
+                         f"this gold is {feature_set_version}")
+    return feature_set_version
 
 
 def input_names(exercise_id):
@@ -95,8 +107,11 @@ def split_references(rows):
 
 
 def build_table(rows, exercise_id):
-    """Relative inputs for every non-reference usable rep (real and synthetic) that has references."""
-    rows = rows[(rows.exercise_id == exercise_id) & rows.is_usable].copy()
+    """Relative inputs for every labelled, non-reference usable rep (real and synthetic) that has references.
+
+    An unlabelled rep is left out: a null label is unknown, not incorrect.
+    """
+    rows = rows[(rows.exercise_id == exercise_id) & rows.is_usable & rows.label_correct.notna()].copy()
     references, others = split_references(rows)
     names = input_names(exercise_id)
     out = []
@@ -108,7 +123,7 @@ def build_table(rows, exercise_id):
             values = relative_inputs(rep, medians, exercise_id)
             if any(values[n] is None for n in names):
                 continue
-            out.append({"participant_id": person, "recording_id": rep["recording_id"],
+            out.append({"participant_id": person, "recording_id": rep["recording_id"], "rep_index": rep.get("rep_index"),
                         "label_correct": bool(rep["label_correct"]),
                         "synthetic": rep.get("label_source") == "synthetic",
                         "synthetic_fault": rep.get("synthetic_fault"), **values})
@@ -137,7 +152,7 @@ class ExerciseFormModel:
     inputs: tuple
     pipeline: Pipeline
     threshold: float = 0.5
-    input_version: str = INPUT_VERSION
+    input_version: str = None  # the exercise gold feature_set_version it was trained on
     recipe: dict = field(default_factory=dict)
 
     def contributions(self, values):
@@ -160,15 +175,15 @@ class ExerciseFormModel:
         return {"incorrect": incorrect, "probability": probability, "cause": cause, "inputs": values}
 
 
-def fit(table, exercise_id, *, synthetic_weight=None, seed=490):
+def fit(table, exercise_id, *, input_version, synthetic_weight=None, seed=490):
     recipe = RECIPES[exercise_id]
+    check_gold_version(exercise_id, input_version)
     weight = recipe["synthetic_weight"] if synthetic_weight is None else synthetic_weight
     names = input_names(exercise_id)
     pipeline = Pipeline([("scale", StandardScaler()),
                          ("logistic", LogisticRegression(C=recipe["C"], max_iter=2000, random_state=seed))])
     pipeline.fit(table[list(names)], ~table.label_correct, logistic__sample_weight=sample_weights(table, weight))
-    return ExerciseFormModel(exercise_id, names, pipeline,
-                             input_version=recipe.get("input_version", INPUT_VERSION),
+    return ExerciseFormModel(exercise_id, names, pipeline, input_version=input_version,
                              recipe={"synthetic_weight": weight, "C": recipe["C"], "reference_reps": REFERENCE_REPS})
 
 

@@ -1,10 +1,11 @@
-// Gold exercise measurement schema, exercise_v4. Silver tables are unchanged.
-// Trial rows use complete recording bounds and have null rep_index/correctness.
+// Gold exercise measurement schema, exercise_v5. Silver tables are unchanged.
+// One grain per table: GoldMovementFeatures holds repetitions (window_kind is always "rep"),
+// GoldBalanceTrial holds complete recorded trials (no rep index, no correctness label).
 // These tables are separate from the sit-to-stand training gold contract.
 
 Table GoldMovementFeatures {
   recording_id string [not null]
-  rep_index int32 [null]
+  rep_index int32 [not null]
   exercise_id string [not null]
   participant_id string [not null]
   source_dataset string [not null]
@@ -60,6 +61,26 @@ Table GoldMovementFeatures {
   leg_forward_deg float32 [null]
   leg_hip_hike_norm float32 [null]
   leg_trunk_side_lean_deg float32 [null]
+  feature_set_version string [not null]
+  gold_run_id string [not null]
+}
+
+Table GoldBalanceTrial {
+  recording_id string [pk]
+  exercise_id string [not null]
+  participant_id string [not null]
+  source_dataset string [not null]
+  boundary_source string [not null]
+  start_frame int64 [not null]
+  end_frame int64 [not null]
+  start_ms int64 [not null]
+  end_ms int64 [not null]
+  duration_ms int64 [not null]
+  n_frames int32 [not null]
+  valid_frame_fraction float32 [not null]
+  is_usable boolean [not null]
+  exclusion_reason string [null]
+  // the same general measurements as GoldMovementFeatures, left_shoulder_min_deg .. median_shank_length_m
   feature_set_version string [not null]
   gold_run_id string [not null]
 }

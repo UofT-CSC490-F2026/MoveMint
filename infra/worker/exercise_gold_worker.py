@@ -59,6 +59,7 @@ def verify(s3, request, manifest, attempt_id, output):
             if not tables[name].equals(pq.read_table(expected[name]), check_metadata=True):
                 raise ValueError(f"{name} differs from independently recomputed gold")
         features = tables["movement_features"].to_pylist()
+        trials = tables["balance_trials"].to_pylist()
         expected_windows = set()
         for folder in (root / "silver").iterdir():
             recordings = pq.read_table(folder / "recordings.parquet").to_pylist()
@@ -67,13 +68,13 @@ def verify(s3, request, manifest, attempt_id, output):
                     expected_windows.add((r["recording_id"], None))
             expected_windows.update((r["recording_id"], r["rep_index"]) for r in
                                     pq.read_table(folder / "rep_annotations.parquet").to_pylist())
-        if {(r["recording_id"], r["rep_index"]) for r in features} != expected_windows:
-            raise ValueError("Gold does not cover every source trial and supplied rep")
-        if any(r["label_correct"] is not None for r in features if r["window_kind"] == "trial"):
-            raise ValueError("Unlabelled balance trial acquired a correctness label")
+        windows = ({(r["recording_id"], r["rep_index"]) for r in features}
+                   | {(r["recording_id"], None) for r in trials})
+        if windows != expected_windows or any(EXERCISE_KINDS[r["exercise_id"]] != "rep" for r in features):
+            raise ValueError("Gold does not cover every source trial and supplied rep, one table each")
         summary = {"rows": {name: t.num_rows for name, t in tables.items()},
-                   "exercise_windows": dict(Counter(r["exercise_id"] for r in features)),
-                   "usable_windows": dict(Counter(r["exercise_id"] for r in features if r["is_usable"])),
+                   "exercise_windows": dict(Counter(r["exercise_id"] for r in features + trials)),
+                   "usable_windows": dict(Counter(r["exercise_id"] for r in features + trials if r["is_usable"])),
                    "labelled_windows": sum(r["label_correct"] is not None for r in features)}
     put_json(s3, bucket, prefix + "/verified.json", {**receipt, "verified": True, "summary": summary,
                                                    "verified_at": datetime.now(timezone.utc).isoformat()})

@@ -1,16 +1,17 @@
 """Gold measurements for balance trials and supplied arm/leg repetitions.
 
-Balance rows describe complete recorded trials, not inferred successful holds.
-Arm-raise rows (ARM_EXERCISES) also get the moving arm's measurements from
-shared/arm_features; other rows leave those columns null.
-Side-leg-abduction rows also get the moving-leg measurements from shared/leg_features.
-Labels remain null without source annotations. No sit-to-stand features or
-personal normality baselines are reused for these exercises.
+Two tables, one grain each: movement_features holds repetitions (rep_index always set),
+balance_trials holds complete recorded trials (no rep_index, no labels; not inferred
+successful holds). Arm-raise reps (ARM_EXERCISES) also get the moving arm's measurements
+from shared/arm_features, side-leg-abduction reps the moving leg's from shared/leg_features;
+other reps leave those columns null. Rep labels stay null without source annotations.
+No sit-to-stand features or personal normality baselines are reused for these exercises.
 """
 
 from collections import defaultdict
-import math
 from datetime import datetime, timezone
+import hashlib
+import math
 from pathlib import Path
 
 import numpy as np
@@ -39,8 +40,11 @@ FLOATS = (
     "pelvis_sway_ml_std_m", "pelvis_sway_ap_std_m", "pelvis_path_xz_m",
     "pelvis_mean_speed_xz_m_s", "median_thigh_length_m", "median_shank_length_m",
 )
+GOLD_SCHEMA_VERSION = "exercise_v5"  # v5: balance trials move to their own table
+POLICIES = {b"gold_schema_version": GOLD_SCHEMA_VERSION.encode(), b"feature_set_version": VERSION.encode(),
+            b"sway_policy": b"measured hip midpoint in sensor frame; x=ML z=AP; adjacent valid frames only"}
 FEATURE_SCHEMA = pa.schema([
-    pa.field("recording_id", pa.string(), False), pa.field("rep_index", pa.int32()),
+    pa.field("recording_id", pa.string(), False), pa.field("rep_index", pa.int32(), False),
     pa.field("exercise_id", pa.string(), False), pa.field("participant_id", pa.string(), False),
     pa.field("source_dataset", pa.string(), False), pa.field("window_kind", pa.string(), False),
     pa.field("boundary_source", pa.string(), False),
@@ -54,9 +58,17 @@ FEATURE_SCHEMA = pa.schema([
     pa.field("leg_moving_side", pa.string()),
     *[pa.field(name, pa.float32()) for name in LEG_FEATURES],
     pa.field("feature_set_version", pa.string(), False), pa.field("gold_run_id", pa.string(), False),
-], metadata={b"gold_schema_version": b"exercise_v4", b"feature_set_version": VERSION.encode(),
-             b"balance_policy": b"complete recording; no inferred successful hold or correctness label",
-             b"sway_policy": b"measured hip midpoint in sensor frame; x=ML z=AP; adjacent valid frames only"})
+], metadata=POLICIES)
+TRIAL_SCHEMA = pa.schema([
+    pa.field("recording_id", pa.string(), False), pa.field("exercise_id", pa.string(), False),
+    pa.field("participant_id", pa.string(), False), pa.field("source_dataset", pa.string(), False),
+    pa.field("boundary_source", pa.string(), False),
+    *[pa.field(name, pa.int64(), False) for name in ("start_frame", "end_frame", "start_ms", "end_ms", "duration_ms")],
+    pa.field("n_frames", pa.int32(), False), pa.field("valid_frame_fraction", pa.float32(), False),
+    pa.field("is_usable", pa.bool_(), False), pa.field("exclusion_reason", pa.string()),
+    *[pa.field(name, pa.float32()) for name in FLOATS],
+    pa.field("feature_set_version", pa.string(), False), pa.field("gold_run_id", pa.string(), False),
+], metadata={**POLICIES, b"balance_policy": b"complete recording; no inferred successful hold or correctness label"})
 SPLIT_VERSION = "exercise_seeded_split_v2"
 SPLIT_SCHEMA = pa.schema([
     pa.field("exercise_id", pa.string(), False), *PARTICIPANT_SPLIT_SCHEMA,
@@ -98,6 +110,23 @@ def exercise_splits(rows, *, seed=490, n_test=2, previous=None, created_at=None)
                 raise ValueError(f"{exercise}/{source}: too few participants for a held-out test set; add participants or explicitly revise the split")
         splits.extend({"exercise_id": exercise, **r} for r in assigned)
     return splits
+
+
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def gold_provenance(gold_dir):
+    """What identifies an exercise gold folder: its one gold run ID and feature set, and table checksums."""
+    gold_dir = Path(gold_dir)
+    features = pq.read_table(gold_dir / "movement_features.parquet", columns=["gold_run_id", "feature_set_version"])
+    run_ids, versions = (set(features[c].to_pylist()) for c in ("gold_run_id", "feature_set_version"))
+    if len(run_ids) != 1 or len(versions) != 1:
+        raise ValueError(f"{gold_dir}: movement_features must hold exactly one gold run and feature set, "
+                         f"found {sorted(run_ids)} and {sorted(versions)}")
+    return {"gold_run_id": run_ids.pop(), "feature_set_version": versions.pop(),
+            "sha256": {f"{name}.parquet": sha256(gold_dir / f"{name}.parquet")
+                       for name in ("movement_features", "participant_splits")}}
 
 
 def finite(value):
@@ -241,7 +270,10 @@ def build_gold(silver, output, *, run_id, seed=490, n_test=2, previous_split=Non
                   for name in (*FLOATS, *ARM_FEATURES, *LEG_FEATURES)]
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    tables = {"movement_features": pa.Table.from_pylist(rows, schema=FEATURE_SCHEMA),
+    reps = [r for r in rows if r["window_kind"] == "rep"]
+    trials = [{name: r[name] for name in TRIAL_SCHEMA.names} for r in rows if r["window_kind"] == "trial"]
+    tables = {"movement_features": pa.Table.from_pylist(reps, schema=FEATURE_SCHEMA),
+              "balance_trials": pa.Table.from_pylist(trials, schema=TRIAL_SCHEMA),
               "participant_splits": pa.Table.from_pylist(splits, schema=SPLIT_SCHEMA),
               "feature_dictionary": pa.Table.from_pylist(dictionary)}
     paths = {}

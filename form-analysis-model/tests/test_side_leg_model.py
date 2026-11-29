@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 from form_analysis.exercise_model import build_table, fit, leave_one_person_out
 
+V4 = "exercise_measurements_v4"
+
 
 def rows():
     rng = np.random.default_rng(490)
@@ -29,7 +31,7 @@ class SideLegModelTests(unittest.TestCase):
         data = rows()
         table = build_table(data, "side_leg_raise")
         self.assertEqual(len(table), 6 * 9)
-        model = fit(table, "side_leg_raise")
+        model = fit(table, "side_leg_raise", input_version=V4)
         refs = data[(data.participant_id == "rehab24:0") & (data.rep_index < 3)].to_dict("records")
         self.assertFalse(model.predict(refs[0], refs)["incorrect"])
         low = {**refs[0], "leg_peak_abduction_deg": refs[0]["leg_peak_abduction_deg"] - 25}
@@ -44,6 +46,6 @@ class SideLegModelTests(unittest.TestCase):
 
     def test_subject_disjoint_cv_covers_each_real_rep_once(self):
         table = build_table(rows(), "side_leg_raise")
-        total, folds = leave_one_person_out(table, "side_leg_raise")
+        total, folds = leave_one_person_out(table, "side_leg_raise", input_version=V4)
         self.assertEqual(len(folds), 6)
         self.assertEqual(total["real_correct"] + total["real_incorrect"], len(table))

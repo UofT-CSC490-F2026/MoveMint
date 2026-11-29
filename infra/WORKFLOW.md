@@ -334,10 +334,11 @@ The verify task stages the same pinned bronze and independently recomputes all
 three silver tables, including metadata. Selected sources contain only the requested
 movement; unsafe archive paths, duplicate members and oversized archives are refused.
 
-Gold writes `movement_features.parquet`, `participant_splits.parquet` and
-`feature_dictionary.parquet` under the accepted attempt's `exercise_gold/` folder.
-There is one gold row per supplied UI-PRMD rep, preserving its correctness label,
-and one per complete KINECAL balance recording, with null `rep_index` and correctness.
+Gold writes `movement_features.parquet`, `balance_trials.parquet`, `participant_splits.parquet`
+and `feature_dictionary.parquet` under the accepted attempt's `exercise_gold/` folder.
+`movement_features` has one row per supplied rep (UI-PRMD, REHAB24), preserving its
+correctness label; `balance_trials` has one per complete KINECAL balance recording, with
+no rep index or label. Runs before `exercise_v5` kept the trials in `movement_features`.
 Recording duration is not a successful hold duration. Features describe bilateral
 internal shoulder-hip-knee and hip-knee-ankle angles, ROM, trunk lean relative to
 camera vertical, relative ankle height and sensor-frame pelvis sway. Sway uses
@@ -371,12 +372,50 @@ The existing cloud route is implemented in these files:
 | Silver publication | `worker/workflow_worker.py` processes, independently verifies, and publishes tables in cleaned `runs/<run_id>/attempts/<uuid>/`, then records the accepted attempt in `SUCCESS.json`. |
 | Cloud chain | `scripts/chain.py`, `worker/chain_worker.py` and `modules/chain/` run silver sources in parallel, then gold, then training. The laptop prepares the requests; it can disconnect after the chain starts. |
 | Gold | `worker/gold_worker.py` stages accepted silver versions and runs `data_pipeline.gold`. Current features are specific to sit-to-stand; the new exercises are skipped. |
-| Training | `worker/training_worker.py` invokes `form-analysis-model/form_analysis/training.py`, verifies by retraining from pinned inputs, and gates against a prior accepted model. It accepts only `sit_to_stand` and the `form` feature set. |
+| Training | `worker/training_worker.py` invokes `form-analysis-model/form_analysis/training.py` (sit-to-stand) or, through `worker/exercise_training.py`, `form_analysis/exercise_training.py` (shoulder abduction), verifies by retraining from pinned inputs, and gates against a prior accepted model of the same exercise. |
 | App promotion | `workflow promote` downloads a registered model to `form-analysis-model/artifacts/<name>/` with pinned checksums and provenance. Deployment of the app remains separate. |
 
-The cloud training worker still accepts only sit-to-stand. Training these exercises
-needs exercise-specific models and reviewed labels/hold boundaries where absent;
-balance trials must not become supervised examples by assigning cohort labels.
+### Shoulder abduction and side leg raise: cloud training
+
+The training workflow trains `shoulder_abduction` and `side_leg_raise` (trainer
+`exercise_model`) on an accepted exercise gold run with seeded, exercise-scoped splits
+(`exercise_seeded_split_v2`); gold runs from before that split are refused, so build a
+fresh one. Training remakes the synthetic faults from the gold run and its pinned silver
+runs with the recipe's seed, so they need no upload; verify remakes them and retrains, and
+the outputs must match byte for byte. The gate compares the held-out false-alarm and
+detection rates with `--baseline-run` (same exercise). Publish the workflow image and apply
+dev first.
+
+```powershell
+# Shoulder abduction (UI-PRMD m07): bronze and silver, then a fresh-split gold and training.
+python -m infra.scripts.exercise_data --batch mobility-20261129-v1 --exercise shoulder_abduction
+python -m infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise shoulder_abduction
+python -m infra.scripts.workflow prepare exercise_gold --run-id exercise-gold-shoulder-abduction-s2 `
+    --request-file infra/.requests/exercise-gold-shoulder-abduction-s2.json `
+    --silver-runs mobility-20261129-v1-shoulder_abduction --fresh-split
+python -m infra.scripts.workflow start --request-file infra/.requests/exercise-gold-shoulder-abduction-s2.json --wait
+python -m infra.scripts.workflow prepare training --run-id train-shoulder-abduction-001 `
+    --request-file infra/.requests/train-shoulder-abduction-001.json `
+    --exercise shoulder_abduction --gold-run exercise-gold-shoulder-abduction-s2 --no-baseline
+python -m infra.scripts.workflow start --request-file infra/.requests/train-shoulder-abduction-001.json --wait
+python -m infra.scripts.workflow promote train-shoulder-abduction-001 --name shoulder-abduction-cloud-v1
+
+# Side leg raise (REHAB24 Ex4): the accepted silver run, a fresh-split gold, then training.
+python -m infra.scripts.workflow prepare exercise_gold --run-id exercise-gold-rehab24-s2 `
+    --request-file infra/.requests/exercise-gold-rehab24-s2.json `
+    --silver-runs rehab24-v1-20261129-r2 --fresh-split
+python -m infra.scripts.workflow start --request-file infra/.requests/exercise-gold-rehab24-s2.json --wait
+python -m infra.scripts.workflow prepare training --run-id train-side-leg-raise-001 `
+    --request-file infra/.requests/train-side-leg-raise-001.json `
+    --exercise side_leg_raise --gold-run exercise-gold-rehab24-s2 --no-baseline
+python -m infra.scripts.workflow start --request-file infra/.requests/train-side-leg-raise-001.json --wait
+python -m infra.scripts.workflow promote train-side-leg-raise-001 --name side-leg-abduction-cloud-v1
+```
+
+The recipe defaults to synthetic weight 0.2, two faults per source rep, from
+train_pool and test people (test people's are diagnostics only); `--seed`,
+`--synthetic-weight` and `--no-synthetic` change it. Balance trials are not trained and
+must not become supervised examples by assigning cohort labels.
 
 ## Attempts and publication
 

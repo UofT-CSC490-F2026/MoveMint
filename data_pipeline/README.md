@@ -908,8 +908,8 @@ python -m data_pipeline.exercise_gold --silver data/rehab24-silver --output data
 
 Silver contains `rehab24/{recordings,pose_frames,rep_annotations}.parquet` and
 uses the existing version 3 schemas. Gold uses the exercise measurement contract,
-`exercise_v4`, producing `movement_features.parquet`, `participant_splits.parquet`
-and `feature_dictionary.parquet`. Each supplied repetition retains its correctness
+`exercise_v5`, producing `movement_features.parquet` (reps), `balance_trials.parquet`
+(empty here), `participant_splits.parquet` and `feature_dictionary.parquet`. Each supplied repetition retains its correctness
 label. Measurements include shoulder elevation extrema/ROM, hip/knee extrema/ROM,
 trunk lean and segment lengths, with valid-frame coverage and exclusion reasons.
 Shoulder angles measure hip-shoulder-elbow elevation in 3D; they do not isolate a

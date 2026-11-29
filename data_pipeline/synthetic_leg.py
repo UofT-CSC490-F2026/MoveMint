@@ -17,6 +17,7 @@ from .exercise_gold import measurements
 from .shared.arm_features import _angle
 from .shared.leg_features import DOWN, UP, LEG_FEATURES, LEGS, body_axes, leg_measurements
 from .synthetic import _positions, _rotate, _with_positions
+from .synthetic_arm import provenance_metadata
 
 
 EXERCISE_ID = "side_leg_raise"
@@ -98,7 +99,9 @@ def max_stretch(before, after, side, *, trunk=True):
 
 
 def select_sources(rows, splits=None, *, roles=("train_pool",)):
-    allowed = None if splits is None else {r["participant_id"] for r in splits if r["split_role"] in roles}
+    # Splits are per (person, exercise): only this exercise's roles count.
+    allowed = None if splits is None else {r["participant_id"] for r in splits if r["split_role"] in roles
+                                           and r.get("exercise_id", EXERCISE_ID) == EXERCISE_ID}
     by_person = defaultdict(list)
     for row in sorted(rows, key=lambda r: (r["participant_id"], r["recording_id"], r["rep_index"])):
         if row["exercise_id"] == EXERCISE_ID and row["label_correct"] is True and row["is_usable"]:
@@ -170,7 +173,8 @@ def run(gold, silver, output, *, seed=490, per_fault=2, roles=("train_pool",)):
         raise ValueError("No synthetic leg repetitions were made")
     output.parent.mkdir(parents=True, exist_ok=True)
     table = pa.Table.from_pylist(made).replace_schema_metadata({b"synthetic_version": SYNTHETIC_VERSION.encode(), b"seed": str(seed).encode(),
-                                                              b"fault_validation": b"named feature worsens by at least 10 percent of the sampled magnitude"})
+                                                              b"fault_validation": b"named feature worsens by at least 10 percent of the sampled magnitude",
+                                                              **provenance_metadata(gold, roles)})
     pq.write_table(table, output, compression="zstd")
     return output, len(sources), len(made)
 
