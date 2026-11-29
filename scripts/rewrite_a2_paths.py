@@ -16,7 +16,7 @@ import sys
 
 # Not rewritten: records of what was true at the time, and docs about the move.
 SKIP = (
-    "a2/", "a1/", "a3/", "a4/", "data/", "form-analysis-model/artifacts/", "infra/evidence/",
+    "a2/", "a1/", "a3/", "a4/", "data/", "form-analysis-model/artifacts/", "infra/evidence/", "docs/experiments/",
     "docs/cloud-pipeline-plan.md", "docs/cloud-pipeline-decisions.md",
     "docs/data-platform-refactor.md", "docs/review-handoff.md", "scripts/rewrite_a2_paths.py",
 )

@@ -8,6 +8,8 @@ data_pipeline/
   clinical.py           # clean a clinical dataset at a supplied path
   kinecal.py            # download/clean Kinect v2 five-times sit-to-stand recordings
   gold.py               # silver measurements -> gold features and frozen participant splits
+  exercise_gold.py      # gold measurements for the balance and leg-raise datasets
+  synthetic.py          # synthetic faulty reps from correct reps (training only)
   frontend.py           # app webcam sessions: landing JSON -> silver -> inference gold
   youtube.py            # download YouTube videos and source metadata
   youtube_pose.py       # extract MediaPipe poses from annotated raw videos
@@ -26,7 +28,24 @@ data_pipeline/
     schema.py           # canonical Arrow schemas
     validation.py       # canonical data integrity checks
   tests/
+  demo/                 # local capture demo (server and frontend)
+  diagrams/             # silver and gold DBML specs
+  envs/                 # .env.configs.local: local settings
 ```
+
+Conventions:
+
+- Run from the repository root as modules: `python -m data_pipeline.<name>`.
+- Storage goes through `resolve_filesystem()` (`shared/dataset_mapper.py`), so local paths and
+  `s3://` URIs use the same code.
+- Writes use zstd Parquet and refuse to overwrite existing files.
+- Settings: CLI > process environment > `envs/.env.configs.local`; relative paths resolve from the
+  repository root.
+- Validation raises `ValueError("<path>: <message>")`; CLIs log the error and exit 1.
+- Never zero-fill: a missing joint makes the features that need it NULL.
+- Tests use `unittest`: `python -m unittest discover -s data_pipeline/tests`.
+
+The A2 build guide these came from is `a2-final:a2/CLAUDE.md`.
 
 The old `data_pipeline.run` command is now `data_pipeline.clinical`. Python imports
 also moved to `shared` and `adapters`; examples below use the new locations.
@@ -679,9 +698,13 @@ knee asymmetry and duration, plus the max knee ROM. Rows get ratios (`knee_rom_r
 `rep_duration_ratio_to_baseline`, `knee_rom_pct_of_person_max`) and deltas (`trunk_lean_delta_deg`,
 `knee_asymmetry_delta_deg`). Labels are never read, so test participants get baselines too.
 UI-PRMD has no time order between files, so its "first" reps can include incorrect ones.
+Training (`form-analysis-model`) instead picks each person's reference reps by label, standing in
+for the clinician-approved baseline session the app records.
 
-**Synthetic reps** (`GoldSyntheticRepFeatures`, `SYNTHETIC_REP_SCHEMA`) have a schema but aren't
-generated yet (Phase 2 Step 12). They're training-only and never written into `rep_features`.
+**Synthetic reps** (`GoldSyntheticRepFeatures`, `SYNTHETIC_REP_SCHEMA`) are made by
+`python -m data_pipeline.synthetic` from correct train-pool reps. They're training-only and never
+written into `rep_features`. Design and first results:
+[2026-11-22 experiment](../docs/experiments/2026-11-22-synthetic-faults.md).
 
 **Splits and leakage.** Drawn within each dataset (`numpy` seed, sorted IDs). Datasets with
 one label class (YouTube) go entirely to `test`. `cv_fold` numbers train_pool participants,
