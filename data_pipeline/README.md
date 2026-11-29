@@ -191,7 +191,7 @@ repository's export is centimetre-sized (shoulders about 0.33 m apart with `cm`)
 so pass `--source-unit cm`:
 
 ```powershell
-python -m a2.pipelines.clinical "a2/data/sample-raw-data/UI-PRMD/Segmented" --exercise shoulder_abduction --segmented --source-unit cm --output "a2/data/sample-clean-data"
+python -m data_pipeline.clinical "data/sample-raw-data/UI-PRMD/Segmented" --exercise shoulder_abduction --segmented --source-unit cm --output "data/sample-clean-data"
 ```
 
 This writes `ui_prmd_shoulder_abduction`. People do not all use the same arm
@@ -908,7 +908,7 @@ python -m data_pipeline.exercise_gold --silver data/rehab24-silver --output data
 
 Silver contains `rehab24/{recordings,pose_frames,rep_annotations}.parquet` and
 uses the existing version 3 schemas. Gold uses the exercise measurement contract,
-`exercise_v2`, producing `movement_features.parquet`, `participant_splits.parquet`
+`exercise_v3`, producing `movement_features.parquet`, `participant_splits.parquet`
 and `feature_dictionary.parquet`. Each supplied repetition retains its correctness
 label. Measurements include shoulder elevation extrema/ROM, hip/knee extrema/ROM,
 trunk lean and segment lengths, with valid-frame coverage and exclusion reasons.

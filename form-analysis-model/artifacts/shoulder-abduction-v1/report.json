@@ -1,0 +1,91 @@
+{
+  "exercise_id": "shoulder_abduction",
+  "input_version": "exercise_measurements_v2",
+  "recipe": {
+    "synthetic_weight": 0.2,
+    "C": 1.0,
+    "reference_reps": 3
+  },
+  "gold": "data/gold",
+  "synthetic": "data/synthetic/shoulder-abduction.parquet",
+  "sklearn": "1.6.1",
+  "people": 10,
+  "test_people": [
+    "ui-prmd:s01",
+    "ui-prmd:s02",
+    "ui-prmd:s10"
+  ],
+  "coefficients_per_sd": {
+    "height_drop_deg": 3.825,
+    "elbow_bend_deg": 2.025,
+    "arm_forward_deg": 1.652,
+    "shoulder_hike_shift": 1.474,
+    "side_lean_shift_deg": 3.112
+  },
+  "cv_leave_one_person_out": {
+    "real_correct": 70,
+    "false_alarms": 1,
+    "real_incorrect": 100,
+    "caught": 93,
+    "synthetic": {
+      "arm_forward": {
+        "n": 140,
+        "caught": 88,
+        "right_cause": 87
+      },
+      "elbow_bent": {
+        "n": 140,
+        "caught": 106,
+        "right_cause": 99
+      },
+      "shrug": {
+        "n": 140,
+        "caught": 25,
+        "right_cause": 19
+      },
+      "too_low": {
+        "n": 140,
+        "caught": 138,
+        "right_cause": 138
+      },
+      "trunk_lean": {
+        "n": 140,
+        "caught": 135,
+        "right_cause": 131
+      }
+    }
+  },
+  "test": {
+    "real_correct": 21,
+    "false_alarms": 1,
+    "real_incorrect": 30,
+    "caught": 27,
+    "synthetic": {
+      "arm_forward": {
+        "n": 42,
+        "caught": 24,
+        "right_cause": 24
+      },
+      "elbow_bent": {
+        "n": 42,
+        "caught": 36,
+        "right_cause": 33
+      },
+      "shrug": {
+        "n": 42,
+        "caught": 14,
+        "right_cause": 12
+      },
+      "too_low": {
+        "n": 42,
+        "caught": 40,
+        "right_cause": 40
+      },
+      "trunk_lean": {
+        "n": 42,
+        "caught": 42,
+        "right_cause": 42
+      }
+    }
+  }
+}

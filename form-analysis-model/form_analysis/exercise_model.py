@@ -1,0 +1,203 @@
+"""Per-exercise form models for exercises beyond sit to stand (first: shoulder abduction).
+
+Same recipe as the sit-to-stand default: each rep is compared with the person's 3
+reference reps (the median of each measurement), and a logistic model on those
+person-relative values says whether the rep differs in a way that matters. Real labelled
+reps train it, plus synthetic faults (data_pipeline/synthetic_arm) at a fixed share of the
+incorrect-class weight. The reported cause is the fault whose input pushed the score up most.
+
+Inputs come from exercise gold (data_pipeline/exercise_gold, feature_set_version
+exercise_measurements_v2). Nothing here imports the sit-to-stand FormModel.
+"""
+
+from dataclasses import dataclass, field
+import math
+
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+REFERENCE_REPS = 3
+INPUT_VERSION = "exercise_measurements_v2"
+
+# Per exercise: (input name, gold column, sign). input = sign * (rep - reference median), so a
+# larger input always means "further from the references in the faulty direction".
+RECIPES = {
+    "shoulder_abduction": {
+        "inputs": (
+            ("height_drop_deg", "arm_peak_elevation_deg", -1.0),
+            ("elbow_bend_deg", "arm_elbow_min_deg", -1.0),
+            ("arm_forward_deg", "arm_plane_deg", 1.0),
+            ("shoulder_hike_shift", "arm_shoulder_hike_norm", 1.0),
+            ("side_lean_shift_deg", "arm_trunk_side_lean_deg", 1.0),
+        ),
+        # which input names each fault; the app turns the cause into one cue
+        "causes": {
+            "height_drop_deg": "too_low", "elbow_bend_deg": "elbow_bent", "arm_forward_deg": "arm_forward",
+            "shoulder_hike_shift": "shrug", "side_lean_shift_deg": "trunk_lean",
+        },
+        # 0.2: on UI-PRMD m07 leave-one-person-out, 0.3 raised real false alarms from 1/70 to 7/70
+        "synthetic_weight": 0.2,
+        "C": 1.0,
+    },
+}
+
+
+def input_names(exercise_id):
+    return tuple(name for name, _, _ in RECIPES[exercise_id]["inputs"])
+
+
+def reference_medians(references, exercise_id):
+    """Median of each gold measurement over the reference reps."""
+    columns = [column for _, column, _ in RECIPES[exercise_id]["inputs"]]
+    frame = pd.DataFrame(list(references))
+    if len(frame) < REFERENCE_REPS or frame[columns].isna().any().any():
+        raise ValueError(f"need {REFERENCE_REPS} reference reps with every measurement")
+    return {column: float(frame[column].median()) for column in columns}
+
+
+def relative_inputs(rep, medians, exercise_id):
+    """The model's inputs for one rep (dict of gold measurements) against reference medians."""
+    values = {}
+    for name, column, sign in RECIPES[exercise_id]["inputs"]:
+        value = rep.get(column)
+        values[name] = None if value is None or not math.isfinite(value) else sign * (value - medians[column])
+    return values
+
+
+def split_references(rows):
+    """(references, others) per person: references are each person's first REFERENCE_REPS correct reps.
+
+    Stands in for the supervised setup session in which a person records good reps.
+    """
+    frame = rows.sort_values(["participant_id", "recording_id", "rep_index"], na_position="first")
+    real = frame[frame.label_source.fillna("dataset") != "synthetic"]
+    references = (real[(real.label_correct == True) & real.is_usable]  # noqa: E712
+                  .groupby("participant_id", group_keys=False).head(REFERENCE_REPS))
+    return references, frame.drop(index=references.index, errors="ignore")
+
+
+def build_table(rows, exercise_id):
+    """Relative inputs for every non-reference usable rep (real and synthetic) that has references."""
+    rows = rows[(rows.exercise_id == exercise_id) & rows.is_usable].copy()
+    references, others = split_references(rows)
+    names = input_names(exercise_id)
+    out = []
+    for person, refs in references.groupby("participant_id"):
+        if len(refs) < REFERENCE_REPS:
+            continue
+        medians = reference_medians(refs.to_dict("records"), exercise_id)
+        for rep in others[others.participant_id == person].to_dict("records"):
+            values = relative_inputs(rep, medians, exercise_id)
+            if any(values[n] is None for n in names):
+                continue
+            out.append({"participant_id": person, "recording_id": rep["recording_id"],
+                        "label_correct": bool(rep["label_correct"]),
+                        "synthetic": rep.get("label_source") == "synthetic",
+                        "synthetic_fault": rep.get("synthetic_fault"), **values})
+    return pd.DataFrame(out)
+
+
+def sample_weights(table, synthetic_weight):
+    """Balanced real classes; synthetic reps get `synthetic_weight` of the incorrect-class weight."""
+    real = ~table.synthetic
+    n_correct = int((real & table.label_correct).sum())
+    n_incorrect = int((real & ~table.label_correct).sum())
+    n_synthetic = int(table.synthetic.sum())
+    if n_correct == 0 or n_incorrect == 0:
+        raise ValueError("training needs real correct and incorrect reps")
+    weights = np.where(table.label_correct, 0.5 / n_correct, 0.5 / n_incorrect)
+    if n_synthetic:
+        real_incorrect_total = 0.5
+        share = synthetic_weight / (1 - synthetic_weight)
+        weights = np.where(table.synthetic, share * real_incorrect_total / n_synthetic, weights)
+    return weights * len(table)
+
+
+@dataclass
+class ExerciseFormModel:
+    exercise_id: str
+    inputs: tuple
+    pipeline: Pipeline
+    threshold: float = 0.5
+    input_version: str = INPUT_VERSION
+    recipe: dict = field(default_factory=dict)
+
+    def contributions(self, values):
+        scaler, logistic = self.pipeline.named_steps["scale"], self.pipeline.named_steps["logistic"]
+        x = (np.array([values[n] for n in self.inputs], dtype=float) - scaler.mean_) / scaler.scale_
+        return dict(zip(self.inputs, x * logistic.coef_[0]))
+
+    def predict(self, rep, references):
+        """{'incorrect', 'probability', 'cause', 'inputs'} for one rep given 3+ reference reps."""
+        values = relative_inputs(rep, reference_medians(references, self.exercise_id), self.exercise_id)
+        if any(values[n] is None for n in self.inputs):
+            return {"incorrect": None, "probability": None, "cause": None, "inputs": values}
+        x = pd.DataFrame([values])[list(self.inputs)]
+        probability = float(self.pipeline.predict_proba(x)[0, 1])
+        incorrect = probability >= self.threshold
+        cause = None
+        if incorrect:
+            top, push = max(self.contributions(values).items(), key=lambda item: item[1])
+            cause = RECIPES[self.exercise_id]["causes"][top] if push > 0 else None
+        return {"incorrect": incorrect, "probability": probability, "cause": cause, "inputs": values}
+
+
+def fit(table, exercise_id, *, synthetic_weight=None, seed=490):
+    recipe = RECIPES[exercise_id]
+    weight = recipe["synthetic_weight"] if synthetic_weight is None else synthetic_weight
+    names = input_names(exercise_id)
+    pipeline = Pipeline([("scale", StandardScaler()),
+                         ("logistic", LogisticRegression(C=recipe["C"], max_iter=2000, random_state=seed))])
+    pipeline.fit(table[list(names)], ~table.label_correct, logistic__sample_weight=sample_weights(table, weight))
+    return ExerciseFormModel(exercise_id, names, pipeline,
+                             recipe={"synthetic_weight": weight, "C": recipe["C"], "reference_reps": REFERENCE_REPS})
+
+
+def cause_of(model, row):
+    top, push = max(model.contributions(row).items(), key=lambda item: item[1])
+    return RECIPES[model.exercise_id]["causes"][top] if push > 0 else None
+
+
+def evaluate(model, table):
+    """Counts on real reps and on synthetic reps (caught, right cause)."""
+    if table.empty:
+        return {}
+    names = list(model.inputs)
+    scores = model.pipeline.predict_proba(table[names])[:, 1]
+    flagged = scores >= model.threshold
+    real, synth = ~table.synthetic.values, table.synthetic.values
+    correct, incorrect = real & table.label_correct.values, real & ~table.label_correct.values
+    out = {"real_correct": int(correct.sum()), "false_alarms": int((flagged & correct).sum()),
+           "real_incorrect": int(incorrect.sum()), "caught": int((flagged & incorrect).sum())}
+    by_fault = {}
+    for fault in sorted(table.synthetic_fault[synth].dropna().unique()):
+        mask = synth & (table.synthetic_fault.values == fault)
+        caught = mask & flagged
+        right = sum(cause_of(model, row) == fault for row in table[caught].to_dict("records"))
+        by_fault[fault] = {"n": int(mask.sum()), "caught": int(caught.sum()), "right_cause": int(right)}
+    out["synthetic"] = by_fault
+    return out
+
+
+def add_counts(total, part):
+    for key, value in part.items():
+        if isinstance(value, dict):
+            add_counts(total.setdefault(key, {}), value)
+        else:
+            total[key] = total.get(key, 0) + value
+    return total
+
+
+def leave_one_person_out(table, exercise_id, **kwargs):
+    """Fit without each real person (and the synthetic reps made from them); score that person."""
+    total, rows = {}, []
+    for person in sorted(table.participant_id.unique()):
+        held = table.participant_id == person
+        model = fit(table[~held], exercise_id, **kwargs)
+        counts = evaluate(model, table[held])
+        rows.append({"participant_id": person, **{k: v for k, v in counts.items() if k != "synthetic"}})
+        add_counts(total, counts)
+    return total, pd.DataFrame(rows)

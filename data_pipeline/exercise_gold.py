@@ -1,6 +1,8 @@
 """Gold measurements for balance trials and supplied arm/leg repetitions.
 
 Balance rows describe complete recorded trials, not inferred successful holds.
+Arm-raise rows (ARM_EXERCISES) also get the moving arm's measurements from
+shared/arm_features; other rows leave those columns null.
 Labels remain null without source annotations. No sit-to-stand features or
 personal normality baselines are reused for these exercises.
 """
@@ -14,11 +16,13 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from .shared.arm_features import ARM_FEATURES, arm_measurements
 from .shared.exercise_sources import EXERCISE_SOURCES
 
 
-VERSION = "exercise_measurements_v2"
+VERSION = "exercise_measurements_v3"  # combines REHAB24 measurements and moving-arm features
 EXERCISE_KINDS = {exercise: spec["kind"] for exercise, spec in EXERCISE_SOURCES.items()} | {"side_leg_raise": "rep"}
+ARM_EXERCISES = frozenset({"shoulder_abduction"})
 FLOATS = (
     "left_shoulder_min_deg", "left_shoulder_max_deg", "left_shoulder_rom_deg",
     "right_shoulder_min_deg", "right_shoulder_max_deg", "right_shoulder_rom_deg",
@@ -41,8 +45,10 @@ FEATURE_SCHEMA = pa.schema([
     pa.field("n_frames", pa.int32(), False), pa.field("valid_frame_fraction", pa.float32(), False),
     pa.field("is_usable", pa.bool_(), False), pa.field("exclusion_reason", pa.string()),
     *[pa.field(name, pa.float32()) for name in FLOATS],
+    pa.field("arm_moving_side", pa.string()),
+    *[pa.field(name, pa.float32()) for name in ARM_FEATURES],
     pa.field("feature_set_version", pa.string(), False), pa.field("gold_run_id", pa.string(), False),
-], metadata={b"gold_schema_version": b"exercise_v2", b"feature_set_version": VERSION.encode(),
+], metadata={b"gold_schema_version": b"exercise_v3", b"feature_set_version": VERSION.encode(),
              b"balance_policy": b"complete recording; no inferred successful hold or correctness label",
              b"sway_policy": b"measured hip midpoint in sensor frame; x=ML z=AP; adjacent valid frames only"})
 SPLIT_SCHEMA = pa.schema([
@@ -156,6 +162,12 @@ def build_gold(silver, output, *, run_id, seed=490):
             for w in windows:
                 window = [f for f in frames if w["start_frame"] <= f["frame_index"] < w["end_frame"]]
                 values, fraction, reason = measurements(window, r["exercise_id"])
+                arm = dict.fromkeys(ARM_FEATURES)
+                side = None
+                if r["exercise_id"] in ARM_EXERCISES:
+                    arm, side, _ = arm_measurements(window)
+                    if reason is None and (side is None or arm["arm_peak_elevation_deg"] is None):
+                        reason = "missing_arm_joints"
                 duration = w["end_ms"] - w["start_ms"]
                 reason = "too_short" if duration < 500 else reason
                 rows.append({"recording_id": r["recording_id"], "rep_index": w["rep_index"],
@@ -166,6 +178,7 @@ def build_gold(silver, output, *, run_id, seed=490):
                              "duration_ms": duration, "label_correct": w["correct"], "label_source": w["label_source"],
                              "n_frames": len(window), "valid_frame_fraction": fraction,
                              "is_usable": reason is None, "exclusion_reason": reason, **values,
+                             "arm_moving_side": side, **{k: finite(v) for k, v in arm.items()},
                              "feature_set_version": VERSION, "gold_run_id": run_id})
     if not rows:
         raise ValueError("No selected exercise windows")
@@ -177,8 +190,9 @@ def build_gold(silver, output, *, run_id, seed=490):
     splits = [{"participant_id": pid, "source_family": pid.split(":", 1)[0],
                "split_role": "test" if int(hashlib.sha256(f"{seed}:{pid}".encode()).hexdigest()[:8], 16) % 5 == 0 else "train_pool",
                "split_version": "exercise_participant_hash_v1", "seed": seed} for pid in participants]
-    dictionary = [{"feature": name, "unit": "degrees" if name.endswith("_deg") else "m/s" if name.endswith("_s") else "metres"}
-                  for name in FLOATS]
+    dictionary = [{"feature": name, "unit": "degrees" if name.endswith("_deg") else "m/s" if name.endswith("_s")
+                   else "torso lengths" if name.endswith("_norm") else "metres"}
+                  for name in (*FLOATS, *ARM_FEATURES)]
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     tables = {"movement_features": pa.Table.from_pylist(rows, schema=FEATURE_SCHEMA),
