@@ -25,13 +25,15 @@ from .workflow_worker import (
 TRAINER = "form_analysis"
 # Exercises the trainer supports; its gold loader refuses any other.
 EXERCISES = ("sit_to_stand",)
-# Cloud gold has no movement sidecar, so only the 5 form features can be trained here.
-FEATURE_SETS = ("form",)
+# Every set but form needs the gold run's movement sidecar.
+FEATURE_SETS = ("form", "form_stance_arm", "movement")
 GOLD_TABLES = ("rep_features", "participant_splits")
 SOURCE_FILES = {"youtube_manifest.json"}
-RECIPE_KEYS = {"train_sources", "selection_source", "fit_assumed_normal", "model", "feature_set", "seed"}
+RECIPE_KEYS = {"train_sources", "selection_source", "fit_assumed_normal", "model", "feature_set", "seed",
+               "synthetic_weight"}
 # Report fields that depend on when and where training ran, not on its inputs.
 VOLATILE_REPORT_FIELDS = ("created_at", "gold_run")
+SYNTHETIC_FILE = "synthetic_train_pool.parquet"
 # Held-out test metrics, per source, the candidate may not worsen by more than the tolerance.
 GATE_METRICS = {"false_alarm_rate": "lower", "incorrect_detection_rate": "higher", "assumed_normal_flag_rate": "lower"}
 DEFAULT_GATE_TOLERANCE = 0.05
@@ -69,13 +71,13 @@ def form_analysis(module):
 
 
 def default_recipe():
-    """The app's default recipe (form_analysis.training.DEFAULT_RECIPE) in request form, limited to
-    what cloud gold supports: the 5 form features and no synthetic faults (kinecal-v2's recipe)."""
+    """The app's default recipe (form_analysis.training.DEFAULT_RECIPE, kinecal-v4) in request form.
+    Its synthetic faults are the gold run's synthetic_train_pool, so only the weight is a recipe field."""
     recipe = form_analysis("training").DEFAULT_RECIPE
-    feature_set = recipe["feature_set"] if recipe["feature_set"] in FEATURE_SETS else "form"
     return {"train_sources": list(recipe["train_sources"]), "selection_source": recipe["selection_source"],
             "fit_assumed_normal": recipe["fit_assumed_normal"], "model": recipe["model_name"],
-            "feature_set": feature_set, "seed": recipe["seed"]}
+            "feature_set": recipe["feature_set"], "seed": recipe["seed"],
+            "synthetic_weight": recipe["synthetic_weight"] if recipe.get("synthetic_path") else None}
 
 
 def read_json(path):
@@ -105,6 +107,9 @@ def validate_training_request(manifest):
         raise ValueError(f"feature_set must be one of {FEATURE_SETS}")
     if type(recipe["seed"]) is not int or recipe["seed"] < 0:
         raise ValueError("seed must be an integer >= 0")
+    weight = recipe["synthetic_weight"]
+    if weight is not None and (type(weight) not in (int, float) or not 0 < weight < 1):
+        raise ValueError("synthetic_weight must be null (real reps only) or strictly between 0 and 1")
     if "baseline_run" not in manifest:
         raise ValueError("baseline_run must be an accepted training run or explicitly null (first model)")
     tolerance = manifest.get("gate_tolerance")
@@ -124,6 +129,16 @@ def load_manifest(s3, request, raw_bucket, cleaned_bucket):
     return manifest
 
 
+def gold_tables(recipe):
+    """The gold outputs this recipe trains on."""
+    tables = list(GOLD_TABLES)
+    if recipe["feature_set"] != "form":
+        tables.append("movement_features")
+    if recipe["synthetic_weight"] is not None:
+        tables.append("synthetic_train_pool")
+    return tables
+
+
 @contextmanager
 def staged_inputs(s3, manifest, cleaned_bucket):
     """Work directory holding gold/<gold_run_id>/ and the pinned manifest. Yields (work, gold_run_id)."""
@@ -134,9 +149,13 @@ def staged_inputs(s3, manifest, cleaned_bucket):
         if record["request"]["dataset"] != "gold":
             raise ValueError("gold_run must be an accepted gold run")
         gold_run_id = record["summary"]["gold_run_id"]
-        for name in GOLD_TABLES:
-            entry = record["outputs"][name]
-            download_pinned(s3, *split_uri(entry["uri"]), entry, work / "gold" / gold_run_id / f"{name}.parquet")
+        for name in gold_tables(manifest["recipe"]):
+            entry = record["outputs"].get(name)
+            if entry is None:
+                raise ValueError(f"The recipe needs the gold run's {name}, which "
+                                 f"{manifest['gold_run']['run_id']} does not have; build a new gold run")
+            path = work / SYNTHETIC_FILE if name == "synthetic_train_pool" else work / "gold" / gold_run_id / f"{name}.parquet"
+            download_pinned(s3, *split_uri(entry["uri"]), entry, path)
         (work / "youtube_manifest.json").write_bytes((root / "youtube_manifest.json").read_bytes())
         if manifest["baseline_run"] is not None:
             baseline = read_success(s3, manifest["baseline_run"], cleaned_bucket)
@@ -159,7 +178,9 @@ def train(work, gold_run_id, manifest, output):
         work / "gold" / gold_run_id, output, seed=recipe["seed"], train_sources=tuple(recipe["train_sources"]),
         selection_source=recipe["selection_source"], manifest=work / "youtube_manifest.json",
         fit_assumed_normal=recipe["fit_assumed_normal"],
-        model_name=None if recipe["model"] == "auto" else recipe["model"], feature_set=recipe["feature_set"])
+        model_name=None if recipe["model"] == "auto" else recipe["model"], feature_set=recipe["feature_set"],
+        synthetic_path=None if recipe["synthetic_weight"] is None else work / SYNTHETIC_FILE,
+        synthetic_weight=recipe["synthetic_weight"])
     _, names = OUTPUT_FILES["training"]
     files = {name: output / filename for name, filename in names.items() if (output / filename).is_file()}
     unexpected = {path.name for path in output.iterdir()} - {path.name for path in files.values()}
@@ -192,7 +213,11 @@ def process(s3, request, manifest, attempt_id, output):
 
 
 def stable_report(path):
-    return {key: value for key, value in read_json(path).items() if key not in VOLATILE_REPORT_FIELDS}
+    report = {key: value for key, value in read_json(path).items() if key not in VOLATILE_REPORT_FIELDS}
+    if report.get("synthetic_training"):
+        report["synthetic_training"] = {key: value for key, value in report["synthetic_training"].items()
+                                        if key != "path"}  # the staged copy's temporary path
+    return report
 
 
 def sha256(path):
@@ -212,10 +237,18 @@ def check_training(work, gold_run_id, accepted, recomputed, manifest):
     report = read_json(accepted["report"])
     recipe = manifest["recipe"]
     gold = work / "gold" / gold_run_id
-    if ({name: report["input_sha256"].get(f"{name}.parquet") for name in GOLD_TABLES}
-            != {name: sha256(gold / f"{name}.parquet") for name in GOLD_TABLES}
+    tables = [name for name in gold_tables(recipe) if name != "synthetic_train_pool"]
+    if ({name: report["input_sha256"].get(f"{name}.parquet") for name in tables}
+            != {name: sha256(gold / f"{name}.parquet") for name in tables}
             or report["manifest_sha256"] != sha256(work / "youtube_manifest.json")):
         raise ValueError("The report does not name the pinned gold tables and manifest")
+    synthetic = report.get("synthetic_training")
+    if recipe["synthetic_weight"] is None:
+        if synthetic is not None:
+            raise ValueError("The report fitted synthetic faults the recipe did not ask for")
+    elif (synthetic is None or synthetic.get("sha256") != sha256(work / SYNTHETIC_FILE)
+            or synthetic.get("synthetic_weight") != recipe["synthetic_weight"]):
+        raise ValueError("The report does not name the gold run's synthetic faults and weight")
     if (report["train_sources"] != recipe["train_sources"] or report["seed"] != recipe["seed"]
             or report["fit_assumed_normal"] != recipe["fit_assumed_normal"]
             or report["feature_set"] != recipe["feature_set"]

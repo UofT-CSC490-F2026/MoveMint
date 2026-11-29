@@ -141,8 +141,9 @@ only for the task. KINECAL labels retain their `assumed_normal` provenance.
 ## Silver to gold
 
 `movemint-<env>-gold` builds the gold tables
-(`rep_features`, `rep_baselines`, `participant_splits`) from **accepted** silver
-runs. It uses the same `modules/workflow` source, worker image, attempt/retry rules
+(`rep_features`, `rep_baselines`, `participant_splits`), the movement sidecar
+(`movement_features`) and, with `--synthetic`, the synthetic faults kinecal-v4 fits
+(`synthetic_train_pool`, from train-pool reps) from **accepted** silver runs. It uses the same `modules/workflow` source, worker image, attempt/retry rules
 and publication role design as the silver workflow, so nothing is uploaded from
 your machine except a small request manifest.
 
@@ -170,7 +171,10 @@ pins its version, size and SHA-256 in `uploads/<run_id>/request.json` (written o
 You must choose
 `--previous-run` or `--fresh-split`. The cloud has no mutable `LATEST` pointer, so an
 omitted flag cannot silently redraw the test set. `--seed` and `--n-test` default to
-`GoldConfig` (490 and 2).
+`GoldConfig` (490 and 2). `--synthetic` uses `TRAIN_POOL_DEFAULTS` in
+`data_pipeline/synthetic.py` and also pins the YouTube manifest (`--manifest`), so people
+from AI-generated videos are never perturbed. `workflow run` adds it when the recipe fits
+synthetic faults.
 
 At most one accepted run per silver dataset (`ui_prmd`, `youtube`) is allowed per
 gold run. The worker checks that every input record is still the pinned version and
@@ -180,7 +184,8 @@ are uploaded with `If-None-Match: *`:
 
 ```text
 cleaned/runs/<gold-run_id>/attempts/<uuid>/
-  gold/rep_features.parquet, rep_baselines.parquet, participant_splits.parquet
+  gold/rep_features.parquet, rep_baselines.parquet, participant_splits.parquet,
+       movement_features.parquet, [synthetic_train_pool.parquet]
   processed.json   # inputs, gold_run_id, generated_at, output versions/hashes
   verified.json    # plus per-dataset rep/usable/correct counts and split roles
 ```
@@ -227,7 +232,7 @@ complete previous baseline unchanged.
 ## Model training
 
 `movemint-<env>-training` trains [form-analysis-model](../form-analysis-model/README.md)
-(the app's model) on an accepted gold run. With no options it builds the kinecal-v2 recipe.
+(the app's model) on an accepted gold run. With no options it builds the app's kinecal-v4 recipe.
 
 ```sh
 python -m infra.scripts.workflow prepare training --run-id train-example-002 --gold-run gold-example-001 --baseline-run train-example-001 --request-file infra/.requests/training.json
@@ -237,8 +242,10 @@ python -m infra.scripts.workflow start --request-file infra/.requests/training.j
 The request pins the gold run, the YouTube manifest (`--manifest`; marks AI-generated
 videos) and the recipe. Recipe options, defaulting to `DEFAULT_RECIPE`: `--train-sources`,
 `--selection-source`, `--[no-]fit-assumed-normal`, `--model` (`logistic`, `boosted_trees`,
-`auto`), `--seed`. Cloud gold has no movement sidecar, so the cloud trains the 5 form features
-without synthetic faults, not the app's kinecal-v4. `--exercise` must be `sit_to_stand` for now. Outputs land in
+`auto`), `--seed`, `--feature-set` (`form_stance_arm`, `form`, `movement`), `--synthetic-weight`
+or `--no-synthetic`. Every set but `form` needs the gold run's `movement_features`, and synthetic
+faults need its `synthetic_train_pool`; gold runs from before these tables are refused, so build
+a new gold run. `--exercise` must be `sit_to_stand` for now. Outputs land in
 `runs/<train-run_id>/attempts/<uuid>/training/`:
 
 ```text
