@@ -7,7 +7,7 @@ import { useAuth } from "../../auth/AuthContext.jsx";
 import { LoadState, SmallButton, formatDate } from "../../components/clinician/common.jsx";
 
 const TH = "px-3 py-2 text-sm font-bold text-ink-soft";
-const TD = "px-3 py-2 align-top";
+const TD = "px-3 py-2 align-middle";
 const CARD = "rounded-xl border border-ink/15 bg-white/70 p-5";
 const ROLE = { head: "Head", clinician: "Clinician" };
 const DELIVERY = { sent: "Sent", logged: "Written to the log (dev)", not_sent: "Not sent (email is off)", failed: "Couldn’t send" };

@@ -43,6 +43,14 @@ const STATUS_FILTERS = [
 ];
 const statusOf = (p) => p.status ?? "active";
 
+/** "Whose patients": everyone the clinician can see, the ones on their care team, or the ones they're main clinician for.
+ * Heads also see clinic patients they aren't on the team for (myAccess "head"), so only they get the middle option. */
+const ownerFilters = (isHead) => [
+  { key: "all", label: isHead ? "Everyone in the clinic" : "All my patients", test: () => true },
+  ...(isHead ? [{ key: "team", label: "On my care team", test: (p) => p.myAccess !== "head" }] : []),
+  { key: "main", label: "I’m their main clinician", test: (p, me) => p.mainClinicianId === me },
+];
+
 /** The at-a-glance line above the table. Each part filters the table; only parts with someone in them show. */
 const SUMMARY = [
   { key: "attention", words: (n) => `${n} to follow up with` },
@@ -55,6 +63,10 @@ const SUMMARY = [
 /** Landing page for clinicians: their patients, the ones needing attention first. */
 export default function PatientList() {
   const navigate = useNavigate();
+  const auth = useAuth();
+  const me = auth.user.id;
+  const OWNER_FILTERS = useMemo(() => ownerFilters(auth.user.clinic?.myRole === "head"), [auth.user.clinic?.myRole]);
+  const [owner, setOwner] = useState("all");
   const [state, setState] = useState({ status: "loading", data: null });
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("attention");
@@ -82,10 +94,12 @@ export default function PatientList() {
   const rows = useMemo(() => {
     const patients = state.data?.patients ?? [];
     const flagTest = FLAG_FILTERS.find((f) => f.key === flag).test;
+    const ownerTest = (OWNER_FILTERS.find((f) => f.key === owner) ?? OWNER_FILTERS[0]).test;
     const found = patients.filter(
       (p) =>
         p.firstName.toLowerCase().includes(query.trim().toLowerCase()) &&
         flagTest(p) &&
+        ownerTest(p, me) &&
         (status === "all" || statusOf(p) === status),
     );
     const sorted = [...found];
@@ -93,10 +107,11 @@ export default function PatientList() {
     if (sort === "last") sorted.sort((a, b) => (a.lastActivityAt ?? "") .localeCompare(b.lastActivityAt ?? ""));
     if (sort === "adherence") sorted.sort((a, b) => (a.last7Days.adherence ?? 2) - (b.last7Days.adherence ?? 2));
     return sorted; // "attention" keeps the server's order
-  }, [state.data, query, sort, flag, status]);
-  const filtered = Boolean(query.trim()) || flag !== "all" || status !== "all";
+  }, [state.data, query, sort, flag, status, owner, OWNER_FILTERS, me]);
+  const filtered = Boolean(query.trim()) || flag !== "all" || status !== "all" || owner !== "all";
   const clearFilters = () => {
     setQuery("");
+    setOwner("all");
     setFlag("all");
     setStatus("all");
   };
@@ -170,6 +185,7 @@ export default function PatientList() {
                 className="min-h-11 w-72 max-w-full rounded-control border-2 border-ink bg-ground px-3 font-normal"
               />
             </label>
+            <FilterSelect label="Whose patients" value={owner} onChange={setOwner} options={OWNER_FILTERS} />
             <FilterSelect label="Show patients who" value={flag} onChange={setFlag} options={FLAG_FILTERS} />
             <FilterSelect label="Care status" value={status} onChange={setStatus} options={STATUS_FILTERS} />
             {filtered && (

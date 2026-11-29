@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "../../auth/AuthContext.jsx";
 
 /**
  * Help for clinicians: their job in MoveMint, in the order it happens. Help.jsx hands clinicians here, so the
@@ -6,6 +7,8 @@ import { Link } from "react-router-dom";
  * An unwell report comes first because it's the one thing that can't wait.
  */
 export default function ClinicianHelp() {
+  const auth = useAuth();
+  const head = auth.user.clinic?.myRole === "head";
   return (
     <div className="flex flex-col gap-6 text-base">
       <header>
@@ -97,6 +100,15 @@ export default function ClinicianHelp() {
           </ul>
         </Topic>
 
+        {head ? <HeadTopics /> : (
+          <Topic id="team-heading" title="Working with your clinic">
+            <p>
+              A head of your clinic adds new clinicians and chooses who is on each patient’s care team. To see a patient
+              you aren’t looking after yet, or to bring a colleague into the clinic, ask a head.
+            </p>
+          </Topic>
+        )}
+
         <Topic id="privacy" title="Privacy">
           <p>
             Every time anyone views or changes a patient’s information, it’s recorded in that patient’s access history,
@@ -120,6 +132,45 @@ export default function ClinicianHelp() {
 }
 
 const LIST = "flex list-disc flex-col gap-1 pl-6";
+
+/** Only heads run the Team page, so only they see how to add staff and set care teams. */
+function HeadTopics() {
+  return (
+    <>
+      <Topic id="add-staff" title="For heads: add a clinician or staff member" link={{ to: "/clinician/team", label: "Go to Team" }}>
+        <ol className="flex list-decimal flex-col gap-1 pl-6">
+          <li>On <strong>Team</strong>, under <strong>Invitations</strong>, enter their first name and work email.</li>
+          <li>
+            Choose their role. A <strong>Clinician</strong> sees only the patients on their care teams. A{" "}
+            <strong>Head</strong> sees everyone in the clinic and can manage the team too.
+          </li>
+          <li>Press <strong>Send invitation</strong>. They get an email with a link to sign in.</li>
+          <li>They sign in with the same email you invited. Once they do, they appear under <strong>Members</strong>.</li>
+        </ol>
+        <ul className={LIST}>
+          <li>An invitation works for 7 days. Until then you can <strong>Resend</strong> or <strong>Cancel</strong> it from the Invitations list.</li>
+          <li>Use their work email. An email that already has a MoveMint account (as a patient or a clinician) can’t accept.</li>
+          <li>A new clinician starts with no patients. Add them to care teams, or they can invite their own patients.</li>
+        </ul>
+      </Topic>
+
+      <Topic id="manage-team" title="For heads: care teams, roles and leaving staff">
+        <ul className={LIST}>
+          <li>
+            <strong>Care team</strong>: on a patient’s page, add a clinician with <strong>full</strong> access (can change
+            the plan and acknowledge unwell reports) or <strong>view only</strong> (can read and add notes). Each patient
+            has one <strong>main clinician</strong>, who gets their unwell alerts.
+          </li>
+          <li><strong>Make head</strong> or <strong>Make clinician</strong> on Team changes someone’s role. A clinic always keeps at least one head.</li>
+          <li>
+            <strong>Remove</strong> someone who leaves. First you choose a new main clinician for each of their patients.
+            Their notes and approvals keep their name.
+          </li>
+        </ul>
+      </Topic>
+    </>
+  );
+}
 
 /** One card of the guide: a heading, its points, and optionally a link to the page it's about. */
 function Topic({ id, title, link, children }) {

@@ -132,6 +132,10 @@ export default function PatientDetail() {
 
       <AtAGlance progress={progress} recentResults={recentResults} />
 
+      <div className={CARD}>
+        <CareTeam patientId={patient.id} firstName={patient.firstName} head={head} onChanged={load} />
+      </div>
+
       {/* Two columns sharing two rows (subgrid): the chart beside the plan, recent exercises beside the notes,
           each pair the same height. Stacked on narrower screens. */}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_26rem] xl:grid-rows-[auto_auto]">
@@ -205,10 +209,6 @@ export default function PatientDetail() {
 
           <Notes patientId={patient.id} firstName={patient.firstName} notes={notes} onAdded={noteAdded} canAdd={can.note} />
         </aside>
-      </div>
-
-      <div className={CARD}>
-        <CareTeam patientId={patient.id} firstName={patient.firstName} head={head} onChanged={load} />
       </div>
 
       {/* Full width, below the plan and notes: one exercise per row, so the charts and tables have room. */}
