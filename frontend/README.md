@@ -16,6 +16,72 @@ Everything runs on mock data by default, so no backend is needed.
 Try other Today screen states by adding `?state=` to the address:
 `notStarted`, `inProgress` (default), `allDone`, `restDay`, `error`.
 
+## Run with the backend: clinicians and patients
+
+The real backend in dev mode, with the seed's demo clinic. You sign in as one person at a time;
+`scripts/dev-as.sh` switches who.
+
+**Once, from the repo root** (first terminal: keep uvicorn running):
+
+```bash
+docker compose -f backend/docker-compose.yml up -d     # Postgres
+set -a; source backend/.env; set +a                     # AUTH_MODE=dev and DATABASE_URL
+alembic -c backend/alembic.ini upgrade head
+python -m backend.app.seed                              # the demo clinic below; safe to run again
+NOTIFY_MODE=log uvicorn backend.app.main:app --reload --port 8000   # emails are printed here, not sent
+```
+
+**Each time you switch person** (second terminal, any folder in the repo):
+
+```bash
+sh frontend/scripts/dev-as.sh dev-sam      # writes frontend/.env.local
+cd frontend && npm run dev                 # stop it first (Ctrl+C) if it's running: Vite reads .env.local at start
+```
+
+Then open a **new tab** at http://localhost:5174 (a tab that was already open can keep the last person) and
+press Sign in. The script says who it switched to, and each clinician's patient list is different (table
+below), so you can tell at a glance who you are.
+
+### Who's in the demo clinic, "Maple Street Physio (demo)"
+
+| Person | Switch with | Role | What you should see |
+|---|---|---|---|
+| Lee | `dev-clinician` | Head (also treats patients) | **Team** in the nav. Patients: Margaret; Walter and Ruth tagged "Not on care team" |
+| Sam | `dev-sam` | Clinician | Patients: Walter only. No Team |
+| Priya | `dev-priya` | Clinician | Patients: Ruth; Margaret tagged "View only". No Team |
+| Margaret | `dev-margaret` | Patient (main clinician Lee, Priya view only) | Today; Settings > "Your care team": Lee and Priya |
+| Walter | `dev-walter` | Patient (Sam's) | Today |
+| Ruth | `dev-ruth` | Patient (Priya's) | Today |
+| Jordan | `dev-jordan jordan@clinic.example` | Invited clinician, not joined yet | The invitation: "Lee invited you to join…" |
+
+Lee's sign-in is `dev-clinician`, not `dev-lee` (it was named before the clinic existed). A name that isn't
+listed (e.g. `dev-lee`, `dev-new`) is someone with no account: the patient "Enter your code" screen
+(try `DEMO2026`).
+
+### Things to try
+
+| To see | Do this |
+|---|---|
+| A head | As Lee: Team page (members, roles, Jordan's open invitation). The only head can't be removed or made a clinician |
+| A head not on the care team | As Lee, open Walter: read only, with **Add me to the care team**, which unlocks changes |
+| View-only access | As Priya, open Margaret: notes work; Change plan, Acknowledge and the programme buttons are off, with a line saying why |
+| Not on the care team | As Sam, Margaret isn't on the list (her page is "Patient not found") |
+| Changing a care team | As Lee, open a patient > Care team > **Change care team**: add someone, set access, choose the main clinician |
+| Unwell alerts | As Margaret, "I feel unwell": the uvicorn terminal logs an email to `lee@clinic.example` (her main clinician) |
+| Accepting an invitation | `dev-as.sh dev-jordan jordan@clinic.example`: accept, check your details, land on an empty patient list |
+| Inviting someone | As Lee, Team > Invite (e.g. Pat, `pat@clinic.example`), then `dev-as.sh dev-pat pat@clinic.example` |
+| No invitation for an email | `dev-as.sh dev-nobody nobody@clinic.example`: the patient code screen, not an invitation |
+| A patient's email invited | As Lee, invite `margaret@example.com`; then `dev-as.sh dev-margaret margaret@example.com` and go to `/clinician-invite`: "Use your work email" |
+| Removing a clinician | As Lee, Team > Remove Sam > choose a new main clinician for Walter > Remove; then as Sam: "You're no longer part of a clinic" |
+| A new clinic | `python -m backend.app.admin create-clinic --name "Birch Physio" --head-first-name Hana --head-email hana@birch.example` (repo root, after `source backend/.env`), then `dev-as.sh dev-hana hana@birch.example` and accept as head |
+
+Some of these change the data (removing Sam, accepting invitations). `python -m backend.app.seed` adds back
+what's missing but doesn't undo changes; for a clean start, drop and recreate the `movemint` database, then run
+the migrations and the seed again.
+
+Without a backend, mock mode has the same clinic: sign in as `lee@example.com` (head) or `margaret@example.com`,
+and accept Jordan's invitation at `/clinician-invite` with `jordan@example.com`. Any 6 digits work as the code.
+
 ## Mock data vs. the real backend
 
 All data goes through `src/api/index.js`. Each function is either mocked or calls `/api`:
@@ -102,7 +168,7 @@ How sign-in works depends on the mode (`src/auth/providers.js`):
 | Mode | When | Sign-in |
 |---|---|---|
 | mock | `VITE_USE_MOCKS` unset/true | Demo accounts: margaret@example.com, lee@example.com (clinician); code `DEMO2026`; `USED2026` and `OLD20260` show the errors; any 6 digits for every email code |
-| dev | `VITE_USE_MOCKS=false` + `VITE_DEV_TOKEN` | One token from `python -m backend.app.dev_auth token <sub>` (backend `AUTH_MODE=dev`); Sign in is one button, no email code |
+| dev | `VITE_USE_MOCKS=false` + `VITE_DEV_TOKEN` (+ optional `VITE_DEV_ID_TOKEN`) | One person at a time, set with `sh scripts/dev-as.sh <sub> [email]` (see "Run with the backend"; backend `AUTH_MODE=dev`); Sign in is one button, no email code. The ID token carries a verified email, for accepting a clinic invitation |
 | cognito | `VITE_USE_MOCKS=false` + `VITE_COGNITO_REGION` + `VITE_COGNITO_CLIENT_ID` | The real user pool (not yet tried: the pool doesn't exist yet) |
 
 Tokens are kept in sessionStorage (gone when the browser closes, never in the URL). Who the person is
