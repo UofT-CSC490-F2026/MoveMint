@@ -384,10 +384,19 @@ fresh one. Training remakes the synthetic faults from the gold run and its pinne
 runs with the recipe's seed, so they need no upload; verify remakes them and retrains, and
 the outputs must match byte for byte. The gate compares the held-out false-alarm and
 detection rates with `--baseline-run` (same exercise). Publish the workflow image and apply
-dev first.
+dev first, from a branch that has this code. Check no one is mid-run on dev; the plan should
+change only the image digest.
+
+```powershell
+python -m infra.scripts.publish_image --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines
+terraform -chdir=infra/envs/dev init "-backend-config=backend.hcl"
+terraform -chdir=infra/envs/dev plan -out=dev.tfplan
+terraform -chdir=infra/envs/dev apply dev.tfplan
+```
 
 ```powershell
 # Shoulder abduction (UI-PRMD m07): bronze and silver, then a fresh-split gold and training.
+# Skip the first two commands if the mobility-20261129-v1 silver run already exists.
 python -m infra.scripts.exercise_data --batch mobility-20261129-v1 --exercise shoulder_abduction
 python -m infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise shoulder_abduction
 python -m infra.scripts.workflow prepare exercise_gold --run-id exercise-gold-shoulder-abduction-s2 `
