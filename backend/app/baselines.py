@@ -1,9 +1,9 @@
 """Baselines: the rules, shared by the patient, clinician and session endpoints.
 
-Exercises normally require introduction in clinic and an approved baseline (models.Baseline).
-Sit-to-stand in heuristic feedback mode can instead use geometric checks without a movement baseline:
+Every exercise requires introduction in clinic and an approved baseline (models.Baseline):
   - exercises with a camera counter: a session recorded on the clinician's computer, with at least
-    BASELINE_REPS usable reps (as the pipeline judged them), that the clinician chose as the ideal;
+    BASELINE_REPS reps the classifier can use as references (form_analysis.references.reference_eligible),
+    that the clinician chose as the ideal;
   - the others: marked as done together in clinic (no recording until they get a camera counter).
 """
 
@@ -13,7 +13,6 @@ from http import HTTPStatus
 from sqlalchemy import select
 
 from .deps import ApiError
-from .coaching import baseline_optional
 # Exercises the camera can count: camera is set in exercises/<id>.json (the frontend has a counter for
 # each, and the pipeline processes it; tests/test_exercises.py checks both).
 from .exercises import CAMERA_EXERCISES
@@ -42,8 +41,6 @@ def introduced_since(db, patient_id, tz):
 
 
 def require_baseline(db, patient_id, exercise_id):
-    if baseline_optional(exercise_id):
-        return
     if exercise_id not in current_baselines(db, patient_id):
         raise ApiError(HTTPStatus.FORBIDDEN, "Your care team will show you this exercise first.", "needs_baseline")
 
@@ -64,14 +61,35 @@ def pipeline_baseline_sessions(db, patient_id, participant_id, candidate=None):
     return sorted(approved), sorted(clinic - approved)
 
 
-def usable_reps(summary):
-    """Usable reps in one processed session (POST /api/sessions response)."""
-    return sum(1 for rep in summary.get("reps") or [] if rep.get("is_usable"))
-
-
 def baseline_check(summary):
-    count = usable_reps(summary)
+    """Reps the classifier can use as references, so an approved baseline always enables it.
+
+    Needs the processing response's "paths" (the unrounded feature rows), so it runs when the clinic
+    recording is made and is stored on the session (summary["baselineCheck"]) for approval.
+    """
+    from .coaching import _package_paths
+    from .reference_capture import reference_check
+
+    _package_paths()
+    count = reference_check(summary)["usableReps"]
     return {"usableReps": count, "needed": BASELINE_REPS, "ok": count >= BASELINE_REPS}
+
+
+def store_baseline_check(db, session_id, check):
+    session = db.scalar(select(Session).where(Session.session_id == session_id))
+    session.summary = {**session.summary, "baselineCheck": check}
+    db.commit()
+
+
+def approvable_reps(summary):
+    """The reference-ready rep count stored at recording time; recomputed for older recordings."""
+    check = summary.get("baselineCheck")
+    if isinstance(check, dict) and isinstance(check.get("usableReps"), int):
+        return check["usableReps"]
+    try:
+        return baseline_check(summary)["usableReps"]
+    except Exception:  # its feature files are gone: record again
+        return 0
 
 
 def baseline_view(baseline, approver=None):

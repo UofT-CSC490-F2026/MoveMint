@@ -76,6 +76,18 @@ export function PeopleIcon(props) {
   );
 }
 
+export function TeamIcon(props) {
+  // three heads side by side, the middle one in front: the clinic's team
+  return (
+    <svg {...base} {...props}>
+      <circle cx="16" cy="10" r="4" fill="currentColor" stroke="none" />
+      <circle cx="7" cy="13" r="3" fill="currentColor" stroke="none" />
+      <circle cx="25" cy="13" r="3" fill="currentColor" stroke="none" />
+      <path d="M9 27c0-4 3-7 7-7s7 3 7 7M2 26c.4-3 2.3-5 5-5M30 26c-.4-3-2.3-5-5-5" />
+    </svg>
+  );
+}
+
 export function TicketIcon(props) {
   // a ticket with a notch: a referral code
   return (

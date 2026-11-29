@@ -13,15 +13,19 @@ from uuid import uuid4
 from infra.scripts import workflow
 from infra.tests.test_workflow import MemoryS3
 from infra.worker import training_worker as training, workflow_worker as worker
+import pyarrow.parquet as pq
+
 from data_pipeline.gold import run_gold
 from data_pipeline.shared.config import GoldConfig
+from data_pipeline.shared.movement_features import measure_silver
+from data_pipeline.synthetic import run as make_synthetic
 from data_pipeline.tests.gold_fixtures import write_silver
 
 
 STORAGE = SimpleNamespace(raw_bucket="raw", cleaned_bucket="cleaned")
 # Small and fast: the synthetic "clinic" source is both fitted and the selection headline.
 RECIPE = {"train_sources": ["clinic"], "selection_source": "clinic", "fit_assumed_normal": False,
-          "model": "logistic", "feature_set": "form", "seed": 490}
+          "model": "logistic", "feature_set": "form", "seed": 490, "synthetic_weight": None}
 
 
 class TrainingWorkflowTests(unittest.TestCase):
@@ -36,6 +40,12 @@ class TrainingWorkflowTests(unittest.TestCase):
         cls.gold = Path(run_gold(config, now=datetime(2026, 1, 2, tzinfo=timezone.utc))["rep_features"]).parent
         cls.manifest = root / "youtube_manifest.json"
         cls.manifest.write_text(json.dumps({"sources": []}), encoding="utf-8")
+        # What cloud gold adds for kinecal-v4: the movement sidecar and train-pool synthetic faults.
+        keys = pq.read_table(cls.gold / "rep_features.parquet", columns=["recording_id", "rep_index"]).to_pylist()
+        sidecar, _ = measure_silver(root / "silver", [(row["recording_id"], row["rep_index"]) for row in keys])
+        pq.write_table(sidecar, cls.gold / "movement_features.parquet")
+        make_synthetic(cls.gold, root / "silver", cls.gold / "synthetic_train_pool.parquet",
+                       faults=("trunk_lean", "stance_wide"), per_fault=1, manifest=cls.manifest)
 
     @classmethod
     def tearDownClass(cls):
@@ -45,14 +55,15 @@ class TrainingWorkflowTests(unittest.TestCase):
         self.s3 = MemoryS3()
         self.accept_gold("gold-001", self.gold)
 
-    def accept_gold(self, run_id, gold_dir):
-        """Store a local gold build as an accepted gold run with its SUCCESS.json."""
+    def accept_gold(self, run_id, gold_dir, extra=()):
+        """Store a local gold build as an accepted gold run with its SUCCESS.json; extra names the
+        movement_features and synthetic_train_pool outputs a newer gold run also has."""
         request = dict(run_id=run_id, dataset="gold", manifest_uri=f"s3://raw/uploads/{run_id}/request.json",
                        manifest_version="1", manifest_sha256="0" * 64)
         attempt = str(uuid4())
         output = worker.attempt_location(request, attempt, "cleaned")
         outputs = {}
-        for name in ("rep_features", "rep_baselines", "participant_splits"):
+        for name in ("rep_features", "rep_baselines", "participant_splits", *extra):
             uri = worker.output_uri(output, "gold", name)
             self.s3.put_object(*worker.split_uri(uri), Body=(gold_dir / f"{name}.parquet").read_bytes())
             outputs[name] = worker.object_info(self.s3, uri)
@@ -61,8 +72,8 @@ class TrainingWorkflowTests(unittest.TestCase):
         worker.put_json(self.s3, *worker.split_uri(output + "/verified.json"), report)
         worker.record_success(self.s3, request, attempt, output)
 
-    def prepared(self, run_id="train-001", recipe=RECIPE, baseline=None):
-        request = workflow.prepare_training(self.s3, STORAGE, run_id, "gold-001", dict(recipe),
+    def prepared(self, run_id="train-001", recipe=RECIPE, baseline=None, gold_run="gold-001"):
+        request = workflow.prepare_training(self.s3, STORAGE, run_id, gold_run, dict(recipe),
                                             baseline_run_id=baseline, youtube_manifest=self.manifest)
         manifest = training.load_manifest(self.s3, request, "raw", "cleaned")
         attempt = str(uuid4())
@@ -84,6 +95,28 @@ class TrainingWorkflowTests(unittest.TestCase):
         report_entry = record["outputs"]["report"]
         report = json.loads(self.s3.objects[worker.split_uri(report_entry["uri"])][0])
         self.assertEqual(report["input_sha256"]["rep_features.parquet"], training.sha256(self.gold / "rep_features.parquet"))
+
+    def test_stance_arm_features_and_gold_synthetic_faults_train_and_verify(self):
+        self.accept_gold("gold-002", self.gold, extra=("movement_features", "synthetic_train_pool"))
+        recipe = {**RECIPE, "feature_set": "form_stance_arm", "synthetic_weight": 0.3}
+        request, manifest, attempt, output = self.prepared(recipe=recipe, gold_run="gold-002")
+        training.process(self.s3, request, manifest, attempt, output)
+        training.verify(self.s3, request, manifest, attempt, output)
+        record = worker.record_success(self.s3, request, attempt, output)
+        self.assertEqual(record["summary"]["feature_set"], "form_stance_arm")
+        report = json.loads(self.s3.objects[worker.split_uri(record["outputs"]["report"]["uri"])][0])
+        self.assertEqual(report["synthetic_training"]["sha256"], training.sha256(self.gold / "synthetic_train_pool.parquet"))
+        self.assertEqual(report["input_sha256"]["movement_features.parquet"],
+                         training.sha256(self.gold / "movement_features.parquet"))
+        self.assertGreater(report["counts"]["synthetic_fitted_reps"], 0)
+
+    def test_recipes_needing_the_sidecar_or_synthetic_faults_refuse_older_gold(self):
+        for change, table in (({"feature_set": "form_stance_arm"}, "movement_features"),
+                              ({"synthetic_weight": 0.3}, "synthetic_train_pool")):
+            request, manifest, _, _ = self.prepared(run_id=f"train-{table.replace('_', '-')}", recipe={**RECIPE, **change})
+            with self.subTest(table=table), self.assertRaisesRegex(ValueError, f"{table}.*new gold run"):
+                with training.staged_inputs(self.s3, manifest, "cleaned"):
+                    self.fail("A recipe must not train without the gold tables it needs")
 
     def test_auto_model_publishes_every_estimators_cv_table(self):
         request, manifest, attempt, output = self.prepared(recipe={**RECIPE, "model": "auto"})
@@ -130,7 +163,7 @@ class TrainingWorkflowTests(unittest.TestCase):
                 training.check_training(work, gold_run_id, accepted, recomputed, manifest)
 
     def test_invalid_recipes_are_refused_before_any_upload(self):
-        for change, message in (({"model": "rules_v1"}, "estimator"), ({"feature_set": "movement"}, "feature_set"),
+        for change, message in (({"model": "rules_v1"}, "estimator"), ({"feature_set": "pose"}, "feature_set"), ({"synthetic_weight": 1}, "synthetic_weight"),
                                 ({"train_sources": []}, "train_sources"), ({"seed": -1}, "seed"),
                                 ({"fit_assumed_normal": "yes"}, "fit_assumed_normal")):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
@@ -229,12 +262,13 @@ class TrainingWorkflowTests(unittest.TestCase):
     def test_default_recipe_is_the_apps_model(self):
         self.assertEqual(training.default_recipe(),
                          {"train_sources": ["ui_prmd", "kinecal"], "selection_source": "ui_prmd",
-                          "fit_assumed_normal": True, "model": "logistic", "feature_set": "form", "seed": 490})
+                          "fit_assumed_normal": True, "model": "logistic", "feature_set": "form_stance_arm",
+                          "seed": 490, "synthetic_weight": 0.3})
         args = argparse.Namespace(train_sources=["ui_prmd"], selection_source=None, fit_assumed_normal=False,
-                                  model="auto", seed=None)
+                                  model="auto", seed=None, feature_set="form", synthetic_weight=None, no_synthetic=True)
         self.assertEqual(workflow.training_recipe(args),
                          {**training.default_recipe(), "train_sources": ["ui_prmd"], "fit_assumed_normal": False,
-                          "model": "auto"})
+                          "model": "auto", "feature_set": "form", "synthetic_weight": None})
 
     def test_training_run_ids_and_inputs_are_checked(self):
         with self.assertRaisesRegex(ValueError, "start with train-"):

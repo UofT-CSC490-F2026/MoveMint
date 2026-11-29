@@ -19,13 +19,7 @@ The profile is cached per participant, exercise, camera view, and server-selecte
 
 With `FORM_HEURISTIC_ONLY=false` and three usable approved references, the classification model and its required feature preprocessing remain: geometric feedback runs for incorrect completed reps. Heuristic mode skips model attribution and all LLM generation. Without three usable references, sit-to-stand uses geometric checks directly for feedback and rep acceptance. The baseline-relative classifier is skipped, no probability is reported, and `assessment_basis=heuristic_without_baseline` identifies the fallback. Reps pass when every check is within tolerance, or can count through the existing temporary accommodation. Poor pose tracking or failed standing calibration still prevents assessment. A classifier error without a supported heuristic finding receives no invented correction when the classifier is used.
 
-In heuristic mode, sit-to-stand is also available on Today without an approved baseline and its results/uploads can be saved. Other exercises retain their introduction requirements. LLM mode retains the original baseline requirement. The short standing camera calibration is still required; it is separate from the clinician's movement baseline.
-
-## Optional reference recording
-
-Before a sit-to-stand session, the frontend asks whether to record three baseline/reference reps now or continue. Recording uses the existing safety check, camera setup, standing calibration, and rep counter without form-gated counting. `/api/reference-sessions` checks the recording using the demo's `reference_eligible` rules: three usable, calibrated, sufficiently deep reps are required. The review screen permits another recording, retrying an upload, or continuing without new references.
-
-Patient reference recordings are durable `Session` records tagged `summary.reference_capture`, with no `ExerciseResult` and no change to clinician baseline approval. A selected `reference_session_id` is included in subsequent coaching and workout uploads. The backend accepts only the authenticated patient's verified recording in the same exercise/camera view. An explicit new recording is used for that exercise; otherwise clinician-approved references retain priority, followed by the latest usable patient reference recording. Missing references still use the heuristic fallback. A recorded reference can be reused in later sessions without recording it again.
+Sit-to-stand, like every exercise, is locked until the clinician approves a baseline, in either feedback mode. The short standing camera calibration is still required; it is separate from the clinician's movement baseline.
 
 ## Fast live inference
 

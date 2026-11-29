@@ -7,12 +7,11 @@ import pytest
 from sqlalchemy import select
 
 from backend.app import models, notify, patient_api
-from backend.app.admin import add_clinician
 from backend.app.config import Settings
 from backend.app.migrate import handler
 from backend.app.notify import AwsSender, SendError, retry_alerts, textable
 
-from .conftest import TEST_DATABASE_URL
+from .conftest import TEST_DATABASE_URL, assign
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)  # 10:00 a.m. in Toronto, Monday
 
@@ -47,6 +46,8 @@ def ada(db, patient, clinician):
     clinician.alert_email = "lee@clinic.example"
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id, emergency_contact_name="Daniel",
                           emergency_contact_phone="416-555-0142", emergency_contact_relationship="Son"))
+    db.flush()
+    assign(db, patient.id, clinician.id)
     db.commit()
     return patient
 
@@ -219,15 +220,6 @@ def test_the_clinician_sees_what_was_sent_for_each_report(clinician_client, pati
                                                      "sentAt": "2026-11-23T15:00:00+00:00", "error": None}]
     acknowledged = clinician_client.post(f"/api/patients/{ada.id}/unwell-reports/{report['id']}/acknowledge").json()
     assert acknowledged["report"]["alerts"][0]["status"] == "sent"
-
-
-def test_clinician_alert_email_is_set_when_added(db):
-    lee = add_clinician(db, "Lee", "sub-lee2", "lee@clinic.example")
-    assert lee.alert_email == "lee@clinic.example"
-    assert add_clinician(db, "Lee", "sub-lee2", "lee.new@clinic.example").alert_email == "lee.new@clinic.example"
-    assert add_clinician(db, "Lee", "sub-lee2").alert_email == "lee.new@clinic.example"  # left out: unchanged
-    with pytest.raises(SystemExit, match="isn't an email"):
-        add_clinician(db, "Kim", "sub-kim", "not an email")
 
 
 def test_send_alerts_command(db, patient_client, ada, clock):

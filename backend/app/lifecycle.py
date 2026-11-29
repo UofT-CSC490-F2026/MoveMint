@@ -1,11 +1,12 @@
 """Where a patient is in the programme, who looks after them, and their own data.
 
-Clinicians (their own patients only):
+Clinicians (full access to the patient; see access.py):
   POST /api/patients/{id}/pause       {reason?}  on hold: no exercises or reminders until resumed
   POST /api/patients/{id}/resume                 back to active
   POST /api/patients/{id}/discharge   {reason?}  finished the programme (can be resumed later)
-  GET  /api/clinicians                           colleagues to move a patient to
-  POST /api/patients/{id}/transfer    {clinicianId}  move them; the old clinician loses access
+  GET  /api/clinicians                           colleagues in the same clinic, to move a patient to
+  POST /api/patients/{id}/transfer    {clinicianId}  main clinician only: hand the patient to a colleague
+                                                 in the clinic; the old main clinician leaves the care team
 Patients:
   GET    /api/me/export               everything MoveMint holds about them, as JSON
   DELETE /api/me   {confirm: "DELETE"}  delete their account and data (the audit log is kept)
@@ -26,9 +27,10 @@ from sqlalchemy import delete, or_, select, update
 
 from . import patient_api
 from .audit import events_for, record
-from .clinician_api import own_patient, person
+from .access import membership, patient_for, set_main_clinician
+from .clinician_api import person
 from .deps import ApiError, get_db, require_clinician
-from .models import (Alert, Baseline, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, ReferralCode,
+from .models import (Alert, Baseline, CareTeamMember, ClinicMember, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, ReferralCode,
                      Session, UnwellReport, User)
 from .patient_api import CamelModel, as_utc, contact_view, get_patient, result_view
 
@@ -54,7 +56,7 @@ def status_view(patient):
 
 
 def _set_status(db, clinician, patient_id, status, action, reason=None):
-    user, patient = own_patient(db, clinician, patient_id)
+    user, patient = patient_for(db, clinician, patient_id, "edit")
     patient.status = status
     patient.status_changed_at = patient_api.utcnow()
     patient.status_reason = (reason or "").strip() or None
@@ -82,20 +84,27 @@ def discharge(patient_id: uuid.UUID, body: ReasonIn = ReasonIn(), clinician=Depe
 
 @router.get("/clinicians")
 def list_clinicians(clinician=Depends(require_clinician), db=Depends(get_db)):
-    """Everyone a patient could be moved to (one clinic for now: all clinicians), the asker excluded."""
-    rows = db.scalars(select(User).where(User.role == "clinician", User.id != clinician.id).order_by(User.first_name))
+    """Everyone a patient could be moved to: active members of the asker's clinic, the asker excluded."""
+    mine = membership(db, clinician)
+    rows = db.scalars(select(User).join(ClinicMember, ClinicMember.user_id == User.id)
+                      .where(ClinicMember.clinic_id == mine.clinic_id, ClinicMember.removed_at.is_(None),
+                             User.id != clinician.id).order_by(User.first_name))
     return [person(row) for row in rows]
 
 
 @router.post("/patients/{patient_id}/transfer")
 def transfer(patient_id: uuid.UUID, body: TransferIn, clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, patient = own_patient(db, clinician, patient_id)
+    user, patient = patient_for(db, clinician, patient_id, "edit")
+    main = db.get(CareTeamMember, (user.id, clinician.id))
+    if not main.is_main:
+        raise ApiError(HTTPStatus.FORBIDDEN, "Only the patient's main clinician can hand them over.", "not_main")
     target = db.get(User, body.clinician_id)
-    if target is None or target.role != "clinician":
+    target_membership = membership(db, target) if target is not None and target.role == "clinician" else None
+    if target_membership is None or target_membership.clinic_id != membership(db, clinician).clinic_id:
         raise ApiError(HTTPStatus.BAD_REQUEST, "That clinician wasn't found.", "unknown_clinician")
     if target.id == clinician.id:
         raise ApiError(HTTPStatus.BAD_REQUEST, "This patient is already yours.", "same_clinician")
-    patient.clinician_id = target.id
+    set_main_clinician(db, patient, target.id, added_by=clinician.id)
     record(db, clinician, "patient.transferred", user.id, fromClinicianId=str(clinician.id),
            toClinicianId=str(target.id))
     db.commit()

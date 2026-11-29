@@ -28,6 +28,10 @@ const PHRASES = {
   "display.changed": "changed the text size or colours",
   "data.exported": "downloaded your information",
   "account.created": "joined MoveMint",
+  "care_team.added": "added someone to your care team",
+  "care_team.removed": "took someone off your care team",
+  "care_team.access_changed": "changed what someone on your care team can do",
+  "care_team.main_changed": "changed your main clinician",
 };
 
 const when = (iso) =>

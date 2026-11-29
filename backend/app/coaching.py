@@ -14,15 +14,6 @@ def _package_paths():
         sys.path.insert(0, str(package))
 
 
-def baseline_optional(exercise_id):
-    """Geometric sit-to-stand checks can run without person-relative references."""
-    if exercise_id != "sit_to_stand":
-        return False
-    _package_paths()
-    from form_analysis.runtime_config import feedback_settings
-    return str(feedback_settings().get("FORM_FEEDBACK_MODE", "llm")).strip().lower() == "heuristic"
-
-
 def load_analysis(model_path=None):
     _package_paths()
     try:

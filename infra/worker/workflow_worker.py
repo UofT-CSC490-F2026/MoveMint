@@ -49,7 +49,8 @@ OUTPUT_FILES = {
     "youtube": ("youtube", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     "rehab24": ("rehab24", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     **{dataset: (dataset, {name: f"{name}.parquet" for name in SILVER_TABLES}) for dataset in KINECAL_GROUPS},
-    "gold": ("gold", {name: f"{name}.parquet" for name in ("rep_features", "rep_baselines", "participant_splits")}),
+    "gold": ("gold", {name: f"{name}.parquet" for name in ("rep_features", "rep_baselines", "participant_splits",
+                                                           "movement_features", "synthetic_train_pool")}),
     "frontend": ("frontend", {name: f"{name}.parquet" for name in (
         *SILVER_TABLES, "session_calibrations", "session_rep_features", "rep_baselines")}),
     # form-analysis-model's run directory; one cv-<estimator>.csv per estimator the recipe trains.
@@ -59,7 +60,9 @@ OUTPUT_FILES = {
                               "cv_boosted_trees": "cv-boosted_trees.csv"}),
 }
 # Cohort checks need assumed-normal cohorts; CV tables depend on the recipe's estimators.
-OPTIONAL_OUTPUTS = {"training": {"cohort_checks", "cv_logistic", "cv_boosted_trees"}}
+# Gold runs before the movement sidecar have neither of its extra tables; synthetic faults are on request.
+OPTIONAL_OUTPUTS = {"training": {"cohort_checks", "cv_logistic", "cv_boosted_trees"},
+                    "gold": {"movement_features", "synthetic_train_pool"}}
 
 
 def aws_client(service):
@@ -132,6 +135,12 @@ def load_request_manifest(s3, request, raw_bucket):
         raise ValueError("Request manifest SHA-256 mismatch")
     if manifest.get("schema_version") != 1 or any(manifest.get(name) != request[name] for name in ("run_id", "dataset")):
         raise ValueError("Manifest identity does not match run request")
+    return check_source_files(manifest, request, raw_bucket)
+
+
+def check_source_files(manifest, request, raw_bucket):
+    """The manifest's raw_uri is this run's upload prefix (or, for silver, a datasets/ batch) and
+    every file it lists is pinned by version, size and SHA-256."""
     raw_uri = manifest.get("raw_uri")
     uploaded = f"s3://{raw_bucket}/uploads/{request['run_id']}/sources"
     existing = f"s3://{raw_bucket}/datasets/"

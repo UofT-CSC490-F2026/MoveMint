@@ -19,6 +19,7 @@ from infra.worker.run_requests import (
 )
 from infra.worker.workflow_worker import KINECAL_GROUPS, RUN_ID, RUN_PREFIXES, SILVER_DATASETS, json_bytes
 from data_pipeline.shared.config import PROJECT_ROOT
+from data_pipeline.synthetic import TRAIN_POOL_DEFAULTS
 
 
 REQUESTS = PROJECT_ROOT / "infra/.requests"
@@ -143,11 +144,12 @@ def silver_requests(s3, storage, name, sources, requests, s3_sources=None):
 
 
 def publish_chain(s3, storage, chain_id, gold, training, youtube_manifest=None):
-    """Upload the chain request (and the training manifest) once; return its pinned reference."""
+    """Upload the chain request (and the YouTube manifest gold and training pin) once; return its pinned reference."""
     manifest_key = chain_key(chain_id, "sources/youtube_manifest.json")
     entry = upload_file(s3, storage.raw_bucket, manifest_key, prepare_training_inputs(youtube_manifest)["youtube_manifest.json"])
-    chain = {"schema_version": 1, "chain_id": chain_id, "gold": gold,
-             "training": {**training, "youtube_manifest": {"uri": f"s3://{storage.raw_bucket}/{manifest_key}", **entry}}}
+    pinned = {"uri": f"s3://{storage.raw_bucket}/{manifest_key}", **entry}
+    chain = {"schema_version": 1, "chain_id": chain_id, "gold": {**gold, "youtube_manifest": pinned},
+             "training": {**training, "youtube_manifest": pinned}}
     content = json_bytes(chain)
     version = create_once(s3, storage.raw_bucket, chain_key(chain_id), content, ContentType="application/json")
     return {"chain_id": chain_id, "manifest_uri": f"s3://{storage.raw_bucket}/{chain_key(chain_id)}",
@@ -167,8 +169,11 @@ def run_chain(clients, storage, *, name, sources, s3_sources=None, silver_runs=(
     s3, sfn, _ = clients(True)
     pending = silver_requests(s3, storage, name, sources, requests, s3_sources)
     chain_id, runs = f"chain-{name}", [*(f"{name}-{dataset}" for dataset in sources), *silver_runs]
+    # Gold makes the synthetic faults a recipe fits, once per gold run.
+    synthetic = None if recipe.get("synthetic_weight") is None else TRAIN_POOL_DEFAULTS
     gold = {"run_id": f"gold-{name}", "silver_runs": runs, "previous_gold": previous_gold,
-            "split_seed": GOLD_DEFAULTS.split_seed, "n_test": GOLD_DEFAULTS.n_test_participants}
+            "split_seed": GOLD_DEFAULTS.split_seed, "n_test": GOLD_DEFAULTS.n_test_participants,
+            "synthetic": synthetic}
     training = {"run_id": f"train-{name}", "recipe": recipe, "exercise_id": exercise_id, "baseline_run": baseline_run,
                 "gate_tolerance": DEFAULT_GATE_TOLERANCE if gate_tolerance is None else gate_tolerance}
     reference = publish_chain(s3, storage, chain_id, gold, training)

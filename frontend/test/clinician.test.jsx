@@ -18,14 +18,14 @@ describe("patient list", () => {
   it("most urgent first, flags in words, search and sort", async () => {
     const user = userEvent.setup();
     await start("/");
-    await h1("Patients");
+    await h1("Your Patients");
     await screen.findByRole("table", {}, T);
     expect(rowNames()).toEqual(["Margaret", "Ruth", "Harold", "Priya", "Walter", "Joan"]);
     expect(screen.getByRole("row", { name: /Ruth/ })).toHaveTextContent("Needs first session");
     const margaret = screen.getByRole("row", { name: /Margaret/ });
     expect(margaret).toHaveTextContent("Felt unwell");
     expect(screen.getByRole("row", { name: /Harold/ })).toHaveTextContent("No activity");
-    expect(screen.getByRole("row", { name: /Joan/ })).toHaveTextContent("None");
+    expect(screen.getByRole("row", { name: /Joan/ })).toHaveTextContent("On track");
     expect(screen.getByRole("row", { name: /Priya/ })).toHaveTextContent("5 of 14");
     await user.click(screen.getByRole("button", { name: /^Patient/ }));
     expect(rowNames()).toEqual(["Harold", "Joan", "Margaret", "Priya", "Ruth", "Walter"]);
@@ -206,7 +206,7 @@ describe("acknowledging unwell reports", () => {
     await screen.findByRole("table", {}, T);
     const row = screen.getByRole("row", { name: /Margaret/ });
     expect(row).not.toHaveTextContent("Felt unwell");
-    expect(row).toHaveTextContent("None");
+    expect(row).toHaveTextContent("On track");
   });
 
   it("real: posts to the acknowledge endpoint with the token", async () => {

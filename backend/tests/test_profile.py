@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 
 from backend.app import models
+from .conftest import assign
 from backend.app.notify import queue_unwell_alerts
 
 
@@ -36,6 +37,8 @@ def test_patients_read_their_zone_here_too(patient_client):
 
 def test_the_alert_email_tells_the_time_in_the_clinicians_zone(db, clinician, patient):
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id, timezone="America/Toronto"))
+    db.flush()
+    assign(db, patient.id, clinician.id)
     clinician.alert_email = "lee@clinic.example"
     db.commit()
 

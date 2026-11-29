@@ -9,7 +9,7 @@ the address the patient chose (reminders.py). So a patient is skipped when:
   no_reminder           they haven't set up a reminder, so there's nowhere they agreed to be contacted
   nothing_today         a rest day, everything done, or only exercises still waiting for a baseline
   reminded_today        they already had one today (their daily one, or an earlier bulk send)
-  not_found             not (or no longer) one of this clinician's patients; no name is given
+  not_found             not (or no longer) a patient this clinician has full access to; no name is given
 A sent reminder counts as today's, so the daily one doesn't follow it. The send re-checks everyone:
 the preview can be out of date by the time the clinician confirms.
 
@@ -27,6 +27,7 @@ from sqlalchemy import select
 
 from . import patient_api
 from .audit import record
+from .access import visible_patients
 from .deps import get_db, require_clinician
 from .models import Patient, User
 from .notify import SendError, get_sender
@@ -50,7 +51,8 @@ def assess(db, clinician, patient_ids, now):
     ids = list(dict.fromkeys(patient_ids))
     rows = {user.id: (user, patient) for user, patient in db.execute(
         select(User, Patient).join(Patient, Patient.user_id == User.id)
-        .where(User.id.in_(ids), Patient.clinician_id == clinician.id))}
+        .where(User.id.in_([i for i, access in visible_patients(db, clinician).items() if access == "full"]),
+               User.id.in_(ids)))}
     for patient_id in ids:
         if patient_id not in rows:
             yield patient_id, None, None, "not_found", None

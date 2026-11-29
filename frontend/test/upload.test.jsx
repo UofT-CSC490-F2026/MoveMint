@@ -54,7 +54,6 @@ async function doSession(user) {
   const { default: App } = await import("../src/App.jsx");
   const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={["/session/sit_to_stand"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
-  await user.click(await screen.findByRole("button", { name: "Continue without recording" }, T));
   await screen.findAllByRole("checkbox", {}, T);
   for (const box of screen.getAllByRole("checkbox")) await user.click(box);
   await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));

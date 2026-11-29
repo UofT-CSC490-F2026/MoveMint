@@ -242,10 +242,21 @@ def promote(s3, storage, run_id, destination):
 
 
 def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,
-                 split_seed=GOLD_DEFAULTS.split_seed, n_test=GOLD_DEFAULTS.n_test_participants, *, dataset="gold"):
-    """Write a gold request pinning accepted silver runs; previous_run=None draws a fresh split."""
+                 split_seed=GOLD_DEFAULTS.split_seed, n_test=GOLD_DEFAULTS.n_test_participants, *, dataset="gold",
+                 synthetic=None, youtube_manifest=None):
+    """Write a gold request pinning accepted silver runs; previous_run=None draws a fresh split.
+
+    synthetic (generator settings, e.g. TRAIN_POOL_DEFAULTS) also makes synthetic faults from
+    train-pool reps; the YouTube manifest it needs is uploaded and pinned with the request."""
     if dataset not in ("gold", "exercise_gold"):
         raise ValueError("Unsupported gold workflow")
+    if synthetic is not None:
+        from .gold_worker import validate_synthetic_settings
+
+        if dataset != "gold":
+            raise ValueError("Only sit-to-stand gold makes synthetic faults")
+        validate_synthetic_settings(synthetic)
+        youtube_manifest = prepare_training_inputs(youtube_manifest)["youtube_manifest.json"]
     request = pending_request(storage, dataset, run_id)
     if not silver_runs or len(set(silver_runs)) != len(silver_runs):
         raise ValueError("Name each accepted silver run once")
@@ -258,6 +269,13 @@ def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,
     manifest = {"schema_version": 1, "run_id": run_id, "dataset": dataset, "silver_runs": references,
                 "previous_gold": accepted_reference(s3, storage, previous_run, "gold"),
                 "split_seed": split_seed, "n_test_participants": n_test}
+    if dataset == "gold":
+        manifest["synthetic"] = synthetic
+    if synthetic is not None:
+        prefix = f"uploads/{run_id}/sources"
+        entry = upload_file(s3, storage.raw_bucket, f"{prefix}/youtube_manifest.json", youtube_manifest)
+        manifest.update(raw_uri=f"s3://{storage.raw_bucket}/{prefix}",
+                        files=[{"path": "youtube_manifest.json", **entry}])
     return publish_manifest(s3, storage, request, manifest)
 
 

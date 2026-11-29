@@ -1,8 +1,8 @@
-"""Clinician endpoints (build step 6). A clinician sees only their own patients: patients.clinician_id,
-set when the patient redeemed that clinician's referral code. Anyone else's patient is a 404, so the
-API doesn't reveal who exists.
+"""Clinician endpoints (build step 6). Which patients a clinician sees, and what they may change, is decided
+by access.py (care teams; heads see their whole clinic). Anyone else's patient is a 404, so the API doesn't
+reveal who exists.
 
-  GET /api/patients                    own patients, the ones needing attention first, with the reasons,
+  GET /api/patients                    visible patients, the ones needing attention first, with the reasons,
                                        and adherence this week vs last (trend: up / down / steady)
   GET /api/patients/{id}?days=28       one patient: plan, progress, recent results and unwell reports
   PUT /api/patients/{id}/plan          a new plan from a date (today or later) onward, each item with its
@@ -27,12 +27,13 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import Field, field_validator, model_validator
 from sqlalchemy import func, select
 
+from .access import access_for, main_clinician_id, patient_for, visible_patients
 from .audit import record
 from .baselines import baselines_overview, current_baselines
 from .birth_year import age
 from .deps import ApiError, get_db, require_clinician
 from .exercises import EXERCISES, target_key
-from .models import (DAYS, MAX_REST_SECONDS, MAX_SETS, Alert, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
+from .models import (DAYS, MAX_REST_SECONDS, MAX_SETS, Alert, CareTeamMember, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
                      User)
 from .notify import alert_view
 from . import patient_api
@@ -47,7 +48,10 @@ router = APIRouter(prefix="/api")
 # are rules over the last 7 days.
 ATTENTION_WINDOW_DAYS = 7
 LOW_ADHERENCE = 0.5
-REASONS = ("unwell", "needs_baseline", "no_activity", "low_adherence", "no_plan")
+# A patient's first month: they're still settling in, so they're tagged "new" and the adherence rules
+# (no_activity, low_adherence) wait until it's over. Safety and setup reasons still show.
+NEW_PATIENT_DAYS = 30
+REASONS = ("unwell", "needs_baseline", "no_activity", "low_adherence", "no_plan", "new")
 # Week-over-week: adherence this week vs the week before, "up"/"down" when it moved by at least this much.
 TREND_STEP = 0.1
 
@@ -68,30 +72,31 @@ def trend(this_week, last_week):
     return "up" if change >= TREND_STEP else "down" if change <= -TREND_STEP else "steady"
 
 
-def own_patient(db, clinician, patient_id):
-    """(user, patients row) for one of this clinician's patients, else 404."""
-    row = db.get(Patient, patient_id)
-    user = db.get(User, patient_id) if row else None
-    if row is None or user is None or row.clinician_id != clinician.id:
-        raise ApiError(HTTPStatus.NOT_FOUND, "No such patient.", "not_found")
-    return user, row
+def is_new(user, now):
+    """Joined less than NEW_PATIENT_DAYS ago."""
+    joined = as_utc(user.created_at)
+    return joined is not None and now - joined < timedelta(days=NEW_PATIENT_DAYS)
 
 
-def attention(progress, has_plan, unacknowledged, locked=0):
-    """Reasons (most urgent first) from a 7-day progress view, the count of unacknowledged reports and
-    the number of today's exercises still waiting for a baseline."""
+def attention(progress, has_plan, unacknowledged, locked=0, new=False):
+    """Reasons (most urgent first) from a 7-day progress view, the count of unacknowledged reports,
+    the number of today's exercises still waiting for a baseline, and whether they're in their first month."""
     totals = progress["totals"]
     reasons = []
     if unacknowledged:
         reasons.append("unwell")
     if locked:
         reasons.append("needs_baseline")
-    if has_plan and totals["planned"] and totals["activeDays"] == 0:  # locked-only plans can't be done yet
+    if new:
+        pass  # adherence rules start after the first month
+    elif has_plan and totals["planned"] and totals["activeDays"] == 0:  # locked-only plans can't be done yet
         reasons.append("no_activity")
     elif totals["adherence"] is not None and totals["adherence"] < LOW_ADHERENCE:
         reasons.append("low_adherence")
     if not has_plan:
         reasons.append("no_plan")
+    if new:
+        reasons.append("new")
     return reasons
 
 
@@ -185,8 +190,11 @@ def plan_item_view(item):
 @router.get("/patients")
 def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
     now = patient_api.utcnow()
+    visible = visible_patients(db, clinician)
     rows = db.execute(select(User, Patient).join(Patient, Patient.user_id == User.id)
-                      .where(Patient.clinician_id == clinician.id)).all()
+                      .where(User.id.in_(visible))).all() if visible else []
+    mains = dict(db.execute(select(CareTeamMember.patient_id, CareTeamMember.clinician_id)
+                            .where(CareTeamMember.patient_id.in_(visible), CareTeamMember.is_main)).all()) if visible else {}
     patients = []
     for user, patient in rows:
         today = now.astimezone(ZoneInfo(patient.timezone)).date()
@@ -204,7 +212,7 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
             "birthYear": patient.birth_year, "age": age(patient, now),
             # Paused or discharged: no attention reasons (nothing is expected of them), but an unwell report
             # still counts, since they can still report one.
-            "reasons": attention(progress, has_plan, unacknowledged, locked) if patient.status == "active"
+            "reasons": attention(progress, has_plan, unacknowledged, locked, is_new(user, now)) if patient.status == "active"
             else (["unwell"] if unacknowledged else []),
             "status": patient.status,
             "unacknowledgedUnwell": unacknowledged,
@@ -215,6 +223,9 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
             "previous7Days": before,
             "trend": trend(totals["adherence"], before["adherence"]),
             "joinedAt": as_utc(user.created_at),
+            # full / view on their care team, or head (sees them as head of the clinic, not on the team).
+            "myAccess": visible[user.id],
+            "mainClinicianId": str(mains[user.id]) if user.id in mains else None,
         })
 
     def order(entry):
@@ -234,7 +245,7 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
 @router.get("/patients/{patient_id}")
 def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365),
                        clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, patient = own_patient(db, clinician, patient_id)
+    user, patient = patient_for(db, clinician, patient_id, "view")
     now = patient_api.utcnow()
     today = now.astimezone(ZoneInfo(patient.timezone)).date()
     current = active_items(db, user.id, today)
@@ -261,7 +272,7 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
                     "birthYear": patient.birth_year, "age": age(patient, now),
                     "joinedAt": as_utc(user.created_at), "status": patient.status,
                     "statusChangedAt": as_utc(patient.status_changed_at), "statusReason": patient.status_reason},
-        "reasons": attention(week, bool(current), unacknowledged, locked_count(db, user.id, current))
+        "reasons": attention(week, bool(current), unacknowledged, locked_count(db, user.id, current), is_new(user, now))
         if patient.status == "active" else (["unwell"] if unacknowledged else []),
         "unacknowledgedUnwell": unacknowledged,
         "emergencyContact": contact_view(patient),
@@ -276,6 +287,10 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
         "planHistory": recent_changes(db, user.id, 10),
         "baselines": baselines_overview(db, user.id, list(dict.fromkeys(
             i.exercise_id for i in [*current, *upcoming]))),
+        # What the viewer may do (access.py): full, view (read and add notes), or head (not on the care team).
+        "myAccess": access_for(db, clinician, user.id),
+        # Who gets their unwell emails, and the only one who can hand them over (lifecycle.py transfer).
+        "mainClinician": person(db.get(User, main) if (main := main_clinician_id(db, user.id)) else None),
     }
 
 
@@ -361,7 +376,7 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
     plan is left exactly as it is. Dropped items end the day before start_date, or are removed if
     they hadn't started yet.
     """
-    user, patient = own_patient(db, clinician, patient_id)
+    user, patient = patient_for(db, clinician, patient_id, "edit")
     today = patient_api.utcnow().astimezone(ZoneInfo(patient.timezone)).date()
     start = body.start_date or today
     if start < today:
@@ -413,7 +428,7 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
 def acknowledge_unwell(patient_id: uuid.UUID, report_id: int, clinician=Depends(require_clinician),
                        db=Depends(get_db)):
     """Mark one unwell report as seen. Doing it again changes nothing (the first acknowledgement stands)."""
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "edit")
     report = db.get(UnwellReport, report_id)
     if report is None or report.patient_id != user.id:
         raise ApiError(HTTPStatus.NOT_FOUND, "No such report.", "not_found")
@@ -440,14 +455,14 @@ class NoteIn(CamelModel):
 
 @router.get("/patients/{patient_id}/notes")
 def list_notes(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "view")
     record(db, clinician, "notes.viewed", user.id, commit=True)
     return recent_notes(db, user.id, 500)
 
 
 @router.post("/patients/{patient_id}/notes", status_code=HTTPStatus.CREATED)
 def add_note(patient_id: uuid.UUID, body: NoteIn, clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "note")
     note = ClinicianNote(patient_id=user.id, author_id=clinician.id, body=body.body, created_at=patient_api.utcnow())
     db.add(note)
     db.flush()
@@ -458,6 +473,6 @@ def add_note(patient_id: uuid.UUID, body: NoteIn, clinician=Depends(require_clin
 
 @router.get("/patients/{patient_id}/plan/history")
 def plan_history(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "view")
     record(db, clinician, "plan_history.viewed", user.id, commit=True)
     return recent_changes(db, user.id, 500)

@@ -5,7 +5,12 @@ same DATABASE_URL. Invoke it from the console or the CLI only; never put it behi
 
     {"command": "upgrade"}                    alembic upgrade head (the default)
     {"command": "current"}                    the database's migration revision
-    {"command": "add-clinician", "firstName": "Lee", "cognitoSub": "<sub from Cognito>", "email": "<optional>"}
+    {"command": "create-clinic", "name": "Maple Street Physio", "headFirstName": "Lee", "headEmail": "<email>"}
+                                              a clinic, and an emailed invitation for its first head
+    {"command": "invite-head", "clinicId": "<id>", "firstName": "Sam", "email": "<email>"}
+                                              a new head for a clinic left without one
+    {"command": "list-clinics"}               each clinic's id and name, with counts (no names or addresses)
+    ("add-clinician" is no longer used: heads invite clinicians from the app.)
     {"command": "seed"}                       fictional dev data; refused unless ALLOW_SEED=true
     {"command": "send-alerts"}                retry unwell alerts that failed (run every few minutes on a
                                               schedule, e.g. an EventBridge rule; uses NOTIFY_MODE)
@@ -26,7 +31,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.migration import MigrationContext
 
-from .admin import add_clinician
+from .admin import ADD_CLINICIAN_GONE, create_clinic, invite_head, list_clinics
 from .config import Settings
 from .db import make_engine, make_sessionmaker
 from .notify import make_sender, retry_alerts
@@ -60,15 +65,27 @@ def handler(event, context=None, *, environ=None):
         if name == "current":
             return {"ok": True, "command": name, "revision": _current(engine)}
         if name == "add-clinician":
-            first, sub = event.get("firstName", "").strip(), event.get("cognitoSub", "").strip()
-            if not first or not sub:
-                return {"ok": False, "command": name, "error": "firstName and cognitoSub are required"}
+            return {"ok": False, "command": name, "error": ADD_CLINICIAN_GONE}
+        if name == "list-clinics":
+            with make_sessionmaker(engine)() as db:
+                return {"ok": True, "command": name, "clinics": list_clinics(db)}
+        if name in ("create-clinic", "invite-head"):
+            from .invites import app_url
+            base_url = app_url(settings)
+            if base_url is None:
+                return {"ok": False, "command": name, "error": "Set APP_URL so the invitation can link to the app."}
             with make_sessionmaker(engine)() as db:
                 try:
-                    user = add_clinician(db, first, sub, event.get("email") or None)
-                except SystemExit as exc:  # the sub belongs to a patient, or the email isn't one
+                    if name == "create-clinic":
+                        clinic, invite = create_clinic(db, event.get("name"), event.get("headFirstName"),
+                                                       event.get("headEmail") or "", make_sender(settings), base_url)
+                        return {"ok": True, "command": name, "clinicId": str(clinic.id), "inviteId": str(invite.id),
+                                "delivery": invite.delivery}
+                    invite = invite_head(db, event.get("clinicId"), event.get("firstName"), event.get("email") or "",
+                                         make_sender(settings), base_url)
+                    return {"ok": True, "command": name, "inviteId": str(invite.id), "delivery": invite.delivery}
+                except SystemExit as exc:  # a missing or bad field, or the address can't be invited
                     return {"ok": False, "command": name, "error": str(exc)}
-                return {"ok": True, "command": name, "userId": str(user.id)}
         if name == "seed":
             if env.get("ALLOW_SEED", "").lower() != "true":
                 return {"ok": False, "command": name, "error": "seed is off; set ALLOW_SEED=true (dev only)"}

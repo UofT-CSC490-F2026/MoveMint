@@ -2,33 +2,93 @@
 
     python -m backend.app.seed
 
-- Patient Margaret (cognito_sub dev-margaret) with the plan from frontend/src/mocks/today.js,
-  clinician Lee and a fictional emergency contact. Her exercises have "carried_over" baselines so
-  she can try them at home; delete her sit_to_stand baseline to try recording one as Lee.
-- Clinician Lee (cognito_sub dev-clinician)
+One demo clinic, "Maple Street Physio (demo)":
+- Lee (cognito_sub dev-clinician), head of the clinic, who also treats patients
+- Sam (dev-sam) and Priya (dev-priya), clinicians
+- Patient Margaret (dev-margaret): Lee is her main clinician, and Priya is on her care team with view-only
+  access. Her plan is from frontend/src/mocks/today.js, with a fictional emergency contact. Her exercises
+  have "carried_over" baselines so she can try them at home; delete her sit_to_stand baseline to try
+  recording one as Lee.
+- Patient Walter (dev-walter): Sam's. Lee sees him as head of the clinic but isn't on his care team, so
+  Lee has to join it before changing anything.
+- Patient Ruth (dev-ruth): Priya's.
+- An open invitation for Jordan (jordan@clinic.example), from Lee, never actually sent
 - Referral code DEMO2026 from Lee, unused, to try patient sign-up
 
-Safe to run again: it only adds what's missing. With AUTH_MODE=dev, get tokens with
-`python -m backend.app.dev_auth token dev-margaret` (or dev-clinician).
+Email addresses end in .example, so nothing is ever delivered to them. Safe to run again: it only adds what's
+missing. With AUTH_MODE=dev, get tokens with `python -m backend.app.dev_auth token <cognito_sub>`.
 """
 
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
+from .access import main_clinician_id, membership, set_main_clinician
 from .config import Settings
 from .db import make_engine, make_sessionmaker
-from .models import Baseline, Patient, PlanItem, ReferralCode, User, new_participant_id
+from .models import (Baseline, CareTeamMember, Clinic, ClinicianInvite, ClinicMember, Patient, PlanItem, ReferralCode,
+                     User, new_participant_id)
 
 MARGARET_SUB = "dev-margaret"
 CLINICIAN_SUB = "dev-clinician"
+SAM_SUB = "dev-sam"
+PRIYA_SUB = "dev-priya"
+WALTER_SUB = "dev-walter"
+RUTH_SUB = "dev-ruth"
 DEMO_CODE = "DEMO2026"
+DEMO_CLINIC = "Maple Street Physio (demo)"
+INVITE_EMAIL = "jordan@clinic.example"
 MARGARET_PLAN = [
     {"exercise_id": "calf_raise", "target_reps": 10, "sets": 2, "rest_seconds": 30, "body_position": "standing_with_support",
      "minutes": 3},
     {"exercise_id": "sit_to_stand", "target_reps": 10, "minutes": 3},
     {"exercise_id": "one_leg_stand", "target_seconds": 10, "body_position": "standing_with_support", "minutes": 2},
 ]
+SHORT_PLAN = MARGARET_PLAN[:2]  # Walter's and Ruth's: calf raises and sit to stand
+
+
+def _plan(db, patient, items):
+    for position, item in enumerate(items):
+        db.add(PlanItem(patient_id=patient.id, position=position, **item))
+        db.add(Baseline(patient_id=patient.id, exercise_id=item["exercise_id"], method="carried_over",
+                        note="Dev data: introduced before the app"))
+
+
+def _clinician(db, sub, first_name, clinic, role):
+    """The clinician with this sub, made and put in `clinic` if missing."""
+    user = db.scalar(select(User).where(User.cognito_sub == sub))
+    if user is None:
+        user = User(role="clinician", first_name=first_name, cognito_sub=sub,
+                    alert_email=f"{first_name.lower()}@clinic.example")
+        db.add(user)
+        db.flush()
+    if membership(db, user) is None:
+        db.add(ClinicMember(clinic_id=clinic.id, user_id=user.id, role=role))
+        db.flush()
+    return user
+
+
+def _patient(db, sub, first_name, birth_year, plan):
+    user = db.scalar(select(User).where(User.cognito_sub == sub))
+    if user is None:
+        user = User(role="patient", first_name=first_name, cognito_sub=sub, participant_id=new_participant_id())
+        db.add(user)
+        db.flush()
+        _plan(db, user, plan)
+        db.add(Patient(user_id=user.id, birth_year=birth_year))
+        db.flush()
+    return user
+
+
+def _care_team(db, patient, main, *others):
+    """Give the patient this care team if they have none yet: main (full access), then (clinician, access)."""
+    details = db.get(Patient, patient.id)
+    if main_clinician_id(db, patient.id) is None:
+        set_main_clinician(db, details, details.clinician_id or main.id)
+    for clinician, access in others:
+        if db.get(CareTeamMember, (patient.id, clinician.id)) is None:
+            db.add(CareTeamMember(patient_id=patient.id, clinician_id=clinician.id, access=access))
+    db.flush()
 
 
 def seed(db):
@@ -38,31 +98,44 @@ def seed(db):
         margaret = User(role="patient", first_name="Margaret", participant_id=new_participant_id())
         db.add(margaret)
         db.flush()
-        for position, item in enumerate(MARGARET_PLAN):
-            db.add(PlanItem(patient_id=margaret.id, position=position, **item))
-            db.add(Baseline(patient_id=margaret.id, exercise_id=item["exercise_id"], method="carried_over",
-                            note="Dev data: introduced before the app"))
+        _plan(db, margaret, MARGARET_PLAN)
     if margaret.cognito_sub is None:  # seeded before step 3
         margaret.cognito_sub = MARGARET_SUB
-    clinician = db.scalar(select(User).where(User.cognito_sub == CLINICIAN_SUB))
-    if clinician is None:
-        clinician = User(role="clinician", first_name="Lee", cognito_sub=CLINICIAN_SUB,
-                         alert_email="lee@clinic.example")  # .example: never delivered
-        db.add(clinician)
+
+    # Lee may already be in a clinic (an earlier seed, or migration 0018's "Lee's clinic"): that one is the demo.
+    lee = db.scalar(select(User).where(User.cognito_sub == CLINICIAN_SUB))
+    existing = membership(db, lee) if lee is not None else None
+    if existing is not None:
+        clinic = db.get(Clinic, existing.clinic_id)
+    else:
+        clinic = Clinic(name=DEMO_CLINIC)
+        db.add(clinic)
         db.flush()
+    lee = _clinician(db, CLINICIAN_SUB, "Lee", clinic, "head")
+    sam = _clinician(db, SAM_SUB, "Sam", clinic, "clinician")
+    priya = _clinician(db, PRIYA_SUB, "Priya", clinic, "clinician")
+
     # Margaret seeded before migration 0002 already has a backfilled row with no clinician: fill it in.
     details = db.get(Patient, margaret.id)
     if details is None:
         details = Patient(birth_year=1948, user_id=margaret.id)
         db.add(details)
-    if details.clinician_id is None:
-        details.clinician_id = clinician.id
     if details.emergency_contact_name is None:
         details.emergency_contact_name = "Daniel"
         details.emergency_contact_phone = "416-555-0142"  # 555-01xx: reserved fictional numbers
         details.emergency_contact_relationship = "Son"
+    db.flush()
+    _care_team(db, margaret, lee, (priya, "view"))
+    _care_team(db, _patient(db, WALTER_SUB, "Walter", 1944, SHORT_PLAN), sam)
+    _care_team(db, _patient(db, RUTH_SUB, "Ruth", 1951, SHORT_PLAN), priya)
+
+    if db.scalar(select(ClinicianInvite.id).where(ClinicianInvite.email == INVITE_EMAIL)) is None:
+        at = datetime.now(timezone.utc)
+        db.add(ClinicianInvite(clinic_id=clinic.id, first_name="Jordan", email=INVITE_EMAIL, role="clinician",
+                               invited_by=lee.id, created_at=at, expires_at=at + timedelta(days=7),
+                               delivery="not_sent", sends=0))
     if db.get(ReferralCode, DEMO_CODE) is None:
-        db.add(ReferralCode(code=DEMO_CODE, clinician_id=clinician.id,
+        db.add(ReferralCode(code=DEMO_CODE, clinician_id=lee.id, clinic_id=clinic.id,
                             expires_at=datetime.now(timezone.utc) + timedelta(days=365)))
     db.commit()
     return margaret
@@ -73,7 +146,8 @@ def main():
         margaret = seed(db)
         print(f"Margaret: user {margaret.id}, cognito_sub {margaret.cognito_sub}, "
               f"participant_id {margaret.participant_id}")
-        print(f"Clinician Lee: cognito_sub {CLINICIAN_SUB}. Referral code: {DEMO_CODE}")
+        print(f"Clinic {DEMO_CLINIC}: Lee (head, {CLINICIAN_SUB}), Sam ({SAM_SUB}), Priya ({PRIYA_SUB}). "
+              f"Patients Walter ({WALTER_SUB}) and Ruth ({RUTH_SUB}). Referral code: {DEMO_CODE}")
 
 
 if __name__ == "__main__":

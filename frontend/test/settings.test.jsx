@@ -58,6 +58,19 @@ describe("finding Settings", () => {
     for (const name of ["Your password", "Your sign-in app"]) expect(screen.queryByRole("region", { name })).toBeNull();
   });
 
+  it("clinicians: Help is about their job, not the patient advice", async () => {
+    const { container } = await show("/help", "mock-lee");
+    await h1("Help");
+    expect(await region("When a patient reports feeling unwell")).toBeInTheDocument();
+    for (const name of ["1. Add a patient", "3. Introduce each exercise in clinic", "4. Check who needs follow-up"]) {
+      expect(screen.getByRole("region", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("region", { name: "If you feel unwell" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Go to Referral codes" })).toHaveAttribute("href", "/clinician/codes");
+    expect(screen.getByRole("link", { name: "Back to Patients" })).toBeInTheDocument();
+    await noAxeProblems(container);
+  });
+
   it("old Help links still work", async () => {
     await show("/help/history", "mock-margaret");
     expect(await h1("Who has seen your information")).toBeInTheDocument();
@@ -74,7 +87,7 @@ describe("Settings groups", () => {
   it("patients: groups in order, listed on the page, with the emergency contact under Safety", async () => {
     await show("/settings", "mock-margaret");
     await h1("Settings");
-    const groups = ["Your exercises", "Safety", "How MoveMint looks", "About you", "Privacy", "Sign out"];
+    const groups = ["Your exercises", "Safety", "How MoveMint looks", "About you", "Your care team", "Privacy", "Sign out"];
     const contents = screen.getByRole("navigation", { name: "On this page" });
     expect(within(contents).getAllByRole("link").map((l) => l.textContent)).toEqual(groups);
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent).slice(1)).toEqual(groups);
