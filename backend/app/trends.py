@@ -107,8 +107,8 @@ def _number(value):
 @router.get("/patients/{patient_id}/exercise-trends")
 def get_exercise_trends(patient_id: uuid.UUID, weeks: int = Query(12, ge=1, le=52),
                         clinician=Depends(require_clinician), db=Depends(get_db)):
-    from .clinician_api import own_patient  # here to avoid an import cycle
+    from .access import patient_for  # here to avoid an import cycle
 
-    user, patient = own_patient(db, clinician, patient_id)
+    user, patient = patient_for(db, clinician, patient_id, "view")
     record(db, clinician, "trends.viewed", user.id, commit=True, weeks=weeks)
     return exercise_trends(db, user, patient, weeks, patient_api.utcnow())

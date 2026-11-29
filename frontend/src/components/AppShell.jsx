@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
-import { HelpIcon, PeopleIcon, ProgressIcon, SettingsIcon, TicketIcon, TodayIcon } from "./Icons.jsx";
+import { useAuth } from "../auth/AuthContext.jsx";
+import { HelpIcon, PeopleIcon, ProgressIcon, SettingsIcon, TeamIcon, TicketIcon, TodayIcon } from "./Icons.jsx";
 import Logo from "./Logo.jsx";
+import SignOutConfirm from "./SignOutConfirm.jsx";
 
 const NAVS = {
   patient: [
@@ -17,6 +19,8 @@ const NAVS = {
     { to: "/help", label: "Help", Icon: HelpIcon },
   ],
 };
+// Heads of a clinic also manage its team.
+NAVS.head = [...NAVS.clinician.slice(0, 2), { to: "/clinician/team", label: "Team", Icon: TeamIcon }, ...NAVS.clinician.slice(2)];
 
 function Wordmark({ compact = false }) {
   return (
@@ -58,7 +62,7 @@ function TopNav({ items, compact = false }) {
   );
 }
 
-/** Phones and tablets: the same destinations as a fixed bottom bar. */
+/** Phones and tablets: the same destinations as a fixed bottom bar (five for heads: Team too). */
 function BottomNav({ items }) {
   return (
     // On short screens (e.g. 200% zoom on a laptop) the bar joins the page flow so it never covers half the view.
@@ -66,7 +70,7 @@ function BottomNav({ items }) {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-10 border-t-2 border-ink/15 bg-ground lg:hidden print:hidden [@media(max-height:540px)]:static"
     >
-      <ul className="grid h-24 grid-cols-4">
+      <ul className="grid h-24" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map(({ to, label, Icon, end }) => (
           <li key={to} className="flex">
             <NavLink
@@ -97,6 +101,24 @@ function BottomNav({ items }) {
   );
 }
 
+/** Asks before signing out, so a stray click on a shared clinic computer doesn't end the session. */
+function SignOutButton() {
+  const { signOut } = useAuth();
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className="flex h-12 shrink-0 items-center rounded-control border-2 border-ground px-4 text-lg font-bold text-ground hover:bg-mint-deep"
+      >
+        Sign out
+      </button>
+      {confirming && <SignOutConfirm audience="clinician" onCancel={() => setConfirming(false)} onConfirm={() => signOut()} />}
+    </>
+  );
+}
+
 const FullScreenContext = createContext(() => {});
 
 /**
@@ -112,18 +134,19 @@ export function useFullScreenLayout() {
 }
 
 /**
- * nav = "patient" | "clinician" | false. false (signed out): the header shows only the logo and Help.
+ * nav = "patient" | "clinician" | "head" | false. false (signed out): the header shows only the logo and Help.
  * The header and nav never print (the referral-code handout prints on its own).
  */
 export default function AppShell({ children, nav = "patient" }) {
   const items = nav ? NAVS[nav] : null;
   const [fullScreen, setFullScreen] = useState(false);
   // Clinicians triage tables on desktops: a wider page and a compact header. Patients keep the large one.
-  const clinician = nav === "clinician";
+  const clinician = nav === "clinician" || nav === "head";
   const width = clinician ? "max-w-7xl" : "max-w-6xl";
   return (
     <FullScreenContext.Provider value={setFullScreen}>
-      <div className={`flex flex-col ${fullScreen ? "h-dvh" : "min-h-dvh"}`}>
+      {/* data-audience lets index.css give clinician screens a lighter focus ring than the patient app. */}
+      <div data-audience={clinician ? "clinician" : undefined} className={`flex flex-col ${fullScreen ? "h-dvh" : "min-h-dvh"}`}>
         <a
           href="#main"
           className="sr-only z-50 rounded-control bg-ink px-6 py-4 text-ground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -135,19 +158,23 @@ export default function AppShell({ children, nav = "patient" }) {
           <header className="on-mint bg-mint text-ground print:hidden">
             <div className={`mx-auto flex ${clinician ? "h-16" : "h-24"} w-full ${width} items-center justify-between gap-6 px-6 sm:px-10`}>
               <Wordmark compact={clinician} />
-              {items && <TopNav items={items} compact={clinician} />}
-              {/* Short phone-width screens (e.g. 200% zoom on a laptop) push the bottom bar into the page flow,
-                  so Help stays reachable from the header. */}
-              <NavLink
-                to="/help"
-                className={[
-                  "min-h-14 items-center gap-2 rounded-control px-4 text-lead font-bold text-ground no-underline hover:bg-mint-deep",
-                  nav ? "hidden max-lg:[@media(max-height:540px)]:flex" : "flex",
-                ].join(" ")}
-              >
-                <HelpIcon className="size-8" />
-                Help
-              </NavLink>
+              <div className="flex items-center gap-4">
+                {items && <TopNav items={items} compact={clinician} />}
+                {/* Short phone-width screens (e.g. 200% zoom on a laptop) push the bottom bar into the page flow,
+                    so Help stays reachable from the header. */}
+                <NavLink
+                  to="/help"
+                  className={[
+                    "min-h-14 items-center gap-2 rounded-control px-4 text-lead font-bold text-ground no-underline hover:bg-mint-deep",
+                    nav ? "hidden max-lg:[@media(max-height:540px)]:flex" : "flex",
+                  ].join(" ")}
+                >
+                  <HelpIcon className="size-8" />
+                  Help
+                </NavLink>
+                {/* Clinicians often work on shared clinic computers, so signing out is one click from any page. */}
+                {clinician && <SignOutButton />}
+              </div>
             </div>
           </header>
         )}

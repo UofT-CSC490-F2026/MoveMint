@@ -13,7 +13,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import create_engine, make_url, text
+from sqlalchemy import create_engine, make_url, select, text
 from sqlalchemy.exc import OperationalError
 
 from data_pipeline.shared.config import FrontendConfig
@@ -21,7 +21,7 @@ from backend.app.config import Settings
 from backend.app.db import Base, make_engine, make_sessionmaker
 from backend.app.dev_auth import issue_token
 from backend.app.main import create_app
-from backend.app.models import Baseline, User, new_participant_id
+from backend.app.models import Baseline, CareTeamMember, Clinic, ClinicMember, Patient, User, new_participant_id
 from backend.app.sessions import SessionProcessor
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -135,12 +135,49 @@ def patient(db):
     return user
 
 
-@pytest.fixture
-def clinician(db):
-    user = User(role="clinician", first_name="Lee", cognito_sub="sub-lee")
+TEST_CLINIC = "Test clinic"
+
+
+def join_clinic(db, user, role="clinician", clinic=None):
+    """Make `user` an active member of `clinic` (by default the shared test clinic, made on first use)."""
+    if clinic is None:
+        clinic = db.scalar(select(Clinic).where(Clinic.name == TEST_CLINIC))
+        if clinic is None:
+            clinic = Clinic(name=TEST_CLINIC)
+            db.add(clinic)
+            db.flush()
+    db.add(ClinicMember(clinic_id=clinic.id, user_id=user.id, role=role))
+    db.flush()
+    return clinic
+
+
+def make_clinician(db, first_name, cognito_sub=None, role="clinician", clinic=None):
+    """A clinician in the test clinic (or `clinic`), as a regular clinician unless role="head"."""
+    user = User(role="clinician", first_name=first_name, cognito_sub=cognito_sub)
     db.add(user)
+    db.flush()
+    join_clinic(db, user, role, clinic)
     db.commit()
     return user
+
+
+def clinic_of(db, user):
+    """The id of the clinic `user` is an active member of."""
+    return db.scalar(select(ClinicMember.clinic_id).where(ClinicMember.user_id == user.id,
+                                                          ClinicMember.removed_at.is_(None)))
+
+
+def assign(db, patient_id, clinician_id, access="full", main=True):
+    """Put a clinician on a patient's care team (as main clinician by default). Tests that make a Patient
+    row with clinician_id call this too, as access.py keeps the two equal."""
+    db.add(CareTeamMember(patient_id=patient_id, clinician_id=clinician_id, access=access, is_main=main))
+    db.flush()
+
+
+@pytest.fixture
+def clinician(db):
+    """Lee: a regular clinician (not a head) in the test clinic."""
+    return make_clinician(db, "Lee", "sub-lee")
 
 
 @pytest.fixture

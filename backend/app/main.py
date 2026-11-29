@@ -58,13 +58,17 @@ from data_pipeline.shared.config import FrontendConfig
 from . import models
 from .accounts import router as accounts_router
 from .invites import router as invites_router
+from .clinician_invites import router as clinician_invites_router
+from .clinic_api import router as clinic_router
 from .baseline_api import router as baseline_router
 from .audit import record, router as audit_router
 from .lifecycle import router as lifecycle_router
 from .reminders import router as reminders_router
 from .bulk_reminders import router as bulk_reminders_router
-from .baselines import CAMERA_EXERCISES, baseline_check, require_baseline, pipeline_baseline_sessions
-from .clinician_api import own_patient, router as clinician_router
+from .baselines import (CAMERA_EXERCISES, baseline_check, require_baseline, pipeline_baseline_sessions,
+                        store_baseline_check)
+from .access import patient_for, visible_patients
+from .clinician_api import router as clinician_router
 from .patient_api import router as patient_router
 from .trends import router as trends_router
 from .birth_year import router as birth_year_router
@@ -76,7 +80,6 @@ from .notify import make_sender
 from .speech import make_voice, router as speech_router
 from .patient_api import require_active
 from .sessions import MAX_BODY_BYTES, SessionProcessor
-from .reference_capture import reference_check, select_reference_sessions
 
 LOGGER = logging.getLogger("movemint.api")
 
@@ -235,7 +238,7 @@ def create_app(settings=None, processor=None, engine=None):
 
     @app.exception_handler(ApiError)
     async def api_error(request, exc):
-        return DemoJSONResponse({"error": exc.message, "code": exc.code}, status_code=exc.status,
+        return DemoJSONResponse({"error": exc.message, "code": exc.code, **exc.extra}, status_code=exc.status,
                                 headers=exc.headers)
 
     @app.exception_handler(RequestValidationError)
@@ -255,6 +258,8 @@ def create_app(settings=None, processor=None, engine=None):
 
     app.include_router(accounts_router)
     app.include_router(invites_router)
+    app.include_router(clinician_invites_router)
+    app.include_router(clinic_router)
     app.include_router(patient_router)
     app.include_router(trends_router)
     app.include_router(birth_year_router)
@@ -268,23 +273,20 @@ def create_app(settings=None, processor=None, engine=None):
 
     @app.get("/api/sessions")
     def list_sessions(user=Depends(get_current_user), db=Depends(get_db)):
-        """Patients: their own. Clinicians: their own patients' (like every other clinician endpoint)."""
+        """Patients: their own. Clinicians: those of the patients they can view (access.py)."""
         query = select(models.Session.summary).order_by(models.Session.id.desc())
         if user.role == "patient":
             query = query.where(models.Session.participant_id == user.participant_id)
         else:
-            own = (select(models.User.participant_id).join(models.Patient, models.Patient.user_id == models.User.id)
-                   .where(models.Patient.clinician_id == user.id))
-            query = query.where(models.Session.participant_id.in_(own))
+            visible = select(models.User.participant_id).where(models.User.id.in_(visible_patients(db, user)))
+            query = query.where(models.Session.participant_id.in_(visible))
         sessions = list(db.scalars(query))
         if user.role != "patient":
             record(db, user, "sessions.listed", commit=True, count=len(sessions))
         return sessions
 
-    def processing_context(db, user, payload=None):
+    def processing_context(db, user):
         approved, excluded = pipeline_baseline_sessions(db, user.id, user.participant_id)
-        if payload is not None:
-            approved = select_reference_sessions(db, user, payload, approved)
         history = list(db.scalars(select(models.Session.session_id).where(
             models.Session.participant_id == user.participant_id,
             models.Session.session_id.not_in(excluded))))
@@ -317,46 +319,9 @@ def create_app(settings=None, processor=None, engine=None):
             require_active(details)
         if payload is not None and isinstance(payload.get("exercise_id"), str):
             await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
-        context = await run_in_threadpool(processing_context, db, patient, payload)
+        context = await run_in_threadpool(processing_context, db, patient)
         status, response = await process_and_save(db, body, context=context)
         return DemoJSONResponse(response, status_code=status)
-
-    @app.post("/api/reference-sessions")
-    async def create_reference_session(request: Request, patient=Depends(require_patient), db=Depends(get_db)):
-        """Record three usable own reference reps without creating a workout result or clinical approval."""
-        if (error := body_size_error(request)) is not None:
-            return error
-        body = with_participant(await read_upload(request), patient.participant_id)
-        payload = read_payload(body)
-        from data_pipeline.adapters.frontend import validate_payload
-        try:
-            validate_payload(payload)
-        except ValueError as error:
-            raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, str(error), "invalid_request") from None
-        if payload["exercise_id"] != "sit_to_stand":
-            raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Reference recording supports sit to stand.", "invalid_request")
-        details = await run_in_threadpool(db.get, models.Patient, patient.id)
-        if details is not None:
-            require_active(details)
-        existing = await run_in_threadpool(db.scalar, select(models.Session).where(
-            models.Session.participant_id == patient.participant_id, models.Session.session_id == payload["session_id"]))
-        if existing is not None:
-            if not isinstance(existing.summary.get("reference_capture"), dict):
-                raise ApiError(HTTPStatus.CONFLICT, "That recording was already saved as an exercise.", "recording_exists")
-            return existing.summary
-        processor = await run_in_threadpool(get_processor)
-        status, summary, parsed = await run_in_threadpool(processor.process, body, history_sessions=[], reference_sessions=[])
-        if status != HTTPStatus.OK:
-            return DemoJSONResponse(summary, status_code=status)
-        check = await run_in_threadpool(reference_check, summary)
-        summary["baselineCheck"] = check
-        summary["reference_capture"] = {"ready": check["ok"], "scope": "self_recorded"}
-        try:
-            await run_in_threadpool(save_session, db, summary, parsed)
-        except IntegrityError:
-            db.rollback()
-            raise ApiError(HTTPStatus.CONFLICT, "That recording has already been saved.", "recording_exists") from None
-        return summary
 
     @app.post("/api/coaching/prepare")
     async def prepare_coaching(request: Request, patient=Depends(require_patient), db=Depends(get_db)):
@@ -376,7 +341,6 @@ def create_app(settings=None, processor=None, engine=None):
         references = None
         if processor.analysis.fast_live_enabled:
             approved, _ = await run_in_threadpool(pipeline_baseline_sessions, db, patient.id, patient.participant_id)
-            approved = await run_in_threadpool(select_reference_sessions, db, patient, payload, approved)
             references = await run_in_threadpool(processor.live_inference.prepare, patient.participant_id,
                                                  payload["exercise_id"], payload.get("camera_view", "front"), approved)
         return {**processor.analysis.settings(), "reference_reps_used": references}
@@ -403,10 +367,9 @@ def create_app(settings=None, processor=None, engine=None):
         processor = await run_in_threadpool(get_processor)
         if isinstance(processor, SessionProcessor) and processor.analysis is not None and processor.analysis.fast_live_enabled:
             approved, _ = await run_in_threadpool(pipeline_baseline_sessions, db, patient.id, patient.participant_id)
-            approved = await run_in_threadpool(select_reference_sessions, db, patient, payload, approved)
             context = {"history_sessions": [], "reference_sessions": approved or None}
         else:
-            context = await run_in_threadpool(processing_context, db, patient, payload)
+            context = await run_in_threadpool(processing_context, db, patient)
 
         if isinstance(processor, SessionProcessor) and payload.get("live_context_token"):
             from .live_inference import ContextExpired
@@ -437,7 +400,7 @@ def create_app(settings=None, processor=None, engine=None):
         It isn't the baseline until the clinician approves it (POST /api/patients/{id}/baselines);
         baselineCheck says whether it has enough usable reps to be approved.
         """
-        user, _ = await run_in_threadpool(own_patient, db, clinician, patient_id)
+        user, _ = await run_in_threadpool(patient_for, db, clinician, patient_id, "edit")
         if (error := body_size_error(request)) is not None:
             return error
         body = with_participant(await read_upload(request), user.participant_id)
@@ -450,7 +413,9 @@ def create_app(settings=None, processor=None, engine=None):
         if status == HTTPStatus.OK:
             await run_in_threadpool(record, db, clinician, "baseline.recorded", user.id, True,
                                     sessionId=response["session_id"], exerciseId=exercise_id)
-            response = {**response, "baselineCheck": baseline_check(response)}
+            check = await run_in_threadpool(baseline_check, response)
+            await run_in_threadpool(store_baseline_check, db, response["session_id"], check)
+            response = {**response, "baselineCheck": check}
         return DemoJSONResponse(response, status_code=status)
 
     return app

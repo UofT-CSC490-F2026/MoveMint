@@ -7,15 +7,17 @@ from sqlalchemy import select
 
 from .auth import AuthError
 from .db import make_engine, make_sessionmaker
-from .models import User
+from .models import ClinicMember, User
 
 
 class ApiError(Exception):
-    """Becomes {"error": message, "code": code}. message is plain language; code is for the frontend."""
+    """Becomes {"error": message, "code": code, **extra}. message is plain language; code is for the frontend;
+    extra holds ids the frontend needs to fix the request (never personal details)."""
 
-    def __init__(self, status, message, code, headers=None):
+    def __init__(self, status, message, code, headers=None, extra=None):
         super().__init__(message)
         self.status, self.message, self.code, self.headers = status, message, code, headers
+        self.extra = extra or {}
 
 
 def get_db(request: Request):
@@ -73,7 +75,13 @@ def require_patient(user=Depends(get_current_user)):
     return user
 
 
-def require_clinician(user=Depends(get_current_user)):
+def require_clinician(user=Depends(get_current_user), db=Depends(get_db)):
+    """A clinician with an active clinic membership. Someone removed from their clinic keeps their sign-in
+    but reaches nothing (no_clinic) until a clinic invites them again."""
     if user.role != "clinician":
         raise ApiError(HTTPStatus.FORBIDDEN, "Only clinicians can do this.", "wrong_role")
+    active = db.scalar(select(ClinicMember.id).where(ClinicMember.user_id == user.id,
+                                                     ClinicMember.removed_at.is_(None)))
+    if active is None:
+        raise ApiError(HTTPStatus.FORBIDDEN, "You're no longer part of a clinic.", "no_clinic")
     return user

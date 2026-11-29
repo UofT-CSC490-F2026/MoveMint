@@ -76,7 +76,7 @@ def set_my_birth_year(body: BirthYearIn, context=Depends(get_patient), db=Depend
 @router.put("/patients/{patient_id}/birth-year")
 def set_patient_birth_year(patient_id: uuid.UUID, body: BirthYearIn, clinician=Depends(require_clinician),
                            db=Depends(get_db)):
-    from .clinician_api import own_patient  # here to avoid an import cycle
+    from .access import patient_for  # here to avoid an import cycle
 
-    user, patient = own_patient(db, clinician, patient_id)
+    user, patient = patient_for(db, clinician, patient_id, "edit")
     return change(db, clinician, user, patient, body.birth_year)

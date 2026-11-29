@@ -12,7 +12,7 @@ from sqlalchemy import select
 from data_pipeline.tests.frontend_fixtures import session_payload
 from backend.app import models, patient_api
 
-from .conftest import introduce
+from .conftest import introduce, assign, make_clinician
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 11, 23)
@@ -29,6 +29,8 @@ def clock(monkeypatch):
 def ada(db, patient, clinician):
     """The patient, Lee's, with a plan of sit to stand then calf raise, nothing introduced yet."""
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, patient.id, clinician.id)
     db.add_all([models.PlanItem(patient_id=patient.id, exercise_id="sit_to_stand", position=0, target_reps=10,
                                 minutes=3, start_date=TODAY - timedelta(days=1)),
                 models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=1, target_reps=10,
@@ -98,6 +100,7 @@ def test_record_in_clinic_approve_then_the_patient_can_start(clinician_client, c
     assert body["participant_id"] == f"frontend:{ada.participant_id}"  # the patient's, not the clinician's
     session = db.scalar(select(models.Session).where(models.Session.session_id == "clinic-1"))
     assert session.purpose == "baseline" and session.recorded_by == clinician.id
+    assert session.summary["baselineCheck"] == {"usableReps": 3, "needed": 3, "ok": True}  # used for approval
     assert statuses(patient_client)[0] == ("sit_to_stand", "locked")  # recorded is not approved
 
     response = approve(clinician_client, ada, exerciseId="sit_to_stand", sessionId="clinic-1", note="Good depth")
@@ -163,7 +166,7 @@ def test_approval_is_checked(clinician_client, patient_client, ada, db, clock, b
 
 
 def test_only_the_patients_own_clinician(app, ada, patient_client, bearer, db, clock):
-    other = models.User(role="clinician", first_name="Kim", cognito_sub="sub-kim")
+    other = make_clinician(db, "Kim", "sub-kim")
     db.add(other)
     db.commit()
     kim = TestClient(app, headers=bearer("sub-kim"))

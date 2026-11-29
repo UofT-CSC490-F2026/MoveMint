@@ -40,6 +40,9 @@ data/sample-raw-data/new-exercises/
 data/models/*.task
 data/models/*.download
 
+#local data
+a2/data/frontend
+
 .env
 .env.*
 !.env.example
@@ -58,6 +61,7 @@ outputs/
 .venv*/
 venv/
 env/
+.vscode/
 
 # Python caches
 __pycache__/

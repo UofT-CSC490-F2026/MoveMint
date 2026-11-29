@@ -44,7 +44,6 @@ describe("real endpoints", () => {
   it("prepares sit-to-stand coaching while the safety check is still open", async () => {
     const calls = realBackend({ "POST /api/coaching/prepare": [200, { status: "ready" }] });
     await start("/session/sit_to_stand");
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Continue without recording" }, T));
     await screen.findAllByRole("checkbox", {}, T);
     const prepared = await vi.waitFor(() => calls.find((c) => c.url === "/api/coaching/prepare") ?? Promise.reject(new Error("not prepared")));
     expect(prepared.body).toEqual({ exercise_id: "sit_to_stand", camera_view: "front" });

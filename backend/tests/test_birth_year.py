@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from backend.app import models, patient_api
+from .conftest import assign, make_clinician, clinic_of
 from backend.app.models import Patient, ReferralCode, User
 
 NOW = datetime(2026, 11, 26, 15, 0, tzinfo=timezone.utc)
@@ -14,7 +15,7 @@ NOW = datetime(2026, 11, 26, 15, 0, tzinfo=timezone.utc)
 
 @pytest.fixture
 def code(db, clinician):
-    db.add(ReferralCode(code="YEAR2345", clinician_id=clinician.id, expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
+    db.add(ReferralCode(code="YEAR2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician), expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
     db.commit()
 
 
@@ -57,6 +58,8 @@ def test_patients_from_before_have_none(clinician_client, clinician, db):
     db.add(user)
     db.flush()
     db.add(Patient(user_id=user.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, user.id, clinician.id)
     db.commit()
     detail = clinician_client.get(f"/api/patients/{user.id}").json()["patient"]
     assert (detail["birthYear"], detail["age"]) == (None, None)
@@ -71,6 +74,8 @@ def old_timer(db, clinician):
     db.add(user)
     db.flush()
     db.add(Patient(user_id=user.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, user.id, clinician.id)
     db.commit()
     return user
 
@@ -102,7 +107,7 @@ def test_their_clinician_can_add_or_fix_it(clinician_client, old_timer, db, monk
 
 
 def test_only_their_own_clinician_and_never_another_patient(app, old_timer, bearer, db):
-    db.add(User(role="clinician", first_name="Kim", cognito_sub="sub-kim"))
+    make_clinician(db, "Kim", "sub-kim")
     db.commit()
     kim = TestClient(app, headers=bearer("sub-kim"))
     assert kim.put(f"/api/patients/{old_timer.id}/birth-year", json={"birthYear": 1950}).status_code == 404

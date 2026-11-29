@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Request
 from sqlalchemy import select
 
-from .models import Alert, User
+from .models import Alert, Patient, User
 
 LOGGER = logging.getLogger("movemint.notify")
 MAX_ATTEMPTS = 5
@@ -213,6 +213,12 @@ def retry_alerts(db, sender, now):
                                               Alert.attempts < MAX_ATTEMPTS,
                                               Alert.created_at >= now - RETRY_WINDOW)
                           .order_by(Alert.id)))
+    for alert in due:  # the patient's main clinician may have changed since: send to whoever it is now
+        if alert.recipient == "clinician":
+            patient = db.get(Patient, alert.patient_id)
+            clinician = db.get(User, patient.clinician_id) if patient and patient.clinician_id else None
+            if clinician is not None and clinician.alert_email:
+                alert.destination = clinician.alert_email
     deliver(db, due, sender, now)
     return len(due)
 

@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from backend.app import exercises, models, patient_api
+from .conftest import assign, make_clinician
 
 NOW = datetime(2026, 11, 25, 15, 0, tzinfo=timezone.utc)  # Wednesday 25 November, 10:00 in Toronto
 THIS_WEEK = date(2026, 11, 23)  # its Monday
@@ -33,6 +34,8 @@ def ada(db, clinician):
     db.add(user)
     db.flush()
     db.add(models.Patient(user_id=user.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, user.id, clinician.id)
     db.add_all([models.PlanItem(patient_id=user.id, exercise_id="one_leg_stand", position=0, target_seconds=10,
                                 minutes=2, start_date=THIS_WEEK - timedelta(weeks=4)),
                 models.PlanItem(patient_id=user.id, exercise_id="calf_raise", position=1, target_reps=10, minutes=2,
@@ -112,7 +115,7 @@ def test_weeks_follow_the_patients_time_zone(clinician_client, ada, db, clock):
 def test_own_patients_only_and_audited(app, clinician_client, ada, db, bearer, clock):
     trends(clinician_client, ada)
     assert db.scalar(select(models.AuditEvent.action).order_by(models.AuditEvent.id.desc())) == "trends.viewed"
-    other = models.User(role="clinician", first_name="Kim", cognito_sub="sub-kim")
+    other = make_clinician(db, "Kim", "sub-kim")
     db.add(other)
     db.commit()
     assert TestClient(app, headers=bearer("sub-kim")).get(f"/api/patients/{ada.id}/exercise-trends").status_code == 404

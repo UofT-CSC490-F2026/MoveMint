@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from backend.app import models, patient_api
 
-from .conftest import introduce
+from .conftest import introduce, make_clinician, assign
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)  # 10:00 in Toronto
 TODAY = date(2026, 11, 23)
@@ -20,14 +20,17 @@ def clock(monkeypatch):
     return state
 
 
-def make_patient(db, clinician, name, *, plan=True, contact=False, introduced=True):
+def make_patient(db, clinician, name, *, plan=True, contact=False, introduced=True, joined_days_ago=60):
     user = models.User(role="patient", first_name=name, cognito_sub=f"sub-{name.lower()}",
-                       participant_id=f"p{uuid.uuid4().hex[:16]}")
+                       participant_id=f"p{uuid.uuid4().hex[:16]}", created_at=NOW - timedelta(days=joined_days_ago))
     db.add(user)
     db.flush()
     db.add(models.Patient(user_id=user.id, clinician_id=clinician.id if clinician else None,
                           emergency_contact_name="Sam" if contact else None,
                           emergency_contact_phone="416-555-0199" if contact else None))
+    if clinician:
+        db.flush()
+        assign(db, user.id, clinician.id)
     if plan:
         db.add_all([models.PlanItem(patient_id=user.id, exercise_id="calf_raise", position=0, target_reps=10,
                                     minutes=2, start_date=TODAY - timedelta(days=14)),
@@ -79,9 +82,22 @@ def test_list_sorted_by_who_needs_attention(clinician_client, clinician, db, clo
     assert next(p for p in body["patients"] if p["firstName"] == "Quiet")["lastActivityAt"] is None
 
 
+def test_new_patients_tagged_new_without_adherence_reasons_for_a_month(clinician_client, clinician, db, clock):
+    fresh = make_patient(db, clinician, "Fresh", joined_days_ago=10)  # nothing done: would be no_activity
+    starting = make_patient(db, clinician, "Starting", joined_days_ago=29)
+    done(db, starting, items(db, starting)[0], NOW - timedelta(days=1))  # 1 of 14: would be low_adherence
+    settled = make_patient(db, clinician, "Settled", joined_days_ago=31)
+    done(db, settled, items(db, settled)[0], NOW - timedelta(days=1))
+    rows = {p["firstName"]: p["reasons"] for p in clinician_client.get("/api/patients").json()["patients"]}
+    assert rows == {"Fresh": ["new"], "Starting": ["new"], "Settled": ["low_adherence"]}
+    db.add(models.UnwellReport(patient_id=fresh.id, reported_at=NOW - timedelta(hours=2)))
+    db.commit()
+    assert clinician_client.get(f"/api/patients/{fresh.id}").json()["reasons"] == ["unwell", "new"]
+
+
 def test_only_own_patients(app, clinician_client, clinician, db, bearer, clock):
     mine = make_patient(db, clinician, "Mine")
-    other = models.User(role="clinician", first_name="Other", cognito_sub="sub-other-clinician")
+    other = make_clinician(db, "Other", "sub-other-clinician")
     db.add(other)
     db.flush()
     theirs = make_patient(db, other, "Theirs")
@@ -270,7 +286,7 @@ def test_acknowledging_twice_keeps_the_first(clinician_client, clinician, db, cl
 def test_acknowledge_is_limited_to_own_patients_and_their_reports(app, clinician_client, clinician, db, bearer, clock,
                                                                   patient_client):
     mine = make_patient(db, clinician, "Mine")
-    other = models.User(role="clinician", first_name="Other", cognito_sub="sub-other-clinician")
+    other = make_clinician(db, "Other", "sub-other-clinician")
     db.add(other)
     db.flush()
     theirs = make_patient(db, other, "Theirs")
@@ -340,7 +356,7 @@ def test_a_refused_plan_change_is_not_recorded(clinician_client, clinician, db, 
 
 
 def test_notes_and_history_are_limited_to_own_patients(app, clinician_client, clinician, db, bearer, clock, patient_client):
-    other = models.User(role="clinician", first_name="Other", cognito_sub="sub-other-clinician")
+    other = make_clinician(db, "Other", "sub-other-clinician")
     db.add(other)
     db.flush()
     theirs = make_patient(db, other, "Theirs")

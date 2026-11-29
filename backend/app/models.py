@@ -9,8 +9,8 @@ import uuid
 from functools import cache
 from zoneinfo import available_timezones
 
-from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, Time, Uuid,
-                        false, func)
+from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, Time, Uuid,
+                        false, func, text)
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from .db import Base, JSONType
@@ -40,6 +40,10 @@ ALERT_CHANNELS = ("email", "sms")
 # pending: not tried yet. sent: handed to the email/text service. logged: written to the log only (dev).
 # failed: tried and failed (retried later). skipped: couldn't be sent (no address, number not textable).
 ALERT_STATUSES = ("pending", "sent", "logged", "failed", "skipped")
+# Clinics (docs/backend-handover.md, Clinics and care teams). A head is a clinician with extra permissions.
+CLINIC_ROLES = ("head", "clinician")
+# A care-team member's access to one patient: full, or view (read and add notes only).
+CARE_TEAM_ACCESS = ("full", "view")
 # Where "today" is worked out for a patient's plan and progress. The project is in Toronto.
 DEFAULT_TIMEZONE = "America/Toronto"
 
@@ -164,6 +168,92 @@ class ReferralCode(Base):
     invite_delivery: Mapped[str | None] = mapped_column(String(16))
     invite_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     invite_sends: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The clinic the patient joins by redeeming it: the creator's clinic when the code was made. The code
+    # stops working if the creator leaves that clinic.
+    clinic_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clinics.id", ondelete="CASCADE"), index=True)
+
+
+class Clinic(Base):
+    """A practice: its clinicians (ClinicMember) and, through them, its patients (CareTeamMember)."""
+
+    __tablename__ = "clinics"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClinicMember(Base):
+    """A clinician's membership of a clinic. Removing someone sets removed_at instead of deleting the row,
+    so their notes and approvals still show who they were. One active membership per person."""
+
+    __tablename__ = "clinic_members"
+    __table_args__ = (
+        CheckConstraint(_in("role", CLINIC_ROLES), name="role_valid"),
+        Index("uq_clinic_members_active_user", "user_id", unique=True,
+              postgresql_where=text("removed_at IS NULL"), sqlite_where=text("removed_at IS NULL")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    clinic_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clinics.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(16))
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ClinicianInvite(Base):
+    """An emailed invite to join a clinic as a clinician or head. Accepted by signing in with that email.
+
+    Like patient invites, email is kept only while the invite can be used (cleared when it's accepted,
+    cancelled or runs out); first_name stays, so the head's list still says who it was for. One open
+    invite per email address, across all clinics.
+    """
+
+    __tablename__ = "clinician_invites"
+    __table_args__ = (
+        CheckConstraint(_in("role", CLINIC_ROLES), name="role_valid"),
+        Index("uq_clinician_invites_open_email", "email", unique=True,
+              postgresql_where=text("email IS NOT NULL"), sqlite_where=text("email IS NOT NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    clinic_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clinics.id", ondelete="CASCADE"), index=True)
+    first_name: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str | None] = mapped_column(String(254))  # lower-cased
+    role: Mapped[str] = mapped_column(String(16))
+    # The head who sent it; NULL when MoveMint did (create-clinic, invite-head).
+    invited_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    accepted_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The last send, as for patient invites: sent, logged, not_sent, failed.
+    delivery: Mapped[str | None] = mapped_column(String(16))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sends: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class CareTeamMember(Base):
+    """One clinician on one patient's care team. Exactly one member is the main clinician: they get the
+    unwell emails and always have full access. patients.clinician_id is kept equal to them for now."""
+
+    __tablename__ = "patient_care_team"
+    __table_args__ = (
+        CheckConstraint(_in("access", CARE_TEAM_ACCESS), name="access_valid"),
+        CheckConstraint("NOT is_main OR access = 'full'", name="main_has_full_access"),
+        Index("uq_patient_care_team_one_main", "patient_id", unique=True,
+              postgresql_where=text("is_main"), sqlite_where=text("is_main")),
+    )
+
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    clinician_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True,
+                                                    index=True)
+    access: Mapped[str] = mapped_column(String(8))
+    is_main: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    added_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class PlanItem(Base):

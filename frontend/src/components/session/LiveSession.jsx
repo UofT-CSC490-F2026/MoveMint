@@ -30,7 +30,7 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * can be hidden in Settings, except safety words), Pause, "I feel unwell" and Help top right, and how to stop
  * hands-free bottom right. Stop is on the Pause screen, and raising a hand stops too.
  */
-export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false, referenceSessionId = null }) {
+export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false }) {
   const requireAssessment = coaching && exercise.id === "sit_to_stand" && import.meta.env.VITE_USE_MOCKS === "false";
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const headingRef = useRef(null);
@@ -49,7 +49,6 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
   const lastSpoken = useRef({ text: "", at: -Infinity });
   const coach = useRef(null);
   const coachingPaused = useRef(false);
-  const remoteLog = useRef([]);
   const remoteUntil = useRef(0);
   const safetyUntil = useRef(0);
   const [coachState, setCoachState] = useState(null);
@@ -86,7 +85,9 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         show(next.message, next.tone, true);
       }
     }, onAssessment(rep) {
-      if (!requireAssessment || finished.current || coachingPaused.current || !sessionRef.current) return;
+      if (finished.current || coachingPaused.current || !sessionRef.current) return;
+      sessionRef.current.noteAttempt(rep); // the clinician's list of incomplete attempts, in either mode
+      if (!requireAssessment) return;
       const previous = sessionRef.current.view;
       const next = sessionRef.current.assessAttempt(rep);
       setView(next);
@@ -100,8 +101,8 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       const current = sessionRef.current?.view;
       if (finished.current || coachingPaused.current || current?.phase !== "exercising" || current.lost
           || performance.now() < safetyUntil.current) return;
-      remoteLog.current.push(cue);
       if (requireAssessment && current.formState !== "incorrect") return;
+      sessionRef.current.noteCoaching(cue); // kept only for an incomplete attempt, and only once it's spoken
       remoteUntil.current = performance.now() + HOLD_MESSAGE_MS;
       show(cue.text, "adjust", true);
       say(cue.text, { urgent: true }); // new cues use the browser voice immediately
@@ -137,13 +138,12 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         endedAt: new Date().toISOString(),
         recording: {
           liveReps: reps,
-          payload: recorded ? { ...session.payload(camera.videoRef.current ?? videoSize.current, camera.delegate()),
-            ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) } : null,
-          summary: session ? { ...session.summary(), coaching: remoteLog.current } : null,
+          payload: recorded ? session.payload(camera.videoRef.current ?? videoSize.current, camera.delegate()) : null,
+          summary: session ? session.summary() : null,
         },
       });
     },
-    [camera, exercise, onFinish, total, referenceSessionId],
+    [camera, exercise, onFinish, total],
   );
 
   // Count-in: 5, 4, 3, 2, 1, shown and spoken; Pause holds it, Carry on starts it again.
@@ -197,11 +197,9 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       if (urgent || (next.formState !== "incorrect" && performance.now() >= remoteUntil.current)) show(next.message, next.tone, urgent);
       if (next.phase === "exercising" && !next.lost && !coachingPaused.current) {
         if (next.events.includes("attempt")) coach.current?.submit(
-          () => ({ ...session.payload(camera.videoRef.current, camera.delegate()),
-            ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) }));
+          () => session.payload(camera.videoRef.current, camera.delegate()));
         coach.current?.observe(kneeAngle(result.worldLandmarks?.[0]), now,
-          () => ({ ...session.payload(camera.videoRef.current, camera.delegate()),
-            ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) }));
+          () => session.payload(camera.videoRef.current, camera.delegate()));
       } else if (next.lost || next.phase === "calibrating") coach.current?.suspend();
       const key = `${next.phase}|${next.reps}|${next.lost}|${next.formState}|${Math.round(next.calibration * 10)}`;
       if (key !== last) {
@@ -210,7 +208,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       }
       if (next.phase === "done") finish(next.handStopped && next.reps < total);
     });
-  }, [stage, subscribe, camera.videoRef, say, show, total, finish, referenceSessionId]);
+  }, [stage, subscribe, camera.videoRef, say, show, total, finish]);
 
   // The camera can fail mid-session (unplugged, turned off by the system).
   if (camera.status === "error") {

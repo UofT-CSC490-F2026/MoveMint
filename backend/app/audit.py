@@ -33,6 +33,17 @@ ACTIONS = {
     "baselines.viewed": "Looked at baselines",
     "birth_year.changed": "Changed the year of birth",
     "clinician.added": "Clinician account added",
+    "clinician.invited": "Invited a clinician to the clinic",
+    "clinician.invite_resent": "Sent a clinician invitation again",
+    "clinician.invite_cancelled": "Cancelled a clinician invitation",
+    "clinician.joined": "Joined the clinic",
+    "clinician.role_changed": "Changed a clinician's role in the clinic",
+    "clinician.removed": "Removed a clinician from the clinic",
+    "clinic.created": "Set up a clinic",
+    "care_team.added": "Added someone to the care team",
+    "care_team.removed": "Took someone off the care team",
+    "care_team.access_changed": "Changed someone's access on the care team",
+    "care_team.main_changed": "Changed the main clinician",
     # No longer recorded (sign-in is an email code now), but kept so older events still read in plain words.
     "clinician.mfa_reset": "Clinician's sign-in app reset",
     "code.created": "Created a referral code",
@@ -102,9 +113,9 @@ def events_for(db, patient_id, limit):
 @router.get("/patients/{patient_id}/audit")
 def patient_audit(patient_id: uuid.UUID, limit: int = Query(200, ge=1, le=1000),
                   clinician=Depends(require_clinician), db=Depends(get_db)):
-    from .clinician_api import own_patient  # here to avoid an import cycle
+    from .access import patient_for  # here to avoid an import cycle
 
-    user, _ = own_patient(db, clinician, patient_id)
+    user, _ = patient_for(db, clinician, patient_id, "view")
     record(db, clinician, "audit.viewed", user.id, commit=True)
     return events_for(db, user.id, limit)
 

@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from backend.app import models, patient_api
 
-from .conftest import introduce
+from .conftest import introduce, clinic_of
 
 # 10:00 in Toronto on Monday 23 November 2026.
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
@@ -285,7 +285,7 @@ def test_patients_only(client, clinician_client, method, path):
 
 
 def test_sign_up_records_the_clinician(client, bearer, db, clinician):
-    db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id,
+    db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
                                expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
     db.commit()
     me = client.post("/api/patients", json={"referral_code": "ABCD2345", "first_name": "Grace", "birth_year": 1945},
@@ -346,7 +346,7 @@ def test_a_clinician_sets_their_own_zone_not_a_patients(clinician_client, clinic
 def test_sign_up_takes_the_browsers_time_zone(client, bearer, db, clinician):
     import uuid
     for code in ("ZONE2345", "ZONE6789"):
-        db.add(models.ReferralCode(code=code, clinician_id=clinician.id,
+        db.add(models.ReferralCode(code=code, clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
                                    expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
     db.commit()
     me = client.post("/api/patients", json={"referral_code": "ZONE2345", "first_name": "Vic", "birth_year": 1947, "timezone": "America/Vancouver"},

@@ -8,20 +8,17 @@ from backend.app import baselines, patient_api
 from backend.app.deps import ApiError
 
 
-def test_only_heuristic_sit_to_stand_can_skip_baseline(monkeypatch):
-    monkeypatch.setenv("FORM_FEEDBACK_MODE", "heuristic")
-    db = Mock()
-    baselines.require_baseline(db, "patient", "sit_to_stand")
-    db.scalars.assert_not_called()
+@pytest.mark.parametrize("mode", ["heuristic", "llm"])
+def test_every_exercise_needs_a_baseline(monkeypatch, mode):
+    """Your care team shows you each exercise first, sit-to-stand included, in any feedback mode."""
+    monkeypatch.setenv("FORM_FEEDBACK_MODE", mode)
     monkeypatch.setattr(baselines, "current_baselines", lambda *args: {})
-    with pytest.raises(ApiError):
-        baselines.require_baseline(db, "patient", "calf_raise")
-    monkeypatch.setenv("FORM_FEEDBACK_MODE", "llm")
-    with pytest.raises(ApiError):
-        baselines.require_baseline(db, "patient", "sit_to_stand")
+    for exercise_id in ("sit_to_stand", "calf_raise"):
+        with pytest.raises(ApiError):
+            baselines.require_baseline(Mock(), "patient", exercise_id)
 
 
-def test_today_offers_baseline_free_sit_to_stand(monkeypatch):
+def test_today_locks_sit_to_stand_without_a_baseline(monkeypatch):
     monkeypatch.setenv("FORM_FEEDBACK_MODE", "heuristic")
     items = [SimpleNamespace(id=1, exercise_id="sit_to_stand", minutes=3),
              SimpleNamespace(id=2, exercise_id="calf_raise", minutes=2)]
@@ -34,4 +31,11 @@ def test_today_offers_baseline_free_sit_to_stand(monkeypatch):
     today = patient_api.today_view(db, SimpleNamespace(id="patient", first_name="Ada"),
                                   SimpleNamespace(status="active", timezone="America/Toronto"),
                                   datetime(2026, 11, 27, 15, tzinfo=timezone.utc))
-    assert [item["status"] for item in today["plan"]] == ["next", "locked"]
+    assert [item["status"] for item in today["plan"]] == ["locked", "locked"]
+
+
+def test_approval_uses_the_reference_check_stored_at_recording(monkeypatch):
+    assert baselines.approvable_reps({"baselineCheck": {"usableReps": 2}}) == 2
+    # Older recordings without a stored check are rechecked; missing feature files count as none.
+    monkeypatch.setattr(baselines, "baseline_check", Mock(side_effect=FileNotFoundError))
+    assert baselines.approvable_reps({"reps": [{"is_usable": True}] * 3}) == 0

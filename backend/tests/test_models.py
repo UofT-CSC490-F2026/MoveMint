@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from data_pipeline.adapters.frontend import ID_PATTERN
-from backend.app.models import ExerciseResult, PlanItem, ReferralCode, UnwellReport, User, new_participant_id
+from backend.app.models import Clinic, ExerciseResult, PlanItem, ReferralCode, UnwellReport, User, new_participant_id
 from backend.app.seed import MARGARET_PLAN, seed
 
 
@@ -60,8 +60,8 @@ def test_plan_item_needs_exactly_one_target(db, targets):
 
 
 def test_result_report_and_referral_rows(db):
-    user, clinician = patient(), User(role="clinician", first_name="Dr")
-    db.add_all([user, clinician])
+    user, clinician, clinic = patient(), User(role="clinician", first_name="Dr"), Clinic(name="Clinic")
+    db.add_all([user, clinician, clinic])
     db.flush()
     item = PlanItem(patient_id=user.id, exercise_id="one_leg_stand", position=0, target_seconds=10, minutes=2)
     db.add(item)
@@ -72,7 +72,7 @@ def test_result_report_and_referral_rows(db):
                        mode="manual", target={"seconds": 10}, sides=sides, stopped_early=False,
                        feeling="just_right", started_at=datetime.now(timezone.utc), ended_at=datetime.now(timezone.utc)),
         UnwellReport(patient_id=user.id, plan_item_id=item.id, exercise_id="one_leg_stand", details={"sides": sides}),
-        ReferralCode(code="ABCD1234", clinician_id=clinician.id, expires_at=datetime.now(timezone.utc) + timedelta(days=7)),
+        ReferralCode(code="ABCD1234", clinician_id=clinician.id, clinic_id=clinic.id, expires_at=datetime.now(timezone.utc) + timedelta(days=7)),
     ])
     db.commit()
     result = db.scalar(select(ExerciseResult))
