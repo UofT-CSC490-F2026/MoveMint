@@ -33,7 +33,7 @@ MISSING_OBJECT_CODES = ("NoSuchKey", "NoSuchVersion")
 
 
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
-SILVER_DATASETS = ("clinical", "youtube", "kinecal", "kinecal_fallers", *EXERCISE_SOURCES)
+SILVER_DATASETS = ("clinical", "youtube", "rehab24", "kinecal", "kinecal_fallers", *EXERCISE_SOURCES)
 KINECAL_GROUPS = {"kinecal": ("HA", "NF"), "kinecal_fallers": ("FHs", "FHm")}
 # Datasets with their own workflow; each workflow's IAM may write only runs with its prefix.
 RUN_PREFIXES = {"gold": "gold-", "frontend": "frontend-", "training": "train-", "exercise_gold": "exercise-gold-"}
@@ -47,6 +47,7 @@ OUTPUT_FILES = {
                                         ("movement_features", "participant_splits", "feature_dictionary")}),
     "clinical": ("ui_prmd", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     "youtube": ("youtube", {name: f"{name}.parquet" for name in SILVER_TABLES}),
+    "rehab24": ("rehab24", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     **{dataset: (dataset, {name: f"{name}.parquet" for name in SILVER_TABLES}) for dataset in KINECAL_GROUPS},
     "gold": ("gold", {name: f"{name}.parquet" for name in ("rep_features", "rep_baselines", "participant_splits")}),
     "frontend": ("frontend", {name: f"{name}.parquet" for name in (
@@ -173,6 +174,9 @@ def download_pinned(s3, bucket, key, entry, path):
 
 def silver_source_files(root, dataset):
     """Relative paths that must be present in the pinned silver source set."""
+    if dataset == "rehab24":
+        from data_pipeline.rehab24 import source_files
+        return source_files(root)
     if dataset in EXERCISE_SOURCES:
         return BRONZE_FILES
     if dataset in KINECAL_GROUPS:
@@ -308,6 +312,9 @@ def process(s3, request, manifest, attempt_id, output):
         elif request["dataset"] in KINECAL_GROUPS:
             from .kinecal_worker import build_silver
             build_silver(root, request["dataset"], output)
+        elif request["dataset"] == "rehab24":
+            from .rehab24_worker import build_silver
+            build_silver(root, manifest, output)
         else:
             from data_pipeline.youtube_pose import run_pipeline
             if hashlib.sha256(DEFAULT_MODEL.read_bytes()).hexdigest() != manifest.get("model_sha256"):
@@ -346,6 +353,9 @@ def verify(s3, request, manifest, attempt_id, output):
         elif request["dataset"] in KINECAL_GROUPS:
             from .kinecal_worker import verify_silver
             summary = verify_silver(root, request["dataset"], output)
+        elif request["dataset"] == "rehab24":
+            from .rehab24_worker import verify_silver
+            summary = verify_silver(root, manifest, output)
         else:
             inference = receipt["inference"]
             if inference["uri"] != output + "/inference_pose_frames.parquet":

@@ -103,6 +103,10 @@ def prepare_from_s3(s3, storage, dataset, run_id, prefix):
             if key.endswith("/") and item["Size"] == 0:
                 continue
             path = validate_source_path(key[len(folder):])
+            if dataset == "rehab24":
+                from data_pipeline.adapters.rehab24 import selected_video
+                if path != "Segmentation.csv" and not selected_video(path):
+                    continue
             manifest["files"].append({"path": path, **pin_object(s3, storage.raw_bucket, key)})
     if not manifest["files"]:
         raise ValueError("No source files under the S3 batch prefix")
@@ -118,6 +122,16 @@ def prepare_from_s3(s3, storage, dataset, run_id, prefix):
     else:
         with tempfile.TemporaryDirectory(prefix="movemint-batch-") as directory:
             root = Path(directory)
+            if dataset == "rehab24":
+                from data_pipeline.adapters.rehab24 import inventory
+                annotation = entries.get("Segmentation.csv")
+                if annotation is None:
+                    raise ValueError("REHAB24 requires Segmentation.csv")
+                download_pinned(s3, storage.raw_bucket, folder + "Segmentation.csv", annotation, root / "Segmentation.csv")
+                expected = {"Segmentation.csv", *(source["path"] for source in inventory(root, entries))}
+                if expected != set(entries):
+                    raise ValueError("REHAB24 source set does not match annotations")
+                return publish_source_request(s3, storage, request, manifest)
             if dataset == "youtube":
                 for path, entry in entries.items():
                     if path == "manifest.json" or path.endswith(".info.json"):
@@ -165,6 +179,7 @@ def workflow_settings(dataset, environment="dev"):
 def check_prepare_options(parser, args):
     """Each dataset accepts only its own options; builds on earlier runs must choose explicitly."""
     allowed = {"clinical": {"source_dir", "s3_prefix"}, "youtube": {"source_dir", "manifest", "s3_prefix"},
+               "rehab24": {"source_dir", "s3_prefix"},
                **{dataset: {"source_dir", "s3_prefix"} for dataset in EXERCISE_SOURCES},
                "exercise_gold": {"silver_runs", "fresh_split", "seed", "n_test"},
                **{dataset: {"s3_prefix"} for dataset in KINECAL_GROUPS},
@@ -288,6 +303,12 @@ def prepare_request(s3, storage, args):
                                 youtube_manifest=args.manifest, gate_tolerance=args.gate_tolerance)
     if args.s3_prefix:
         return prepare_from_s3(s3, storage, args.dataset, args.run_id, args.s3_prefix)
+    if args.dataset == "rehab24":
+        if args.source_dir:
+            from data_pipeline.rehab24 import source_files
+            return prepare(s3, storage, "rehab24", args.run_id,
+                           {name: args.source_dir / name for name in source_files(args.source_dir)})
+        return prepare_from_s3(s3, storage, "rehab24", args.run_id, "datasets/REHAB24/v1")
     if args.dataset in EXERCISE_SOURCES:
         if not args.source_dir:
             raise ValueError("New exercises require --source-dir with source.zip/source.json, or --s3-prefix")

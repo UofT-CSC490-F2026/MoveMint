@@ -446,3 +446,62 @@ Run the workflow contract tests together with the pipeline tests it depends on:
 python -m unittest infra.tests.test_workflow infra.tests.test_gold_workflow infra.tests.test_frontend_workflow infra.tests.test_training_workflow data_pipeline.tests.test_gold_pipeline data_pipeline.tests.test_frontend infra.tests.test_s3_runtime data_pipeline.tests.test_local_runner data_pipeline.tests.test_ui_prmd data_pipeline.tests.test_dataset_mapper data_pipeline.tests.test_youtube data_pipeline.tests.test_youtube_pose -q
 terraform -chdir=infra/modules/workflow test
 ```
+## REHAB24: existing S3 videos to silver and exercise gold
+
+The shared silver workflow accepts `rehab24`. Deploy an updated workflow image
+and apply the workflow module changes before starting it; the image already
+packages the same MediaPipe pose model used by YouTube. The module adds the
+`rehab24/` output folder and dataset choice to the existing stage permissions.
+Dev and prod allow four hours for silver processing, one hour for verification,
+and 8 GiB of memory for silver and exercise gold. Full-batch inference has not
+been benchmarked on Fargate; these are configurable limits rather than measured
+completion times. Larger batches may need separate source prefixes/runs because
+the shared canonical mapper materializes pose tables in memory.
+
+The production source is
+`s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/REHAB24/v1/`.
+Preparation lists that prefix and pins only `Segmentation.csv` and annotated,
+non-transposed Ex1/Ex4 30 FPS videos. Other objects are not pinned or downloaded.
+All selected objects need S3 versioning; checksums and versions are pinned in the
+request before execution. `Segmentation.txt` may be present but is not an input.
+
+```powershell
+python -m infra.scripts.workflow prepare rehab24 --run-id rehab24-v1-001 --s3-prefix datasets/REHAB24/v1 --request-file infra/.requests/rehab24-v1-001.json
+python -m infra.scripts.workflow start --request-file infra/.requests/rehab24-v1-001.json --wait
+python -m infra.scripts.workflow prepare exercise_gold --run-id exercise-gold-rehab24-v1-001 --silver-runs rehab24-v1-001 --fresh-split --request-file infra/.requests/exercise-gold-rehab24-v1-001.json
+python -m infra.scripts.workflow start --request-file infra/.requests/exercise-gold-rehab24-v1-001.json --wait
+```
+
+Omitting `--s3-prefix` for `prepare rehab24` also selects `datasets/REHAB24/v1`
+in the configured environment's raw bucket. To upload a development sample,
+provide `--source-dir data/sample-raw-data/REHAB24` instead. Use new run IDs for
+new input versions. Run the gold command after silver succeeds.
+
+To run silver and then gold with a resumable local monitor instead:
+
+```powershell
+python -m infra.scripts.rehab24_run --run-id rehab24-v1-20261129-r2
+```
+
+The monitor saves `infra/.requests/<run-id>-status.json`, refreshes its AWS clients
+every four minutes and renews/retries calls that return expired-token errors.
+It starts gold only after silver publishes an accepted SUCCESS record. Rerunning
+the same command attaches to the saved execution or reuses accepted outputs;
+use a new run ID after fixing a failed worker. Both processing stages execute on
+AWS, while this local monitor must stay running to launch gold. Source annotations
+use one-based inclusive endpoints, converted to `[first_frame - 1, last_frame)`.
+Every selected video is decoded before inference so out-of-range annotations fail early.
+
+Silver attempts contain `rehab24/{recordings,pose_frames,rep_annotations}.parquet`.
+Verification checks canonical schemas, the decoded source timeline and recording
+bounds, source identity, model/annotation hashes and every repetition label and
+boundary. It decodes videos without rerunning MediaPipe. Gold pins the accepted
+silver SUCCESS record and independently recomputes its measurement tables during
+verification. Accepted gold attempts contain
+`exercise_gold/{movement_features,participant_splits,feature_dictionary}.parquet`.
+Each stage publishes through the existing conditional SUCCESS record protocol.
+
+Use `exercise_gold` for Ex1/Ex4. The `gold` and automatic training chain remain
+specific to sit-to-stand. Exercise gold version 2 adds shoulder measurements and
+supports `side_leg_raise`; it preserves dataset correctness labels and groups
+both camera views of a participant into one split. It does not train a classifier.

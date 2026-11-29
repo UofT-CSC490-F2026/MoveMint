@@ -12,6 +12,7 @@ locals {
     shoulder_abduction          = ["${local.attempt}/ui_prmd_shoulder_abduction/*"]
     exercise_gold               = ["${local.attempt}/exercise_gold/*"]
     clinical                    = ["${local.attempt}/ui_prmd/*"]
+    rehab24                     = ["${local.attempt}/rehab24/*"]
     youtube                     = ["${local.attempt}/youtube/*", "${local.attempt}/inference_pose_frames.parquet"]
     kinecal                     = ["${local.attempt}/kinecal/*"]
     kinecal_fallers             = ["${local.attempt}/kinecal_fallers/*"]
@@ -26,7 +27,7 @@ locals {
   }
   # Silver stages read and write tables through Arrow's S3 filesystem;
   # gold, frontend and training use plain boto3 GetObject/PutObject on staged local copies.
-  uses_arrow = length(setintersection(var.datasets, ["clinical", "youtube", "kinecal", "kinecal_fallers", "single_leg_balance", "tandem_stance", "semi_tandem_stance", "standing_straight_leg_raise", "shoulder_abduction"])) > 0
+  uses_arrow = length(setintersection(var.datasets, ["clinical", "youtube", "rehab24", "kinecal", "kinecal_fallers", "single_leg_balance", "tandem_stance", "semi_tandem_stance", "standing_straight_leg_raise", "shoulder_abduction"])) > 0
   # Silver process and verify may also read reviewed batches under raw/datasets/ (prepare --s3-prefix).
   read_paths = {
     for stage in local.stages : stage => concat(

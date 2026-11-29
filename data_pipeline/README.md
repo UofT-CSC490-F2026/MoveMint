@@ -854,3 +854,72 @@ to keep comparing each known person against their original reference; new people
 and the output table holds both. Only complete baselines (3 reps used) are carried forward; an
 incomplete one is rebuilt rather than frozen. Schema: `GoldSessionRepFeatures` and `GoldSessionCalibration` in `data_pipeline/diagrams/gold_schema.dbml` (G32). Known differences from training data (tilt correction, rep boundaries) are tracked as T1 in `data_pipeline/diagrams/README.md`.
 
+## REHAB24 video ingestion
+
+`python -m data_pipeline.rehab24` reads the production raw prefix
+`s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/REHAB24/v1/`
+by default. The local reference layout is `data/sample-raw-data/REHAB24/`:
+
+```text
+Segmentation.csv
+videos/Ex1/PM_114-Camera17-30fps.mp4
+videos/Ex4/PM_124-Camera17-30fps.mp4
+```
+
+Only `videos/Ex1/` and `videos/Ex4/` originals named
+`[C]PM_<id>-Camera17-30fps.mp4` or `...-Camera18-30fps.mp4` are selected.
+Files ending `-transposed.mp4`, other exercises, other frame rates and unrelated
+files are excluded before S3 pinning or video download. Video IDs must match
+the CSV exactly. Partial batches are supported: annotations for absent videos
+are ignored, while every selected video must have matching annotations.
+
+Exercise 1 maps to `shoulder_abduction`; exercise 4 maps to `side_leg_raise`.
+The semicolon-delimited CSV supplies participant IDs, repetition boundaries and
+binary correctness (`1` -> true, `0` -> false). IDs use the `rehab24:` namespace;
+both cameras and all exercises of a person share the same participant identity.
+Camera18's view is orthogonal to Camera17's; varying orientation within a
+recording produces a null recording-level view. Per-repetition source fields
+(including subtype, extra-person flags and mocap errors) remain in Parquet metadata.
+
+The adapter interprets `first_frame` and `last_frame` as one-based inclusive
+source frame numbers and converts them to canonical `[first_frame - 1, last_frame)`.
+This matches the endpoint convention used in a
+[published REHAB24 audit](https://borowiecki.dev/pdf/2610.01188), section 2.1,
+and the final annotation of `PM_103`, which ends at frame 3440 of its 3440-frame video.
+This convention is recorded in metadata. Annotations refer to the published
+30 FPS videos ([publisher](https://zenodo.org/records/13305826)); incompatible
+decoded timelines and annotations beyond the end of a video fail validation.
+Every selected video is decoded in a preflight pass before any MediaPipe inference.
+An annotation ending at source frame N is valid for a video containing N frames.
+Timestamps come from source presentation timestamps, including at rep boundaries.
+Every decoded frame is retained, including gaps between repetitions. Missing or
+ambiguous multi-person detections have null landmarks and `pose_detected=false`.
+The detector accepts exactly one pose; it does not verify identity. MediaPipe
+world landmarks remain in metres, recentered at the hip midpoint, with no
+body-size scaling or rotation. Model, annotation and decoder provenance are stored.
+
+For local development (install `requirements.txt` and supply the same pose model
+used by the YouTube pipeline at `data/models/pose_landmarker_full.task`):
+
+```powershell
+python -m data_pipeline.rehab24 --raw-dir data/sample-raw-data/REHAB24 --output data/rehab24-silver
+python -m data_pipeline.exercise_gold --silver data/rehab24-silver --output data/rehab24-gold --run-id rehab24-local
+```
+
+Silver contains `rehab24/{recordings,pose_frames,rep_annotations}.parquet` and
+uses the existing version 3 schemas. Gold uses the exercise measurement contract,
+`exercise_v2`, producing `movement_features.parquet`, `participant_splits.parquet`
+and `feature_dictionary.parquet`. Each supplied repetition retains its correctness
+label. Measurements include shoulder elevation extrema/ROM, hip/knee extrema/ROM,
+trunk lean and segment lengths, with valid-frame coverage and exclusion reasons.
+Shoulder angles measure hip-shoulder-elbow elevation in 3D; they do not isolate a
+clinical anatomical plane. Camera translation/sway stays null because MediaPipe
+does not provide a measured absolute hip trajectory. Low-confidence joints are
+excluded; arm repetitions use upper-body coverage and upper-arm scale checks.
+Participant splits group all camera views and exercises together. This gold is
+separate from the sit-to-stand feature/baseline and training pipeline.
+
+For version-pinned processing, verification and publication through the existing
+infrastructure, see the REHAB24 commands in `infra/WORKFLOW.md`. All output paths
+must be fresh: silver and gold refuse existing files.
+
