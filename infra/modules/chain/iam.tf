@@ -11,10 +11,11 @@ locals {
       }
     }]
   })
-  # Requests the prepare task creates: gold and training manifests, the training manifest's
-  # source file, and the chain's own request references.
+  # Requests the prepare task creates: gold and training manifests, their pinned source
+  # files (gold's YouTube manifest, training's manifest), and the chain's own request references.
   request_writes = [
     "${local.raw_arn}/uploads/gold-*/request.json",
+    "${local.raw_arn}/uploads/gold-*/sources/*",
     "${local.raw_arn}/uploads/train-*/request.json",
     "${local.raw_arn}/uploads/train-*/sources/*",
     "${local.raw_arn}/uploads/chain-*/requests/*",
