@@ -66,15 +66,69 @@ class GoldWorkflowTests(unittest.TestCase):
 
     def test_end_to_end_publishes_verified_gold_tables(self):
         record = self.run_gold("gold-001")
-        self.assertEqual(set(record["outputs"]), {"rep_features", "rep_baselines", "participant_splits"})
+        self.assertEqual(set(record["outputs"]), {"rep_features", "rep_baselines", "participant_splits", "movement_features"})
         self.assertTrue(all("/gold/" in entry["uri"] for entry in record["outputs"].values()))
         summary = record["summary"]
-        self.assertEqual(summary["rows"], {"rep_features": 5 * 4 + 2 * 2, "rep_baselines": 7, "participant_splits": 7})
+        self.assertEqual(summary["rows"], {"rep_features": 5 * 4 + 2 * 2, "rep_baselines": 7, "participant_splits": 7,
+                                           "movement_features": 5 * 4 + 2 * 2})
         self.assertEqual(summary["datasets"]["ui_prmd"]["split_roles"], {"test": 2, "train_pool": 3})
         self.assertEqual(summary["datasets"]["youtube"]["split_roles"], {"test": 2})
         self.assertEqual(summary["carried_forward_participants"], 0)
         features = self.table(record, "rep_features")
         self.assertEqual({row["gold_run_id"] for row in features}, {summary["gold_run_id"]})
+
+    def youtube_manifest(self, sources=()):
+        path = Path(self.tmp.name) / f"{uuid4()}.json"
+        path.write_text(json.dumps({"sources": list(sources)}), encoding="utf-8")
+        return path
+
+    def test_movement_sidecar_covers_every_gold_rep(self):
+        record = self.run_gold("gold-001")
+        keys = {(row["recording_id"], row["rep_index"]) for row in self.table(record, "rep_features")}
+        sidecar = self.table(record, "movement_features")
+        self.assertEqual({(row["recording_id"], row["rep_index"]) for row in sidecar}, keys)
+        self.assertEqual(len(sidecar), len(keys))
+
+    def test_synthetic_faults_come_from_train_pool_reps_and_are_pinned(self):
+        # Eight reps per person: four correct, three of them reference reps that are never perturbed.
+        self.accept_silver("clinical-big", "clinical", n_participants=5, reps=8)
+        settings = {"faults": ["trunk_lean", "stance_wide"], "per_fault": 1, "seed": 490}
+        record = self.run_gold("gold-syn", ("clinical-big",), synthetic=settings,
+                               youtube_manifest=self.youtube_manifest())
+        manifest, _ = worker.get_json(self.s3, "raw", "uploads/gold-syn/request.json")
+        self.assertEqual(manifest["synthetic"], settings)
+        self.assertEqual([entry["path"] for entry in manifest["files"]], ["youtube_manifest.json"])
+        self.assertIn("synthetic_train_pool", record["outputs"])
+        roles = {row["participant_id"]: row["split_role"] for row in self.table(record, "participant_splits")}
+        synthetic = self.table(record, "synthetic_train_pool")
+        self.assertTrue(synthetic)
+        self.assertEqual({roles[row["participant_id"]] for row in synthetic}, {"train_pool"})
+        self.assertEqual(set(record["summary"]["synthetic_faults"]), {row["synthetic_fault"] for row in synthetic})
+
+    def test_synthetic_settings_and_files_are_checked(self):
+        for settings, message in (({"faults": ["too_fast"], "per_fault": 1, "seed": 0}, "faults"),
+                                  ({"faults": ["trunk_lean"], "per_fault": 0, "seed": 0}, "per_fault"),
+                                  ({"faults": ["trunk_lean"]}, "exactly these fields")):
+            with self.subTest(settings=settings), self.assertRaisesRegex(ValueError, message):
+                workflow.prepare_gold(self.s3, STORAGE, "gold-bad", ["clinical-001"], synthetic=settings,
+                                      youtube_manifest=self.youtube_manifest())
+        self.assertFalse([key for _, key in self.s3.objects if key.startswith("uploads/gold-bad/")])
+        request = workflow.prepare_gold(self.s3, STORAGE, "gold-syn", ["clinical-001"],
+                                        synthetic={"faults": ["trunk_lean"], "per_fault": 1, "seed": 0},
+                                        youtube_manifest=self.youtube_manifest())
+        original, _ = worker.get_json(self.s3, "raw", "uploads/gold-syn/request.json")
+        for change in (lambda m: m.pop("synthetic"),
+                       lambda m: m.update(synthetic=None),  # files without synthetic faults
+                       lambda m: m.update(files=[]),
+                       lambda m: m["files"][0].update(path="other.json"),
+                       lambda m: m.update(raw_uri="s3://raw/datasets/x")):
+            manifest = deepcopy(original)
+            change(manifest)
+            content = worker.json_bytes(manifest)
+            version = self.s3.put_object(Bucket="raw", Key="uploads/gold-syn/request.json", Body=content)["VersionId"]
+            changed = {**request, "manifest_version": version, "manifest_sha256": hashlib.sha256(content).hexdigest()}
+            with self.subTest(manifest=manifest), self.assertRaises(ValueError):
+                gold.load_manifest(self.s3, changed, "raw", "cleaned")
 
     def test_gold_accepts_both_kinecal_cohorts(self):
         self.accept_silver("kinecal-001", "kinecal", n_participants=4, single_class=True)
