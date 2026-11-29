@@ -11,11 +11,13 @@ from .models import ClinicMember, User
 
 
 class ApiError(Exception):
-    """Becomes {"error": message, "code": code}. message is plain language; code is for the frontend."""
+    """Becomes {"error": message, "code": code, **extra}. message is plain language; code is for the frontend;
+    extra holds ids the frontend needs to fix the request (never personal details)."""
 
-    def __init__(self, status, message, code, headers=None):
+    def __init__(self, status, message, code, headers=None, extra=None):
         super().__init__(message)
         self.status, self.message, self.code, self.headers = status, message, code, headers
+        self.extra = extra or {}
 
 
 def get_db(request: Request):

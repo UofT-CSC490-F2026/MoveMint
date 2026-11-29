@@ -37,6 +37,13 @@ ACTIONS = {
     "clinician.invite_resent": "Sent a clinician invitation again",
     "clinician.invite_cancelled": "Cancelled a clinician invitation",
     "clinician.joined": "Joined the clinic",
+    "clinician.role_changed": "Changed a clinician's role in the clinic",
+    "clinician.removed": "Removed a clinician from the clinic",
+    "clinic.created": "Set up a clinic",
+    "care_team.added": "Added someone to the care team",
+    "care_team.removed": "Took someone off the care team",
+    "care_team.access_changed": "Changed someone's access on the care team",
+    "care_team.main_changed": "Changed the main clinician",
     # No longer recorded (sign-in is an email code now), but kept so older events still read in plain words.
     "clinician.mfa_reset": "Clinician's sign-in app reset",
     "code.created": "Created a referral code",

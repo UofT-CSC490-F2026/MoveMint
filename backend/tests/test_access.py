@@ -25,6 +25,7 @@ ROUTES = [
     ("GET", "/api/patients/{id}/baselines/history", "view", None),
     ("GET", "/api/patients/{id}/audit", "view", None),
     ("GET", "/api/patients/{id}/exercise-trends", "view", None),
+    ("GET", "/api/patients/{id}/care-team", "view", None),
     ("POST", "/api/patients/{id}/notes", "note", {"body": "Checked in by phone."}),
     ("PUT", "/api/patients/{id}/plan", "edit", {"items": []}),
     ("PUT", "/api/patients/{id}/birth-year", "edit", {"birthYear": 1948}),
@@ -35,6 +36,9 @@ ROUTES = [
     ("POST", "/api/patients/{id}/resume", "edit", None),
     ("POST", "/api/patients/{id}/discharge", "edit", {}),
     ("POST", "/api/patients/{id}/transfer", "edit", {"clinicianId": str(uuid.uuid4())}),
+    # Heads of the patient's clinic only, on the care team or not (clinic_api.py).
+    ("PUT", "/api/patients/{id}/care-team", "head", []),
+    ("POST", "/api/patients/{id}/care-team/me", "head", None),
 ]
 
 
@@ -93,13 +97,18 @@ def test_another_clinic_gets_404_everywhere(world, as_, method, path, need, body
 def test_a_clinician_not_on_the_care_team_gets_404(world, as_, method, path, need, body):
     """Lee is in the same clinic as Cy, but not on Cy's care team and not a head."""
     response = call(as_(world["lee"]), method, path, world["cy"].id, body)
-    assert response.status_code == 404
+    if need == "head":  # refused for not being a head, whoever the patient is
+        assert response.status_code == 403 and response.json()["code"] == "not_head"
+    else:
+        assert response.status_code == 404
 
 
 @pytest.mark.parametrize("method,path,need,body", ROUTES)
 def test_view_only_reads_and_adds_notes_but_changes_nothing(world, as_, method, path, need, body):
     response = call(as_(world["sam"]), method, path, world["ada"].id, body)
-    if need == "edit":
+    if need == "head":
+        assert response.status_code == 403 and response.json()["code"] == "not_head"
+    elif need == "edit":
         assert response.status_code == 403 and response.json()["code"] == "view_only"
     else:
         assert response.status_code in (200, 201), response.text
@@ -111,6 +120,8 @@ def test_a_head_sees_every_clinic_patient_but_must_join_the_care_team_to_change_
     response = call(as_(world["hana"]), method, path, world["cy"].id, body)
     if need == "view":
         assert response.status_code == 200, response.text
+    elif need == "head":  # allowed; the empty care team in ROUTES is then refused as invalid
+        assert response.status_code not in (403, 404), response.text
     else:
         assert response.status_code == 403 and response.json()["code"] == "not_on_care_team"
 
