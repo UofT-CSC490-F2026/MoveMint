@@ -17,6 +17,7 @@ const SHORT = {
   "Stand tall and still beside your chair": "Stand tall and still",
   "I can’t see you. Step back into view.": "I can’t see you",
   "Go back to your spot, so I can count": "Go back to your spot",
+  "Step back to the middle of the screen": "Step to the middle",
   "Checking your movement. This attempt has not been counted yet.": "Checking your movement",
   "Count paused. Adjust your movement and try again.": "Count paused. Adjust and try again.",
   "Learning your movement. These reference attempts do not count toward your target.": "Learning your movement",

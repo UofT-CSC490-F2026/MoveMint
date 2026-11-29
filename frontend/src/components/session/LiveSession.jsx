@@ -16,7 +16,7 @@ import { kneeAngle } from "../../lib/pose.js";
 import { onScreen } from "../../lib/onScreen.js";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
-const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown"]);
+const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown", "middle"]);
 const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this often
 
 /**
@@ -191,7 +191,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         if (event === "rep") say(liveRepLine(next.reps, total), { always: true, urgent: true });
         if (event === "lost") say(LOST, { always: true, urgent: true });
         if (event === "found") say(FOUND, { always: true });
-        if (event === "recalibrate" || event === "moved") say(next.message);
+        if (event === "recalibrate" || event === "moved" || event === "middle") say(next.message);
         if (event === "hand" || event === "handdown") say(next.message, { always: true });
       }
       const urgent = next.events.some((e) => URGENT.has(e));
@@ -381,8 +381,9 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
 }
 
 // Words that show even when words on screen are hidden: without them, someone with the sound off
-// wouldn't know why counting stopped or that a raised hand is about to stop the exercise.
-const SAFETY = ["I can’t see you", "Keep your hand up", "Go back to your spot", "Count paused", "Checking your movement"];
+// wouldn't know why counting stopped, that a raised hand is about to stop the exercise, or that they have
+// drifted off to one side (behind the corner cards).
+const SAFETY = ["I can’t see you", "Keep your hand up", "Go back to your spot", "Count paused", "Checking your movement", "Step back to the middle"];
 
 /** After a counted one the message is just the number, which the count already shows: say something kind instead. */
 function captionText(message, total) {

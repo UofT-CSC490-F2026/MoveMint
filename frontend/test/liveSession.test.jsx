@@ -1,6 +1,6 @@
 // The live session engine (lib/liveSession.js), fed made-up poses frame by frame at 30 fps.
 import { describe, expect, it } from "vitest";
-import { CALIBRATION_MS, FINISH_AFTER_TARGET_MS, LOST_AFTER_MS, createLiveSession } from "../src/lib/liveSession.js";
+import { CALIBRATION_MS, FINISH_AFTER_TARGET_MS, LOST_AFTER_MS, MIDDLE_MESSAGE, createLiveSession } from "../src/lib/liveSession.js";
 import { pose, nobody } from "./poses.js";
 
 const FRAME = 1000 / 30;
@@ -216,6 +216,33 @@ describe("counting", () => {
     expect(session.frameCount).toBe(before);
     session.resume();
     expect(rep(session, during.t).view.reps).toBe(1);
+  });
+});
+
+describe("drifting to one side", () => {
+  const count = (events, name) => events.filter((event) => event === name).length;
+
+  it("reminds them to step back to the middle while standing, at most every 8 s, and keeps counting", () => {
+    const { session, t } = calibrated(10);
+    const brief = run(session, { from: t, ms: 1500, make: () => pose({ hipX: 0.85 }) });
+    expect(brief.events).not.toContain("middle"); // a moment off to one side is fine
+    const off = run(session, { from: brief.t, ms: 1000, make: () => pose({ hipX: 0.85 }) });
+    expect(count(off.events, "middle")).toBe(1);
+    expect(off.view).toMatchObject({ message: MIDDLE_MESSAGE, tone: "adjust" });
+    const stays = run(session, { from: off.t, ms: 6000, make: () => pose({ hipX: 0.85 }) });
+    expect(stays.events).not.toContain("middle");
+    const sat = run(session, { from: stays.t, ms: 400, make: () => pose({ knee: 90, hipX: 0.85 }) });
+    const counted = run(session, { from: sat.t, ms: 400, make: () => pose({ hipX: 0.85 }) });
+    expect(counted.view.reps).toBe(1); // still counted off to one side
+    const back = run(session, { from: counted.t, ms: 300, make: () => pose() });
+    expect(back.view).toMatchObject({ message: "Keep going", tone: "good" });
+  });
+
+  it("ignores sitting off to one side, and the wider band near the middle", () => {
+    const { session, t } = calibrated(10);
+    const seated = run(session, { from: t, ms: 4000, make: () => pose({ knee: 90, hipX: 0.85 }) });
+    const near = run(session, { from: seated.t, ms: 4000, make: () => pose({ hipX: 0.7 }) });
+    expect([...seated.events, ...near.events]).not.toContain("middle");
   });
 });
 
