@@ -58,6 +58,7 @@ from a2.pipelines.shared.config import FrontendConfig
 from . import models
 from .accounts import router as accounts_router
 from .invites import router as invites_router
+from .clinician_invites import router as clinician_invites_router
 from .baseline_api import router as baseline_router
 from .audit import record, router as audit_router
 from .lifecycle import router as lifecycle_router
@@ -256,6 +257,7 @@ def create_app(settings=None, processor=None, engine=None):
 
     app.include_router(accounts_router)
     app.include_router(invites_router)
+    app.include_router(clinician_invites_router)
     app.include_router(patient_router)
     app.include_router(trends_router)
     app.include_router(birth_year_router)

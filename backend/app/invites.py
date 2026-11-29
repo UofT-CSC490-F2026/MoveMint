@@ -146,6 +146,11 @@ def create_invite(body: InviteIn, request: Request, clinician=Depends(require_cl
     if not EMAIL.fullmatch(email):
         raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "That doesn't look like an email address. Check it and "
                        "try again.", "invalid_email")
+    from .clinician_invites import has_open_clinician_invite  # here to avoid an import cycle
+
+    if has_open_clinician_invite(db, email):
+        raise ApiError(HTTPStatus.CONFLICT, "This address has an open invitation to join a clinic as a clinician. "
+                       "Use the patient's own email.", "clinician_invite_open")
     base_url = _base_url(request)
     code = make_code(db, clinician, body.days_valid)
     code.invite_first_name, code.invite_email = body.first_name, email
@@ -193,8 +198,11 @@ def lookup_invite(body: LookupIn, db=Depends(get_db)):
 
 
 def forget_invites_now(db):
-    """The scheduled clean-up (migrate handler): forget the addresses of invites that ran out unused."""
-    count = forget_expired_invites(db)
+    """The scheduled clean-up (migrate handler): forget the addresses of invites, patient and clinician,
+    that ran out unused."""
+    from .clinician_invites import forget_expired_clinician_invites  # here to avoid an import cycle
+
+    count = forget_expired_invites(db) + forget_expired_clinician_invites(db)
     if count:
         record(db, None, "invites.forgotten", count=count)
     db.commit()

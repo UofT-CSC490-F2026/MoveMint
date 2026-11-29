@@ -16,9 +16,10 @@ replace_care_team.
 
 from http import HTTPStatus
 
+from fastapi import Depends
 from sqlalchemy import delete, select
 
-from .deps import ApiError
+from .deps import ApiError, get_db, require_clinician
 from .models import CareTeamMember, ClinicMember, Patient, User
 
 NEEDS = ("view", "note", "edit")
@@ -27,6 +28,14 @@ NEEDS = ("view", "note", "edit")
 def membership(db, user):
     """The user's active clinic_members row, or None."""
     return db.scalar(select(ClinicMember).where(ClinicMember.user_id == user.id, ClinicMember.removed_at.is_(None)))
+
+
+def require_head(clinician=Depends(require_clinician), db=Depends(get_db)):
+    """A head of their clinic (FastAPI dependency); returns (user, membership)."""
+    mine = membership(db, clinician)
+    if mine.role != "head":
+        raise ApiError(HTTPStatus.FORBIDDEN, "Only a head of the clinic can do this.", "not_head")
+    return clinician, mine
 
 
 def clinic_of_patient(db, patient_id):
