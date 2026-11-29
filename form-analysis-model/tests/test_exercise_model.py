@@ -8,11 +8,12 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import joblib
+import json
 import numpy as np
 import pandas as pd
 
 from form_analysis.exercise_model import (
-    REFERENCE_REPS, build_table, fit, leave_one_person_out, relative_inputs, reference_medians, sample_weights,
+    REFERENCE_REPS, build_table, fit, leave_one_person_out, relative_inputs, reference_medians, sample_weights, partition_table,
 )
 
 GOOD = {"arm_peak_elevation_deg": 155.0, "arm_elbow_min_deg": 162.0, "arm_plane_deg": 15.0,
@@ -42,6 +43,49 @@ def rows(seed=0, people=5):
 
 
 class ExerciseModelTests(unittest.TestCase):
+    def split_rows(self, data):
+        from data_pipeline.exercise_gold import exercise_splits
+        return pd.DataFrame(exercise_splits([{**r, "source_dataset": "d"} for r in data.to_dict("records")]))
+
+    def test_exercise_scoped_partition_excludes_test_people_and_their_synthetic_rows_from_cv(self):
+        data = rows()
+        split = self.split_rows(data)
+        other = split.copy()
+        other["exercise_id"] = "side_leg_raise"
+        other["split_role"] = "test"
+        other["cv_fold"] = None
+        train, test = partition_table(build_table(data, "shoulder_abduction"), pd.concat([split, other]), "shoulder_abduction")
+        self.assertEqual(train.participant_id.nunique(), 3)
+        self.assertEqual(test.participant_id.nunique(), 2)
+        self.assertFalse(set(train.participant_id) & set(test.participant_id))
+        self.assertTrue(test.synthetic.any())
+        _, cv = leave_one_person_out(train, "shoulder_abduction")
+        self.assertEqual(set(cv.participant_id), set(train.participant_id))
+        self.assertFalse(set(cv.participant_id) & set(test.participant_id))
+        self.assertEqual(set(cv.cv_fold), set(train.cv_fold))
+        for invalid in (split.iloc[:-1], pd.concat([split, split.iloc[:1]]), split.drop(columns="cv_fold")):
+            with self.assertRaises(ValueError):
+                partition_table(build_table(data, "shoulder_abduction"), invalid, "shoulder_abduction")
+
+    def test_training_cli_reports_train_only_cv_and_separate_heldout_results(self):
+        import train_exercise
+
+        data = rows()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data.to_parquet(root / "movement_features.parquet", index=False)
+            self.split_rows(data).to_parquet(root / "participant_splits.parquet", index=False)
+            train_exercise.main(["--exercise", "shoulder_abduction", "--gold", str(root), "--output", str(root / "model")])
+            report = json.loads((root / "model/report.json").read_text())
+            cv = pd.read_csv(root / "model/cv.csv")
+            self.assertEqual(report["cv_scope"], "train_pool_only")
+            self.assertEqual(len(report["cv_people"]), 3)
+            self.assertEqual(len(report["test_people"]), 2)
+            self.assertEqual(set(cv.participant_id), set(report["cv_people"]))
+            self.assertFalse(set(cv.participant_id) & set(report["test_people"]))
+            self.assertEqual(report["test_rows"]["real"], 14)
+            self.assertEqual(report["training_rows"]["real"], 21)
+
     def test_inputs_are_relative_to_reference_medians_and_point_towards_the_fault(self):
         refs = [dict(GOOD), dict(GOOD), {**GOOD, "arm_peak_elevation_deg": 165.0}]
         medians = reference_medians(refs, "shoulder_abduction")

@@ -207,6 +207,33 @@ def add_counts(total, part):
     return total
 
 
+def partition_table(table, splits, exercise_id):
+    """Require a complete, exercise-scoped frozen split before any fitting or CV."""
+    from data_pipeline.exercise_gold import SPLIT_VERSION
+
+    required = {"exercise_id", "participant_id", "split_role", "split_version", "cv_fold"}
+    if not required <= set(splits):
+        raise ValueError("Rebuild exercise gold with seeded splits and CV folds before training")
+    selected = splits[splits.exercise_id == exercise_id].copy()
+    if selected.empty or selected.participant_id.duplicated().any():
+        raise ValueError("Missing or duplicate exercise participant splits")
+    if set(selected.split_version) != {SPLIT_VERSION} or not set(selected.split_role) <= {"train_pool", "test"}:
+        raise ValueError("Unsupported exercise split version or role")
+    pool = selected[selected.split_role == "train_pool"]
+    held = selected[selected.split_role == "test"]
+    if (pool.cv_fold.isna().any() or pool.cv_fold.duplicated().any() or
+            any(v < 0 or int(v) != v for v in pool.cv_fold) or held.cv_fold.notna().any()):
+        raise ValueError("Train-pool participants need unique nonnegative CV folds; test participants have none")
+    if not set(table.participant_id) <= set(selected.participant_id):
+        raise ValueError("Every training participant must have an explicit exercise split")
+    train = table[table.participant_id.isin(pool.participant_id)].copy()
+    test = table[table.participant_id.isin(held.participant_id)].copy()
+    if train.participant_id.nunique() < 2 or test.empty:
+        raise ValueError("Training requires at least two train-pool participants and a nonempty held-out test set")
+    train["cv_fold"] = train.participant_id.map(pool.set_index("participant_id").cv_fold).astype(int)
+    return train, test
+
+
 def leave_one_person_out(table, exercise_id, **kwargs):
     """Fit without each real person (and the synthetic reps made from them); score that person."""
     total, rows = {}, []
@@ -214,6 +241,7 @@ def leave_one_person_out(table, exercise_id, **kwargs):
         held = table.participant_id == person
         model = fit(table[~held], exercise_id, **kwargs)
         counts = evaluate(model, table[held])
-        rows.append({"participant_id": person, **{k: v for k, v in counts.items() if k != "synthetic"}})
+        fold = {"cv_fold": int(table.loc[held, "cv_fold"].iloc[0])} if "cv_fold" in table else {}
+        rows.append({"participant_id": person, **fold, **{k: v for k, v in counts.items() if k != "synthetic"}})
         add_counts(total, counts)
     return total, pd.DataFrame(rows)

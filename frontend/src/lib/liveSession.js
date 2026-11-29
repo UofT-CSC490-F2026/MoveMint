@@ -386,7 +386,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
       return buildPayload({
         sessionId,
         exerciseId,
-        cameraView: "front",
+        cameraView: getExercise(exerciseId)?.camera?.view ?? "front",
         capturedAt,
         calibrationMs: phase === "calibrating" ? null : CALIBRATION_MS,
         frames,

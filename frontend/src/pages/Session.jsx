@@ -83,7 +83,7 @@ export default function Session() {
           setStop({ index, id: today.plan[index].id ?? null, item: today.plan[index] });
           // Opened directly (a bookmark, the back button) before it was introduced in clinic.
           if (today.plan[index].status === "locked") setStep((s) => (s === "safety" ? "locked" : s));
-          else if (exerciseId === "sit_to_stand") {
+          else if (exercise?.camera) {
             void prepareCoaching(exerciseId).catch(() => {}); // the live request still reports any failure
           }
         }

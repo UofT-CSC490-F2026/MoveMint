@@ -5,7 +5,7 @@
         --output form-analysis-model/artifacts/shoulder-abduction-v1
 
 Writes model.joblib, report.json, report.md and cv.csv. Leave-one-person-out CV uses
-every person; the saved model is then fitted on the gold train_pool people and scored
+only gold train_pool people and their assigned folds; the saved model is fitted on them and scored
 on the gold test people (real reps and the synthetic reps made from them).
 """
 
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from form_analysis.exercise_model import (  # noqa: E402
-    RECIPES, build_table, evaluate, fit, leave_one_person_out,
+    RECIPES, build_table, evaluate, fit, leave_one_person_out, partition_table,
 )
 
 
@@ -64,11 +64,9 @@ def main(argv=None):
     if not args.synthetic:
         table = table[~table.synthetic]
     splits = pd.read_parquet(Path(args.gold) / "participant_splits.parquet")
-    test_people = set(splits.participant_id[splits.split_role == "test"])
-
-    cv_total, cv_rows = leave_one_person_out(table, args.exercise, synthetic_weight=args.synthetic_weight)
-    train = table[~table.participant_id.isin(test_people)]
-    test = table[table.participant_id.isin(test_people)]
+    train, test = partition_table(table, splits, args.exercise)
+    test_people = set(test.participant_id)
+    cv_total, cv_rows = leave_one_person_out(train, args.exercise, synthetic_weight=args.synthetic_weight)
     model = fit(train, args.exercise, synthetic_weight=args.synthetic_weight)
     test_counts = evaluate(model, test)
 
@@ -79,6 +77,8 @@ def main(argv=None):
     report = {"exercise_id": args.exercise, "input_version": model.input_version, "recipe": model.recipe,
               "gold": str(args.gold), "synthetic": args.synthetic, "sklearn": sklearn.__version__,
               "people": int(table.participant_id.nunique()), "test_people": sorted(test_people),
+              "split_version": sorted(set(splits.loc[splits.exercise_id == args.exercise, "split_version"])),
+              "cv_people": sorted(set(train.participant_id)), "cv_scope": "train_pool_only",
               "coefficients_per_sd": coefficients, "cv_leave_one_person_out": cv_total, "test": test_counts}
     provenance = Path(args.gold) / "source.json"
     if provenance.exists():
@@ -97,7 +97,7 @@ def main(argv=None):
           f"{model.recipe['reference_reps']} reference reps. Synthetic weight {model.recipe['synthetic_weight']}. "
           f"{report['people']} people; test people: {', '.join(report['test_people']) or 'none'}.", "",
           "Coefficients (per standard deviation): " + ", ".join(f"{k} {v:+.2f}" for k, v in coefficients.items()), ""]
-    md += lines("Leave one person out (all people)", cv_total)
+    md += lines("Leave one person out (train pool only)", cv_total)
     if test_counts:
         md += lines("Held-out test people (model fitted on train_pool)", test_counts)
     if report["negative_direction_inputs"]:

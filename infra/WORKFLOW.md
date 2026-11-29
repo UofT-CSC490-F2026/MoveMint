@@ -347,10 +347,18 @@ Rows with under 80% required-joint coverage, less than 500 ms duration or implau
 metric bone lengths are retained with an exclusion reason. Missing features remain null.
 Do not treat excluded rows as model-ready examples.
 
-Participant roles use a versioned, seeded hash of participant identity, preserving
-one role across these exercises. This is a new split version, independent of the
-sit-to-stand model's frozen splits; merging model datasets requires an explicit
-split reconciliation. Gold verification recomputes tables and checks complete source
+Participant roles use the same `shared.splits.assign_splits` algorithm as sit-to-stand,
+separately per exercise: a seeded draw of two test people per mixed-label dataset
+(`--n-test` overrides this), with one LOSO `cv_fold` per training-pool person and no
+fold for test people. All camera views of a person stay together within an exercise.
+The shared single-class policy also applies: evaluation-only by default, with the
+existing KINECAL fraction exception. A mixed-label dataset too small to retain a
+held-out person is rejected. Splits are keyed by `(exercise_id, participant_id)`.
+Use `--previous-run <accepted-exercise-gold-run>` to preserve roles, folds and
+timestamps; only new participants are assigned. `exercise_seeded_split_v2` requires
+an explicit `--fresh-split` when migrating from old hash splits; old artifacts and
+their metrics are not rewritten. The trainer uses only train-pool people in CV.
+Gold verification recomputes tables and checks complete source
 window coverage before publishing `SUCCESS.json`. The gold receipt pins all four
 accepted silver records. Local request/execution reports are under `infra/.requests/`.
 

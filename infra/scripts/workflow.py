@@ -184,7 +184,7 @@ def check_prepare_options(parser, args):
     allowed = {"clinical": {"source_dir", "s3_prefix"}, "youtube": {"source_dir", "manifest", "s3_prefix"},
                "rehab24": {"source_dir", "s3_prefix"},
                **{dataset: {"source_dir", "s3_prefix"} for dataset in EXERCISE_SOURCES},
-               "exercise_gold": {"silver_runs", "fresh_split", "seed", "n_test"},
+               "exercise_gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test"},
                **{dataset: {"s3_prefix"} for dataset in KINECAL_GROUPS},
                "gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test", "synthetic", "manifest"},
                "frontend": {"source_dir", "previous_run", "fresh_baselines"},
@@ -301,8 +301,9 @@ def build_parser():
 def prepare_request(s3, storage, args):
     """The run request for `prepare <dataset>`, after uploading and pinning its inputs."""
     if args.dataset == "exercise_gold":
-        return prepare_gold(s3, storage, args.run_id, args.silver_runs,
+        return prepare_gold(s3, storage, args.run_id, args.silver_runs, previous_run=args.previous_run,
                             split_seed=GOLD_DEFAULTS.split_seed if args.seed is None else args.seed,
+                              n_test=args.n_test,
                             dataset="exercise_gold")
     if args.dataset == "gold":
         seed = GOLD_DEFAULTS.split_seed if args.seed is None else args.seed

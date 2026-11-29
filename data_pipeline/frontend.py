@@ -39,6 +39,7 @@ from .shared.gold_schema import (
 from .shared.gold_validation import validate_baselines, validate_calibrations, validate_session_features
 from .shared.rep_screen import NOT_IN_PLACE, SCREEN_CONSTANTS, aspect_ratio, stays_in_place
 from .shared.segmentation import SEGMENTATION_CONSTANTS, segment_frames, standing_threshold
+from .shared.abduction_live import segment_exercise, measure_exercise
 
 
 LOGGER = logging.getLogger("movemint.frontend")
@@ -111,8 +112,8 @@ def recording_rows(recording, frames, source, metadata, gold_run_id):
     if window:
         rotated = [frame for frame in rotated
                    if not window["start_ms"] <= frame["timestamp_ms"] < window["end_ms"]]
-    segments = segment_frames(rotated, standing_deg=standing_threshold(
-        calibration["knee_stand_ref_deg"] if ok else None), include_partial=True)
+    segments = segment_exercise(rotated, recording["exercise_id"], standing_deg=standing_threshold(
+        calibration["knee_stand_ref_deg"] if ok else None))
     exercise_id = EXERCISE_ALIASES.get(recording["exercise_id"])
     if exercise_id is None:
         raise ValueError(f"{recording['recording_id']}: unknown exercise_id {recording['exercise_id']!r}")
@@ -122,7 +123,7 @@ def recording_rows(recording, frames, source, metadata, gold_run_id):
     for rep_index, segment in enumerate(segments):
         rep = [frame for frame in rotated
                if segment["start_frame"] <= frame["frame_index"] < segment["end_frame"]]
-        values, _ = compute_rep_features(rep, segment["start_ms"], segment["end_ms"])
+        values = measure_exercise(rep, exercise_id, segment["start_ms"], segment["end_ms"])
         values.update(compute_movement_features(rep, segment["start_ms"], segment["end_ms"]))
         # Keep the row but flag it: walking to the camera is not a sit-to-stand.
         if stays_in_place(rep, aspect=aspect, standing_start=values["start_posture"] != "seated") is False:

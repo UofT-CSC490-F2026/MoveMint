@@ -31,7 +31,7 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * hands-free bottom right. Stop is on the Pause screen, and raising a hand stops too.
  */
 export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false }) {
-  const requireAssessment = coaching && exercise.id === "sit_to_stand" && import.meta.env.VITE_USE_MOCKS === "false";
+  const requireAssessment = coaching && Boolean(exercise.camera) && import.meta.env.VITE_USE_MOCKS === "false";
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const headingRef = useRef(null);
   const sessionRef = useRef(null);
@@ -76,7 +76,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
   }, []);
 
   useEffect(() => {
-    if (!coaching || exercise.id !== "sit_to_stand") return undefined;
+    if (!coaching || !exercise.camera) return undefined;
     const controller = createLiveCoaching({ request: streamCoaching, onState(state) {
       setCoachState(state);
       if (state?.status === "unavailable" && requireAssessment && sessionRef.current) {
@@ -198,7 +198,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       if (next.phase === "exercising" && !next.lost && !coachingPaused.current) {
         if (next.events.includes("attempt")) coach.current?.submit(
           () => session.payload(camera.videoRef.current, camera.delegate()));
-        coach.current?.observe(kneeAngle(result.worldLandmarks?.[0]), now,
+        if (exercise.id === "sit_to_stand") coach.current?.observe(kneeAngle(result.worldLandmarks?.[0]), now,
           () => session.payload(camera.videoRef.current, camera.delegate()));
       } else if (next.lost || next.phase === "calibrating") coach.current?.suspend();
       const key = `${next.phase}|${next.reps}|${next.lost}|${next.formState}|${Math.round(next.calibration * 10)}`;

@@ -11,6 +11,7 @@ import { getAccessToken, getIdToken, signedInEmail } from "../auth/tokens.js";
 import { withDefaults } from "../lib/prescription.js";
 import { readFeedbackStream } from "../lib/feedbackStream.js";
 import { createCoachingTransport } from "../lib/coachingTransport.js";
+import { getExercise } from "../data/exercises.js";
 
 const coachingTransport = createCoachingTransport();
 
@@ -212,7 +213,7 @@ export async function uploadSession(payload) {
 export async function prepareCoaching(exerciseId) {
   if (USE_MOCKS) return;
   return request("/api/coaching/prepare", { method: "POST",
-    body: JSON.stringify({ exercise_id: exerciseId, camera_view: "front" }) });
+    body: JSON.stringify({ exercise_id: exerciseId, camera_view: getExercise(exerciseId)?.camera?.view ?? "front" }) });
 }
 
 export async function streamCoaching(payload, { signal, onEvent }) {

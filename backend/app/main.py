@@ -329,7 +329,7 @@ def create_app(settings=None, processor=None, engine=None):
         if (error := body_size_error(request)) is not None:
             return error
         payload = read_payload(await read_upload(request))
-        if payload is None or payload.get("exercise_id") != "sit_to_stand" or payload.get("camera_view", "front") not in ("front", "side"):
+        if payload is None or payload.get("exercise_id") not in CAMERA_EXERCISES or payload.get("camera_view", "front") not in ("front", "side", "oblique"):
             raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Choose a supported exercise and camera view.", "invalid_request")
         details = await run_in_threadpool(db.get, models.Patient, patient.id)
         if details is not None:
@@ -353,8 +353,8 @@ def create_app(settings=None, processor=None, engine=None):
         body = with_participant(await read_upload(request), patient.participant_id)
         payload = read_payload(body)
         recording_part(payload)
-        if payload is None or payload.get("exercise_id") != "sit_to_stand":
-            raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Coaching is available for sit to stand.", "invalid_request")
+        if payload is None or payload.get("exercise_id") not in CAMERA_EXERCISES:
+            raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Choose an exercise that supports camera coaching.", "invalid_request")
         from data_pipeline.adapters.frontend import validate_payload
         try:
             validate_payload(payload)

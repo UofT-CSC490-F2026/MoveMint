@@ -5,6 +5,7 @@ from concurrent.futures import as_completed
 from copy import deepcopy
 from dataclasses import replace
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import Protocol
@@ -78,6 +79,20 @@ class SessionAnalysis:
             from form_heuristics import FeedbackEngine, Config
             self.heuristics = FeedbackEngine(Config.from_env(config))
         LOGGER.info("Feedback mode=%s fast_live_enabled=%s heuristic_only=%s", self.feedback_mode, self.fast_live_enabled, self.heuristic_only)
+        self.exercise_models = {}
+        if not self.heuristic_only:
+            import joblib
+            from .exercise_model import ExerciseFormModel, RECIPES, INPUT_VERSION
+            for exercise_id, name in (("shoulder_abduction", "shoulder-abduction-v1"), ("side_leg_raise", "side-leg-abduction-v1")):
+                path = Path(os.environ.get(exercise_id.upper() + "_MODEL_PATH") or ROOT / "form-analysis-model" / "artifacts" / name / "model.joblib")
+                try:
+                    candidate = joblib.load(path)
+                    if (not isinstance(candidate, ExerciseFormModel) or candidate.exercise_id != exercise_id
+                            or candidate.input_version != RECIPES[exercise_id].get("input_version", INPUT_VERSION)):
+                        raise ValueError("Unsupported exercise artifact")
+                    self.exercise_models[exercise_id] = candidate
+                except Exception as error:
+                    LOGGER.warning("%s model unavailable (%s)", exercise_id, type(error).__name__)
         if self.model is None and not self.heuristic_only:
             try:
                 self.model = load_model(model_path)
@@ -103,6 +118,8 @@ class SessionAnalysis:
             "classifier_enabled": not self.heuristic_only,
             "fast_live_enabled": self.fast_live_enabled,
             "baseline_gate_enabled": self.baseline_gate_enabled and self.feedback_mode == "heuristic" and not self.heuristic_only,
+            "exercise_models": {key: {"status": "ready", "input_version": value.input_version}
+                                for key, value in self.exercise_models.items()},
         }
 
     def assess(
@@ -125,7 +142,8 @@ class SessionAnalysis:
             row for row in rows if sources[row["recording_id"]]["session_id"] in reference_sessions]
         if self.heuristic_only or (self.feedback_mode == "heuristic" and not reference_sessions):
             reference_rows = []
-        references = select_references(reference_rows, sources, summary["participant_id"], view)
+        exercise_id = current[0].get("exercise_id") if current else None
+        references = select_references(reference_rows, sources, summary["participant_id"], view, exercise_id)
         by_index = {row["rep_index"]: row for row in current}
         summary["form_analysis"] = {
             **self.settings(),
@@ -168,16 +186,17 @@ class SessionAnalysis:
                 "status": "insufficient_data",
                 "message": "This rep could not be assessed because camera calibration or movement tracking was unreliable.",
             }
-        if self.heuristic_only and row.get("exercise_id") != "sit_to_stand":
+        supported_heuristic = self.heuristics is not None and row.get("exercise_id") in self.heuristics.exercises
+        if self.heuristic_only and not supported_heuristic:
             return {"status": "unavailable", "message": "Heuristic-only assessment is not supported for this exercise."}
-        if (self.heuristic_only or len(references) < REFERENCE_REPS) and self.feedback_mode == "heuristic" and row.get("exercise_id") == "sit_to_stand":
+        if (self.heuristic_only or len(references) < REFERENCE_REPS) and self.feedback_mode == "heuristic" and supported_heuristic:
             # Finalized from raw poses in attach_heuristic_feedback. The trained
             # classifier requires person-relative features and is skipped here.
             return {"status": "assessed", "predicted_correct": False, "probability_correct": None,
                     "needs_review": True, "exercise_id": row["exercise_id"], "baseline_used": False,
                     "assessment_basis": "heuristic_only" if self.heuristic_only else "heuristic_without_baseline",
                     "classifier_status": "disabled_by_config" if self.heuristic_only else "skipped_missing_baseline"}
-        if self.model is None:
+        if self.model is None and row.get("exercise_id") not in self.exercise_models:
             return {"status": "unavailable", "message": self.error}
         if rep_key(row) in {rep_key(reference) for reference in references}:
             return {
@@ -194,6 +213,22 @@ class SessionAnalysis:
                 "status": "insufficient_data",
                 "message": "This rep preceded completion of the movement reference set.",
             }
+
+        if row.get("exercise_id") in ("shoulder_abduction", "side_leg_raise"):
+            model = self.exercise_models.get(row["exercise_id"])
+            if model is None:
+                return {"status": "unavailable", "message": "The model for this exercise is unavailable."}
+            try:
+                prediction = model.predict(row, references)
+            except (ValueError, TypeError, KeyError):
+                return {"status": "insufficient_data", "message": "Required exercise measurements were unavailable."}
+            if prediction["incorrect"] is None:
+                return {"status": "insufficient_data", "message": "Required exercise measurements were unavailable."}
+            return {"status": "assessed", "exercise_id": row["exercise_id"],
+                    "predicted_correct": not prediction["incorrect"], "needs_review": prediction["incorrect"],
+                    "probability_correct": 1. - prediction["probability"], "baseline_used": True,
+                    "reference_reps_used": len(references), "assessment_basis": "exercise_classifier",
+                    "model_input_version": model.input_version, "cause": prediction["cause"]}
 
         # The arm rule's findings are kept as observations only: every rep is scored, and
         # the model itself compares wrist position with the reference reps.

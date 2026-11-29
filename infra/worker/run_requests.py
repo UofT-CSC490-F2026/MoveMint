@@ -267,7 +267,7 @@ def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,
             raise ValueError(f"{silver_run} is not a silver run")
         references.append(reference)
     manifest = {"schema_version": 1, "run_id": run_id, "dataset": dataset, "silver_runs": references,
-                "previous_gold": accepted_reference(s3, storage, previous_run, "gold"),
+                "previous_gold": accepted_reference(s3, storage, previous_run, dataset),
                 "split_seed": split_seed, "n_test_participants": n_test}
     if dataset == "gold":
         manifest["synthetic"] = synthetic

@@ -9,8 +9,8 @@ personal normality baselines are reused for these exercises.
 """
 
 from collections import defaultdict
-import hashlib
 import math
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +20,8 @@ import pyarrow.parquet as pq
 from .shared.arm_features import ARM_FEATURES, arm_measurements
 from .shared.leg_features import LEG_FEATURES, leg_measurements
 from .shared.exercise_sources import EXERCISE_SOURCES
+from .shared.splits import assign_splits
+from .shared.gold_schema import PARTICIPANT_SPLIT_SCHEMA
 
 
 VERSION = "exercise_measurements_v4"  # adds moving-leg abduction features
@@ -55,11 +57,47 @@ FEATURE_SCHEMA = pa.schema([
 ], metadata={b"gold_schema_version": b"exercise_v4", b"feature_set_version": VERSION.encode(),
              b"balance_policy": b"complete recording; no inferred successful hold or correctness label",
              b"sway_policy": b"measured hip midpoint in sensor frame; x=ML z=AP; adjacent valid frames only"})
+SPLIT_VERSION = "exercise_seeded_split_v2"
 SPLIT_SCHEMA = pa.schema([
-    pa.field("participant_id", pa.string(), False), pa.field("source_family", pa.string(), False),
-    pa.field("split_role", pa.string(), False), pa.field("split_version", pa.string(), False),
-    pa.field("seed", pa.int32(), False),
-])
+    pa.field("exercise_id", pa.string(), False), *PARTICIPANT_SPLIT_SCHEMA,
+], metadata={b"split_version": SPLIT_VERSION.encode(), b"split_method": b"shared.splits.assign_splits"})
+
+
+def exercise_splits(rows, *, seed=490, n_test=2, previous=None, created_at=None):
+    """Use STS's seeded per-dataset draw and LOSO folds, separately per exercise.
+
+    Unlabelled/single-class sources retain the shared splitter's evaluation-only
+    policy, including its explicit KINECAL fraction. Previous roles are immutable.
+    """
+    if type(n_test) is not int or n_test < 1:
+        raise ValueError("n_test must be an integer >= 1")
+    previous = previous or []
+    if any(r.get("split_version") != SPLIT_VERSION or not r.get("exercise_id") for r in previous):
+        raise ValueError("Previous exercise split is incompatible; explicitly create a fresh seeded split")
+    keys = [(r["exercise_id"], r["participant_id"]) for r in previous]
+    if len(keys) != len(set(keys)):
+        raise ValueError("Duplicate previous exercise participant split")
+    now = created_at or datetime.now(timezone.utc)
+    groups = defaultdict(dict)
+    for row in rows:
+        participants = groups[row["exercise_id"]]
+        source, labels = participants.setdefault(row["participant_id"], (row["source_dataset"], set()))
+        if source != row["source_dataset"]:
+            raise ValueError("Participant appears in two datasets within an exercise")
+        if row["label_correct"] is not None:
+            labels.add(row["label_correct"])
+    splits = []
+    for exercise in sorted(set(groups) | {r["exercise_id"] for r in previous}):
+        assigned = assign_splits(groups[exercise], seed=seed, n_test=n_test, split_version=SPLIT_VERSION,
+                                 previous=[{k: v for k, v in r.items() if k != "exercise_id"}
+                                           for r in previous if r["exercise_id"] == exercise], created_at=now)
+        for source in {dataset for dataset, _ in groups[exercise].values()}:
+            current = [r for r in assigned if r["participant_id"] in groups[exercise] and r["source_dataset"] == source]
+            labels = set().union(*(labels for dataset, labels in groups[exercise].values() if dataset == source))
+            if len(labels) >= 2 and not any(r["split_role"] == "test" for r in current):
+                raise ValueError(f"{exercise}/{source}: too few participants for a held-out test set; add participants or explicitly revise the split")
+        splits.extend({"exercise_id": exercise, **r} for r in assigned)
+    return splits
 
 
 def finite(value):
@@ -142,7 +180,7 @@ def measurements(frames, exercise_id=None):
     return {k: finite(v) for k, v in result.items()}, fraction, reason
 
 
-def build_gold(silver, output, *, run_id, seed=490):
+def build_gold(silver, output, *, run_id, seed=490, n_test=2, previous_split=None, created_at=None):
     rows = []
     for folder in sorted(p for p in Path(silver).iterdir() if p.is_dir()):
         recordings = pq.read_table(folder / "recordings.parquet").to_pylist()
@@ -196,11 +234,8 @@ def build_gold(silver, output, *, run_id, seed=490):
     keys = [(r["recording_id"], r["rep_index"]) for r in rows]
     if len(set(keys)) != len(keys):
         raise ValueError("Duplicate gold windows")
-    # Hash the participant identity, never an exercise/rep: one role across all exercises.
-    participants = sorted({r["participant_id"] for r in rows})
-    splits = [{"participant_id": pid, "source_family": pid.split(":", 1)[0],
-               "split_role": "test" if int(hashlib.sha256(f"{seed}:{pid}".encode()).hexdigest()[:8], 16) % 5 == 0 else "train_pool",
-               "split_version": "exercise_participant_hash_v1", "seed": seed} for pid in participants]
+    previous = pq.read_table(previous_split).to_pylist() if previous_split is not None else None
+    splits = exercise_splits(rows, seed=seed, n_test=n_test, previous=previous, created_at=created_at)
     dictionary = [{"feature": name, "unit": "degrees" if name.endswith("_deg") else "m/s" if name.endswith("_s")
                    else "torso lengths" if name.endswith("_norm") else "metres"}
                   for name in (*FLOATS, *ARM_FEATURES, *LEG_FEATURES)]
@@ -229,8 +264,11 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--seed", type=int, default=490)
+    parser.add_argument("--n-test", type=int, default=2)
+    parser.add_argument("--previous-split", type=Path, help="Previous exercise participant_splits.parquet; omit for a fresh split")
     args = parser.parse_args(argv)
-    for name, path in build_gold(args.silver, args.output, run_id=args.run_id, seed=args.seed).items():
+    for name, path in build_gold(args.silver, args.output, run_id=args.run_id, seed=args.seed,
+                                n_test=args.n_test, previous_split=args.previous_split).items():
         print(f"{name}: {path}")
     return 0
 

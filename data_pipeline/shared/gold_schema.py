@@ -119,6 +119,12 @@ SESSION_REP_FEATURES_SCHEMA = pa.schema(
         pa.field("calibration_status", pa.string(), nullable=False),
         _float("camera_tilt_deg"),
         *_session_fields[_before_versions:],
+        # Nullable abduction measurements share the offline exercise-model contract.
+        *[_float(name) for name in (
+            "arm_peak_elevation_deg", "arm_elbow_min_deg", "arm_plane_deg",
+            "arm_shoulder_hike_norm", "arm_trunk_side_lean_deg", "leg_peak_abduction_deg",
+            "leg_knee_min_deg", "leg_forward_deg", "leg_hip_hike_norm", "leg_trunk_side_lean_deg")],
+        pa.field("moving_side", pa.string(), nullable=True),
     ],
     metadata=_SCHEMA_METADATA,
 )

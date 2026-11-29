@@ -1,0 +1,13 @@
+{
+  "$schema": "./exercise.schema.json",
+  "id": "side_leg_raise",
+  "name": "Side leg raises",
+  "bodyArea": "lower",
+  "kind": "reps",
+  "sides": "each",
+  "positions": ["standing_with_support", "standing"],
+  "loads": false,
+  "defaultTarget": { "reps": 10 },
+  "instructions": "Stand tall with a sturdy chair nearby for support. Lift one leg out to the side within your comfortable range, then lower it slowly.",
+  "camera": { "counter": "side_leg_raise", "view": "oblique" }
+}

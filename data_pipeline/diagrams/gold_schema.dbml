@@ -428,6 +428,17 @@ Table GoldSessionRepFeatures {
   feature_set_version string [not null, note: 'Same definition as GoldRepFeatures']
   pose_model_version string [not null, note: 'Same definition as GoldRepFeatures']
   gold_run_id string [not null, note: 'Identifier of the frontend gold run that wrote this row']
+  arm_peak_elevation_deg float32 [null]
+  arm_elbow_min_deg float32 [null]
+  arm_plane_deg float32 [null]
+  arm_shoulder_hike_norm float32 [null]
+  arm_trunk_side_lean_deg float32 [null]
+  leg_peak_abduction_deg float32 [null]
+  leg_knee_min_deg float32 [null]
+  leg_forward_deg float32 [null]
+  leg_hip_hike_norm float32 [null]
+  leg_trunk_side_lean_deg float32 [null]
+  moving_side string [null]
 
   indexes {
     (recording_id, rep_index, feature_set_version) [pk]

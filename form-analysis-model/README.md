@@ -54,7 +54,12 @@ recipe. They retain the source participant and repetition identifiers.
 
 `--roles train_pool test` generates synthetic diagnostics for every person, as in
 the arm model report. Each validation fold excludes that person's real and
-synthetic rows; the saved classifier excludes all gold test people. Reported real
+synthetic rows. New training runs require exercise-scoped seeded gold splits with
+CV folds (`exercise_seeded_split_v2`). CV uses train-pool participants only; test
+participants and all synthetic rows derived from them are excluded from every CV
+fit and validation fold. `cv.csv` includes the frozen fold ID. The saved classifier
+also excludes all gold test people. Earlier reports that ran CV over all people
+remain historical and must not be interpreted as train-pool-only CV. Reported real
 results contain only observed repetitions, and synthetic detection/cause counts
 are listed separately. Cause labels are available for synthetic faults; the real
 dataset supplies binary correctness labels only.

@@ -916,7 +916,14 @@ Shoulder angles measure hip-shoulder-elbow elevation in 3D; they do not isolate 
 clinical anatomical plane. Camera translation/sway stays null because MediaPipe
 does not provide a measured absolute hip trajectory. Low-confidence joints are
 excluded; arm repetitions use upper-body coverage and upper-arm scale checks.
-Participant splits group all camera views and exercises together. This gold is
+Participant splits group all camera views of a person within an exercise. They use
+the same seeded per-dataset draw as sit-to-stand: two held-out test participants by
+default, with a unique LOSO `cv_fold` for each train-pool participant. Single-class
+sources follow the shared splitter's policy. Assignments are keyed by exercise and
+participant and carried forward using `--previous-split <participant_splits.parquet>`
+(cloud: `--previous-run`). Old hash splits need an explicit fresh split under
+`exercise_seeded_split_v2`; mixed-label datasets unable to hold out a person fail.
+This gold is
 separate from the sit-to-stand feature/baseline and training pipeline.
 
 For version-pinned processing, verification and publication through the existing

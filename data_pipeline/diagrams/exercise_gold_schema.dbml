@@ -65,11 +65,18 @@ Table GoldMovementFeatures {
 }
 
 Table GoldExerciseParticipantSplit {
+  exercise_id string [not null]
   participant_id string [not null]
-  source_family string [not null]
+  source_dataset string [not null]
   split_role string [not null]
   split_version string [not null]
   seed int32 [not null]
+  cv_fold int16 [null, note: 'Unique LOSO fold within exercise for train_pool; null for test']
+  created_at timestamp [not null]
+
+  indexes {
+    (exercise_id, participant_id, split_version) [unique]
+  }
 }
 
 Table GoldExerciseFeatureDictionary {
