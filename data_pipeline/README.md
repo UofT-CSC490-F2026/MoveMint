@@ -191,7 +191,7 @@ repository's export is centimetre-sized (shoulders about 0.33 m apart with `cm`)
 so pass `--source-unit cm`:
 
 ```powershell
-python -m a2.pipelines.clinical "a2/data/sample-raw-data/UI-PRMD/Segmented" --exercise shoulder_abduction --segmented --source-unit cm --output "a2/data/sample-clean-data"
+python -m data_pipeline.clinical "data/sample-raw-data/UI-PRMD/Segmented" --exercise shoulder_abduction --segmented --source-unit cm --output "data/sample-clean-data"
 ```
 
 This writes `ui_prmd_shoulder_abduction`. People do not all use the same arm

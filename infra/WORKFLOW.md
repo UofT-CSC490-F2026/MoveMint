@@ -300,12 +300,11 @@ remain separate.
 # Persist actual selected skeleton bytes in the dev raw bucket, once per batch.
 python -m infra.scripts.exercise_data --batch mobility-20261128-v1
 # Run four silver workflows in AWS, then measurement gold; no training is started.
-python -m a2.infra.scripts.exercise_run --batch mobility-20261128-v1
+python -m infra.scripts.exercise_run --batch mobility-20261128-v1
 # Only some exercises (here a new one): gold covers just those, under its own run ID
 # (exercise-gold-<batch>-<exercises>), so an accepted all-exercise gold is never reused.
-python -m a2.infra.scripts.exercise_data --batch mobility-20261129-v1 --exercise shoulder_abduction
-python -m a2.infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise shoulder_abduction
-python -m infra.scripts.exercise_run --batch mobility-20261128-v1
+python -m infra.scripts.exercise_data --batch mobility-20261129-v1 --exercise shoulder_abduction
+python -m infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise shoulder_abduction
 ```
 
 `exercise_data` downloads the three KINECAL movement sets from PhysioNet, checks
