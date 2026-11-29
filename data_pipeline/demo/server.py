@@ -1,8 +1,8 @@
 """Demo backend: receive frontend sessions and run them through land -> silver -> gold.
 
 Standard library only (no web framework). Run from the repository root:
-    python -m a2.demo.server [--port 8490]
-The Vite dev server (a2/demo/frontend) proxies /api here.
+    python -m data_pipeline.demo.server [--port 8490]
+The Vite dev server (data_pipeline/demo/frontend) proxies /api here.
 
 Endpoints:
   GET  /api/health          liveness
@@ -31,17 +31,17 @@ from urllib.parse import parse_qs, urlsplit
 
 import pyarrow.parquet as pq
 
-from a2.pipelines.frontend import land_payload
-from a2.pipelines.shared.config import LOCAL_CONFIG, PROJECT_ROOT, FrontendConfig
-from a2.demo.reference_store import ReferenceStore
-from a2.demo.feedback_jobs import FeedbackJob
-from a2.demo.processing_cache import SessionProcessingCache
-from a2.pipelines.adapters.frontend import ID_PATTERN
+from data_pipeline.frontend import land_payload
+from data_pipeline.shared.config import LOCAL_CONFIG, PROJECT_ROOT, FrontendConfig
+from data_pipeline.demo.reference_store import ReferenceStore
+from data_pipeline.demo.feedback_jobs import FeedbackJob
+from data_pipeline.demo.processing_cache import SessionProcessingCache
+from data_pipeline.adapters.frontend import ID_PATTERN
 
 
 LOGGER = logging.getLogger("movemint.demo")
 MAX_BODY_BYTES = 100 * 1024 * 1024
-from a2.pipelines.session_summary import REP_COLUMNS, _rounded, summarize
+from data_pipeline.session_summary import REP_COLUMNS, _rounded, summarize
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -19,12 +19,12 @@ import boto3
 from botocore.config import Config
 import pyarrow.parquet as pq
 
-from a2.pipelines.shared.config import PipelineConfig
-from a2.pipelines.shared.dataset_mapper import resolve_filesystem
-from a2.pipelines.youtube import load_manifest, source_filename
-from a2.pipelines.youtube_pose import DEFAULT_MODEL
+from data_pipeline.shared.config import PipelineConfig
+from data_pipeline.shared.dataset_mapper import resolve_filesystem
+from data_pipeline.youtube import load_manifest, source_filename
+from data_pipeline.youtube_pose import DEFAULT_MODEL
 from .verify_pipeline_s3 import local_source_files, verify_clinical, verify_youtube
-from a2.pipelines.shared.exercise_sources import BRONZE_FILES, EXERCISE_SOURCES
+from data_pipeline.shared.exercise_sources import BRONZE_FILES, EXERCISE_SOURCES
 
 # The workflow fails immediately on this exit code instead of retrying: the
 # request, manifest, or sources are wrong, so a fresh attempt cannot succeed.
@@ -303,13 +303,13 @@ def process(s3, request, manifest, attempt_id, output):
             from .exercise_worker import build_silver
             build_silver(root, request["dataset"], output)
         elif request["dataset"] == "clinical":
-            from a2.pipelines.clinical import run_pipeline
+            from data_pipeline.clinical import run_pipeline
             run_pipeline(config)
         elif request["dataset"] in KINECAL_GROUPS:
             from .kinecal_worker import build_silver
             build_silver(root, request["dataset"], output)
         else:
-            from a2.pipelines.youtube_pose import run_pipeline
+            from data_pipeline.youtube_pose import run_pipeline
             if hashlib.sha256(DEFAULT_MODEL.read_bytes()).hexdigest() != manifest.get("model_sha256"):
                 raise ValueError("Packaged pose model does not match request")
             curated = load_manifest(root / "manifest.json")

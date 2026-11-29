@@ -15,7 +15,7 @@ from pathlib import Path
 import sys
 import tempfile
 
-from a2.pipelines.shared.config import PROJECT_ROOT
+from data_pipeline.shared.config import PROJECT_ROOT
 from .workflow_worker import (
     OUTPUT_FILES, check_identity, check_outputs, check_reference, download_pinned, get_json, load_request_manifest,
     object_info, output_uri, put_json, read_success, split_uri, staged_sources, upload,

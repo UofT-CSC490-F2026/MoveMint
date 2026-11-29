@@ -6,8 +6,8 @@ import os
 
 import pyarrow.parquet as pq
 
-from a2.pipelines.exercise_gold import build_gold
-from a2.pipelines.shared.exercise_sources import EXERCISE_SOURCES
+from data_pipeline.exercise_gold import build_gold
+from data_pipeline.shared.exercise_sources import EXERCISE_SOURCES
 from . import gold_worker
 from .workflow_worker import (
     check_identity, check_outputs, download_pinned, get_json, object_info,

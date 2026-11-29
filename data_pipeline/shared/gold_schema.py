@@ -1,4 +1,4 @@
-"""Arrow schemas for the gold tables in a2/diagrams/gold_schema.dbml.
+"""Arrow schemas for the gold tables in data_pipeline/diagrams/gold_schema.dbml.
 
 DBML enums (SplitRole, EvalRole) are stored as strings and checked in
 gold_validation.py. GoldRepSequence is out of scope for gold v1.
@@ -92,7 +92,7 @@ SYNTHETIC_REP_SCHEMA = pa.schema(
     metadata=_SCHEMA_METADATA,
 )
 
-# Inference gold for unlabeled frontend sessions (a2/pipelines/frontend.py; DBML G32). Feature columns
+# Inference gold for unlabeled frontend sessions (data_pipeline/frontend.py; DBML G32). Feature columns
 # match REP_FEATURES_SCHEMA so a trained model's column list applies unchanged; labels are dropped
 # because the model supplies the decision.
 SEGMENTATION_METHOD = "auto_knee_hysteresis_v1"

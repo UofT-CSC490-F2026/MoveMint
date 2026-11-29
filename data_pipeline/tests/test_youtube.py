@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.pipelines.youtube import download_videos, load_manifest, sync_metadata, timestamp_ms, main, PROJECT_ROOT
+from data_pipeline.youtube import download_videos, load_manifest, sync_metadata, timestamp_ms, main, PROJECT_ROOT
 
 
 class YouTubeTests(unittest.TestCase):
@@ -85,16 +85,16 @@ class YouTubeTests(unittest.TestCase):
         self.assertEqual(len(manifest["clips"]), 2)
         self.assertNotIn("repetitions", manifest)
         self.assertEqual(sum(len(clip["repetitions"]) for clip in manifest["clips"]), 1)
-        with patch("a2.pipelines.youtube.download_videos") as download, \
-                patch("a2.pipelines.youtube.sync_metadata") as sync:
+        with patch("data_pipeline.youtube.download_videos") as download, \
+                patch("data_pipeline.youtube.sync_metadata") as sync:
             self.assertEqual(main(["--manifest", str(path)]), 0)
             download.assert_called_once()
             urls, destination = download.call_args.args
             self.assertEqual(len(urls), len(set(urls)))
             self.assertEqual(len(urls), 1)
-            self.assertEqual(destination, PROJECT_ROOT / "a2/data/sample-raw-data/youtube")
+            self.assertEqual(destination, PROJECT_ROOT / "data/sample-raw-data/youtube")
             sync.assert_called_once()
-        with patch("a2.pipelines.youtube.download_videos") as download:
+        with patch("data_pipeline.youtube.download_videos") as download:
             self.assertEqual(main(["--manifest", str(path), "--validate-only"]), 0)
             download.assert_not_called()
 
@@ -131,8 +131,8 @@ class YouTubeTests(unittest.TestCase):
 
     def test_sync_command_never_downloads(self):
         path = self.manifest_path
-        with patch("a2.pipelines.youtube.download_videos") as download, \
-                patch("a2.pipelines.youtube.sync_metadata") as sync:
+        with patch("data_pipeline.youtube.download_videos") as download, \
+                patch("data_pipeline.youtube.sync_metadata") as sync:
             self.assertEqual(main(["--manifest", str(path), "--sync-metadata"]), 0)
             download.assert_not_called()
             sync.assert_called_once()

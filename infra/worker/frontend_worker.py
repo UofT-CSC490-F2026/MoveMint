@@ -15,10 +15,10 @@ import tempfile
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
-from a2.pipelines.adapters.frontend import validate_payload
-from a2.pipelines.frontend import run_gold, run_silver
-from a2.pipelines.shared.features import N_CALIBRATION_REPS
-from a2.pipelines.shared.gold_schema import BASELINE_VERSION
+from data_pipeline.adapters.frontend import validate_payload
+from data_pipeline.frontend import run_gold, run_silver
+from data_pipeline.shared.features import N_CALIBRATION_REPS
+from data_pipeline.shared.gold_schema import BASELINE_VERSION
 from .workflow_worker import (
     check_identity, check_outputs, check_reference, download_pinned, get_json, load_request_manifest,
     object_info, output_tables, output_uri, put_json, read_success, split_uri, staged_sources, upload,

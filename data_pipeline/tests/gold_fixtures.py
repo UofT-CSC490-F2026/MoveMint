@@ -6,7 +6,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from a2.pipelines.shared.schema import (
+from data_pipeline.shared.schema import (
     POSE_FRAME_SCHEMA, RECORDING_SCHEMA, REP_ANNOTATION_SCHEMA, SCHEMA_VERSION,
 )
 

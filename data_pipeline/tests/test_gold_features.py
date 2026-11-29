@@ -10,15 +10,15 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.pipelines.shared.config import GoldConfig, PROJECT_ROOT
-from a2.pipelines.shared.features import (
+from data_pipeline.shared.config import GoldConfig, PROJECT_ROOT
+from data_pipeline.shared.features import (
     angle, apply_baselines, build_baselines, compute_rep_features, rise_phase, time_to_peak_frac,
 )
-from a2.pipelines.shared.gold_schema import (
+from data_pipeline.shared.gold_schema import (
     PARTICIPANT_SPLIT_SCHEMA, REP_BASELINE_SCHEMA, REP_FEATURES_SCHEMA, REP_PREDICTION_SCHEMA,
     SESSION_CALIBRATION_SCHEMA, SESSION_REP_FEATURES_SCHEMA, SYNTHETIC_REP_SCHEMA,
 )
-from a2.pipelines.shared.splits import assign_splits
+from data_pipeline.shared.splits import assign_splits
 
 
 def standing_pose(knee_bend_deg=0.0, lean_deg=0.0):
@@ -195,7 +195,7 @@ class BaselineAndSplitTests(unittest.TestCase):
 
 class SchemaAndConfigTests(unittest.TestCase):
     def dbml_columns(self, table):
-        text = (PROJECT_ROOT / "a2/diagrams/gold_schema.dbml").read_text(encoding="utf-8")
+        text = (PROJECT_ROOT / "data_pipeline/diagrams/gold_schema.dbml").read_text(encoding="utf-8")
         body = text.split(f"Table {table} {{", 1)[1].split("\n}", 1)[0]
         columns = []
         for line in body.splitlines():
@@ -220,8 +220,8 @@ class SchemaAndConfigTests(unittest.TestCase):
 
     def test_gold_config_defaults_and_validation(self):
         config = GoldConfig.load(environ={})
-        self.assertEqual(config.input_uri, str(PROJECT_ROOT / "a2/data/sample-clean-data"))
-        self.assertEqual(config.output_uri, str(PROJECT_ROOT / "a2/data/gold"))
+        self.assertEqual(config.input_uri, str(PROJECT_ROOT / "data/sample-clean-data"))
+        self.assertEqual(config.output_uri, str(PROJECT_ROOT / "data/gold"))
         self.assertEqual((config.split_seed, config.n_test_participants), (490, 2))
         self.assertEqual(GoldConfig.load(environ={"GOLD_SPLIT_SEED": "7"}).split_seed, 7)
         with self.assertRaises(ValueError):

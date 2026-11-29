@@ -18,11 +18,11 @@ import pyarrow.parquet as pq
 from form_analysis.demo_integration import DemoAnalysis
 from form_analysis.feedback_config import FeedbackConfig
 from form_analysis.feedback_runtime import FeedbackRuntime
-from a2.demo.processing_cache import SessionProcessingCache
-from a2.demo.server import DemoServer
-from a2.pipelines.frontend import land_payload, run_gold, run_silver
-from a2.pipelines.shared.config import FrontendConfig
-from a2.pipelines.tests.frontend_fixtures import session_payload
+from data_pipeline.demo.processing_cache import SessionProcessingCache
+from data_pipeline.demo.server import DemoServer
+from data_pipeline.frontend import land_payload, run_gold, run_silver
+from data_pipeline.shared.config import FrontendConfig
+from data_pipeline.tests.frontend_fixtures import session_payload
 from test_demo_integration import FakeModel
 
 
@@ -190,7 +190,7 @@ class ProcessingCacheTests(unittest.TestCase):
             silver, _ = run_silver(paths, str(root / "uncached-silver"))
             expected = run_gold(silver, str(root / "uncached-gold"))
             cache = SessionProcessingCache(root / "cache", root / "gold")
-            with patch("a2.pipelines.session_cache.run_silver", wraps=run_silver) as clean:
+            with patch("data_pipeline.session_cache.run_silver", wraps=run_silver) as clean:
                 cache.process(paths[:1], paths[0])
                 _, actual, sources, _, counts = cache.process(paths, paths[1])
                 self.assertEqual((counts["hits"], counts["misses"]), (1, 1))

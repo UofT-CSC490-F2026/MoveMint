@@ -16,7 +16,7 @@ MoveMint is a univeristy project proposing a web app that helps older adults pra
 
 ### Exercise Form Data to Train ML Models
 - 2 pipelines to ingest, clean, & normalize data: 1 for existing pre-processed joint data (might not use mediapipe), 1 for analyzing videos (YouTube, etc).
-- All data must be cleaned and follow schema as listed in a2\diagrams\data-schema.dbml
+- All data must be cleaned and follow schema as listed in data_pipeline/diagrams\data-schema.dbml
 - All data must be normalized and be in world coordinates, matching the format of MediaPipe
-- Data is located in a2\data
+- Data is located in data
 - Current sample dataset is from: https://pmc.ncbi.nlm.nih.gov/articles/PMC5773117. We only need sit-to-stand exercise

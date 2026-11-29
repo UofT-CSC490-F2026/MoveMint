@@ -38,7 +38,7 @@ def main(argv=None):
     parser.add_argument("--segmented", action=argparse.BooleanOptionalAction, default=None,
                         help="Select segmented episodes or full recordings")
     parser.add_argument("--config", type=Path, default=LOCAL_CONFIG,
-                        help="Settings file (defaults to a2/envs/.env.configs.local)")
+                        help="Settings file (defaults to data_pipeline/envs/.env.configs.local)")
     parser.add_argument("--env-only", action="store_true",
                         help="Read settings only from process environment variables")
     args = parser.parse_args(argv)

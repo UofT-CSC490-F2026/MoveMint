@@ -10,9 +10,9 @@ import tempfile
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
-from a2.pipelines.gold import run_gold
-from a2.pipelines.shared.config import GoldConfig
-from a2.pipelines.shared.gold_schema import EXERCISE_ALIASES, SPLIT_VERSION
+from data_pipeline.gold import run_gold
+from data_pipeline.shared.config import GoldConfig
+from data_pipeline.shared.gold_schema import EXERCISE_ALIASES, SPLIT_VERSION
 from .workflow_worker import (
     SILVER_DATASETS, check_identity, check_outputs, check_reference, download_pinned, get_json, object_info,
     output_tables, put_json, read_success, split_uri, upload, validate_request,

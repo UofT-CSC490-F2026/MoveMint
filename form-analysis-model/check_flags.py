@@ -6,7 +6,7 @@ Only real form labels train these models unless --train-synthetic is given;
 assumed-normal source reps never become supervised form labels.
 Writes per-rep results and a Markdown summary.
 
-    python form-analysis-model/check_flags.py --synthetic a2/data/synthetic/all.parquet
+    python form-analysis-model/check_flags.py --synthetic data/synthetic/all.parquet
 """
 
 import argparse
@@ -44,7 +44,7 @@ def main(argv=None) -> int:
     parser.add_argument("--output", type=Path, required=True, help="directory for results")
     parser.add_argument("--seed", type=int, default=490)
     parser.add_argument("--train-sources", nargs="+", default=["ui_prmd"])
-    parser.add_argument("--manifest", type=Path, default=ROOT / "a2/data/sample-raw-data/manifests/youtube.json")
+    parser.add_argument("--manifest", type=Path, default=ROOT / "data/sample-raw-data/manifests/youtube.json")
     args = parser.parse_args(argv)
     if args.output.exists():
         parser.error(f"{args.output}: refusing to overwrite")
@@ -52,7 +52,7 @@ def main(argv=None) -> int:
         parser.error("--synthetic-weight requires --train-synthetic")
     gold = args.gold_run
     if gold is None:
-        base = ROOT / "a2/data/gold"
+        base = ROOT / "data/gold"
         gold = base / (base / "LATEST").read_text(encoding="utf-8").strip()
 
     rows, calibration = prepare_references(eligible_rows(load_gold(gold), args.manifest)[0])

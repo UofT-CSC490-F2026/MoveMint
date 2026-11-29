@@ -7,8 +7,8 @@ import unittest
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from a2.pipelines.exercise_gold import build_gold, measurements
-from a2.pipelines.tests.gold_fixtures import pose, write_silver
+from data_pipeline.exercise_gold import build_gold, measurements
+from data_pipeline.tests.gold_fixtures import pose, write_silver
 
 
 class ExerciseGoldTests(unittest.TestCase):

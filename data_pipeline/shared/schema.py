@@ -1,4 +1,4 @@
-"""Arrow schemas for the Parquet tables in a2/diagrams/data-schema.dbml.
+"""Arrow schemas for the Parquet tables in data_pipeline/diagrams/data-schema.dbml.
 
 Registry tables remain in Postgres. LandmarkStruct is a nested type, not a
 separate Parquet table. Keys, references, landmark counts, and value ranges

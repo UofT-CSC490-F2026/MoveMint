@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from a2.pipelines.adapters.frontend import ID_PATTERN
+from data_pipeline.adapters.frontend import ID_PATTERN
 
 
 class ReferenceStore:

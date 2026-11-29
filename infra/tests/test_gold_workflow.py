@@ -12,10 +12,10 @@ from uuid import uuid4
 
 import pyarrow.parquet as pq
 
-from a2.infra.scripts import workflow
-from a2.infra.worker import gold_worker as gold, workflow_worker as worker
-from a2.infra.tests.test_workflow import MemoryS3
-from a2.pipelines.tests.gold_fixtures import write_silver
+from infra.scripts import workflow
+from infra.worker import gold_worker as gold, workflow_worker as worker
+from infra.tests.test_workflow import MemoryS3
+from data_pipeline.tests.gold_fixtures import write_silver
 
 
 STORAGE = SimpleNamespace(raw_bucket="raw", cleaned_bucket="cleaned")

@@ -10,11 +10,11 @@ from unittest.mock import patch
 
 import pyarrow.fs as fs
 
-from a2.infra.scripts import s3_runtime, workflow
-from a2.infra.worker import verify_pipeline_s3
-from a2.infra.worker.verify_pipeline_s3 import local_source_files, verify_clinical
-from a2.pipelines.clinical import run_pipeline as run_clinical_pipeline
-from a2.pipelines.shared.config import PipelineConfig
+from infra.scripts import s3_runtime, workflow
+from infra.worker import verify_pipeline_s3
+from infra.worker.verify_pipeline_s3 import local_source_files, verify_clinical
+from data_pipeline.clinical import run_pipeline as run_clinical_pipeline
+from data_pipeline.shared.config import PipelineConfig
 
 
 class StorageTests(unittest.TestCase):
@@ -74,7 +74,7 @@ class StorageTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), patch.object(s3_runtime, "command_json", side_effect=responses) as command:
             with s3_runtime.environment_storage("prod") as storage:
                 self.assertEqual(storage.environment, "prod")
-        self.assertIn("-chdir=a2/infra/envs/prod", command.call_args_list[1].args)
+        self.assertIn("-chdir=infra/envs/prod", command.call_args_list[1].args)
         with self.assertRaises(ValueError):
             with s3_runtime.environment_storage("staging"):
                 self.fail("Only dev and prod exist")
@@ -130,9 +130,9 @@ class VerifierTests(unittest.TestCase):
                 target = root / "raw/clinical" / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(path.read_bytes())
-            with patch("a2.infra.worker.verify_pipeline_s3.resolve_filesystem", side_effect=resolve), \
-                 patch("a2.pipelines.adapters.ui_prmd.resolve_filesystem", side_effect=resolve), \
-                 patch("a2.pipelines.shared.dataset_mapper.resolve_filesystem", side_effect=resolve), \
+            with patch("infra.worker.verify_pipeline_s3.resolve_filesystem", side_effect=resolve), \
+                 patch("data_pipeline.adapters.ui_prmd.resolve_filesystem", side_effect=resolve), \
+                 patch("data_pipeline.shared.dataset_mapper.resolve_filesystem", side_effect=resolve), \
                  redirect_stdout(io.StringIO()):
                 run_clinical_pipeline(PipelineConfig(input_uri=raw, output_uri=cleaned, segmented=True,
                                                      source_unit="cm", sample_rate_hz=30))

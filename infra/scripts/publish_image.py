@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 from uuid import uuid4
 
-from a2.pipelines.shared.config import PROJECT_ROOT
+from data_pipeline.shared.config import PROJECT_ROOT
 from .s3_runtime import command_json
 
 
@@ -33,7 +33,7 @@ def main(argv=None):
             parser.error("--repository must look like <account>.dkr.ecr.<region>.amazonaws.com/<name>")
         repository, region = args.repository, match.group(1)
     else:
-        foundation = command_json("terraform", "-chdir=a2/infra/foundation", "output", "-json")
+        foundation = command_json("terraform", "-chdir=infra/foundation", "output", "-json")
         repository, region = (foundation[name]["value"] for name in ("repository_url", "region"))
     registry, repository_name = repository.split("/", 1)
     tag = "workflow-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]
@@ -41,7 +41,7 @@ def main(argv=None):
     if not args.skip_build:
         subprocess.run(["docker", "build", "--platform", "linux/amd64", "--memory", "2g",
                         "--cpu-period", "100000", "--cpu-quota", "100000", "-f",
-                        "a2/infra/containers/workflow/Dockerfile", "-t", LOCAL_IMAGE, "."],
+                        "infra/containers/workflow/Dockerfile", "-t", LOCAL_IMAGE, "."],
                        check=True, cwd=PROJECT_ROOT)
     # Imports alone miss MediaPipe's lazily loaded native libraries. Exercise
     # real CPU inference before any image is published or deployment pinned.
@@ -64,7 +64,7 @@ def main(argv=None):
     digest = command_json("aws", "ecr", "describe-images", "--repository-name", repository_name,
                           "--image-ids", f"imageTag={tag}", "--region", region, "--output", "json")["imageDetails"][0]["imageDigest"]
     pinned = f"{repository}@{digest}"
-    release = PROJECT_ROOT / "a2/infra/envs/dev/workflow.auto.tfvars"
+    release = PROJECT_ROOT / "infra/envs/dev/workflow.auto.tfvars"
     release.write_text(f'# Published release: {tag}\nworkflow_image = "{pinned}"\n', encoding="utf-8")
     print(f"Pinned dev release in {release}: {pinned}. Review and apply the Terraform plan next.")
 

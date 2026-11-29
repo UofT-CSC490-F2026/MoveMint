@@ -13,17 +13,17 @@ import numpy as np
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.pipelines.adapters.frontend import FrontendSessionMapper, clean_frames, validate_payload
-from a2.pipelines.frontend import land_payload, main, run_gold, run_silver
-from a2.pipelines.gold import run_gold as run_training_gold
-from a2.pipelines.shared.calibration import apply_rotation, calibrate, reject_implausible, rotation_between
-from a2.pipelines.shared.config import FrontendConfig, GoldConfig, PROJECT_ROOT, PipelineConfig
-from a2.pipelines.shared.features import REQUIRED_JOINTS
-from a2.pipelines.shared.gold_schema import LABEL_COLUMNS, REP_FEATURES_SCHEMA, SESSION_REP_FEATURES_SCHEMA
-from a2.pipelines.shared.rep_screen import NOT_IN_PLACE, aspect_ratio, stays_in_place
-from a2.pipelines.shared.segmentation import segment_frames, segment_reps, standing_threshold
-from a2.pipelines.tests.frontend_fixtures import session_payload
-from a2.pipelines.tests.gold_fixtures import write_silver
+from data_pipeline.adapters.frontend import FrontendSessionMapper, clean_frames, validate_payload
+from data_pipeline.frontend import land_payload, main, run_gold, run_silver
+from data_pipeline.gold import run_gold as run_training_gold
+from data_pipeline.shared.calibration import apply_rotation, calibrate, reject_implausible, rotation_between
+from data_pipeline.shared.config import FrontendConfig, GoldConfig, PROJECT_ROOT, PipelineConfig
+from data_pipeline.shared.features import REQUIRED_JOINTS
+from data_pipeline.shared.gold_schema import LABEL_COLUMNS, REP_FEATURES_SCHEMA, SESSION_REP_FEATURES_SCHEMA
+from data_pipeline.shared.rep_screen import NOT_IN_PLACE, aspect_ratio, stays_in_place
+from data_pipeline.shared.segmentation import segment_frames, segment_reps, standing_threshold
+from data_pipeline.tests.frontend_fixtures import session_payload
+from data_pipeline.tests.gold_fixtures import write_silver
 
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -418,8 +418,8 @@ class FrontendGoldTests(unittest.TestCase):
 class FrontendConfigTests(unittest.TestCase):
     def test_checked_in_local_settings(self):
         config = FrontendConfig.load(environ={})
-        self.assertEqual(config.landing_uri, str(PROJECT_ROOT / "a2/data/frontend/landing"))
-        self.assertEqual(config.gold_uri, str(PROJECT_ROOT / "a2/data/frontend/gold"))
+        self.assertEqual(config.landing_uri, str(PROJECT_ROOT / "data/frontend/landing"))
+        self.assertEqual(config.gold_uri, str(PROJECT_ROOT / "data/frontend/gold"))
 
 
 if __name__ == "__main__":

@@ -67,7 +67,7 @@ erDiagram
 | Pose frame | one moment in a recording | Kept even when no body is found, with empty positions, so timing stays intact |
 | Body point | one joint in one frame | Stored inside the pose frame. Sources without a joint leave it out instead of guessing |
 | Rep | one repetition | Start and end, and whether it was done correctly. The label comes from the dataset, a reviewer, or (video-level) the reviewed label of the clip an automatically found rep sits in. App sessions have no labels, so they have no rows here |
-| Exercise, Joint | lookup lists | Planned for a Postgres registry (no database exists yet); today the IDs are constants in `a2/pipelines/shared/schema.py`, and pose data only keeps the IDs |
+| Exercise, Joint | lookup lists | Planned for a Postgres registry (no database exists yet); today the IDs are constants in `data_pipeline/shared/schema.py`, and pose data only keeps the IDs |
 
 ## App upload: what the browser sends
 
@@ -87,7 +87,7 @@ Only body points are sent; video never leaves the device.
 | `client` | MediaPipe version and model, number of poses requested, video size, browser |
 | `frames` | Per frame: time since start, number of people found, 33 image and 33 world body points (x, y, z, visibility, presence), empty when not exactly one person was found |
 
-The full contract is in `a2/pipelines/README.md` ("Frontend sessions").
+The full contract is in `data_pipeline/README.md` ("Frontend sessions").
 
 ## Gold: training data
 
@@ -179,6 +179,6 @@ erDiagram
 | Session rep measurements | one automatically found app rep | The model's input for app sessions: same measurements as training, no label |
 
 The app-session tables (`GoldSessionCalibration`, `GoldSessionRepFeatures`, proposal G32) are
-written only by the app pipeline (`a2/pipelines/frontend.py`) and never read by training.
+written only by the app pipeline (`data_pipeline/frontend.py`) and never read by training.
 A sequence table for future deep-learning models is defined in the DBML but is optional and
 not shown here.

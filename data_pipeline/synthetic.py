@@ -13,7 +13,7 @@ source_rep_id, source_recording_id, source_rep_index, synthetic_version.
 Synthetic reps are training data or a diagnostic for joint flags. They must never be
 scored as real evaluation reps, and never be used as calibration.
 
-    python -m a2.models.augment --output a2/data/synthetic/synth.parquet
+    python -m data_pipeline.synthetic --output data/synthetic/synth.parquet
 """
 
 import argparse
@@ -27,7 +27,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from a2.pipelines.shared.features import (
+from data_pipeline.shared.features import (
     N_CALIBRATION_REPS, features_from_signals, rep_signals,
 )
 
@@ -236,9 +236,9 @@ def summary(sources, synthetic):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    gold = ROOT / "a2/data/gold"
+    gold = ROOT / "data/gold"
     parser.add_argument("--gold-run", type=Path)
-    parser.add_argument("--silver", type=Path, default=ROOT / "a2/data/sample-clean-data")
+    parser.add_argument("--silver", type=Path, default=ROOT / "data/sample-clean-data")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=490)
     parser.add_argument("--per-fault", type=int, default=2)
@@ -246,7 +246,7 @@ def main(argv=None):
     parser.add_argument("--roles", nargs="+", default=["train_pool"], choices=["train_pool", "test"],
                         help="split roles to draw source reps from; include test only for flag diagnostics")
     parser.add_argument("--datasets", nargs="+", help="source datasets (default: all)")
-    parser.add_argument("--manifest", type=Path, default=ROOT / "a2/data/sample-raw-data/manifests/youtube.json")
+    parser.add_argument("--manifest", type=Path, default=ROOT / "data/sample-raw-data/manifests/youtube.json")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     gold_run = args.gold_run or gold / (gold / "LATEST").read_text(encoding="utf-8").strip()

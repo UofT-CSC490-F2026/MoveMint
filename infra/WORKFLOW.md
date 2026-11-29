@@ -39,9 +39,9 @@ gets bucket names, region, and workflow ARN from that root's Terraform outputs. 
 SDK, restored afterward, and never sent to Fargate.
 
 ```sh
-python -m a2.infra.scripts.workflow prepare clinical --run-id clinical-example-001 --request-file a2/infra/.requests/clinical.json
-python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/clinical.json
-python -m a2.infra.scripts.workflow status <execution-arn>
+python -m infra.scripts.workflow prepare clinical --run-id clinical-example-001 --request-file infra/.requests/clinical.json
+python -m infra.scripts.workflow start --request-file infra/.requests/clinical.json
+python -m infra.scripts.workflow status <execution-arn>
 ```
 
 Add `--wait` to `start` to poll until completion; terminal failures exit nonzero.
@@ -53,8 +53,8 @@ manifest, using the downloader in [the pipeline guide](../pipelines/README.md).
 Then prepare the complete input set:
 
 ```sh
-python -m a2.infra.scripts.workflow prepare youtube --run-id youtube-example-001 --manifest a2/data/sample-raw-data/manifests/youtube.json --source-dir a2/data/sample-raw-data/youtube --request-file a2/infra/.requests/youtube.json
-python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/youtube.json --wait
+python -m infra.scripts.workflow prepare youtube --run-id youtube-example-001 --manifest data/sample-raw-data/manifests/youtube.json --source-dir data/sample-raw-data/youtube --request-file infra/.requests/youtube.json
+python -m infra.scripts.workflow start --request-file infra/.requests/youtube.json --wait
 ```
 
 Both datasets accept `--source-dir`; YouTube also accepts `--manifest`. Omit
@@ -95,8 +95,8 @@ environment's **raw** bucket; use a new prefix for each reviewed revision. `seed
 uploads with a SHA-256 checksum and never overwrites; rerunning it reuses the copy.
 
 ```powershell
-python -m a2.infra.scripts.workflow seed clinical --s3-prefix datasets/ui_prmd/v1
-python -m a2.infra.scripts.workflow prepare clinical --s3-prefix datasets/ui_prmd/v1 --run-id clinical-s3-001 --request-file a2/infra/.requests/clinical-s3.json
+python -m infra.scripts.workflow seed clinical --s3-prefix datasets/ui_prmd/v1
+python -m infra.scripts.workflow prepare clinical --s3-prefix datasets/ui_prmd/v1 --run-id clinical-s3-001 --request-file infra/.requests/clinical-s3.json
 ```
 
 In a chain, `run --sources clinical … --s3-sources clinical=datasets/ui_prmd/v1` does the
@@ -107,9 +107,9 @@ a laptop with the existing downloader, then seeded; videos already uploaded by a
 are copied inside S3 instead, with nothing passing through the laptop:
 
 ```powershell
-python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/manifests/youtube.json
-python -m a2.infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v2
-python -m a2.infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v1 --from-run youtube-20261024-infra
+python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json
+python -m infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v2
+python -m infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v1 --from-run youtube-20261024-infra
 ```
 
 Each seed writes `<prefix>.seed.json`: the source, the git commit (or none, for media), each
@@ -123,8 +123,8 @@ UI-PRMD keeps its `Kinect/Positions/` and `Kinect/Angles/` layout; YouTube uses
 ## KINECAL from PhysioNet
 
 ```powershell
-python -m a2.infra.scripts.workflow prepare kinecal --run-id kinecal-001 --request-file a2/infra/.requests/kinecal.json
-python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/kinecal.json --wait
+python -m infra.scripts.workflow prepare kinecal --run-id kinecal-001 --request-file infra/.requests/kinecal.json
+python -m infra.scripts.workflow start --request-file infra/.requests/kinecal.json --wait
 ```
 
 Preparation reads the public register and lists the STS-5 skeleton files, then
@@ -148,7 +148,7 @@ your machine except a small request manifest.
 
 ```text
 Accepted silver SUCCESS.json versions (one clinical + one YouTube run) [+ previous accepted gold run]
-  → Stage pinned silver tables, run a2.pipelines.gold, upload the three tables
+  → Stage pinned silver tables, run data_pipeline.gold, upload the three tables
   → Verify: recompute gold from the same pinned inputs and timestamp; tables must match exactly
   → Conditionally create runs/<gold-run_id>/SUCCESS.json
 ```
@@ -159,10 +159,10 @@ then name its accepted run IDs:
 
 ```sh
 # First gold run: draw the participant split once.
-python -m a2.infra.scripts.workflow prepare gold --run-id gold-example-001 --silver-runs clinical-example-001 youtube-example-001 --fresh-split --request-file a2/infra/.requests/gold.json
+python -m infra.scripts.workflow prepare gold --run-id gold-example-001 --silver-runs clinical-example-001 youtube-example-001 --fresh-split --request-file infra/.requests/gold.json
 # Every later run: carry the split roles forward from the last accepted gold run.
-python -m a2.infra.scripts.workflow prepare gold --run-id gold-example-002 --silver-runs clinical-example-002 youtube-example-001 --previous-run gold-example-001 --request-file a2/infra/.requests/gold-2.json
-python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/gold.json --wait
+python -m infra.scripts.workflow prepare gold --run-id gold-example-002 --silver-runs clinical-example-002 youtube-example-001 --previous-run gold-example-001 --request-file infra/.requests/gold-2.json
+python -m infra.scripts.workflow start --request-file infra/.requests/gold.json --wait
 ```
 
 Preparation reads each named `SUCCESS.json`, refuses runs that are not accepted, and
@@ -192,7 +192,7 @@ previously split participant. Unsegmented silver datasets are skipped by gold it
 
 ## Frontend sessions
 
-`movemint-<env>-frontend` runs [`a2.pipelines.frontend`](../pipelines/README.md) on
+`movemint-<env>-frontend` runs [`data_pipeline.frontend`](../pipelines/README.md) on
 landed webcam sessions: the landmark JSON the browser posts, never video. It builds
 silver and then inference-ready session gold (`session_calibrations`,
 `session_rep_features`, `rep_baselines`). Sessions are unlabeled; nothing here trains.
@@ -208,10 +208,10 @@ Landed <participant_id>/<session_id>.json files [+ previous accepted frontend ru
 
 ```sh
 # First run: build every person's baseline from these sessions.
-python -m a2.infra.scripts.workflow prepare frontend --run-id frontend-example-001 --source-dir a2/data/frontend/landing --fresh-baselines --request-file a2/infra/.requests/frontend.json
+python -m infra.scripts.workflow prepare frontend --run-id frontend-example-001 --source-dir data/frontend/landing --fresh-baselines --request-file infra/.requests/frontend.json
 # Later runs: keep each person's complete baseline from the last accepted run.
-python -m a2.infra.scripts.workflow prepare frontend --run-id frontend-example-002 --source-dir NEW-LANDING-DIR --previous-run frontend-example-001 --request-file a2/infra/.requests/frontend-2.json
-python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/frontend.json --wait
+python -m infra.scripts.workflow prepare frontend --run-id frontend-example-002 --source-dir NEW-LANDING-DIR --previous-run frontend-example-001 --request-file infra/.requests/frontend-2.json
+python -m infra.scripts.workflow start --request-file infra/.requests/frontend.json --wait
 ```
 
 `--source-dir` defaults to `FRONTEND_LANDING_URI`. Preparation checks every file
@@ -230,8 +230,8 @@ complete previous baseline unchanged.
 (the app's model) on an accepted gold run. With no options it builds the kinecal-v2 recipe.
 
 ```sh
-python -m a2.infra.scripts.workflow prepare training --run-id train-example-002 --gold-run gold-example-001 --baseline-run train-example-001 --request-file a2/infra/.requests/training.json
-python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/training.json --wait
+python -m infra.scripts.workflow prepare training --run-id train-example-002 --gold-run gold-example-001 --baseline-run train-example-001 --request-file infra/.requests/training.json
+python -m infra.scripts.workflow start --request-file infra/.requests/training.json --wait
 ```
 
 The request pins the gold run, the YouTube manifest (`--manifest`; marks AI-generated
@@ -258,7 +258,7 @@ alarm, incorrect-detection and assumed-normal flag rates may not be worse by mor
 ## One command: silver → gold → training in the cloud
 
 ```sh
-python -m a2.infra.scripts.workflow run --name sts-002 --sources kinecal kinecal_fallers --silver-runs clinical-001 youtube-001 --previous-gold gold-sts-001 --baseline-run train-sts-001 --no-wait
+python -m infra.scripts.workflow run --name sts-002 --sources kinecal kinecal_fallers --silver-runs clinical-001 youtube-001 --previous-gold gold-sts-001 --baseline-run train-sts-001 --no-wait
 ```
 
 The laptop prepares each source's silver request (`sts-002-<dataset>`) and uploads one pinned
@@ -269,7 +269,7 @@ over those plus `--silver-runs`, then gold, then `train-sts-002` (recipe options
 it prints progress and worker logs until the chain ends.
 
 Rerun the same command to resume: accepted runs are skipped, a running chain is attached to,
-and saved silver requests in `a2/infra/.requests/<raw bucket>/` are reused. Changing options under the
+and saved silver requests in `infra/.requests/<raw bucket>/` are reused. Changing options under the
 same `--name` is refused; use a new name. Chain failures are emailed like workflow failures.
 
 Why a parent state machine rather than EventBridge rules on `SUCCESS.json`: a rule can react
@@ -280,7 +280,7 @@ with built-in retries, timeouts and a visible history.
 ## Promote a model to the app
 
 ```sh
-python -m a2.infra.scripts.workflow promote train-sts-002 --name cloud-sts-002
+python -m infra.scripts.workflow promote train-sts-002 --name cloud-sts-002
 ```
 
 Copies a **registered** training run (gate passed) into `form-analysis-model/artifacts/<name>/`:
@@ -297,16 +297,16 @@ remain separate.
 
 ```powershell
 # Persist actual selected skeleton bytes in the dev raw bucket, once per batch.
-python -m a2.infra.scripts.exercise_data --batch mobility-20261128-v1
+python -m infra.scripts.exercise_data --batch mobility-20261128-v1
 # Run four silver workflows in AWS, then measurement gold; no training is started.
-python -m a2.infra.scripts.exercise_run --batch mobility-20261128-v1
+python -m infra.scripts.exercise_run --batch mobility-20261128-v1
 ```
 
 `exercise_data` downloads the three KINECAL movement sets from PhysioNet, checks
 every frame against its listed size and MD5 ETag, and archives the original frames,
 register and inventory per exercise. All four register cohorts are included.
 For UI-PRMD it uses the already-downloaded segmented Kinect export at
-`a2/data/sample-raw-data/UI-PRMD/Segmented` (override with `--ui-prmd-root`), selecting
+`data/sample-raw-data/UI-PRMD/Segmented` (override with `--ui-prmd-root`), selecting
 only paired `m06` positions/angles. Its centimetre scale is checked from median
 bone lengths and recorded explicitly; the unit must not be assumed from the paper.
 
@@ -340,7 +340,7 @@ one role across these exercises. This is a new split version, independent of the
 sit-to-stand model's frozen splits; merging model datasets requires an explicit
 split reconciliation. Gold verification recomputes tables and checks complete source
 window coverage before publishing `SUCCESS.json`. The gold receipt pins all four
-accepted silver records. Local request/execution reports are under `a2/infra/.requests/`.
+accepted silver records. Local request/execution reports are under `infra/.requests/`.
 
 The existing cloud route is implemented in these files:
 
@@ -350,7 +350,7 @@ The existing cloud route is implemented in these files:
 | KINECAL download | `prepare_kinecal` uploads only `register.csv` and `inventory.json` to raw `uploads/<run_id>/sources/`. `worker/kinecal_worker.py` fetches the inventory's STS-5 frames from PhysioNet into Fargate temporary storage, checks size/MD5, and builds silver. Raw skeleton frames are not persisted to our raw bucket by this route. |
 | Silver publication | `worker/workflow_worker.py` processes, independently verifies, and publishes tables in cleaned `runs/<run_id>/attempts/<uuid>/`, then records the accepted attempt in `SUCCESS.json`. |
 | Cloud chain | `scripts/chain.py`, `worker/chain_worker.py` and `modules/chain/` run silver sources in parallel, then gold, then training. The laptop prepares the requests; it can disconnect after the chain starts. |
-| Gold | `worker/gold_worker.py` stages accepted silver versions and runs `a2.pipelines.gold`. Current features are specific to sit-to-stand; the new exercises are skipped. |
+| Gold | `worker/gold_worker.py` stages accepted silver versions and runs `data_pipeline.gold`. Current features are specific to sit-to-stand; the new exercises are skipped. |
 | Training | `worker/training_worker.py` invokes `form-analysis-model/form_analysis/training.py`, verifies by retraining from pinned inputs, and gates against a prior accepted model. It accepts only `sit_to_stand` and the `form` feature set. |
 | App promotion | `workflow promote` downloads a registered model to `form-analysis-model/artifacts/<name>/` with pinned checksums and provenance. Deployment of the app remains separate. |
 
@@ -437,6 +437,6 @@ trigger, database, or web application in this workflow.
 Run the workflow contract tests together with the pipeline tests it depends on:
 
 ```sh
-python -m unittest a2.infra.tests.test_workflow a2.infra.tests.test_gold_workflow a2.infra.tests.test_frontend_workflow a2.infra.tests.test_training_workflow a2.pipelines.tests.test_gold_pipeline a2.pipelines.tests.test_frontend a2.infra.tests.test_s3_runtime a2.pipelines.tests.test_local_runner a2.pipelines.tests.test_ui_prmd a2.pipelines.tests.test_dataset_mapper a2.pipelines.tests.test_youtube a2.pipelines.tests.test_youtube_pose -q
-terraform -chdir=a2/infra/modules/workflow test
+python -m unittest infra.tests.test_workflow infra.tests.test_gold_workflow infra.tests.test_frontend_workflow infra.tests.test_training_workflow data_pipeline.tests.test_gold_pipeline data_pipeline.tests.test_frontend infra.tests.test_s3_runtime data_pipeline.tests.test_local_runner data_pipeline.tests.test_ui_prmd data_pipeline.tests.test_dataset_mapper data_pipeline.tests.test_youtube data_pipeline.tests.test_youtube_pose -q
+terraform -chdir=infra/modules/workflow test
 ```

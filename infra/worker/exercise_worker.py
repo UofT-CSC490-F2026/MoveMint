@@ -6,10 +6,10 @@ from pathlib import Path
 import re
 import zipfile
 
-from a2.pipelines.adapters.kinecal import GROUPS, KINECALMapper
-from a2.pipelines.adapters.ui_prmd import UIPRMDMapper
-from a2.pipelines.shared.config import PipelineConfig
-from a2.pipelines.shared.exercise_sources import EXERCISE_SOURCES
+from data_pipeline.adapters.kinecal import GROUPS, KINECALMapper
+from data_pipeline.adapters.ui_prmd import UIPRMDMapper
+from data_pipeline.shared.config import PipelineConfig
+from data_pipeline.shared.exercise_sources import EXERCISE_SOURCES
 from .verify_pipeline_s3 import read_tables
 
 

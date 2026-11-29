@@ -12,11 +12,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from a2.pipelines.adapters.frontend import recording_id_for
-from a2.pipelines.frontend import land_payload, run_gold, run_silver
+from data_pipeline.adapters.frontend import recording_id_for
+from data_pipeline.frontend import land_payload, run_gold, run_silver
 from form_analysis.session_data import load_session_features
-from a2.pipelines.shared.config import FrontendConfig
-from a2.pipelines.tests.frontend_fixtures import session_payload
+from data_pipeline.shared.config import FrontendConfig
+from data_pipeline.tests.frontend_fixtures import session_payload
 from backend.app.sessions import SessionProcessor
 from form_analysis.model import FormModel
 from form_analysis.session_analysis import SessionAnalysis
@@ -27,7 +27,7 @@ def test_live_shallow_feedback_uses_approved_references_and_cleans_up_snapshots(
     baseline = session_payload(3, fps=10, session_id="approved")
     land_payload(json.dumps(baseline), config.landing_uri)
     land_payload(json.dumps(session_payload(3, fps=10, session_id="rejected")), config.landing_uri)
-    with patch("a2.pipelines.tests.frontend_fixtures.SEATED_BEND", 45.):
+    with patch("data_pipeline.tests.frontend_fixtures.SEATED_BEND", 45.):
         shallow = session_payload(2, fps=10, session_id="live", captured_at="2026-10-24T14:00:00Z")
     estimator = Mock()
     estimator.predict_proba.return_value = np.array([[.01, .99]])

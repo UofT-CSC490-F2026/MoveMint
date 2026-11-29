@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import unittest
 from uuid import uuid4
 
-from a2.infra.scripts import workflow
-from a2.infra.tests.test_workflow import MemoryS3
-from a2.infra.worker import frontend_worker as frontend, workflow_worker as worker
-from a2.pipelines.tests.frontend_fixtures import session_payload
+from infra.scripts import workflow
+from infra.tests.test_workflow import MemoryS3
+from infra.worker import frontend_worker as frontend, workflow_worker as worker
+from data_pipeline.tests.frontend_fixtures import session_payload
 
 
 STORAGE = SimpleNamespace(raw_bucket="raw", cleaned_bucket="cleaned")

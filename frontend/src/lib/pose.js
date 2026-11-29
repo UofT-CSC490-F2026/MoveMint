@@ -1,4 +1,4 @@
-// MediaPipe pose capture and the payload_version "1" contract (a2/pipelines/README.md, "Frontend sessions").
+// MediaPipe pose capture and the payload_version "1" contract (data_pipeline/README.md, "Frontend sessions").
 import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision";
 
 export const TASKS_VISION_VERSION = "1.1.1"; // keep in sync with package.json
@@ -8,7 +8,7 @@ const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
 export const NUM_POSES = 2; // a frame counts only when exactly one pose is found
 
-// Same thresholds as a2/pipelines/shared/segmentation.py, for a rough live count only
+// Same thresholds as data_pipeline/shared/segmentation.py, for a rough live count only
 // (counters/sit_to_stand.js) and to tell standing from sitting (framing.js).
 export const SEATED_MAX_DEG = 120;
 export const STANDING_MIN_DEG = 150;

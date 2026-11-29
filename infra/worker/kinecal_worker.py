@@ -2,8 +2,8 @@
 
 import json
 
-from a2.pipelines.kinecal import build_inventory, clean, fetch_inventory, validate_inventory
-from a2.pipelines.adapters.kinecal import KINECALMapper
+from data_pipeline.kinecal import build_inventory, clean, fetch_inventory, validate_inventory
+from data_pipeline.adapters.kinecal import KINECALMapper
 
 from .verify_pipeline_s3 import read_tables
 from .workflow_worker import KINECAL_GROUPS

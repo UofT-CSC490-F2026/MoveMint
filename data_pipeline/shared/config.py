@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-LOCAL_CONFIG = PROJECT_ROOT / "a2/envs/.env.configs.local"
+LOCAL_CONFIG = PROJECT_ROOT / "data_pipeline/envs/.env.configs.local"
 
 
 def _location(value):

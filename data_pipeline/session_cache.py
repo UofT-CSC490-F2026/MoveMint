@@ -13,12 +13,12 @@ from uuid import uuid4
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from a2.pipelines.frontend import run_gold, run_silver
-from a2.pipelines.shared.features import apply_baselines, build_baselines
-from a2.pipelines.shared.gold_schema import REP_BASELINE_SCHEMA, SESSION_CALIBRATION_SCHEMA, SESSION_REP_FEATURES_SCHEMA
-from a2.pipelines.shared.gold_validation import validate_baselines, validate_calibrations, validate_session_features
-from a2.pipelines.shared.movement_features import SCHEMA as MOVEMENT_SCHEMA
-from a2.pipelines.shared.arm_position import SCHEMA as ARM_POSITION_SCHEMA
+from data_pipeline.frontend import run_gold, run_silver
+from data_pipeline.shared.features import apply_baselines, build_baselines
+from data_pipeline.shared.gold_schema import REP_BASELINE_SCHEMA, SESSION_CALIBRATION_SCHEMA, SESSION_REP_FEATURES_SCHEMA
+from data_pipeline.shared.gold_validation import validate_baselines, validate_calibrations, validate_session_features
+from data_pipeline.shared.movement_features import SCHEMA as MOVEMENT_SCHEMA
+from data_pipeline.shared.arm_position import SCHEMA as ARM_POSITION_SCHEMA
 
 
 def pipeline_version():

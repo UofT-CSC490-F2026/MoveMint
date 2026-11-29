@@ -12,9 +12,9 @@ from unittest.mock import patch
 
 from botocore.exceptions import ClientError
 
-from a2.infra.scripts import chain, workflow
-from a2.infra.tests.test_workflow import MemoryS3
-from a2.infra.worker import chain_worker, run_requests
+from infra.scripts import chain, workflow
+from infra.tests.test_workflow import MemoryS3
+from infra.worker import chain_worker, run_requests
 
 
 STORAGE = SimpleNamespace(raw_bucket="raw", cleaned_bucket="cleaned")
@@ -188,7 +188,7 @@ class LauncherTests(unittest.TestCase):
                             settings=lambda dataset: {"state_machine_arn": f"sm:{dataset}"})
 
     def test_refresh_asks_the_login_session_not_the_expired_bridged_credentials(self):
-        from a2.infra.scripts import s3_runtime
+        from infra.scripts import s3_runtime
 
         seen, keys = [], iter(["first", "fresh"])
 
@@ -206,7 +206,7 @@ class LauncherTests(unittest.TestCase):
         self.assertTrue(all(env is not None and not set(env) & set(s3_runtime.BRIDGED) for env in seen))
 
     def test_credentials_the_operator_exported_are_kept(self):
-        from a2.infra.scripts import s3_runtime
+        from infra.scripts import s3_runtime
 
         seen = []
 

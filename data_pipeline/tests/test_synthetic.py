@@ -10,11 +10,11 @@ import numpy as np
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.models import augment
-from a2.pipelines.gold import run_gold
-from a2.pipelines.shared.config import GoldConfig
-from a2.pipelines.shared.features import compute_rep_features, features_from_signals, rep_signals
-from a2.pipelines.tests.gold_fixtures import pose, write_silver
+from data_pipeline import synthetic as augment
+from data_pipeline.gold import run_gold
+from data_pipeline.shared.config import GoldConfig
+from data_pipeline.shared.features import compute_rep_features, features_from_signals, rep_signals
+from data_pipeline.tests.gold_fixtures import pose, write_silver
 
 
 def frames(n=45, depth=90.0, lean=20.0):

@@ -6,7 +6,7 @@ import json
 import os
 import subprocess
 
-from a2.pipelines.shared.config import PROJECT_ROOT
+from data_pipeline.shared.config import PROJECT_ROOT
 
 
 BRIDGED = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
@@ -40,7 +40,7 @@ def environment_storage(environment):
     if environment not in ("dev", "prod"):
         raise ValueError("Environment must be dev or prod")
     identity = command_json("aws", "sts", "get-caller-identity", "--output", "json", "--no-cli-pager")
-    buckets = command_json("terraform", f"-chdir=a2/infra/envs/{environment}", "output", "-json", "bucket_names")
+    buckets = command_json("terraform", f"-chdir=infra/envs/{environment}", "output", "-json", "bucket_names")
     regions = []
     for layer in ("raw", "cleaned"):
         if not buckets[layer].startswith(f"movemint-{environment}-{layer}-"):

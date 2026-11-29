@@ -8,13 +8,13 @@ from pathlib import Path
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
-from a2.pipelines.adapters.ui_prmd import UIPRMDMapper
-from a2.pipelines.shared.dataset_mapper import resolve_filesystem
-from a2.pipelines.shared.schema import (
+from data_pipeline.adapters.ui_prmd import UIPRMDMapper
+from data_pipeline.shared.dataset_mapper import resolve_filesystem
+from data_pipeline.shared.schema import (
     EXERCISE_IDS, RECORDING_SCHEMA, POSE_FRAME_SCHEMA, REP_ANNOTATION_SCHEMA,
 )
-from a2.pipelines.shared.validation import validate_dataset, validate_metadata
-from a2.pipelines.youtube import load_manifest, source_filename
+from data_pipeline.shared.validation import validate_dataset, validate_metadata
+from data_pipeline.youtube import load_manifest, source_filename
 
 
 def verify_source_bytes(files, raw_fs, raw_path):

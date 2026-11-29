@@ -334,7 +334,7 @@ Table GoldRepPrediction {
 
 // ---------------------------------------------------------------
 // Inference gold: unlabeled app webcam sessions (G32)
-// Written by a2/pipelines/frontend.py, never by the training gold job.
+// Written by data_pipeline/frontend.py, never by the training gold job.
 // ---------------------------------------------------------------
 
 Enum CalibrationStatus {
@@ -441,7 +441,7 @@ Table GoldSessionRepFeatures {
     Rep boundaries live here because silver RepAnnotation requires a label.
     Person-relative columns use GoldRepBaseline rows for frontend participants (first 3 usable reps across their sessions).
     Never read by the training gold job or train.py; frontend silver has segmentation none, so training gold skips it.
-    Known differences from training data (see a2/diagrams/README.md, G32): tilt correction and rep boundaries.
+    Known differences from training data (see data_pipeline/diagrams/README.md, G32): tilt correction and rep boundaries.
   '''
 }
 

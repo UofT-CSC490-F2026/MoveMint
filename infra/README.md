@@ -96,12 +96,12 @@ From the repository root, signed in to AWS (`aws login`). On Windows use
 
 ```sh
 aws sts get-caller-identity                                       # confirm the account
-terraform -chdir=a2/infra/envs/dev init "-backend-config=backend.hcl"
-terraform -chdir=a2/infra/envs/dev plan -out=dev.tfplan           # review before applying
-terraform -chdir=a2/infra/envs/dev apply dev.tfplan
+terraform -chdir=infra/envs/dev init "-backend-config=backend.hcl"
+terraform -chdir=infra/envs/dev plan -out=dev.tfplan           # review before applying
+terraform -chdir=infra/envs/dev apply dev.tfplan
 
-python -m a2.infra.scripts.workflow prepare clinical --run-id clinical-001 --request-file a2/infra/.requests/clinical.json
-python -m a2.infra.scripts.workflow start --request-file a2/infra/.requests/clinical.json --wait
+python -m infra.scripts.workflow prepare clinical --run-id clinical-001 --request-file infra/.requests/clinical.json
+python -m infra.scripts.workflow start --request-file infra/.requests/clinical.json --wait
 ```
 
 A successful run ends with `SUCCEEDED` and prints the URI of its `SUCCESS.json`.
@@ -163,18 +163,18 @@ including failed attempts' outputs, are never deleted automatically.
 Neither needs AWS credentials:
 
 ```sh
-python -m unittest discover -s a2/infra/tests -q      # scripts and worker
+python -m unittest discover -s infra/tests -q      # scripts and worker
 
 # Terraform modules, against a mocked AWS provider (creates nothing)
 for module in storage network workflow backup foundation; do
-  terraform -chdir=a2/infra/modules/$module init -input=false
-  terraform -chdir=a2/infra/modules/$module test
+  terraform -chdir=infra/modules/$module init -input=false
+  terraform -chdir=infra/modules/$module test
 done
 ```
 
 The module tests check bucket security and lifecycle settings, HTTPS-only egress,
 immutable images, each stage's exact IAM write paths, alerts, the budget, and
-variable validation. Also run `terraform fmt -check -recursive a2/infra` and
+variable validation. Also run `terraform fmt -check -recursive infra` and
 `terraform validate` in each root before opening a pull request.
 
 ## Why there are Python scripts
@@ -197,8 +197,8 @@ setup is two committed `backend.hcl` files.
 To re-verify an accepted silver run's tables against the original local sources:
 
 ```sh
-python -m a2.infra.worker.verify_pipeline_s3 clinical --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source a2/data/sample-raw-data/UI-PRMD/Segmented
-python -m a2.infra.worker.verify_pipeline_s3 youtube --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source a2/data/sample-raw-data/youtube --manifest a2/data/sample-raw-data/manifests/youtube.json
+python -m infra.worker.verify_pipeline_s3 clinical --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source data/sample-raw-data/UI-PRMD/Segmented
+python -m infra.worker.verify_pipeline_s3 youtube --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source data/sample-raw-data/youtube --manifest data/sample-raw-data/manifests/youtube.json
 ```
 
 Use the accepted attempt from the run's `SUCCESS.json`. Passing verification

@@ -15,12 +15,12 @@ import traceback
 import pyarrow.fs as pafs
 import pyarrow.parquet as pq
 
-from a2.pipelines.frontend import land_payload
-from a2.pipelines.gold import _join
-from a2.pipelines.shared.dataset_mapper import resolve_filesystem
-from a2.pipelines.session_cache import SessionProcessingCache
-from a2.pipelines.session_summary import summarize
-from a2.pipelines.adapters.frontend import validate_payload
+from data_pipeline.frontend import land_payload
+from data_pipeline.gold import _join
+from data_pipeline.shared.dataset_mapper import resolve_filesystem
+from data_pipeline.session_cache import SessionProcessingCache
+from data_pipeline.session_summary import summarize
+from data_pipeline.adapters.frontend import validate_payload
 from tempfile import TemporaryDirectory
 
 from .coaching import load_analysis

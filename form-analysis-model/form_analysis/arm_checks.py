@@ -8,7 +8,7 @@ the person's first three reference reps show how they do the exercise, so
 someone whose references use their hands is never cued for using them.
 """
 
-from a2.pipelines.shared.arm_position import EXERCISES
+from data_pipeline.shared.arm_position import EXERCISES
 
 SUPPORT_CUE = "Try with your arms crossed if you feel steady; use your hands if you need them for balance."
 

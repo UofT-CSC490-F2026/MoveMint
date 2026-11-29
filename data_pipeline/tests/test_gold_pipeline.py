@@ -11,9 +11,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.pipelines.gold import main, run_gold
-from a2.pipelines.shared.config import GoldConfig
-from a2.pipelines.tests.gold_fixtures import write_silver
+from data_pipeline.gold import main, run_gold
+from data_pipeline.shared.config import GoldConfig
+from data_pipeline.tests.gold_fixtures import write_silver
 
 
 class GoldPipelineTests(unittest.TestCase):
@@ -78,7 +78,7 @@ class GoldPipelineTests(unittest.TestCase):
 
     def test_existing_output_is_refused(self):
         argv = [str(self.silver), "--output", str(self.gold)]
-        with patch("a2.pipelines.gold.make_gold_run_id", return_value="gold-fixed"):
+        with patch("data_pipeline.gold.make_gold_run_id", return_value="gold-fixed"):
             self.assertEqual(main(argv), 0)
             with self.assertLogs("movemint.gold", level="ERROR") as logs:
                 self.assertEqual(main(argv), 1)

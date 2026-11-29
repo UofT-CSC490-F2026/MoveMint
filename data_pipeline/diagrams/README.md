@@ -23,7 +23,7 @@ Code that implements the schema:
   [`shared/gold_validation.py`](../pipelines/shared/gold_validation.py) (gold)
 - Feature code: [`shared/features.py`](../pipelines/shared/features.py), splits in
   [`shared/splits.py`](../pipelines/shared/splits.py)
-- Adapters: [`a2/pipelines/adapters/`](../pipelines/adapters/)
+- Adapters: [`data_pipeline/adapters/`](../pipelines/adapters/)
 
 Current versions: silver schema **3**, gold schema **1**, feature set **`fs_v1`**. This is still
 the project's first version, so schema changes are made in place without bumping a version.
@@ -167,7 +167,7 @@ These are stored **inside each `.parquet` file** as key-value metadata in the fi
 in a separate file. Read them with:
 
 ```bash
-python3 -c "import pyarrow.parquet as pq; print(pq.read_metadata('a2/data/sample-clean-data/youtube/pose_frames.parquet').metadata)"
+python3 -c "import pyarrow.parquet as pq; print(pq.read_metadata('data/sample-clean-data/youtube/pose_frames.parquet').metadata)"
 ```
 
 `REQUIRED_METADATA_KEYS` in `shared/schema.py` lists them, and `validate_metadata` rejects a
@@ -490,7 +490,7 @@ Why some features are defined the way they are:
 - **`knee_peak_velocity_norm`.** Older adults move more slowly through a smaller range. Scaling peak
   speed by duration and range makes a slow senior and a fast young adult comparable.
 
-Current gold run (`a2/data/gold/LATEST`): 225 rows. UI-PRMD contributes 200 reps (100 correct, all
+Current gold run (`data/gold/LATEST`): 225 rows. UI-PRMD contributes 200 reps (100 correct, all
 usable). YouTube contributes 25 reps (17 correct, 20 usable; 5 excluded for `low_detection_rate`).
 7 reps use one leg.
 
@@ -635,7 +635,7 @@ updates `LATEST` only after success. By default a new run carries the split role
 
 ## 12. How the pipelines make gold match the schema
 
-`a2/pipelines/gold.py` reads every dataset folder under the silver base (or those given with
+`data_pipeline/gold.py` reads every dataset folder under the silver base (or those given with
 `--datasets`), skipping datasets with no rep annotations or `segmentation = none`. Before writing,
 `gold_validation.py` checks:
 

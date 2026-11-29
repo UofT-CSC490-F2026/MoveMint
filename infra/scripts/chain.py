@@ -13,15 +13,15 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError, ConnectionError as NetworkError, HTTPClientError
 
-from a2.infra.worker.chain_worker import chain_key
-from a2.infra.worker.run_requests import (
+from infra.worker.chain_worker import chain_key
+from infra.worker.run_requests import (
     GOLD_DEFAULTS, accepted_dataset, accepted_inputs, create_once, prepare_training_inputs, upload_file,
 )
-from a2.infra.worker.workflow_worker import KINECAL_GROUPS, RUN_ID, RUN_PREFIXES, SILVER_DATASETS, json_bytes
-from a2.pipelines.shared.config import PROJECT_ROOT
+from infra.worker.workflow_worker import KINECAL_GROUPS, RUN_ID, RUN_PREFIXES, SILVER_DATASETS, json_bytes
+from data_pipeline.shared.config import PROJECT_ROOT
 
 
-REQUESTS = PROJECT_ROOT / "a2/infra/.requests"
+REQUESTS = PROJECT_ROOT / "infra/.requests"
 NETWORK_ERRORS = (NetworkError, HTTPClientError)  # refused, dropped, timed out, SSL and proxy failures
 EXPIRED = ("ExpiredToken", "ExpiredTokenException", "RequestExpired")
 
@@ -158,7 +158,7 @@ def run_chain(clients, storage, *, name, sources, s3_sources=None, silver_runs=(
               exercise_id="sit_to_stand", baseline_run=None, gate_tolerance=None, settings,
               requests=REQUESTS, block=True, **wait_options):
     """Prepare silver, publish the chain request and start (or attach to) the cloud chain."""
-    from a2.infra.worker.training_worker import DEFAULT_GATE_TOLERANCE
+    from infra.worker.training_worker import DEFAULT_GATE_TOLERANCE
 
     check_name(name)
     unknown = set(sources) - set(SILVER_DATASETS)

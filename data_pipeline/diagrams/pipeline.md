@@ -127,9 +127,9 @@ flowchart TB
 
 | Stage | Code |
 |---|---|
-| ① Collect | `a2/pipelines/youtube.py`, `a2/data/sample-raw-data/manifests/youtube.json` |
-| ② Convert | `a2/pipelines/clinical.py`, `a2/pipelines/youtube_pose.py`, `a2/pipelines/adapters/`, checks in `a2/pipelines/shared/validation.py` |
-| ③ Silver | `a2/data/sample-clean-data/<dataset>/`; spec `data-schema.dbml` |
-| ④ Gold | `a2/pipelines/gold.py`, `a2/pipelines/shared/features.py`, `splits.py`; spec `gold_schema.dbml`; training reference in `a2/models/reference.py` |
+| ① Collect | `data_pipeline/youtube.py`, `data/sample-raw-data/manifests/youtube.json` |
+| ② Convert | `data_pipeline/clinical.py`, `data_pipeline/youtube_pose.py`, `data_pipeline/adapters/`, checks in `data_pipeline/shared/validation.py` |
+| ③ Silver | `data/sample-clean-data/<dataset>/`; spec `data-schema.dbml` |
+| ④ Gold | `data_pipeline/gold.py`, `data_pipeline/shared/features.py`, `splits.py`; spec `gold_schema.dbml`; training reference in `a2/models/reference.py` |
 | ⑤ Models | `a2/models/train.py`, `eval.py`, `registry.py`, `export.py`; reports in `a2/models/reports/`, models in `a2/models/registry/` |
-| ⑥ App sessions | `a2/demo/` (React app and backend), `a2/pipelines/frontend.py`, `a2/pipelines/adapters/frontend.py`, `a2/pipelines/shared/calibration.py`, `a2/pipelines/shared/segmentation.py`; outputs in `a2/data/frontend/` |
+| ⑥ App sessions | `data_pipeline/demo/` (React app and backend), `data_pipeline/frontend.py`, `data_pipeline/adapters/frontend.py`, `data_pipeline/shared/calibration.py`, `data_pipeline/shared/segmentation.py`; outputs in `data/frontend/` |

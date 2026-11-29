@@ -22,11 +22,11 @@ from form_analysis.demo_integration import DemoAnalysis
 from form_analysis.llm_feedback import FeedbackError
 
 sys.path.insert(0, str(ROOT))
-from a2.demo.server import DemoServer
-from a2.demo.reference_store import ReferenceStore
-from a2.pipelines.shared.config import FrontendConfig
-from a2.pipelines.frontend import land_payload
-from a2.pipelines.tests.frontend_fixtures import session_payload
+from data_pipeline.demo.server import DemoServer
+from data_pipeline.demo.reference_store import ReferenceStore
+from data_pipeline.shared.config import FrontendConfig
+from data_pipeline.frontend import land_payload
+from data_pipeline.tests.frontend_fixtures import session_payload
 
 
 class FakeModel:
@@ -55,7 +55,7 @@ class DemoIntegrationTests(unittest.TestCase):
             base = Path(directory)
             config = FrontendConfig(str(base / "landing"), str(base / "silver"), str(base / "gold"))
             land_payload(json.dumps(session_payload(3, fps=15)), config.landing_uri)
-            with patch("a2.pipelines.tests.frontend_fixtures.SEATED_BEND", 45.):
+            with patch("data_pipeline.tests.frontend_fixtures.SEATED_BEND", 45.):
                 shallow = session_payload(2, fps=15, session_id="shallow-attempt",
                                           captured_at="2026-10-24T14:00:00Z")
             estimator = Mock()

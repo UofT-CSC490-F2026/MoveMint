@@ -23,10 +23,10 @@ loss or a malicious administrator. Keep it out of the production recovery exerci
 **New account only.** Do not create a second foundation for an existing deployment.
 
 ```sh
-terraform -chdir=a2/infra/foundation init
-terraform -chdir=a2/infra/foundation plan -out=foundation.tfplan
-terraform -chdir=a2/infra/foundation apply foundation.tfplan
-terraform -chdir=a2/infra/foundation output -raw state_bucket
+terraform -chdir=infra/foundation init
+terraform -chdir=infra/foundation plan -out=foundation.tfplan
+terraform -chdir=infra/foundation apply foundation.tfplan
+terraform -chdir=infra/foundation output -raw state_bucket
 ```
 
 Put that bucket name in `envs/dev/backend.hcl` and `envs/prod/backend.hcl`, then
@@ -40,28 +40,28 @@ bucket cannot hold the state of the stack that creates it. Copy it to the state
 bucket after creating the foundation and after every foundation change:
 
 ```sh
-aws s3 cp a2/infra/foundation/terraform.tfstate s3://STATE-BUCKET/bootstrap/foundation.tfstate
+aws s3 cp infra/foundation/terraform.tfstate s3://STATE-BUCKET/bootstrap/foundation.tfstate
 ```
  To manage the foundation from another machine,
-restore that file to `a2/infra/foundation/terraform.tfstate` first. Otherwise
+restore that file to `infra/foundation/terraform.tfstate` first. Otherwise
 Terraform would try to create a second foundation.
 
 **Existing deployment, fresh checkout.** The backend configuration is committed:
 
 ```sh
-terraform -chdir=a2/infra/envs/dev init "-backend-config=backend.hcl"
-terraform -chdir=a2/infra/envs/prod init "-backend-config=backend.hcl"
+terraform -chdir=infra/envs/dev init "-backend-config=backend.hcl"
+terraform -chdir=infra/envs/prod init "-backend-config=backend.hcl"
 ```
 
 ## 2. Publish an image
 
 Docker's Linux engine must be running; the script does not start Docker Desktop.
-The workflow image also needs the local `a2/models/pose_landmarker_full.task`
+The workflow image also needs the local `data/models/pose_landmarker_full.task`
 (see [model setup](../pipelines/README.md#extract-youtube-poses-with-mediapipe)).
 
 ```sh
 python -m pip install -r requirements.txt
-python -m a2.infra.scripts.publish_image    # add --repository <ECR URL> without the foundation's local state
+python -m infra.scripts.publish_image    # add --repository <ECR URL> without the foundation's local state
 ```
 
 The script:
@@ -81,14 +81,14 @@ created, so infrastructure can be planned before any image exists.
 ## 3. Deploy dev
 
 Failure-alert addresses stay out of Git: put `alert_emails = ["you@example.com"]` in
-`a2/infra/envs/dev/alerts.local.auto.tfvars` (git-ignored, loaded automatically). Without it,
+`infra/envs/dev/alerts.local.auto.tfvars` (git-ignored, loaded automatically). Without it,
 a plan deletes the existing alert subscriptions.
 
 ```sh
-terraform -chdir=a2/infra/envs/dev plan -out=dev.tfplan
-terraform -chdir=a2/infra/envs/dev apply dev.tfplan
-terraform -chdir=a2/infra/envs/dev output -json workflow
-terraform -chdir=a2/infra/envs/dev output -json pipeline_workflows    # gold, frontend, training
+terraform -chdir=infra/envs/dev plan -out=dev.tfplan
+terraform -chdir=infra/envs/dev apply dev.tfplan
+terraform -chdir=infra/envs/dev output -json workflow
+terraform -chdir=infra/envs/dev output -json pipeline_workflows    # gold, frontend, training
 ```
 
 Always read the plan before applying. Existing buckets must never be replaced; a
@@ -104,9 +104,9 @@ publishes `SUCCESS.json`.
 Promote the exact image tested in dev rather than rebuilding it:
 
 ```sh
-cp a2/infra/envs/dev/workflow.auto.tfvars a2/infra/envs/prod/workflow.auto.tfvars
-terraform -chdir=a2/infra/envs/prod plan -out=prod.tfplan
-terraform -chdir=a2/infra/envs/prod apply prod.tfplan
+cp infra/envs/dev/workflow.auto.tfvars infra/envs/prod/workflow.auto.tfvars
+terraform -chdir=infra/envs/prod plan -out=prod.tfplan
+terraform -chdir=infra/envs/prod apply prod.tfplan
 ```
 
 (PowerShell: use `Copy-Item` in place of `cp`.) Check that the plan creates prod's
@@ -151,9 +151,9 @@ To restore:
 3. Repair the run records. Preview first, then apply and verify:
 
    ```sh
-   python -m a2.infra.scripts.restore remap --environment dev --target-raw NEW-RAW --target-cleaned NEW-CLEANED
-   python -m a2.infra.scripts.restore remap --environment dev --target-raw NEW-RAW --target-cleaned NEW-CLEANED --apply
-   python -m a2.infra.scripts.restore verify --environment dev --target-raw NEW-RAW --target-cleaned NEW-CLEANED
+   python -m infra.scripts.restore remap --environment dev --target-raw NEW-RAW --target-cleaned NEW-CLEANED
+   python -m infra.scripts.restore remap --environment dev --target-raw NEW-RAW --target-cleaned NEW-CLEANED --apply
+   python -m infra.scripts.restore verify --environment dev --target-raw NEW-RAW --target-cleaned NEW-CLEANED
    ```
 
    `remap` matches every pinned reference to a restored version by key and SHA-256,
@@ -181,11 +181,11 @@ automatically.
 ## Validate before a pull request
 
 ```sh
-terraform fmt -check -recursive a2/infra
-terraform -chdir=a2/infra/foundation validate
-terraform -chdir=a2/infra/envs/dev validate
-terraform -chdir=a2/infra/envs/prod validate
-python -m unittest discover -s a2/infra/tests -q
+terraform fmt -check -recursive infra
+terraform -chdir=infra/foundation validate
+terraform -chdir=infra/envs/dev validate
+terraform -chdir=infra/envs/prod validate
+python -m unittest discover -s infra/tests -q
 ```
 
 Plus the module tests in the [README](README.md#tests).

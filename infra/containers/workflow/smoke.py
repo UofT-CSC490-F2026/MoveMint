@@ -13,10 +13,10 @@ import scipy
 import sklearn
 
 # Each dataset worker imports its pipeline, so a missing package or module fails here, before publishing.
-from a2.infra.worker import chain_worker, frontend_worker, gold_worker, kinecal_worker, training_worker
-from a2.infra.worker import exercise_worker, exercise_gold_worker
-from a2.pipelines.adapters.youtube_pose import pose_detector
-from a2.pipelines.youtube_pose import DEFAULT_MODEL
+from infra.worker import chain_worker, frontend_worker, gold_worker, kinecal_worker, training_worker
+from infra.worker import exercise_worker, exercise_gold_worker
+from data_pipeline.adapters.youtube_pose import pose_detector
+from data_pipeline.youtube_pose import DEFAULT_MODEL
 
 
 training_worker.default_recipe()  # imports form_analysis, which training loads lazily

@@ -10,11 +10,11 @@ import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.pipelines.shared.schema import SCHEMA_VERSION
+from data_pipeline.shared.schema import SCHEMA_VERSION
 
 
-from a2.pipelines.shared.dataset_mapper import ClinicalDatasetMapper
-from a2.pipelines.shared.config import PipelineConfig
+from data_pipeline.shared.dataset_mapper import ClinicalDatasetMapper
+from data_pipeline.shared.config import PipelineConfig
 
 
 class SyntheticMapper(ClinicalDatasetMapper):
@@ -144,7 +144,7 @@ class ClinicalDatasetMapperTests(unittest.TestCase):
     def test_writer_loads_config_by_default(self):
         with tempfile.TemporaryDirectory() as root:
             config = PipelineConfig(input_uri=root, output_uri=root)
-            with patch("a2.pipelines.shared.dataset_mapper.PipelineConfig.load", return_value=config) as load:
+            with patch("data_pipeline.shared.dataset_mapper.PipelineConfig.load", return_value=config) as load:
                 paths = SyntheticMapper().write_parquet()
             load.assert_called_once_with()
             self.assertEqual(Path(paths["recordings"]), Path(root) / "test" / "recordings.parquet")
@@ -153,7 +153,7 @@ class ClinicalDatasetMapperTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             filesystem = fs.SubTreeFileSystem(root, fs.LocalFileSystem())
             config = PipelineConfig(input_uri=root, output_uri="s3://bucket/silver")
-            with patch("a2.pipelines.shared.dataset_mapper.resolve_filesystem",
+            with patch("data_pipeline.shared.dataset_mapper.resolve_filesystem",
                        return_value=(filesystem, "silver")) as resolve:
                 paths = SyntheticMapper().write_parquet(config=config)
             resolve.assert_called_once_with(config.output_uri, None)
@@ -169,7 +169,7 @@ class ClinicalDatasetMapperTests(unittest.TestCase):
         filesystem = MagicMock(spec=fs.S3FileSystem)
         filesystem.get_file_info.return_value.type = fs.FileType.NotFound
         output = "bucket/runs/run/attempts/uuid"
-        with patch("a2.pipelines.shared.dataset_mapper.pq.write_table") as write:
+        with patch("data_pipeline.shared.dataset_mapper.pq.write_table") as write:
             paths = SyntheticMapper().write_parquet(config=PipelineConfig(input_uri="unused", output_uri=output),
                                                      filesystem=filesystem)
         filesystem.create_dir.assert_not_called()

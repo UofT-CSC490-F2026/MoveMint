@@ -10,10 +10,10 @@ import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.pipelines.shared.coordinates import kinect_world_to_mediapipe, normalize_world_landmarks, ui_prmd_world_positions
-from a2.pipelines.adapters.ui_prmd import UIPRMDMapper
-from a2.pipelines.shared.config import PipelineConfig
-from a2.pipelines.clinical import main as clinical_main
+from data_pipeline.shared.coordinates import kinect_world_to_mediapipe, normalize_world_landmarks, ui_prmd_world_positions
+from data_pipeline.adapters.ui_prmd import UIPRMDMapper
+from data_pipeline.shared.config import PipelineConfig
+from data_pipeline.clinical import main as clinical_main
 
 
 class GeometryTests(unittest.TestCase):

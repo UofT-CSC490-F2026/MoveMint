@@ -4,7 +4,7 @@ Runnable entry points live at the top level. Shared code and source adapters
 are implementation modules, not additional commands:
 
 ```text
-a2/pipelines/
+data_pipeline/
   clinical.py           # clean a clinical dataset at a supplied path
   kinecal.py            # download/clean Kinect v2 five-times sit-to-stand recordings
   gold.py               # silver measurements -> gold features and frozen participant splits
@@ -28,7 +28,7 @@ a2/pipelines/
   tests/
 ```
 
-The old `a2.pipelines.run` command is now `a2.pipelines.clinical`. Python imports
+The old `data_pipeline.run` command is now `data_pipeline.clinical`. Python imports
 also moved to `shared` and `adapters`; examples below use the new locations.
 
 For processing and verification on AWS, use the infrastructure's
@@ -40,8 +40,8 @@ modules and records the accepted attempt after verification.
 Run from the repository root:
 
 ```powershell
-python -m a2.pipelines.clinical "a2/data/sample-raw-data/UI-PRMD/Segmented" --segmented --output "a2/data/sample-clean-data"
-python -m a2.pipelines.clinical "C:/datasets/UI-PRMD/Unsegmented" --no-segmented --output "a2/data/clean-new-run"
+python -m data_pipeline.clinical "data/sample-raw-data/UI-PRMD/Segmented" --segmented --output "data/sample-clean-data"
+python -m data_pipeline.clinical "C:/datasets/UI-PRMD/Unsegmented" --no-segmented --output "data/clean-new-run"
 ```
 
 The `clinical` command selects UI-PRMD, with sit-to-stand (`m05`) selected by default.
@@ -64,10 +64,10 @@ KINECAL has a separate command because its skeleton-frame files and register
 have a different layout from UI-PRMD:
 
 ```powershell
-python -m a2.pipelines.kinecal download
-python -m a2.pipelines.kinecal clean
-python -m a2.pipelines.kinecal clean --groups FHs FHm --dataset-name kinecal_fallers
-python -m a2.pipelines.gold
+python -m data_pipeline.kinecal download
+python -m data_pipeline.kinecal clean
+python -m data_pipeline.kinecal clean --groups FHs FHm --dataset-name kinecal_fallers
+python -m data_pipeline.gold
 ```
 
 Cleaning defaults to healthy adults (`HA`) and older non-fallers (`NF`). The
@@ -88,7 +88,7 @@ checks; it excludes them from supervised form fitting. Experimental synthetic
 faults can use train-pool source reps after reserving the first three references:
 
 ```powershell
-python -X utf8 -m a2.models.augment --datasets kinecal --roles train_pool --output form-analysis-model/artifacts/movement-kinecal-diagnostics/synthetic.parquet
+python -X utf8 -m data_pipeline.synthetic --datasets kinecal --roles train_pool --output form-analysis-model/artifacts/movement-kinecal-diagnostics/synthetic.parquet
 ```
 
 Generating diagnostics does not enable synthetic training. See the
@@ -115,9 +115,9 @@ original names and nesting. Depth images are unnecessary.
 | `semi_tandem_stance` | `Semi-Tandem-Balance` | `kinecal_semi_tandem_stance` |
 
 ```powershell
-python -m a2.pipelines.kinecal clean --raw "a2/data/sample-raw-data/kinecal" --exercise single_leg_balance
-python -m a2.pipelines.kinecal clean --raw "a2/data/sample-raw-data/kinecal" --exercise tandem_stance
-python -m a2.pipelines.kinecal clean --raw "a2/data/sample-raw-data/kinecal" --exercise semi_tandem_stance
+python -m data_pipeline.kinecal clean --raw "data/sample-raw-data/kinecal" --exercise single_leg_balance
+python -m data_pipeline.kinecal clean --raw "data/sample-raw-data/kinecal" --exercise tandem_stance
+python -m data_pipeline.kinecal clean --raw "data/sample-raw-data/kinecal" --exercise semi_tandem_stance
 ```
 
 The optional skeleton-only downloader also accepts the same `--exercise` choices.
@@ -148,7 +148,7 @@ Extract both below a common input directory, keeping each archive's
 files and excludes `m05` and other movements.
 
 ```powershell
-python -m a2.pipelines.clinical "a2/data/sample-raw-data/UI-PRMD/Segmented" --exercise standing_straight_leg_raise --segmented --source-unit mm --output "a2/data/sample-clean-data"
+python -m data_pipeline.clinical "data/sample-raw-data/UI-PRMD/Segmented" --exercise standing_straight_leg_raise --segmented --source-unit mm --output "data/sample-clean-data"
 ```
 
 This writes `ui_prmd_standing_straight_leg_raise` with dataset-provided
@@ -168,8 +168,8 @@ sit-to-stand. Gold skips these registered new exercises, including labelled `m06
 reps, instead of computing sit-to-stand features for them. The silver tables are
 the ingestion handoff for future exercise-specific feature/model work.
 
-**AWS:** use `a2.infra.scripts.exercise_data` to persist selected raw skeletons in
-bronze and `a2.infra.scripts.exercise_run` to run four silver workflows followed by
+**AWS:** use `infra.scripts.exercise_data` to persist selected raw skeletons in
+bronze and `infra.scripts.exercise_run` to run four silver workflows followed by
 measurement gold on Fargate. Gold now has a separate `movement_features` table for
 these exercises, with nullable labels and trial/rep boundaries. Existing
 sit-to-stand gold and training remain separate. See the commands and feature/split
@@ -178,7 +178,7 @@ contracts in [the cloud workflow guide](../infra/WORKFLOW.md#new-exercise-ingest
 ## Download YouTube videos
 
 The curated raw dataset manifest is
-[`a2/data/sample-raw-data/manifests/youtube.json`](../data/sample-raw-data/manifests/youtube.json).
+[`data/sample-raw-data/manifests/youtube.json`](../data/sample-raw-data/manifests/youtube.json).
 It contains 13 unique video sources and 26 proposed clip intervals from the
 exercise table, including the longer sit-to-stand routine mentioned in its notes.
 All annotations are unreviewed; null boundaries require inspection. Exercise IDs
@@ -186,15 +186,15 @@ are candidate labels, not registered exercise-library entries. Heel/toe movement
 that were not distinguished in the table remain explicitly unresolved.
 
 ```powershell
-python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/manifests/youtube.json --validate-only
-python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/manifests/youtube.json
+python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json --validate-only
+python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json
 ```
 
 Saving uses this layout (the actual video extension can differ):
 
 ```text
-a2/data/sample-raw-data/youtube/
-  manifest.json                 # generated snapshot of a2/data/sample-raw-data/manifests/youtube.json
+data/sample-raw-data/youtube/
+  manifest.json                 # generated snapshot of data/sample-raw-data/manifests/youtube.json
   -w4DXEG-E7M.mp4                # complete source video
   -w4DXEG-E7M.info.json          # all exercise clips/reps referencing this video
   rBslnsgKjGc.mp4
@@ -211,7 +211,7 @@ original video, not a separate media file. All clip and repetition timestamps
 therefore remain in the original video's clock, with no offset conversion.
 Existing files in other layouts are left untouched; there is no automatic migration.
 
-The curated `a2/data/sample-raw-data/manifests/youtube.json` is versioned in Git. Downloaded media,
+The curated `data/sample-raw-data/manifests/youtube.json` is versioned in Git. Downloaded media,
 source metadata, the generated manifest snapshot and the archive are ignored in
 this default directory. Edit the curated manifest rather than the output snapshot.
 A custom `--output` directory
@@ -269,11 +269,11 @@ The separate `correct` field describes movement quality: `true` for correct,
 `false` for incorrect, and `null` or omitted when unknown. It is retained in
 generated metadata independently of review status.
 
-After editing `a2/data/sample-raw-data/manifests/youtube.json`, synchronize existing sidecars without network
+After editing `data/sample-raw-data/manifests/youtube.json`, synchronize existing sidecars without network
 access or redownloading videos:
 
 ```powershell
-python -m a2.pipelines.youtube --manifest a2/data/sample-raw-data/manifests/youtube.json --sync-metadata
+python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json --sync-metadata
 ```
 
 Each `<video_id>.info.json` gains a `movemint` block containing all that video's
@@ -298,11 +298,11 @@ partial files; rerun the same command to continue.
 Install dependencies with `python -m pip install -r requirements.txt`, then run:
 
 ```powershell
-python -m a2.pipelines.youtube "https://www.youtube.com/watch?v=VIDEO_ID"
-python -m a2.pipelines.youtube "https://youtu.be/VIDEO_ID" "https://youtu.be/ANOTHER_ID" --output "a2/data/raw-videos"
+python -m data_pipeline.youtube "https://www.youtube.com/watch?v=VIDEO_ID"
+python -m data_pipeline.youtube "https://youtu.be/VIDEO_ID" "https://youtu.be/ANOTHER_ID" --output "data/raw-videos"
 ```
 
-The default output directory is `a2/data/sample-raw-data/youtube`. Downloads use
+The default output directory is `data/sample-raw-data/youtube`. Downloads use
 this directory directly; there are no exercise folders or `--exercise` option.
 Each video is named by its YouTube ID and has an accompanying `.info.json` file.
 The shared `downloaded.txt` tracks completed downloads so repeated runs skip them. Existing video and metadata
@@ -333,7 +333,7 @@ For raw assets already uploaded to S3, run extraction directly without Terraform
 or a new upload (replace the example locations with your own):
 
 ```powershell
-python -m a2.pipelines.youtube_pose --manifest s3://RAW-BUCKET/uploads/RUN/youtube/manifest.json --raw-dir s3://RAW-BUCKET/uploads/RUN/youtube --output s3://CLEANED-BUCKET/runs/NEW-RUN
+python -m data_pipeline.youtube_pose --manifest s3://RAW-BUCKET/uploads/RUN/youtube/manifest.json --raw-dir s3://RAW-BUCKET/uploads/RUN/youtube --output s3://CLEANED-BUCKET/runs/NEW-RUN
 ```
 
 Remote manifests, videos, and sidecars use temporary local staging, removed on
@@ -346,29 +346,29 @@ Install the pose dependencies in an activated virtual environment, then run:
 
 ```powershell
 python -m pip install -r requirements-pose.txt
-python -m a2.pipelines.youtube_pose --download-model
+python -m data_pipeline.youtube_pose --download-model
 ```
 
-The default manifest is `a2/data/sample-raw-data/manifests/youtube.json`, raw videos
-are read from `a2/data/sample-raw-data/youtube`, and the output is:
+The default manifest is `data/sample-raw-data/manifests/youtube.json`, raw videos
+are read from `data/sample-raw-data/youtube`, and the output is:
 
 ```text
-a2/data/sample-clean-data/youtube/
+data/sample-clean-data/youtube/
   recordings.parquet
   pose_frames.parquet
   rep_annotations.parquet
 ```
 
 `--download-model` downloads Google's full float16 v1 Pose Landmarker model to
-`a2/models/pose_landmarker_full.task` only if missing. After that, extraction is
+`data/models/pose_landmarker_full.task` only if missing. After that, extraction is
 offline. Supply a different compatible local `.task` file with `--model`.
 Model SHA-256, MediaPipe/PyAV versions and a normalized-manifest hash are stored
 in Parquet metadata. Model files and the default generated outputs are Git-ignored.
 
 ```powershell
-python -m a2.pipelines.youtube_pose --manifest a2/data/sample-raw-data/manifests/youtube.json --raw-dir a2/data/sample-raw-data/youtube --output a2/data/another-clean-run
+python -m data_pipeline.youtube_pose --manifest data/sample-raw-data/manifests/youtube.json --raw-dir data/sample-raw-data/youtube --output data/another-clean-run
 # Select a clip; use '=' because this particular ID starts with '-'.
-python -m a2.pipelines.youtube_pose --clip-id=-w4DXEG-E7M_01 --output a2/data/single-clip-run
+python -m data_pipeline.youtube_pose --clip-id=-w4DXEG-E7M_01 --output data/single-clip-run
 ```
 
 Existing output tables are refused before inference. Use a fresh output directory
@@ -423,25 +423,25 @@ From the repository root, with requirements installed in your Python environment
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m a2.pipelines.clinical
+python -m data_pipeline.clinical
 ```
 
-The runner uses `a2/envs/.env.configs.local` by default. Configure input/output
+The runner uses `data_pipeline/envs/.env.configs.local` by default. Configure input/output
 locations, source unit, sample rate and segmented-file selection there. Each
 execution writes the three validated Parquet tables under
 `PIPELINE_OUTPUT_URI / dataset_name`. The local output base is
-`a2/data/sample-clean-data`, and `UIPRMDMapper.dataset_name` is `ui_prmd`, so
-the output directory is `a2/data/sample-clean-data/ui_prmd/`.
+`data/sample-clean-data`, and `UIPRMDMapper.dataset_name` is `ui_prmd`, so
+the output directory is `data/sample-clean-data/ui_prmd/`.
 
 The local default selects `UI-PRMD/Segmented` with `PIPELINE_SEGMENTED=true`.
 Both `Segmented` and `Unsegmented` contain `Kinect/Positions` and
 `Kinect/Angles`. Each segmented m05 episode becomes one recording with one
 full-interval repetition annotation. To process full recordings instead, set
-`PIPELINE_INPUT_URI=a2/data/sample-raw-data/UI-PRMD/Unsegmented` and
+`PIPELINE_INPUT_URI=data/sample-raw-data/UI-PRMD/Unsegmented` and
 `PIPELINE_SEGMENTED=false`; those files have no supplied repetition boundaries.
 
 ```powershell
-python -m a2.pipelines.clinical --config a2/envs/.env.configs.local
+python -m data_pipeline.clinical --config data_pipeline/envs/.env.configs.local
 ```
 
 Process environment variables override file values. Relative data paths resolve
@@ -469,10 +469,10 @@ names must start with a letter or number and contain only letters, numbers,
 underscores or hyphens, so they represent a single output folder.
 
 ```python
-from a2.pipelines.adapters.ui_prmd import UIPRMDMapper
+from data_pipeline.adapters.ui_prmd import UIPRMDMapper
 
 mapper = UIPRMDMapper(
-    "a2/data/sample-raw-data/UI-PRMD/Segmented",
+    "data/sample-raw-data/UI-PRMD/Segmented",
     source_unit="cm",
     segmented=True,
 )
@@ -487,7 +487,7 @@ accepts an explicit `PipelineConfig`. Its `output_uri` supports local paths,
 with a native path. The reader uses the same abstraction. For example:
 
 ```python
-from a2.pipelines.shared.config import PipelineConfig
+from data_pipeline.shared.config import PipelineConfig
 
 config = PipelineConfig(
     input_uri="s3://movemint-raw/ui-prmd",
@@ -619,20 +619,20 @@ Full and segmented sources are selected separately to avoid duplicating training
 examples. Split by dataset-qualified participant ID across all episodes and
 correct/incorrect variants.
 
-Run checks with `python -m unittest discover -s a2/pipelines/tests -v`.
+Run checks with `python -m unittest discover -s data_pipeline/tests -v`.
 
 ## Gold layer
 
 Gold turns silver Parquet into one row per rep for the sit-to-stand correct/incorrect
-models. The spec is `a2/diagrams/gold_schema.dbml`; the build guide is `a2/CLAUDE.md`.
+models. The spec is `data_pipeline/diagrams/gold_schema.dbml`; the build guide is `a2/CLAUDE.md`.
 
 ```bash
-python -m a2.pipelines.gold                          # every dataset under GOLD_INPUT_URI
-python -m a2.pipelines.gold --datasets ui_prmd youtube --seed 490 --n-test 2
-python -m unittest discover -s a2/pipelines/tests -v
+python -m data_pipeline.gold                          # every dataset under GOLD_INPUT_URI
+python -m data_pipeline.gold --datasets ui_prmd youtube --seed 490 --n-test 2
+python -m unittest discover -s data_pipeline/tests -v
 ```
 
-Defaults come from `GOLD_*` keys in `a2/envs/.env.configs.local` (CLI > env > file).
+Defaults come from `GOLD_*` keys in `data_pipeline/envs/.env.configs.local` (CLI > env > file).
 
 **Inputs.** Each `<silver_base>/<dataset>/` folder with the three silver tables. A dataset
 with `segmentation=none` or 0 rep annotations is skipped with a warning (the unsegmented
@@ -704,21 +704,21 @@ On AWS, batches of landed sessions run through the frontend workflow
 before accepting a run.
 
 ```text
-POST JSON -> land   -> a2/data/frontend/landing/<participant_id>/<session_id>.json      (bronze, as received)
-          -> silver -> a2/data/frontend/silver/<run_id>/frontend/{recordings,pose_frames,rep_annotations}.parquet
-          -> gold   -> a2/data/frontend/gold/<run_id>/{session_calibrations,session_rep_features,rep_baselines}.parquet
+POST JSON -> land   -> data/frontend/landing/<participant_id>/<session_id>.json      (bronze, as received)
+          -> silver -> data/frontend/silver/<run_id>/frontend/{recordings,pose_frames,rep_annotations}.parquet
+          -> gold   -> data/frontend/gold/<run_id>/{session_calibrations,session_rep_features,rep_baselines}.parquet
 ```
 
 ```powershell
-python -m a2.pipelines.frontend land session.json          # what the backend endpoint does per POST
-python -m a2.pipelines.frontend run                        # all landed sessions -> new silver + gold run
-python -m a2.pipelines.frontend gold a2/data/frontend/silver/<run_id> --baselines <earlier rep_baselines.parquet>
-python -m a2.pipelines.tests.frontend_fixtures example.json # write a synthetic example payload
+python -m data_pipeline.frontend land session.json          # what the backend endpoint does per POST
+python -m data_pipeline.frontend run                        # all landed sessions -> new silver + gold run
+python -m data_pipeline.frontend gold data/frontend/silver/<run_id> --baselines <earlier rep_baselines.parquet>
+python -m data_pipeline.tests.frontend_fixtures example.json # write a synthetic example payload
 ```
 
 Locations come from `FRONTEND_LANDING_URI`, `FRONTEND_SILVER_URI` and `FRONTEND_GOLD_URI`
-(`a2/envs/.env.configs.local`, overridable by environment and CLI, `s3://` supported).
-`a2/data/frontend/` is Git-ignored. The backend can call `land_payload(request_body, landing_uri)`
+(`data_pipeline/envs/.env.configs.local`, overridable by environment and CLI, `s3://` supported).
+`data/frontend/` is Git-ignored. The backend can call `land_payload(request_body, landing_uri)`
 directly; it validates the contract and refuses to overwrite an existing session.
 
 ### Payload contract (`payload_version: "1"`)
@@ -770,7 +770,7 @@ writer and validation. Frames are sorted by `t_ms`, rounded to ms, and duplicate
 timestamps are dropped. Zero/multiple poses or a null coordinate give `pose_detected=false` with
 null landmark lists. World landmarks are re-centred on the hip midpoint; nothing is smoothed,
 interpolated, rotated or scaled. `rep_annotations` is empty and `segmentation` is `none`, so
-`python -m a2.pipelines.gold` skips this dataset. Metadata `session_sources` keeps each session's
+`python -m data_pipeline.gold` skips this dataset. Metadata `session_sources` keeps each session's
 calibration window, client info, payload SHA-256 and cleaning counts. One run must use a single
 `pose_model_version` (`tasks_vision_<version>|<model>`).
 
@@ -813,5 +813,5 @@ plus the rep boundaries, `segmentation_method`, `calibration_status` and `camera
 `*_to_baseline` / `*_delta_*` columns. Pass `--baselines` with an earlier run's `rep_baselines.parquet`
 to keep comparing each known person against their original reference; new people get a fresh baseline,
 and the output table holds both. Only complete baselines (3 reps used) are carried forward; an
-incomplete one is rebuilt rather than frozen. Schema: `GoldSessionRepFeatures` and `GoldSessionCalibration` in `a2/diagrams/gold_schema.dbml` (G32). Known differences from training data (tilt correction, rep boundaries) are tracked as T1 in `a2/diagrams/README.md`.
+incomplete one is rebuilt rather than frozen. Schema: `GoldSessionRepFeatures` and `GoldSessionCalibration` in `data_pipeline/diagrams/gold_schema.dbml` (G32). Known differences from training data (tilt correction, rep boundaries) are tracked as T1 in `data_pipeline/diagrams/README.md`.
 

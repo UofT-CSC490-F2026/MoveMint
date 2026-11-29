@@ -3,7 +3,7 @@
 A session is a standing-still calibration, a sit-down, then n_reps seated ->
 standing -> seated cycles. tilt_deg pitches the camera about its x axis.
 
-Write an example payload: python -m a2.pipelines.tests.frontend_fixtures OUT.json
+Write an example payload: python -m data_pipeline.tests.frontend_fixtures OUT.json
 """
 
 import json
@@ -14,7 +14,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.pipelines.tests.gold_fixtures import pose
+from data_pipeline.tests.gold_fixtures import pose
 
 
 SEATED_BEND = 90.0

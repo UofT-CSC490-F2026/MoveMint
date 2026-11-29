@@ -9,8 +9,8 @@ import tempfile
 
 from botocore.exceptions import ClientError
 
-from a2.pipelines.shared.config import GoldConfig
-from a2.pipelines.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL
+from data_pipeline.shared.config import GoldConfig
+from data_pipeline.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL
 from .workflow_worker import (
     OUTPUT_FILES, RUN_ID, SILVER_DATASETS, download_pinned, get_json, json_bytes, load_request_manifest,
     read_success, split_uri, validate_request, validate_source_path,

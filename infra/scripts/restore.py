@@ -15,8 +15,8 @@ import hashlib
 import json
 import re
 
-from a2.infra.worker.workflow_worker import aws_client, json_bytes, split_uri
-from a2.pipelines.shared.config import PROJECT_ROOT
+from infra.worker.workflow_worker import aws_client, json_bytes, split_uri
+from data_pipeline.shared.config import PROJECT_ROOT
 from .s3_runtime import aws_credentials, command_json
 
 
@@ -33,7 +33,7 @@ class NotReady(Exception):
 
 def pinned_bucket_names(environment):
     """The environment's original bucket names, which the restored records still reference."""
-    path = PROJECT_ROOT / f"a2/infra/envs/{environment}/recovery.auto.tfvars.json"
+    path = PROJECT_ROOT / f"infra/envs/{environment}/recovery.auto.tfvars.json"
     names = json.loads(path.read_text(encoding="utf-8"))["data_bucket_names"]
     if set(names) != set(LAYERS):
         raise ValueError(f"{path}: expected raw and cleaned bucket names")
@@ -235,7 +235,7 @@ def main(argv=None):
     target = {"raw": args.target_raw, "cleaned": args.target_cleaned}
     if target["cleaned"] == source["cleaned"]:
         parser.error("Restore into new buckets: the live cleaned bucket refuses rewritten SUCCESS.json versions")
-    region = command_json("terraform", "-chdir=a2/infra/foundation", "output", "-json")["region"]["value"]
+    region = command_json("terraform", "-chdir=infra/foundation", "output", "-json")["region"]["value"]
     with aws_credentials(region):
         s3 = aws_client("s3")
         result = remap(s3, source, target, args.apply) if args.command == "remap" else verify(s3, target)

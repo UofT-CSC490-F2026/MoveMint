@@ -1,7 +1,7 @@
 """Download selected KINECAL skeletons and clean them into silver Parquet.
 
-    python -m a2.pipelines.kinecal download            # ~170 MB of STS-5 skeleton files
-    python -m a2.pipelines.kinecal clean               # -> a2/data/sample-clean-data/kinecal
+    python -m data_pipeline.kinecal download            # ~170 MB of STS-5 skeleton files
+    python -m data_pipeline.kinecal clean               # -> data/sample-clean-data/kinecal
 
 Only the register and selected movement skeleton frames are fetched from PhysioNet's open S3
 bucket (CC0, no account needed); the 86 GB of depth images are skipped.
@@ -34,8 +34,8 @@ INVENTORY_VERSION = 1
 # Exact release folder names supported by the clinical adapters.
 MOVEMENTS = tuple(EXERCISE_MOVEMENTS.values())
 ETAG = re.compile(r"[a-f0-9]{32}")  # single-part upload: the ETag is the object's MD5
-DEFAULT_RAW = PROJECT_ROOT / "a2/data/sample-raw-data/kinecal"
-DEFAULT_SILVER = PROJECT_ROOT / "a2/data/sample-clean-data"
+DEFAULT_RAW = PROJECT_ROOT / "data/sample-raw-data/kinecal"
+DEFAULT_SILVER = PROJECT_ROOT / "data/sample-clean-data"
 _S3 = "{http://s3.amazonaws.com/doc/2006-03-01/}"
 
 

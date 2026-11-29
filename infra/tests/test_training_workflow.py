@@ -10,12 +10,12 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from a2.infra.scripts import workflow
-from a2.infra.tests.test_workflow import MemoryS3
-from a2.infra.worker import training_worker as training, workflow_worker as worker
-from a2.pipelines.gold import run_gold
-from a2.pipelines.shared.config import GoldConfig
-from a2.pipelines.tests.gold_fixtures import write_silver
+from infra.scripts import workflow
+from infra.tests.test_workflow import MemoryS3
+from infra.worker import training_worker as training, workflow_worker as worker
+from data_pipeline.gold import run_gold
+from data_pipeline.shared.config import GoldConfig
+from data_pipeline.tests.gold_fixtures import write_silver
 
 
 STORAGE = SimpleNamespace(raw_bucket="raw", cleaned_bucket="cleaned")
@@ -153,7 +153,7 @@ class TrainingWorkflowTests(unittest.TestCase):
                        (ValueError("Receipt must identify every output"), "not a usable training run"))
         for record, message in old_records:
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message), \
-                    patch("a2.infra.worker.run_requests.read_success", side_effect=record):
+                    patch("infra.worker.run_requests.read_success", side_effect=record):
                 workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE),
                                           baseline_run_id="train-001", youtube_manifest=self.manifest)
         self.assertFalse([key for _, key in self.s3.objects if key.startswith("uploads/train-bad/")])

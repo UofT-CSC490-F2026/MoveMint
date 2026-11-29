@@ -7,8 +7,8 @@ import json
 import unittest
 from unittest.mock import patch
 
-from a2.infra.scripts import restore
-from a2.infra.worker.workflow_worker import json_bytes
+from infra.scripts import restore
+from infra.worker.workflow_worker import json_bytes
 
 
 class VersionedS3:

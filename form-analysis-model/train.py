@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--selection-source", default=DEFAULT_RECIPE["selection_source"])
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--synthetic", type=Path,
-                        help="experimental opt-in synthetic fitting from a2/models/augment.py; default is real-only")
+                        help="experimental opt-in synthetic fitting from data_pipeline/synthetic.py; default is real-only")
     parser.add_argument("--synthetic-weight", type=float,
                         help="share of the incorrect class's weight given to synthetic reps, 0-1 "
                              "(default: weighted like real reps)")

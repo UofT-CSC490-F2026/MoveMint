@@ -6,7 +6,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "form-analysis-heuristic")]
 
-from a2.pipelines.tests.frontend_fixtures import body
+from data_pipeline.tests.frontend_fixtures import body
 from form_heuristics.sit_to_stand import measure, Tolerances, RESPONSES
 
 

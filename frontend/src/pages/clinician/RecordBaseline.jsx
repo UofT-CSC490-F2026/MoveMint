@@ -9,7 +9,7 @@ import { AlertIcon, CheckIcon } from "../../components/Icons.jsx";
 import { LoadState, SmallButton } from "../../components/clinician/common.jsx";
 
 const NEEDED = 3;
-// The pipeline's reasons (a2/pipelines/shared/gold_schema.py EXCLUSION_REASONS), in plain words.
+// The pipeline's reasons (data_pipeline/shared/gold_schema.py EXCLUSION_REASONS), in plain words.
 const EXCLUSIONS = {
   too_short: "Too quick to measure",
   low_detection_rate: "Body not seen well enough",

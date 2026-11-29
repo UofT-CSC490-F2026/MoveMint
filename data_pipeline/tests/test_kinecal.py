@@ -12,11 +12,11 @@ from unittest.mock import patch
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.pipelines import kinecal
-from a2.pipelines.adapters.kinecal import EXERCISE_MOVEMENTS, KINECALMapper, KINECT_V2_JOINTS
-from a2.pipelines.shared.features import compute_rep_features
-from a2.pipelines.shared.splits import assign_splits
-from a2.pipelines.shared.validation import validate_rep_annotations
+from data_pipeline import kinecal
+from data_pipeline.adapters.kinecal import EXERCISE_MOVEMENTS, KINECALMapper, KINECT_V2_JOINTS
+from data_pipeline.shared.features import compute_rep_features
+from data_pipeline.shared.splits import assign_splits
+from data_pipeline.shared.validation import validate_rep_annotations
 
 
 CYCLE_S, FPS, CYCLES = 2.0, 30, 2

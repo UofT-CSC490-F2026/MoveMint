@@ -15,8 +15,8 @@ from uuid import uuid4
 from botocore.exceptions import ClientError
 from botocore.response import StreamingBody
 
-from a2.infra.scripts import workflow
-from a2.infra.worker import workflow_worker as worker
+from infra.scripts import workflow
+from infra.worker import workflow_worker as worker
 
 
 class MemoryS3:
@@ -161,8 +161,8 @@ class WorkflowTests(unittest.TestCase):
     def test_kinecal_prepare_uploads_only_inventory_and_register(self):
         for dataset, groups in worker.KINECAL_GROUPS.items():
             with self.subTest(dataset=dataset), \
-                 patch("a2.pipelines.kinecal._get", return_value=b"register") as get, \
-                 patch("a2.pipelines.kinecal.build_inventory", return_value={"groups": list(groups)}) as build:
+                 patch("data_pipeline.kinecal._get", return_value=b"register") as get, \
+                 patch("data_pipeline.kinecal.build_inventory", return_value={"groups": list(groups)}) as build:
                 storage = SimpleNamespace(raw_bucket="raw")
                 request = workflow.prepare_kinecal(self.s3, storage, dataset, dataset)
                 manifest = worker.load_request_manifest(self.s3, request, "raw")
@@ -171,9 +171,9 @@ class WorkflowTests(unittest.TestCase):
                 build.assert_called_once_with("register", groups)
 
     def test_kinecal_worker_checks_inventory_and_preserves_label_provenance(self):
-        from a2.infra.worker import kinecal_worker
-        from a2.pipelines import kinecal
-        from a2.pipelines.tests.test_kinecal import write_kinecal
+        from infra.worker import kinecal_worker
+        from data_pipeline import kinecal
+        from data_pipeline.tests.test_kinecal import write_kinecal
 
         def info(data):
             return {"size": len(data), "etag": hashlib.md5(data, usedforsecurity=False).hexdigest()}

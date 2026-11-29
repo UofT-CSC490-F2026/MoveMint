@@ -8,15 +8,15 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.pipelines.shared.config import PipelineConfig, PROJECT_ROOT
-from a2.pipelines.clinical import main, run_pipeline
+from data_pipeline.shared.config import PipelineConfig, PROJECT_ROOT
+from data_pipeline.clinical import main, run_pipeline
 
 
 class LocalRunnerTests(unittest.TestCase):
     def test_checked_in_local_settings(self):
         config = PipelineConfig.load(environ={})
-        self.assertEqual(config.input_uri, str(PROJECT_ROOT / "a2/data/sample-raw-data/UI-PRMD/Segmented"))
-        self.assertEqual(config.output_uri, str(PROJECT_ROOT / "a2/data/sample-clean-data"))
+        self.assertEqual(config.input_uri, str(PROJECT_ROOT / "data/sample-raw-data/UI-PRMD/Segmented"))
+        self.assertEqual(config.output_uri, str(PROJECT_ROOT / "data/sample-clean-data"))
         self.assertEqual(config.source_unit, "cm")
         self.assertEqual(config.sample_rate_hz, 30)
         self.assertTrue(config.segmented)
@@ -47,7 +47,7 @@ class LocalRunnerTests(unittest.TestCase):
 
     def test_runner_passes_config_to_writer(self):
         config = PipelineConfig.load(environ={})
-        with patch("a2.pipelines.adapters.ui_prmd.UIPRMDMapper") as mapper_class:
+        with patch("data_pipeline.adapters.ui_prmd.UIPRMDMapper") as mapper_class:
             mapper = mapper_class.return_value
             paths = run_pipeline(config)
             mapper_class.assert_called_once_with(config.input_uri, source_unit=config.source_unit,
@@ -60,13 +60,13 @@ class LocalRunnerTests(unittest.TestCase):
             self.assertEqual(main(["--env-only"]), 1)
 
     def test_leg_raise_cli_passes_exercise_selection(self):
-        with patch("a2.pipelines.clinical.run_pipeline") as run:
+        with patch("data_pipeline.clinical.run_pipeline") as run:
             self.assertEqual(main(["raw", "--exercise", "standing_straight_leg_raise", "--segmented"]), 0)
         self.assertEqual(run.call_args.kwargs, {"exercise": "standing_straight_leg_raise"})
 
     def test_cli_paths_override_environment_and_config(self):
         env = {"PIPELINE_INPUT_URI": "env-input", "PIPELINE_OUTPUT_URI": "env-output"}
-        with patch.dict(os.environ, env, clear=True), patch("a2.pipelines.clinical.run_pipeline") as run:
+        with patch.dict(os.environ, env, clear=True), patch("data_pipeline.clinical.run_pipeline") as run:
             self.assertEqual(main(["raw data", "--output", "new-output", "--source-unit", "mm",
                                    "--sample-rate-hz", "60", "--no-segmented"]), 0)
         config = run.call_args.args[0]
@@ -77,13 +77,13 @@ class LocalRunnerTests(unittest.TestCase):
         self.assertFalse(config.segmented)
 
     def test_explicit_paths_work_without_config_or_environment(self):
-        with patch.dict(os.environ, {}, clear=True), patch("a2.pipelines.clinical.run_pipeline") as run:
+        with patch.dict(os.environ, {}, clear=True), patch("data_pipeline.clinical.run_pipeline") as run:
             self.assertEqual(main(["raw", "--output", "silver", "--env-only", "--segmented"]), 0)
         self.assertEqual(run.call_args.args[0].input_uri, str(PROJECT_ROOT / "raw"))
         self.assertTrue(run.call_args.args[0].segmented)
 
     def test_invalid_cli_setting_does_not_run_pipeline(self):
-        with patch("a2.pipelines.clinical.run_pipeline") as run, self.assertLogs("movemint.pipeline", level="ERROR"):
+        with patch("data_pipeline.clinical.run_pipeline") as run, self.assertLogs("movemint.pipeline", level="ERROR"):
             self.assertEqual(main(["raw", "--sample-rate-hz", "nan"]), 1)
         run.assert_not_called()
 

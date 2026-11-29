@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from sklearn.pipeline import Pipeline
 
-from a2.pipelines.shared.movement_features import VERSION as MOVEMENT_INPUT_VERSION
+from data_pipeline.shared.movement_features import VERSION as MOVEMENT_INPUT_VERSION
 
 
 @dataclass(frozen=True)

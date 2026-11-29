@@ -9,19 +9,19 @@ import json
 from pathlib import Path
 import time
 
-from a2.infra.scripts.s3_runtime import environment_storage, refresh_credentials
-from a2.infra.scripts.workflow import prepare_from_s3, start, workflow_settings
-from a2.infra.worker.run_requests import accepted_dataset, prepare_gold
-from a2.infra.worker.workflow_worker import aws_client, get_json
-from a2.pipelines.shared.config import PROJECT_ROOT
-from a2.pipelines.shared.exercise_sources import EXERCISE_SOURCES
+from infra.scripts.s3_runtime import environment_storage, refresh_credentials
+from infra.scripts.workflow import prepare_from_s3, start, workflow_settings
+from infra.worker.run_requests import accepted_dataset, prepare_gold
+from infra.worker.workflow_worker import aws_client, get_json
+from data_pipeline.shared.config import PROJECT_ROOT
+from data_pipeline.shared.exercise_sources import EXERCISE_SOURCES
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--batch", required=True)
     parser.add_argument("--environment", choices=("dev", "prod"), default="dev")
-    parser.add_argument("--report", type=Path, default=PROJECT_ROOT / "a2/infra/.requests/exercise-runs.json")
+    parser.add_argument("--report", type=Path, default=PROJECT_ROOT / "infra/.requests/exercise-runs.json")
     args = parser.parse_args(argv)
     report = json.loads(args.report.read_text()) if args.report.exists() else {"batch": args.batch, "executions": {}, "accepted": {}}
     if report["batch"] != args.batch:

@@ -1,7 +1,7 @@
 """Map adverse feature contributions to measurement chains, without causal claims."""
 
 import math
-from a2.pipelines.shared.movement_features import SPECS
+from data_pipeline.shared.movement_features import SPECS
 
 
 DEFAULT_JOINT_FLAG_THRESHOLD = 0.5

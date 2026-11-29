@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from a2.demo.server import summarize
-from a2.pipelines.frontend import land_payload, run_gold, run_silver
+from data_pipeline.demo.server import summarize
+from data_pipeline.frontend import land_payload, run_gold, run_silver
 
 from .contracts import rep_key
 from .demo_integration import DemoAnalysis
@@ -32,7 +32,7 @@ def _read_payloads(inputs: Sequence[Path]) -> list[dict]:
     if not payloads or any(not isinstance(payload, dict) or "frames" not in payload for payload in payloads):
         raise ValueError(
             "Replay requires original landmark session payloads, not per-rep summaries. "
-            "Use a2/data/frontend/landing/<participant>/."
+            "Use data/frontend/landing/<participant>/."
         )
     if len({payload["session_id"] for payload in payloads}) != len(payloads):
         raise ValueError("Replay session IDs must be unique")

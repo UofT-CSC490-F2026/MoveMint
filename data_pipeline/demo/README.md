@@ -2,12 +2,12 @@
 
 A demo of the app's capture path: the browser runs MediaPipe pose (`@mediapipe/tasks-vision` 1.1.1,
 same release as the Python `mediapipe==1.1.1`), posts landmarks only (no video), and the backend runs
-the frontend pipeline (`a2/pipelines/frontend.py`): land → silver → inference gold.
+the frontend pipeline (`data_pipeline/frontend.py`): land → silver → inference gold.
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server  # http://127.0.0.1:8490
+form-analysis-model/.venv/Scripts/python.exe -m data_pipeline.demo.server  # http://127.0.0.1:8490
 # In a separate terminal:
-cd a2/demo/frontend
+cd data_pipeline/demo/frontend
 npm.cmd run dev                         # app on http://localhost:5173 (proxies /api)
 ```
 
@@ -25,10 +25,10 @@ The results panel shows each stage: silver frame counts, calibration status and 
 auto-segmented reps with their features and baseline ratios. It also shows a rough live rep count
 from the browser for comparison.
 
-Outputs go to the `FRONTEND_*` locations in `a2/envs/.env.configs.local` (`a2/data/frontend/`, Git-ignored).
-Each response is also saved to `a2/data/frontend/debug/<session_id>.json`. **Download last payload**
+Outputs go to the `FRONTEND_*` locations in `data_pipeline/envs/.env.configs.local` (`data/frontend/`, Git-ignored).
+Each response is also saved to `data/frontend/debug/<session_id>.json`. **Download last payload**
 saves the exact JSON that was posted, so a session can be replayed with
-`python -m a2.pipelines.frontend run <file>`.
+`python -m data_pipeline.frontend run <file>`.
 
 Each upload processes new or changed recordings and reuses cached measurements
 for that participant's active history since their last reference reset (or all
@@ -68,7 +68,7 @@ so you can retry feedback after changing configuration. Original capture files
 and live reference-reset state remain intact. Replay references come from saved
 captures up to the selected session, for the same participant and camera view;
 live reset exclusions do not apply. Outputs, including completed feedback, are
-saved to `a2/data/frontend/replays/<replay-id>/summary.json`.
+saved to `data/frontend/replays/<replay-id>/summary.json`.
 
 API: `GET /api/camera-logs?participant_id=demo-user` lists capture metadata;
 `POST /api/replays?joint_flag_threshold=0.5&llm=true` accepts
@@ -84,7 +84,7 @@ separate leg signals, timing/smoothness, lateral lean, foot setup, and arm/heel
 measurements). To try it, start the backend with:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-v2-final/model.joblib
+form-analysis-model/.venv/Scripts/python.exe -m data_pipeline.demo.server --form-model form-analysis-model/artifacts/movement-v2-final/model.joblib
 ```
 
 The original six-feature model remains the default. The expanded model falsely
@@ -96,7 +96,7 @@ not confirmed mistake diagnoses.
 Replay saved landmark sessions without a camera or GPT requests:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe form-analysis-model/replay.py a2/data/frontend/landing/demo-user
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/replay.py data/frontend/landing/demo-user
 ```
 
 Replay defaults to the expanded model and creates a fresh directory under
@@ -129,7 +129,7 @@ Use **Reset participant references** beside Participant ID to discard that
 participant's reference set across all camera views. Their recordings, historical
 results and other participants' references remain intact. The next three usable
 movement reps become new references. Reset state is saved locally in
-`a2/data/frontend/reference-resets.json` and survives backend restarts. Earlier
+`data/frontend/reference-resets.json` and survives backend restarts. Earlier
 sessions are excluded from subsequent processing runs for that participant.
 The button is disabled while recording or uploading, and successful reset clears
 the displayed result so an old assessment cannot be mistaken for a new one.
@@ -140,7 +140,7 @@ Setup from the repository root, for a fresh environment:
 python -m venv form-analysis-model/.venv
 form-analysis-model/.venv/Scripts/python.exe -m pip install -r form-analysis-model/requirements.txt -r form-analysis-model/requirements-llm.txt
 form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --output form-analysis-model/artifacts/my-run  # the default kinecal-v2 recipe
-form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/my-run/model.joblib
+form-analysis-model/.venv/Scripts/python.exe -m data_pipeline.demo.server --form-model form-analysis-model/artifacts/my-run/model.joblib
 ```
 
 The existing local setup already has dependencies and a trained model. By default,
@@ -222,7 +222,7 @@ Checks (from the repository root):
 
 ```powershell
 form-analysis-model/.venv/Scripts/python.exe -m unittest discover -s form-analysis-model/tests -q
-cd a2/demo/frontend
+cd data_pipeline/demo/frontend
 npm.cmd test
 npm.cmd run build
 ```

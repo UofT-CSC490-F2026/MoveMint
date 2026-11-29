@@ -20,8 +20,8 @@ from .youtube import DEFAULT_OUTPUT as RAW_DIRECTORY, load_manifest, source_file
 
 
 LOGGER = logging.getLogger("movemint.youtube_pose")
-DEFAULT_MANIFEST = PROJECT_ROOT / "a2/data/sample-raw-data/manifests/youtube.json"
-DEFAULT_MODEL = PROJECT_ROOT / "a2/models/pose_landmarker_full.task"
+DEFAULT_MANIFEST = PROJECT_ROOT / "data/sample-raw-data/manifests/youtube.json"
+DEFAULT_MODEL = PROJECT_ROOT / "data/models/pose_landmarker_full.task"
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
 
 
@@ -138,7 +138,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST), help="Local path or S3 URI to the manifest")
     parser.add_argument("--raw-dir", default=str(RAW_DIRECTORY), help="Local directory or S3 prefix")
-    parser.add_argument("--output", default=str(PROJECT_ROOT / "a2/data/sample-clean-data"),
+    parser.add_argument("--output", default=str(PROJECT_ROOT / "data/sample-clean-data"),
                         help="Output base; creates youtube/ with three Parquet tables; refuses overwrites")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--download-model", action="store_true", help="Download Google's full float16 v1 model if missing")

@@ -149,7 +149,7 @@ Next steps
 I can sketch the Python for the silver-to-gold step for sit-to-stand (angles, smoothing, per-rep features), or the grouped-CV training loop. Which would you like first?
 
 
-Gold schema DBML: a2/diagrams/gold_schema.dbml 
+Gold schema DBML: data_pipeline/diagrams/gold_schema.dbml 
 based on the model types, do simpler methods exist or is rules/lightGBM our best bet and why?
 
 Weighing simpler alternatives to complex modeling approaches.

@@ -18,19 +18,19 @@ import zipfile
 
 import numpy as np
 
-from a2.infra.scripts.s3_runtime import environment_storage, refresh_credentials
-from a2.infra.worker.run_requests import pin_object, seed
-from a2.infra.worker.workflow_worker import aws_client, json_bytes
-from a2.pipelines.adapters.kinecal import GROUPS
-from a2.pipelines.adapters.ui_prmd import UIPRMDMapper
-from a2.pipelines.kinecal import VERSION_PREFIX, _checked, _get, build_inventory
-from a2.pipelines.shared.config import PROJECT_ROOT
-from a2.pipelines.shared.coordinates import UI_PRMD_TO_MEDIAPIPE, ui_prmd_world_positions
-from a2.pipelines.shared.exercise_sources import EXERCISE_SOURCES
+from infra.scripts.s3_runtime import environment_storage, refresh_credentials
+from infra.worker.run_requests import pin_object, seed
+from infra.worker.workflow_worker import aws_client, json_bytes
+from data_pipeline.adapters.kinecal import GROUPS
+from data_pipeline.adapters.ui_prmd import UIPRMDMapper
+from data_pipeline.kinecal import VERSION_PREFIX, _checked, _get, build_inventory
+from data_pipeline.shared.config import PROJECT_ROOT
+from data_pipeline.shared.coordinates import UI_PRMD_TO_MEDIAPIPE, ui_prmd_world_positions
+from data_pipeline.shared.exercise_sources import EXERCISE_SOURCES
 
 
 LOGGER = logging.getLogger("movemint.exercise_data")
-DEFAULT_CACHE = PROJECT_ROOT / "a2/data/sample-raw-data/new-exercises"
+DEFAULT_CACHE = PROJECT_ROOT / "data/sample-raw-data/new-exercises"
 
 
 def kinecal_archive(exercise, target, workers):
@@ -102,8 +102,8 @@ def main(argv=None):
     parser.add_argument("--exercise", nargs="+", choices=tuple(EXERCISE_SOURCES), default=list(EXERCISE_SOURCES))
     parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
     parser.add_argument("--workers", type=int, default=32)
-    parser.add_argument("--ui-prmd-root", type=Path, default=PROJECT_ROOT / "a2/data/sample-raw-data/UI-PRMD/Segmented")
-    parser.add_argument("--report", type=Path, default=PROJECT_ROOT / "a2/infra/.requests/exercise-bronze.json")
+    parser.add_argument("--ui-prmd-root", type=Path, default=PROJECT_ROOT / "data/sample-raw-data/UI-PRMD/Segmented")
+    parser.add_argument("--report", type=Path, default=PROJECT_ROOT / "infra/.requests/exercise-bronze.json")
     args = parser.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9_-]+", args.batch) or not 1 <= args.workers <= 64:
         parser.error("Use a safe batch name and 1-64 workers")

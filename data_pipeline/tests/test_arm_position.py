@@ -7,8 +7,8 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from a2.pipelines.shared.arm_position import classify, compute_arm_position
-from a2.pipelines.tests.frontend_fixtures import body
+from data_pipeline.shared.arm_position import classify, compute_arm_position
+from data_pipeline.tests.frontend_fixtures import body
 
 WRISTS = (15, 16)
 

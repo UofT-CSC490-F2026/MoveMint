@@ -46,7 +46,7 @@ resource "aws_ecs_task_definition" "prepare" {
     name                   = "worker"
     image                  = var.image
     essential              = true
-    entryPoint             = ["python", "-m", "a2.infra.worker.chain_worker"]
+    entryPoint             = ["python", "-m", "infra.worker.chain_worker"]
     user                   = "10001"
     readonlyRootFilesystem = true
     environment = [

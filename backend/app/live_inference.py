@@ -8,13 +8,13 @@ from threading import Lock
 from time import monotonic, perf_counter
 from uuid import uuid4
 
-from a2.pipelines.adapters.frontend import clean_frames, recording_id_for
-from a2.pipelines.frontend import _recording_rows
-from a2.pipelines.shared.calibration import calibrate, apply_rotation, reject_implausible
-from a2.pipelines.shared.features import compute_rep_features
-from a2.pipelines.shared.movement_features import compute_movement_features
-from a2.pipelines.shared.rep_screen import aspect_ratio, stays_in_place, NOT_IN_PLACE
-from a2.pipelines.shared.segmentation import segment_frames, standing_threshold
+from data_pipeline.adapters.frontend import clean_frames, recording_id_for
+from data_pipeline.frontend import _recording_rows
+from data_pipeline.shared.calibration import calibrate, apply_rotation, reject_implausible
+from data_pipeline.shared.features import compute_rep_features
+from data_pipeline.shared.movement_features import compute_movement_features
+from data_pipeline.shared.rep_screen import aspect_ratio, stays_in_place, NOT_IN_PLACE
+from data_pipeline.shared.segmentation import segment_frames, standing_threshold
 
 
 class ContextExpired(ValueError):

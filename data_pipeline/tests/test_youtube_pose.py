@@ -13,10 +13,10 @@ import numpy as np
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
-from a2.pipelines.adapters.youtube_pose import YouTubePoseMapper, decode_video
-from a2.pipelines.shared.config import PipelineConfig
-from a2.pipelines.youtube_pose import main, run_pipeline
-from a2.infra.worker.verify_pipeline_s3 import verify_youtube as verify_outputs
+from data_pipeline.adapters.youtube_pose import YouTubePoseMapper, decode_video
+from data_pipeline.shared.config import PipelineConfig
+from data_pipeline.youtube_pose import main, run_pipeline
+from infra.worker.verify_pipeline_s3 import verify_youtube as verify_outputs
 
 
 def result(count=1):
@@ -83,7 +83,7 @@ class YouTubePoseTests(unittest.TestCase):
     def test_local_pipeline_and_cli_preserve_paths_and_refuse_overwrites(self):
         manifest = self.pipeline_manifest()
         output = self.root / "clean"
-        with patch("a2.pipelines.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
+        with patch("data_pipeline.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
             result = run_pipeline(PipelineConfig(str(self.root), str(output)), manifest=manifest, model=self.model)
             recordings = pq.read_table(result.paths["recordings"]).to_pylist()
             self.assertEqual(recordings[0]["video_uri"], (self.root / "example.mp4").as_uri())
@@ -96,7 +96,7 @@ class YouTubePoseTests(unittest.TestCase):
 
     def test_pipeline_can_process_pinned_local_sources_with_durable_video_uris(self):
         manifest = self.pipeline_manifest()
-        with patch("a2.pipelines.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
+        with patch("data_pipeline.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
             result = run_pipeline(PipelineConfig(str(self.root), str(self.root / "pinned-clean")),
                                   manifest=manifest, model=self.model,
                                   source_video_uris={"example": "s3://raw/uploads/run/sources/example.mp4"})
@@ -111,15 +111,15 @@ class YouTubePoseTests(unittest.TestCase):
         remote.mkdir(parents=True)
         for name in ("manifest.json", "example.mp4", "example.info.json"):
             (remote / name).write_bytes((self.root / name).read_bytes())
-        with patch("a2.pipelines.youtube_pose.resolve_filesystem", side_effect=self.fake_s3), \
-             patch("a2.pipelines.shared.dataset_mapper.resolve_filesystem", side_effect=self.fake_s3), \
-             patch("a2.pipelines.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
+        with patch("data_pipeline.youtube_pose.resolve_filesystem", side_effect=self.fake_s3), \
+             patch("data_pipeline.shared.dataset_mapper.resolve_filesystem", side_effect=self.fake_s3), \
+             patch("data_pipeline.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
             result = run_pipeline(PipelineConfig(raw, cleaned), manifest=raw + "/manifest.json",
                                   model=self.model, clip_ids=["cycle"])
         self.assertFalse(self.staged_directory.exists())
         self.assertEqual(pq.read_table(result.paths["recordings"]).to_pylist()[0]["video_uri"],
                          raw + "/example.mp4")
-        with patch("a2.infra.worker.verify_pipeline_s3.resolve_filesystem", side_effect=self.fake_s3):
+        with patch("infra.worker.verify_pipeline_s3.resolve_filesystem", side_effect=self.fake_s3):
             args = dict(raw=raw, cleaned=cleaned, local_source=self.root, manifest=manifest)
             self.assertEqual(verify_outputs(**args, expected_pose_frames=result.pose_frames)["rows"]["pose_frames"], 4)
             self.assertEqual(verify_outputs(**args)["source_videos"], 1)
@@ -136,9 +136,9 @@ class YouTubePoseTests(unittest.TestCase):
         remote_manifest["clips"].append(dict(remote_manifest["clips"][0], clip_id="other",
                                             video_id="other", repetitions=[]))
         (remote / "manifest.json").write_text(json.dumps(remote_manifest))
-        with patch("a2.pipelines.youtube_pose.resolve_filesystem", side_effect=self.fake_s3), \
-             patch("a2.pipelines.shared.dataset_mapper.resolve_filesystem", side_effect=self.fake_s3), \
-             patch("a2.pipelines.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
+        with patch("data_pipeline.youtube_pose.resolve_filesystem", side_effect=self.fake_s3), \
+             patch("data_pipeline.shared.dataset_mapper.resolve_filesystem", side_effect=self.fake_s3), \
+             patch("data_pipeline.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
             selected = run_pipeline(PipelineConfig(raw, "s3://cleaned/selected"),
                                     manifest=raw + "/manifest.json", model=self.model, clip_ids=["cycle"])
         self.assertEqual(pq.read_table(selected.paths["recordings"]).num_rows, 1)
@@ -149,8 +149,8 @@ class YouTubePoseTests(unittest.TestCase):
         raw = self.root / "raw/videos"
         raw.mkdir(parents=True)
         (raw / "example.info.json").write_bytes((self.root / "example.info.json").read_bytes())
-        with patch("a2.pipelines.youtube_pose.resolve_filesystem", side_effect=self.fake_s3), \
-             patch("a2.pipelines.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
+        with patch("data_pipeline.youtube_pose.resolve_filesystem", side_effect=self.fake_s3), \
+             patch("data_pipeline.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
             with self.assertRaises(FileNotFoundError):
                 run_pipeline(PipelineConfig("s3://raw/videos", "s3://cleaned/run"),
                              manifest=self.root / "manifest.json", model=self.model)

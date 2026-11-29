@@ -5,7 +5,7 @@ the boto3 worker source, with the environment's region, account, and Terraform
 directory supplied. From the repository root (substitute your absolute path):
 
 ```powershell
-uvx iam-policy-autopilot@latest generate-policies C:/path/to/MoveMint/a2/infra/worker/workflow_worker.py --tf-dir C:/path/to/MoveMint/a2/infra/envs/dev --region us-east-2 --account 755610386764 --service-hints s3 --pretty
+uvx iam-policy-autopilot@latest generate-policies C:/path/to/MoveMint/infra/worker/workflow_worker.py --tf-dir C:/path/to/MoveMint/infra/envs/dev --region us-east-2 --account 755610386764 --service-hints s3 --pretty
 ```
 
 The generated baseline is intentionally broader than the deployed roles and is

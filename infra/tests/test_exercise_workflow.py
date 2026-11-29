@@ -9,12 +9,12 @@ from uuid import uuid4
 from unittest.mock import patch
 import zipfile
 
-from a2.infra.tests.test_workflow import MemoryS3
-from a2.infra.worker import exercise_gold_worker, workflow_worker as worker
-from a2.infra.worker.exercise_worker import extract_archive
-from a2.infra.worker.run_requests import prepare, prepare_gold
-from a2.pipelines.shared.exercise_sources import EXERCISE_SOURCES
-from a2.pipelines.tests.test_kinecal import write_kinecal
+from infra.tests.test_workflow import MemoryS3
+from infra.worker import exercise_gold_worker, workflow_worker as worker
+from infra.worker.exercise_worker import extract_archive
+from infra.worker.run_requests import prepare, prepare_gold
+from data_pipeline.shared.exercise_sources import EXERCISE_SOURCES
+from data_pipeline.tests.test_kinecal import write_kinecal
 
 
 class ExerciseWorkflowTests(unittest.TestCase):
@@ -50,7 +50,7 @@ class ExerciseWorkflowTests(unittest.TestCase):
             attempt = str(uuid4())
             output = worker.attempt_location(request, attempt, "cleaned")
             # Arrow S3 writes are redirected to local scratch; plain boto3 receipts stay in MemoryS3.
-            from a2.infra.worker import exercise_worker
+            from infra.worker import exercise_worker
             local = root / "silver"
             original_build, original_verify = exercise_worker.build_silver, exercise_worker.verify_silver
             with patch.object(exercise_worker, "build_silver") as cloud_build:

@@ -14,24 +14,24 @@ import tempfile
 import time
 from uuid import uuid4
 
-from a2.infra.worker.run_requests import (  # noqa: F401  (prepare_training_inputs is re-exported)
+from infra.worker.run_requests import (  # noqa: F401  (prepare_training_inputs is re-exported)
     GOLD_DEFAULTS, accepted_reference, copy_run_sources, pin_object, prepare, prepare_gold, prepare_training, promote,
     prepare_training_inputs, publish_source_request, seed, source_request,
 )
-from a2.infra.worker.verify_pipeline_s3 import local_source_files
-from a2.infra.worker.workflow_worker import (
+from infra.worker.verify_pipeline_s3 import local_source_files
+from infra.worker.workflow_worker import (
     KINECAL_GROUPS, RUN_PREFIXES, SILVER_DATASETS, aws_client, download_pinned, json_bytes,
     silver_source_files, validate_request, validate_source_path,
 )
-from a2.pipelines.shared.config import PROJECT_ROOT, FrontendConfig
-from a2.pipelines.youtube import load_manifest
-from a2.pipelines.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL, validate_local_inputs
+from data_pipeline.shared.config import PROJECT_ROOT, FrontendConfig
+from data_pipeline.youtube import load_manifest
+from data_pipeline.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL, validate_local_inputs
 from .s3_runtime import command_json, environment_storage
-from a2.pipelines.shared.exercise_sources import EXERCISE_SOURCES
+from data_pipeline.shared.exercise_sources import EXERCISE_SOURCES
 
 
-CLINICAL_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/UI-PRMD/Segmented"
-YOUTUBE_DIRECTORY = PROJECT_ROOT / "a2/data/sample-raw-data/youtube"
+CLINICAL_DIRECTORY = PROJECT_ROOT / "data/sample-raw-data/UI-PRMD/Segmented"
+YOUTUBE_DIRECTORY = PROJECT_ROOT / "data/sample-raw-data/youtube"
 ARTIFACTS_DIRECTORY = PROJECT_ROOT / "form-analysis-model/artifacts"
 
 
@@ -60,7 +60,7 @@ def prepare_youtube_inputs(manifest_path=None, source=None):
 
 def prepare_frontend_inputs(source=None):
     """Every landed <participant_id>/<session_id>.json session, checked before upload."""
-    from a2.infra.worker.frontend_worker import landed_files
+    from infra.worker.frontend_worker import landed_files
 
     source = Path(source if source is not None else FrontendConfig.load().landing_uri)
     return {relative: source / relative for relative in sorted(landed_files(source))}
@@ -68,7 +68,7 @@ def prepare_frontend_inputs(source=None):
 
 def training_recipe(args):
     """The request recipe: the app's default recipe, with any options the caller changed."""
-    from a2.infra.worker.training_worker import default_recipe
+    from infra.worker.training_worker import default_recipe
 
     recipe = default_recipe()
     for name in ("train_sources", "selection_source", "fit_assumed_normal", "model", "seed"):
@@ -79,7 +79,7 @@ def training_recipe(args):
 
 def prepare_kinecal(s3, storage, dataset, run_id):
     """Upload the register and inventory; the Fargate workers fetch the pinned frames."""
-    from a2.pipelines.kinecal import build_inventory, fetch_register
+    from data_pipeline.kinecal import build_inventory, fetch_register
 
     register = fetch_register()
     inventory = build_inventory(register.decode("utf-8-sig"), KINECAL_GROUPS[dataset])
@@ -124,7 +124,7 @@ def prepare_from_s3(s3, storage, dataset, run_id, prefix):
                         download_pinned(s3, storage.raw_bucket, folder + path, entry, root / path)
             try:
                 if dataset == "youtube":
-                    from a2.pipelines.adapters.youtube_pose import YouTubePoseMapper
+                    from data_pipeline.adapters.youtube_pose import YouTubePoseMapper
 
                     YouTubePoseMapper(load_manifest(root / "manifest.json"), root, DEFAULT_MODEL)
                 expected = silver_source_files(root, dataset)
@@ -155,11 +155,11 @@ def status(client, arn):
 def workflow_settings(dataset, environment="dev"):
     """Terraform settings of the state machine that runs this dataset's requests (or the chain)."""
     if dataset == "chain":
-        return command_json("terraform", f"-chdir=a2/infra/envs/{environment}", "output", "-json", "chain_workflow")
+        return command_json("terraform", f"-chdir=infra/envs/{environment}", "output", "-json", "chain_workflow")
     if dataset in RUN_PREFIXES:
-        workflows = command_json("terraform", f"-chdir=a2/infra/envs/{environment}", "output", "-json", "pipeline_workflows")
+        workflows = command_json("terraform", f"-chdir=infra/envs/{environment}", "output", "-json", "pipeline_workflows")
         return workflows.get(dataset) or {}
-    return command_json("terraform", f"-chdir=a2/infra/envs/{environment}", "output", "-json", "workflow")
+    return command_json("terraform", f"-chdir=infra/envs/{environment}", "output", "-json", "workflow")
 
 
 def check_prepare_options(parser, args):
