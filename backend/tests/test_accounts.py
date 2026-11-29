@@ -6,7 +6,7 @@ from sqlalchemy import select
 from a2.pipelines.adapters.frontend import ID_PATTERN
 from backend.app.accounts import CODE_ALPHABET, CODE_LENGTH
 from .conftest import make_clinician, clinic_of
-from backend.app.admin import add_clinician
+from backend.app.admin import ADD_CLINICIAN_GONE, main as admin_main
 from backend.app.models import ReferralCode, User
 from backend.app.seed import CLINICIAN_SUB, DEMO_CODE, MARGARET_SUB, seed
 
@@ -129,7 +129,8 @@ def test_seed_backfills_margaret_from_step_2(db):
     assert seed(db).cognito_sub == MARGARET_SUB
 
 
-def test_admin_add_clinician(db):
-    first = add_clinician(db, "Kim", "sub-kim")
-    assert add_clinician(db, "Kim", "sub-kim").id == first.id
-    assert first.role == "clinician" and first.participant_id is None
+def test_admin_add_clinician_is_gone():
+    """It made clinicians with no clinic; the old flags are accepted so the message is what they see."""
+    with pytest.raises(SystemExit, match="create-clinic"):
+        admin_main(["add-clinician", "--first-name", "Kim", "--cognito-sub", "sub-kim"])
+    assert "create-clinic" in ADD_CLINICIAN_GONE

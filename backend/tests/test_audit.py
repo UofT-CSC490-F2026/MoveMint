@@ -9,7 +9,8 @@ from sqlalchemy import select
 
 from backend.app import models, patient_api
 from .conftest import assign, make_clinician
-from backend.app.admin import add_clinician
+from backend.app.admin import create_clinic
+from backend.app.notify import OffSender
 from backend.app.audit import ACTIONS, record
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
@@ -118,10 +119,10 @@ def test_sign_up_codes_admin_and_sessions_are_recorded(app, clinician_client, db
     other = clinician_client.post("/api/referral-codes", json={}).json()["code"]
     clinician_client.post(f"/api/referral-codes/{other}/expire")
     clinician_client.get("/api/sessions")
-    add_clinician(db, "Sam", "sub-sam")
+    create_clinic(db, "Birch Clinic", "Sam", "sam@birch.example", OffSender(), "https://movemint.example")
     assert actions(db) == ["code.created", "account.created", "code.created", "code.expired", "sessions.listed",
-                           "clinician.added"]
-    assert db.scalars(select(models.AuditEvent.actor_role)).all()[-1] == "system"
+                           "clinic.created", "clinician.invited"]
+    assert db.scalars(select(models.AuditEvent.actor_role)).all()[-2:] == ["system", "system"]
 
 
 def test_every_action_has_words_and_unknown_ones_are_refused(db):
