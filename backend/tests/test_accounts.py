@@ -123,6 +123,31 @@ def test_seed_gives_dev_accounts_and_a_code(db, client, bearer):
     assert sign_up(client, bearer, code=DEMO_CODE).status_code == 201
 
 
+def test_seed_builds_one_demo_clinic(db, client, bearer):
+    """Lee heads it and treats Margaret; Sam has Walter; Priya has Ruth and view-only access to Margaret."""
+    from backend.app.seed import DEMO_CLINIC, PRIYA_SUB, SAM_SUB
+
+    seed(db)
+    seed(db)  # safe to run again: nothing doubles
+
+    def listed(sub):
+        answer = client.get("/api/patients", headers=bearer(sub))
+        return {p["firstName"]: p["myAccess"] for p in answer.json()["patients"]}
+
+    assert listed(CLINICIAN_SUB) == {"Margaret": "full", "Walter": "head", "Ruth": "head"}
+    assert listed(SAM_SUB) == {"Walter": "full"}
+    assert listed(PRIYA_SUB) == {"Margaret": "view", "Ruth": "full"}
+    clinic = client.get("/api/clinic", headers=bearer(CLINICIAN_SUB)).json()
+    assert clinic["name"] == DEMO_CLINIC and clinic["myRole"] == "head"
+    members = client.get("/api/clinic/members", headers=bearer(CLINICIAN_SUB)).json()
+    assert [(m["firstName"], m["role"]) for m in members] == [("Lee", "head"), ("Priya", "clinician"),
+                                                               ("Sam", "clinician")]
+    invites = client.get("/api/clinic/invites", headers=bearer(CLINICIAN_SUB)).json()
+    assert [(i["firstName"], i["status"]) for i in invites] == [("Jordan", "open")]
+    assert db.get(ReferralCode, DEMO_CODE).clinician_id == db.scalar(
+        select(User.id).where(User.cognito_sub == CLINICIAN_SUB))
+
+
 def test_seed_backfills_margaret_from_step_2(db):
     db.add(User(role="patient", first_name="Margaret", participant_id="pmarg00000000000"))
     db.commit()
