@@ -7,6 +7,38 @@ Machine-readable details (task ARNs, image digests, S3 locations, hashes) are in
 
 Account region for all records: `us-east-2`.
 
+## November 28, 2026: additional exercises through bronze, silver and gold on dev
+
+Batch `mobility-20261128-v1` persists actual selected raw skeleton bytes in the
+dev raw bucket under `datasets/<exercise>/mobility-20261128-v1/`. KINECAL's
+123,019 source frames were downloaded and checked against the provider's size/MD5
+inventory; the repository's existing UI-PRMD segmented m06 copy contributed
+200 repetitions (400 paired files). Its measured source scale is centimetres.
+
+All four Fargate silver executions and `exercise-gold-mobility-20261128-v1`
+finished successfully. Independent verification covered every input window and
+compared persisted tables to recomputation from pinned source versions.
+
+| Exercise | Accepted silver recordings | Pose frames | Gold rows |
+|---|---:|---:|---:|
+| Single-leg balance, eyes open | 48 | 27,881 | 48 trials |
+| Tandem stance | 77 | 45,360 | 77 trials |
+| Semi-tandem stance | 83 | 49,778 | 83 trials |
+| Standing straight-leg raise | 200 | 12,609 | 200 labelled reps |
+
+Gold has 408 usable measurement rows, 96 participant split rows and a 20-feature
+dictionary. Balance labels and rep indices stay null; recording duration is not
+an inferred successful hold. These measurement tables are separate from the
+sit-to-stand trainer's gold schema. No model training was started.
+
+[Machine-readable evidence](extra-exercises-20261128.json) records the actual
+execution ARNs/statuses, bronze source versions/checksums, accepted `SUCCESS.json`
+versions, image digest, output versions/checksums and row-quality audit.
+The dev release passed native MediaPipe CPU smoke checks, 78 targeted Python
+checks and 12 mocked Terraform checks. Deployment replaced 13 task revisions and
+added the measurement gold workflow; no bucket or existing subscription changed.
+The new gold topic has no email subscribers. Prod was not deployed.
+
 ## Changes not yet applied everywhere
 
 The code changes made after the October 23 deployment (`InvalidRunInput` exit code 2,

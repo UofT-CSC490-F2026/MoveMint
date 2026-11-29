@@ -22,6 +22,7 @@ from .shared.gold_schema import (
 )
 from .shared.gold_validation import validate_baselines, validate_features, validate_splits
 from .shared.splits import assign_splits
+from .shared.schema import EXERCISE_IDS
 
 
 LOGGER = logging.getLogger("movemint.gold")
@@ -75,6 +76,8 @@ def make_gold_run_id(files, now=None, prefix="gold"):
 
 
 def _canonical_exercise(value, path):
+    if value in EXERCISE_IDS:
+        return value
     if value not in EXERCISE_ALIASES:
         raise ValueError(f"{path}: unknown exercise_id {value!r}")
     return EXERCISE_ALIASES[value]
@@ -156,6 +159,11 @@ def run_gold(config: GoldConfig, *, datasets=None, previous_split=None, filesyst
             skipped[dataset] = reason
             continue
         rows, dataset_annotations, resampled = dataset_feature_rows(tables, metadata, dataset)
+        if not rows:
+            reason = "no annotated sit_to_stand recordings"
+            LOGGER.warning("Skipping %s: %s", dataset, reason)
+            skipped[dataset] = reason
+            continue
         LOGGER.info("%s: %d reps (%d usable, %d resampled)", dataset, len(rows),
                     sum(row["is_usable"] for row in rows), resampled)
         feature_rows += rows
@@ -167,7 +175,7 @@ def run_gold(config: GoldConfig, *, datasets=None, previous_split=None, filesyst
                                "timestamp_source": metadata.get("timestamp_source"),
                                "reps": len(rows), "reps_resampled": resampled}
     if not feature_rows:
-        raise ValueError(f"{base}: no dataset has rep annotations")
+        raise ValueError(f"{base}: no dataset has sit-to-stand rep annotations")
 
     gold_run_id = make_gold_run_id(files, now)
     for row in feature_rows:

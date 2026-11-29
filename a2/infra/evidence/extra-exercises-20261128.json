@@ -1,0 +1,479 @@
+{
+  "date": "2026-11-28",
+  "environment": "dev",
+  "region": "us-east-2",
+  "batch": "mobility-20261128-v1",
+  "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:fbce7b0b2522a60c4fa9c8c9ce91ecbc7cbcd61f43af926635674b66862a224b",
+  "bronze": {
+    "semi_tandem_stance": {
+      "prefix": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/semi_tandem_stance/mobility-20261128-v1",
+      "seed_record": {
+        "uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/semi_tandem_stance/mobility-20261128-v1.seed.json",
+        "version_id": "LW2DozI2MTcdZtzp1B0v.SSoXHZOJ5xC",
+        "sha256": "f631a70207c8277a2ac44e069367044e67576a2fa557a7baa89283492b5a58e0",
+        "size": 781
+      },
+      "source_archive": {
+        "uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/semi_tandem_stance/mobility-20261128-v1/source.zip",
+        "version_id": "rgwWK3NXnNzVp56j8gEe2XAvDTEK8osN",
+        "sha256": "15dec3d34c953e2c88aa883b2b3ae08b4e79f448ad209bf9d57987c34d520b71",
+        "size": 50093757
+      },
+      "provenance": {
+        "exercise_id": "semi_tandem_stance",
+        "groups": [
+          "HA",
+          "NF",
+          "FHs",
+          "FHm"
+        ],
+        "kind": "trial",
+        "license": "CC0-1.0",
+        "movement": "Semi-Tandem-Balance",
+        "release": "kinecal/1.0.3/",
+        "schema_version": 1,
+        "skeleton_frames": 49778,
+        "source": "kinecal",
+        "source_integrity": "per-object size and MD5 ETag; inventory.json archived with source",
+        "source_unit": "m",
+        "source_url": "https://physionet.org/content/kinecal/1.0.3/"
+      }
+    },
+    "single_leg_balance": {
+      "prefix": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/single_leg_balance/mobility-20261128-v1",
+      "seed_record": {
+        "uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/single_leg_balance/mobility-20261128-v1.seed.json",
+        "version_id": "0.HijogXcloiiP8tAsVB8cGE6KEEg7Jj",
+        "sha256": "2ff9ac8091038f8574608f3da6bfa46f5d27b06c2c4349a8e4000663385a026b",
+        "size": 789
+      },
+      "source_archive": {
+        "uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/single_leg_balance/mobility-20261128-v1/source.zip",
+        "version_id": "eO.FJ0t0tDNLHNzgBf2xSiWy6k7zDtEI",
+        "sha256": "6e2a6ccf21ad2389aa00f822032c4a57936d744b4381d491a231ecce760d98da",
+        "size": 28565621
+      },
+      "provenance": {
+        "exercise_id": "single_leg_balance",
+        "groups": [
+          "HA",
+          "NF",
+          "FHs",
+          "FHm"
+        ],
+        "kind": "trial",
+        "license": "CC0-1.0",
+        "movement": "Unilateral-Stance-Eyes-Open",
+        "release": "kinecal/1.0.3/",
+        "schema_version": 1,
+        "skeleton_frames": 27881,
+        "source": "kinecal",
+        "source_integrity": "per-object size and MD5 ETag; inventory.json archived with source",
+        "source_unit": "m",
+        "source_url": "https://physionet.org/content/kinecal/1.0.3/"
+      }
+    },
+    "tandem_stance": {
+      "prefix": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/tandem_stance/mobility-20261128-v1",
+      "seed_record": {
+        "uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/tandem_stance/mobility-20261128-v1.seed.json",
+        "version_id": "oY.almvGGg5rRUOLNTSjFyWoUGDW9Z_M",
+        "sha256": "4efc340c6bef82b966df363b29439ef5771a0aa881a6b271968ec34040bd4592",
+        "size": 766
+      },
+      "source_archive": {
+        "uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/tandem_stance/mobility-20261128-v1/source.zip",
+        "version_id": "2zuZRlMgQgR5y1DLAToWSWU9i7lN9paK",
+        "sha256": "22469e77442cb2b0fe70a4265456a7e93af47005f0d6a5b1e220112ef7aa2e7a",
+        "size": 45286982
+      },
+      "provenance": {
+        "exercise_id": "tandem_stance",
+        "groups": [
+          "HA",
+          "NF",
+          "FHs",
+          "FHm"
+        ],
+        "kind": "trial",
+        "license": "CC0-1.0",
+        "movement": "Tandem-Balance",
+        "release": "kinecal/1.0.3/",
+        "schema_version": 1,
+        "skeleton_frames": 45360,
+        "source": "kinecal",
+        "source_integrity": "per-object size and MD5 ETag; inventory.json archived with source",
+        "source_unit": "m",
+        "source_url": "https://physionet.org/content/kinecal/1.0.3/"
+      }
+    },
+    "standing_straight_leg_raise": {
+      "prefix": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/standing_straight_leg_raise/mobility-20261128-v1",
+      "seed_record": {
+        "uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/standing_straight_leg_raise/mobility-20261128-v1.seed.json",
+        "version_id": "iD4j2_EHYIQ21XgpYTo9o_HbpRuZABTy",
+        "sha256": "1bf634cb59703f3c8970d023d4a43d91bfc2a45fde62920fbe2ab3dce57a1ce2",
+        "size": 48799
+      },
+      "source_archive": {
+        "uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/standing_straight_leg_raise/mobility-20261128-v1/source.zip",
+        "version_id": "d904fO18CgXtFYrXMeU1ls9gZczkGlds",
+        "sha256": "eb8f4a24923b7c7e8125ccca6bd3b2ea6c3f5171fb3d8b7018db25c4c6647e9d",
+        "size": 5072226
+      },
+      "provenance": {
+        "exercise_id": "standing_straight_leg_raise",
+        "kind": "rep",
+        "license": "PDDL-1.0",
+        "movement": "m06",
+        "paired_files": 400,
+        "repetitions": 200,
+        "schema_version": 1,
+        "source": "ui_prmd",
+        "source_bone_length_median": 37.57845000000266,
+        "source_copy": "existing downloaded UI-PRMD segmented Kinect export",
+        "source_unit": "cm",
+        "source_url": "https://www.idahofallshighered.org/vakanski/ui-prmd.html"
+      }
+    }
+  },
+  "accepted_runs": {
+    "mobility-20261128-v1-single_leg_balance": {
+      "execution_arn": "arn:aws:states:us-east-2:755610386764:execution:movemint-dev-pipeline:mobility-20261128-v1-single_leg_balance-7416ec87",
+      "execution_status": "SUCCEEDED",
+      "success_record": {
+        "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-single_leg_balance/SUCCESS.json",
+        "version_id": "J3kdQn63y0Ez9IfPdqvUNr56506VzYJ4",
+        "sha256": "7d195a1d26623cccf8a2f619cdaf6b58cb9a27002080e80e88bb661fab77a30a",
+        "size": 2296
+      },
+      "record": {
+        "accepted_attempt": "a11aa384-350e-4a08-abbd-98bcc89e94c1",
+        "accepted_output_uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-single_leg_balance/attempts/a11aa384-350e-4a08-abbd-98bcc89e94c1",
+        "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:fbce7b0b2522a60c4fa9c8c9ce91ecbc7cbcd61f43af926635674b66862a224b",
+        "outputs": {
+          "pose_frames": {
+            "sha256": "0460e26c0f286a4fbaa95fe799527baefc835521c6e4257d1962abe336122c55",
+            "size": 5784449,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-single_leg_balance/attempts/a11aa384-350e-4a08-abbd-98bcc89e94c1/kinecal_single_leg_balance/pose_frames.parquet",
+            "version_id": "ou6PwGGMaHtEqOL3voMCRVaKUVuQMjmC"
+          },
+          "recordings": {
+            "sha256": "79718312934b818135f566686a7ca9085c0695559f2e2562fea2096b9bab1122",
+            "size": 5575,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-single_leg_balance/attempts/a11aa384-350e-4a08-abbd-98bcc89e94c1/kinecal_single_leg_balance/recordings.parquet",
+            "version_id": "mEo_33ISTbd9FIgejm4zBckH9Ems7Y_d"
+          },
+          "rep_annotations": {
+            "sha256": "58acfcf87d266660da8a3338c7a752157c739561bafde35425b19dbbe9bf82c2",
+            "size": 3884,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-single_leg_balance/attempts/a11aa384-350e-4a08-abbd-98bcc89e94c1/kinecal_single_leg_balance/rep_annotations.parquet",
+            "version_id": "ELGeE1Ux.ebsMuoOslVA6boqZ5KY8IBA"
+          }
+        },
+        "request": {
+          "dataset": "single_leg_balance",
+          "manifest_sha256": "b4c30d42011189f8fd1a96b43e0f28a9a00e7f10835d375b3a36644c851c7166",
+          "manifest_uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/uploads/mobility-20261128-v1-single_leg_balance/request.json",
+          "manifest_version": "7kD_DjwvF8aL.kVD22e8ZgA6pM_vgYX5",
+          "run_id": "mobility-20261128-v1-single_leg_balance"
+        },
+        "schema_version": 1,
+        "status": "SUCCEEDED",
+        "summary": {
+          "exercise_id": "single_leg_balance",
+          "participants": 48,
+          "rows": {
+            "pose_frames": 27881,
+            "recordings": 48,
+            "rep_annotations": 0
+          }
+        },
+        "verification": {
+          "sha256": "9995f3837edb89913d1b27b7f04809ce13353afaf5b82036f678c68972d45e30",
+          "size": 1828,
+          "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-single_leg_balance/attempts/a11aa384-350e-4a08-abbd-98bcc89e94c1/verified.json",
+          "version_id": "7.cleoudtXoWkqqfSkdHu4BeFDi1g17x"
+        }
+      }
+    },
+    "mobility-20261128-v1-tandem_stance": {
+      "execution_arn": "arn:aws:states:us-east-2:755610386764:execution:movemint-dev-pipeline:mobility-20261128-v1-tandem_stance-419f4adf",
+      "execution_status": "SUCCEEDED",
+      "success_record": {
+        "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-tandem_stance/SUCCESS.json",
+        "version_id": "FUD_FIZgGroSZMnppk84nXvnGHDV8VBm",
+        "sha256": "3bb7aba11336565b37a62aeda3fbba65d46c9d81db3f10905c8ce0b4deec8072",
+        "size": 2236
+      },
+      "record": {
+        "accepted_attempt": "c009eb31-8115-4dd2-86bc-0ceee1aa17fd",
+        "accepted_output_uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-tandem_stance/attempts/c009eb31-8115-4dd2-86bc-0ceee1aa17fd",
+        "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:fbce7b0b2522a60c4fa9c8c9ce91ecbc7cbcd61f43af926635674b66862a224b",
+        "outputs": {
+          "pose_frames": {
+            "sha256": "a9d62b84be570e8a55ae5140cf0a76376a70aebf7bd7d2406be0c74e2f7ad427",
+            "size": 8417434,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-tandem_stance/attempts/c009eb31-8115-4dd2-86bc-0ceee1aa17fd/kinecal_tandem_stance/pose_frames.parquet",
+            "version_id": "Z66eIpnDDKAaz1q7Xt3tlJCoQAFGIvMy"
+          },
+          "recordings": {
+            "sha256": "a84e50f844964b2d0ac0c709b5d41819dfae6782996311b09fc2a9b0bc3500dc",
+            "size": 5557,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-tandem_stance/attempts/c009eb31-8115-4dd2-86bc-0ceee1aa17fd/kinecal_tandem_stance/recordings.parquet",
+            "version_id": "vQZIzzwpUQDXvCE5HNEZr5_aTHcM_XwT"
+          },
+          "rep_annotations": {
+            "sha256": "4ebae365f893c168968da3dcc6b861fff05c064e316b2173dc0690b2645bc603",
+            "size": 3829,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-tandem_stance/attempts/c009eb31-8115-4dd2-86bc-0ceee1aa17fd/kinecal_tandem_stance/rep_annotations.parquet",
+            "version_id": "qdUbRih4eOpgOhK8vSA5WfhXKoNjLTQo"
+          }
+        },
+        "request": {
+          "dataset": "tandem_stance",
+          "manifest_sha256": "d8b65b70d8aca3f5e4829a671898c06f38fc6675401872eed480b70c3887b0e0",
+          "manifest_uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/uploads/mobility-20261128-v1-tandem_stance/request.json",
+          "manifest_version": "j4oCsArqDH7wnmcOdZ8JTJxx_hoj7VD0",
+          "run_id": "mobility-20261128-v1-tandem_stance"
+        },
+        "schema_version": 1,
+        "status": "SUCCEEDED",
+        "summary": {
+          "exercise_id": "tandem_stance",
+          "participants": 77,
+          "rows": {
+            "pose_frames": 45360,
+            "recordings": 77,
+            "rep_annotations": 0
+          }
+        },
+        "verification": {
+          "sha256": "c5b31464dae7b1623aedcd3898018485a493d7f28065bf05485b2e8f5d30855d",
+          "size": 1778,
+          "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-tandem_stance/attempts/c009eb31-8115-4dd2-86bc-0ceee1aa17fd/verified.json",
+          "version_id": "e6t.LgGeXtypT6dNO5sD3si1Qs6I1fTU"
+        }
+      }
+    },
+    "mobility-20261128-v1-semi_tandem_stance": {
+      "execution_arn": "arn:aws:states:us-east-2:755610386764:execution:movemint-dev-pipeline:mobility-20261128-v1-semi_tandem_stance-5b894515",
+      "execution_status": "SUCCEEDED",
+      "success_record": {
+        "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-semi_tandem_stance/SUCCESS.json",
+        "version_id": "xMlgUtkgdEQpGVkmiqYs4lkjsq8jMObe",
+        "sha256": "76ca9ea51b28462ed15e93fcab4ad196fb71262ac13c5343e2b4e330f50e77bb",
+        "size": 2296
+      },
+      "record": {
+        "accepted_attempt": "e4d03fc6-f975-4b5d-a4da-85dd82ca5de2",
+        "accepted_output_uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-semi_tandem_stance/attempts/e4d03fc6-f975-4b5d-a4da-85dd82ca5de2",
+        "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:fbce7b0b2522a60c4fa9c8c9ce91ecbc7cbcd61f43af926635674b66862a224b",
+        "outputs": {
+          "pose_frames": {
+            "sha256": "b611fa326aeb3933f2939141fbca5d75e563bc2bd76e89df994c7ab77399f23a",
+            "size": 9038973,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-semi_tandem_stance/attempts/e4d03fc6-f975-4b5d-a4da-85dd82ca5de2/kinecal_semi_tandem_stance/pose_frames.parquet",
+            "version_id": "Jk0LwaYStA4LmVt9kYHiy08gtMcNkipx"
+          },
+          "recordings": {
+            "sha256": "8d0557618d2f1404936e6c029533cc3fe7e770cdebb08e7f6ee8b4a3c662ed2e",
+            "size": 5706,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-semi_tandem_stance/attempts/e4d03fc6-f975-4b5d-a4da-85dd82ca5de2/kinecal_semi_tandem_stance/recordings.parquet",
+            "version_id": "14_4Vh1mfC_Yloix3DH68z87k2kqAD39"
+          },
+          "rep_annotations": {
+            "sha256": "0de26e2b8a22e7289db3f0f1ab3745ba6f757a95d247f3ead5718939b9bb556e",
+            "size": 3864,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-semi_tandem_stance/attempts/e4d03fc6-f975-4b5d-a4da-85dd82ca5de2/kinecal_semi_tandem_stance/rep_annotations.parquet",
+            "version_id": "NrsE8SrD2G4pMsc5eKiMxc0ed7CHAfBR"
+          }
+        },
+        "request": {
+          "dataset": "semi_tandem_stance",
+          "manifest_sha256": "969da5c64384040abe5be09179fc4efeb91fc69839bbe41c322bea516fb8b888",
+          "manifest_uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/uploads/mobility-20261128-v1-semi_tandem_stance/request.json",
+          "manifest_version": "sGiGPxmIWnjCqPGMvpqfWtQuxJJnp9vJ",
+          "run_id": "mobility-20261128-v1-semi_tandem_stance"
+        },
+        "schema_version": 1,
+        "status": "SUCCEEDED",
+        "summary": {
+          "exercise_id": "semi_tandem_stance",
+          "participants": 83,
+          "rows": {
+            "pose_frames": 49778,
+            "recordings": 83,
+            "rep_annotations": 0
+          }
+        },
+        "verification": {
+          "sha256": "fee2df444d05f6eebad8d1b0a4997257cf9f96d309947e19bbcc831138f8341a",
+          "size": 1828,
+          "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-semi_tandem_stance/attempts/e4d03fc6-f975-4b5d-a4da-85dd82ca5de2/verified.json",
+          "version_id": "zAp8gPnztwMeoS7TOpoIgFprHPgOeenm"
+        }
+      }
+    },
+    "mobility-20261128-v1-standing_straight_leg_raise": {
+      "execution_arn": "arn:aws:states:us-east-2:755610386764:execution:movemint-dev-pipeline:mobility-20261128-v1-standing_straight_leg_raise-6eab1341",
+      "execution_status": "SUCCEEDED",
+      "success_record": {
+        "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-standing_straight_leg_raise/SUCCESS.json",
+        "version_id": "TaPPFGRHeWUdTZiBS0SZtzY0YrIJW8p0",
+        "sha256": "fdd1758e3bc2ffd8d887bb54ce454f7ec4190dc8be0b659a862cfc1e85e605e2",
+        "size": 2407
+      },
+      "record": {
+        "accepted_attempt": "9708d6e7-628c-4a4b-b52d-93571f6e813b",
+        "accepted_output_uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-standing_straight_leg_raise/attempts/9708d6e7-628c-4a4b-b52d-93571f6e813b",
+        "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:fbce7b0b2522a60c4fa9c8c9ce91ecbc7cbcd61f43af926635674b66862a224b",
+        "outputs": {
+          "pose_frames": {
+            "sha256": "53e564b290c3d95f29f1172ed30e42d2c2081615e9ec8f13dfa12cd71e40a81d",
+            "size": 2883458,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-standing_straight_leg_raise/attempts/9708d6e7-628c-4a4b-b52d-93571f6e813b/ui_prmd_standing_straight_leg_raise/pose_frames.parquet",
+            "version_id": "kY1SQOT9GGR8ge8pKmfEQgOVOvayY2KF"
+          },
+          "recordings": {
+            "sha256": "51a110de246a72d573857dcaa9d58dbd91dea5e23b73572f4ae42c0de7cfaa72",
+            "size": 6179,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-standing_straight_leg_raise/attempts/9708d6e7-628c-4a4b-b52d-93571f6e813b/ui_prmd_standing_straight_leg_raise/recordings.parquet",
+            "version_id": "HrfWYm6Wvg6GTdyTXP6.dK_SqWigpAvF"
+          },
+          "rep_annotations": {
+            "sha256": "8032286a74742ea269758ff6388f610d096848eba1620f5d8c08ef98eebbbaf1",
+            "size": 5995,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-standing_straight_leg_raise/attempts/9708d6e7-628c-4a4b-b52d-93571f6e813b/ui_prmd_standing_straight_leg_raise/rep_annotations.parquet",
+            "version_id": "UZiY3EJWTr2OCMWc8PBFguKmmqPCWJ9E"
+          }
+        },
+        "request": {
+          "dataset": "standing_straight_leg_raise",
+          "manifest_sha256": "f5c8a58b7d756646b05e84fc8748e5b0450c5123b32f576b790bd9a665da0219",
+          "manifest_uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/uploads/mobility-20261128-v1-standing_straight_leg_raise/request.json",
+          "manifest_version": "Kb5dcOBVJTb_frZ9TtCM.FnJ0R9ZH92T",
+          "run_id": "mobility-20261128-v1-standing_straight_leg_raise"
+        },
+        "schema_version": 1,
+        "status": "SUCCEEDED",
+        "summary": {
+          "exercise_id": "standing_straight_leg_raise",
+          "participants": 10,
+          "rows": {
+            "pose_frames": 12609,
+            "recordings": 200,
+            "rep_annotations": 200
+          }
+        },
+        "verification": {
+          "sha256": "81bd415a76ba6e790a6eda9cc64ee4ecbd0a8d5702d59701121cf0dbf8f5404b",
+          "size": 1921,
+          "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/mobility-20261128-v1-standing_straight_leg_raise/attempts/9708d6e7-628c-4a4b-b52d-93571f6e813b/verified.json",
+          "version_id": "mTMBHpjZiRujCa0b83DVPCTXY4jZbcg9"
+        }
+      }
+    },
+    "exercise-gold-mobility-20261128-v1": {
+      "execution_arn": "arn:aws:states:us-east-2:755610386764:execution:movemint-dev-exercise_gold:exercise-gold-mobility-20261128-v1-6aaefa8e",
+      "execution_status": "SUCCEEDED",
+      "success_record": {
+        "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/exercise-gold-mobility-20261128-v1/SUCCESS.json",
+        "version_id": "eEpVsPBwcR0_Y1rj6Qj1EuOwgMa5Jk63",
+        "sha256": "a7da50cd8c0565230ede669756965987f8f0eca24df1bbb70fd86f152c5299db",
+        "size": 2477
+      },
+      "record": {
+        "accepted_attempt": "6d7c6fdf-9766-4c97-bcc3-a822f295a851",
+        "accepted_output_uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/exercise-gold-mobility-20261128-v1/attempts/6d7c6fdf-9766-4c97-bcc3-a822f295a851",
+        "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:fbce7b0b2522a60c4fa9c8c9ce91ecbc7cbcd61f43af926635674b66862a224b",
+        "outputs": {
+          "feature_dictionary": {
+            "sha256": "054c52743e99b68ef31569d78add108a7d74efa04246b85400f69947b7216dd5",
+            "size": 1009,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/exercise-gold-mobility-20261128-v1/attempts/6d7c6fdf-9766-4c97-bcc3-a822f295a851/exercise_gold/feature_dictionary.parquet",
+            "version_id": "pfgEKvnOUl3Y53T1By81LAg5de_mFkSq"
+          },
+          "movement_features": {
+            "sha256": "efb80e0338a0d946598a9c19ad71a9a18dc044e03755f3142be434450f77ed96",
+            "size": 55710,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/exercise-gold-mobility-20261128-v1/attempts/6d7c6fdf-9766-4c97-bcc3-a822f295a851/exercise_gold/movement_features.parquet",
+            "version_id": "5TKCf1pM.3r5nXJQ2MwKSrK9UiE1Zuby"
+          },
+          "participant_splits": {
+            "sha256": "10b7bd6aad2b82206e2043e4ce30cb0a0a57cf8ac8a4a8c5286c5aebd7f60a74",
+            "size": 2037,
+            "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/exercise-gold-mobility-20261128-v1/attempts/6d7c6fdf-9766-4c97-bcc3-a822f295a851/exercise_gold/participant_splits.parquet",
+            "version_id": "5F80uqhNh2vm.7UwqvFlbeV414DTnhY1"
+          }
+        },
+        "request": {
+          "dataset": "exercise_gold",
+          "manifest_sha256": "0d8d4cf3f6fec36d04179b14d8b59890187a6d7eee839a60d9958a785cfbfa88",
+          "manifest_uri": "s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/uploads/exercise-gold-mobility-20261128-v1/request.json",
+          "manifest_version": "Y1C04RjKI5_SThLe6mWC3gUxcuSvFdW2",
+          "run_id": "exercise-gold-mobility-20261128-v1"
+        },
+        "schema_version": 1,
+        "status": "SUCCEEDED",
+        "summary": {
+          "exercise_windows": {
+            "semi_tandem_stance": 83,
+            "single_leg_balance": 48,
+            "standing_straight_leg_raise": 200,
+            "tandem_stance": 77
+          },
+          "labelled_windows": 200,
+          "rows": {
+            "feature_dictionary": 20,
+            "movement_features": 408,
+            "participant_splits": 96
+          },
+          "usable_windows": {
+            "semi_tandem_stance": 83,
+            "single_leg_balance": 48,
+            "standing_straight_leg_raise": 200,
+            "tandem_stance": 77
+          }
+        },
+        "verification": {
+          "sha256": "2b2a7b1c7da41df3b898346560bbd0f6faeb76682ea08f0dc36ffcd6f1bd5bf4",
+          "size": 3348,
+          "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/exercise-gold-mobility-20261128-v1/attempts/6d7c6fdf-9766-4c97-bcc3-a822f295a851/verified.json",
+          "version_id": "EgE23LXD.gHaKyX2byWqSwnVGYyKG.Ze"
+        }
+      }
+    }
+  },
+  "quality": {
+    "semi_tandem_stance": {
+      "rows": 83,
+      "usable": 83,
+      "exclusions": {}
+    },
+    "single_leg_balance": {
+      "rows": 48,
+      "usable": 48,
+      "exclusions": {}
+    },
+    "standing_straight_leg_raise": {
+      "rows": 200,
+      "usable": 200,
+      "exclusions": {}
+    },
+    "tandem_stance": {
+      "rows": 77,
+      "usable": 77,
+      "exclusions": {}
+    }
+  },
+  "total_gold_rows": 408,
+  "labelled_gold_rows": 200,
+  "training_started": false,
+  "validation": {
+    "targeted_python_tests": 78,
+    "terraform_tests": 12,
+    "legacy_training_chain_checks_passed": 34,
+    "known_legacy_failure": "test_seed_provenance_names_the_commit_and_refuses_uncommitted_copies: Windows command length limit"
+  }
+}

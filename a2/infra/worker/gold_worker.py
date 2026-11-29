@@ -20,9 +20,9 @@ from .workflow_worker import (
 
 
 
-def load_manifest(s3, request, raw_bucket, cleaned_bucket):
+def load_manifest(s3, request, raw_bucket, cleaned_bucket, *, dataset="gold"):
     validate_request(request)
-    if request["dataset"] != "gold":
+    if request["dataset"] != dataset:
         raise ValueError("Expected a gold request")
     bucket, key = split_uri(request["manifest_uri"])
     if bucket != raw_bucket or key != f"uploads/{request['run_id']}/request.json":

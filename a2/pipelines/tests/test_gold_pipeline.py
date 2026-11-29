@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -63,6 +64,17 @@ class GoldPipelineTests(unittest.TestCase):
         pq.write_table(table.slice(0, 0), empty / "rep_annotations.parquet")
         features = self.read(run_gold(self.config), "rep_features")
         self.assertFalse(any(row["source_dataset"] == "raw" for row in features))
+
+    def test_new_exercise_reps_are_skipped_by_sit_to_stand_features(self):
+        folder = write_silver(self.silver, "leg_raise", n_participants=1)
+        path = folder / "recordings.parquet"
+        table = pq.read_table(path)
+        table = table.set_column(table.schema.get_field_index("exercise_id"), table.schema.field("exercise_id"),
+                                 pa.array(["standing_straight_leg_raise"] * table.num_rows))
+        pq.write_table(table, path)
+        features = self.read(run_gold(self.config), "rep_features")
+        self.assertEqual(len(features), 5 * 4 + 2 * 2)
+        self.assertFalse(any(row["source_dataset"] == "leg_raise" for row in features))
 
     def test_existing_output_is_refused(self):
         argv = [str(self.silver), "--output", str(self.gold)]

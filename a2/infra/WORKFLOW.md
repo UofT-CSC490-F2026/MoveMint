@@ -1,8 +1,8 @@
 # Running the data workflows
 
-Four Standard Step Functions workflows run the existing Python pipelines on
+Standard Step Functions workflows run the Python pipelines on
 Fargate. Each verifies its persisted outputs in a separate task, then records the
-accepted attempt in S3. All four come from the same `modules/workflow` source and
+accepted attempt in S3. They come from the same `modules/workflow` source and
 worker image:
 
 | State machine | Request `dataset` | Run IDs | Inputs | Pipeline |
@@ -11,6 +11,7 @@ worker image:
 | `movemint-<env>-gold` | `gold` | `gold-*` | Accepted silver runs | silver → gold ([below](#silver-to-gold)) |
 | `movemint-<env>-frontend` | `frontend` | `frontend-*` | Uploaded webcam session JSON | sessions → silver → session gold ([below](#frontend-sessions)) |
 | `movemint-<env>-training` | `training` | `train-*` | An accepted gold run + uploaded config and baseline | train → evaluate → gate ([below](#model-training)) |
+| `movemint-<env>-exercise_gold` | `exercise_gold` | `exercise-gold-*` | Accepted new-exercise silver runs | silver → movement measurement gold ([below](#new-exercise-ingestion-status)) |
 
 Each workflow can write only its own runs. `start` picks the state machine from the
 request's `dataset`. It starts once per complete manifest, with no per-file S3
@@ -286,6 +287,76 @@ Copies a **registered** training run (gate passed) into `form-analysis-model/art
 the same files `train.py` writes, each checked against the run's pinned checksum, plus
 `cloud-run.json` (run ID, pinned `SUCCESS.json`, image, gold run, baseline, gate). Rejected
 runs and existing folders are refused. Commit the folder; the app keeps loading models from git.
+
+## New exercise ingestion status
+
+KINECAL eyes-open single-leg, tandem and semi-tandem balance trials and UI-PRMD
+standing straight-leg raises (`m06`) have cloud silver workflows and a separate
+measurement gold workflow. The existing sit-to-stand gold and training contracts
+remain separate.
+
+```powershell
+# Persist actual selected skeleton bytes in the dev raw bucket, once per batch.
+python -m a2.infra.scripts.exercise_data --batch mobility-20261128-v1
+# Run four silver workflows in AWS, then measurement gold; no training is started.
+python -m a2.infra.scripts.exercise_run --batch mobility-20261128-v1
+```
+
+`exercise_data` downloads the three KINECAL movement sets from PhysioNet, checks
+every frame against its listed size and MD5 ETag, and archives the original frames,
+register and inventory per exercise. All four register cohorts are included.
+For UI-PRMD it uses the already-downloaded segmented Kinect export at
+`a2/data/sample-raw-data/UI-PRMD/Segmented` (override with `--ui-prmd-root`), selecting
+only paired `m06` positions/angles. Its centimetre scale is checked from median
+bone lengths and recorded explicitly; the unit must not be assumed from the paper.
+
+Bronze batches are `raw/datasets/<exercise>/<batch>/source.zip` and `source.json`,
+with a sibling `<batch>.seed.json` provenance record. S3 versions and SHA-256 hashes
+are pinned. Existing seeds are reused; changed sources require a new batch.
+Source archives stay in bronze, so Fargate does not revisit the public provider.
+The local cache is ignored by Git.
+
+The silver process task reads the pinned archive, maps canonical metre-valued
+MediaPipe-compatible world coordinates and preserves sensor-frame hip offsets.
+The verify task stages the same pinned bronze and independently recomputes all
+three silver tables, including metadata. Selected sources contain only the requested
+movement; unsafe archive paths, duplicate members and oversized archives are refused.
+
+Gold writes `movement_features.parquet`, `participant_splits.parquet` and
+`feature_dictionary.parquet` under the accepted attempt's `exercise_gold/` folder.
+There is one gold row per supplied UI-PRMD rep, preserving its correctness label,
+and one per complete KINECAL balance recording, with null `rep_index` and correctness.
+Recording duration is not a successful hold duration. Features describe bilateral
+internal shoulder-hip-knee and hip-knee-ankle angles, ROM, trunk lean relative to
+camera vertical, relative ankle height and sensor-frame pelvis sway. Sway uses
+the preserved hip offsets and never bridges missing/nonadjacent frames. These
+are unfiltered descriptive measurements, not calibrated clinical scores.
+Rows with under 80% required-joint coverage, less than 500 ms duration or implausible
+metric bone lengths are retained with an exclusion reason. Missing features remain null.
+Do not treat excluded rows as model-ready examples.
+
+Participant roles use a versioned, seeded hash of participant identity, preserving
+one role across these exercises. This is a new split version, independent of the
+sit-to-stand model's frozen splits; merging model datasets requires an explicit
+split reconciliation. Gold verification recomputes tables and checks complete source
+window coverage before publishing `SUCCESS.json`. The gold receipt pins all four
+accepted silver records. Local request/execution reports are under `a2/infra/.requests/`.
+
+The existing cloud route is implemented in these files:
+
+| Stage | Implementation and data movement |
+|---|---|
+| UI-PRMD upload | `scripts/workflow.py` selects paired segmented `m05` files; `seed clinical` uploads them once to raw `datasets/<source>/<batch>/`. Later preparation pins their S3 versions and checksums. |
+| KINECAL download | `prepare_kinecal` uploads only `register.csv` and `inventory.json` to raw `uploads/<run_id>/sources/`. `worker/kinecal_worker.py` fetches the inventory's STS-5 frames from PhysioNet into Fargate temporary storage, checks size/MD5, and builds silver. Raw skeleton frames are not persisted to our raw bucket by this route. |
+| Silver publication | `worker/workflow_worker.py` processes, independently verifies, and publishes tables in cleaned `runs/<run_id>/attempts/<uuid>/`, then records the accepted attempt in `SUCCESS.json`. |
+| Cloud chain | `scripts/chain.py`, `worker/chain_worker.py` and `modules/chain/` run silver sources in parallel, then gold, then training. The laptop prepares the requests; it can disconnect after the chain starts. |
+| Gold | `worker/gold_worker.py` stages accepted silver versions and runs `a2.pipelines.gold`. Current features are specific to sit-to-stand; the new exercises are skipped. |
+| Training | `worker/training_worker.py` invokes `form-analysis-model/form_analysis/training.py`, verifies by retraining from pinned inputs, and gates against a prior accepted model. It accepts only `sit_to_stand` and the `form` feature set. |
+| App promotion | `workflow promote` downloads a registered model to `form-analysis-model/artifacts/<name>/` with pinned checksums and provenance. Deployment of the app remains separate. |
+
+The cloud training worker still accepts only sit-to-stand. Training these exercises
+needs exercise-specific models and reviewed labels/hold boundaries where absent;
+balance trials must not become supervised examples by assigning cohort labels.
 
 ## Attempts and publication
 

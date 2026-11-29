@@ -9,9 +9,11 @@ from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pyarrow.parquet as pq
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from a2.pipelines import kinecal
-from a2.pipelines.adapters.kinecal import KINECALMapper, KINECT_V2_JOINTS
+from a2.pipelines.adapters.kinecal import EXERCISE_MOVEMENTS, KINECALMapper, KINECT_V2_JOINTS
 from a2.pipelines.shared.features import compute_rep_features
 from a2.pipelines.shared.splits import assign_splits
 from a2.pipelines.shared.validation import validate_rep_annotations
@@ -134,6 +136,34 @@ class KINECALMapperTests(unittest.TestCase):
 
 
 class KINECALValidationTests(unittest.TestCase):
+    def test_balance_selection_retains_clocks_and_offsets_without_invented_labels(self):
+        for exercise, movement in EXERCISE_MOVEMENTS.items():
+            if exercise == "sit_to_stand":
+                continue
+            with self.subTest(exercise=exercise), tempfile.TemporaryDirectory() as tmp:
+                write_kinecal(tmp, {"40": "NF"})
+                skel = Path(tmp) / "kinecal/40" / f"40_{movement}" / "skel"
+                skel.mkdir(parents=True)
+                for offset in (0, 37, 81):
+                    (skel / f"{START_CLOCK_MS + offset}.txt").write_text(skeleton(175))
+                paths = kinecal.clean(tmp, Path(tmp) / "silver", exercise=exercise)
+                recordings = pq.read_table(paths["recordings"]).to_pylist()
+                frames = pq.read_table(paths["pose_frames"]).to_pylist()
+                reps = pq.read_table(paths["rep_annotations"])
+                self.assertEqual(len(recordings), 1)
+                self.assertEqual(recordings[0]["exercise_id"], exercise)
+                self.assertEqual(recordings[0]["recording_id"], f"kinecal:40:{movement.lower()}")
+                self.assertEqual(recordings[0]["source_dataset"], f"kinecal_{exercise}")
+                self.assertEqual([f["timestamp_ms"] for f in frames], [0, 37, 81])
+                self.assertTrue(all(f["hip_world_offset"] is not None for f in frames))
+                self.assertEqual(reps.num_rows, 0)
+                self.assertEqual(reps.schema.metadata[b"segmentation"], b"none")
+                self.assertIn(b"unlabelled", reps.schema.metadata[b"label_policy"])
+
+    def test_unknown_exercise_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "exercise_id"):
+            KINECALMapper(".", exercise_id="unknown")
+
     def test_bad_frame_line_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             write_kinecal(tmp, {"2": "HA"})
@@ -195,6 +225,14 @@ class SharedSingleClassSplitTests(unittest.TestCase):
 
 
 class DownloadTests(unittest.TestCase):
+    def test_balance_download_selects_only_requested_skeletons(self):
+        root = "kinecal/1.0.3/kinecal/40/"
+        frame = root + "40_Unilateral-Stance-Eyes-Open/skel/123.txt"
+        with patch.object(kinecal, "list_keys", side_effect=[([], [root]), ([frame, frame + ".bin"], [])]) as listing:
+            self.assertEqual(kinecal.skeleton_keys("single_leg_balance"),
+                             ["kinecal/1.0.3/register.csv", frame])
+        self.assertEqual(listing.call_args.args[0], root + "40_Unilateral-Stance-Eyes-Open/skel/")
+
     def test_sts_keys_keep_register_and_skeleton_frames_only(self):
         listings = {
             "kinecal/1.0.3/kinecal/": ([], ["kinecal/1.0.3/kinecal/2/", "kinecal/1.0.3/kinecal/40/"]),

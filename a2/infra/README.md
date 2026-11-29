@@ -7,6 +7,11 @@ clinical (UI-PRMD) and YouTube bronze → silver, silver → gold, webcam sessio
 session gold, and model training with its evaluation gate. Web-app hosting, user
 login, databases and model serving are outside this scope.
 
+The new exercise route also persists selected KINECAL balance and UI-PRMD leg-raise
+sources in bronze and runs silver followed by a separate measurement gold workflow.
+See [new exercise ingestion](WORKFLOW.md#new-exercise-ingestion-status) for commands,
+the nullable-label/trial feature contract and the boundary before model training.
+
 | Document | Contents |
 |---|---|
 | This README | Architecture, layout, environments, quickstart, and tests |
