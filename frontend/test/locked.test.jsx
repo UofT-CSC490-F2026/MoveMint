@@ -30,8 +30,8 @@ const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
 
 describe("Today with locked exercises", () => {
   it("a new patient: everything waits for the care team, nothing to start, no count", async () => {
-    realBackend([item(1, "calf_raise", "locked"), item(2, "sit_to_stand", "locked"),
-      item(3, "one_leg_stand", "locked", { seconds: 10 })]);
+    realBackend([item(1, "arm_abduction", "locked"), item(2, "sit_to_stand", "locked"),
+      item(3, "side_leg_raise", "locked", { seconds: 10 })]);
     await start("/");
     await h1(/Ruth/);
     expect(await screen.findByText("Your care team will show you these exercises first", {}, T)).toBeInTheDocument();
@@ -41,17 +41,17 @@ describe("Today with locked exercises", () => {
   });
 
   it("some ready, some locked: start the next ready one, and say which are waiting", async () => {
-    realBackend([item(1, "calf_raise", "next"), item(2, "sit_to_stand", "locked"),
-      item(3, "one_leg_stand", "later", { seconds: 10 })]);
+    realBackend([item(1, "arm_abduction", "next"), item(2, "sit_to_stand", "locked"),
+      item(3, "side_leg_raise", "later", { seconds: 10 })]);
     await start("/");
-    expect(await screen.findByRole("link", { name: "Start: Calf raises" }, T)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Start: Arm raises to the side" }, T)).toBeInTheDocument();
     expect(screen.getByText(/Sit to stand is not ready yet/)).toBeInTheDocument();
     expect(screen.getAllByText("2")[0]).toBeInTheDocument(); // "2 exercises today": the locked one isn't counted
     expect(screen.getAllByText("exercises today")[0]).toBeInTheDocument();
   });
 
   it("everything ready is done: well done, without claiming every exercise", async () => {
-    realBackend([item(1, "calf_raise", "done"), item(2, "sit_to_stand", "locked")]);
+    realBackend([item(1, "arm_abduction", "done"), item(2, "sit_to_stand", "locked")]);
     await start("/");
     expect(await screen.findByText(/You finished everything you can do today/, {}, T)).toBeInTheDocument();
     expect(screen.getAllByText("of 1 done")[0]).toBeInTheDocument();
@@ -60,7 +60,7 @@ describe("Today with locked exercises", () => {
 
 describe("starting a locked exercise anyway", () => {
   it("opened directly: says the care team will show it first, with no safety check", async () => {
-    realBackend([item(1, "calf_raise", "next"), item(2, "sit_to_stand", "locked")]);
+    realBackend([item(1, "arm_abduction", "next"), item(2, "sit_to_stand", "locked")]);
     await start("/session/sit_to_stand");
     expect(await h1("Your care team will show you this one first")).toBeInTheDocument();
     expect(screen.getByText(/Sit to stand isn’t ready to do at home yet/)).toBeInTheDocument();
@@ -69,11 +69,11 @@ describe("starting a locked exercise anyway", () => {
 
   it("if the server refuses the result, the same screen shows instead of an error", async () => {
     // Today said it was ready, but the clinician's baseline was replaced meanwhile.
-    realBackend([item(41, "calf_raise", "next")], {
+    realBackend([item(41, "arm_abduction", "next")], {
       "POST /api/results": [403, { error: "Your care team will show you this exercise first.", code: "needs_baseline" }],
     });
     const user = userEvent.setup();
-    await start("/session/calf_raise");
+    await start("/session/arm_abduction");
     await screen.findAllByRole("checkbox", {}, T);
     for (const box of screen.getAllByRole("checkbox")) await user.click(box);
     await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));

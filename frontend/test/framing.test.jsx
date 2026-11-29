@@ -25,10 +25,11 @@ function placed({ hipX = 0.5, nose = 0.15, ankles = 0.85, hidden = [], tilt = 0,
 const code = (options) => checkFraming(placed(options)).code;
 
 describe("where to stand", () => {
-  it("is fine anywhere left to right while the whole body is in view", () => {
-    for (const hipX of [0.15, 0.3, 0.5, 0.7, 0.85]) expect(code({ hipX })).toBe("ok");
-    expect(code({ hipX: 0.06 })).toBe("left"); // the camera's left is the patient's right, so: step left
-    expect(code({ hipX: 0.94 })).toBe("right");
+  it("asks for the middle of the picture, clear of the corner cards", () => {
+    for (const hipX of [0.36, 0.5, 0.64]) expect(code({ hipX })).toBe("ok");
+    for (const hipX of [0.06, 0.2, 0.3]) expect(code({ hipX })).toBe("left"); // the camera's left is the patient's right, so: step left
+    for (const hipX of [0.7, 0.8, 0.94]) expect(code({ hipX })).toBe("right");
+    expect(checkFraming(placed({ hipX: 0.25 })).message).toBe("Take a small step to your left, to the middle");
   });
 
   it("gives one instruction at a time", () => {
@@ -114,9 +115,9 @@ describe("finding the spot", () => {
   it("waits until they have stopped walking in, then moves on by itself", () => {
     const { feed, onReady } = setup();
     feed(3000, (ms) => pose({ size: 0.7 + ms / 8500 })); // about one step closer every second
-    expect(screen.queryByText("I can see you. Get ready…")).not.toBeInTheDocument();
+    expect(screen.queryByText("I can see you. Starting in")).not.toBeInTheDocument();
     feed(1700, () => pose());
-    expect(screen.getByText("I can see you. Get ready…")).toBeInTheDocument();
+    expect(screen.getByText("I can see you. Starting in")).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(3000));
     expect(onReady).toHaveBeenCalledTimes(1);
   });

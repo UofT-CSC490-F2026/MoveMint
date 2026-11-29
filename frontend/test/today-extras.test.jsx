@@ -25,10 +25,10 @@ describe("your plan has changed", () => {
     const { unmount } = await show("/", "mock-margaret");
     const notice = await screen.findByRole("region", { name: "Your plan has changed" }, T);
     expect(notice).toHaveTextContent("Lee, your clinician, updated your exercises. The new plan started today.");
-    // Calf raises are on another day now: not in today's list.
+    // Arm raises to the side are on another day now: not in today's list.
     const route = screen.getByRole("list", { name: "Today's exercises" });
     expect(within(route).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      expect.stringContaining("Sit to stand"), expect.stringContaining("One leg stand")]);
+      expect.stringContaining("Sit to stand"), expect.stringContaining("Side leg raises")]);
     await user.click(within(notice).getByRole("button", { name: "Got it" }));
     expect(screen.queryByRole("region", { name: "Your plan has changed" })).toBeNull();
     unmount();
@@ -69,11 +69,11 @@ describe("mock Today follows days of the week", () => {
     window.history.replaceState({}, "", "/?state=planChanged");
     const { getToday, saveExerciseResult } = await import("../src/api/index.js");
     const today = await getToday();
-    expect(today.plan.map((item) => [item.exerciseId, item.status])).toEqual([["sit_to_stand", "next"], ["one_leg_stand", "later"]]);
+    expect(today.plan.map((item) => [item.exerciseId, item.status])).toEqual([["sit_to_stand", "next"], ["side_leg_raise", "later"]]);
     window.history.replaceState({}, "", "/");
     const after = await saveExerciseResult({ exerciseId: "sit_to_stand", planIndex: 0, kind: "reps", mode: "manual",
       sides: [{ side: null, reps: 10, seconds: 0 }] });
-    expect(after.plan.map((item) => [item.exerciseId, item.status])).toEqual([["sit_to_stand", "done"], ["one_leg_stand", "next"]]);
+    expect(after.plan.map((item) => [item.exerciseId, item.status])).toEqual([["sit_to_stand", "done"], ["side_leg_raise", "next"]]);
   });
 });
 

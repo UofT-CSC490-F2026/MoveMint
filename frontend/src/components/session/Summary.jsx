@@ -90,10 +90,74 @@ function Achievement({ result, onAdjust }) {
 }
 
 /**
+ * Stopped before anything was counted. Nothing is saved. A calm, full screen: the exercise's picture,
+ * plain reassurance, and the three things they might want next — go back to Today (the one primary
+ * action), try again now, or say they feel unwell.
+ */
+function NothingDone({ exercise, message, headingRef, details, onLeave, onTryAgain, onUnwell }) {
+  return (
+    <section aria-labelledby="summary-heading" className="flex max-w-4xl flex-col gap-8">
+      <p className="text-body text-ink-soft">{[exercise.name, details].filter(Boolean).join(" · ")}</p>
+
+      <div className="flex flex-col items-start gap-6 rounded-control border-4 border-mint bg-mint-pale p-6 sm:flex-row sm:items-center sm:gap-8 md:p-8">
+        <span className="flex size-32 shrink-0 items-center justify-center rounded-full bg-ground md:size-40">
+          <Pictogram name={exercise.pictogram} className="size-20 text-mint md:size-28" />
+        </span>
+        <header>
+          <h1
+            id="summary-heading"
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-display font-bold tracking-[-0.02em] text-mint outline-none"
+          >
+            That’s OK
+          </h1>
+          <p className="mt-2 text-lead [text-wrap:pretty]">{message}</p>
+        </header>
+      </div>
+
+      <ul className="flex flex-col gap-4">
+        {[
+          "Stopping when you need to is the right thing to do.",
+          "Nothing was counted, so nothing is saved.",
+          `${exercise.name} is still on your plan for today.`,
+        ].map((line) => (
+          <li key={line} className="flex items-start gap-4 text-lead [text-wrap:pretty]">
+            <CheckIcon className="mt-0.5 size-8 shrink-0 text-mint" />
+            <span>{line}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">
+        <Button size="hero" onClick={onLeave} className="justify-between! self-stretch sm:min-w-[24rem]">
+          <span>Back to Today</span>
+          <ArrowIcon className="size-10 shrink-0" />
+        </Button>
+        {onTryAgain && (
+          <Button variant="secondary" onClick={onTryAgain} className="self-stretch sm:self-auto">
+            Try again now
+          </Button>
+        )}
+      </div>
+
+      {onUnwell && (
+        <div className="flex flex-col gap-3 border-t-4 border-ground-deep pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-lead font-bold">Did you stop because you feel unwell?</p>
+          <Button variant="secondary" onClick={onUnwell} className="self-stretch sm:self-auto">
+            I feel unwell
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
  * The end of a session: what they did, in big plain numbers, and "How did that feel?" for the
  * clinician. Saving marks today's stop done and returns to Today, where the new segment draws in.
  */
-export default function Summary({ exercise, result: counted, stepLabel, onSave, onLeave }) {
+export default function Summary({ exercise, result: counted, stepLabel, onSave, onLeave, onTryAgain, onUnwell }) {
   // What they did, with any correction they make here (− and +). Saved as corrected.
   const [result, setResult] = useState(counted);
   const [fixed, setFixed] = useState(false);
@@ -115,6 +179,20 @@ export default function Summary({ exercise, result: counted, stepLabel, onSave, 
     speak(did ? `${headline}. How did that feel?` : `${headline}. ${message}`);
     return stopSpeaking;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the summary appears
+
+  if (!did) {
+    return (
+      <NothingDone
+        exercise={exercise}
+        message={message}
+        headingRef={headingRef}
+        details={stepLabel}
+        onLeave={onLeave}
+        onTryAgain={onTryAgain}
+        onUnwell={onUnwell}
+      />
+    );
+  }
 
   const save = async () => {
     setSaving("saving");
@@ -143,63 +221,58 @@ export default function Summary({ exercise, result: counted, stepLabel, onSave, 
               minutesBetween(result.startedAt, result.endedAt)].filter(Boolean).join(" · ")}
           </p>
         </header>
-        {did && (
-          <div className="flex flex-col gap-2">
-            <Achievement
-              result={result}
-              onAdjust={
-                result.kind === "reps"
-                  ? (side, delta) => {
-                      setResult((current) => adjustCount(current, side, delta));
-                      setFixed(true);
-                    }
-                  : null
-              }
-            />
-            {result.kind === "reps" && (
-              <p aria-live="polite" className="text-body text-ink-soft">
-                {fixed ? "Count corrected. It is saved when you press Save." : "Wrong count? Use − and + to fix it."}
-              </p>
-            )}
-          </div>
-        )}
-        {!did && <Pictogram name={exercise.pictogram} className="size-24 text-mint" />}
+        <div className="flex flex-col gap-2">
+          <Achievement
+            result={result}
+            onAdjust={
+              result.kind === "reps"
+                ? (side, delta) => {
+                    setResult((current) => adjustCount(current, side, delta));
+                    setFixed(true);
+                  }
+                : null
+            }
+          />
+          {result.kind === "reps" && (
+            <p aria-live="polite" className="text-body text-ink-soft">
+              {fixed ? "Count corrected. It is saved when you press Save." : "Wrong count? Use − and + to fix it."}
+            </p>
+          )}
+        </div>
       </div>
 
-      {did && (
-        <fieldset>
-          <legend className="text-title font-bold">How did that feel?</legend>
-          <p className="mt-1 text-body text-ink-soft">Your clinician uses this to adjust your plan.</p>
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            {FEELINGS.map(({ id, label, Icon }) => {
-              const chosen = feeling === id;
-              return (
-                <label
-                  key={id}
-                  className={[
-                    "relative flex min-h-24 cursor-pointer items-center gap-4 rounded-control border-4 px-5 py-3",
-                    "transition-[background-color] duration-150",
-                    "has-[input:focus-visible]:outline-4 has-[input:focus-visible]:outline-offset-4 has-[input:focus-visible]:outline-ink",
-                    chosen ? "border-mint bg-mint text-ground" : "border-ink bg-ground text-ink hover:bg-ground-deep",
-                  ].join(" ")}
-                >
-                  <input
-                    type="radio"
-                    name="feeling"
-                    value={id}
-                    checked={chosen}
-                    onChange={() => setFeeling(id)}
-                    className="sr-only"
-                  />
-                  <Icon className="size-14 shrink-0" />
-                  <span className="flex-1 text-title font-bold">{label}</span>
-                  {chosen && <CheckIcon className="size-9 shrink-0" />}
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-      )}
+      <fieldset>
+        <legend className="text-title font-bold">How did that feel?</legend>
+        <p className="mt-1 text-body text-ink-soft">Your clinician uses this to adjust your plan.</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          {FEELINGS.map(({ id, label, Icon }) => {
+            const chosen = feeling === id;
+            return (
+              <label
+                key={id}
+                className={[
+                  "relative flex min-h-24 cursor-pointer items-center gap-4 rounded-control border-4 px-5 py-3",
+                  "transition-[background-color] duration-150",
+                  "has-[input:focus-visible]:outline-4 has-[input:focus-visible]:outline-offset-4 has-[input:focus-visible]:outline-ink",
+                  chosen ? "border-mint bg-mint text-ground" : "border-ink bg-ground text-ink hover:bg-ground-deep",
+                ].join(" ")}
+              >
+                <input
+                  type="radio"
+                  name="feeling"
+                  value={id}
+                  checked={chosen}
+                  onChange={() => setFeeling(id)}
+                  className="sr-only"
+                />
+                <Icon className="size-14 shrink-0" />
+                <span className="flex-1 text-title font-bold">{label}</span>
+                {chosen && <CheckIcon className="size-9 shrink-0" />}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
 
       <div className="flex flex-col gap-3">
         {saving === "error" && (
@@ -207,24 +280,17 @@ export default function Summary({ exercise, result: counted, stepLabel, onSave, 
             We could not save this. Check that your internet is on, then try again.
           </p>
         )}
-        {did ? (
-          <Button
-            size="hero"
-            onClick={save}
-            disabled={saving === "saving"}
-            className="justify-between! self-stretch sm:self-start sm:min-w-[26rem]"
-          >
-            <span aria-live="polite">
-              {saving === "saving" ? "Saving…" : saving === "error" ? "Try again" : "Save and go to Today"}
-            </span>
-            <ArrowIcon className="size-10 shrink-0" />
-          </Button>
-        ) : (
-          <Button size="hero" onClick={onLeave} className="justify-between! self-stretch sm:self-start sm:min-w-[26rem]">
-            <span>Back to Today</span>
-            <ArrowIcon className="size-10 shrink-0" />
-          </Button>
-        )}
+        <Button
+          size="hero"
+          onClick={save}
+          disabled={saving === "saving"}
+          className="justify-between! self-stretch sm:self-start sm:min-w-[26rem]"
+        >
+          <span aria-live="polite">
+            {saving === "saving" ? "Saving…" : saving === "error" ? "Try again" : "Save and go to Today"}
+          </span>
+          <ArrowIcon className="size-10 shrink-0" />
+        </Button>
       </div>
     </section>
   );

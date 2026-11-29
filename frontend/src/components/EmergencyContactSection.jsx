@@ -40,7 +40,8 @@ export default function EmergencyContactSection({ editable = true, headingLevel 
         </p>
       )}
       {status === "ready" && contact && (
-        <div className="flex flex-col gap-4 rounded-control border-4 border-mint bg-mint-pale p-6 sm:flex-row sm:items-center sm:justify-between">
+        // flex-1: where the section is stretched (Help, beside the unwell advice) the card fills it; elsewhere no change.
+        <div className="flex flex-1 flex-col gap-4 rounded-control border-4 border-mint bg-mint-pale p-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-lead font-bold">
               {contact.name}
@@ -55,7 +56,9 @@ export default function EmergencyContactSection({ editable = true, headingLevel 
             <p className="text-body text-ink-soft">
               {contact.textWhenUnwell
                 ? "We text them if you press “I feel unwell”."
-                : "We don’t text them. You can change this."}
+                : editable
+                  ? "They won’t get a text if you press “I feel unwell”. To change this, press Change."
+                  : "They won’t get a text if you press “I feel unwell”. You can change this in Settings."}
             </p>
           </div>
           {editable && (

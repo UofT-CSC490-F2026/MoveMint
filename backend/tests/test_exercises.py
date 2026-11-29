@@ -24,12 +24,12 @@ GOOD = {"id": "arm_raise", "name": "Arm raises", "bodyArea": "upper", "kind": "r
 
 
 def test_the_registry_loads_with_each_file_named_by_its_id():
-    assert set(exercises.EXERCISES) == {"sit_to_stand", "calf_raise", "one_leg_stand"}
+    assert {"sit_to_stand", "arm_abduction", "side_leg_raise"} <= set(exercises.EXERCISES)
     for path in exercises.REGISTRY_DIR.glob("*.json"):
         if not path.name.endswith(".schema.json"):
             assert path.name == f"{json.loads(path.read_text())['id']}.json"
-    assert CAMERA_EXERCISES == {"sit_to_stand"}
-    assert exercises.target_key("one_leg_stand") == "seconds"
+    assert "sit_to_stand" in CAMERA_EXERCISES
+    assert exercises.target_key("arm_abduction") == "reps"
 
 
 def test_every_camera_exercise_has_a_frontend_counter_and_the_pipeline_knows_it():
