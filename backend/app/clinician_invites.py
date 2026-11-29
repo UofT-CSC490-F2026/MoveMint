@@ -10,7 +10,8 @@ Someone signed in who has no MoveMint account yet (backend: not_registered):
   GET  /api/me/clinician-invite           the invitation for their verified email, or null
   POST /api/me/clinician-invite/accept    become a clinician in that clinic
 
-The emailed link opens the normal sign-in page and carries nothing: the invite is found by the verified
+The emailed link (APP_URL/clinician-invite) opens a page where they sign in or create their account with
+that address, and carries nothing: the invite is found by the verified
 email in the ID token (X-Id-Token), so a forwarded email is no use to anyone else. People sign up
 themselves, as patients do; there is no Cognito console step.
 
@@ -86,7 +87,7 @@ def invite_view(row, inviter=None):
 
 def invite_message(row, clinic, inviter, base_url):
     """(subject, text, html). Who invited them, to which clinic, and how to accept."""
-    link = f"{base_url}/sign-in"
+    link = f"{base_url}/clinician-invite"
     until = _day(row.expires_at, (inviter.timezone if inviter else None) or DEFAULT_TIMEZONE)
     as_what = "as a head of the clinic" if row.role == "head" else "as a clinician"
     if inviter is not None:

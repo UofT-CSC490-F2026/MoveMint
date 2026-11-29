@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ApiError, deleteMyAccount, getMe, setSignedOutHandler, signUpPatient } from "../api/index.js";
+import { ApiError, acceptClinicianInvite, deleteMyAccount, getMe, getMyClinic, getMyClinicianInvite, setSignedOutHandler,
+  signUpPatient } from "../api/index.js";
 import { provider } from "./providers.js";
 import { adoptAccountDisplay } from "../lib/display.js";
 import { hasTokens } from "./tokens.js";
@@ -10,7 +11,9 @@ import { hasTokens } from "./tokens.js";
  *   loading    checking a saved sign-in on startup
  *   signedOut  show Welcome / Sign in / Join
  *   needsCode  has an account but hasn't entered their care team's code yet (backend: not_registered)
- *   signedIn   user = { id, role, firstName }
+ *   needsInviteAccept  has a sign-in but no account, and a clinic invited their email: invite = what it says
+ *   noClinic   a clinician no longer in any clinic (removed): user is set, but they can reach nothing
+ *   signedIn   user = { id, role, firstName, clinic } (clinic: { id, name, myRole }, clinicians only)
  *   offline    couldn't reach MoveMint to check; offer "Try again"
  * notice: a plain message for the Welcome screen after being signed out ("Your session ended...").
  */
@@ -26,7 +29,7 @@ export const NOTICES = {
 const toUser = (me) => ({ id: me.id, role: me.role, firstName: me.first_name });
 
 export function AuthProvider({ children }) {
-  const [state, setState] = useState({ status: "loading", user: null, notice: null });
+  const [state, setState] = useState({ status: "loading", user: null, notice: null, invite: null });
   const statusRef = useRef("loading");
   statusRef.current = state.status;
 
@@ -52,12 +55,29 @@ export function AuthProvider({ children }) {
     try {
       const me = await getMe();
       adoptAccountDisplay(me.display); // text size and colours follow the person
-      setState({ status: "signedIn", user: toUser(me), notice: null });
+      const user = toUser(me);
+      if (user.role === "clinician") {
+        try {
+          user.clinic = await getMyClinic();
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "no_clinic") {
+            setState({ status: "noClinic", user, notice: null, invite: null });
+            return "noClinic";
+          }
+          // Only the Team page and its nav need it; every clinician endpoint still checks the clinic itself.
+          user.clinic = null;
+        }
+      }
+      setState({ status: "signedIn", user, notice: null, invite: null });
       return "signedIn";
     } catch (error) {
       if (error instanceof ApiError && error.code === "not_registered") {
-        setState({ status: "needsCode", user: null, notice: null });
-        return "needsCode";
+        // A clinic's invitation to this email comes first: a clinician never needs a patient's code.
+        const found = await getMyClinicianInvite().catch(() => null);
+        const invite = found?.clinicName ? found : null;
+        const status = invite ? "needsInviteAccept" : "needsCode";
+        setState({ status, user: null, notice: null, invite });
+        return status;
       }
       if (error instanceof ApiError && error.status === 401) {
         signedOut(error.code === "expired" ? NOTICES.expired : null);
@@ -114,6 +134,11 @@ export function AuthProvider({ children }) {
         return check();
       },
       resendCode: (details) => provider.resendCode(details),
+      /** Accept the clinic's invitation (status needsInviteAccept). Throws ApiError (invite_expired...). */
+      async acceptInvite() {
+        await acceptClinicianInvite();
+        return check();
+      },
       /** Redeem the care team's code. Throws ApiError (invalid_code, code_used, code_expired...). */
       async finishSignUp(details) {
         try {

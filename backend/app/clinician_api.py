@@ -27,13 +27,13 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import Field, field_validator, model_validator
 from sqlalchemy import func, select
 
-from .access import access_for, patient_for, visible_patients
+from .access import access_for, main_clinician_id, patient_for, visible_patients
 from .audit import record
 from .baselines import baselines_overview, current_baselines
 from .birth_year import age
 from .deps import ApiError, get_db, require_clinician
 from .exercises import EXERCISES, target_key
-from .models import (DAYS, MAX_REST_SECONDS, MAX_SETS, Alert, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
+from .models import (DAYS, MAX_REST_SECONDS, MAX_SETS, Alert, CareTeamMember, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
                      User)
 from .notify import alert_view
 from . import patient_api
@@ -193,6 +193,8 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
     visible = visible_patients(db, clinician)
     rows = db.execute(select(User, Patient).join(Patient, Patient.user_id == User.id)
                       .where(User.id.in_(visible))).all() if visible else []
+    mains = dict(db.execute(select(CareTeamMember.patient_id, CareTeamMember.clinician_id)
+                            .where(CareTeamMember.patient_id.in_(visible), CareTeamMember.is_main)).all()) if visible else {}
     patients = []
     for user, patient in rows:
         today = now.astimezone(ZoneInfo(patient.timezone)).date()
@@ -223,6 +225,7 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
             "joinedAt": as_utc(user.created_at),
             # full / view on their care team, or head (sees them as head of the clinic, not on the team).
             "myAccess": visible[user.id],
+            "mainClinicianId": str(mains[user.id]) if user.id in mains else None,
         })
 
     def order(entry):
@@ -286,6 +289,8 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
             i.exercise_id for i in [*current, *upcoming]))),
         # What the viewer may do (access.py): full, view (read and add notes), or head (not on the care team).
         "myAccess": access_for(db, clinician, user.id),
+        # Who gets their unwell emails, and the only one who can hand them over (lifecycle.py transfer).
+        "mainClinician": person(db.get(User, main) if (main := main_clinician_id(db, user.id)) else None),
     }
 
 

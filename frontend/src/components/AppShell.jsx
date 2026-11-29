@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { HelpIcon, PeopleIcon, ProgressIcon, SettingsIcon, TicketIcon, TodayIcon } from "./Icons.jsx";
+import { HelpIcon, PeopleIcon, ProgressIcon, SettingsIcon, TeamIcon, TicketIcon, TodayIcon } from "./Icons.jsx";
 import Logo from "./Logo.jsx";
 import SignOutConfirm from "./SignOutConfirm.jsx";
 
@@ -19,6 +19,8 @@ const NAVS = {
     { to: "/help", label: "Help", Icon: HelpIcon },
   ],
 };
+// Heads of a clinic also manage its team.
+NAVS.head = [...NAVS.clinician.slice(0, 2), { to: "/clinician/team", label: "Team", Icon: TeamIcon }, ...NAVS.clinician.slice(2)];
 
 function Wordmark({ compact = false }) {
   return (
@@ -60,7 +62,7 @@ function TopNav({ items, compact = false }) {
   );
 }
 
-/** Phones and tablets: the same destinations as a fixed bottom bar. */
+/** Phones and tablets: the same destinations as a fixed bottom bar (five for heads: Team too). */
 function BottomNav({ items }) {
   return (
     // On short screens (e.g. 200% zoom on a laptop) the bar joins the page flow so it never covers half the view.
@@ -68,7 +70,7 @@ function BottomNav({ items }) {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-10 border-t-2 border-ink/15 bg-ground lg:hidden print:hidden [@media(max-height:540px)]:static"
     >
-      <ul className="grid h-24 grid-cols-4">
+      <ul className="grid h-24" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map(({ to, label, Icon, end }) => (
           <li key={to} className="flex">
             <NavLink
@@ -132,14 +134,14 @@ export function useFullScreenLayout() {
 }
 
 /**
- * nav = "patient" | "clinician" | false. false (signed out): the header shows only the logo and Help.
+ * nav = "patient" | "clinician" | "head" | false. false (signed out): the header shows only the logo and Help.
  * The header and nav never print (the referral-code handout prints on its own).
  */
 export default function AppShell({ children, nav = "patient" }) {
   const items = nav ? NAVS[nav] : null;
   const [fullScreen, setFullScreen] = useState(false);
   // Clinicians triage tables on desktops: a wider page and a compact header. Patients keep the large one.
-  const clinician = nav === "clinician";
+  const clinician = nav === "clinician" || nav === "head";
   const width = clinician ? "max-w-7xl" : "max-w-6xl";
   return (
     <FullScreenContext.Provider value={setFullScreen}>

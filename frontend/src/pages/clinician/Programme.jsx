@@ -13,7 +13,7 @@ const STATUS_WORDS = {
  * Where the patient is in the programme, and the actions that change it: pause / resume / discharge,
  * and moving them to another clinician. Each asks first; pausing and discharging take an optional reason.
  */
-export default function Programme({ patient, onChanged }) {
+export default function Programme({ patient, onChanged, canEdit = true, canHandOver = true }) {
   const navigate = useNavigate();
   const [asking, setAsking] = useState(null); // pause | discharge | resume | transfer
   const [reason, setReason] = useState("");
@@ -80,10 +80,11 @@ export default function Programme({ patient, onChanged }) {
       </p>
       {!asking && (
         <div className="flex flex-wrap gap-2">
-          {status === "active" && <SmallButton onClick={() => ask("pause")}>Pause programme</SmallButton>}
-          {status !== "active" && <SmallButton onClick={() => ask("resume")}>Resume programme</SmallButton>}
-          {status !== "discharged" && <SmallButton onClick={() => ask("discharge")}>Discharge</SmallButton>}
-          <SmallButton onClick={() => ask("transfer")}>Move to another clinician</SmallButton>
+          {status === "active" && <SmallButton onClick={() => ask("pause")} disabled={!canEdit}>Pause programme</SmallButton>}
+          {status !== "active" && <SmallButton onClick={() => ask("resume")} disabled={!canEdit}>Resume programme</SmallButton>}
+          {status !== "discharged" && <SmallButton onClick={() => ask("discharge")} disabled={!canEdit}>Discharge</SmallButton>}
+          {/* Only the main clinician hands a patient over; heads change care teams in the Care team panel. */}
+          {canHandOver && <SmallButton onClick={() => ask("transfer")}>Move to another clinician</SmallButton>}
         </div>
       )}
       {asking && (

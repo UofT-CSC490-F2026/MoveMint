@@ -164,7 +164,7 @@ describe("mock mode", () => {
     const user = userEvent.setup();
     await start();
     await signIn(user, "lee@example.com");
-    expect(await heading("Your patients")).toBeInTheDocument();
+    expect(await heading("Your Patients")).toBeInTheDocument();
     const nav = screen.getAllByRole("navigation", { name: "Main" })[0];
     expect(within(nav).getByRole("link", { name: /Referral codes/ })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: /Today/ })).toBeNull();

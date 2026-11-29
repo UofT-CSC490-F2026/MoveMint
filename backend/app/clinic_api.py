@@ -1,5 +1,7 @@
 """The clinic's team and each patient's care team (docs/backend-handover.md, Clinics and care teams).
 
+Patients:
+  GET  /api/me/care-team                        their care team by first name, main clinician first
 Any clinician in the clinic:
   GET  /api/clinic                              {id, name, myRole}
   GET  /api/patients/{id}/care-team             who is on the patient's care team (needs view access)
@@ -29,7 +31,7 @@ from sqlalchemy import func, select, update
 from .access import clinic_of_patient, membership, patient_for, require_head, set_main_clinician
 from .accounts import now
 from .audit import record
-from .deps import ApiError, get_db, require_clinician
+from .deps import ApiError, get_db, require_clinician, require_patient
 from .models import CareTeamMember, Clinic, ClinicMember, ClinicianInvite, Patient, ReferralCode, User
 from .patient_api import CamelModel, as_utc
 
@@ -83,6 +85,12 @@ def care_team_view(db, patient_id):
 
 
 # --------------------------------------------------------------------------------------------- the clinic
+
+@router.get("/me/care-team")
+def my_care_team(user=Depends(require_patient), db=Depends(get_db)):
+    """Who looks after the patient, by first name only: being open about who can see their information."""
+    return [{"firstName": m["firstName"], "isMain": m["isMain"]} for m in care_team_view(db, user.id)]
+
 
 @router.get("/clinic")
 def my_clinic(clinician=Depends(require_clinician), db=Depends(get_db)):

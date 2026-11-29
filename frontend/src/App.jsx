@@ -3,9 +3,11 @@ import { useAuth } from "./auth/AuthContext.jsx";
 import IdleTimeout from "./auth/IdleTimeout.jsx";
 import AppShell from "./components/AppShell.jsx";
 import Button from "./components/Button.jsx";
+import ClinicianInvite from "./pages/ClinicianInvite.jsx";
 import EmergencyContact from "./pages/EmergencyContact.jsx";
 import Help from "./pages/Help.jsx";
 import MyHistory from "./pages/MyHistory.jsx";
+import NoClinic from "./pages/NoClinic.jsx";
 import DeleteAccount from "./pages/DeleteAccount.jsx";
 import Join from "./pages/Join.jsx";
 import Progress from "./pages/Progress.jsx";
@@ -19,6 +21,7 @@ import PatientList from "./pages/clinician/PatientList.jsx";
 import PlanEditor from "./pages/clinician/PlanEditor.jsx";
 import RecordBaseline from "./pages/clinician/RecordBaseline.jsx";
 import ReferralCodes from "./pages/clinician/ReferralCodes.jsx";
+import Team from "./pages/clinician/Team.jsx";
 import Settings from "./pages/Settings.jsx";
 
 /**
@@ -26,13 +29,16 @@ import Settings from "./pages/Settings.jsx";
  * whether to show its page or send the person where they belong. Keeping the list fixed means a page
  * stays mounted when the status changes under it (Join keeps what was typed when the account is made).
  * Help is open to everyone. Settings is for anyone signed in (patients and clinicians see different sections).
+ * A clinic's invitation lands on /clinician-invite, whatever the status (the page decides what to show).
  */
 export default function App() {
   const auth = useAuth();
   const { status, user } = auth;
   const patient = status === "signedIn" && user.role === "patient";
   const clinician = status === "signedIn" && user.role === "clinician";
-  const home = { signedOut: "/welcome", needsCode: "/join", signedIn: clinician ? "/clinician/patients" : "/" }[status];
+  const head = clinician && user.clinic?.myRole === "head";
+  const home = { signedOut: "/welcome", needsCode: "/join", needsInviteAccept: "/clinician-invite", noClinic: "/no-clinic",
+    signedIn: clinician ? "/clinician/patients" : "/" }[status];
 
   const only = (allowed, element) => (allowed.includes(status) ? element : <Navigate to={home} replace />);
   const patientOnly = (element) => (patient ? element : <Navigate to={home} replace />);
@@ -59,7 +65,7 @@ export default function App() {
   }
 
   return (
-    <AppShell nav={patient ? "patient" : clinician ? "clinician" : false}>
+    <AppShell nav={patient ? "patient" : head ? "head" : clinician ? "clinician" : false}>
       <Routes>
         <Route path="/welcome" element={only(["signedOut"], <Welcome />)} />
         <Route path="/sign-in" element={only(["signedOut"], <SignIn />)} />
@@ -67,6 +73,8 @@ export default function App() {
         <Route path="/forgot-password" element={<Navigate to="/sign-in" replace />} />
         {/* Signed-in patients come here only with an emailed invite: joining another clinician. */}
         <Route path="/join" element={patient && hasInvite() ? <Join /> : only(["signedOut", "needsCode"], <Join />)} />
+        <Route path="/clinician-invite" element={<ClinicianInvite />} />
+        <Route path="/no-clinic" element={only(["noClinic"], <NoClinic />)} />
         <Route path="/help" element={<Help />} />
         <Route path="/settings" element={patient || clinician ? <Settings /> : <Navigate to={home} replace />} />
         <Route path="/settings/contact" element={patientOnly(<EmergencyContact />)} />
@@ -84,6 +92,7 @@ export default function App() {
         <Route path="/clinician/patients/:patientId/plan" element={clinicianOnly(<PlanEditor />)} />
         <Route path="/clinician/patients/:patientId/baseline/:exerciseId" element={clinicianOnly(<RecordBaseline />)} />
         <Route path="/clinician/codes" element={clinicianOnly(<ReferralCodes />)} />
+        <Route path="/clinician/team" element={head ? <Team /> : <Navigate to={home} replace />} />
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>
       {status === "signedIn" && <IdleTimeout />}

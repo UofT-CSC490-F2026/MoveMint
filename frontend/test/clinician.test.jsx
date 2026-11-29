@@ -18,7 +18,7 @@ describe("patient list", () => {
   it("most urgent first, flags in words, search and sort", async () => {
     const user = userEvent.setup();
     await start("/");
-    await h1("Your patients");
+    await h1("Your Patients");
     await screen.findByRole("table", {}, T);
     expect(rowNames()).toEqual(["Margaret", "Ruth", "Harold", "Priya", "Walter", "Joan"]);
     expect(screen.getByRole("row", { name: /Ruth/ })).toHaveTextContent("Needs first session");

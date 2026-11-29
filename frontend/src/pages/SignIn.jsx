@@ -30,6 +30,8 @@ export default function SignIn() {
   /** Where to go once signed in (or why not). */
   function after(status) {
     if (status === "needsCode") navigate("/join", { replace: true });
+    else if (status === "needsInviteAccept") navigate("/clinician-invite", { replace: true });
+    else if (status === "noClinic") navigate("/no-clinic", { replace: true });
     // Came from an emailed invite but already had an account: back to it, to join that clinician.
     else if (status === "signedIn" && hasInvite()) navigate("/join", { replace: true });
     else if (status === "signedIn") navigate("/", { replace: true });
@@ -135,6 +137,14 @@ export default function SignIn() {
           .
         </p>
       )}
+
+      <p className="text-lead [text-wrap:pretty]">
+        Invited to join a clinic?{" "}
+        <Link to="/clinician-invite" className="font-bold text-mint underline">
+          Accept your invitation
+        </Link>
+        .
+      </p>
 
       {/* Clinics aren't self-service: we set each one up by hand, so a new clinic writes to us first. */}
       <p className="border-t border-ink/15 pt-6 text-body text-ink-soft [text-wrap:pretty]">

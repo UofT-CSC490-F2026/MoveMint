@@ -87,7 +87,7 @@ describe("Settings groups", () => {
   it("patients: groups in order, listed on the page, with the emergency contact under Safety", async () => {
     await show("/settings", "mock-margaret");
     await h1("Settings");
-    const groups = ["Your exercises", "Safety", "How MoveMint looks", "About you", "Privacy", "Sign out"];
+    const groups = ["Your exercises", "Safety", "How MoveMint looks", "About you", "Your care team", "Privacy", "Sign out"];
     const contents = screen.getByRole("navigation", { name: "On this page" });
     expect(within(contents).getAllByRole("link").map((l) => l.textContent)).toEqual(groups);
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent).slice(1)).toEqual(groups);

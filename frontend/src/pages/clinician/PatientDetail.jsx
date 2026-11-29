@@ -1,6 +1,8 @@
 import { Fragment, useCallback, useEffect, useId, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail, setPatientBirthYear } from "../../api/index.js";
+import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail, joinCareTeam, setPatientBirthYear } from "../../api/index.js";
+import { useAuth } from "../../auth/AuthContext.jsx";
+import CareTeam from "../../components/clinician/CareTeam.jsx";
 import { getExercise } from "../../data/exercises.js";
 import { describeForClinician } from "../../lib/prescription.js";
 import AccessHistory from "./AccessHistory.jsx";
@@ -14,6 +16,7 @@ const exerciseName = (id) => getExercise(id)?.name ?? id;
 const FEELINGS = { easy: "Easy", just_right: "Just right", hard: "Hard" };
 
 export default function PatientDetail() {
+  const auth = useAuth();
   const { patientId } = useParams();
   const location = useLocation();
   const [state, setState] = useState({ status: "loading", data: null });
@@ -39,7 +42,11 @@ export default function PatientDetail() {
   if (state.status !== "ready") return <LoadState status={state.status} what="this patient" onRetry={load} />;
 
   const { patient, reasons, unacknowledgedUnwell, emergencyContact, plan, progress, recentResults, unwellReports, notes = [],
-    planHistory = [], baselines = [] } = state.data;
+    planHistory = [], baselines = [], myAccess = "full", mainClinician = null } = state.data;
+  // What the viewer may do (the server checks it too): full, view (read and add notes), or a head of the
+  // clinic not on the care team (read only, until they join it).
+  const can = { edit: myAccess === "full", note: myAccess !== "head", hand: mainClinician?.id === auth.user.id };
+  const head = auth.user.clinic?.myRole === "head";
   const noteAdded = (note) => setState((s) => ({ ...s, data: { ...s.data, notes: [note, ...(s.data.notes ?? [])] } }));
   const yearSaved = (year) => setState((s) => ({ ...s, data: { ...s.data, patient: { ...s.data.patient, ...year } } }));
 
@@ -75,7 +82,8 @@ export default function PatientDetail() {
   // Introducing an exercise in clinic is something to do now when it blocks today's plan; otherwise it is a record.
   const baselineNeeded = baselines.some((b) => b.status === "needed");
   const baselineSection = baselines.length > 0 && (
-    <Baselines patientId={patient.id} firstName={patient.firstName} baselines={baselines} onApproved={introduced} />
+    <Baselines patientId={patient.id} firstName={patient.firstName} baselines={baselines} onApproved={introduced}
+      canEdit={can.edit} />
   );
 
   // Laid out for triage: who they are and how to reach them, what needs acting on, the numbers at a glance,
@@ -93,7 +101,7 @@ export default function PatientDetail() {
               <Flags reasons={reasons} unacknowledged={unacknowledgedUnwell} />
             </div>
             <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-soft">
-              <BirthYear patient={patient} onSaved={yearSaved} />
+              <BirthYear patient={patient} onSaved={yearSaved} canEdit={can.edit} />
               <span aria-hidden="true">·</span>
               <span>Joined {formatDate(patient.joinedAt)}</span>
               <span aria-hidden="true">·</span>
@@ -108,6 +116,7 @@ export default function PatientDetail() {
           </div>
           <EmergencyContact contact={emergencyContact} />
         </header>
+        {!can.edit && <AccessNote access={myAccess} patient={patient} onJoined={load} />}
         {location.state?.notice && (
           <p role="status" className="rounded-lg border border-mint bg-mint-pale px-4 py-3 font-bold">
             {location.state.notice}
@@ -116,7 +125,7 @@ export default function PatientDetail() {
       </div>
 
       {unwellReports.length > 0 && (
-        <UnwellReports patientId={patient.id} reports={unwellReports} onAcknowledged={acknowledged} />
+        <UnwellReports patientId={patient.id} reports={unwellReports} onAcknowledged={acknowledged} canAcknowledge={can.edit} />
       )}
 
       {baselineNeeded && <div className={CARD}>{baselineSection}</div>}
@@ -172,12 +181,16 @@ export default function PatientDetail() {
             id="plan-heading"
             title={`Plan for today (${formatDay(plan.today)})`}
             action={
-              <Link
-                to={`/clinician/patients/${patient.id}/plan`}
-                className="inline-flex min-h-11 items-center rounded-control bg-mint px-4 font-bold text-ground no-underline hover:bg-mint-deep"
-              >
-                Change plan
-              </Link>
+              can.edit ? (
+                <Link
+                  to={`/clinician/patients/${patient.id}/plan`}
+                  className="inline-flex min-h-11 items-center rounded-control bg-mint px-4 font-bold text-ground no-underline hover:bg-mint-deep"
+                >
+                  Change plan
+                </Link>
+              ) : (
+                <SmallButton variant="primary" disabled>Change plan</SmallButton>
+              )
             }
           >
             <PlanTable items={plan.current} empty="Nothing planned today." />
@@ -190,8 +203,12 @@ export default function PatientDetail() {
             <PlanHistory changes={planHistory} />
           </Panel>
 
-          <Notes patientId={patient.id} firstName={patient.firstName} notes={notes} onAdded={noteAdded} />
+          <Notes patientId={patient.id} firstName={patient.firstName} notes={notes} onAdded={noteAdded} canAdd={can.note} />
         </aside>
+      </div>
+
+      <div className={CARD}>
+        <CareTeam patientId={patient.id} firstName={patient.firstName} head={head} onChanged={load} />
       </div>
 
       {/* Full width, below the plan and notes: one exercise per row, so the charts and tables have room. */}
@@ -208,6 +225,8 @@ export default function PatientDetail() {
           {!baselineNeeded && baselineSection}
           <Programme
             patient={patient}
+            canEdit={can.edit}
+            canHandOver={can.hand}
             onChanged={(status) =>
               setState((s) => ({
                 ...s,
@@ -222,6 +241,36 @@ export default function PatientDetail() {
           <AccessHistory patientId={patient.id} />
         </div>
       </details>
+    </div>
+  );
+}
+
+/** Why the change buttons are off: view-only access, or a head who isn't on the care team (who can join it). */
+function AccessNote({ access, patient, onJoined }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function join() {
+    setBusy(true);
+    setError("");
+    try {
+      await joinCareTeam(patient.id);
+      onJoined();
+    } catch (failure) {
+      setError(failure.message || "Couldn’t add you. Try again.");
+      setBusy(false);
+    }
+  }
+  return (
+    <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink/25 bg-ground-deep px-4 py-3">
+      <p>
+        {access === "view"
+          ? `You have view-only access to ${patient.firstName}: you can read their record and add notes. A head of the clinic can give you full access.`
+          : `You can see ${patient.firstName} as a head of the clinic. To change anything, add yourself to their care team first.`}
+      </p>
+      {access === "head" && (
+        <SmallButton variant="primary" onClick={join} disabled={busy}>{busy ? "Adding…" : "Add me to the care team"}</SmallButton>
+      )}
+      {error && <p role="alert" className="w-full font-bold text-vermilion">{error}</p>}
     </div>
   );
 }
@@ -313,7 +362,7 @@ const HOW = {
  * Introduced in clinic: each plan exercise must be shown to the patient (and, with the camera, recorded as
  * their baseline) before they can do it at home.
  */
-function Baselines({ patientId, firstName, baselines, onApproved }) {
+function Baselines({ patientId, firstName, baselines, onApproved, canEdit = true }) {
   const needed = baselines.filter((b) => b.status === "needed").length;
   return (
     <section aria-labelledby="baselines-heading" className="flex flex-col gap-3">
@@ -328,14 +377,14 @@ function Baselines({ patientId, firstName, baselines, onApproved }) {
       </p>
       <ul className="flex max-w-3xl flex-col divide-y divide-ink/15 border-y border-ink/15">
         {baselines.map((entry) => (
-          <BaselineRow key={entry.exerciseId} patientId={patientId} entry={entry} onApproved={onApproved} />
+          <BaselineRow key={entry.exerciseId} patientId={patientId} entry={entry} onApproved={onApproved} canEdit={canEdit} />
         ))}
       </ul>
     </section>
   );
 }
 
-function BaselineRow({ patientId, entry, onApproved }) {
+function BaselineRow({ patientId, entry, onApproved, canEdit }) {
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -380,7 +429,7 @@ function BaselineRow({ patientId, entry, onApproved }) {
           </p>
           {baseline?.note && <p className="text-ink-soft">“{baseline.note}”</p>}
         </div>
-        {camera ? (
+        {!canEdit ? null : camera ? (
           <Link
             to={`/clinician/patients/${patientId}/baseline/${exerciseId}`}
             className={[
@@ -622,7 +671,7 @@ function PlanTable({ items, empty, showStart }) {
 const NOTE_MAX = 2000;
 
 /** Clinicians' notes, newest first. Add-only, so the record can be trusted. */
-function Notes({ patientId, firstName, notes, onAdded }) {
+function Notes({ patientId, firstName, notes, onAdded, canAdd = true }) {
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -651,7 +700,8 @@ function Notes({ patientId, firstName, notes, onAdded }) {
       <h2 id="notes-heading" className="text-lg font-bold">
         Notes
       </h2>
-      <form onSubmit={save} noValidate className="flex max-w-3xl shrink-0 flex-col gap-2">
+      {!canAdd && <p className="text-sm text-ink-soft">Join {firstName}’s care team to add notes.</p>}
+      {canAdd && <form onSubmit={save} noValidate className="flex max-w-3xl shrink-0 flex-col gap-2">
         <label htmlFor={`${id}-body`} className="text-sm font-bold">
           Add a note about {firstName}
         </label>
@@ -682,7 +732,7 @@ function Notes({ patientId, firstName, notes, onAdded }) {
           </p>
         )}
         <p aria-live="polite" className="text-sm font-bold empty:hidden">{saved}</p>
-      </form>
+      </form>}
       {notes.length === 0 ? (
         <p className="text-ink-soft">No notes yet.</p>
       ) : (
@@ -731,7 +781,7 @@ function PlanHistory({ changes }) {
 }
 
 /** Unwell reports, newest first. Each stays "to acknowledge" until a clinician marks it seen. */
-function UnwellReports({ patientId, reports, onAcknowledged }) {
+function UnwellReports({ patientId, reports, onAcknowledged, canAcknowledge = true }) {
   const [busy, setBusy] = useState(null);
   const [message, setMessage] = useState("");
   const waiting = reports.filter((r) => !r.acknowledgedAt).length;
@@ -777,7 +827,7 @@ function UnwellReports({ patientId, reports, onAcknowledged }) {
             ) : (
               <SmallButton
                 onClick={() => acknowledge(r)}
-                disabled={busy !== null}
+                disabled={busy !== null || !canAcknowledge}
                 aria-label={`Acknowledge the report from ${formatDateTime(r.reportedAt)}`}
               >
                 {busy === r.id ? "Saving…" : "Acknowledge"}
@@ -906,7 +956,7 @@ function DayTable({ days }) {
  * Age from the year of birth ("About 78, born 1948"), with Add or Change: for patients who joined before
  * it was asked, or to fix a mistake. Saved on the patient's record and audit-logged.
  */
-function BirthYear({ patient, onSaved }) {
+function BirthYear({ patient, onSaved, canEdit = true }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -940,11 +990,11 @@ function BirthYear({ patient, onSaved }) {
         ) : (
           <span>Year of birth not given</span>
         )}
-        <button type="button" onClick={() => (setDraft(known ? String(patient.birthYear) : ""), setError(""), setEditing(true))}
+        {canEdit && <button type="button" onClick={() => (setDraft(known ? String(patient.birthYear) : ""), setError(""), setEditing(true))}
           aria-label={known ? `Change ${patient.firstName}’s year of birth` : `Add ${patient.firstName}’s year of birth`}
           className="min-h-6 font-bold text-mint underline underline-offset-4">
           {known ? "Change" : "Add"}
-        </button>
+        </button>}
       </span>
     );
   }

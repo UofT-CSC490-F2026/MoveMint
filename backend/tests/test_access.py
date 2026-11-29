@@ -143,6 +143,8 @@ def test_the_patient_list_is_what_each_person_can_view(world, as_):
     assert listed(world["sam"]) == {"Ada": "view", "Cy": "full"}
     assert listed(world["hana"]) == {"Ada": "head", "Cy": "head"}
     assert listed(world["bo"]) == {}
+    cy = next(p for p in as_(world["hana"]).get("/api/patients").json()["patients"] if p["firstName"] == "Cy")
+    assert cy["mainClinicianId"] == str(world["sam"].id)
 
 
 def test_the_detail_says_what_the_viewer_may_do(world, as_):

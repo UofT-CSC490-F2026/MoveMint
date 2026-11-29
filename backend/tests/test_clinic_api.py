@@ -209,3 +209,14 @@ def test_unwell_alerts_and_their_retries_go_to_the_main_clinician_at_the_time(wo
     app.state.sender = FakeSender()
     ada.post("/api/alerts/unwell", json={"exerciseId": "calf_raise"})
     assert [to for _, to, _, _ in app.state.sender.sent] == ["sam@clinic.example"]
+
+
+def test_patients_see_their_care_team_by_first_name(world, as_):
+    team = as_(world["ada"]).get("/api/me/care-team").json()
+    assert team == [{"firstName": "Lee", "isMain": True}, {"firstName": "Sam", "isMain": False}]
+    assert as_(world["lee"]).get("/api/me/care-team").status_code == 403
+
+
+def test_the_detail_names_the_main_clinician(world, as_):
+    detail = as_(world["sam"]).get(f"/api/patients/{world['ada'].id}").json()
+    assert detail["mainClinician"] == {"id": str(world["lee"].id), "firstName": "Lee"}

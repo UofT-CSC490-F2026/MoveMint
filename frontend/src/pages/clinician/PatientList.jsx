@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../../auth/AuthContext.jsx";
 import { expireReferralCode, listPatients, listReferralCodes, resendInvite } from "../../api/index.js";
 import BulkReminder from "../../components/clinician/BulkReminder.jsx";
 import { Flags, LoadState, SmallButton, When, formatDate, formatDateTime, percent } from "../../components/clinician/common.jsx";
@@ -187,12 +188,14 @@ export default function PatientList() {
             <div className="rounded-control border-2 border-ink/20 p-6">
               <p className="font-bold">No patients yet.</p>
               <p className="mt-1 text-ink-soft">
-                Patients appear here after they sign up with one of your codes. Use “Invite a patient” to email them
-                one, or{" "}
+                Patients appear here after they sign up with one of your codes, or when a head of your clinic adds you to
+                their care team. Use “Invite a patient” to email them a code, or{" "}
                 <Link to="/clinician/codes" className="font-bold text-mint">
                   create a code to print
                 </Link>
+                .
               </p>
+              <NoPatientsYet />
             </div>
           ) : rows.length === 0 ? (
             <div className="rounded-control border-2 border-ink/20 p-6">
@@ -241,6 +244,11 @@ export default function PatientList() {
                         <Link to={`/clinician/patients/${p.id}`} className="whitespace-nowrap text-lg font-bold text-mint">
                           {p.firstName}
                         </Link>
+                        {p.myAccess && p.myAccess !== "full" && (
+                          <span className="mt-1 block w-fit text-sm text-ink-soft">
+                            {p.myAccess === "view" ? "View only" : "Not on care team"}
+                          </span>
+                        )}
                         {p.status && p.status !== "active" && (
                           <span className="mt-1 block w-fit rounded-marker border-2 border-ink px-2 text-sm font-bold">
                             {p.status === "paused" ? "Paused" : "Discharged"}
@@ -469,5 +477,16 @@ function InviteSection({ inviting, invites, onClose, onChange }) {
         </section>
       )}
     </>
+  );
+}
+
+/** For a clinician who isn't a head: who to ask for patients. */
+function NoPatientsYet() {
+  const auth = useAuth();
+  if (auth.user.clinic?.myRole === "head") return null;
+  return (
+    <p className="mt-1 text-ink-soft">
+      New to {auth.user.clinic?.name ?? "the clinic"}? Ask a head of the clinic to add you to a patient’s care team.
+    </p>
   );
 }

@@ -64,7 +64,7 @@ def test_a_head_invites_by_email_with_a_link_that_carries_nothing(head_client, s
     (message,) = sender.sent
     assert message.destination == SAM_EMAIL
     assert message.subject == "Hana invited you to join Test clinic on MoveMint"
-    assert "http://localhost:5173/sign-in " in message.body and "#" not in message.body
+    assert "http://localhost:5173/clinician-invite " in message.body and "#" not in message.body
     assert "sign in with this email address" in message.body
     saved = row(db, body["id"])
     assert saved.email == SAM_EMAIL and saved.delivery == "sent" and saved.sends == 1
