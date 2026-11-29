@@ -50,9 +50,10 @@ def selected_mapper(root, exercise):
             raise ValueError("KINECAL archive contains missing metadata or an unselected movement")
         mapper = KINECALMapper(target, groups=tuple(GROUPS), exercise_id=exercise)
     else:
-        pattern = re.compile(r"(?:correct|incorrect)/Kinect/(?:Positions|Angles)/m06_s\d{2}_e\d{2}_(?:positions|angles)(?:_inc)?\.txt")
+        movement = re.escape(spec["movement"])
+        pattern = re.compile(rf"(?:correct|incorrect)/Kinect/(?:Positions|Angles)/{movement}_s\d{{2}}_e\d{{2}}_(?:positions|angles)(?:_inc)?\.txt")
         if not files or any(not pattern.fullmatch(name) for name in files):
-            raise ValueError("UI-PRMD archive must contain only segmented m06 Kinect pairs")
+            raise ValueError(f"UI-PRMD archive must contain only segmented {spec['movement']} Kinect pairs")
         mapper = UIPRMDMapper(target, segmented=True, source_unit=provenance["source_unit"], exercise_id=exercise)
     yield mapper
 
