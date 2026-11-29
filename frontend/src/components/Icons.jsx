@@ -54,6 +54,26 @@ export function CheckIcon(props) {
   );
 }
 
+export function CalendarIcon(props) {
+  // a page of a wall calendar, with its two rings and one day marked
+  return (
+    <svg {...base} {...props}>
+      <rect x="5" y="7" width="22" height="20" rx="3" />
+      <path d="M5 13h22M11 4v5M21 4v5" />
+      <circle cx="16" cy="20" r="2.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function TrendUpIcon(props) {
+  // a line climbing to the right, with an arrow head: "getting better" (always shown with words)
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 24l8-8 5 5 11-11M20 10h8v8" />
+    </svg>
+  );
+}
+
 export function AlertIcon(props) {
   // a ring with an exclamation mark: "something needs fixing" (always shown with words)
   return (

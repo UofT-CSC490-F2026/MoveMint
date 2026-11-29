@@ -6,7 +6,8 @@ import { AlertIcon, CameraIcon, CheckIcon, RaiseHandIcon } from "../Icons.jsx";
  * whole picture (never cropped), and everything else sits in the four corners, where the body never is:
  * the head is at the top middle and the feet at the bottom middle. Corner cards are solid (never
  * see-through) so they keep their contrast over any room, and they are sized by the window's height, so
- * they read from 2 to 3 metres on any laptop whatever the text-size setting.
+ * they read from 2 to 3 metres on any laptop whatever the text-size setting. Setup asks for the hips near the
+ * middle (lib/framing.js), and captions are kept short (lib/onScreen.js), so the cards stay clear of the body.
  */
 export function FullScreen({ camera, guide = false, good = false, children }) {
   return (
@@ -19,7 +20,7 @@ export function FullScreen({ camera, guide = false, good = false, children }) {
 
 const PLACES = {
   "top-left": "left-4 top-4 max-w-[40%]",
-  "top-right": "right-4 top-4 max-w-[56%]",
+  "top-right": "right-4 top-4 max-w-[32%]", // never wide enough to reach the head, top middle
   "bottom-left": "bottom-4 left-4 max-w-[34%]",
   "bottom-right": "bottom-4 right-4 max-w-[30%]",
 };
@@ -70,7 +71,7 @@ export function StopSign({ onCameraOff }) {
     <Corner at="bottom-right" className="flex flex-col gap-2">
       <p className="flex items-center gap-3 text-[clamp(1.75rem,5.5vh,3.25rem)] font-bold leading-none">
         <RaiseHandIcon className="size-[clamp(3rem,9vh,5.5rem)] shrink-0" />
-        <span aria-hidden="true">To stop</span>
+        <span aria-hidden="true">Raise a hand to stop</span>
         <span className="sr-only">To stop, raise one hand above your head.</span>
       </p>
       <CameraOn />

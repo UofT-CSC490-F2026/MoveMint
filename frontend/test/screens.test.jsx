@@ -77,17 +77,18 @@ describe("progress", () => {
     await h1("My progress");
     const summary = await screen.findByRole("region", { name: "Summary" }, T);
     expect(summary).toHaveTextContent(/of 84 planned exercises done/);
-    const weeks = screen.getAllByRole("list").filter((l) => /^(Week of|The last 7 days)/.test(l.getAttribute("aria-label") ?? ""));
+    expect(screen.getByText("The last 4 weeks")).toBeInTheDocument();
+    const weeks = screen.getAllByRole("list").filter((l) => /^(Week of|This week)/.test(l.getAttribute("aria-label") ?? ""));
     expect(weeks).toHaveLength(4);
-    expect(weeks[0]).toHaveAttribute("aria-label", "The last 7 days"); // this week first
+    expect(weeks[0]).toHaveAttribute("aria-label", "This week"); // this week first
     expect(screen.getByText("Earlier weeks").closest("details")).not.toHaveAttribute("open");
     expect(within(weeks[0]).getAllByRole("listitem")).toHaveLength(7);
     expect(weeks[0]).toHaveTextContent(/all 3 done/);
     expect(screen.getByText("Arm raises to the side")).toBeInTheDocument();
     expect(screen.getByText("Side leg raises")).toBeInTheDocument();
     expect(screen.getByText(/420 repetitions in all/)).toBeInTheDocument();
-    expect(screen.getByText(/Most in one go: 12 times now. When you started \(.+\): 6 times./)).toBeInTheDocument();
-    expect(screen.getByText(/Most in one go: 10 times now. When you started \(.+\): 5 times./)).toBeInTheDocument();
+    expect(screen.getByText(/Most in one go: 6 times when you started \(.+\)\. 12 times now\./)).toBeInTheDocument();
+    expect(screen.getByText(/Most in one go: 5 times when you started \(.+\)\. 10 times now\./)).toBeInTheDocument();
     expect(screen.queryByText(/seconds of holding/)).toBeNull();
   });
 
@@ -110,6 +111,46 @@ describe("progress", () => {
     expect(screen.queryByText("0")).toBeNull();
     expect(calls).toContain("/api/me/progress?days=28");
     expect(screen.getAllByText("Today").length).toBeGreaterThan(0);
+  });
+
+  const realProgress = (days, byExercise = []) => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    const planned = days.reduce((sum, day) => sum + day.planned, 0);
+    const progress = { from: days[0].date, to: days.at(-1).date, timezone: "America/Toronto", days,
+      totals: { planned, done: 0, adherence: 0, activeDays: 0, unwellReports: 0 }, byExercise, lastActivityAt: null };
+    vi.stubGlobal("fetch", vi.fn(async (url) => {
+      const body = url === "/api/me" ? { id: "u", role: "patient", first_name: "Ada" } : url.startsWith("/api/me/progress") ? progress : {};
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+  };
+  const day = (i, planned) => ({ date: new Date(Date.UTC(2026, 9, 27 + i)).toISOString().slice(0, 10), planned, done: 0, extra: 0, unwell: 0 });
+
+  it("real: an account made today shows only today, with no earlier weeks", async () => {
+    realProgress(Array.from({ length: 28 }, (_, i) => day(i, i === 27 ? 3 : 0)));
+    await start("/progress", { signedIn: false });
+    expect(await screen.findByText("You started today", {}, T)).toBeInTheDocument();
+    expect(screen.getByText(/You have 3 exercises planned today/)).toBeInTheDocument();
+    expect(screen.queryByText("Earlier weeks")).toBeNull();
+    expect(screen.queryByText(/Week of/)).toBeNull();
+    expect(within(screen.getByRole("list", { name: "Today" })).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("real: an account made 10 days ago shows 10 days, not 4 weeks", async () => {
+    realProgress(Array.from({ length: 28 }, (_, i) => day(i, i >= 18 ? 3 : 0)));
+    await start("/progress", { signedIn: false });
+    expect(await screen.findByText(/^Since you started on/, {}, T)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "This week" })).getAllByRole("listitem")).toHaveLength(7);
+    const earlier = screen.getAllByRole("list").filter((l) => /^Week of/.test(l.getAttribute("aria-label") ?? ""));
+    expect(earlier).toHaveLength(1);
+    expect(within(earlier[0]).getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("real: no plan yet says so in plain words", async () => {
+    realProgress(Array.from({ length: 28 }, (_, i) => day(i, 0)));
+    await start("/progress", { signedIn: false });
+    expect(await screen.findByText("You do not have any exercises yet.", {}, T)).toBeInTheDocument();
+    expect(screen.queryByText("This week")).toBeNull();
   });
 });
 

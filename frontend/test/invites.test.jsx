@@ -111,7 +111,7 @@ describe("patient opens an invite", () => {
     await user.click(await screen.findByRole("button", { name: "Join" }));
     expect(await screen.findByText(/sent to g•••@example\.com.*You are signed in as margaret@example\.com/, {}, T))
       .toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 });
 

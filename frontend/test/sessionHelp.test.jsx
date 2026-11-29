@@ -115,3 +115,30 @@ describe("session Help popup", () => {
     expect(screen.getByText(/When you carry on, this side starts again/)).toBeInTheDocument();
   });
 });
+
+describe("the Help page from a session", () => {
+  it("goes back to camera setup, not the safety check", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    const plan = { ...PLAN, plan: [{ id: 42, exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 2, status: "next" }] };
+    const routes = { "GET /api/me": [200, { id: "u1", role: "patient", first_name: "Margaret" }], "GET /api/today": [200, plan],
+      "GET /api/me/emergency-contact": [200, CONTACT] };
+    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
+      const [status, body] = routes[`${init.method ?? "GET"} ${url}`] ?? [404, { error: "nope" }];
+      return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    }));
+    const user = userEvent.setup();
+    const { default: App } = await import("../src/App.jsx");
+    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    render(<MemoryRouter initialEntries={["/session/sit_to_stand"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await screen.findAllByRole("checkbox", {}, T);
+    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
+    await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
+    expect(await screen.findByRole("heading", { name: "Next, your camera" }, T)).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("link", { name: "Help" })[0]);
+    expect(await screen.findByRole("heading", { name: "Help", level: 1 }, T)).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Back" }));
+    expect(await screen.findByRole("heading", { name: "Next, your camera" }, T)).toBeInTheDocument();
+  });
+});

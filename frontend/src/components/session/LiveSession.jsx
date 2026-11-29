@@ -13,6 +13,7 @@ import { BEGIN, CALIBRATE, FOUND, GET_READY, LOST, liveRepLine } from "../../lib
 import { streamCoaching } from "../../api/index.js";
 import { createLiveCoaching } from "../../lib/liveCoaching.js";
 import { kneeAngle } from "../../lib/pose.js";
+import { onScreen } from "../../lib/onScreen.js";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
 const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown"]);
@@ -385,37 +386,37 @@ const SAFETY = ["I can’t see you", "Keep your hand up", "Go back to your spot"
 
 /** After a counted one the message is just the number, which the count already shows: say something kind instead. */
 function captionText(message, total) {
-  if (!/^\d+$/.test(message)) return message;
+  if (!/^\d+$/.test(message)) return onScreen(message);
   const n = Number(message);
   if (n === total - 1) return "One more";
   if (total >= 6 && n === Math.ceil(total / 2)) return "Halfway there";
   return "Good";
 }
 
-/** Coaching status, only when there is something to say. */
+/** Coaching status, only when there is something to say: short, and large enough to read from across the room. */
 function Notes({ coachState, requireAssessment }) {
   const note =
     coachState?.status === "unavailable"
       ? coachState.reason === "assessment_timeout"
-        ? "Movement checking is taking too long. Your count is on hold; you can stop or count by tapping instead."
+        ? "Count on hold. Checking is taking too long."
         : requireAssessment
-          ? "Form checking is unavailable. Your count is on hold; you can stop or count by tapping instead."
-          : "Form coaching is unavailable. Your reps are still counted."
+          ? "Count on hold. Form checking is unavailable."
+          : "Form tips are off. Your reps still count."
       : coachState?.status === "coaching_unavailable"
-        ? "The coaching cue is unavailable. Movement checking is still active; only attempts that pass will count."
+        ? "Form tips are off. Only checked reps count."
         : ["checking", "awaiting_completed_rep", "assessment_blocked"].includes(coachState?.status)
           ? coachState.message
           : coachState?.status === "ready" && coachState.reference_reps_used < coachState.reference_reps_required
             ? requireAssessment
-              ? "Learning your movement before counting checked reps."
-              : "Form coaching needs a clear reference recording. Your reps are still counted."
+              ? "Learning your movement first"
+              : "Form tips need a clear recording. Your reps still count."
             : null;
   if (!note) return null;
   return (
     <p
       role="status"
       aria-busy={coachState?.status === "checking" || undefined}
-      className="rounded-control border-4 border-ink bg-ground px-4 py-2 text-body font-bold text-ink [text-wrap:pretty]"
+      className="rounded-control border-4 border-ink bg-ground px-5 py-3 text-[clamp(1.5rem,4.5vh,2.75rem)] font-bold leading-[1.1] text-ink [text-wrap:balance]"
     >
       {note}
     </p>

@@ -7,6 +7,7 @@ import { ArrowIcon, CameraIcon, LockIcon } from "../Icons.jsx";
 import SessionHelpButton from "./SessionHelp.jsx";
 import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodStill } from "../../lib/framing.js";
 import { speak, stopSpeaking } from "../../lib/speech.js";
+import { onScreen } from "../../lib/onScreen.js";
 
 const SEEN_HOLD_MS = 1500; // the body must be in place and still this long before we confirm
 const SETTLE_MS = 800; // a new instruction must hold this long before it replaces the one on screen
@@ -159,10 +160,11 @@ function SetupPicture({ className = "" }) {
       {/* table and laptop */}
       <g className="text-ink" strokeWidth="7">
         <path d="M18 112H116M30 112V180M104 112V180" />
-        <path d="M40 106H92M92 106L104 66" />
+        {/* hinge at the back (left), so the screen faces the person */}
+        <path d="M52 106H104M52 106L40 66" />
       </g>
-      {/* what the camera sees */}
-      <path d="M108 78L262 24M108 78L262 178" className="text-ink-soft" strokeWidth="3" strokeDasharray="7 8" />
+      {/* what the camera sees, from the top of the screen */}
+      <path d="M48 70L262 24M48 70L262 178" className="text-ink-soft" strokeWidth="3" strokeDasharray="7 8" />
       {/* distance: 2 to 3 big steps */}
       <path d="M126 200H262M136 192l-10 8 10 8M252 192l10 8-10 8" className="text-mint" strokeWidth="5" />
       {/* chair beside them: the same distance from the camera, so it sits behind them in this side view */}
@@ -298,11 +300,11 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, 
           <Caption tone={good ? "good" : "adjust"} live="polite">
             {confirmed ? (
               <>
-                <span className="block">I can see you. Get ready…</span>
-                <span className="block text-[clamp(1.75rem,5vh,3rem)]">Starting in {startIn}</span>
+                <span className="block text-[clamp(1.75rem,5vh,3rem)]">I can see you. Starting in</span>
+                <span className="tabular block text-[clamp(4.5rem,16vh,9rem)] leading-[0.9]">{startIn}</span>
               </>
             ) : (
-              status.message
+              onScreen(status.message)
             )}
           </Caption>
           {confirmed && tip && (
@@ -350,14 +352,14 @@ const DISTANCE_STEPS = [
 function DistanceMeter({ code }) {
   const at = DISTANCE[code] ?? null;
   return (
-    <Corner at="bottom-left" aria-hidden="true" className="flex max-w-[46%]! gap-2 px-3! py-3!">
+    <Corner at="bottom-left" aria-hidden="true" className="flex gap-2 px-3! py-3!">
       {DISTANCE_STEPS.map(({ id, label }) => {
         const on = id === at;
         return (
           <span
             key={id}
             className={[
-              "flex min-w-[clamp(5rem,9vw,8.5rem)] flex-col items-center justify-center rounded-marker border-4 px-3 py-2 text-center",
+              "flex min-w-[clamp(4.5rem,8vw,7.5rem)] flex-col items-center justify-center rounded-marker border-4 px-3 py-2 text-center",
               "text-[clamp(1.25rem,3.6vh,2rem)] font-bold leading-tight",
               on ? (id === "ok" ? "border-mint bg-mint text-ground" : "border-ink bg-ink text-ground") : "border-ink-soft border-dashed text-ink-soft",
             ].join(" ")}

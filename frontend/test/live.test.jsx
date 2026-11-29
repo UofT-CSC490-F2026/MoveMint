@@ -188,7 +188,7 @@ describe("the full-screen camera view", () => {
     camera.feed(3100, () => pose());
     expect(screen.queryByText("Now begin")).not.toBeInTheDocument();
     camera.feed(2000, () => ({ landmarks: [], worldLandmarks: [] }));
-    expect(screen.getByText("I can’t see you. Step back into view.")).toBeInTheDocument();
+    expect(screen.getByText("I can’t see you")).toBeInTheDocument(); // spoken in full, shown short
     localStorage.clear();
   });
 
