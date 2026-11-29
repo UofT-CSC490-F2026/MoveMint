@@ -52,6 +52,7 @@ run "prepare_task_creates_only_requests" {
   assert {
     condition = [for statement in jsondecode(aws_iam_role_policy.prepare.policy).Statement : statement.Resource if statement.Action == ["s3:PutObject"]][0] == [
       "arn:aws:s3:::movemint-dev-raw-x/uploads/gold-*/request.json",
+      "arn:aws:s3:::movemint-dev-raw-x/uploads/gold-*/sources/*",
       "arn:aws:s3:::movemint-dev-raw-x/uploads/train-*/request.json",
       "arn:aws:s3:::movemint-dev-raw-x/uploads/train-*/sources/*",
       "arn:aws:s3:::movemint-dev-raw-x/uploads/chain-*/requests/*",
