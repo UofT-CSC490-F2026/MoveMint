@@ -6,29 +6,30 @@
 .terraform.tfstate.lock.info
 *.tfplan
 # Reusable modules are versioned with their callers; only root configurations lock providers.
-a2/infra/modules/*/.terraform.lock.hcl
+infra/modules/*/.terraform.lock.hcl
 crash.log
 crash.*.log
-a2/infra/.smoke-*/
-a2/infra/.requests/
-a2/infra/envs/*/alerts.local.auto.tfvars*
+infra/.smoke-*/
+infra/.requests/
+infra/envs/*/alerts.local.auto.tfvars*
+/data/
 # Keep local secret inputs out of Git; non-secret environment defaults live in .tf.
 *.secret.tfvars
 *.secret.tfvars.json
 *.local.auto.tfvars
 
-# Generated YouTube assets stay local; curated inputs live in a2/data/sample-raw-data/manifests.
-a2/data/sample-raw-data/youtube/*
-a2/data/sample-raw-data/new-exercises/
+# Generated YouTube assets stay local; curated inputs live in data/sample-raw-data/manifests.
+data/sample-raw-data/youtube/*
+data/sample-raw-data/new-exercises/
 
 # Downloaded MediaPipe models and generated YouTube pose tables.
-a2/models/*.task
-a2/models/*.download
+data/models/*.task
+data/models/*.download
 
 .env
 .env.*
 !.env.example
-a2/data/frontend/debug/80df5d62-3047-47ff-824c-a7d186c9a5f8.json
+data/frontend/debug/80df5d62-3047-47ff-824c-a7d186c9a5f8.json
 # Backend local settings.
 backend/.env
 .pytest_cache/
