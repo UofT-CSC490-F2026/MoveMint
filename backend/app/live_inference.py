@@ -163,7 +163,8 @@ class LiveInference:
                 row = {**values, **segment, "recording_id": recording, "participant_id": "frontend:" + payload["participant_id"],
                        "exercise_id": payload["exercise_id"], "camera_view": payload.get("camera_view"),
                        "rep_index": state["next_index"], "calibration_status": calibration["calibration_status"]}
-                assessment = self.processor.analysis._assess_rep(row, references, sources, threshold=.5, llm=False)
+                assessment = self.processor.analysis._assess_rep(row, references, sources, threshold=.5, llm=False,
+                                                               approved_baseline=bool(reference_sessions))
                 rep = {**row, "assessment": assessment}
                 heuristic_payload = {**payload, "calibration": window,
                                      "frames": state["raw_calibration"] + [f for f in payload["frames"] if f["t_ms"] >= window.get("end_ms", 0)]}

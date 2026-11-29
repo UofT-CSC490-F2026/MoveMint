@@ -48,11 +48,38 @@ def predictions(estimator, rows: pd.DataFrame, *, gate=None, threshold=0.5) -> p
     result["classifier_predicted_correct"] = result.probability_correct >= threshold
     result["predicted_correct"] = result.classifier_predicted_correct
     if gate is not None:
-        if gate.features != tuple(estimator.feature_names_in_):
-            raise ValueError("acceptance gate features do not match estimator inputs")
+        if not set(gate.features) <= set(estimator.feature_names_in_):
+            raise ValueError("acceptance gate features must be a subset of estimator inputs")
         assessments = [gate.assess(row) for row in rows[list(gate.features)].to_numpy(dtype=float)]
         result["gate_passed"] = [item["passed"] for item in assessments]
         result["gate_distance_score"] = [item["distance_score"] for item in assessments]
         result["gate_reasons"] = [";".join(item["reasons"]) for item in assessments]
+        for key in ("out_of_range_features", "unsupported_features", "missing_features"):
+            result[f"gate_{key}"] = [";".join(item[key]) for item in assessments]
+        result["gate_status"] = [item["status"] for item in assessments]
+        result["gate_range_failed"] = [item["range_failed"] for item in assessments]
+        result["gate_distance_failed"] = [item["distance_failed"] for item in assessments]
+        result["gate_feature_coverage"] = [item["feature_coverage"] for item in assessments]
         result["predicted_correct"] &= result.gate_passed
     return result
+
+
+def gate_diagnostics(rows: pd.DataFrame) -> dict:
+    """Separate referral mechanisms; these are not final heuristic form errors."""
+    if "gate_passed" not in rows:
+        return {}
+    def counts(series):
+        return series.fillna("").str.split(";").explode().loc[lambda s: s.ne("")].value_counts().to_dict()
+    normal = rows.label_correct.astype(bool)
+    accepted = rows.classifier_predicted_correct.astype(bool)
+    rejected = ~rows.gate_passed.astype(bool)
+    return {"reps": len(rows), "range_only_referrals": int((rows.gate_range_failed & ~rows.gate_distance_failed).sum()),
+            "distance_only_referrals": int((~rows.gate_range_failed & rows.gate_distance_failed).sum()),
+            "range_and_distance_referrals": int((rows.gate_range_failed & rows.gate_distance_failed).sum()),
+            "unavailable": int(rows.gate_status.eq("unavailable").sum()),
+            "additional_referrals": int((accepted & rejected).sum()),
+            "additional_normal_referral_rate": float(rejected[accepted & normal].mean()) if (accepted & normal).any() else None,
+            "reasons": counts(rows.gate_reasons),
+            "normal_out_of_range_features": counts(rows.loc[normal, "gate_out_of_range_features"]),
+            "unsupported_features": counts(rows.gate_unsupported_features),
+            "missing_features": counts(rows.gate_missing_features)}

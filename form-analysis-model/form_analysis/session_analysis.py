@@ -17,6 +17,8 @@ from .errors import FeedbackError
 from .feedback_runtime import FeedbackRuntime
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, validate_joint_flag_threshold
 from .paths import DEFAULT_MODEL_PATH, ROOT
+from .model import FormModel
+from .personal_gate import assess_personal_baseline
 from .references import REFERENCE_REPS, reference_eligible, reference_order, select_references
 from .session_data import load_session_features
 from .runtime_config import feedback_settings, boolean_setting
@@ -62,6 +64,7 @@ class SessionAnalysis:
             raise ValueError("FORM_FEEDBACK_MODE must be llm or heuristic")
         self.heuristics = None
         self.heuristic_only = boolean_setting(config, "FORM_HEURISTIC_ONLY")
+        self.baseline_gate_enabled = boolean_setting(config, "FORM_BASELINE_GATE_ENABLED", default="true")
         if self.heuristic_only and self.feedback_mode != "heuristic":
             raise ValueError("FORM_HEURISTIC_ONLY=true requires FORM_FEEDBACK_MODE=heuristic")
         self.fast_live_enabled = boolean_setting(config, "FORM_FAST_LIVE_ENABLED")
@@ -98,6 +101,7 @@ class SessionAnalysis:
             "heuristic_only": self.heuristic_only,
             "classifier_enabled": not self.heuristic_only,
             "fast_live_enabled": self.fast_live_enabled,
+            "baseline_gate_enabled": self.baseline_gate_enabled and self.feedback_mode == "heuristic" and not self.heuristic_only,
         }
 
     def assess(
@@ -136,7 +140,8 @@ class SessionAnalysis:
         for rep in summary["reps"]:
             row = by_index[rep["rep_index"]]
             assessment = self._assess_rep(
-                row, references, sources, threshold=threshold, llm=llm
+                row, references, sources, threshold=threshold, llm=llm,
+                approved_baseline=bool(reference_sessions),
             )
             if row.get("exercise_id"):
                 assessment.setdefault("exercise_id", row["exercise_id"])
@@ -155,6 +160,7 @@ class SessionAnalysis:
         *,
         threshold: float,
         llm: bool,
+        approved_baseline: bool = False,
     ) -> dict:
         if row.get("calibration_status") != "ok" or not row["is_usable"]:
             return {
@@ -196,6 +202,16 @@ class SessionAnalysis:
             predict = (getattr(self.model, "predict_correctness", self.model.predict)
                        if self.feedback_mode == "heuristic" else self.model.predict)
             assessment = predict(row, references, joint_flag_threshold=threshold)
+            if (assessment.get("status") == "assessed" and self.baseline_gate_enabled
+                    and approved_baseline and self.feedback_mode == "heuristic"
+                    and isinstance(self.model, FormModel) and self.model.acceptance_gate is None):
+                gate = assess_personal_baseline(self.model, row, references)
+                assessment["acceptance_gate"] = gate
+                if gate["enabled"] and not gate["passed"]:
+                    classifier_correct = assessment.get("classifier_predicted_correct", assessment.get("predicted_correct"))
+                    assessment.update(predicted_correct=False, needs_review=True)
+                    if classifier_correct:
+                        assessment.update(heuristic_review_required=True, heuristic_review_status="pending")
         except (ValueError, TypeError, KeyError):
             return {
                 "status": "insufficient_data",
@@ -238,8 +254,23 @@ class SessionAnalysis:
                 if (baseline or {}).get("rep_count") == 3:
                     summary["form_analysis"]["baseline_used"] = True
             for rep in summary["reps"]:
+                if (rep["assessment"].get("heuristic_review_required")
+                        and rep["assessment"].get("heuristic_review_status") == "complete"):
+                    continue  # Preserve resolved verdicts on repeated snapshots.
                 result = self.heuristics.evaluate(payload, rep, baseline=baseline)
                 assessment = rep["assessment"]
+                # A novelty referral is not a confirmed form error. Resolve it
+                # before the frontend decides whether to count this attempt.
+                if assessment.get("heuristic_review_required"):
+                    assessment["heuristic_review_status"] = "complete" if result["scores"] else "unavailable"
+                    if result["scores"]:
+                        correct = result.get("selected") is None
+                        assessment.update(predicted_correct=correct, form_needs_review=not correct,
+                                          needs_review=not correct or bool(assessment.get("pace_needs_review")),
+                                          message="Movement checked by the heuristic.")
+                    else:
+                        assessment.update(predicted_correct=None, needs_review=True,
+                                          message="There is not enough tracking data for heuristic review.")
                 if assessment.get("assessment_basis") in ("heuristic_without_baseline", "heuristic_only"):
                     assessment["baseline_used"] = (baseline or {}).get("rep_count") == 3
                     if not result["scores"]:

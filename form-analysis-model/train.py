@@ -9,6 +9,7 @@ at 30% of the incorrect weight. The gold run needs movement_features.parquet
 """
 
 import argparse
+import json
 from datetime import datetime, timezone
 import logging
 from pathlib import Path
@@ -51,8 +52,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="with --features movement: use movement features as differences from each "
                              "person's reference reps (default) or as raw measurements; "
                              "form_stance_arm always uses the reference reps")
-    parser.add_argument("--acceptance-gate", action=argparse.BooleanOptionalAction, default=True,
-                        help="require range and distance support from good training reps (default enabled)")
+    parser.add_argument("--acceptance-gate", action=argparse.BooleanOptionalAction, default=False,
+                        help="opt in to experimental range/distance referrals (default disabled)")
+    parser.add_argument("--gate-features", nargs="+", help="subset of classifier inputs; default: ROM ratio, trunk lean, asymmetry, standing knee when available")
+    parser.add_argument("--gate-noise-floors", type=Path, help="JSON object mapping features to positive measurement tolerances in feature units")
     parser.add_argument("--gate-neighbours", type=int, default=2,
                         help="number of distinct good-reference participants required nearby")
     parser.add_argument("--gate-range-margin", type=float, default=0.5,
@@ -68,7 +71,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.seed < 0:
             raise ValueError("seed must be nonnegative")
-        gate_config = (GateConfig(neighbours=args.gate_neighbours, range_margin=args.gate_range_margin,
+        floors = dict(GateConfig().noise_floors)
+        if args.gate_noise_floors is not None:
+            floors.update(json.loads(args.gate_noise_floors.read_text(encoding="utf-8")))
+        gate_config = (GateConfig(features=None if args.gate_features is None else tuple(args.gate_features),
+                                  noise_floors=tuple(floors.items()),
+                                  neighbours=args.gate_neighbours, range_margin=args.gate_range_margin,
                                   distance_quantile=args.gate_distance_quantile,
                                   distance_margin=args.gate_distance_margin,
                                   minimum_coverage=args.gate_minimum_coverage,
