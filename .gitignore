@@ -13,6 +13,20 @@ infra/.smoke-*/
 infra/.requests/
 infra/envs/*/alerts.local.auto.tfvars*
 /data/
+
+# Local artifacts left behind when the A2 code moved to the top-level layout.
+/a2/data/
+/a2/infra/.smoke-*/
+/a2/infra/.requests/
+/a2/infra/envs/*/alerts.local.auto.tfvars*
+/a2/infra/modules/*/.terraform.lock.hcl
+/a2/models/*.task
+/a2/models/*.download
+
+# Frontend dependencies and builds, including leftovers at old paths.
+node_modules/
+dist/
+
 # Keep local secret inputs out of Git; non-secret environment defaults live in .tf.
 *.secret.tfvars
 *.secret.tfvars.json
