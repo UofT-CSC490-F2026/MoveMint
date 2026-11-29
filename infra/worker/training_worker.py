@@ -69,11 +69,13 @@ def form_analysis(module):
 
 
 def default_recipe():
-    """The app's default model recipe (form_analysis.training.DEFAULT_RECIPE) in request form."""
+    """The app's default recipe (form_analysis.training.DEFAULT_RECIPE) in request form, limited to
+    what cloud gold supports: the 5 form features and no synthetic faults (kinecal-v2's recipe)."""
     recipe = form_analysis("training").DEFAULT_RECIPE
+    feature_set = recipe["feature_set"] if recipe["feature_set"] in FEATURE_SETS else "form"
     return {"train_sources": list(recipe["train_sources"]), "selection_source": recipe["selection_source"],
             "fit_assumed_normal": recipe["fit_assumed_normal"], "model": recipe["model_name"],
-            "feature_set": recipe["feature_set"], "seed": recipe["seed"]}
+            "feature_set": feature_set, "seed": recipe["seed"]}
 
 
 def read_json(path):

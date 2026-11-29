@@ -287,7 +287,8 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         }
         return view();
       }
-      if (assessment.status !== "assessed" || typeof assessment.predicted_correct !== "boolean") {
+      if ((assessment.heuristic_review_required && assessment.heuristic_review_status !== "complete") ||
+          assessment.status !== "assessed" || typeof assessment.predicted_correct !== "boolean") {
         if (formState !== "incorrect") {
           formState = "checking";
           message = assessment.message ?? "This attempt could not be checked yet. Your count is on hold.";

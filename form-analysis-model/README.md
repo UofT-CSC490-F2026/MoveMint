@@ -7,6 +7,124 @@ artifacts. It reuses the canonical geometry and baseline functions in
 existing `a2-final:a2/models` registry or AWS deployment. The local capture demo integrates
 these classifiers and optional GPT feedback; see [demo setup](../data_pipeline/demo/README.md).
 
+## Range-and-distance acceptance gate
+
+In live **heuristic mode**, the classifier automatically
+uses a personal baseline gate when three approved, usable reference reps exist
+for the same participant and camera view. Both fast live assessment and uploaded
+sessions use it. No classifier retraining or artifact replacement is required;
+restart the backend to load this code. Without an approved baseline, the existing
+heuristic-without-baseline path remains in use. Explicit heuristic-only mode
+continues to skip the classifier and gate. LLM mode retains its existing behavior.
+
+This personal gate checks **every input of the loaded classifier**, not a fixed
+four-feature subset. A 38-feature movement model gets all 38 checks; v4's smaller
+feature list remains smaller. Each comparison needs a finite measurement and at
+least two finite observations in the three approved baseline reps. Missing or
+unsupported measurements are listed in `unchecked_features` instead of creating
+an automatic error. Individual range checks remain active on comparable features
+even when too little joint coverage is available for a distance score.
+
+The personal gate compares those measurements with the three reference
+reps, expanding ranges by three robust scales with the noise floors described
+below. Its distance cutoff is also three scales. These are broad prototype
+tolerances, not thresholds statistically calibrated from three observations.
+Gate referrals reach the existing heuristic before counting; they do not alone
+establish a form error. Per-rep `acceptance_gate.source: personal_baseline` and
+`enabled: true` identify activation. `FORM_BASELINE_GATE_ENABLED=false` disables
+automatic personal gating if needed. With an approved baseline, the personal gate
+replaces any saved population gate for that assessment, using a temporary model
+copy. `stored_gate_bypassed` records this; the saved classifier, probability score
+and artifact remain unchanged. Without an approved baseline, an attached
+population gate retains its existing behavior.
+
+The offline population gate is **experimental and opt-in** in both the Python training API and CLI.
+The demo default remains `kinecal-v4`; ordinary retraining does not enable a gate.
+The previous full-feature gate rejected most normal webcam reps. Its functional
+tests did not establish useful performance on webcam or older-adult movement.
+
+New population gates also default to every classifier input. An explicit
+`--gate-features NAME ...` can select a subset for an experiment; no subset is
+silently selected. This default change does not rebuild arrays in old artifacts.
+
+Prototype noise floors cover every canonical form, movement and shift input in
+`form_analysis/gate_tolerances.py`: 5 degrees for angles, 0.1 for ROM ratio,
+10 percentage points for ROM percentage, 0.1 for timing fractions, 1 for counts,
+and separate allowances for normalized speed, jerk and each normalized length.
+They set minimum range margins and scale floors, replacing microscopic numerical
+tolerances. These values have **not** been estimated from approved webcam data.
+Supply `--gate-noise-floors tolerances.json` to override them, for example:
+
+```json
+{"knee_rom_ratio_to_baseline": 0.15, "trunk_lean_delta_deg": 7.0}
+```
+
+Limits use the good-reference 1st/99th percentiles plus the larger of the noise
+floor and 0.5 IQR. Nearly constant features are excluded from multivariate
+distance; a known noise floor still permits a broad range check. Features with
+fewer than five observations are excluded. Unsupported measurements are reported
+without automatically rejecting a rep. Missing measurements are never imputed
+into support. For offline population gates, inadequate coverage produces
+`status: unavailable`, not evidence of a specific form mistake. For personal
+gates, `status: partial`, `checked_features`, `unchecked_features`, baseline
+observation counts, feature ranges and `distance_status` disclose what could
+actually be checked.
+
+Distance uses shared observed coordinates and neighbours from distinct people.
+Initial cutoffs use training-only leave-participant-out distances. The gate uses
+real correct fitting reps only, excluding synthetic and assumed-normal examples
+by default. Each participant supplies at most 64 reference reps.
+
+To experiment during classifier training, explicitly add `--acceptance-gate`:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --gold-run PATH_TO_MOVEMENT_GOLD --features movement --acceptance-gate --output form-analysis-model/artifacts/experimental-gated
+```
+
+For a controlled v4 comparison, **keep the existing classifier frozen** and use
+the new calibration command instead. Prepare a gold run containing approved
+normal webcam reps from several people, canonical labels and participant splits.
+Expanded classifiers need a matching-version movement sidecar. Each participant
+needs three usable reference reps plus separate scored reps. Reserve entire
+`train_pool` participants for budget calibration, different participants for gate
+fitting, and independent `test` participants for evaluation. Do not label webcam
+reps correct using this classifier's own predictions. Use new participants or
+sessions for evaluating transfer; an old classifier may already have seen its
+original training participants.
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/calibrate_gate.py `
+  --model form-analysis-model/artifacts/kinecal-v4/model.joblib `
+  --gold-run PATH_TO_APPROVED_WEBCAM_GOLD `
+  --calibration-participants webcam:person-a webcam:person-b `
+  --referral-budget 0.10 `
+  --output form-analysis-model/artifacts/v4-gate-calibrated
+```
+
+The command excludes calibration people from gate fitting, then expands the joint
+range/distance limits to meet the empirical additional-referral budget on approved
+normal calibration reps that the classifier accepts. It refuses insufficient
+coverage instead of silently widening around missing data. Classifier weights,
+imputation and probabilities are preserved. Test data never tunes the limits.
+A 10% calibration budget is not a guarantee of 10% on new users.
+
+The immutable output contains `model.joblib`, `report.json`, `calibration.csv`,
+and `test.csv` when test rows exist. Inspect `gate_diagnostics_test` (and
+`gate_diagnostics_cv` for training): range-only, distance-only, combined and
+unavailable counts, reasons, normal out-of-range feature counts, and additional
+normal referrals. Classifier-only metrics are retained for direct comparison.
+Gate metrics describe **referrals before heuristic review**, not confirmed errors.
+Compare webcam referrals and real/synthetic extreme-error detection before
+selecting a candidate. Existing gate artifacts must be rebuilt to get new scales
+and feature selection. This command never changes the demo model path.
+
+Predictions preserve `probability_correct` and `classifier_predicted_correct`.
+A gate-only referral sets `heuristic_review_required` and a pending review status.
+In heuristic mode, heuristic results resolve the final verdict: normal movement
+can count, while a confirmed mistake remains uncounted. Pending or unavailable
+review remains unassessed in the frontend and does not become a cached incorrect
+attempt. LLM mode does not silently accept an unresolved heuristic referral.
+
 ## Package organization
 
 The scripts at this directory's root remain the command entry points. Reusable
@@ -67,8 +185,9 @@ probability or trigger the pace check. Duration-normalized movement shape and
 optional within-rep timing measurements remain available to the form model.
 
 Predictions separate `form_needs_review`, `pace_needs_review`, `movement_findings`
-and `pace_findings`. `needs_review` includes either kind of review, while
-`predicted_correct` and `probability_correct` remain classifier-only. Pace
+and `pace_findings`. `needs_review` includes either kind of review.
+`probability_correct` remains the classifier score; for new gated artifacts,
+`predicted_correct` additionally requires the acceptance gate to pass. Pace
 findings have no joint IDs and reach the existing deferred/cached coaching path,
 including when the classifier passes the rep.
 
@@ -236,7 +355,7 @@ The additional measurements are defined in
 | Foot setup/movement | Initial stance width, initial forward/backward foot offset, maximum change in relative foot spacing |
 | Each leg separately | Knee range, normalized peak knee speed, peak-speed time within the rep |
 | Each foot separately | Initial heel-to-toe direction relative to body forward; heel-to-toe height increase from rep start |
-| Each arm separately | Wrist excursion relative to shoulder; minimum wrist-to-thigh-segment distance |
+| Each arm separately | Wrist excursion relative to shoulder; minimum wrist-to-thigh-segment distance; median wrist position forward of, above and outward from the shoulder in the trunk's frame (added in `movement_v3`) |
 
 These are observations, not diagnoses. Heel movement is a foot-geometry proxy,
 not confirmed loss of floor contact. Wrist proximity cannot establish pushing
@@ -309,7 +428,7 @@ the feature set by itself, and `--features movement` without one is refused.
 The builder requires matching silver rep keys for every frozen gold rep. It copies
 the original gold tables unchanged and records silver input hashes. The model
 report hashes the sidecar too. Expanded prediction requires all new field names
-(null is allowed), `movement_feature_version: "movement_v2"`, and at least one
+(null is allowed), `movement_feature_version: "movement_v3"`, and at least one
 observed additional measurement, as well as the original five required signals.
 Old six-feature JSON cannot reconstruct the additional measurements.
 
@@ -423,13 +542,34 @@ An existing output directory is refused. Each run saves:
 - `cohort-checks.csv`: app-level cohort flags, when assumed-normal reps exist.
 - `example-input.json`: a complete input for the prediction command.
 
-The demo's default model is `artifacts/kinecal-v2/model.joblib`: the five-feature
-logistic model fitted on UI-PRMD plus train-pool KINECAL reps as correct examples.
-`train.py` with no options builds exactly this recipe (`DEFAULT_RECIPE` in
-`training.py`). Rebuild it from the repository root with:
+The demo's default model is `artifacts/kinecal-v4/model.joblib`: a logistic model on
+the five form features plus two comparisons with the person's three reference reps,
+fitted on UI-PRMD, train-pool KINECAL reps as correct examples, and synthetic faults as
+incorrect examples at 30% of the incorrect class's weight.
+
+- `stance_width_shift`: how far the stance width (ankle distance, in hip widths) moved
+  from the references' median, wider or narrower.
+- `arm_position_shift`: how far either wrist's typical position (relative to its
+  shoulder, in the trunk's own frame, in torso lengths) moved from the references'.
+
+Both ignore normal rep-to-rep variation (0.3 hip widths and 0.35 torso lengths,
+`SHIFT_TOLERANCE` in `data.py`); only the part beyond it counts. They come from the
+movement sidecar, so training needs `movement_features.parquet` (`movement_v3`) in the
+gold run; the app measures them live for every rep.
+
+The synthetic faults (`data/synthetic-train-pool.parquet`, made from train-pool correct
+reps by `data_pipeline/synthetic.py`) are shallow, trunk lean, asymmetry, feet wider, feet
+narrower and arms moved. Each is made by rigidly moving the rep's 3D body points (bone
+lengths kept) and re-measuring every feature. Too-fast faults are left out: they only
+change duration, which is not a classifier input, and the pace rule covers speed.
+`artifacts/kinecal-v3` is the five-feature version (signal-edited shallow, trunk-lean
+and asymmetry faults) and `artifacts/kinecal-v2` the five-feature version without
+synthetic faults. `train.py` with no options builds exactly the kinecal-v4 recipe
+(`DEFAULT_RECIPE` in `training.py`). Rebuild it from the repository root with:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --output form-analysis-model/artifacts/kinecal-v2-new
+form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/build_movement_data.py --output form-analysis-model/artifacts/movement-data-new
+form-analysis-model/.venv/Scripts/python.exe -X utf8 form-analysis-model/train.py --gold-run form-analysis-model/artifacts/movement-data-new --output form-analysis-model/artifacts/kinecal-v4-new
 ```
 
 Each option changes one choice of that recipe:
@@ -439,13 +579,33 @@ Each option changes one choice of that recipe:
 | `--train-sources` | `ui_prmd kinecal` | any eligible sources, e.g. `ui_prmd` |
 | `--fit-assumed-normal` | on: KINECAL train-pool reps fitted as correct (test-split people never) | `--no-fit-assumed-normal`: evaluation-only |
 | `--model` | `logistic` | `boosted_trees`, or `auto` to pick the best CV score |
-| `--features` | `form`: the 5 form features | `movement`: plus the 27 movement measurements (needs `movement_features.parquet`) |
+| `--features` | `form_stance_arm`: the 5 form features plus stance and arm shifts | `form`: the 5 only (kinecal-v3); `movement`: plus every movement measurement |
+| `--synthetic` | `data/synthetic-train-pool.parquet` | another `augment.py` output, or `--no-synthetic` for real reps only |
+| `--synthetic-weight` | `0.3` of the incorrect class's weight | any share between 0 and 1 |
 
 Before saving, training checks the result against the options and refuses it on a
 mismatch, for example a listed source with no fitted reps (KINECAL without
-`--fit-assumed-normal`) or features that differ from the requested set. On held-out people this model flagged 0/14 correct UI-PRMD
-reps, caught 10/20 incorrect ones, and flagged 5.2% of KINECAL and 12.5% of faller reps.
-In leave-one-person-out CV it caught 66/80 incorrect UI-PRMD reps with no false alarms.
+`--fit-assumed-normal`) or features that differ from the requested set.
+
+Held-out results (kinecal-v3 in brackets): it flagged 0/14 correct UI-PRMD test reps
+(0/14), caught 15/20 incorrect ones (12/20), and flagged 8.6% of KINECAL (8.6%) and
+17.5% of faller reps (12.5%). In leave-one-person-out CV it caught 66/80 incorrect
+UI-PRMD reps (66/80) and flagged 2/56 correct ones (3/56). On synthetic faults made
+from held-out people it caught 100% of wider-feet, 95% of narrower-feet and 23% of
+moved-arm faults (all 9%), naming stance or arms as the top cause for 91-94% of the
+caught stance faults and 34% of the arm faults; and 75% of shallow, 96% of trunk-lean
+and 51% of asymmetry faults (83%, 93%, 62%). Those synthetic faults come from the same
+generator as the training ones, so they flatter every model. Arm changes are hard to
+learn because wrist tracking is noisy (especially Kinect with crossed arms) and normal
+reps already move the wrists almost as much as a changed arm position. Stance width is
+measured in 3D but is less reliable from a side view.
+
+To regenerate the synthetic training file after the gold run changes:
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe -X utf8 -m data_pipeline.synthetic --roles train_pool --faults too_shallow trunk_lean asymmetry stance_wide stance_narrow arm_position --output form-analysis-model/data/synthetic-train-pool.parquet
+```
+
 The original model remains at `artifacts/initial/model.joblib`.
 Generated artifacts and the virtual environment are Git-ignored. Use a fresh
 output path for a new experiment; no registration or production promotion occurs.

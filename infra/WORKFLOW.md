@@ -237,7 +237,8 @@ python -m infra.scripts.workflow start --request-file infra/.requests/training.j
 The request pins the gold run, the YouTube manifest (`--manifest`; marks AI-generated
 videos) and the recipe. Recipe options, defaulting to `DEFAULT_RECIPE`: `--train-sources`,
 `--selection-source`, `--[no-]fit-assumed-normal`, `--model` (`logistic`, `boosted_trees`,
-`auto`), `--seed`. `--exercise` must be `sit_to_stand` for now. Outputs land in
+`auto`), `--seed`. Cloud gold has no movement sidecar, so the cloud trains the 5 form features
+without synthetic faults, not the app's kinecal-v4. `--exercise` must be `sit_to_stand` for now. Outputs land in
 `runs/<train-run_id>/attempts/<uuid>/training/`:
 
 ```text
