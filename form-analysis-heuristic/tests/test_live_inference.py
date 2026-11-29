@@ -10,9 +10,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "form-analysis-model"), str(ROOT / "form-analysis-heuristic")]
 
-from a2.pipelines.frontend import land_payload
-from a2.pipelines.shared.config import FrontendConfig
-from a2.pipelines.tests.frontend_fixtures import session_payload
+from data_pipeline.frontend import land_payload
+from data_pipeline.shared.config import FrontendConfig
+from data_pipeline.tests.frontend_fixtures import session_payload
 from backend.app.live_inference import ContextExpired
 from backend.app.sessions import SessionProcessor
 from form_analysis.model import FormModel
@@ -80,7 +80,7 @@ def test_heuristic_only_live_personalizes_from_cached_references_without_classif
     processor.analysis.heuristic_only = True
     profile = processor.live_inference.heuristic_baseline(payload, ["approved"])
     assert profile["rep_count"] == 3
-    with patch("backend.app.live_inference._recording_rows", side_effect=AssertionError("References were recomputed")):
+    with patch("backend.app.live_inference.recording_rows", side_effect=AssertionError("References were recomputed")):
         events = preview(processor, payload)
     estimator.predict_proba.assert_not_called()
     summary = next(event["summary"] for event in events if event["type"] == "complete")
@@ -183,7 +183,7 @@ def test_no_baseline_accepts_clean_reps_and_coaches_shallow_ones(live):
     processor, estimator, full = live
     good = preview(processor, full, references=[])[0]["summary"]
     assert all(r["assessment"]["predicted_correct"] is True for r in good["reps"])
-    with patch("a2.pipelines.tests.frontend_fixtures.SEATED_BEND", 45.):
+    with patch("data_pipeline.tests.frontend_fixtures.SEATED_BEND", 45.):
         shallow = session_payload(1, fps=10, session_id="shallow", captured_at="2026-10-24T14:00:00Z")
     bad = preview(processor, shallow, references=[])[0]["summary"]["reps"][0]["assessment"]
     assert bad["predicted_correct"] is False

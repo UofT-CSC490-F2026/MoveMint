@@ -9,7 +9,7 @@
 //                            (a rep that ends somewhere else was walking, and isn't counted)
 // liveSession.js does the rest for every exercise: framing, holding still, losing and finding the
 // person, the raised-hand stop and the recording. The pipeline needs the matching exercise too
-// (a2/pipelines); backend/tests/test_exercises.py checks both exist.
+// (data_pipeline); backend/tests/test_exercises.py checks both exist.
 const modules = import.meta.glob("./*.js", { eager: true, import: "default" });
 
 export const COUNTERS = Object.fromEntries(

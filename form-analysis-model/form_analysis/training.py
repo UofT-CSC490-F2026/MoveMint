@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
+from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
 
 from .contracts import FORM_FEATURES, FORM_INPUT_VERSION, REQUIRED_FEATURES
 from .cohort_checks import cohort_predictions, summarize_cohorts

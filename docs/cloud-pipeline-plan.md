@@ -24,7 +24,7 @@ each workflow: process → verify → record, accepted only once verified (write
 ```
 
 ```sh
-python -m a2.infra.scripts.workflow run --name sts-003 --sources kinecal_fallers \
+python -m infra.scripts.workflow run --name sts-003 --sources kinecal_fallers \
   --silver-runs sts-001-kinecal clinical-20261024-infra youtube-20261024-infra \
   --previous-gold gold-sts-002 --baseline-run train-sts-002 --no-wait
 ```
@@ -128,4 +128,4 @@ Per exercise:
 | App sessions | Landed locally by default (`FRONTEND_LANDING_URI`); point at S3 when the backend deploys |
 
 Deploying: publish the image (`publish_image.py`), review `terraform plan`, then apply. Dev runs
-PR 5a's branch; don't apply dev from `main` until it merges. See `a2/infra/DEPLOYMENT.md`.
+PR 5a's branch; don't apply dev from `main` until it merges. See `infra/DEPLOYMENT.md`.

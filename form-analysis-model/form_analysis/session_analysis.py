@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Protocol
 
-from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES
+from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES
 
 from .artifacts import load_model
 from .arm_checks import arm_position_changed, arm_rule_applies, check_arm_position, reference_arm_status

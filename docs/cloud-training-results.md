@@ -71,7 +71,7 @@ real run: the record is `rejected`, so `promote` refuses it.
 
 ## Next experiments
 
-1. **A2 baseline:** compare these numbers with A2's frozen ladder result (`a2/models/README.md`,
+1. **A2 baseline:** compare these numbers with A2's frozen ladder result (`a2-final:a2/models/README.md`,
    "Evaluation baseline").
 2. **Ablations** using the recipe options `workflow run` already passes through, each one its own
    run ID on the same gold run:

@@ -3,9 +3,9 @@
 Train a binary **correct / incorrect** classifier using the existing `a2` gold
 features. This directory contains the new model code, tests, commands and local
 artifacts. It reuses the canonical geometry and baseline functions in
-`a2/pipelines/shared/features.py`; it does not change the schemas, datasets,
-existing `a2/models` registry or AWS deployment. The local capture demo integrates
-these classifiers and optional GPT feedback; see [demo setup](../a2/demo/README.md).
+`data_pipeline/shared/features.py`; it does not change the schemas, datasets,
+existing `a2-final:a2/models` registry or AWS deployment. The local capture demo integrates
+these classifiers and optional GPT feedback; see [demo setup](../data_pipeline/demo/README.md).
 
 ## Package organization
 
@@ -44,7 +44,7 @@ workers and reusable SDK clients. Concurrent requests for the same session join
 one job; cues are never reused across different reps. Recording measurements
 are cached independently of reference selection, with source/pipeline-version
 invalidation and full-precision baseline reconstruction. See
-[latency behavior and telemetry](../a2/demo/README.md#feedback-latency-and-measurement-caching).
+[latency behavior and telemetry](../data_pipeline/demo/README.md#feedback-latency-and-measurement-caching).
 
 Use the existing unittest command below to check behavior. The suite covers
 participant separation, logistic/tree explanations, partial-attempt coaching,
@@ -104,7 +104,7 @@ models on the same merged gold data. No thresholds were tuned on these results.
 The demo default remains the original model; to inspect the candidate, restart:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-kinecal-real-only/trained/model.joblib
+form-analysis-model/.venv/Scripts/python.exe -m data_pipeline.demo.server --form-model form-analysis-model/artifacts/movement-kinecal-real-only/trained/model.joblib
 ```
 
 ## Experimental synthetic training and combined coaching
@@ -173,7 +173,7 @@ is 0.764 versus the initial model's 0.799, with four false alarms versus two amo
 To try that candidate, restart the backend from the repository root:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-synthetic-feedback-check/trained/model.joblib
+form-analysis-model/.venv/Scripts/python.exe -m data_pipeline.demo.server --form-model form-analysis-model/artifacts/movement-synthetic-feedback-check/trained/model.joblib
 ```
 
 ## Coaching and partial attempts (November 25, 2026)
@@ -224,7 +224,7 @@ original model as its default because the expanded model's webcam transfer is po
 This remains a binary classifier; it has no new mistake-type training labels.
 
 The additional measurements are defined in
-[`movement_features.py`](../a2/pipelines/shared/movement_features.py):
+[`movement_features.py`](../data_pipeline/shared/movement_features.py):
 
 | Category | Additional measurements |
 |---|---|
@@ -316,7 +316,7 @@ Old six-feature JSON cannot reconstruct the additional measurements.
 ### Try the saved replay data
 
 For **frontend camera-log replay with GPT feedback**, start the backend and
-`a2/demo/frontend`, open http://localhost:5173, and use the **Camera log** panel.
+`data_pipeline/demo/frontend`, open http://localhost:5173, and use the **Camera log** panel.
 Leave **Generate AI feedback** enabled and try saved `demo-user` session
 **4c0bdafd** at the default **0.5** threshold. Browser replay automatically uses
 the expanded model and calls the existing deferred feedback endpoint. When no
@@ -326,12 +326,12 @@ do not explain the classifier decision or establish form errors. Rep 2 was teste
 successfully with a live request; `artifacts/replay-gpt-check/result.json` holds
 that response. This mode preserves predictions/flags and includes correct-like
 reps with usable comparisons. Missing-data/reference reps remain local. See the
-[browser replay instructions](../a2/demo/README.md#replay-the-camera-log-in-the-browser-with-gpt-feedback).
+[browser replay instructions](../data_pipeline/demo/README.md#replay-the-camera-log-in-the-browser-with-gpt-feedback).
 
 From the repository root:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe form-analysis-model/replay.py a2/data/frontend/landing/demo-user
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/replay.py data/frontend/landing/demo-user
 ```
 
 This defaults to `artifacts/movement-v2-final/model.joblib`. Supply `--model` to
@@ -358,7 +358,7 @@ the replay sessions have no reviewed correctness labels.
 To use the expanded model in the capture demo:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe -m a2.demo.server --form-model form-analysis-model/artifacts/movement-v2-final/model.joblib
+form-analysis-model/.venv/Scripts/python.exe -m data_pipeline.demo.server --form-model form-analysis-model/artifacts/movement-v2-final/model.joblib
 ```
 
 Restart the backend to switch models. The existing movement-feedback cards show
@@ -407,11 +407,11 @@ video extraction or AWS packages. PyArrow 19.0.1 is the version tested here;
 the repository's complete A2 environment has its own requirements. Avoid mixing
 the two environments when reproducing a saved artifact.
 
-Training defaults to `a2/data/gold/LATEST`. If no gold exists, first run the existing
-`python -m a2.pipelines.gold` in the A2 environment. To pin an input and destination:
+Training defaults to `data/gold/LATEST`. If no gold exists, first run the existing
+`python -m data_pipeline.gold` in the A2 environment. To pin an input and destination:
 
 ```powershell
-form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --gold-run a2/data/gold/gold-20261023T222109Z-9581fa43 --output form-analysis-model/artifacts/my-run
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --gold-run data/gold/gold-20261023T222109Z-9581fa43 --output form-analysis-model/artifacts/my-run
 ```
 
 An existing output directory is refused. Each run saves:

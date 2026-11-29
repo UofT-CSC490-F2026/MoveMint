@@ -1,4 +1,4 @@
-"""Synthetic faulty reps (from a2/models/augment.py): training-only rows and a flag check.
+"""Synthetic faulty reps (from data_pipeline/synthetic.py): training-only rows and a flag check.
 
 Synthetic rows never pass through load_gold, which keeps rejecting them for real-data
 evaluation. Their person-relative features are rebuilt from the same person's real

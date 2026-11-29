@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 
-from a2.pipelines.shared.config import LOCAL_CONFIG
+from data_pipeline.shared.config import LOCAL_CONFIG
 
 # Matches backend/docker-compose.yml. Lambda gets the real value from its environment.
 LOCAL_DATABASE_URL = "postgresql+psycopg://movemint:movemint@localhost:5432/movemint"

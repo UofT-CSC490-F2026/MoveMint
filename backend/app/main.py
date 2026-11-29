@@ -31,7 +31,7 @@ Endpoints:
   POST /api/speech                         the coaching voice: text -> MP3 (Polly): see speech.py
 
 Errors are {"error": <plain-language message>, "code": <for the frontend>}. The session endpoints
-keep a2/demo/server.py's response shapes.
+keep data_pipeline/demo/server.py's response shapes.
 """
 
 from datetime import datetime
@@ -53,7 +53,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from a2.pipelines.shared.config import FrontendConfig
+from data_pipeline.shared.config import FrontendConfig
 
 from . import models
 from .accounts import router as accounts_router
@@ -328,7 +328,7 @@ def create_app(settings=None, processor=None, engine=None):
             return error
         body = with_participant(await read_upload(request), patient.participant_id)
         payload = read_payload(body)
-        from a2.pipelines.adapters.frontend import validate_payload
+        from data_pipeline.adapters.frontend import validate_payload
         try:
             validate_payload(payload)
         except ValueError as error:
@@ -391,7 +391,7 @@ def create_app(settings=None, processor=None, engine=None):
         recording_part(payload)
         if payload is None or payload.get("exercise_id") != "sit_to_stand":
             raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Coaching is available for sit to stand.", "invalid_request")
-        from a2.pipelines.adapters.frontend import validate_payload
+        from data_pipeline.adapters.frontend import validate_payload
         try:
             validate_payload(payload)
         except ValueError as error:

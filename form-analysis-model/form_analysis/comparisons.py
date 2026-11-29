@@ -4,7 +4,7 @@ import math
 from statistics import median
 
 from .data import build_baselines
-from a2.pipelines.shared.movement_features import SPECS
+from data_pipeline.shared.movement_features import SPECS
 
 
 # feature -> (raw measurement, baseline field, readable measurement, unit, reference kind)

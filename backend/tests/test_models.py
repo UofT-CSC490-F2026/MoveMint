@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from a2.pipelines.adapters.frontend import ID_PATTERN
+from data_pipeline.adapters.frontend import ID_PATTERN
 from backend.app.models import ExerciseResult, PlanItem, ReferralCode, UnwellReport, User, new_participant_id
 from backend.app.seed import MARGARET_PLAN, seed
 
