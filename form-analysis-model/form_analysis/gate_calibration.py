@@ -42,7 +42,7 @@ def calibrate_model(model_path: Path, gold_run: Path, output: Path, *, calibrati
     if set(base.input_features) - set(FEATURES):
         if "movement_feature_version" not in rows:
             raise ValueError("expanded model needs a movement sidecar")
-        from a2.pipelines.shared.movement_features import VERSION
+        from data_pipeline.shared.movement_features import VERSION
         if not rows.movement_feature_version.eq(base.model_input_version).all() or base.model_input_version != VERSION:
             raise ValueError("movement feature version does not match the frozen model")
     pool = rows[rows.split_role == "train_pool"]

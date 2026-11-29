@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
+from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
 
 from .contracts import FORM_FEATURES, FORM_INPUT_VERSION, REQUIRED_FEATURES
 from .acceptance_gate import AcceptanceGate, GateConfig
@@ -113,12 +113,15 @@ FEATURE_SET_FEATURES = {"form": FORM_FEATURES, "movement": FORM_FEATURES + MOVEM
 
 def _input_version(feature_set: str) -> str:
     return FORM_INPUT_VERSION if feature_set == "form" else VERSION
+
+
 # The app's default model (artifacts/kinecal-v4): what train.py builds with no options.
 # Synthetic faults (shallow, trunk lean, asymmetry, feet wider, feet narrower, arms moved;
-# from a2/models/augment.py) get 30% of the incorrect class's weight; too-fast faults are
+# from data_pipeline/synthetic.py) get 30% of the incorrect class's weight; too-fast faults are
 # left out because duration is not a classifier input (the pace rule covers speed).
 DEFAULT_RECIPE = {"train_sources": ("ui_prmd", "kinecal"), "fit_assumed_normal": True,
                   "model_name": "logistic", "feature_set": "form_stance_arm",
+                  "selection_source": "ui_prmd", "seed": 490,
                   "synthetic_path": DEFAULT_SYNTHETIC_PATH, "synthetic_weight": 0.3}
 
 
@@ -202,9 +205,9 @@ def train(
     gold_run: Path,
     output: Path,
     *,
-    seed: int = 490,
+    seed: int = DEFAULT_RECIPE["seed"],
     train_sources: tuple[str, ...] = ("ui_prmd",),
-    selection_source: str = "ui_prmd",
+    selection_source: str = DEFAULT_RECIPE["selection_source"],
     manifest: Path = DEFAULT_MANIFEST,
     synthetic_path: Path | None = None,
     synthetic_weight: float | None = None,

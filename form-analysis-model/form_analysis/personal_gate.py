@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from a2.pipelines.shared.features import apply_baselines, build_baselines
+from data_pipeline.shared.features import apply_baselines, build_baselines
 
 from .acceptance_gate import AcceptanceGate, GateConfig
 from .data import calibrated_rep, relative_movement

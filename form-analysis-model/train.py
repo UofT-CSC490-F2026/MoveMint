@@ -25,12 +25,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gold-run", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--seed", type=int, default=490)
+    parser.add_argument("--seed", type=int, default=DEFAULT_RECIPE["seed"])
     parser.add_argument("--train-sources", nargs="+", default=list(DEFAULT_RECIPE["train_sources"]))
-    parser.add_argument("--selection-source", default="ui_prmd")
+    parser.add_argument("--selection-source", default=DEFAULT_RECIPE["selection_source"])
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--synthetic", type=Path, default=DEFAULT_RECIPE["synthetic_path"],
-                        help="synthetic faults from a2/models/augment.py fitted as incorrect examples "
+                        help="synthetic faults from data_pipeline/synthetic.py fitted as incorrect examples "
                              "(default: data/synthetic-train-pool.parquet)")
     parser.add_argument("--no-synthetic", dest="synthetic", action="store_const", const=None,
                         help="fit real reps only")

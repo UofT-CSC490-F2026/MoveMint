@@ -2,7 +2,7 @@
 
 2026-11-22 · Emily (backend track). Shared copy of the Claude doc
 [MoveMint backend: handover to the cloud track](https://claude.ai/artifact/8P4qU9sRXb9fexWjRzsi8H);
-edit this file through pull requests. The Terraform it describes lives in `a2/infra/`.
+edit this file through pull requests. The Terraform it describes lives in `infra/`.
 
 ## Summary
 
@@ -18,7 +18,7 @@ The backend (`backend/`, build steps 1–5 of the decisions doc) runs locally an
 One FastAPI app that runs unchanged under `uvicorn` locally and on Lambda through Mangum.
 
 - **Lambda handler:** `backend.app.main.handler` (Mangum, lifespan off). The app builds its database connection and token checker on first use, so a cold start does no network calls.
-- **Code it needs:** `backend/`, `a2/pipelines/` and `exercises/` (the exercise registry, JSON) (the session endpoints import the pipeline). Both are imported from the repo root, as `backend.app...` and `a2.pipelines...`.
+- **Code it needs:** `backend/`, `data_pipeline/` and `exercises/` (the exercise registry, JSON) (the session endpoints import the pipeline). Both are imported from the repo root, as `backend.app...` and `data_pipeline...`.
 - **Endpoints:** all under `/api/*`. The full list and request shapes are in `backend/README.md`.
 - **Errors:** JSON `{error, code}`. The frontend relies on real 401, 403 and 404 responses reaching the browser, which matters for CloudFront (see Frontend and CloudFront).
 
@@ -33,7 +33,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY backend/__init__.py backend/alembic.ini ${LAMBDA_TASK_ROOT}/backend/
 COPY backend/app ${LAMBDA_TASK_ROOT}/backend/app
 COPY backend/migrations ${LAMBDA_TASK_ROOT}/backend/migrations
-COPY a2/pipelines ${LAMBDA_TASK_ROOT}/a2/pipelines
+COPY data_pipeline ${LAMBDA_TASK_ROOT}/data_pipeline
 # The exercise registry, read at start-up (backend/app/exercises.py)
 COPY exercises ${LAMBDA_TASK_ROOT}/exercises
 # Cognito's public keys, downloaded at build time (see Cognito)
@@ -133,7 +133,7 @@ Sign-up and sign-in go from the browser straight to Cognito. The API Lambda neve
 | Nothing for Cognito or Step Functions | The API never calls either |
 
 - **Security groups:** the Lambda's group may reach the Aurora group on port 5432; Aurora accepts 5432 only from that group.
-- **S3:** through the existing gateway endpoint in `a2/infra/modules/network` (free).
+- **S3:** through the existing gateway endpoint in `infra/modules/network` (free).
 - **No NAT gateway and no interface endpoints:** keep it that way. The bundled Cognito keys, and starting Step Functions from S3 upload events (build step 5), are what make this possible.
 - **Coaching voice (`SPEECH_MODE=aws`):** the one exception. Polly has no gateway endpoint, so it needs a Polly interface endpoint (`com.amazonaws.<region>.polly`, about US$7 a month per AZ) in the Lambda's subnets. Without it, keep `SPEECH_MODE=off`; patients get the browser's voice and nothing else changes.
 - **Migrations and admin commands** need a path to Aurora from outside the API: see Open questions.

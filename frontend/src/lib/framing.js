@@ -14,7 +14,7 @@ const BODY = [...SHOULDERS, ...HIPS, ...KNEES, ...ANKLES]; // the joints the pip
 const HEAD_ABOVE_NOSE = 0.25; // top of the head, in torso lengths above the nose
 const MAX_BODY = 0.9; // of the picture height; taller than this needs a step back, not a tilt
 const MIN_BODY = 0.55; // much smaller than the outline
-const MAX_TILT_DEG = 20; // the pipeline rejects more than 30 (a2/pipelines/shared/calibration.py)
+const MAX_TILT_DEG = 20; // the pipeline rejects more than 30 (data_pipeline/shared/calibration.py)
 
 const seen = (point) => Boolean(point) && (point.visibility ?? 1) >= VISIBLE;
 const problem = (code, message) => ({ ok: false, code, message });

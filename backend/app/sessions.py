@@ -15,12 +15,12 @@ import traceback
 import pyarrow.fs as pafs
 import pyarrow.parquet as pq
 
-from a2.pipelines.frontend import land_payload
-from a2.pipelines.gold import _join
-from a2.pipelines.shared.dataset_mapper import resolve_filesystem
-from a2.pipelines.session_cache import SessionProcessingCache
-from a2.pipelines.session_summary import summarize
-from a2.pipelines.adapters.frontend import validate_payload
+from data_pipeline.frontend import land_payload
+from data_pipeline.gold import join_path
+from data_pipeline.shared.dataset_mapper import resolve_filesystem
+from data_pipeline.session_cache import SessionProcessingCache
+from data_pipeline.session_summary import summarize
+from data_pipeline.adapters.frontend import validate_payload
 from tempfile import TemporaryDirectory
 
 from .coaching import load_analysis
@@ -181,7 +181,7 @@ class SessionProcessor:
         removed = 0
         with self.lock:
             filesystem, base = resolve_filesystem(self.config.landing_uri)
-            removed += _delete_dir(filesystem, _join(filesystem, base, participant_id))
+            removed += _delete_dir(filesystem, join_path(filesystem, base, participant_id))
             # Cache entries: <cache>/<digest>/<attempt>/silver/<run>/frontend/recordings.parquet
             for entry in sorted(path for path in self.cache.root.glob("*") if path.is_dir()):
                 owners = set()
@@ -196,7 +196,7 @@ class SessionProcessor:
                                (self.config.gold_uri, ("session_calibrations.parquet",))):
                 filesystem, base = resolve_filesystem(uri)
                 for run_dir in _run_dirs(filesystem, base):
-                    owners = _participants(filesystem, _join(filesystem, run_dir, *table))
+                    owners = _participants(filesystem, join_path(filesystem, run_dir, *table))
                     if owners == {stored_id}:
                         removed += _delete_dir(filesystem, run_dir)
                     elif stored_id in owners:

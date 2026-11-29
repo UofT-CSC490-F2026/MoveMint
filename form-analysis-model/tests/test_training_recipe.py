@@ -12,7 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 import train as train_cli
-from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
+from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
 from form_analysis.contracts import FORM_FEATURES, FORM_INPUT_VERSION
 from form_analysis.data import SHIFT_FEATURES
 from form_analysis.training import DEFAULT_RECIPE, check_recipe, train

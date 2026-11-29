@@ -4,7 +4,7 @@ from pathlib import Path
 
 import joblib
 
-from a2.pipelines.shared.gold_schema import FEATURE_SET_VERSION
+from data_pipeline.shared.gold_schema import FEATURE_SET_VERSION
 
 from .model import FormModel
 

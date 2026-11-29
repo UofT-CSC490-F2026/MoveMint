@@ -73,8 +73,8 @@ Set `camera` in the JSON, then add both halves:
   `lib/liveSession.js` does everything else for every exercise: framing, holding still, losing and
   finding the person, the raised-hand stop, not counting a rep that ends somewhere else (walking),
   and the recording.
-- **Pipeline:** add the id to `EXERCISE_IDS` in `a2/pipelines/shared/schema.py` and to
-  `EXERCISE_ALIASES` in `a2/pipelines/shared/gold_schema.py`, with the segmentation and features
+- **Pipeline:** add the id to `EXERCISE_IDS` in `data_pipeline/shared/schema.py` and to
+  `EXERCISE_ALIASES` in `data_pipeline/shared/gold_schema.py`, with the segmentation and features
   that measure it.
 
 ## Checks

@@ -13,7 +13,7 @@ import pytest
 from form_analysis.contracts import FORM_FEATURES
 from form_analysis.data import FEATURES, SHIFT_FEATURES
 from form_analysis.gate_tolerances import DEFAULT_NOISE_FLOORS
-from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, SPECS, VERSION
+from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES, SPECS, VERSION
 from form_analysis.model import FormModel
 from form_analysis.personal_gate import assess_personal_baseline
 from form_analysis.session_analysis import SessionAnalysis

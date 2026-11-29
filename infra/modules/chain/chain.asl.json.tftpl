@@ -1,0 +1,154 @@
+{
+  "Comment": "Silver runs in parallel, then gold, then training. Each next request is written by a prepare task once the stage before is accepted; accepted runs are skipped.",
+  "TimeoutSeconds": ${execution},
+  "StartAt": "Silver",
+  "States": {
+    "Silver": {
+      "Type": "Map",
+      "ItemsPath": "$.silver",
+      "MaxConcurrency": 0,
+      "ItemProcessor": {
+        "ProcessorConfig": { "Mode": "INLINE" },
+        "StartAt": "StartSilver",
+        "States": {
+          "StartSilver": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::states:startExecution.sync:2",
+            "Parameters": {
+              "StateMachineArn": "${workflows.silver}",
+              "Name.$": "States.Format('{}-{}', $.run_id, States.ArrayGetItem(States.StringSplit(States.UUID(), '-'), 0))",
+              "Input.$": "$"
+            },
+            "End": true
+          }
+        }
+      },
+      "ResultPath": null,
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "StageFailed" }],
+      "Next": "PrepareGold"
+    },
+    "PrepareGold": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::ecs:runTask.sync",
+      "TimeoutSeconds": ${prepare_timeout},
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "TaskDefinition": "${prepare_task}",
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": { "Subnets": ${subnet_ids}, "SecurityGroups": ["${security_group}"], "AssignPublicIp": "ENABLED" }
+        },
+        "Overrides": {
+          "ContainerOverrides": [{
+            "Name": "worker",
+            "Command.$": "States.Array('prepare-gold', '--chain-uri', $.manifest_uri, States.Format('--chain-version={}', $.manifest_version), '--chain-sha256', $.manifest_sha256)"
+          }]
+        }
+      },
+      "ResultPath": "$.task",
+      "Retry": [{ "ErrorEquals": ["States.TaskFailed", "States.Timeout"], "MaxAttempts": 1 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "PrepareFailed" }],
+      "Next": "CheckPrepareGold"
+    },
+    "CheckPrepareGold": {
+      "Type": "Choice",
+      "Choices": [{ "Variable": "$.task.Containers[0].ExitCode", "NumericEquals": 0, "Next": "ReadGold" }],
+      "Default": "PrepareFailed"
+    },
+    "ReadGold": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:s3:getObject",
+      "Parameters": { "Bucket": "${raw_bucket}", "Key.$": "States.Format('uploads/{}/requests/gold.json', $.chain_id)" },
+      "ResultSelector": { "ref.$": "States.StringToJson($.Body)" },
+      "ResultPath": "$.gold",
+      "Next": "GoldPending"
+    },
+    "GoldPending": {
+      "Type": "Choice",
+      "Choices": [{ "Variable": "$.gold.ref.accepted", "BooleanEquals": false, "Next": "StartGold" }],
+      "Default": "PrepareTraining"
+    },
+    "StartGold": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::states:startExecution.sync:2",
+      "Parameters": {
+        "StateMachineArn": "${workflows.gold}",
+        "Name.$": "States.Format('{}-{}', $.gold.ref.request.run_id, States.ArrayGetItem(States.StringSplit(States.UUID(), '-'), 0))",
+        "Input.$": "$.gold.ref.request"
+      },
+      "ResultPath": null,
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "StageFailed" }],
+      "Next": "PrepareTraining"
+    },
+    "PrepareTraining": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::ecs:runTask.sync",
+      "TimeoutSeconds": ${prepare_timeout},
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "TaskDefinition": "${prepare_task}",
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": { "Subnets": ${subnet_ids}, "SecurityGroups": ["${security_group}"], "AssignPublicIp": "ENABLED" }
+        },
+        "Overrides": {
+          "ContainerOverrides": [{
+            "Name": "worker",
+            "Command.$": "States.Array('prepare-training', '--chain-uri', $.manifest_uri, States.Format('--chain-version={}', $.manifest_version), '--chain-sha256', $.manifest_sha256)"
+          }]
+        }
+      },
+      "ResultPath": "$.task",
+      "Retry": [{ "ErrorEquals": ["States.TaskFailed", "States.Timeout"], "MaxAttempts": 1 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "PrepareFailed" }],
+      "Next": "CheckPrepareTraining"
+    },
+    "CheckPrepareTraining": {
+      "Type": "Choice",
+      "Choices": [{ "Variable": "$.task.Containers[0].ExitCode", "NumericEquals": 0, "Next": "ReadTraining" }],
+      "Default": "PrepareFailed"
+    },
+    "ReadTraining": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:s3:getObject",
+      "Parameters": { "Bucket": "${raw_bucket}", "Key.$": "States.Format('uploads/{}/requests/training.json', $.chain_id)" },
+      "ResultSelector": { "ref.$": "States.StringToJson($.Body)" },
+      "ResultPath": "$.training",
+      "Next": "TrainingPending"
+    },
+    "TrainingPending": {
+      "Type": "Choice",
+      "Choices": [{ "Variable": "$.training.ref.accepted", "BooleanEquals": false, "Next": "StartTraining" }],
+      "Default": "Finish"
+    },
+    "StartTraining": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::states:startExecution.sync:2",
+      "Parameters": {
+        "StateMachineArn": "${workflows.training}",
+        "Name.$": "States.Format('{}-{}', $.training.ref.request.run_id, States.ArrayGetItem(States.StringSplit(States.UUID(), '-'), 0))",
+        "Input.$": "$.training.ref.request"
+      },
+      "ResultPath": null,
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "StageFailed" }],
+      "Next": "Finish"
+    },
+    "Finish": {
+      "Type": "Pass",
+      "Parameters": { "chain_id.$": "$.chain_id" },
+      "End": true
+    },
+    "PrepareFailed": {
+      "Type": "Fail",
+      "Error": "ChainPrepareFailed",
+      "Cause": "A prepare task failed or rejected the chain request; inspect the chain-worker logs."
+    },
+    "StageFailed": {
+      "Type": "Fail",
+      "Error": "ChainStageFailed",
+      "Cause": "A silver, gold or training execution did not succeed; inspect that workflow's execution and logs."
+    }
+  }
+}

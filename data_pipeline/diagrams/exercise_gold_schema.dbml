@@ -1,0 +1,59 @@
+// Gold exercise measurement schema, exercise_v1. Silver tables are unchanged.
+// Trial rows use complete recording bounds and have null rep_index/correctness.
+// These tables are separate from the sit-to-stand training gold contract.
+
+Table GoldMovementFeatures {
+  recording_id string [not null]
+  rep_index int32 [null]
+  exercise_id string [not null]
+  participant_id string [not null]
+  source_dataset string [not null]
+  window_kind string [not null]
+  boundary_source string [not null]
+  start_frame int64 [not null]
+  end_frame int64 [not null]
+  start_ms int64 [not null]
+  end_ms int64 [not null]
+  duration_ms int64 [not null]
+  label_correct boolean [null]
+  label_source string [null]
+  n_frames int32 [not null]
+  valid_frame_fraction float32 [not null]
+  is_usable boolean [not null]
+  exclusion_reason string [null]
+  left_hip_min_deg float32 [null]
+  left_hip_max_deg float32 [null]
+  left_hip_rom_deg float32 [null]
+  right_hip_min_deg float32 [null]
+  right_hip_max_deg float32 [null]
+  right_hip_rom_deg float32 [null]
+  left_knee_min_deg float32 [null]
+  left_knee_max_deg float32 [null]
+  left_knee_rom_deg float32 [null]
+  right_knee_min_deg float32 [null]
+  right_knee_max_deg float32 [null]
+  right_knee_rom_deg float32 [null]
+  trunk_lean_max_deg float32 [null]
+  ankle_height_difference_max_m float32 [null]
+  pelvis_sway_ml_std_m float32 [null]
+  pelvis_sway_ap_std_m float32 [null]
+  pelvis_path_xz_m float32 [null]
+  pelvis_mean_speed_xz_m_s float32 [null]
+  median_thigh_length_m float32 [null]
+  median_shank_length_m float32 [null]
+  feature_set_version string [not null]
+  gold_run_id string [not null]
+}
+
+Table GoldExerciseParticipantSplit {
+  participant_id string [not null]
+  source_family string [not null]
+  split_role string [not null]
+  split_version string [not null]
+  seed int32 [not null]
+}
+
+Table GoldExerciseFeatureDictionary {
+  feature string
+  unit string
+}

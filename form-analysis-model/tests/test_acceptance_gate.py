@@ -23,7 +23,7 @@ from form_analysis.model import FormModel, fit_estimator
 from form_analysis.training import cross_validate
 from form_analysis.training import train
 from form_analysis.gate_calibration import calibrate_model
-from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
+from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
 from test_form_analysis import synthetic_rows
 
 

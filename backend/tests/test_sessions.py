@@ -5,8 +5,8 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
 
-from a2.pipelines.shared.config import FrontendConfig
-from a2.pipelines.tests.frontend_fixtures import session_payload
+from data_pipeline.shared.config import FrontendConfig
+from data_pipeline.tests.frontend_fixtures import session_payload
 from backend.app import models
 from backend.app.main import create_app
 from backend.app.sessions import MAX_BODY_BYTES, SessionProcessor

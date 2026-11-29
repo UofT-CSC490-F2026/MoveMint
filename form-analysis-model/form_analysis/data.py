@@ -8,9 +8,9 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from a2.pipelines.shared.features import N_CALIBRATION_REPS, apply_baselines, build_baselines
-from a2.pipelines.shared.gold_schema import FEATURE_SET_VERSION, SPLIT_VERSION
-from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
+from data_pipeline.shared.features import N_CALIBRATION_REPS, apply_baselines, build_baselines
+from data_pipeline.shared.gold_schema import FEATURE_SET_VERSION, SPLIT_VERSION
+from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
 
 # Re-export established imports used by the command scripts and integrations.
 from .contracts import FEATURES, KEYS, RAW_COLUMNS

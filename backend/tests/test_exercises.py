@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from a2.pipelines.shared.gold_schema import EXERCISE_ALIASES
-from a2.pipelines.shared.schema import EXERCISE_IDS
+from data_pipeline.shared.gold_schema import EXERCISE_ALIASES
+from data_pipeline.shared.schema import EXERCISE_IDS
 from backend.app import exercises
 from backend.app.baselines import CAMERA_EXERCISES
 
@@ -36,7 +36,7 @@ def test_every_camera_exercise_has_a_frontend_counter_and_the_pipeline_knows_it(
     for exercise_id in CAMERA_EXERCISES:
         counter = exercises.EXERCISES[exercise_id]["camera"]["counter"]
         assert (COUNTERS / f"{counter}.js").is_file(), f"add frontend/src/lib/counters/{counter}.js"
-        assert exercise_id in EXERCISE_IDS, f"add {exercise_id} to a2/pipelines/shared/schema.py EXERCISE_IDS"
+        assert exercise_id in EXERCISE_IDS, f"add {exercise_id} to data_pipeline/shared/schema.py EXERCISE_IDS"
         assert exercise_id in EXERCISE_ALIASES.values(), f"add {exercise_id} to EXERCISE_ALIASES in gold_schema.py"
 
 

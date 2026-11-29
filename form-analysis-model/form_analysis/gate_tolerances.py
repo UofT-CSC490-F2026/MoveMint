@@ -5,7 +5,7 @@ three reference reps or validated clinical thresholds. Keep percentage points
 distinct from ratios, and normalized lengths distinct from degrees.
 """
 
-from a2.pipelines.shared.movement_features import SPECS
+from data_pipeline.shared.movement_features import SPECS
 
 
 UNIT_NOISE_FLOORS = {"deg": 5., "fraction": .1, "count": 1.,
