@@ -4,10 +4,10 @@ name: Terraform checks
 on:
   pull_request:
     paths:
-      - 'a2/infra/**/*.tf'
-      - 'a2/infra/**/*.tftest.hcl'
-      - 'a2/infra/**/*.tftpl'
-      - 'a2/infra/**/*.tfvars'
+      - 'infra/**/*.tf'
+      - 'infra/**/*.tftest.hcl'
+      - 'infra/**/*.tftpl'
+      - 'infra/**/*.tfvars'
       - '.github/workflows/terraform.yml'
   workflow_dispatch:
 
@@ -32,16 +32,16 @@ jobs:
         with:
           terraform_version: 1.17.0
       - name: Format
-        run: terraform fmt -check -recursive a2/infra
+        run: terraform fmt -check -recursive infra
       - name: Validate stacks
         run: |
           for stack in foundation envs/dev envs/prod; do
-            terraform -chdir=a2/infra/$stack init -backend=false -input=false
-            terraform -chdir=a2/infra/$stack validate
+            terraform -chdir=infra/$stack init -backend=false -input=false
+            terraform -chdir=infra/$stack validate
           done
       - name: Module tests (mock providers)
         run: |
-          for module in a2/infra/modules/*/; do
+          for module in infra/modules/*/; do
             if [ -d "$module/tests" ]; then
               terraform -chdir="$module" init -backend=false -input=false
               terraform -chdir="$module" test

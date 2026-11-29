@@ -8,7 +8,7 @@ import json
 import pytest
 from sqlalchemy import select
 
-from a2.pipelines.tests.frontend_fixtures import session_payload
+from data_pipeline.tests.frontend_fixtures import session_payload
 from backend.app import main, models, patient_api
 
 from .conftest import introduce

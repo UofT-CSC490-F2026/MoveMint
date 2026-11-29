@@ -6,11 +6,12 @@ import numpy as np
 import pandas as pd
 from sklearn.pipeline import Pipeline
 
-from a2.pipelines.shared.movement_features import VERSION as MOVEMENT_INPUT_VERSION
+from data_pipeline.shared.movement_features import VERSION as MOVEMENT_INPUT_VERSION
 
 from .attribution import explain_prediction
+from .acceptance_gate import AcceptanceGate
 from .contracts import LEGACY_INPUT_VERSION, REQUIRED_FEATURES, exercise_metadata, movement_events
-from .data import FEATURES, MOVEMENT_REFERENCES, calibrated_rep, reference_feature_values, relative_movement
+from .data import FEATURES, MOVEMENT_REFERENCES, SHIFT_FEATURES, calibrated_rep, reference_feature_values, relative_movement
 from .comparisons import add_comparisons
 from .estimators import MODEL_NAMES, fit_estimator, make_estimator, validate_synthetic_weight
 from .joint_flags import DEFAULT_JOINT_FLAG_THRESHOLD, flag_joints, validate_joint_flag_threshold
@@ -29,6 +30,9 @@ def _has_required_signals(row: dict, features: tuple, input_version: str) -> boo
     if input_version != MOVEMENT_INPUT_VERSION:
         return True
     extra_features = tuple(name for name in features if name not in FEATURES)
+    if set(extra_features) <= set(SHIFT_FEATURES):
+        # Hidden feet or arms leave a shift unknown; it is imputed, not a reason to skip the rep.
+        return row.get("movement_feature_version") == MOVEMENT_INPUT_VERSION
     extra_values = np.array([row.get(name) for name in extra_features], dtype=float)
     return (row.get("movement_feature_version") == MOVEMENT_INPUT_VERSION
             and all(name in row for name in extra_features)
@@ -52,6 +56,7 @@ class FormModel:
     pace_minimum_duration_ratio: float = MIN_DURATION_RATIO
     # Artifacts saved before this field existed used raw movement measurements.
     movement_reference: str = "raw"
+    acceptance_gate: AcceptanceGate | None = None
 
     def predict(self, rep: dict, calibration: list[dict], *,
                 joint_flag_threshold: float = DEFAULT_JOINT_FLAG_THRESHOLD,
@@ -73,13 +78,24 @@ class FormModel:
                     "message": "There is not enough reliable movement data to assess this rep."}
         frame = pd.DataFrame(values, columns=features)
         probability = float(self.estimator.predict_proba(frame)[0, 1])
-        correct = probability >= self.threshold
+        classifier_correct = probability >= self.threshold
+        gate = self.acceptance_gate
+        if gate is not None and not set(gate.features) <= set(features):
+            raise ValueError("acceptance gate features must be a subset of model inputs")
+        gate_result = (gate.assess([scored.get(f) for f in gate.features]) if gate is not None else
+                       {"enabled": False, "passed": None, "reasons": []})
+        correct = classifier_correct and (gate is None or gate_result["passed"])
+        decision = {"classifier_predicted_correct": bool(classifier_correct),
+                    "acceptance_gate": gate_result,
+                    "heuristic_review_required": bool(classifier_correct and gate is not None and not gate_result["passed"])}
+        if decision["heuristic_review_required"]:
+            decision["heuristic_review_status"] = "pending"
         if classification_only:
             return {"status": "assessed", "predicted_correct": bool(correct),
                     "probability_correct": probability, "threshold": self.threshold,
                     "needs_review": not bool(correct), "exercise_id": rep["exercise_id"],
                     "model_input_version": self.model_input_version,
-                    "evidence": [], "corrections": [], **empty_flags}
+                    "evidence": [], "corrections": [], **empty_flags, **decision}
         reference_frame = None
         if self.tree_attribution_enabled:
             reference = reference_feature_values(calibration)
@@ -95,7 +111,9 @@ class FormModel:
             reference_frame=reference_frame,
         )
         evidence = add_comparisons(attribution.evidence, row, calibration)
-        flags = flag_joints(evidence, predicted_correct=bool(correct), threshold=joint_flag_threshold,
+        # A novelty veto does not turn classifier attribution into evidence of a
+        # particular joint error. The heuristic resolves unfamiliar movements.
+        flags = flag_joints(evidence, predicted_correct=bool(classifier_correct), threshold=joint_flag_threshold,
                             signal_leg=rep.get("signal_leg", "both"))
         movement_findings = check_movement(rep, calibration)
         pace_findings = (check_pace(rep, calibration, minimum_duration_ratio=self.pace_minimum_duration_ratio)
@@ -115,7 +133,9 @@ class FormModel:
             "movement_findings": movement_findings,
             "pace_findings": pace_findings,
             "movement_check_note": "Prototype checks compare knee depth, extension and range with three reference reps; they do not confirm chair contact or a clinical error.",
-            "message": ("This rep resembles the correctly performed reps in the training data."
+            "message": ("This rep is outside the model's supported good examples and needs heuristic review."
+                        if gate is not None and not gate_result["passed"] else
+                        "This rep resembles the correctly performed reps in the training data."
                         if correct else "This rep differs from the correctly performed reps in the training data. "
                         "The model cannot yet identify a specific correction."),
             "evidence": evidence, "corrections": [],
@@ -131,6 +151,7 @@ class FormModel:
             "joint_flagging_status": "available" if attribution.supported else "unsupported_model",
             "joint_flagging_note": "Flagged joints belong to the measurement chains supporting an incorrect prediction; individual causal joints and mistake types are unresolved.",
             "evidence_note": attribution.note,
+            **decision,
         }
 
     def predict_correctness(self, rep: dict, calibration: list[dict], *, joint_flag_threshold=.5):

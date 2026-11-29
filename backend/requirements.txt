@@ -8,7 +8,7 @@ psycopg[binary]==3.3.9
 pyjwt[crypto]==2.15.1
 # Time zone rules for zoneinfo, so "today" is right even where the OS has none (e.g. slim Lambda images).
 tzdata==2026.6
-# What a2/pipelines needs for frontend sessions. Keep these pins the same as ../requirements.txt.
+# What data_pipeline needs for frontend sessions. Keep these pins the same as ../requirements.txt.
 pyarrow==26.0.0
 numpy==2.2.4
 scipy==1.15.2

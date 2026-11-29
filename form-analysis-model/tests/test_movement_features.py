@@ -15,9 +15,9 @@ from form_analysis.llm_feedback import collect_findings
 from test_form_analysis import synthetic_rows
 sys.path.insert(0,str(ROOT))
 import numpy as np
-from a2.pipelines.shared.movement_features import FEATURES as EXTRA, VERSION, compute_movement_features
-from a2.pipelines.tests.gold_fixtures import pose
-from a2.pipelines.tests.frontend_fixtures import session_payload
+from data_pipeline.shared.movement_features import FEATURES as EXTRA, VERSION, compute_movement_features
+from data_pipeline.tests.gold_fixtures import pose
+from data_pipeline.tests.frontend_fixtures import session_payload
 from replay import replay
 import joblib
 

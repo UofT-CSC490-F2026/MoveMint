@@ -8,9 +8,9 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from a2.pipelines.shared.features import N_CALIBRATION_REPS, apply_baselines, build_baselines
-from a2.pipelines.shared.gold_schema import FEATURE_SET_VERSION, SPLIT_VERSION
-from a2.pipelines.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
+from data_pipeline.shared.features import N_CALIBRATION_REPS, apply_baselines, build_baselines
+from data_pipeline.shared.gold_schema import FEATURE_SET_VERSION, SPLIT_VERSION
+from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES, VERSION
 
 # Re-export established imports used by the command scripts and integrations.
 from .contracts import FEATURES, KEYS, RAW_COLUMNS
@@ -20,11 +20,60 @@ __all__ = [
     "FEATURES", "KEYS", "RAW_COLUMNS", "ROOT", "build_baselines",
     "calibrated_rep", "load_gold", "prepare_references", "require_columns",
     "model_input", "MOVEMENT_REFERENCES", "relative_movement", "relative_movement_frame",
+    "SHIFT_FEATURES", "reference_shifts",
 ]
 # How movement measurements enter a model: as measured, or as differences from
 # the same person's reference reps. Absolute values shift with sensor, camera and
 # dataset protocol (for example how arms are held); personal differences do not.
 MOVEMENT_REFERENCES = ("raw", "person_relative")
+# Distances from the person's own reference reps, so both directions count:
+# feet wider or narrower than the references, and wrists anywhere away from
+# where the references held them. Null when the rep or references lack them.
+SHIFT_FEATURES = ("stance_width_shift", "arm_position_shift")
+# Normal rep-to-rep variation is ignored: only the part of a shift beyond this counts.
+# KINECAL's normal reps: stance shifts reach about 0.25 hip widths (95th percentile);
+# Kinect wrist tracking makes arm shifts noisier.
+SHIFT_TOLERANCE = {"stance_width_shift": 0.3, "arm_position_shift": 0.35}
+WRIST_AXES = ("forward", "up", "out")
+
+
+def _shifts(values: pd.DataFrame, medians: pd.DataFrame) -> pd.DataFrame:
+    """Row-wise shifts from measured values and matching reference medians."""
+    def get(frame, name):
+        return frame[name].to_numpy(dtype=float) if name in frame else np.full(len(frame), np.nan)
+
+    out = pd.DataFrame(index=values.index)
+    out["stance_width_shift"] = np.abs(get(values, "stance_width_norm") - get(medians, "stance_width_norm"))
+    sides = []
+    for side in ("left", "right"):
+        names = [f"{side}_wrist_{axis}_norm" for axis in WRIST_AXES]
+        difference = np.column_stack([get(values, n) - get(medians, n) for n in names])
+        sides.append(np.linalg.norm(difference, axis=1))  # NaN unless all three are known
+    with np.errstate(all="ignore"):
+        stacked = np.column_stack(sides)
+        known = np.isfinite(stacked).any(axis=1)
+        out["arm_position_shift"] = np.where(known, np.nanmax(np.where(np.isfinite(stacked), stacked, -np.inf), axis=1), np.nan)
+    for name, tolerance in SHIFT_TOLERANCE.items():
+        out[name] = np.maximum(out[name] - tolerance, 0.0)  # NaN stays NaN
+    return out
+
+
+def reference_shifts(row: dict, calibration: list[dict]) -> dict:
+    """SHIFT_FEATURES for one rep, using the medians of its reference reps."""
+    names = ["stance_width_norm", *(f"{side}_wrist_{axis}_norm" for side in ("left", "right") for axis in WRIST_AXES)]
+
+    def value(r, name):
+        v = r.get(name)
+        return float(v) if v is not None and np.isfinite(float(v)) else np.nan
+
+    medians = {}
+    for name in names:
+        observed = [value(r, name) for r in calibration]
+        observed = [v for v in observed if np.isfinite(v)]
+        medians[name] = float(np.median(observed)) if observed else np.nan
+    shifts = _shifts(pd.DataFrame([{n: value(row, n) for n in names}]), pd.DataFrame([medians]))
+    return {name: (float(shifts[name].iloc[0]) if np.isfinite(shifts[name].iloc[0]) else None)
+            for name in SHIFT_FEATURES}
 
 
 def require_columns(frame: pd.DataFrame, columns: Iterable[str], context: str) -> None:
@@ -177,6 +226,7 @@ def relative_movement(row: dict, calibration: list[dict]) -> dict:
         value = row.get(name)
         finite_value = value is not None and np.isfinite(float(value))
         out[name] = float(value) - float(np.median(observed)) if observed and finite_value else None
+    out.update(reference_shifts(row, calibration))
     return out
 
 
@@ -187,8 +237,10 @@ def relative_movement_frame(rows: pd.DataFrame, calibration: pd.DataFrame) -> pd
     if not names:
         return rows
     medians = calibration.groupby("participant_id")[names].median()
-    rows[names] = (rows[names].to_numpy(dtype=float)
-                   - medians.reindex(rows.participant_id).to_numpy(dtype=float))
+    matched = medians.reindex(rows.participant_id).set_axis(rows.index)
+    shifts = _shifts(rows[names], matched)
+    rows[names] = rows[names].to_numpy(dtype=float) - matched.to_numpy(dtype=float)
+    rows[list(SHIFT_FEATURES)] = shifts
     return rows
 
 

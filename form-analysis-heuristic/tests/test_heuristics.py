@@ -12,7 +12,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "form-analysis-heuristic"), str(ROOT / "fo
 
 from form_heuristics import Config, FeedbackEngine
 from form_heuristics.sit_to_stand import measure
-from a2.pipelines.tests.frontend_fixtures import body, session_payload
+from data_pipeline.tests.frontend_fixtures import body, session_payload
 
 
 def recording():
@@ -144,8 +144,8 @@ def test_incomplete_baselines_do_not_relax_checks():
 
 
 def test_production_stream_skips_llm_and_attribution(tmp_path, monkeypatch):
-    from a2.pipelines.frontend import land_payload
-    from a2.pipelines.shared.config import FrontendConfig
+    from data_pipeline.frontend import land_payload
+    from data_pipeline.shared.config import FrontendConfig
     from backend.app.sessions import SessionProcessor
     from form_analysis.model import FormModel
     from form_analysis.session_analysis import SessionAnalysis
@@ -158,7 +158,7 @@ def test_production_stream_skips_llm_and_attribution(tmp_path, monkeypatch):
     forbidden = Mock(side_effect=AssertionError("LLM must never run"))
     analysis = SessionAnalysis(model=FormModel("boosted_trees", estimator), feedback_generator=forbidden)
     processor = SessionProcessor(config, analysis=analysis)
-    with patch("a2.pipelines.tests.frontend_fixtures.SEATED_BEND", 45.):
+    with patch("data_pipeline.tests.frontend_fixtures.SEATED_BEND", 45.):
         payload = session_payload(1, fps=10, session_id="live", captured_at="2026-10-24T14:00:00Z")
     try:
         with patch("form_analysis.model.explain_prediction", side_effect=AssertionError("No attribution")):

@@ -10,7 +10,7 @@ import shutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from a2.pipelines.shared.movement_features import SCHEMA, VERSION, compute_movement_features
+from data_pipeline.shared.movement_features import SCHEMA, VERSION, compute_movement_features
 
 from .contracts import rep_key
 from .data import load_gold
@@ -87,7 +87,7 @@ def build(gold: Path, silver: Path, output: Path) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gold-run", type=Path)
-    parser.add_argument("--silver", type=Path, default=ROOT / "a2/data/sample-clean-data")
+    parser.add_argument("--silver", type=Path, default=ROOT / "data/sample-clean-data")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
-from a2.pipelines.adapters.frontend import ID_PATTERN
+from data_pipeline.adapters.frontend import ID_PATTERN
 from backend.app.accounts import CODE_ALPHABET, CODE_LENGTH
 from backend.app.admin import add_clinician
 from backend.app.models import ReferralCode, User

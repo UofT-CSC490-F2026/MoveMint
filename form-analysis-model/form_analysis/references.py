@@ -6,8 +6,8 @@ Offline training uses its own choice in data.prepare_references: each person's f
 from datetime import datetime
 import math
 
-from a2.pipelines.shared.features import N_CALIBRATION_REPS
-from a2.pipelines.shared.segmentation import SEATED_MAX_DEG
+from data_pipeline.shared.features import N_CALIBRATION_REPS
+from data_pipeline.shared.segmentation import SEATED_MAX_DEG
 
 REFERENCE_REPS = N_CALIBRATION_REPS
 
