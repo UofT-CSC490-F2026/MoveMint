@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
                              "form_stance_arm always uses the reference reps")
     parser.add_argument("--acceptance-gate", action=argparse.BooleanOptionalAction, default=False,
                         help="opt in to experimental range/distance referrals (default disabled)")
-    parser.add_argument("--gate-features", nargs="+", help="subset of classifier inputs; default: ROM ratio, trunk lean, asymmetry, standing knee when available")
+    parser.add_argument("--gate-features", nargs="+", help="optional subset of classifier inputs; default: every classifier input")
     parser.add_argument("--gate-noise-floors", type=Path, help="JSON object mapping features to positive measurement tolerances in feature units")
     parser.add_argument("--gate-neighbours", type=int, default=2,
                         help="number of distinct good-reference participants required nearby")

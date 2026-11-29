@@ -174,7 +174,7 @@ class GateTests(unittest.TestCase):
             manifest.write_text('{"sources": []}', encoding="utf-8")
             report = train(root, root / "run", train_sources=("example",), selection_source="example",
                            manifest=manifest, feature_set="movement", model_name="logistic", gate_config=GateConfig())
-            self.assertEqual(report["acceptance_gate"]["features"], ["knee_rom_ratio_to_baseline", "trunk_lean_delta_deg", "knee_asymmetry_delta_deg", "standing_knee_deg"])
+            self.assertEqual(report["acceptance_gate"]["features"], list(FORM_FEATURES + MOVEMENT_FEATURES))
             self.assertIn("classifier_only_test", report)
             model = joblib.load(root / "run/model.joblib")
             import json
@@ -218,13 +218,13 @@ class GateTests(unittest.TestCase):
         self.assertFalse(gate.assess([30.])["passed"])
         self.assertEqual(gate.summary()["distance_features"], [])
 
-    def test_default_gate_is_a_subset_and_ignores_unselected_measurements(self):
+    def test_default_gate_checks_every_classifier_input(self):
         rows, _ = good_rows()
         for f in FORM_FEATURES:
             rows[f] = rows.feature_0
         gate = AcceptanceGate.fit(rows, FORM_FEATURES)
-        self.assertNotIn("knee_peak_velocity_norm", gate.features)
-        self.assertEqual(len(gate.features), 3)
+        self.assertEqual(gate.features, FORM_FEATURES)
+        self.assertIn("knee_peak_velocity_norm", gate.features)
 
     def test_budget_calibration_uses_separate_normal_people_and_preserves_extreme_rejection(self):
         rows, features = good_rows()

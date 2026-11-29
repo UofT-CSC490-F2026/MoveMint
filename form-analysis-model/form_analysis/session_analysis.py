@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from concurrent.futures import as_completed
 from copy import deepcopy
+from dataclasses import replace
 import logging
 import sys
 from pathlib import Path
@@ -199,13 +200,17 @@ class SessionAnalysis:
         arms_checked = self._arms_checked(row)
         arm_findings = check_arm_position(row, references) if arms_checked else []
         try:
-            predict = (getattr(self.model, "predict_correctness", self.model.predict)
-                       if self.feedback_mode == "heuristic" else self.model.predict)
+            personal_gate_enabled = (self.baseline_gate_enabled and approved_baseline
+                                     and self.feedback_mode == "heuristic" and isinstance(self.model, FormModel))
+            # Runtime personal references replace a stored population gate for
+            # this assessment. Keep the saved object and classifier untouched.
+            model = replace(self.model, acceptance_gate=None) if personal_gate_enabled else self.model
+            predict = (getattr(model, "predict_correctness", model.predict)
+                       if self.feedback_mode == "heuristic" else model.predict)
             assessment = predict(row, references, joint_flag_threshold=threshold)
-            if (assessment.get("status") == "assessed" and self.baseline_gate_enabled
-                    and approved_baseline and self.feedback_mode == "heuristic"
-                    and isinstance(self.model, FormModel) and self.model.acceptance_gate is None):
+            if assessment.get("status") == "assessed" and personal_gate_enabled:
                 gate = assess_personal_baseline(self.model, row, references)
+                gate["stored_gate_bypassed"] = self.model.acceptance_gate is not None
                 assessment["acceptance_gate"] = gate
                 if gate["enabled"] and not gate["passed"]:
                     classifier_correct = assessment.get("classifier_predicted_correct", assessment.get("predicted_correct"))

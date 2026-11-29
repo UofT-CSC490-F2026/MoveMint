@@ -5,7 +5,7 @@ import pandas as pd
 
 from a2.pipelines.shared.features import apply_baselines, build_baselines
 
-from .acceptance_gate import AcceptanceGate, DEFAULT_GATE_FEATURES, GateConfig
+from .acceptance_gate import AcceptanceGate, GateConfig
 from .data import calibrated_rep, relative_movement
 from .references import REFERENCE_REPS, reference_eligible
 
@@ -18,8 +18,7 @@ def assess_personal_baseline(model, rep: dict, references: list[dict]) -> dict:
     floors, and use a three-scale distance cutoff to the nearest reference rep.
     The caller must establish approval and route referrals through the heuristic.
     """
-    if (not set(model.input_features) & set(DEFAULT_GATE_FEATURES)
-            or len(references) != REFERENCE_REPS
+    if (not model.input_features or len(references) != REFERENCE_REPS
             or any(not reference_eligible(row) for row in references)
             or any(row.get("participant_id") != rep.get("participant_id")
                    or row.get("camera_view") != rep.get("camera_view") for row in references)):
@@ -38,13 +37,35 @@ def assess_personal_baseline(model, rep: dict, references: list[dict]) -> dict:
     for feature in model.input_features:
         if feature not in frame:
             frame[feature] = np.nan
-    config = GateConfig(minimum_observations=REFERENCE_REPS, range_margin=3., neighbours=1)
+    config = GateConfig(features=tuple(model.input_features), minimum_observations=2,
+                        range_margin=3., neighbours=1)
     gate = AcceptanceGate.fit(frame, model.input_features, config)
     # Personal support comes from this person's three reps; distinct-participant
     # neighbours and learned cutoffs are reserved for offline population gates.
     gate.distance_active = np.isfinite(gate.scale)
     gate.distance_threshold = 3.
-    result = gate.assess([scored.get(f) for f in gate.features])
+    values = np.array([scored.get(f) for f in gate.features], dtype=float)
+    result = gate.assess(values)
+    checked = np.isfinite(values) & np.isfinite(gate.scale)
+    # Check every comparable measurement even when many other joints are hidden.
+    # Missing data is disclosed, rather than converted into a form-error veto.
+    # Distance is skipped when joint coverage is insufficient; independent range
+    # checks still catch an extreme in any available feature without dilution.
+    reasons = [r for r in result["reasons"] if r not in
+               ("insufficient_feature_coverage", "insufficient_reference_support")]
+    if result["distance_score"] is None:
+        reasons = [r for r in reasons if r != "outside_known_good_region"]
+        result["distance_failed"] = False
+    result.update(passed=not reasons, reasons=reasons,
+                  status="outside" if reasons else "supported" if checked.all() else "partial")
+    if not checked.any():
+        result.update(enabled=False, passed=None, status="unavailable", reasons=["no_comparable_measurements"])
     return {**result, "source": "personal_baseline", "reference_reps": REFERENCE_REPS,
             "features": list(gate.features),
+            "checked_features": [f for f, valid in zip(gate.features, checked) if valid],
+            "unchecked_features": [f for f, valid in zip(gate.features, checked) if not valid],
+            "baseline_observation_counts": {f: int(np.isfinite(frame[f].to_numpy(dtype=float)).sum()) for f in gate.features},
+            "noise_floors": {f: dict(config.noise_floors).get(f) for f in gate.features},
+            "feature_ranges": gate.summary()["feature_ranges"],
+            "distance_status": "assessed" if result["distance_score"] is not None else "skipped_insufficient_coverage",
             "tolerance_note": "Prototype three-scale personal reference checks; three reps do not estimate population novelty."}

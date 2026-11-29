@@ -10,12 +10,8 @@ import numpy as np
 import pandas as pd
 
 
-# Prototype noise allowances in the feature's units. These must be checked on
-# approved webcam recordings; they are not clinical error thresholds.
-DEFAULT_GATE_FEATURES = ("knee_rom_ratio_to_baseline", "trunk_lean_delta_deg",
-                         "knee_asymmetry_delta_deg", "standing_knee_deg")
-DEFAULT_NOISE_FLOORS = {"knee_rom_ratio_to_baseline": .1, "trunk_lean_delta_deg": 5.,
-                        "knee_asymmetry_delta_deg": 5., "standing_knee_deg": 5.}
+# Re-export established configuration imports for saved artifacts and commands.
+from .gate_tolerances import DEFAULT_GATE_FEATURES, DEFAULT_NOISE_FLOORS
 
 
 @dataclass(frozen=True)
@@ -74,8 +70,7 @@ class AcceptanceGate:
     @classmethod
     def fit(cls, rows: pd.DataFrame, features, config: GateConfig = GateConfig()):
         available = tuple(features)
-        features = (tuple(f for f in DEFAULT_GATE_FEATURES if f in available)
-                    if config.features is None else tuple(config.features))
+        features = available if config.features is None else tuple(config.features)
         if not features or not set(features) <= set(available):
             raise ValueError("gate features must be a nonempty subset of the model inputs")
         mask = rows.label_correct.astype(bool)

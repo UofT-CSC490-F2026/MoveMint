@@ -9,7 +9,7 @@ these classifiers and optional GPT feedback; see [demo setup](../a2/demo/README.
 
 ## Range-and-distance acceptance gate
 
-In live **heuristic mode**, an ungated classifier such as v4 now automatically
+In live **heuristic mode**, the classifier automatically
 uses a personal baseline gate when three approved, usable reference reps exist
 for the same participant and camera view. Both fast live assessment and uploaded
 sessions use it. No classifier retraining or artifact replacement is required;
@@ -17,27 +17,40 @@ restart the backend to load this code. Without an approved baseline, the existin
 heuristic-without-baseline path remains in use. Explicit heuristic-only mode
 continues to skip the classifier and gate. LLM mode retains its existing behavior.
 
-This personal gate compares the selected measurements with the three reference
+This personal gate checks **every input of the loaded classifier**, not a fixed
+four-feature subset. A 38-feature movement model gets all 38 checks; v4's smaller
+feature list remains smaller. Each comparison needs a finite measurement and at
+least two finite observations in the three approved baseline reps. Missing or
+unsupported measurements are listed in `unchecked_features` instead of creating
+an automatic error. Individual range checks remain active on comparable features
+even when too little joint coverage is available for a distance score.
+
+The personal gate compares those measurements with the three reference
 reps, expanding ranges by three robust scales with the noise floors described
 below. Its distance cutoff is also three scales. These are broad prototype
 tolerances, not thresholds statistically calibrated from three observations.
 Gate referrals reach the existing heuristic before counting; they do not alone
 establish a form error. Per-rep `acceptance_gate.source: personal_baseline` and
 `enabled: true` identify activation. `FORM_BASELINE_GATE_ENABLED=false` disables
-automatic personal gating if needed. Artifacts already containing a population
-gate retain that gate instead of receiving a second personal gate.
+automatic personal gating if needed. With an approved baseline, the personal gate
+replaces any saved population gate for that assessment, using a temporary model
+copy. `stored_gate_bypassed` records this; the saved classifier, probability score
+and artifact remain unchanged. Without an approved baseline, an attached
+population gate retains its existing behavior.
 
 The offline population gate is **experimental and opt-in** in both the Python training API and CLI.
 The demo default remains `kinecal-v4`; ordinary retraining does not enable a gate.
 The previous full-feature gate rejected most normal webcam reps. Its functional
 tests did not establish useful performance on webcam or older-adult movement.
 
-The revised gate defaults to a subset of the classifier inputs: knee ROM ratio,
-trunk lean delta, knee asymmetry delta, and standing knee angle when available.
-The classifier's feature list and weights are independent of that choice.
-Override the subset with `--gate-features NAME ...`.
+New population gates also default to every classifier input. An explicit
+`--gate-features NAME ...` can select a subset for an experiment; no subset is
+silently selected. This default change does not rebuild arrays in old artifacts.
 
-Prototype noise floors are 0.1 for ROM ratio and 5 degrees for the angular inputs.
+Prototype noise floors cover every canonical form, movement and shift input in
+`form_analysis/gate_tolerances.py`: 5 degrees for angles, 0.1 for ROM ratio,
+10 percentage points for ROM percentage, 0.1 for timing fractions, 1 for counts,
+and separate allowances for normalized speed, jerk and each normalized length.
 They set minimum range margins and scale floors, replacing microscopic numerical
 tolerances. These values have **not** been estimated from approved webcam data.
 Supply `--gate-noise-floors tolerances.json` to override them, for example:
@@ -51,8 +64,11 @@ floor and 0.5 IQR. Nearly constant features are excluded from multivariate
 distance; a known noise floor still permits a broad range check. Features with
 fewer than five observations are excluded. Unsupported measurements are reported
 without automatically rejecting a rep. Missing measurements are never imputed
-into support; inadequate coverage produces `status: unavailable`, not evidence
-of a specific form mistake.
+into support. For offline population gates, inadequate coverage produces
+`status: unavailable`, not evidence of a specific form mistake. For personal
+gates, `status: partial`, `checked_features`, `unchecked_features`, baseline
+observation counts, feature ranges and `distance_status` disclose what could
+actually be checked.
 
 Distance uses shared observed coordinates and neighbours from distinct people.
 Initial cutoffs use training-only leave-participant-out distances. The gate uses
