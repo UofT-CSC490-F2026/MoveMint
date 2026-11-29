@@ -12,7 +12,7 @@ from unittest.mock import patch
 import numpy as np
 import pyarrow.parquet as pq
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from data_pipeline.adapters.frontend import FrontendSessionMapper, clean_frames, validate_payload
 from data_pipeline.frontend import land_payload, main, run_gold, run_silver
 from data_pipeline.gold import run_gold as run_training_gold

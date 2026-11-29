@@ -9,7 +9,7 @@ import unittest
 import numpy as np
 import pyarrow.parquet as pq
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from data_pipeline import synthetic as augment
 from data_pipeline.gold import run_gold
 from data_pipeline.shared.config import GoldConfig

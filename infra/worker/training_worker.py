@@ -61,7 +61,7 @@ def gate(candidate, baseline, tolerance):
 
 
 def form_analysis(module):
-    """Import form_analysis.<module>; the package lives in form-analysis-model/, outside a2/."""
+    """Import form_analysis.<module>; the package lives in form-analysis-model/, outside data_pipeline/."""
     root = str(PROJECT_ROOT / "form-analysis-model")
     if root not in sys.path:
         sys.path.insert(0, root)

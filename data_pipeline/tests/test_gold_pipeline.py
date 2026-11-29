@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from data_pipeline.gold import main, run_gold
 from data_pipeline.shared.config import GoldConfig
 from data_pipeline.tests.gold_fixtures import write_silver

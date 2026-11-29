@@ -170,11 +170,11 @@ erDiagram
 | Table | One row is | Why it exists |
 |---|---|---|
 | Rep measurements | one rep | What the models learn from. Unusable reps stay, marked with the reason |
-| Personal baseline | one person and exercise | Older adults move slower and less deeply than young adults; comparing a rep with the person's own normal removes that gap. Gold uses the person's first 3 usable reps. Training replaces it with up to 3 *other* correct reps of the same person, same camera view first (`correct_loo` in `a2/models/reference.py`), because a "first 3" set can include incorrect reps. In the app it is the user's first 3 usable reps across sessions |
+| Personal baseline | one person and exercise | Older adults move slower and less deeply than young adults; comparing a rep with the person's own normal removes that gap. Gold uses the person's first 3 usable reps. Training replaces it with up to 3 *other* correct reps of the same person, same camera view first (`correct_loo` in `a2-final:a2/models/reference.py`), because a "first 3" set can include incorrect reps. In the app it is the user's first 3 usable reps across sessions |
 | Train/test role | one person | Every rep of a person is on the same side, so test results reflect people the model has never seen |
 | Practice mistake | one altered rep | **Planned, not generated yet.** Made from correct reps by exaggerating a mistake, because real mistakes from older adults are scarce. Used for training only |
 | Prediction | one rep, one model run | Model output kept so accuracy can be reported per person |
-| Model | one saved model | Files in `a2/models/registry/` (`model.joblib`, `model_card.json`, `export.json`), not a DBML table. A model is registered only if it passes the gate against the frozen baseline |
+| Model | one saved model | Files in `a2-final:a2/models/registry/` (`model.joblib`, `model_card.json`, `export.json`), not a DBML table. A model is registered only if it passes the gate against the frozen baseline |
 | Session calibration | one app session | Checks the camera setup from 3 s of standing still and corrects camera tilt; a failed check tells the app to ask the user to adjust the camera |
 | Session rep measurements | one automatically found app rep | The model's input for app sessions: same measurements as training, no label |
 

@@ -74,7 +74,7 @@ def main(argv=None):
             if not args.check:
                 path.write_bytes(new.encode("utf-8", errors="surrogateescape"))
         for number, line in enumerate(new.splitlines(), 1):
-            if LEFTOVER.search(line):
+            if LEFTOVER.search(line) and "a2-final" not in line:  # tag references are deliberate
                 leftovers.append(f"{name}:{number}: {line.strip()[:120]}")
     print(f"{'Would rewrite' if args.check else 'Rewrote'} {len(changed)} files")
     for name in changed:

@@ -130,6 +130,6 @@ flowchart TB
 | ① Collect | `data_pipeline/youtube.py`, `data/sample-raw-data/manifests/youtube.json` |
 | ② Convert | `data_pipeline/clinical.py`, `data_pipeline/youtube_pose.py`, `data_pipeline/adapters/`, checks in `data_pipeline/shared/validation.py` |
 | ③ Silver | `data/sample-clean-data/<dataset>/`; spec `data-schema.dbml` |
-| ④ Gold | `data_pipeline/gold.py`, `data_pipeline/shared/features.py`, `splits.py`; spec `gold_schema.dbml`; training reference in `a2/models/reference.py` |
-| ⑤ Models | `a2/models/train.py`, `eval.py`, `registry.py`, `export.py`; reports in `a2/models/reports/`, models in `a2/models/registry/` |
+| ④ Gold | `data_pipeline/gold.py`, `data_pipeline/shared/features.py`, `splits.py`; spec `gold_schema.dbml`; training reference in `a2-final:a2/models/reference.py` |
+| ⑤ Models | `a2-final:a2/models/train.py`, `eval.py`, `registry.py`, `export.py`; reports in `a2-final:a2/models/reports/`, models in `a2-final:a2/models/registry/` |
 | ⑥ App sessions | `data_pipeline/demo/` (React app and backend), `data_pipeline/frontend.py`, `data_pipeline/adapters/frontend.py`, `data_pipeline/shared/calibration.py`, `data_pipeline/shared/segmentation.py`; outputs in `data/frontend/` |

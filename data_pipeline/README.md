@@ -92,7 +92,7 @@ python -X utf8 -m data_pipeline.synthetic --datasets kinecal --roles train_pool 
 ```
 
 Generating diagnostics does not enable synthetic training. See the
-[current real-only form training policy](../../form-analysis-model/README.md#kinecal-and-separate-pace-coaching).
+[current real-only form training policy](../form-analysis-model/README.md#kinecal-and-separate-pace-coaching).
 
 ## Ingest the new balance and leg-raise datasets
 
@@ -624,7 +624,7 @@ Run checks with `python -m unittest discover -s data_pipeline/tests -v`.
 ## Gold layer
 
 Gold turns silver Parquet into one row per rep for the sit-to-stand correct/incorrect
-models. The spec is `data_pipeline/diagrams/gold_schema.dbml`; the build guide is `a2/CLAUDE.md`.
+models. The spec is `data_pipeline/diagrams/gold_schema.dbml`; the build guide is `a2-final:a2/CLAUDE.md`.
 
 ```bash
 python -m data_pipeline.gold                          # every dataset under GOLD_INPUT_URI

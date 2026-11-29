@@ -9,7 +9,7 @@ import unittest
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from data_pipeline.shared.config import GoldConfig, PROJECT_ROOT
 from data_pipeline.shared.features import (
     angle, apply_baselines, build_baselines, compute_rep_features, rise_phase, time_to_peak_frac,

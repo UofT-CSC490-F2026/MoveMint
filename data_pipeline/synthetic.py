@@ -3,7 +3,7 @@
 Each synthetic rep starts from one real, correct, non-calibration rep. Its knee, hip,
 trunk-lean, height and asymmetry signals are changed to show exactly one known fault,
 then measured again with the canonical gold feature code (features_from_signals).
-Feature values are never edited directly (a2/CLAUDE.md, Step 12).
+Feature values are never edited directly (A2 build guide, Step 12; tag a2-final).
 
 Rows come out in gold rep_features shape with the person-relative features left NULL:
 consumers rebuild them from the person's real calibration reps with build_baselines /
@@ -27,15 +27,15 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from data_pipeline.shared.config import PROJECT_ROOT as ROOT
 from data_pipeline.shared.features import (
     N_CALIBRATION_REPS, features_from_signals, rep_signals,
 )
 
 
 LOGGER = logging.getLogger("movemint.augment")
-ROOT = Path(__file__).resolve().parents[2]
 SYNTHETIC_VERSION = "synth_v1"
-# Magnitude ranges from a2/CLAUDE.md Step 12. Units: knee/hip excursion kept (fraction),
+# Magnitude ranges from the A2 build guide, Step 12. Units: knee/hip excursion kept (fraction),
 # time kept (fraction), degrees added at the deepest bend.
 FAULT_RANGES = {
     "too_shallow": (0.55, 0.80),

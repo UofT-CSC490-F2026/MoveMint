@@ -32,7 +32,8 @@ EXERCISE_ID = "sit_to_stand"
 _FRAME_COLUMNS = ["recording_id", "frame_index", "timestamp_ms", "pose_detected", "world_landmarks"]
 
 
-def _join(filesystem, *parts):
+def join_path(filesystem, *parts):
+    """Join path parts for a local or S3 filesystem (the backend uses it too)."""
     if isinstance(filesystem, fs.LocalFileSystem):
         return str(Path(*parts))
     return posixpath.join(*parts)
@@ -47,7 +48,7 @@ def discover_datasets(filesystem, base):
     infos = filesystem.get_file_info(fs.FileSelector(base, allow_not_found=False))
     names = sorted(info.base_name for info in infos if info.type == fs.FileType.Directory)
     return [name for name in names
-            if all(_exists(filesystem, _join(filesystem, base, name, f"{table}.parquet"))
+            if all(_exists(filesystem, join_path(filesystem, base, name, f"{table}.parquet"))
                    for table in SILVER_TABLES)]
 
 
@@ -55,7 +56,7 @@ def read_silver(filesystem, base, dataset, frame_columns=_FRAME_COLUMNS):
     """Return (tables dict, metadata dict, [(path, size)]) for one silver dataset folder."""
     tables, files = {}, []
     for table in SILVER_TABLES:
-        path = _join(filesystem, base, dataset, f"{table}.parquet")
+        path = join_path(filesystem, base, dataset, f"{table}.parquet")
         if not _exists(filesystem, path):
             raise ValueError(f"{path}: missing silver table")
         columns = frame_columns if table == "pose_frames" else None
@@ -132,12 +133,12 @@ def dataset_feature_rows(tables, metadata, dataset):
 def read_previous_split(filesystem, output, previous=None):
     """Split rows from an explicit run directory, else from <output>/LATEST, else None."""
     if previous is None:
-        latest = _join(filesystem, output, "LATEST")
+        latest = join_path(filesystem, output, "LATEST")
         if not _exists(filesystem, latest):
             return None
         with filesystem.open_input_stream(latest) as stream:
-            previous = _join(filesystem, output, stream.read().decode("utf-8").strip())
-    path = _join(filesystem, str(previous), "participant_splits.parquet")
+            previous = join_path(filesystem, output, stream.read().decode("utf-8").strip())
+    path = join_path(filesystem, str(previous), "participant_splits.parquet")
     if not _exists(filesystem, path):
         raise ValueError(f"{path}: previous split not found")
     rows = pq.read_table(path, filesystem=filesystem).to_pylist()
@@ -213,15 +214,15 @@ def run_gold(config: GoldConfig, *, datasets=None, previous_split=None, filesyst
         table = pa.Table.from_pylist(rows, schema=schema)
         table.validate(full=True)
         merged = {**(schema.metadata or {}), **{k.encode(): v.encode() for k, v in metadata.items()}}
-        outputs[name] = (_join(out_fs, output, gold_run_id, f"{name}.parquet"),
+        outputs[name] = (join_path(out_fs, output, gold_run_id, f"{name}.parquet"),
                          table.replace_schema_metadata(merged))
     for path, _ in outputs.values():
         if _exists(out_fs, path):
             raise FileExistsError(f"Output already exists: {path}")
-    out_fs.create_dir(_join(out_fs, output, gold_run_id), recursive=True)
+    out_fs.create_dir(join_path(out_fs, output, gold_run_id), recursive=True)
     for path, table in outputs.values():
         pq.write_table(table, path, filesystem=out_fs, compression="zstd")
-    with out_fs.open_output_stream(_join(out_fs, output, "LATEST")) as stream:
+    with out_fs.open_output_stream(join_path(out_fs, output, "LATEST")) as stream:
         stream.write(f"{gold_run_id}\n".encode("utf-8"))
     return {name: path for name, (path, _) in outputs.items()}
 

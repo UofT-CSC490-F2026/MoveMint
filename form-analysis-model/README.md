@@ -4,7 +4,7 @@ Train a binary **correct / incorrect** classifier using the existing `a2` gold
 features. This directory contains the new model code, tests, commands and local
 artifacts. It reuses the canonical geometry and baseline functions in
 `data_pipeline/shared/features.py`; it does not change the schemas, datasets,
-existing `a2/models` registry or AWS deployment. The local capture demo integrates
+existing `a2-final:a2/models` registry or AWS deployment. The local capture demo integrates
 these classifiers and optional GPT feedback; see [demo setup](../data_pipeline/demo/README.md).
 
 ## Package organization

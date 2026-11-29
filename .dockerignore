@@ -1,5 +1,4 @@
 **
-!a2/
 !data_pipeline/
 !data_pipeline/**
 !infra/
@@ -8,10 +7,11 @@
 !infra/containers/workflow/**
 !infra/worker/
 !infra/worker/**
-!a2/models/
-!data/models/pose_landmarker_full.task
 !form-analysis-model/
 !form-analysis-model/form_analysis/
 !form-analysis-model/form_analysis/**
+data_pipeline/demo
+data_pipeline/diagrams
+data_pipeline/envs
 **/__pycache__
 **/tests

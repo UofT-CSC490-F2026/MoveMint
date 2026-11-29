@@ -25,7 +25,7 @@ from .shared.arm_position import SCHEMA as ARM_POSITION_SCHEMA, compute_arm_posi
 from .shared.movement_features import SCHEMA as MOVEMENT_SCHEMA, compute_movement_features
 
 from .adapters.frontend import FrontendSessionMapper, validate_payload
-from .gold import _FRAME_COLUMNS, _exists, _join, make_gold_run_id, read_silver
+from .gold import _FRAME_COLUMNS, _exists, join_path, make_gold_run_id, read_silver
 from .shared.calibration import CALIBRATION_CONSTANTS, apply_rotation, calibrate, reject_implausible
 from .shared.config import LOCAL_CONFIG, FrontendConfig, PipelineConfig
 from .shared.dataset_mapper import resolve_filesystem
@@ -54,8 +54,8 @@ def land_payload(data, landing_uri, *, filesystem=None):
     payload = json.loads(data)
     validate_payload(payload)
     filesystem, base = resolve_filesystem(landing_uri, filesystem)
-    directory = _join(filesystem, base, payload["participant_id"])
-    path = _join(filesystem, directory, f"{payload['session_id']}.json")
+    directory = join_path(filesystem, base, payload["participant_id"])
+    path = join_path(filesystem, directory, f"{payload['session_id']}.json")
     if _exists(filesystem, path):
         raise FileExistsError(f"Session already landed: {path}")
     filesystem.create_dir(directory, recursive=True)
@@ -89,7 +89,7 @@ def run_silver(locations, silver_uri, *, filesystem=None, now=None):
         raise ValueError(f"No session JSON found in {list(map(str, locations))}")
     run_id = make_gold_run_id([(path, size) for path, size, _ in landed], now, prefix="silver")
     if filesystem is not None:
-        run_dir = _join(filesystem, str(silver_uri), run_id)
+        run_dir = join_path(filesystem, str(silver_uri), run_id)
     elif "://" in str(silver_uri):  # keep the scheme so the writer resolves the same filesystem
         run_dir = posixpath.join(str(silver_uri), run_id)
     else:
@@ -101,7 +101,7 @@ def run_silver(locations, silver_uri, *, filesystem=None, now=None):
     return run_dir, paths
 
 
-def _recording_rows(recording, frames, source, metadata, gold_run_id):
+def recording_rows(recording, frames, source, metadata, gold_run_id):
     """(calibration row, feature rows) for one session."""
     window = source.get("calibration") or {}
     frames, rejected = reject_implausible(frames)
@@ -198,7 +198,7 @@ def run_gold(silver_run_dir, gold_uri, *, baselines=None, filesystem=None, now=N
     recordings = {row["recording_id"]: row for row in tables["recordings"].to_pylist()}
     calibrations, feature_rows = [], []
     for recording_id in sorted(recordings):
-        calibration, rows = _recording_rows(recordings[recording_id],
+        calibration, rows = recording_rows(recordings[recording_id],
                                             sorted(frames[recording_id], key=lambda f: f["frame_index"]),
                                             sources[recording_id], metadata, gold_run_id)
         calibrations.append(calibration)
@@ -241,15 +241,15 @@ def run_gold(silver_run_dir, gold_uri, *, baselines=None, filesystem=None, now=N
         table = pa.Table.from_pylist(rows, schema=schema)
         table.validate(full=True)
         merged = {**(schema.metadata or {}), **{k.encode(): v.encode() for k, v in provenance.items()}}
-        outputs[name] = (_join(out_fs, output, gold_run_id, f"{name}.parquet"),
+        outputs[name] = (join_path(out_fs, output, gold_run_id, f"{name}.parquet"),
                          table.replace_schema_metadata(merged))
     for path, _ in outputs.values():
         if _exists(out_fs, path):
             raise FileExistsError(f"Output already exists: {path}")
-    out_fs.create_dir(_join(out_fs, output, gold_run_id), recursive=True)
+    out_fs.create_dir(join_path(out_fs, output, gold_run_id), recursive=True)
     for path, table in outputs.values():
         pq.write_table(table, path, filesystem=out_fs, compression="zstd")
-    with out_fs.open_output_stream(_join(out_fs, output, "LATEST")) as stream:
+    with out_fs.open_output_stream(join_path(out_fs, output, "LATEST")) as stream:
         stream.write(f"{gold_run_id}\n".encode("utf-8"))
     return {name: path for name, (path, _) in outputs.items()}
 

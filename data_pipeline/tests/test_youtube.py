@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from data_pipeline.youtube import download_videos, load_manifest, sync_metadata, timestamp_ms, main, PROJECT_ROOT
 
 

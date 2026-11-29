@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pyarrow.parquet as pq
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from data_pipeline import kinecal
 from data_pipeline.adapters.kinecal import EXERCISE_MOVEMENTS, KINECALMapper, KINECT_V2_JOINTS
 from data_pipeline.shared.features import compute_rep_features

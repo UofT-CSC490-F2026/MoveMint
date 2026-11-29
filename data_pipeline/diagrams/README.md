@@ -17,13 +17,13 @@ spec; this file is the explanation for people.
 
 Code that implements the schema:
 
-- Arrow schemas and constants: [`shared/schema.py`](../pipelines/shared/schema.py) (silver),
-  [`shared/gold_schema.py`](../pipelines/shared/gold_schema.py) (gold)
-- Checks: [`shared/validation.py`](../pipelines/shared/validation.py) (silver),
-  [`shared/gold_validation.py`](../pipelines/shared/gold_validation.py) (gold)
-- Feature code: [`shared/features.py`](../pipelines/shared/features.py), splits in
-  [`shared/splits.py`](../pipelines/shared/splits.py)
-- Adapters: [`data_pipeline/adapters/`](../pipelines/adapters/)
+- Arrow schemas and constants: [`shared/schema.py`](../shared/schema.py) (silver),
+  [`shared/gold_schema.py`](../shared/gold_schema.py) (gold)
+- Checks: [`shared/validation.py`](../shared/validation.py) (silver),
+  [`shared/gold_validation.py`](../shared/gold_validation.py) (gold)
+- Feature code: [`shared/features.py`](../shared/features.py), splits in
+  [`shared/splits.py`](../shared/splits.py)
+- Adapters: [`data_pipeline/adapters/`](../adapters/)
 
 Current versions: silver schema **3**, gold schema **1**, feature set **`fs_v1`**. This is still
 the project's first version, so schema changes are made in place without bumping a version.
@@ -516,7 +516,7 @@ label-free, it is fine to compute it for test participants too.
 **Two caveats.** Relative features hide a person who is *always* wrong, so the absolute values stay
 in the table. And UI-PRMD's "first 3" reps can include deliberately incorrect ones, so training
 builds its own reference instead: up to 3 *other* correct reps of the same person, same camera
-view first (`correct_loo` in `a2/models/reference.py`). That reference is computed during
+view first (`correct_loo` in `a2-final:a2/models/reference.py`). That reference is computed during
 training, not stored in gold.
 
 ### 10.3 `GoldParticipantSplit`: one row per person
@@ -655,7 +655,7 @@ If any check fails, the run writes nothing.
 
 ## 13. How the models use gold
 
-Training (`a2/models/train.py`) reads `rep_features` and `participant_splits` from a gold run, joins
+Training (`a2-final:a2/models/train.py`) reads `rep_features` and `participant_splits` from a gold run, joins
 them on `participant_id`, and keeps only `is_usable` rows. It compares three feature sets:
 
 | Feature set | Columns | Idea |

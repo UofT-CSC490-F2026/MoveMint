@@ -9,7 +9,7 @@ from time import monotonic, perf_counter
 from uuid import uuid4
 
 from data_pipeline.adapters.frontend import clean_frames, recording_id_for
-from data_pipeline.frontend import _recording_rows
+from data_pipeline.frontend import recording_rows
 from data_pipeline.shared.calibration import calibrate, apply_rotation, reject_implausible
 from data_pipeline.shared.features import compute_rep_features
 from data_pipeline.shared.movement_features import compute_movement_features
@@ -69,7 +69,7 @@ class LiveInference:
             source = {"calibration": approved.get("calibration"), "client": approved["client"],
                       "captured_at": approved["captured_at"], "session_id": session}
             metadata = {"pose_model_version": "live", "schema_version": "1", "sensor": "mediapipe_pose_web"}
-            _, measured = _recording_rows(
+            _, measured = recording_rows(
                 {"recording_id": recording, "participant_id": "frontend:" + payload["participant_id"],
                  "exercise_id": approved["exercise_id"], "source_dataset": "frontend",
                  "camera_view": approved.get("camera_view")}, frames, source, metadata, "live")

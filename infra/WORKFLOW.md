@@ -49,7 +49,7 @@ The execution ARN prints immediately. Local request files are Git-ignored.
 Choose a new run ID for new inputs, changed annotations, or a new processing release.
 
 For YouTube, first cache **every** video/sidecar listed in your annotation
-manifest, using the downloader in [the pipeline guide](../pipelines/README.md).
+manifest, using the downloader in [the pipeline guide](../data_pipeline/README.md).
 Then prepare the complete input set:
 
 ```sh
@@ -192,7 +192,7 @@ previously split participant. Unsegmented silver datasets are skipped by gold it
 
 ## Frontend sessions
 
-`movemint-<env>-frontend` runs [`data_pipeline.frontend`](../pipelines/README.md) on
+`movemint-<env>-frontend` runs [`data_pipeline.frontend`](../data_pipeline/README.md) on
 landed webcam sessions: the landmark JSON the browser posts, never video. It builds
 silver and then inference-ready session gold (`session_calibrations`,
 `session_rep_features`, `rep_baselines`). Sessions are unlabeled; nothing here trains.
@@ -226,7 +226,7 @@ complete previous baseline unchanged.
 
 ## Model training
 
-`movemint-<env>-training` trains [form-analysis-model](../../form-analysis-model/README.md)
+`movemint-<env>-training` trains [form-analysis-model](../form-analysis-model/README.md)
 (the app's model) on an accepted gold run. With no options it builds the kinecal-v2 recipe.
 
 ```sh
@@ -247,7 +247,7 @@ model.joblib  report.json  report.md  test.csv  example-input.json  cv-<model>.c
 Verification retrains from the same inputs and requires identical outputs (except the
 report's `created_at` and staging path), checks that the report names the pinned gold
 tables and manifest, and that the model assesses its example input. The A2 model ladder
-(`a2.models.train`) no longer runs in the cloud.
+(`a2.models.train`, tag `a2-final`) no longer runs in the cloud.
 
 **Gate.** `--baseline-run` pins an accepted training run as the frozen baseline (`--no-baseline`
 only for the first model). For every source the baseline tested, the candidate's held-out false

@@ -31,7 +31,7 @@ Camera-based coaching that runs pose estimation in the patient's own browser and
 
 - Patient entry is by a referral code from their clinician.
 - A session: safety check → positioning guide ("Find your spot", full screen) → 5 s count-in → 3 s standing calibration → exercise → stop → summary (where a miscount can be corrected with − and +). Between sets: rest (a raised hand or "I'm ready" ends it) → positioning guide again → count-in. The browser posts the landmark payload; the backend runs land → silver → gold and returns calibration status, auto-segmented reps with features, and ratios to the person's baseline.
-- A trained correct/incorrect rep model exists (logistic regression, exported as plain JSON by `a2/models/export.py`) but is not yet called by the server.
+- A trained correct/incorrect rep model exists (logistic regression, exported as plain JSON by `a2-final:a2/models/export.py`) but is not yet called by the server.
 - Clinicians work from a patient list sorted by need for attention, patient detail with trends, plan assignment and referral code management.
 
 ## Capabilities and Constraints
@@ -52,7 +52,7 @@ Voice: plain, warm, calm and direct. Grade 6 reading level for patients; everyda
 
 - Working capture demo: `data_pipeline/demo/frontend` (camera, calibration, live rep count, upload) and `data_pipeline/demo/server.py`.
 - Sample session payloads: `data/frontend/landing/demo-user/*.json`.
-- Model reports and cards: `a2/models/reports/`, `a2/models/registry/`.
+- Model reports and cards: `a2-final:a2/models/reports/`, `a2-final:a2/models/registry/`.
 - Schemas: `data_pipeline/diagrams/schema-overview.md`, `data-schema.dbml`, `gold_schema.dbml`.
 - No real patients, testimonials, clinical outcomes or partner organisations exist. Do not fabricate them; mock data must be obviously fictional.
 

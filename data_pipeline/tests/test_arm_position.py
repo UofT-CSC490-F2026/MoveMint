@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from data_pipeline.shared.arm_position import classify, compute_arm_position
 from data_pipeline.tests.frontend_fixtures import body
 

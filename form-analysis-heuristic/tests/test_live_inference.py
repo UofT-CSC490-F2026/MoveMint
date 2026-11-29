@@ -80,7 +80,7 @@ def test_heuristic_only_live_personalizes_from_cached_references_without_classif
     processor.analysis.heuristic_only = True
     profile = processor.live_inference.heuristic_baseline(payload, ["approved"])
     assert profile["rep_count"] == 3
-    with patch("backend.app.live_inference._recording_rows", side_effect=AssertionError("References were recomputed")):
+    with patch("backend.app.live_inference.recording_rows", side_effect=AssertionError("References were recomputed")):
         events = preview(processor, payload)
     estimator.predict_proba.assert_not_called()
     summary = next(event["summary"] for event in events if event["type"] == "complete")

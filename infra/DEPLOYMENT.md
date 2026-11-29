@@ -56,8 +56,7 @@ terraform -chdir=infra/envs/prod init "-backend-config=backend.hcl"
 ## 2. Publish an image
 
 Docker's Linux engine must be running; the script does not start Docker Desktop.
-The workflow image also needs the local `data/models/pose_landmarker_full.task`
-(see [model setup](../pipelines/README.md#extract-youtube-poses-with-mediapipe)).
+The build downloads the MediaPipe pose model and checks its SHA-256.
 
 ```sh
 python -m pip install -r requirements.txt

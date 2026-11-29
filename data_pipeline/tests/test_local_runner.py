@@ -7,12 +7,17 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from data_pipeline.shared.config import PipelineConfig, PROJECT_ROOT
 from data_pipeline.clinical import main, run_pipeline
 
 
 class LocalRunnerTests(unittest.TestCase):
+    def test_project_root_is_the_repository_root(self):
+        # PROJECT_ROOT counts folders up from config.py, so a move that changes its depth breaks it.
+        for name in ("data_pipeline", "infra", "exercises", "form-analysis-model"):
+            self.assertTrue((PROJECT_ROOT / name).is_dir(), name)
+
     def test_checked_in_local_settings(self):
         config = PipelineConfig.load(environ={})
         self.assertEqual(config.input_uri, str(PROJECT_ROOT / "data/sample-raw-data/UI-PRMD/Segmented"))
