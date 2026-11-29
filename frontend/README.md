@@ -217,6 +217,33 @@ don't, and Joan has done everything today.
 
 ## Camera exercise
 
+### Possible fall check-in (prototype)
+
+Home camera exercise subscribes to the existing MediaPipe stream using
+`lib/fallDetection.js`; no extra model, camera capture, or video upload is added.
+It looks for rapid downward image-space hip travel (scaled by recent upright torso
+length), a strongly tilted torso, and a lowered posture sustained for one second.
+It runs only during active exercise, after calibration. It is disabled during
+pauses, count-in, setup, rest, manual counting, and clinician baseline capture.
+Missing/multiple/low-confidence poses or frame gaps over 500 ms clear the candidate;
+tracking loss alone never confirms a fall. World landmarks are hip-centred and
+are not used as a global hip-height trajectory.
+
+A detection stops counting and coaching and shows and speaks an “Are you okay?”
+check-in. “I'm okay” ends the set early with the existing summary/upload flow.
+“I need help” or no response within 30 seconds calls `POST /api/alerts/fall` and
+stops the camera. Emergency-contact texting requires a separate, unchecked-by-default
+opt-in on that session's safety screen; the unwell-text preference is independent.
+Actual notifications use the backend's existing notification mode and outbox.
+Failed report saves offer retry with the same event ID. Mock mode saves a local
+report and explicitly reports that no real alert was sent.
+
+The detector is a prototype, not a validated safety monitor. It may miss slow,
+front/back, occluded or out-of-frame falls and can confuse other movements with
+falls. Thresholds need evaluation with varied cameras and real exercise recordings,
+including ordinary sitting, bending, incorrect reps and safe recorded fall datasets.
+Do not ask participants to perform falls. MoveMint does not call emergency services.
+
 Sit to stand can be done with the camera (the other exercises are counted by tapping until they
 have a live counter). After the safety check and camera setup, `components/session/LiveSession.jsx`
 runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame by frame).

@@ -125,6 +125,21 @@ Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `un
 `invalid_request` (422).
 
 **"I feel unwell" alerts** (`app/notify.py`):
+
+`POST /api/alerts/fall` saves an **unconfirmed possible fall** in the same safety-report
+store and outbox, with `details.kind = suspected_fall`. Body: `{eventId: UUID,
+resolution: "requested_help" | "unanswered", notifyContact?: boolean, exerciseId?,
+planItemId?}`. `notifyContact` defaults false and records the patient's separate
+per-session opt-in; it does not inherit `textWhenUnwell`. Clinician email and optional
+contact SMS identify a possible fall, never a patient-reported unwell event or a
+confirmed injury. Repeated event IDs for the same patient return the existing report
+and notification status without inserting or sending again. Patient-row locking
+serializes concurrent retries in PostgreSQL. The report and outbox are committed
+together; failed/pending sends use the existing `send-alerts` retry command.
+Notification delivery still requires the configured sender; defaults send nothing.
+Clinicians see a “Possible fall” attention flag and the check-in outcome in safety
+reports, acknowledged through the existing report acknowledgement endpoint. No
+schema migration is needed; event type and outcome use the existing JSON details.
 - **Who is told:**
   - The patient's clinician, by email to `users.alert_email`. Clinicians set it themselves in
     Settings (`GET`/`PUT /api/me/alert-email`, `{email}`; patients get 403; a bad address gets 422

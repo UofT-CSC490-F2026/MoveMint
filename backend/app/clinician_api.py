@@ -47,7 +47,7 @@ router = APIRouter(prefix="/api")
 # are rules over the last 7 days.
 ATTENTION_WINDOW_DAYS = 7
 LOW_ADHERENCE = 0.5
-REASONS = ("unwell", "needs_baseline", "no_activity", "low_adherence", "no_plan")
+REASONS = ("possible_fall", "unwell", "needs_baseline", "no_activity", "low_adherence", "no_plan")
 # Week-over-week: adherence this week vs the week before, "up"/"down" when it moved by at least this much.
 TREND_STEP = 0.1
 
@@ -98,6 +98,14 @@ def attention(progress, has_plan, unacknowledged, locked=0):
 def unacknowledged_count(db, patient_id):
     return db.scalar(select(func.count()).select_from(UnwellReport)
                      .where(UnwellReport.patient_id == patient_id, UnwellReport.acknowledged_at.is_(None)))
+
+
+def safety_reasons(db, patient_id, reasons):
+    if "unwell" in reasons and db.scalar(select(UnwellReport.id).where(
+            UnwellReport.patient_id == patient_id, UnwellReport.acknowledged_at.is_(None),
+            UnwellReport.details["kind"].as_string() == "suspected_fall").limit(1)):
+        return ["possible_fall" if reason == "unwell" else reason for reason in reasons]
+    return reasons
 
 
 def report_view(report, acknowledger=None, alerts=()):
@@ -204,8 +212,8 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
             "birthYear": patient.birth_year, "age": age(patient, now),
             # Paused or discharged: no attention reasons (nothing is expected of them), but an unwell report
             # still counts, since they can still report one.
-            "reasons": attention(progress, has_plan, unacknowledged, locked) if patient.status == "active"
-            else (["unwell"] if unacknowledged else []),
+            "reasons": safety_reasons(db, user.id, attention(progress, has_plan, unacknowledged, locked) if patient.status == "active"
+            else (["unwell"] if unacknowledged else [])),
             "status": patient.status,
             "unacknowledgedUnwell": unacknowledged,
             "exercisesNeedingBaseline": locked,
@@ -261,8 +269,8 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
                     "birthYear": patient.birth_year, "age": age(patient, now),
                     "joinedAt": as_utc(user.created_at), "status": patient.status,
                     "statusChangedAt": as_utc(patient.status_changed_at), "statusReason": patient.status_reason},
-        "reasons": attention(week, bool(current), unacknowledged, locked_count(db, user.id, current))
-        if patient.status == "active" else (["unwell"] if unacknowledged else []),
+        "reasons": safety_reasons(db, user.id, attention(week, bool(current), unacknowledged, locked_count(db, user.id, current))
+        if patient.status == "active" else (["unwell"] if unacknowledged else [])),
         "unacknowledgedUnwell": unacknowledged,
         "emergencyContact": contact_view(patient),
         "plan": {"today": today.isoformat(), "current": [plan_item_view(i) for i in current],

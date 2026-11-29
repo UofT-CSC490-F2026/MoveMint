@@ -33,11 +33,12 @@ export function setSignedOutHandler(handler) {
 
 const isBytes = (body) => body instanceof Uint8Array || body instanceof ArrayBuffer || body instanceof Blob;
 
-async function request(path, { method = "GET", body, headers = {} } = {}) {
+async function request(path, { method = "GET", body, headers = {}, signal } = {}) {
   const token = await getAccessToken();
   let response;
   try {
     response = await fetch(path, {
+      signal,
       method,
       headers: {
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -159,6 +160,19 @@ export async function saveExerciseResult(result) {
  * saves it. Resolves to { alertSent, careTeam: { clinicianFirstName } | null, emergencyContact | null }.
  * alertSent is false for now: the report is saved for the care team, but nobody is notified yet.
  */
+export async function reportFall(report) {
+  if (!USE_MOCKS) return request("/api/alerts/fall", { method: "POST", body: report, signal: AbortSignal.timeout(15000) });
+  await wait(MOCK_DELAY_MS);
+  const data = structuredClone(readStore());
+  data.unwellReports = data.unwellReports ?? [];
+  if (!data.unwellReports.some((r) => r.eventId === report.eventId)) {
+    data.unwellReports.push({ ...report, kind: "suspected_fall", reportedAt: new Date().toISOString() });
+    writeStore(data);
+  }
+  // Demo mode never claims a real notification was delivered.
+  return { alerts: [{ to: "clinician", status: "not_sent" }], emergencyContact: readMockContact(), alertSent: false };
+}
+
 export async function reportUnwell(report) {
   if (!USE_MOCKS) return request("/api/alerts/unwell", { method: "POST", body: report });
   await wait(MOCK_DELAY_MS);

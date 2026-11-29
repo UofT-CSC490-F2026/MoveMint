@@ -139,6 +139,12 @@ def clinician_message(report, user, patient, tz, zone_name=None):
     """(subject, body) for the clinician: what was reported, and how to reach the emergency contact.
     The time is in tz: the clinician's own zone when they chose one, else the patient's."""
     exercise = exercise_name(report.exercise_id)
+    if (report.details or {}).get("kind") == "suspected_fall":
+        outcome = "asked for help" if report.details["resolution"] == "requested_help" else "did not answer the 30-second check-in"
+        return (f"MoveMint: possible fall for {user.first_name}",
+                f"MoveMint detected a possible fall for {user.first_name} at {_when(report, tz)} "
+                f"({zone_name or patient.timezone}). They {outcome}. This is an unconfirmed camera detection. "
+                f"Please check on them. Open MoveMint to see and acknowledge the report.")
     lines = [f"{user.first_name} reported feeling unwell at {_when(report, tz)} ({zone_name or patient.timezone})"
              + (f", during {exercise}." if exercise else ".")]
     note = (report.details or {}).get("note")
@@ -156,6 +162,10 @@ def contact_message(report, user, tz):
     """A short text for the emergency contact: no health details beyond the report itself."""
     local = _local(report.reported_at, tz)
     hour = local.strftime("%I").lstrip("0")
+    if (report.details or {}).get("kind") == "suspected_fall":
+        return (f"MoveMint: possible fall during {user.first_name}'s exercises at "
+                f"{hour}:{local:%M} {'a.m.' if local.hour < 12 else 'p.m.'} "
+                f"This is unconfirmed. Please check on {user.first_name}.")
     # "a.m." ends the sentence too, so no second full stop.
     return (f"MoveMint: {user.first_name} reported feeling unwell during their exercises at "
             f"{hour}:{local:%M} {'a.m.' if local.hour < 12 else 'p.m.'} Please check on {user.first_name}.")
@@ -176,7 +186,9 @@ def queue_unwell_alerts(db, report, user, patient):
                             status="pending" if clinician.alert_email else "skipped",
                             last_error=None if clinician.alert_email else "The clinician has no alert email.",
                             attempts=0))
-    if patient.text_contact_when_unwell and patient.emergency_contact_phone:
+    details = report.details or {}
+    consent = details.get("notify_contact", False) if details.get("kind") == "suspected_fall" else patient.text_contact_when_unwell
+    if consent and patient.emergency_contact_phone:
         phone = textable(patient.emergency_contact_phone)
         alerts.append(Alert(unwell_report_id=report.id, patient_id=user.id, recipient="emergency_contact",
                             channel="sms", destination=phone, body=contact_message(report, user, tz),

@@ -48,6 +48,49 @@ const sitThenStand = (camera) => {
 };
 
 describe("live camera session", () => {
+  it("interrupts exercise for a possible fall and escalates once without finishing a rep", () => {
+    vi.useFakeTimers();
+    const camera = fakeCamera();
+    const onFall = vi.fn();
+    const { onFinish } = show(camera, { onFall, notifyFallContact: true });
+    countIn();
+    camera.feed(3700, () => pose());
+    camera.feed(1600, () => {
+      const p = pose({ hipY: 0.8 });
+      for (const i of [11, 12]) { p.landmarks[0][i].x += 0.2; p.landmarks[0][i].y = 0.78; }
+      return p;
+    });
+    expect(screen.getByRole("heading", { name: "Are you okay?" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /pause/i })).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(30000));
+    expect(onFall).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      resolution: "unanswered", notifyContact: true, eventId: expect.any(String),
+    }));
+    camera.feed(3000, () => pose());
+    expect(onFinish).not.toHaveBeenCalled();
+    expect(onFall).toHaveBeenCalledTimes(1);
+  });
+
+  it("saying okay after a possible fall stops the set and preserves its recording", () => {
+    vi.useFakeTimers();
+    const camera = fakeCamera();
+    const onFall = vi.fn();
+    const { onFinish } = show(camera, { onFall });
+    countIn();
+    camera.feed(3700, () => pose());
+    camera.feed(1600, () => {
+      const p = pose({ hipY: 0.8 });
+      for (const i of [11, 12]) { p.landmarks[0][i].x += 0.2; p.landmarks[0][i].y = 0.78; }
+      return p;
+    });
+    fireEvent.click(screen.getByRole("button", { name: /I'm okay/ }));
+    expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ stoppedEarly: true,
+      recording: expect.objectContaining({ payload: expect.objectContaining({ frames: expect.any(Array) }) }),
+    }));
+    act(() => vi.advanceTimersByTime(40000));
+    expect(onFall).not.toHaveBeenCalled();
+  });
+
   it("counts in from 5, calibrates, counts each stand-up and finishes with a recording", () => {
     vi.useFakeTimers();
     const camera = fakeCamera();

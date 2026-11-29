@@ -27,7 +27,7 @@ function listNames(names) {
 }
 
 /** Step 1 of a session: four things to check before moving, then "I'm ready". */
-export default function SafetyCheck({ exercise, stepLabel, onReady }) {
+export default function SafetyCheck({ exercise, stepLabel, onReady, fallMonitoring = false, notifyFallContact = false, onNotifyFallContact }) {
   const [checked, setChecked] = useState({});
   const [missing, setMissing] = useState([]);
   const inputs = useRef({});
@@ -115,6 +115,16 @@ export default function SafetyCheck({ exercise, stepLabel, onReady }) {
           })}
         </ul>
       </fieldset>
+
+      {fallMonitoring && <div className="flex flex-col gap-3 text-body">
+        <p>During active camera exercise, MoveMint checks for possible falls. It can miss falls or mistake other movements for a fall. Checks stop when paused, resting, or the camera is off.</p>
+        <p>If a possible fall is detected, the exercise stops and asks if you are okay. If you need help or do not answer within 30 seconds, we will try to notify your care team. MoveMint does not call emergency services.</p>
+        <label className="flex min-h-14 cursor-pointer items-center gap-3">
+          <input type="checkbox" className="size-6" checked={notifyFallContact}
+            onChange={(event) => onNotifyFallContact(event.target.checked)} />
+          Also try to text my saved emergency contact if I need help or do not answer, for this session.
+        </label>
+      </div>}
 
       <div className="flex flex-col gap-1">
         <p className="max-w-4xl text-body font-bold text-ink [text-wrap:pretty]">{STOP_NOTE}</p>

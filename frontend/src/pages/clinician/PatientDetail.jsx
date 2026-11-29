@@ -63,15 +63,13 @@ export default function PatientDetail() {
 
   // An acknowledgement updates this page in place (and the flag clears once none are left).
   const acknowledged = ({ report, unacknowledgedUnwell: left }) =>
-    setState((s) => ({
-      ...s,
-      data: {
-        ...s.data,
-        unwellReports: s.data.unwellReports.map((r) => (r.id === report.id ? report : r)),
-        unacknowledgedUnwell: left,
-        reasons: left ? s.data.reasons : s.data.reasons.filter((r) => r !== "unwell"),
-      },
-    }));
+    setState((s) => {
+      const reports = s.data.unwellReports.map((r) => (r.id === report.id ? report : r));
+      const otherReasons = s.data.reasons.filter((r) => !["unwell", "possible_fall"].includes(r));
+      const reason = reports.some((r) => !r.acknowledgedAt && r.details?.kind === "suspected_fall") ? "possible_fall" : "unwell";
+      return { ...s, data: { ...s.data, unwellReports: reports, unacknowledgedUnwell: left,
+        reasons: left ? [reason, ...otherReasons] : otherReasons } };
+    });
   // Introducing an exercise in clinic is something to do now when it blocks today's plan; otherwise it is a record.
   const baselineNeeded = baselines.some((b) => b.status === "needed");
   const baselineSection = baselines.length > 0 && (
@@ -695,13 +693,16 @@ function UnwellReports({ patientId, reports, onAcknowledged }) {
       className={`rounded-control border-2 p-4 ${waiting ? "border-vermilion" : "border-ink/20"}`}
     >
       <h2 id="unwell-heading" className={`text-xl font-bold ${waiting ? "text-vermilion" : ""}`}>
-        Felt unwell ({reports.length}){waiting ? ` · ${waiting} to acknowledge` : ""}
+        {reports.some((r) => r.details?.kind === "suspected_fall") ? "Safety reports" : "Felt unwell"} ({reports.length}){waiting ? ` · ${waiting} to acknowledge` : ""}
       </h2>
       <ul className="mt-3 flex flex-col divide-y divide-ink/15">
         {reports.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
             <span>
               <span className="font-bold">{formatDateTime(r.reportedAt)}</span>
+              {r.details?.kind === "suspected_fall" && <span className="block font-bold text-vermilion">
+                Possible fall (unconfirmed): {r.details.resolution === "requested_help" ? "asked for help" : "did not answer the check-in"}
+              </span>}
               {r.exerciseId && ` · during ${exerciseName(r.exerciseId).toLowerCase()}`}
               {r.details?.note && ` · “${r.details.note}”`}
               <AlertsSent alerts={r.alerts} />

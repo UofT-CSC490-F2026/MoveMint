@@ -27,6 +27,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from http import HTTPStatus
 import re
 from typing import Literal
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
@@ -38,7 +39,7 @@ from .audit import record
 from .baselines import baseline_optional, current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_current_user, get_db, require_patient
 from .notify import alert_view, deliver, get_sender, queue_unwell_alerts
-from .models import (DAYS, DEFAULT_TIMEZONE, MAX_SETS, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
+from .models import (DAYS, DEFAULT_TIMEZONE, MAX_SETS, Alert, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
                      User, known_timezone)
 
 router = APIRouter(prefix="/api")
@@ -169,6 +170,13 @@ class UnwellIn(PlanRef):
     exercise_id: str | None = Field(None, pattern=EXERCISE_ID)
     sides: list[Side] | None = Field(None, max_length=2)
     note: str | None = Field(None, max_length=500)
+
+
+class FallIn(UnwellIn):
+    event_id: UUID
+    resolution: Literal["requested_help", "unanswered"]
+    # Explicit opt-in on this session's safety screen, independent of unwell-text preferences.
+    notify_contact: bool = False
 
 
 class EmergencyContactIn(CamelModel):
@@ -422,6 +430,20 @@ def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)
     return today_view(db, user, patient, now)
 
 
+@router.post("/alerts/fall", status_code=HTTPStatus.CREATED)
+def report_fall(body: FallIn, context=Depends(get_patient), db=Depends(get_db), sender=Depends(get_sender)):
+    return report_unwell(body, context, db, sender)
+
+
+def safety_report_response(db, report, user, patient, alerts):
+    clinician = db.get(User, patient.clinician_id) if patient.clinician_id else None
+    return {"id": report.id, "reportedAt": as_utc(report.reported_at),
+            "alertSent": any(a.status == "sent" for a in alerts),
+            "alerts": [alert_view(a) for a in alerts],
+            "careTeam": {"clinicianFirstName": clinician.first_name} if clinician else None,
+            "emergencyContact": contact_view(patient)}
+
+
 @router.post("/alerts/unwell", status_code=HTTPStatus.CREATED)
 def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_db), sender=Depends(get_sender)):
     """Always saved, even if the plan reference is out of date: a safety report must never be lost.
@@ -431,6 +453,17 @@ def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_d
     A failure to send never fails the report.
     """
     user, patient = context
+    fall = isinstance(body, FallIn)
+    if fall:
+        # Serialize this patient's reports so concurrent retries cannot both insert.
+        db.execute(select(Patient).where(Patient.user_id == user.id).with_for_update()).scalar_one()
+        existing = db.scalar(select(UnwellReport).where(
+            UnwellReport.patient_id == user.id,
+            UnwellReport.details["event_id"].as_string() == str(body.event_id),
+            UnwellReport.details["kind"].as_string() == "suspected_fall"))
+        if existing:
+            alerts = list(db.scalars(select(Alert).where(Alert.unwell_report_id == existing.id)))
+            return safety_report_response(db, existing, user, patient, alerts)
     now = utcnow()
     item = resolve_plan_item(db, user, patient, body, now, strict=False)
     details = {key: value for key, value in {
@@ -438,21 +471,19 @@ def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_d
         "note": body.note,
         "planIndex": body.plan_index,
     }.items() if value is not None}
+    if fall:
+        details.update(kind="suspected_fall", event_id=str(body.event_id), resolution=body.resolution,
+                       notify_contact=body.notify_contact)
     report = UnwellReport(patient_id=user.id, plan_item_id=item.id if item else None,
                           exercise_id=body.exercise_id or (item.exercise_id if item else None),
                           details=details or None, reported_at=now)
     db.add(report)
     db.flush()
-    record(db, user, "unwell.reported", user.id, reportId=report.id)
-    db.commit()
+    record(db, user, "fall.reported" if fall else "unwell.reported", user.id, reportId=report.id)
     alerts = queue_unwell_alerts(db, report, user, patient)
     db.commit()
     deliver(db, alerts, sender, now)
-    clinician = db.get(User, patient.clinician_id) if patient.clinician_id else None
-    return {"id": report.id, "reportedAt": now, "alertSent": any(a.status == "sent" for a in alerts),
-            "alerts": [alert_view(a) for a in alerts],
-            "careTeam": {"clinicianFirstName": clinician.first_name} if clinician else None,
-            "emergencyContact": contact_view(patient)}
+    return safety_report_response(db, report, user, patient, alerts)
 
 
 @router.get("/me/emergency-contact")

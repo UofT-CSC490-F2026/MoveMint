@@ -60,6 +60,45 @@ def consent(client, yes=True):
                                                          "relationship": "Son", "textWhenUnwell": yes})
 
 
+def test_possible_fall_is_distinct_and_retries_do_not_duplicate(patient_client, ada, sender, clock, db, clinician_client):
+    body = {"eventId": "b2ab07a7-37b3-4afc-847e-2460212cf07a", "exerciseId": "sit_to_stand",
+            "resolution": "unanswered", "notifyContact": True}
+    first = patient_client.post("/api/alerts/fall", json=body)
+    assert first.status_code == 201
+    assert [a["to"] for a in first.json()["alerts"]] == ["clinician", "emergency_contact"]
+    assert "possible fall" in sender.sent[0][2]
+    assert "did not answer" in sender.sent[0][3]
+    assert "unconfirmed" in sender.sent[1][3]
+    second = patient_client.post("/api/alerts/fall", json=body)
+    assert second.json()["id"] == first.json()["id"]
+    assert len(sender.sent) == 2
+    report = db.get(models.UnwellReport, first.json()["id"])
+    assert report.details["kind"] == "suspected_fall"
+    detail = clinician_client.get(f"/api/patients/{ada.id}").json()
+    assert "possible_fall" in detail["reasons"]
+    assert detail["unwellReports"][0]["details"]["resolution"] == "unanswered"
+    listed = clinician_client.get("/api/patients").json()["patients"]
+    assert "possible_fall" in next(p for p in listed if p["id"] == str(ada.id))["reasons"]
+    acknowledged = clinician_client.post(f"/api/patients/{ada.id}/unwell-reports/{report.id}/acknowledge")
+    assert acknowledged.status_code == 200
+    assert "possible_fall" not in clinician_client.get(f"/api/patients/{ada.id}").json()["reasons"]
+
+
+def test_fall_text_requires_session_opt_in_even_with_unwell_consent(patient_client, ada, sender):
+    consent(patient_client)
+    response = patient_client.post("/api/alerts/fall", json={
+        "eventId": "e694d9f3-2ab2-4116-86e5-53417d7b542b", "resolution": "requested_help"})
+    assert response.status_code == 201
+    assert [a["to"] for a in response.json()["alerts"]] == ["clinician"]
+    assert "asked for help" in sender.sent[0][3]
+
+
+def test_fall_report_validates_event_and_resolution(patient_client, ada):
+    assert patient_client.post("/api/alerts/fall", json={"eventId": "invalid", "resolution": "unanswered"}).status_code == 422
+    assert patient_client.post("/api/alerts/fall", json={
+        "eventId": "e694d9f3-2ab2-4116-86e5-53417d7b542b", "resolution": "okay"}).status_code == 422
+
+
 # --------------------------------------------------------------------------------------------- who is told
 
 def test_the_clinician_is_emailed_what_was_reported(patient_client, ada, sender, clock):
