@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createFallDetector } from "../src/lib/fallDetection.js";
 import FallCheckIn from "../src/components/session/FallCheckIn.jsx";
+import { createFallDebugLog } from "../src/components/session/FallDebug.jsx";
 import { pose, nobody } from "./poses.js";
 
 vi.mock("../src/lib/speech.js", () => ({ speak: vi.fn(), stopSpeaking: vi.fn() }));
@@ -54,6 +55,45 @@ describe("camera fall detection", () => {
   });
   it("does not flag someone already lying down without a tracked descent", () => {
     expect(feed(createFallDetector(), 0, 4000, fallen)).toEqual([]);
+  });
+});
+
+describe("fall detector diagnostics", () => {
+  it("says which check blocked detection on each frame", () => {
+    const d = createFallDetector();
+    d.update(pose(), 0);
+    expect(d.inspect().reason).toBe("no_upright_frame");
+    feed(d, 50, 500, () => pose());
+    expect(d.inspect()).toMatchObject({ reason: "tilt_too_low", upright: true });
+    const blurred = fallen();
+    blurred.landmarks[0][23].visibility = 0.3;
+    d.update(blurred, 550);
+    expect(d.inspect()).toMatchObject({ reason: "low_visibility", historyCleared: true });
+    expect(d.inspect().visibility[23]).toBe(0.3);
+    d.update(pose(), 2000);
+    expect(d.inspect()).toMatchObject({ reason: "frame_gap", frameGapMs: 1450 });
+  });
+  it("reports holding while the fallen posture lasts, then the fall", () => {
+    const d = createFallDetector();
+    feed(d, 0, 500, () => pose());
+    feed(d, 550, 600, fallen);
+    expect(d.inspect().reason).toBe("holding");
+    expect(feed(d, 650, 1550, fallen)).toHaveLength(1);
+    expect(d.inspect().reason).toBe("fall");
+    d.update(fallen(), 1600);
+    expect(d.inspect().reason).toBe("already_triggered");
+  });
+  it("keeps recent peaks and counts and logs each change of reason once", () => {
+    const log = vi.fn();
+    const debug = createFallDebugLog({ log });
+    const d = createFallDetector();
+    for (let t = 0; t <= 500; t += 50) { d.update(pose(), t); debug.push(null, d.inspect(), t); }
+    debug.push("calibrating", null, 550);
+    const s = debug.summary();
+    expect(s.latest.gate).toBe("calibrating");
+    expect(s.reasons).toMatchObject({ no_upright_frame: expect.any(Number), tilt_too_low: expect.any(Number), calibrating: 1 });
+    expect(s.peaks.tilt).toBeLessThan(35);
+    expect(log.mock.calls.map((c) => c[1])).toEqual(["no_upright_frame", "tilt_too_low", "calibrating"]);
   });
 });
 
