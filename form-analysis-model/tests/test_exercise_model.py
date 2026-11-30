@@ -45,6 +45,17 @@ def rows(seed=0, people=5):
 
 
 class ExerciseModelTests(unittest.TestCase):
+    def test_correct_only_source_keeps_its_correct_reps_and_drops_its_incorrect_and_synthetic(self):
+        data = rows()
+        data["source_dataset"] = np.where(data.participant_id == "d:p0", "rehab24", "ui_prmd")
+        table = build_table(data, "shoulder_abduction")
+        rehab = table[table.participant_id == "d:p0"]
+        self.assertTrue(len(rehab) > 0)
+        self.assertTrue(rehab.label_correct.all())
+        other = table[table.participant_id == "d:p1"]
+        self.assertFalse(other.label_correct.all())
+        self.assertTrue(other.synthetic.any())
+
     def split_rows(self, data):
         from data_pipeline.exercise_gold import exercise_splits
         return pd.DataFrame(exercise_splits([{**r, "source_dataset": "d"} for r in data.to_dict("records")]))
