@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { AuthFailure } from "../auth/providers.js";
-import Button from "../components/Button.jsx";
-import { HelpIcon, MailIcon, TeamIcon, TicketIcon } from "../components/Icons.jsx";
-import StepLayout, { LINK, LinkCards } from "../components/StepLayout.jsx";
-import TextField, { FormError, Notice } from "../components/TextField.jsx";
-import { hasInvite } from "../lib/invite.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { AuthFailure } from "@/auth/providers.js";
+import Button from "@/components/Button.jsx";
+import { HelpIcon, MailIcon, TeamIcon, TicketIcon } from "@/components/Icons.jsx";
+import StepLayout, { LINK, LinkCards } from "@/components/StepLayout.jsx";
+import TextField, { FormError, Notice } from "@/components/TextField.jsx";
+import { hasInvite } from "@/lib/invite.js";
 
 export const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 

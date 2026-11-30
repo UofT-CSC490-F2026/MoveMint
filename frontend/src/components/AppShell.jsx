@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { HelpIcon, PeopleIcon, ProgressIcon, SettingsIcon, TeamIcon, TicketIcon, TodayIcon } from "./Icons.jsx";
-import Logo from "./Logo.jsx";
-import SignOutConfirm from "./SignOutConfirm.jsx";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { HelpIcon, PeopleIcon, ProgressIcon, SettingsIcon, TeamIcon, TicketIcon, TodayIcon } from "@/components/Icons.jsx";
+import Logo from "@/components/Logo.jsx";
+import SignOutConfirm from "@/components/SignOutConfirm.jsx";
 
 const NAVS = {
   patient: [

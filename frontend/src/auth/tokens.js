@@ -1,3 +1,4 @@
+// @ts-check
 // Where the signed-in user's tokens live: sessionStorage, so they go when the browser closes and never
 // appear in a URL. Shared health devices are common, so we don't keep people signed in for days.
 const KEY = "movemint.auth";

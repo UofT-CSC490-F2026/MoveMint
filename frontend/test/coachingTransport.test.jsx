@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCoachingTransport } from "../src/lib/coachingTransport.js";
+import { createCoachingTransport } from "@/lib/coachingTransport.js";
 
 describe("incremental coaching transport", () => {
   it("keeps full recordings local and sends only the new rep after acknowledgement", () => {

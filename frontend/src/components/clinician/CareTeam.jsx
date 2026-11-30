@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import { getCareTeam, listClinicMembers, setCareTeam } from "../../api/index.js";
-import { SmallButton } from "./common.jsx";
+import { getCareTeam, listClinicMembers, setCareTeam } from "@/api/index.js";
+import { SmallButton } from "@/components/clinician/common.jsx";
 
 const ACCESS = { full: "Full access", view: "View only" };
 

@@ -1,7 +1,7 @@
 // Fictional patients and referral codes for the clinician screens in mock mode. None are real people.
 // Shapes match GET /api/patients, GET /api/patients/{id} and the referral-code endpoints.
-import { mockProgress } from "./progress.js";
-import { EXERCISES } from "../data/exercises.js";
+import { mockProgress } from "@/mocks/progress.js";
+import { EXERCISES } from "@/data/exercises.js";
 
 const iso = (date) => date.toISOString();
 const daysAgo = (n, hour = 15) => {

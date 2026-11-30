@@ -25,7 +25,6 @@ beforeEach(() => {
   vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => spoken.push(utterance));
   vi.stubGlobal("Audio", FakeAudio);
   URL.createObjectURL = vi.fn((blob) => `blob:${blob.text}`);
-  localStorage.clear();
 });
 
 afterEach(() => {
@@ -35,7 +34,7 @@ afterEach(() => {
 async function load({ mocks = false, fetch } = {}) {
   vi.stubEnv("VITE_USE_MOCKS", mocks ? "true" : "false");
   if (fetch) vi.stubGlobal("fetch", fetch);
-  return import("../src/lib/speech.js");
+  return import("@/lib/speech.js");
 }
 
 const clipResponse = (text) => ({ ok: true, status: 200, blob: async () => ({ text }) });

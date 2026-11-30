@@ -5,12 +5,12 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { AuthProvider } from "../src/auth/AuthContext.jsx";
-import DisplaySettings from "../src/components/DisplaySettings.jsx";
-import CameraSetup from "../src/components/session/CameraSetup.jsx";
-import RestBetweenSets from "../src/components/session/RestBetweenSets.jsx";
-import Summary, { adjustCount } from "../src/components/session/Summary.jsx";
-import { effectiveCaptions } from "../src/lib/display.js";
+import { AuthProvider } from "@/auth/AuthContext.jsx";
+import DisplaySettings from "@/components/DisplaySettings.jsx";
+import CameraSetup from "@/components/session/CameraSetup.jsx";
+import RestBetweenSets from "@/components/session/RestBetweenSets.jsx";
+import Summary, { adjustCount } from "@/components/session/Summary.jsx";
+import { effectiveCaptions } from "@/lib/display.js";
 import { pose } from "./poses.js";
 
 const EXERCISE = { id: "sit_to_stand", kind: "reps", name: "Sit to stand", pictogram: "sit_to_stand", defaultTarget: { reps: 10 } };
@@ -42,7 +42,6 @@ describe("words on screen", () => {
   });
 
   it("Settings: Hide can't be chosen while sound is off", async () => {
-    localStorage.clear();
     const user = userEvent.setup();
     render(<MemoryRouter><AuthProvider><DisplaySettings camera /></AuthProvider></MemoryRouter>);
     expect(await screen.findByRole("radio", { name: /^Show/ })).toBeChecked();
@@ -52,7 +51,6 @@ describe("words on screen", () => {
     expect(screen.getByRole("radio", { name: /^Hide/ })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /^Show/ })).toBeChecked(); // shown again while the sound is off
     expect(screen.getByText("Words on screen stay on while sound is off.")).toBeInTheDocument();
-    localStorage.clear();
   });
 });
 
@@ -107,7 +105,6 @@ describe("after a rest, on camera", () => {
 
 describe("the settings tip on Find your spot", () => {
   it("shows the first time they are seen in place, and not again", () => {
-    localStorage.clear();
     const tip = "You can change how this screen looks in Settings.";
     for (const expected of [true, false]) {
       vi.useFakeTimers();
@@ -124,6 +121,5 @@ describe("the settings tip on Find your spot", () => {
       unmount();
       vi.useRealTimers();
     }
-    localStorage.clear();
   });
 });

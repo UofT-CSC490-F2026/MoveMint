@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "../Button.jsx";
-import SessionBar from "./SessionBar.jsx";
-import SoundToggle from "./SoundToggle.jsx";
-import { useFullScreenLayout } from "../AppShell.jsx";
-import { AlertIcon, ArrowIcon, ChairIcon, CheckIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, StopIcon } from "../Icons.jsx";
-import { speak, stopSpeaking } from "../../lib/speech.js";
-import { CARRY_ON, FOOT_DOWN, HOLD, HOLD_DONE, HOLD_DONE_LAST, PAUSED, instructionsLine, repCue } from "../../lib/spokenLines.js";
+import Button from "@/components/Button.jsx";
+import SessionBar from "@/components/session/SessionBar.jsx";
+import SoundToggle from "@/components/session/SoundToggle.jsx";
+import { useFullScreenLayout } from "@/components/AppShell.jsx";
+import { AlertIcon, ArrowIcon, ChairIcon, CheckIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, StopIcon } from "@/components/Icons.jsx";
+import { speak, stopSpeaking } from "@/lib/speech.js";
+import { CARRY_ON, FOOT_DOWN, HOLD, HOLD_DONE, HOLD_DONE_LAST, PAUSED, instructionsLine, repCue } from "@/lib/spokenLines.js";
 
 const COUNT_IN_FROM = 3;
 const TICK_MS = 100;

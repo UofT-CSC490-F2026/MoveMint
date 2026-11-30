@@ -11,8 +11,8 @@ const RUTH = "00000000-0000-4000-8000-000000000016";
 
 async function show(path) {
   sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 const region = () => screen.findByRole("region", { name: "Each exercise, last 12 weeks" }, T);
@@ -79,7 +79,7 @@ describe("each exercise over time", () => {
       if (url.startsWith("/api/patients/p1/exercise-trends")) [status, body] = [200, trends];
       return new Response(JSON.stringify(body), { status });
     }));
-    const { default: ExerciseTrends } = await import("../src/components/clinician/ExerciseTrends.jsx");
+    const { default: ExerciseTrends } = await import("@/components/clinician/ExerciseTrends.jsx");
     const user = userEvent.setup();
     render(<MemoryRouter><ExerciseTrends patientId="p1" /></MemoryRouter>);
     expect(await screen.findByText(/Most in one set: 12 times \(week of Nov 23\)\. 1 of 2 weeks/, {}, T)).toBeInTheDocument();

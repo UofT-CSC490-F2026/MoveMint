@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { listClinicians, setPatientStatus, transferPatient } from "../../api/index.js";
-import { SmallButton, formatDateTime } from "../../components/clinician/common.jsx";
+import { listClinicians, setPatientStatus, transferPatient } from "@/api/index.js";
+import { SmallButton, formatDateTime } from "@/components/clinician/common.jsx";
 
 const STATUS_WORDS = {
   active: "Active: doing their exercises at home.",

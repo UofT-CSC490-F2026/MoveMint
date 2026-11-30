@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import Button from "../components/Button.jsx";
-import { NOTICES, useAuth } from "./AuthContext.jsx";
+import Button from "@/components/Button.jsx";
+import { NOTICES, useAuth } from "@/auth/AuthContext.jsx";
 
 // Sign out after a while with no use, to protect health information on shared computers.
 // Never during an exercise: people exercise hands-free, away from the keyboard.

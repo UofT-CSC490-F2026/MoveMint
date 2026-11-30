@@ -62,8 +62,8 @@ document.head.append(style);
 
 async function show(path, account) {
   if (account) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: `mock:${account}` }));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 
@@ -139,9 +139,8 @@ describe("axe finds no problems", () => {
 
 describe("text size and colours", () => {
   it("apply at once, are remembered, and follow the computer's contrast until chosen", async () => {
-    localStorage.clear();
     window.matchMedia = (query) => ({ matches: query === "(prefers-contrast: more)", addEventListener() {}, removeEventListener() {} });
-    const { applyDisplay, readDisplay } = await import("../src/lib/display.js");
+    const { applyDisplay, readDisplay } = await import("@/lib/display.js");
     applyDisplay(readDisplay());
     expect(document.documentElement.dataset.contrast).toBe("high"); // the computer asks for more contrast
 
@@ -158,7 +157,6 @@ describe("text size and colours", () => {
     expect(JSON.parse(localStorage.getItem("movemint.display"))).toEqual({ textSize: "largest", contrast: "standard", captions: null });
     await user.click(screen.getByRole("radio", { name: /^Standard$/ }));
     expect(document.documentElement.dataset.textSize).toBeUndefined();
-    localStorage.clear();
     delete window.matchMedia;
   });
 });

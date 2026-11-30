@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useOptionalAuth } from "../../auth/AuthContext.jsx";
-import Button from "../Button.jsx";
-import EmergencyContactSection from "../EmergencyContactSection.jsx";
-import { AlertIcon, HelpIcon } from "../Icons.jsx";
-import { stopSpeaking } from "../../lib/speech.js";
-import ReadAloudButton from "./ReadAloudButton.jsx";
-import SoundToggle from "./SoundToggle.jsx";
+import { useOptionalAuth } from "@/auth/AuthContext.jsx";
+import Button from "@/components/Button.jsx";
+import EmergencyContactSection from "@/components/EmergencyContactSection.jsx";
+import { AlertIcon, HelpIcon } from "@/components/Icons.jsx";
+import { stopSpeaking } from "@/lib/speech.js";
+import ReadAloudButton from "@/components/session/ReadAloudButton.jsx";
+import SoundToggle from "@/components/session/SoundToggle.jsx";
 
 /**
  * The Help button on session screens. It opens a popup about this step instead of going to the Help page,

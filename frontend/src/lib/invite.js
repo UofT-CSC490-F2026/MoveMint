@@ -1,3 +1,4 @@
+// @ts-check
 // An emailed invite opens /join#invite=ABCD2345. The code is after "#", so it never reaches the server or
 // its logs, and opening the link only fills in the Join form: nothing is redeemed until the person
 // finishes joining. The code is moved out of the address straight away (so it isn't left in the

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError, getAlertEmail, getMyBirthYear, setAlertEmail, setMyBirthYear, setMyName } from "../api/index.js";
-import { signedInEmail } from "../auth/tokens.js";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { AuthFailure } from "../auth/providers.js";
-import Button from "./Button.jsx";
-import Heading from "./Heading.jsx";
-import TextField, { FormError, Notice } from "./TextField.jsx";
+import { ApiError, getAlertEmail, getMyBirthYear, setAlertEmail, setMyBirthYear, setMyName } from "@/api/index.js";
+import { signedInEmail } from "@/auth/tokens.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { AuthFailure } from "@/auth/providers.js";
+import Button from "@/components/Button.jsx";
+import Heading from "@/components/Heading.jsx";
+import TextField, { FormError, Notice } from "@/components/TextField.jsx";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SIX_DIGITS = /^\d{6}$/;

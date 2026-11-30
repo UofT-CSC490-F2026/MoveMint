@@ -12,8 +12,8 @@ const heading = (name) => screen.findByRole("heading", { level: 1, name }, T);
 async function openLink(hash, { signedInAs } = {}) {
   window.history.replaceState(null, "", `/join${hash}`);
   if (signedInAs) sessionStorage.setItem("movemint.auth", JSON.stringify(signedInAs));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={["/join"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 
@@ -118,8 +118,8 @@ describe("patient opens an invite", () => {
 describe("clinician invites by email", () => {
   async function startCodes() {
     sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    const { default: App } = await import("@/App.jsx");
+    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
     render(<MemoryRouter initialEntries={["/clinician/codes"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     await heading("Referral codes");
     await screen.findByRole("table", {}, T);
@@ -166,8 +166,8 @@ describe("inviting from the Patients list (the first visit)", () => {
   it("sends an invite and shows who is waiting to join, with resend and cancel", async () => {
     const user = userEvent.setup();
     sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    const { default: App } = await import("@/App.jsx");
+    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
     render(<MemoryRouter initialEntries={["/clinician/patients"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     await heading("Your Patients");
     const waiting = await screen.findByRole("region", { name: /Waiting to join \(1\)/ }, T);
@@ -207,7 +207,7 @@ describe("real endpoints", () => {
       return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
     sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "acc", idToken: "idt" }));
-    const api = await import("../src/api/index.js");
+    const api = await import("@/api/index.js");
     expect(await api.lookupInvite("JOIN2026")).toEqual({ status: "active", firstName: "Grace", clinician: "Lee" });
     expect(calls[0]).toMatchObject({ url: "/api/invites/lookup", method: "POST", body: { code: "JOIN2026" } });
     await api.signUpPatient({ referralCode: "JOIN2026", firstName: "Grace", birthYear: 1948 });

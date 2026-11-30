@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import Summary from "../src/components/session/Summary.jsx";
-import { getExercise } from "../src/data/exercises.js";
+import Summary from "@/components/session/Summary.jsx";
+import { getExercise } from "@/data/exercises.js";
 
-vi.mock("../src/lib/speech.js", () => ({ speak: vi.fn(), stopSpeaking: vi.fn() }));
+vi.mock("@/lib/speech.js", () => ({ speak: vi.fn(), stopSpeaking: vi.fn() }));
 
 const empty = {
   kind: "reps",

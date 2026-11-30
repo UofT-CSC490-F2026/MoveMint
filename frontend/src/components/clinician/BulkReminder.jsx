@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { previewBulkReminders, sendBulkReminders } from "../../api/index.js";
-import { SmallButton } from "./common.jsx";
+import { previewBulkReminders, sendBulkReminders } from "@/api/index.js";
+import { SmallButton } from "@/components/clinician/common.jsx";
 
 const CHANNEL = { sms: "by text", email: "by email" };
 const WHY = {

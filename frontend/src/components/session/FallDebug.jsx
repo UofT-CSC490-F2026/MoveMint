@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FALL_LIMITS, FALL_POINTS } from "../../lib/fallDetection.js";
+import { FALL_LIMITS, FALL_POINTS } from "@/lib/fallDetection.js";
 
 // Developer-only view of the fall detector, turned on with ?debugFall=1 in the URL.
 // Frames arrive far faster than anyone can read, so it also keeps the peaks of the last few

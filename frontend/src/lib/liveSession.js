@@ -5,12 +5,12 @@
 // The first CALIBRATION_MS of the recording is the standing calibration the pipeline expects, so
 // recording starts (or restarts) with calibration: if the person moves, sits or leaves the frame,
 // the calibration and the recording begin again.
-import { checkFraming, spotOf, stoodStill } from "./framing.js";
-import { HAND_NOTICE_MS, createHandStop, bothHandsRaised } from "./handStop.js";
-import { getExercise } from "../data/exercises.js";
-import { COUNTERS } from "./counters/index.js";
-import { buildPayload, landmarkRows } from "./pose.js";
-import { checkStandingCalibration } from "./standingCalibration.js";
+import { checkFraming, spotOf, stoodStill } from "@/lib/framing.js";
+import { HAND_NOTICE_MS, createHandStop, bothHandsRaised } from "@/lib/handStop.js";
+import { getExercise } from "@/data/exercises.js";
+import { COUNTERS } from "@/lib/counters/index.js";
+import { buildPayload, landmarkRows } from "@/lib/pose.js";
+import { checkStandingCalibration } from "@/lib/standingCalibration.js";
 
 export const COUNT_IN_S = 5;
 export const CALIBRATION_MS = 3000;

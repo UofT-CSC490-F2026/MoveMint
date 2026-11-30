@@ -1,10 +1,10 @@
 import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { ASSESSMENT_TIMEOUT_MS, COACHING_TIMEOUT_MS, createLiveCoaching } from "../src/lib/liveCoaching.js";
-import { readFeedbackStream } from "../src/lib/feedbackStream.js";
+import { ASSESSMENT_TIMEOUT_MS, COACHING_TIMEOUT_MS, createLiveCoaching } from "@/lib/liveCoaching.js";
+import { readFeedbackStream } from "@/lib/feedbackStream.js";
 import { pose } from "./poses.js";
-import { getExercise } from "../src/data/exercises.js";
+import { getExercise } from "@/data/exercises.js";
 
 const cue = (text = "Lower back toward the chair comfortably.") => ({ type: "rep_feedback", rep_index: 0,
   feedback: { status: "generated", summary: text } });
@@ -155,8 +155,8 @@ describe("live coaching", () => {
     vi.stubEnv("VITE_DEV_TOKEN", "test-token");
     const fetcher = vi.fn(async () => new Response('{"type":"complete","summary":{}}\n'));
     vi.stubGlobal("fetch", fetcher);
-    const { streamCoaching, setSignedOutHandler } = await import("../src/api/index.js");
-    const { saveTokens } = await import("../src/auth/tokens.js");
+    const { streamCoaching, setSignedOutHandler } = await import("@/api/index.js");
+    const { saveTokens } = await import("@/auth/tokens.js");
     saveTokens({ accessToken: "test-token" });
     const controller = new AbortController();
     await streamCoaching({ frames: [] }, { signal: controller.signal, onEvent() {} });
@@ -176,8 +176,8 @@ describe("live coaching", () => {
     let options;
     let resolveRequest;
     const stream = vi.fn((_, next) => { options = next; return new Promise((resolve) => { resolveRequest = resolve; }); });
-    vi.doMock("../src/api/index.js", () => ({ streamCoaching: stream, getSpeechAudio: vi.fn().mockRejectedValue({ code: "speech_off" }) }));
-    const { default: LiveSession } = await import("../src/components/session/LiveSession.jsx");
+    vi.doMock("@/api/index.js", () => ({ streamCoaching: stream, getSpeechAudio: vi.fn().mockRejectedValue({ code: "speech_off" }) }));
+    const { default: LiveSession } = await import("@/components/session/LiveSession.jsx");
     let listener;
     let now = 0;
     const camera = { status: "ready", attach() {}, delegate: () => "GPU",

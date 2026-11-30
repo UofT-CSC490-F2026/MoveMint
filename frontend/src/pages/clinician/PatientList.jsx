@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../../auth/AuthContext.jsx";
-import { expireReferralCode, listPatients, listReferralCodes, resendInvite } from "../../api/index.js";
-import BulkReminder from "../../components/clinician/BulkReminder.jsx";
-import { Flags, LoadState, SmallButton, When, formatDate, formatDateTime, percent } from "../../components/clinician/common.jsx";
-import { AlertIcon } from "../../components/Icons.jsx";
-import { InviteForm, codeStatus, sentMessage } from "../../components/clinician/Invites.jsx";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { expireReferralCode, listPatients, listReferralCodes, resendInvite } from "@/api/index.js";
+import BulkReminder from "@/components/clinician/BulkReminder.jsx";
+import { Flags, LoadState, SmallButton, When, formatDate, formatDateTime, percent } from "@/components/clinician/common.jsx";
+import { AlertIcon } from "@/components/Icons.jsx";
+import { InviteForm, codeStatus, sentMessage } from "@/components/clinician/Invites.jsx";
 
 const COLUMNS = [
   { key: "attention", label: "How they’re doing" },

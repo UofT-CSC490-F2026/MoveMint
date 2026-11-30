@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import Button from "../Button.jsx";
-import { SpeakerIcon } from "../Icons.jsx";
-import { canSpeak, speak, stopSpeaking } from "../../lib/speech.js";
+import Button from "@/components/Button.jsx";
+import { SpeakerIcon } from "@/components/Icons.jsx";
+import { canSpeak, speak, stopSpeaking } from "@/lib/speech.js";
 
 /** "Read this to me": reads a step's text aloud on request, even when sound is turned off. */
 export default function ReadAloudButton({ text, className = "" }) {

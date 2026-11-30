@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "../Button.jsx";
-import Pictogram from "../Pictogram.jsx";
-import { ArrowIcon, CheckIcon, FeelEasyIcon, FeelHardIcon, FeelRightIcon, MinusIcon, PlusIcon } from "../Icons.jsx";
-import { speak, stopSpeaking } from "../../lib/speech.js";
+import Button from "@/components/Button.jsx";
+import Pictogram from "@/components/Pictogram.jsx";
+import { ArrowIcon, CheckIcon, FeelEasyIcon, FeelHardIcon, FeelRightIcon, MinusIcon, PlusIcon } from "@/components/Icons.jsx";
+import { speak, stopSpeaking } from "@/lib/speech.js";
 
 const FEELINGS = [
   { id: "easy", label: "Easy", Icon: FeelEasyIcon },

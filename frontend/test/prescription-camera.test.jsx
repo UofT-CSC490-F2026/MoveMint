@@ -9,12 +9,12 @@ import { describe, expect, it, vi } from "vitest";
 
 const T = { timeout: 5000 };
 const camera = { start: vi.fn(), stop: vi.fn(), status: "ready", preload: () => Promise.resolve() };
-vi.mock("../src/lib/useCamera.js", () => ({ useCamera: () => camera }));
-vi.mock("../src/components/session/CameraSetup.jsx", () => ({
+vi.mock("@/lib/useCamera.js", () => ({ useCamera: () => camera }));
+vi.mock("@/components/session/CameraSetup.jsx", () => ({
   default: ({ onReady }) => <button onClick={onReady}>Camera ready</button>,
 }));
 let recording = 0;
-vi.mock("../src/components/session/LiveSession.jsx", () => ({
+vi.mock("@/components/session/LiveSession.jsx", () => ({
   default: ({ onFinish, stepLabel }) => (
     <button onClick={() => {
       recording += 1;
@@ -30,7 +30,7 @@ vi.mock("../src/components/session/LiveSession.jsx", () => ({
   ),
 }));
 // An exercise that takes a load and a side, for the plan editor.
-vi.mock("../src/data/exercises.js", async (importOriginal) => {
+vi.mock("@/data/exercises.js", async (importOriginal) => {
   const original = await importOriginal();
   const armRaise = { id: "arm_raise", name: "Arm raises", bodyArea: "upper", kind: "reps", sides: "each", perSide: true,
     positions: ["seated", "standing"], loads: true, defaultTarget: { reps: 10 }, instructions: "Lift your arm.",
@@ -70,8 +70,8 @@ function realBackend(role = "patient") {
 }
 
 async function start(path) {
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 

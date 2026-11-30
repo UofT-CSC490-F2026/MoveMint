@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { browserTimeZone, exportMyData, getMyCareTeam, getTimeZone, setTimeZone } from "../api/index.js";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { AlertEmailSection, BirthYearSection, EmailSection, NameSection } from "../components/AccountSettings.jsx";
-import Button from "../components/Button.jsx";
-import DisplaySettings from "../components/DisplaySettings.jsx";
-import EmergencyContactSection from "../components/EmergencyContactSection.jsx";
-import Heading, { HeadingLevel } from "../components/Heading.jsx";
-import SignOutConfirm from "../components/SignOutConfirm.jsx";
-import ReminderSettings from "../components/ReminderSettings.jsx";
-import { Notice } from "../components/TextField.jsx";
-import { CONTACT_SAVED } from "./EmergencyContact.jsx";
+import { browserTimeZone, exportMyData, getMyCareTeam, getTimeZone, setTimeZone } from "@/api/index.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { AlertEmailSection, BirthYearSection, EmailSection, NameSection } from "@/components/AccountSettings.jsx";
+import Button from "@/components/Button.jsx";
+import DisplaySettings from "@/components/DisplaySettings.jsx";
+import EmergencyContactSection from "@/components/EmergencyContactSection.jsx";
+import Heading, { HeadingLevel } from "@/components/Heading.jsx";
+import SignOutConfirm from "@/components/SignOutConfirm.jsx";
+import ReminderSettings from "@/components/ReminderSettings.jsx";
+import { Notice } from "@/components/TextField.jsx";
+import { CONTACT_SAVED } from "@/pages/EmergencyContact.jsx";
 
 // Canada's zones, by the city people know. Anything else (from the browser) is named by its city.
 const ZONES = [

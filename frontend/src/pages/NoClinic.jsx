@@ -1,5 +1,5 @@
-import { useAuth } from "../auth/AuthContext.jsx";
-import Button from "../components/Button.jsx";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import Button from "@/components/Button.jsx";
 
 /** A clinician removed from their clinic (backend: no_clinic). Their sign-in still works; nothing else does. */
 export default function NoClinic() {

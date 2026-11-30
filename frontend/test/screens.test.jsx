@@ -7,8 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 const T = { timeout: 5000 };
 async function start(path, { signedIn = true } = {}) {
   if (signedIn) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
@@ -204,8 +204,8 @@ describe("time zone", () => {
       return new Response("{}", { status: 404 });
     }));
     const user = userEvent.setup();
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    const { default: App } = await import("@/App.jsx");
+    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
     render(<MemoryRouter initialEntries={["/"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     await user.type(await screen.findByLabelText("Code from your care team", {}, T), "DEMO2026");
     await user.click(screen.getByRole("button", { name: /continue/i }));
@@ -262,8 +262,8 @@ it("Help survives a malformed contact answer and offers to add one", async () =>
 describe("emailing the emergency contact", () => {
   const open = async () => {
     sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    const { default: App } = await import("@/App.jsx");
+    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
     render(<MemoryRouter initialEntries={["/settings/contact"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     return screen.findByRole("checkbox", { name: /Yes, email Daniel when I press “I feel unwell”/ }, { timeout: 5000 });
   };
@@ -279,7 +279,7 @@ describe("emailing the emergency contact", () => {
     await user.click(box);
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("We email them if you press “I feel unwell”.", {}, { timeout: 5000 })).toBeInTheDocument();
-    const { getEmergencyContact } = await import("../src/api/index.js");
+    const { getEmergencyContact } = await import("@/api/index.js");
     expect(await getEmergencyContact()).toMatchObject({ email: "daniel@example.com", notifyWhenUnwell: true });
   });
 

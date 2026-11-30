@@ -2,9 +2,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import LiveSession from "../src/components/session/LiveSession.jsx";
+import LiveSession from "@/components/session/LiveSession.jsx";
 import { pose } from "./poses.js";
-import { getExercise } from "../src/data/exercises.js";
+import { getExercise } from "@/data/exercises.js";
 
 const EXERCISE = { id: "sit_to_stand", kind: "reps", name: "Sit to stand", defaultTarget: { reps: 10 },
   camera: { counter: "sit_to_stand", view: "front" } };
@@ -222,7 +222,6 @@ describe("live camera session", () => {
 describe("the full-screen camera view", () => {
   it("keeps three buttons on screen; Stop is on the Pause screen, and the count is always shown", () => {
     vi.useFakeTimers();
-    localStorage.clear();
     const camera = fakeCamera();
     const { onFinish } = show(camera);
     countIn();
@@ -241,7 +240,6 @@ describe("the full-screen camera view", () => {
 
   it("a counted one is shown as encouragement, not the number again", () => {
     vi.useFakeTimers();
-    localStorage.clear();
     const camera = fakeCamera();
     show(camera, { target: { reps: 6 } });
     countIn();
@@ -261,7 +259,6 @@ describe("the full-screen camera view", () => {
     expect(screen.queryByText("Now begin")).not.toBeInTheDocument();
     camera.feed(2000, () => ({ landmarks: [], worldLandmarks: [] }));
     expect(screen.getByText("I can’t see you")).toBeInTheDocument(); // spoken in full, shown short
-    localStorage.clear();
   });
 
   it("words stay on screen while the sound is off, even if hidden in Settings", () => {
@@ -270,12 +267,10 @@ describe("the full-screen camera view", () => {
     localStorage.setItem("movemint.sound", "off");
     show(fakeCamera());
     expect(screen.getByText("Stand tall in front of your chair")).toBeInTheDocument();
-    localStorage.clear();
   });
 
   it("Help keeps its popup open over the paused exercise, with sound and tapping inside", () => {
     vi.useFakeTimers();
-    localStorage.clear();
     const camera = fakeCamera();
     const { onManual } = show(camera);
     countIn();

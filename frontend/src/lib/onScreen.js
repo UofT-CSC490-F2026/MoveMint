@@ -1,3 +1,4 @@
+// @ts-check
 // The camera screens speak the full sentence but show a short one: read from 2 to 3 metres, a long
 // message wraps onto several lines and its corner card grows over the person (FullScreen.jsx).
 // Keys are the spoken messages (lib/framing.js, lib/liveSession.js); anything not listed is shown as it is.

@@ -2,10 +2,10 @@
 import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import CameraSetup from "../src/components/session/CameraSetup.jsx";
-import { bodyOutline, outlineCentre } from "../src/lib/bodyOutline.js";
-import { cameraTilt, checkFraming } from "../src/lib/framing.js";
-import { HAND_HOLD_MS, createHandStop, handRaised, bothHandsRaised } from "../src/lib/handStop.js";
+import CameraSetup from "@/components/session/CameraSetup.jsx";
+import { bodyOutline, outlineCentre } from "@/lib/bodyOutline.js";
+import { cameraTilt, checkFraming } from "@/lib/framing.js";
+import { HAND_HOLD_MS, createHandStop, handRaised, bothHandsRaised } from "@/lib/handStop.js";
 import { nobody, pose } from "./poses.js";
 
 /** The test pose moved and scaled in the picture: nose and ankle heights are chosen, hips at image x. */

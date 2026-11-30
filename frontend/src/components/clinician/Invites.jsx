@@ -1,8 +1,8 @@
 // Inviting a patient by email: the form, and how an invite's status and sending are put in words.
 // Used on Referral codes and on the Patients list (the first visit, before the patient has a page).
 import { useEffect, useRef, useState } from "react";
-import { createInvite } from "../../api/index.js";
-import { SmallButton } from "./common.jsx";
+import { createInvite } from "@/api/index.js";
+import { SmallButton } from "@/components/clinician/common.jsx";
 
 const STATUS = { active: "Unused", redeemed: "Used", expired: "Expired" };
 // Invites: Joined tells the clinician what they need. Whether the email was opened isn't tracked.

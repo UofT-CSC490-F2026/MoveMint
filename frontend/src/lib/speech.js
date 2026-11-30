@@ -8,7 +8,7 @@
 // 2. The browser's own voice, the best one it has (see pickVoice), whenever the natural voice is off,
 //    slow, fails or can't play. Coaching never goes silent waiting on the network.
 
-import { getSpeechAudio } from "../api/index.js";
+import { getSpeechAudio } from "@/api/index.js";
 
 const SOUND_KEY = "movemint.sound";
 // How long a line waits for a clip that isn't ready before the browser voice says it instead.

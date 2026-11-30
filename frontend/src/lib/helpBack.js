@@ -1,3 +1,4 @@
+// @ts-check
 /** Signed in, Back returns to the page Help was opened from (location.state.from, set by the nav and header Help
  * links), or to home when Help was opened directly. Only in-app paths are followed, never Help itself. */
 export function backTo(from, home) {

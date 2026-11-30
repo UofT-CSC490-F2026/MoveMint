@@ -1,5 +1,6 @@
+// @ts-check
 // Hands-free stop: both hands held above the head. One hand still means ready between sets.
-import { VISIBLE } from "./framing.js";
+import { VISIBLE } from "@/lib/framing.js";
 
 export const HAND_HOLD_MS = 1500;
 export const HAND_NOTICE_MS = 400; // say so once it looks deliberate

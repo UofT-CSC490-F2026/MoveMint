@@ -10,8 +10,8 @@ const MARGARET = "00000000-0000-4000-8000-000000000011";
 
 async function show(path, account) {
   if (account) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: `mock:${account}` }));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
@@ -166,7 +166,7 @@ describe("your information", () => {
     await user.click(screen.getByRole("button", { name: "Delete my account" }));
     expect(await screen.findByText("Your account and information were deleted. Thank you for using MoveMint.", {}, T))
       .toBeInTheDocument();
-    const { loadMockAccounts } = await import("../src/mocks/accountStore.js");
+    const { loadMockAccounts } = await import("@/mocks/accountStore.js");
     expect(loadMockAccounts().accounts["margaret@example.com"]).toBeUndefined();
   });
 
@@ -206,7 +206,6 @@ describe("display settings follow the account", () => {
   it("the account's choices apply at sign-in, and changes are saved to it", async () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
-    localStorage.clear();
     const puts = [];
     vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
       if (url === "/api/me/display") {
@@ -231,7 +230,6 @@ describe("display settings follow the account", () => {
     await user.click(screen.getByRole("radio", { name: /^Show/ }));
     expect(puts.at(-1)).toEqual({ textSize: "large", contrast: "high", captions: true });
     expect(screen.getByText("Words on screen: Show.")).toBeInTheDocument();
-    localStorage.clear();
     delete document.documentElement.dataset.textSize;
     delete document.documentElement.dataset.contrast;
   });

@@ -1,7 +1,8 @@
+// @ts-check
 // A plan item's prescription (the backend's "Prescriptions": sets, side, position, load, rest, days)
 // in plain words, and the parts a session goes through (each set, each side). Patients and clinicians
 // read the same words, so what the clinician previews is what the patient sees.
-import { describeTarget } from "../data/exercises.js";
+import { describeTarget } from "@/data/exercises.js";
 
 export const MAX_SETS = 5;
 export const MAX_REST_SECONDS = 300;

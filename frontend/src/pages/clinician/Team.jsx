@@ -2,9 +2,9 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   cancelClinicianInvite, changeMemberRole, inviteClinician, listClinicMembers, listClinicianInvites, listPatients,
   removeClinicMember, resendClinicianInvite,
-} from "../../api/index.js";
-import { useAuth } from "../../auth/AuthContext.jsx";
-import { LoadState, SmallButton, formatDate } from "../../components/clinician/common.jsx";
+} from "@/api/index.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { LoadState, SmallButton, formatDate } from "@/components/clinician/common.jsx";
 
 const TH = "px-3 py-2 text-sm font-bold text-ink-soft";
 const TD = "px-3 py-2 align-middle";

@@ -1,5 +1,5 @@
 // Mock "Cognito + users table" for this browser tab. Starts from mocks/accounts.js.
-import { MOCK_ACCOUNTS, MOCK_PROFILES } from "./accounts.js";
+import { MOCK_ACCOUNTS, MOCK_PROFILES } from "@/mocks/accounts.js";
 
 const KEY = "movemint.mock.accounts";
 let memory = null;

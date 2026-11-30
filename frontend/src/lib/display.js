@@ -1,3 +1,4 @@
+// @ts-check
 // Display settings: text size, colours and words on screen during camera exercises. Kept on this device (localStorage),
 // applied to <html> before the app draws, so pages never flash at the wrong size. Everything is sized in rem, so a bigger root size
 // scales the whole layout evenly (like browser zoom), and the browser's own text-size setting still counts.

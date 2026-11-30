@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
-import Button from "../Button.jsx";
-import { speak, stopSpeaking } from "../../lib/speech.js";
-import { UNWELL_LINE } from "../../lib/spokenLines.js";
+import Button from "@/components/Button.jsx";
+import { speak, stopSpeaking } from "@/lib/speech.js";
+import { UNWELL_LINE } from "@/lib/spokenLines.js";
 
 /**
  * The "I feel unwell" path: the exercise has already stopped. Calm, short, and clear about when to

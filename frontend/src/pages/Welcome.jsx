@@ -1,8 +1,8 @@
-import { useAuth } from "../auth/AuthContext.jsx";
-import Button from "../components/Button.jsx";
-import { ArrowIcon, CameraIcon, ProgressIcon, TicketIcon } from "../components/Icons.jsx";
-import { Notice } from "../components/TextField.jsx";
-import { MOCK_HINT } from "../mocks/accounts.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import Button from "@/components/Button.jsx";
+import { ArrowIcon, CameraIcon, ProgressIcon, TicketIcon } from "@/components/Icons.jsx";
+import { Notice } from "@/components/TextField.jsx";
+import { MOCK_HINT } from "@/mocks/accounts.js";
 
 const STEPS = [
   {

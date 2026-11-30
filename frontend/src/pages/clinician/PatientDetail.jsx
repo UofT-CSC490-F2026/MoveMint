@@ -1,15 +1,15 @@
 import { Fragment, useCallback, useEffect, useId, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail, joinCareTeam, setPatientBirthYear } from "../../api/index.js";
-import { useAuth } from "../../auth/AuthContext.jsx";
-import CareTeam from "../../components/clinician/CareTeam.jsx";
-import { getExercise } from "../../data/exercises.js";
-import { describeForClinician } from "../../lib/prescription.js";
-import AccessHistory from "./AccessHistory.jsx";
-import ExerciseTrends from "../../components/clinician/ExerciseTrends.jsx";
-import Programme from "./Programme.jsx";
-import { AlertIcon, CheckIcon } from "../../components/Icons.jsx";
-import { Flags, LoadState, SCROLL_FOCUS, SmallButton, ago, formatDate, formatDateTime, formatDay, percent } from "../../components/clinician/common.jsx";
+import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail, joinCareTeam, setPatientBirthYear } from "@/api/index.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import CareTeam from "@/components/clinician/CareTeam.jsx";
+import { getExercise } from "@/data/exercises.js";
+import { describeForClinician } from "@/lib/prescription.js";
+import AccessHistory from "@/pages/clinician/AccessHistory.jsx";
+import ExerciseTrends from "@/components/clinician/ExerciseTrends.jsx";
+import Programme from "@/pages/clinician/Programme.jsx";
+import { AlertIcon, CheckIcon } from "@/components/Icons.jsx";
+import { Flags, LoadState, SCROLL_FOCUS, SmallButton, ago, formatDate, formatDateTime, formatDay, percent } from "@/components/clinician/common.jsx";
 
 const DAYS = 28;
 const exerciseName = (id) => getExercise(id)?.name ?? id;

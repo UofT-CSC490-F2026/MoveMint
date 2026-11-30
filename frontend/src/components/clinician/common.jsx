@@ -1,6 +1,6 @@
 // Shared pieces for the clinician screens: compact (16px) and dense, but still WCAG AA, and never
 // colour alone: every flag is an icon plus words.
-import { AlertIcon } from "../Icons.jsx";
+import { AlertIcon } from "@/components/Icons.jsx";
 
 export const REASONS = {
   possible_fall: { label: "Possible fall", detail: "An unconfirmed camera fall report needs acknowledgement", urgent: true },

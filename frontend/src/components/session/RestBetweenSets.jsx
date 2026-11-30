@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "../Button.jsx";
-import SessionBar from "./SessionBar.jsx";
-import SoundToggle from "./SoundToggle.jsx";
-import { useFullScreenLayout } from "../AppShell.jsx";
-import { ArrowIcon, RaiseHandIcon } from "../Icons.jsx";
-import CameraView from "./CameraView.jsx";
-import { ConfirmStop } from "./TapToCount.jsx";
-import { createHandStop, handRaised } from "../../lib/handStop.js";
-import { speak, stopSpeaking } from "../../lib/speech.js";
+import Button from "@/components/Button.jsx";
+import SessionBar from "@/components/session/SessionBar.jsx";
+import SoundToggle from "@/components/session/SoundToggle.jsx";
+import { useFullScreenLayout } from "@/components/AppShell.jsx";
+import { ArrowIcon, RaiseHandIcon } from "@/components/Icons.jsx";
+import CameraView from "@/components/session/CameraView.jsx";
+import { ConfirmStop } from "@/components/session/TapToCount.jsx";
+import { createHandStop, handRaised } from "@/lib/handStop.js";
+import { speak, stopSpeaking } from "@/lib/speech.js";
 
 const BIG_NUMBER = "tabular text-[clamp(4.5rem,18vh,10rem)] font-bold leading-none tracking-[-0.03em]";
 

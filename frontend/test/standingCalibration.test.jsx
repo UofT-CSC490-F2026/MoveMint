@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { checkStandingCalibration } from "../src/lib/standingCalibration.js";
-import { landmarkRows } from "../src/lib/pose.js";
+import { checkStandingCalibration } from "@/lib/standingCalibration.js";
+import { landmarkRows } from "@/lib/pose.js";
 import { pose } from "./poses.js";
 
 function capture(depthSpread = 0, translate = false) {

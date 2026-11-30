@@ -10,8 +10,8 @@ const MARGARET = "00000000-0000-4000-8000-000000000011";
 
 async function start(path, sub = null) {
   if (sub) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: `mock:${sub}` }));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);

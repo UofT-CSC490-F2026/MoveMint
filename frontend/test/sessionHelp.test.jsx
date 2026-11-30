@@ -22,8 +22,8 @@ function realBackend() {
 }
 
 async function startTapToCount(user) {
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={["/session/arm_abduction"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
   await screen.findAllByRole("checkbox", {}, T);
   for (const box of screen.getAllByRole("checkbox")) await user.click(box);
@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 // Imported per test: modules are reset after each one, and the auth provider is picked at import.
-const loadButton = async () => (await import("../src/components/session/SessionHelp.jsx")).default;
+const loadButton = async () => (await import("@/components/session/SessionHelp.jsx")).default;
 
 describe("session Help popup", () => {
   it("opens over the exercise, pauses it, and goes back to it with the count kept", async () => {
@@ -128,8 +128,8 @@ describe("the Help page from a session", () => {
       return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
     }));
     const user = userEvent.setup();
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    const { default: App } = await import("@/App.jsx");
+    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
     render(<MemoryRouter initialEntries={["/session/sit_to_stand"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     await screen.findAllByRole("checkbox", {}, T);
     for (const box of screen.getAllByRole("checkbox")) await user.click(box);

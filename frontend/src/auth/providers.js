@@ -17,8 +17,8 @@
 // confirmEmail(code) checks it, and only then is the new email the one they sign in with (the user pool
 // keeps the old one until it's confirmed: AttributesRequireVerificationBeforeUpdate = ["email"]).
 // resendEmailCode() sends the code again.
-import { loadMockAccounts, mockToken, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
-import { clearTokens, getAccessToken, saveTokens, setRefresher, setSignedInEmail } from "./tokens.js";
+import { loadMockAccounts, mockToken, saveMockAccounts, subFromMockToken } from "@/mocks/accountStore.js";
+import { clearTokens, getAccessToken, saveTokens, setRefresher, setSignedInEmail } from "@/auth/tokens.js";
 
 const env = import.meta.env;
 const USE_MOCKS = env.VITE_USE_MOCKS !== "false";

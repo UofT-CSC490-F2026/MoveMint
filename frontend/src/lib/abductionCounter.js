@@ -1,3 +1,4 @@
+// @ts-check
 // Local attempt detection only. Completed attempts are assessed by the backend.
 const DWELL = 200;
 const GAP = 500;

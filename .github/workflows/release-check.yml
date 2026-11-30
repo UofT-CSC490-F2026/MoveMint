@@ -63,9 +63,7 @@ jobs:
           VITE_COGNITO_CLIENT_ID: ${{ vars.COGNITO_CLIENT_ID || '7c2ogc2g8098ho2m9c4bqhe26i' }}
         run: npm run build
       - name: The bundle uses the real API and has no dev token
-        run: |
-          grep -q 'VITE_USE_MOCKS:`false`' dist/assets/index-*.js
-          ! grep -q 'VITE_DEV_TOKEN:`' dist/assets/index-*.js
+        run: npm run check:bundle
 
   plan:
     if: github.event_name == 'workflow_dispatch' && vars.AWS_PLAN_ROLE_ARN != ''

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { getEmergencyContact } from "../api/index.js";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { contactChannel } from "../lib/contactChannel.js";
-import Button from "./Button.jsx";
-import Heading from "./Heading.jsx";
+import { getEmergencyContact } from "@/api/index.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { contactChannel } from "@/lib/contactChannel.js";
+import Button from "@/components/Button.jsx";
+import Heading from "@/components/Heading.jsx";
 
 /**
  * The patient's emergency contact, with a phone link that works on phones and tablets.

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * How the emergency contact is told when the patient asks for that (the backend's notify.contact_channel):
  * "email" when they have an email address, else "text" when texts are on (GET /api/me smsEnabled) and there

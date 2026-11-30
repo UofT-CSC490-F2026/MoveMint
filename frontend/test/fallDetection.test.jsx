@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { createFallDetector } from "../src/lib/fallDetection.js";
-import FallCheckIn, { FALL_CHECK_IN_MS } from "../src/components/session/FallCheckIn.jsx";
-import { answerFrom } from "../src/lib/voiceAnswer.js";
-import { speak } from "../src/lib/speech.js";
-import { createFallDebugLog } from "../src/components/session/FallDebug.jsx";
+import { createFallDetector } from "@/lib/fallDetection.js";
+import FallCheckIn, { FALL_CHECK_IN_MS } from "@/components/session/FallCheckIn.jsx";
+import { answerFrom } from "@/lib/voiceAnswer.js";
+import { speak } from "@/lib/speech.js";
+import { createFallDebugLog } from "@/components/session/FallDebug.jsx";
 import { pose, nobody } from "./poses.js";
 
-vi.mock("../src/lib/speech.js", () => ({ speak: vi.fn(), stopSpeaking: vi.fn() }));
+vi.mock("@/lib/speech.js", () => ({ speak: vi.fn(), stopSpeaking: vi.fn() }));
 
 function fallen() {
   const result = pose({ hipY: 0.8 });
@@ -359,7 +359,7 @@ describe("answering the fall check-in by voice", () => {
     expect(onHelp).not.toHaveBeenCalled();
   });
   it("logs what it hears to the console with ?debugFall=1, and nothing without it", async () => {
-    const { listenForAnswer } = await import("../src/lib/voiceAnswer.js");
+    const { listenForAnswer } = await import("@/lib/voiceAnswer.js");
     vi.useFakeTimers();
     const mic = fakeRecognition();
     const log = vi.fn();

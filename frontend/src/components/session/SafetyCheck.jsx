@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "../Button.jsx";
-import ReadAloudButton from "./ReadAloudButton.jsx";
-import { ArrowIcon, ChairIcon, CheckIcon, ClearSpaceIcon, PhoneIcon, ShoeIcon } from "../Icons.jsx";
-import { stopSpeaking } from "../../lib/speech.js";
+import Button from "@/components/Button.jsx";
+import ReadAloudButton from "@/components/session/ReadAloudButton.jsx";
+import { ArrowIcon, ChairIcon, CheckIcon, ClearSpaceIcon, PhoneIcon, ShoeIcon } from "@/components/Icons.jsx";
+import { stopSpeaking } from "@/lib/speech.js";
 
 const ITEMS = [
   { id: "space", label: "Clear space", detail: "Move rugs, cords and furniture out of the way.", Icon: ClearSpaceIcon },

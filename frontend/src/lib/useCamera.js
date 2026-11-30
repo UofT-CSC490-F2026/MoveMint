@@ -1,8 +1,9 @@
+// @ts-check
 // One camera and one pose model for the whole session. The session page owns this hook, so the
 // camera stays on from camera setup through the count-in and the exercise, and each step's
 // <CameraView> just attaches to it. Steps listen to pose results with subscribe().
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createLandmarker } from "./pose.js";
+import { createLandmarker } from "@/lib/pose.js";
 
 /** Plain categories for the problem screens. */
 function classify(error) {
@@ -131,7 +132,7 @@ export function useCamera() {
       const landmarker = model.current?.landmarker;
       if (landmarker && video.readyState >= 2 && now > lastTimestamp.current) {
         lastTimestamp.current = now; // MediaPipe needs strictly increasing timestamps
-        let result = null;
+        let result;
         try {
           result = landmarker.detectForVideo(video, now);
         } catch (error) {
@@ -167,6 +168,9 @@ export function useCamera() {
     [stopTracks],
   );
 
+  // Reads a ref, so it never changes; effects can depend on it without restarting.
+  const delegate = useCallback(() => model.current?.delegate ?? null, []);
+
   return useMemo(
     () => ({
       status,
@@ -177,8 +181,8 @@ export function useCamera() {
       attach,
       subscribe,
       videoRef,
-      delegate: () => model.current?.delegate ?? null,
+      delegate,
     }),
-    [status, problem, start, stop, preload, attach, subscribe],
+    [status, problem, start, stop, preload, attach, subscribe, delegate],
   );
 }

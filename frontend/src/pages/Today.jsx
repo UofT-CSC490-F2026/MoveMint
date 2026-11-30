@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { getMyBirthYear, getToday } from "../api/index.js";
-import { retryPendingUploads } from "../lib/pendingUploads.js";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { getExercise } from "../data/exercises.js";
-import { describePrescription } from "../lib/prescription.js";
-import Button from "../components/Button.jsx";
-import Pictogram from "../components/Pictogram.jsx";
-import RouteLine from "../components/RouteLine.jsx";
-import { ArrowIcon, LockIcon } from "../components/Icons.jsx";
+import { getMyBirthYear, getToday } from "@/api/index.js";
+import { retryPendingUploads } from "@/lib/pendingUploads.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { getExercise } from "@/data/exercises.js";
+import { describePrescription } from "@/lib/prescription.js";
+import Button from "@/components/Button.jsx";
+import Pictogram from "@/components/Pictogram.jsx";
+import RouteLine from "@/components/RouteLine.jsx";
+import { ArrowIcon, LockIcon } from "@/components/Icons.jsx";
 
 function greeting(date) {
   const hour = date.getHours();

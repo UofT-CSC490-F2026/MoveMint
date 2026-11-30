@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { getMyAudit } from "../api/index.js";
-import Button from "../components/Button.jsx";
+import { getMyAudit } from "@/api/index.js";
+import Button from "@/components/Button.jsx";
 
 // What each recorded action means, in words for the patient. Anything else uses the server's words.
 const PHRASES = {

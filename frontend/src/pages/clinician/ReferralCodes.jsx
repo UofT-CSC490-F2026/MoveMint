@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createReferralCode, expireReferralCode, listReferralCodes, resendInvite } from "../../api/index.js";
-import { LoadState, SmallButton, formatDate } from "../../components/clinician/common.jsx";
-import { AlertIcon, CheckIcon } from "../../components/Icons.jsx";
-import { InviteForm, codeStatus, sentMessage, spaced } from "../../components/clinician/Invites.jsx";
+import { createReferralCode, expireReferralCode, listReferralCodes, resendInvite } from "@/api/index.js";
+import { LoadState, SmallButton, formatDate } from "@/components/clinician/common.jsx";
+import { AlertIcon, CheckIcon } from "@/components/Icons.jsx";
+import { InviteForm, codeStatus, sentMessage, spaced } from "@/components/clinician/Invites.jsx";
 
 export default function ReferralCodes() {
   const [state, setState] = useState({ status: "loading", codes: null });

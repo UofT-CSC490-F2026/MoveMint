@@ -1,3 +1,4 @@
+// @ts-check
 // Prototype, camera-session-only detector. Image motion is scaled by standing torso
 // length; hip-centred world coordinates cannot measure global vertical travel.
 //

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import { getExerciseTrends } from "../../api/index.js";
-import { getExercise } from "../../data/exercises.js";
-import { LoadState, formatDay } from "./common.jsx";
+import { getExerciseTrends } from "@/api/index.js";
+import { getExercise } from "@/data/exercises.js";
+import { LoadState, formatDay } from "@/components/clinician/common.jsx";
 
 const WEEKS = 12;
 const UNIT_WORDS = { reps: "times", seconds: "seconds" };

@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ApiError } from "../api/index.js";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { AuthFailure } from "../auth/providers.js";
-import { AlertEmailSection, NameSection } from "../components/AccountSettings.jsx";
-import Button from "../components/Button.jsx";
-import { HeadingLevel } from "../components/Heading.jsx";
-import { HelpIcon, MailIcon, PeopleIcon, TeamIcon } from "../components/Icons.jsx";
-import StepLayout, { LINK, LinkCards } from "../components/StepLayout.jsx";
-import TextField, { FormError } from "../components/TextField.jsx";
-import { TimeZoneSection } from "./Settings.jsx";
-import { BUSINESS_EMAIL, looksLikeEmail } from "./SignIn.jsx";
+import { ApiError } from "@/api/index.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { AuthFailure } from "@/auth/providers.js";
+import { AlertEmailSection, NameSection } from "@/components/AccountSettings.jsx";
+import Button from "@/components/Button.jsx";
+import { HeadingLevel } from "@/components/Heading.jsx";
+import { HelpIcon, MailIcon, PeopleIcon, TeamIcon } from "@/components/Icons.jsx";
+import StepLayout, { LINK, LinkCards } from "@/components/StepLayout.jsx";
+import TextField, { FormError } from "@/components/TextField.jsx";
+import { TimeZoneSection } from "@/pages/Settings.jsx";
+import { BUSINESS_EMAIL, looksLikeEmail } from "@/pages/SignIn.jsx";
 
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
 // Set when they accept, so the "check your details" step shows once, even across a reload.

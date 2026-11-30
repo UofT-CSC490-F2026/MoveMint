@@ -1,26 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ApiError, getEmergencyContact, getToday, prepareCoaching, reportFall, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { contactChannel } from "../lib/contactChannel.js";
-import { queueUpload, shouldRetry } from "../lib/pendingUploads.js";
-import { getExercise } from "../data/exercises.js";
-import { canTrackLive } from "../lib/liveSession.js";
-import { combineParts, restBefore, sessionParts } from "../lib/prescription.js";
-import { LockIcon } from "../components/Icons.jsx";
-import { useCamera } from "../lib/useCamera.js";
-import Button from "../components/Button.jsx";
-import CameraView from "../components/session/CameraView.jsx";
-import CameraSetup from "../components/session/CameraSetup.jsx";
-import LiveSession from "../components/session/LiveSession.jsx";
-import RestBetweenSets from "../components/session/RestBetweenSets.jsx";
-import SafetyCheck from "../components/session/SafetyCheck.jsx";
-import Summary, { didAny } from "../components/session/Summary.jsx";
-import TapToCount from "../components/session/TapToCount.jsx";
-import Unwell from "../components/session/Unwell.jsx";
-import { preloadSpeech, speak, stopSpeaking } from "../lib/speech.js";
-import { primeMicrophone } from "../lib/voiceAnswer.js";
-import { sessionLines } from "../lib/spokenLines.js";
+import { ApiError, getEmergencyContact, getToday, prepareCoaching, reportFall, reportUnwell, saveExerciseResult, uploadSession } from "@/api/index.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { contactChannel } from "@/lib/contactChannel.js";
+import { queueUpload, shouldRetry } from "@/lib/pendingUploads.js";
+import { getExercise } from "@/data/exercises.js";
+import { canTrackLive } from "@/lib/liveSession.js";
+import { combineParts, restBefore, sessionParts } from "@/lib/prescription.js";
+import { LockIcon } from "@/components/Icons.jsx";
+import { useCamera } from "@/lib/useCamera.js";
+import Button from "@/components/Button.jsx";
+import CameraSetup from "@/components/session/CameraSetup.jsx";
+import LiveSession from "@/components/session/LiveSession.jsx";
+import RestBetweenSets from "@/components/session/RestBetweenSets.jsx";
+import SafetyCheck from "@/components/session/SafetyCheck.jsx";
+import Summary, { didAny } from "@/components/session/Summary.jsx";
+import TapToCount from "@/components/session/TapToCount.jsx";
+import Unwell from "@/components/session/Unwell.jsx";
+import { preloadSpeech, speak, stopSpeaking } from "@/lib/speech.js";
+import { primeMicrophone } from "@/lib/voiceAnswer.js";
+import { sessionLines } from "@/lib/spokenLines.js";
 
 // A session is a fixed sequence of steps. Each step is its own component; this page decides
 // which one is showing, owns the camera (so it stays on from setup to the end), and saves the result.
@@ -86,6 +85,7 @@ export default function Session() {
   const done = useRef([]); // each finished part: { set, side, reps, seconds, startedAt, endedAt }
   const safetyPassed = useRef(false);
   const camera = useCamera();
+  const { stop: stopCamera } = camera;
   // Each set's recording and its background upload (resolves to { sessionId } or { error }).
   const recordings = useRef([]);
 
@@ -97,7 +97,7 @@ export default function Session() {
         if (current && index >= 0) {
           setStop({ index, id: today.plan[index].id ?? null, item: today.plan[index] });
           if (!canTrackLive(exerciseId, today.plan[index].position)) {
-            camera.stop();
+            stopCamera();
             setMode("manual");
             setStep((s) => s === "camera" ? (safetyPassed.current ? "exercise" : "safety") : s);
           }
@@ -112,7 +112,7 @@ export default function Session() {
     return () => {
       current = false;
     };
-  }, [exerciseId]);
+  }, [exerciseId, stopCamera]);
 
   useEffect(() => {
     let current = true;
@@ -355,7 +355,7 @@ export default function Session() {
             const index = stop?.index ?? null;
             if (didAny(final)) {
               // The landmarks go to /api/sessions (uploaded above), never inside the result.
-              const { setsPlanned, ...saved } = final; // eslint-disable-line no-unused-vars
+              const { setsPlanned, ...saved } = final;
               const linked = await sessionLinks(recordings.current);
               try {
                 await saveExerciseResult({ ...saved, ...linked, planIndex: index, planItemId: stop?.id ?? undefined, feeling });

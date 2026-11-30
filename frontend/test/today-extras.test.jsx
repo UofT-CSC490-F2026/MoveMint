@@ -8,13 +8,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const T = { timeout: 5000 };
 async function show(path, account) {
   if (account) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: `mock:${account}` }));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 
 afterEach(() => {
-  localStorage.removeItem("movemint.planChangeSeen");
   window.history.replaceState({}, "", "/");
 });
 
@@ -67,7 +66,7 @@ describe("mock Today follows days of the week", () => {
 
   it("only today's exercises, and saving by place in today's list marks the right one", async () => {
     window.history.replaceState({}, "", "/?state=planChanged");
-    const { getToday, saveExerciseResult } = await import("../src/api/index.js");
+    const { getToday, saveExerciseResult } = await import("@/api/index.js");
     const today = await getToday();
     expect(today.plan.map((item) => [item.exerciseId, item.status])).toEqual([["sit_to_stand", "next"], ["side_leg_raise", "later"]]);
     window.history.replaceState({}, "", "/");

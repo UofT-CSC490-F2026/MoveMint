@@ -8,8 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 const T = { timeout: 5000 };
 async function show(path, account) {
   if (account) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: `mock:${account}` }));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 const region = (name) => screen.findByRole("region", { name }, T);
@@ -53,7 +53,7 @@ describe("email", () => {
     await user.click(within(section).getByRole("button", { name: "Send me a code" }));
     expect(await within(section).findByText(/Step 2 of 2/, {}, T)).toBeInTheDocument();
     expect(within(section).getByText(/you still sign in with your old email/)).toBeInTheDocument();
-    const { loadMockAccounts } = await import("../src/mocks/accountStore.js");
+    const { loadMockAccounts } = await import("@/mocks/accountStore.js");
     expect(loadMockAccounts().accounts["margaret@example.com"]).toBeDefined(); // not yet
     await user.type(within(section).getByLabelText("Code from the email"), "12");
     await user.click(within(section).getByRole("button", { name: "Change my email" }));
@@ -133,7 +133,7 @@ describe("clinician time zone", () => {
       const reply = url === "/api/me/name" ? { id: "c1", role: "clinician", first_name: "Leigh" } : { timezone: "America/Regina" };
       return new Response(JSON.stringify(reply), { status: 200 });
     }));
-    const { getTimeZone, setMyName, setTimeZone } = await import("../src/api/index.js");
+    const { getTimeZone, setMyName, setTimeZone } = await import("@/api/index.js");
     expect(await getTimeZone()).toBe("America/Regina");
     await setTimeZone("America/Regina");
     await setMyName("Leigh");

@@ -1,3 +1,4 @@
+// @ts-check
 /** Decode complete NDJSON events; incomplete model output is never a coaching cue. */
 export async function readFeedbackStream(response, onEvent) {
   if (!response.body) throw new Error("Feedback streaming is unavailable");

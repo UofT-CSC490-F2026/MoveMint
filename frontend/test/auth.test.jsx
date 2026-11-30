@@ -5,8 +5,8 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 async function start(path = "/") {
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 const heading = (name) => screen.findByRole("heading", { level: 1, name }, { timeout: 5000 });
@@ -310,7 +310,7 @@ describe("real API with a dev token", () => {
           "POST /api/sessions": [401, { error: "ended", code: "expired" }] });
     await start();
     await heading(/Margaret/);
-    const { uploadSession } = await import("../src/api/index.js");
+    const { uploadSession } = await import("@/api/index.js");
     await act(async () => { await uploadSession({ session_id: "s" }).catch(() => {}); });
     await heading("Welcome to MoveMint");
   });
@@ -403,7 +403,7 @@ describe("adding or fixing the year of birth later", () => {
       calls.push({ key: `${init.method ?? "GET"} ${url}`, body: init.body && JSON.parse(init.body) });
       return new Response(JSON.stringify({ birthYear: 1950, age: 76 }), { status: 200 });
     }));
-    const { setMyBirthYear, setPatientBirthYear } = await import("../src/api/index.js");
+    const { setMyBirthYear, setPatientBirthYear } = await import("@/api/index.js");
     await setMyBirthYear(1950);
     await setPatientBirthYear("p1", 1950);
     expect(calls).toEqual([{ key: "PUT /api/me/birth-year", body: { birthYear: 1950 } },

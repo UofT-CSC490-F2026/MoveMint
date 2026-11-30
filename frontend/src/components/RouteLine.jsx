@@ -1,8 +1,8 @@
-import Pictogram from "./Pictogram.jsx";
-import Button from "./Button.jsx";
-import { ArrowIcon, CheckIcon, LockIcon } from "./Icons.jsx";
-import { getExercise } from "../data/exercises.js";
-import { describeAmount } from "../lib/prescription.js";
+import Pictogram from "@/components/Pictogram.jsx";
+import Button from "@/components/Button.jsx";
+import { ArrowIcon, CheckIcon, LockIcon } from "@/components/Icons.jsx";
+import { getExercise } from "@/data/exercises.js";
+import { describeAmount } from "@/lib/prescription.js";
 
 const STATUS_TEXT = { done: "Done", next: "Next", later: "Later", locked: "In clinic first" };
 

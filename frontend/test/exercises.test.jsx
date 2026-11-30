@@ -2,10 +2,10 @@
 // exercise loads with what screens need, and every exercise the camera counts has a counter.
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import Pictogram from "../src/components/Pictogram.jsx";
-import { EXERCISES, describeTarget, getExercise } from "../src/data/exercises.js";
-import { COUNTERS } from "../src/lib/counters/index.js";
-import { canTrackLive, createLiveSession } from "../src/lib/liveSession.js";
+import Pictogram from "@/components/Pictogram.jsx";
+import { EXERCISES, describeTarget, getExercise } from "@/data/exercises.js";
+import { COUNTERS } from "@/lib/counters/index.js";
+import { canTrackLive, createLiveSession } from "@/lib/liveSession.js";
 
 const exerciseFiles = Object.entries(import.meta.glob(["../../exercises/*.json", "!../../exercises/*.schema.json"],
   { eager: true, import: "default" }));

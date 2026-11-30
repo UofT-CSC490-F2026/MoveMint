@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { cameraInstruction } from "../../data/exercises.js";
-import { cameraSetup } from "../../lib/counters/index.js";
-import Button from "../Button.jsx";
-import { useFullScreenLayout } from "../AppShell.jsx";
-import ReadAloudButton from "./ReadAloudButton.jsx";
-import { CameraOn, Caption, Corner, FullScreen } from "./FullScreen.jsx";
-import { ArrowIcon, CameraIcon, LockIcon } from "../Icons.jsx";
-import SessionHelpButton from "./SessionHelp.jsx";
-import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodStill } from "../../lib/framing.js";
-import { speak, stopSpeaking } from "../../lib/speech.js";
-import { onScreen } from "../../lib/onScreen.js";
+import { cameraInstruction } from "@/data/exercises.js";
+import { cameraSetup } from "@/lib/counters/index.js";
+import Button from "@/components/Button.jsx";
+import { useFullScreenLayout } from "@/components/AppShell.jsx";
+import ReadAloudButton from "@/components/session/ReadAloudButton.jsx";
+import { CameraOn, Caption, Corner, FullScreen } from "@/components/session/FullScreen.jsx";
+import { ArrowIcon, CameraIcon, LockIcon } from "@/components/Icons.jsx";
+import SessionHelpButton from "@/components/session/SessionHelp.jsx";
+import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodStill } from "@/lib/framing.js";
+import { speak, stopSpeaking } from "@/lib/speech.js";
+import { onScreen } from "@/lib/onScreen.js";
 
 const SEEN_HOLD_MS = 1500; // the body must be in place and still this long before we confirm
 const SETTLE_MS = 800; // a new instruction must hold this long before it replaces the one on screen

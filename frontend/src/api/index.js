@@ -1,17 +1,17 @@
 // The one place screens get data from. Each function is either mocked (the backend has no
 // endpoint yet) or real (calls /api). Swap a function to real when its endpoint exists.
-import { MOCK_CODES, MOCK_INVITES } from "../mocks/accounts.js";
-import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
+import { MOCK_CODES, MOCK_INVITES } from "@/mocks/accounts.js";
+import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "@/mocks/accountStore.js";
 import { BASELINE_REPS, BIRTH_YEARS, CAMERA_EXERCISES, MOCK_ALL_DONE_TODAY, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, MOCK_REMINDERS, mockExerciseTrends, mockPatientDetail,
-  mockStartingBaselines } from "../mocks/clinician.js";
-import { LEE_ID, MOCK_CLINIC, mockTeam } from "../mocks/clinic.js";
-import { mockProgress } from "../mocks/progress.js";
-import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
-import { getAccessToken, getIdToken, signedInEmail } from "../auth/tokens.js";
-import { withDefaults } from "../lib/prescription.js";
-import { readFeedbackStream } from "../lib/feedbackStream.js";
-import { createCoachingTransport } from "../lib/coachingTransport.js";
-import { getExercise } from "../data/exercises.js";
+  mockStartingBaselines } from "@/mocks/clinician.js";
+import { LEE_ID, MOCK_CLINIC, mockTeam } from "@/mocks/clinic.js";
+import { mockProgress } from "@/mocks/progress.js";
+import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "@/mocks/today.js";
+import { getAccessToken, getIdToken, signedInEmail } from "@/auth/tokens.js";
+import { withDefaults } from "@/lib/prescription.js";
+import { readFeedbackStream } from "@/lib/feedbackStream.js";
+import { createCoachingTransport } from "@/lib/coachingTransport.js";
+import { getExercise } from "@/data/exercises.js";
 
 const coachingTransport = createCoachingTransport();
 

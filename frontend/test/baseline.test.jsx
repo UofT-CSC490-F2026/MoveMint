@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const RUTH = "00000000-0000-4000-8000-000000000016";
 const T = { timeout: 5000 };
-vi.mock("../src/data/exercises.js", async (importOriginal) => {
+vi.mock("@/data/exercises.js", async (importOriginal) => {
   const original = await importOriginal();
   const EXERCISES = { ...original.EXERCISES, balance_hold: { id: "balance_hold", name: "Balance hold", kind: "hold",
     sides: "each", perSide: true, camera: null, tracking: "manual", defaultTarget: { seconds: 10 } } };
@@ -16,8 +16,8 @@ vi.mock("../src/data/exercises.js", async (importOriginal) => {
 });
 
 const camera = { start: vi.fn(), stop: vi.fn(), status: "idle" };
-vi.mock("../src/lib/useCamera.js", () => ({ useCamera: () => camera }));
-vi.mock("../src/components/session/CameraSetup.jsx", () => ({
+vi.mock("@/lib/useCamera.js", () => ({ useCamera: () => camera }));
+vi.mock("@/components/session/CameraSetup.jsx", () => ({
   default: ({ onReady, onManual, leaveLabel }) => (
     <div>
       <h1>Camera setup</h1>
@@ -28,7 +28,7 @@ vi.mock("../src/components/session/CameraSetup.jsx", () => ({
 }));
 const recording = (reps) => ({ recording: { liveReps: reps, payload: reps === null ? null : {
   payload_version: "1", session_id: `s-${reps}-${Math.random()}`, exercise_id: "sit_to_stand", client: { live_rep_estimate: reps } } } });
-vi.mock("../src/components/session/LiveSession.jsx", () => ({
+vi.mock("@/components/session/LiveSession.jsx", () => ({
   default: ({ target, side, onFinish, onUnwell }) => (
     <div data-side={side}>
       <h1>Live, aiming for {target.reps}</h1>
@@ -42,8 +42,8 @@ vi.mock("../src/components/session/LiveSession.jsx", () => ({
 
 async function start(path) {
   sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
@@ -92,7 +92,7 @@ describe("recording a baseline", () => {
   });
 
   it("explains a failed standing check and does not label the rejected baseline reps usable", async () => {
-    const api = await import("../src/api/index.js");
+    const api = await import("@/api/index.js");
     vi.spyOn(api, "uploadBaselineSession").mockResolvedValueOnce({
       session_id: "unstable", calibration: { calibration_status: "not_still" },
       baselineCheck: { usableReps: 0, needed: 3, ok: false },
@@ -168,7 +168,7 @@ describe("recording a baseline", () => {
     ["arm_abduction", "room to lift both arms out to the sides", "with their arms by their sides", "3 careful arm raises", ["Arm lift", "Side lean"]],
     ["side_leg_raise", "a sturdy chair to hold", "holding the back of the chair", "3 careful side leg raises", ["Leg lift", "Side lean"]],
   ])("the %s baseline describes that exercise", async (exerciseId, space, place, ask, columns) => {
-    const api = await import("../src/api/index.js");
+    const api = await import("@/api/index.js");
     vi.spyOn(api, "uploadBaselineSession").mockResolvedValueOnce({
       session_id: `measured-${exerciseId}`, baselineCheck: { usableReps: 3, needed: 3, ok: true },
       reps: Array.from({ length: 3 }, (_, rep_index) => ({ rep_index, is_usable: true, rep_duration_ms: 2000,

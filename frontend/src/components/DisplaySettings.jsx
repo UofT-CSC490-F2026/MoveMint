@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { saveDisplaySettings } from "../api/index.js";
-import { useAuth } from "../auth/AuthContext.jsx";
-import Heading from "./Heading.jsx";
-import { CheckIcon } from "./Icons.jsx";
-import { CONTRASTS, TEXT_SIZES, effectiveCaptions, effectiveContrast, readDisplay, saveDisplay } from "../lib/display.js";
-import { canSpeak, isSoundOn, setSoundOn } from "../lib/speech.js";
+import { saveDisplaySettings } from "@/api/index.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import Heading from "@/components/Heading.jsx";
+import { CheckIcon } from "@/components/Icons.jsx";
+import { CONTRASTS, TEXT_SIZES, effectiveCaptions, effectiveContrast, readDisplay, saveDisplay } from "@/lib/display.js";
+import { canSpeak, isSoundOn, setSoundOn } from "@/lib/speech.js";
 
 const SIZE_LABELS = { standard: "Standard", large: "Large", largest: "Largest" };
 const SIZE_SAMPLE = { standard: "text-body", large: "text-lead", largest: "text-title" };

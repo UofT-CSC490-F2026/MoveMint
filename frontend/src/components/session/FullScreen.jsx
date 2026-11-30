@@ -1,5 +1,5 @@
-import CameraView from "./CameraView.jsx";
-import { AlertIcon, CameraIcon, CheckIcon, RaiseHandIcon } from "../Icons.jsx";
+import CameraView from "@/components/session/CameraView.jsx";
+import { AlertIcon, CameraIcon, CheckIcon, RaiseHandIcon } from "@/components/Icons.jsx";
 
 /**
  * The camera screens (Find your spot and the camera exercise): the camera fills the window, showing the

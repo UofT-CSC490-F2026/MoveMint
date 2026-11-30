@@ -1,3 +1,4 @@
+// @ts-check
 /** Server-negotiated incremental uploads; the complete recording stays local for saving. */
 export function createCoachingTransport() {
   const contexts = new Map();

@@ -5,14 +5,14 @@ import axe from "axe-core";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { getExercise } from "../src/data/exercises.js";
+import { getExercise } from "@/data/exercises.js";
 import { combineParts, describeAmount, describeDays, describeForClinician, describePrescription, restBefore,
-  sessionParts } from "../src/lib/prescription.js";
+  sessionParts } from "@/lib/prescription.js";
 
 // Two kinds of exercise the registry (exercises/*.json) has none of right now, for these tests only, so
 // the screens keep working for any exercise added later: tap-to-count with no sides or load, and a
 // timed hold on each side.
-vi.mock("../src/data/exercises.js", async (importOriginal) => {
+vi.mock("@/data/exercises.js", async (importOriginal) => {
   const original = await importOriginal();
   const manual = { bodyArea: "lower", sides: "none", perSide: false, loads: false, camera: null, tracking: "manual" };
   const EXERCISES = { ...original.EXERCISES,
@@ -106,8 +106,8 @@ function realBackend(role = "patient", detail = DETAIL) {
 }
 
 async function start(path) {
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 

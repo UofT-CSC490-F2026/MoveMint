@@ -1,23 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import Button from "../Button.jsx";
-import { useFullScreenLayout } from "../AppShell.jsx";
-import SessionBar from "./SessionBar.jsx";
-import SessionHelpButton from "./SessionHelp.jsx";
-import { BigNumberCard, Caption, Corner, FullScreen, RepCount, StopSign } from "./FullScreen.jsx";
-import { ConfirmStop, Paused } from "./TapToCount.jsx";
-import { PauseIcon } from "../Icons.jsx";
-import { effectiveCaptions, readDisplay } from "../../lib/display.js";
-import { COUNT_IN_S, createLiveSession } from "../../lib/liveSession.js";
-import { isSoundOn, speak, stopSpeaking } from "../../lib/speech.js";
-import { beginLine, CALIBRATE, FOUND, getReadyLine, LOST, liveRepLine } from "../../lib/spokenLines.js";
-import { cameraSetup } from "../../lib/counters/index.js";
-import { streamCoaching } from "../../api/index.js";
-import { createLiveCoaching } from "../../lib/liveCoaching.js";
-import { kneeAngle } from "../../lib/pose.js";
-import { createFallDetector } from "../../lib/fallDetection.js";
-import FallCheckIn from "./FallCheckIn.jsx";
-import FallDebug, { createFallDebugLog, fallDebugEnabled } from "./FallDebug.jsx";
-import { onScreen } from "../../lib/onScreen.js";
+import Button from "@/components/Button.jsx";
+import { useFullScreenLayout } from "@/components/AppShell.jsx";
+import SessionBar from "@/components/session/SessionBar.jsx";
+import SessionHelpButton from "@/components/session/SessionHelp.jsx";
+import { BigNumberCard, Caption, Corner, FullScreen, RepCount, StopSign } from "@/components/session/FullScreen.jsx";
+import { ConfirmStop, Paused } from "@/components/session/TapToCount.jsx";
+import { PauseIcon } from "@/components/Icons.jsx";
+import { effectiveCaptions, readDisplay } from "@/lib/display.js";
+import { COUNT_IN_S, createLiveSession } from "@/lib/liveSession.js";
+import { isSoundOn, speak, stopSpeaking } from "@/lib/speech.js";
+import { beginLine, CALIBRATE, FOUND, getReadyLine, LOST, liveRepLine } from "@/lib/spokenLines.js";
+import { cameraSetup } from "@/lib/counters/index.js";
+import { streamCoaching } from "@/api/index.js";
+import { createLiveCoaching } from "@/lib/liveCoaching.js";
+import { kneeAngle } from "@/lib/pose.js";
+import { createFallDetector } from "@/lib/fallDetection.js";
+import FallCheckIn from "@/components/session/FallCheckIn.jsx";
+import FallDebug, { createFallDebugLog, fallDebugEnabled } from "@/components/session/FallDebug.jsx";
+import { onScreen } from "@/lib/onScreen.js";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
 const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown", "middle", "side"]);
@@ -118,7 +118,7 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
     } });
     coach.current = controller;
     return () => { controller.close(); coach.current = null; };
-  }, [coaching, exercise.id, requireAssessment, total, say, show]);
+  }, [coaching, exercise, requireAssessment, total, say, show]);
 
   useEffect(() => {
     if (camera.status === "error") {
@@ -177,17 +177,17 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
       setStage("live");
     }, 1000);
     return () => clearInterval(timer);
-  }, [stage, paused, confirming, exercise.id, total, side, requireAssessment, say, show]);
+  }, [stage, paused, confirming, exercise, total, side, requireAssessment, say, show]);
 
   // Every pose result goes to the session; the screen updates only when what it shows changes.
-  const { subscribe } = camera;
+  const { subscribe, videoRef, delegate } = camera;
   useEffect(() => {
     if (stage !== "live") return undefined;
     let last = null;
     return subscribe((result, now, meta) => {
       const session = sessionRef.current;
       if (!session || finished.current || fallIncident.current) return;
-      const video = camera.videoRef.current;
+      const video = videoRef.current;
       if (video?.videoWidth) videoSize.current = { videoWidth: video.videoWidth, videoHeight: video.videoHeight };
       if (onFall && session.view.phase === "exercising" && !session.view.paused) {
         const aspect = videoSize.current.videoWidth / videoSize.current.videoHeight || 16 / 9;
@@ -224,9 +224,9 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
       if (urgent || (next.formState !== "incorrect" && performance.now() >= remoteUntil.current)) show(next.message, next.tone, urgent);
       if (next.phase === "exercising" && !next.lost && !coachingPaused.current) {
         if (next.events.includes("attempt")) coach.current?.submit(
-          () => session.payload(camera.videoRef.current, camera.delegate()));
+          () => session.payload(videoRef.current, delegate()));
         if (exercise.id === "sit_to_stand") coach.current?.observe(kneeAngle(result.worldLandmarks?.[0]), now,
-          () => session.payload(camera.videoRef.current, camera.delegate()));
+          () => session.payload(videoRef.current, delegate()));
       } else if (next.lost || next.phase === "calibrating") coach.current?.suspend();
       const key = `${next.phase}|${next.reps}|${next.lost}|${next.formState}|${Math.round(next.calibration * 10)}`;
       if (key !== last) {
@@ -235,7 +235,7 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
       }
       if (next.phase === "done") finish(next.handStopped && next.reps < total);
     });
-  }, [stage, subscribe, camera.videoRef, say, show, total, finish, exercise.id, side, onFall, fallDebug]);
+  }, [stage, subscribe, videoRef, delegate, say, show, total, finish, exercise, side, onFall, fallDebug]);
 
   if (fall) return <FallCheckIn notifyContact={notifyFallContact} contactBy={fallContactBy ?? "email"}
     onOkay={() => finish(true)}

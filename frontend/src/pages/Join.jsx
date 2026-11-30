@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError, getMyBirthYear, lookupInvite, redeemReferralCode } from "../api/index.js";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { AuthFailure } from "../auth/providers.js";
-import { signedInEmail } from "../auth/tokens.js";
-import Button from "../components/Button.jsx";
-import { ArrowIcon } from "../components/Icons.jsx";
-import TextField, { FormError, Notice } from "../components/TextField.jsx";
-import { forgetInvite, takeInvite } from "../lib/invite.js";
-import { looksLikeEmail } from "./SignIn.jsx";
+import { ApiError, getMyBirthYear, lookupInvite, redeemReferralCode } from "@/api/index.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { AuthFailure } from "@/auth/providers.js";
+import { signedInEmail } from "@/auth/tokens.js";
+import Button from "@/components/Button.jsx";
+import { ArrowIcon } from "@/components/Icons.jsx";
+import TextField, { FormError, Notice } from "@/components/TextField.jsx";
+import { forgetInvite, takeInvite } from "@/lib/invite.js";
+import { looksLikeEmail } from "@/pages/SignIn.jsx";
 
 /**
  * New patient, one question per screen: code → first name → year of birth → email → the code from

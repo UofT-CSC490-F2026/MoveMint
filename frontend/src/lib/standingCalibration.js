@@ -1,3 +1,4 @@
+// @ts-check
 // Match the visibility and stillness checks in data_pipeline/shared/calibration.py.
 // The image-space stillness check alone cannot see unstable world-depth tracking.
 const JOINTS = [11, 12, 23, 24, 25, 26, 27, 28];

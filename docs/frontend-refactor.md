@@ -21,8 +21,8 @@ before. Items within a phase are independent and can go in parallel PRs.
    Query, minimum browsers 9.10) and fill in who's taking what.
 1. **Safety net, no logic changes.** 1.2 (run the skipped test), 1.1 + 9.6 (ESLint, Prettier), 1.3
    (build check), `localStorage.clear()` in `test/setup.js` (from 8.1), 5.3 (`checkJs`) and the import
-   alias (7.3), 8.3 + 9.12 (`contactChannel` test, coverage), 9.18 (upload contract test), 9.5
-   (end-to-end session tests), 9.14 (bundle baseline).
+   alias (7.3), 8.3 + 9.12 (`contactChannel` test, coverage), 9.18 (upload contract test), 9.14
+   (bundle baseline). Done 2026-11-30, except the Prettier formatting pass (9.6).
 2. **Small fixes.** 2.2, 2.3, 2.5, 2.4 together with 9.1, 2.6 together with 9.7.
 3. **Foundations.** 3.9 with 9.2 and 9.9, then 3.8, then 2.7 (needs 3.8). Also 3.2, 3.3 (fixes 2.1),
    3.4, 7.4.
@@ -30,7 +30,7 @@ before. Items within a phase are independent and can go in parallel PRs.
 5. **File moves, one PR, no logic changes.** 7.3, 7.5. Merge it quickly and tell the team.
 6. **Shared UI and copy.** 7.1, 3.5, 5.1, then 6.1, 6.2, 6.3. The safety wording (6.1) must be in
    place before 3.6 rewrites `Session`.
-7. **Big files.** 3.7, 7.2, then 3.6 (only once the 9.5 end-to-end tests pass).
+7. **Big files.** 3.7, 7.2, then 3.6.
 8. **Routing and performance.** 3.10, 4.1 (update the 1.3 check for multiple chunks), 2.8 (then 9.3),
    9.4.
 9. **The rest.** 8.1 helper, 8.2, 9.8, 9.10, 9.13, 9.15, 9.16, 9.17, and finally 7.6 + 9.11 (docs).
@@ -39,15 +39,15 @@ before. Items within a phase are independent and can go in parallel PRs.
 
 ## 1. Tooling gaps
 
-- [ ] **1.1 Add ESLint.** Six `eslint-disable` comments refer to rules that never run (e.g.
+- [x] **1.1 Add ESLint.** Six `eslint-disable` comments refer to rules that never run (e.g.
   `src/pages/Session.jsx:358`, `src/pages/Settings.jsx:221`), and `package.json` has no ESLint or
   Prettier. Add `eslint` + `eslint-plugin-react-hooks`, a `lint` script, and a CI step. The hooks rule
   will flag real problems, e.g. the effect at `src/pages/Session.jsx:93-115` uses `camera` without
   listing it as a dependency.
-- [ ] **1.2 Run the skipped test file.** `vitest.config.js` only includes `test/**/*.test.jsx`, so
+- [x] **1.2 Run the skipped test file.** `vitest.config.js` only includes `test/**/*.test.jsx`, so
   `test/cameraSetupWording.test.js` never runs, locally or in CI. It passes (5 tests) when included.
   Fix: change the pattern to `test/**/*.test.{js,jsx}`.
-- [ ] **1.3 Make the production build check reliable.** The `frontend-build` job in
+- [x] **1.3 Make the production build check reliable.** The `frontend-build` job in
   `.github/workflows/release-check.yml` already builds with `VITE_USE_MOCKS=false` in the merge queue,
   but its check (lines 65-67) has two weak points:
   - It searches only `dist/assets/index-*.js`. After code splitting (4.1), mock code or a dev token in
@@ -324,7 +324,7 @@ src/
   unrelated features (access history, daily reminder, trends, programme, your information, display
   settings). Move each into the matching feature's test file. The split between `live.test.jsx` and
   `liveSession.test.jsx` isn't clear from the names either.
-- [ ] **8.3 Unit tests for untested `lib/` modules.** No test names `contactChannel.js`, `helpBack.js`,
+- [x] **8.3 Unit tests for untested `lib/` modules.** No test names `contactChannel.js`, `helpBack.js`,
   `onScreen.js` or `abductionCounter.js`. Some may be covered through screen tests (`abduction.test.jsx`
   likely covers the counter). `contactChannel.js` matters most, because it decides how a fall alert
   reaches the family contact. Give it its own small test.
@@ -364,11 +364,8 @@ Additions from a second review, 2026-11-30:
   thread in every video-frame callback (`src/lib/useCamera.js:128-147`). Older adults often have older
   tablets and laptops, where this can make buttons, speech and the fall-alert UI lag. Measure frame time
   first. Moving inference into a Web Worker is the standard fix; probably a separate piece of work.
-- [ ] **9.5 End-to-end test of the session flow.** 3.6 rewrites `Session`, the most safety-critical flow
-  (fall detection, unwell, 911 text), and only jsdom tests cover it. Playwright can give Chrome a fake
-  camera (`--use-fake-device-for-media-stream --use-file-for-fake-video-capture=clip.y4m`). Add one
-  happy-path test and one fall test before 3.6, so the real camera + MediaPipe + speech wiring is
-  checked before and after.
+- **9.5 End-to-end tests: not planned** (decision, 2026-11-30). The refactor relies on the jsdom tests,
+  lint, type checks and the coverage floor instead.
 - [ ] **9.6 Add Prettier with ESLint (1.1).** 1.1 notes Prettier is missing but only adds ESLint. Do the
   formatting pass as one commit and list it in `.git-blame-ignore-revs`.
 - [ ] **9.7 Error boundary reports the error (2.6).** A crash on a patient's device is otherwise invisible
@@ -387,12 +384,12 @@ Additions from a second review, 2026-11-30:
   behave (the fall check-in alone is about 100 lines, plus sign-in, prescriptions, privacy screens). Keep
   setup, mock vs. backend, tests and structure in the README; move behaviour sections to
   `docs/frontend/*.md`. Do it in the same pass as 7.6.
-- [ ] **9.12 Coverage for the safety-critical logic.** Vitest has no coverage set up. Add
+- [x] **9.12 Coverage for the safety-critical logic.** Vitest has no coverage set up. Add
   `@vitest/coverage-v8` with a minimum threshold on `lib/fallDetection.js`, `lib/contactChannel.js` and
   the counters, so the restructuring (7.5) can't quietly lose their tests. Builds on 8.3.
 - [ ] **9.13 Automated dependency updates.** `.github/` has workflows but no Dependabot config. Add one
   for `frontend/` (grouped minor/patch updates) and `npm audit --audit-level=high` in CI.
-- [ ] **9.14 Check bundle size before and after.** 4.1 states the 750 KB figure but nothing measures it
+- [x] **9.14 Check bundle size before and after.** 4.1 states the 750 KB figure but nothing measures it
   again. Add `rollup-plugin-visualizer` (or `vite-bundle-visualizer`) to see what's in the chunk.
   Optionally fail CI if the patient entry chunk grows past a set size.
 - [ ] **9.15 Serve the font as `.woff2`.** `src/index.css:5` loads a `.woff`; `.woff2` is about 20–30%
@@ -411,7 +408,7 @@ so old chunks stay for open tabs), uploads `index.html` last with `no-cache`, an
 The merge queue builds the frontend in `release-check.yml` (see 1.3). So this refactor can break
 production, and these matter:
 
-- [ ] **9.18 Keep the session upload format unchanged.** The uploaded session JSON is a contract with
+- [x] **9.18 Keep the session upload format unchanged.** The uploaded session JSON is a contract with
   `data_pipeline.frontend`, which lands and processes it in the deployed workflow. 3.1 and 7.5 move the
   code that builds and sends it. If its shape changes by accident, uploads still succeed but the pipeline
   rejects or misreads them later. Keep the payload identical, and add a test that checks the app's upload

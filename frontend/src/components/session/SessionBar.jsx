@@ -1,7 +1,7 @@
-import Button from "../Button.jsx";
-import Pictogram from "../Pictogram.jsx";
-import { PauseIcon, PlayIcon, StopIcon } from "../Icons.jsx";
-import SessionHelpButton from "./SessionHelp.jsx";
+import Button from "@/components/Button.jsx";
+import Pictogram from "@/components/Pictogram.jsx";
+import { PauseIcon, PlayIcon, StopIcon } from "@/components/Icons.jsx";
+import SessionHelpButton from "@/components/session/SessionHelp.jsx";
 
 /**
  * Top of every exercise screen: what they are doing, and the controls that are always there.

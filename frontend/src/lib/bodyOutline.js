@@ -1,3 +1,4 @@
+// @ts-check
 // The outline a person stands inside. It follows them left and right; its height is fixed.
 const HEAD = 0.12; // top of the head and soles of the feet, as fractions of the picture height
 const FEET = 0.9;

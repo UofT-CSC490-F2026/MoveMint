@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
-import { useAuth } from "../../auth/AuthContext.jsx";
-import { backLabel, backTo } from "../../lib/helpBack.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { backLabel, backTo } from "@/lib/helpBack.js";
 
 /**
  * Help for clinicians: their job in MoveMint, in the order it happens. Help.jsx hands clinicians here, so the

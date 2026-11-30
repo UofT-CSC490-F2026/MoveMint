@@ -23,8 +23,8 @@ function realBackend(plan, extra = {}) {
 }
 
 async function start(path) {
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);

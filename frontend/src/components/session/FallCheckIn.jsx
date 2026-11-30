@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "../Button.jsx";
-import { AlertIcon, CheckIcon, PhoneIcon, RaiseHandIcon, SpeakerIcon } from "../Icons.jsx";
-import { speak, stopSpeaking } from "../../lib/speech.js";
-import { listenForAnswer } from "../../lib/voiceAnswer.js";
-import { fallDebugEnabled } from "./FallDebug.jsx";
+import Button from "@/components/Button.jsx";
+import { AlertIcon, CheckIcon, PhoneIcon, RaiseHandIcon, SpeakerIcon } from "@/components/Icons.jsx";
+import { speak, stopSpeaking } from "@/lib/speech.js";
+import { listenForAnswer } from "@/lib/voiceAnswer.js";
+import { fallDebugEnabled } from "@/components/session/FallDebug.jsx";
 
 // Long enough for someone across the room or on the floor to answer; the question is repeated.
 export const FALL_CHECK_IN_MS = 90000;
@@ -79,7 +79,10 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
       listen.stop();
       stopSpeaking();
     };
-  }, []); // callbacks stay current without restarting the deadline
+    // Runs once on purpose: restarting would reset the deadline. The callbacks stay current through
+    // respondRef; notifyContact and contactBy don't change during a check-in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const total = FALL_CHECK_IN_MS / 1000;
   const careTeam = `we will try to tell your care team${alsoContact(notifyContact, contactBy)}`;

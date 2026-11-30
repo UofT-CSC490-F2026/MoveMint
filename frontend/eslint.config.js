@@ -1,0 +1,34 @@
+// npm run lint. Formatting is Prettier's job (npm run format), so no style rules here.
+// eslint-plugin-react isn't used: it doesn't support ESLint 10 yet, and ESLint 10's no-unused-vars
+// already counts a component used in JSX as used.
+import js from "@eslint/js";
+import { defineConfig, globalIgnores } from "eslint/config";
+import globals from "globals";
+import reactHooks from "eslint-plugin-react-hooks";
+
+export default defineConfig([
+  globalIgnores(["dist/", "coverage/"]),
+  {
+    files: ["**/*.{js,jsx}"],
+    extends: [js.configs.recommended],
+    plugins: { "react-hooks": reactHooks },
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      parserOptions: { ecmaFeatures: { jsx: true } },
+      globals: globals.browser,
+    },
+    rules: {
+      // Only the two classic hooks rules for now. The plugin's React Compiler rules
+      // (recommended-latest) can be turned on later, one at a time.
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "error",
+      // `const { a, ...rest } = x` is the usual way to drop a field.
+      "no-unused-vars": ["error", { ignoreRestSiblings: true, caughtErrors: "none" }],
+    },
+  },
+  {
+    files: ["test/**", "scripts/**", "*.config.js"],
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
+]);

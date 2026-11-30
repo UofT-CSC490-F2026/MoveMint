@@ -8,14 +8,14 @@ import { describe, expect, it, vi } from "vitest";
 
 const T = { timeout: 5000 };
 const camera = { start: vi.fn(), stop: vi.fn(), status: "ready", preload: () => Promise.resolve() };
-vi.mock("../src/lib/useCamera.js", () => ({ useCamera: () => camera }));
-vi.mock("../src/components/session/CameraSetup.jsx", () => ({
+vi.mock("@/lib/useCamera.js", () => ({ useCamera: () => camera }));
+vi.mock("@/components/session/CameraSetup.jsx", () => ({
   default: ({ onReady }) => <button onClick={onReady}>Camera ready</button>,
 }));
 const SUMMARY = { version: 1, recordingId: "rec-1", calibrationMs: 3000, liveReps: 2,
   reps: [{ rep: 1, atMs: 5200, durationMs: 2200 }, { rep: 2, atMs: 7900, durationMs: 2700 }],
   feedback: [{ atMs: 3000, text: "Now begin", tone: "good" }, { atMs: 5200, text: "1", tone: "good" }] };
-vi.mock("../src/components/session/LiveSession.jsx", () => ({
+vi.mock("@/components/session/LiveSession.jsx", () => ({
   default: ({ onFinish }) => (
     <button onClick={() => onFinish({ exerciseId: "sit_to_stand", kind: "reps", mode: "live", target: { reps: 10 },
       sides: [{ side: null, reps: 2, seconds: 0 }], stoppedEarly: true, startedAt: "2026-11-25T15:00:00Z",
@@ -51,8 +51,8 @@ function realBackend(sessions) {
 }
 
 async function doSession(user) {
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={["/session/sit_to_stand"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
   await screen.findAllByRole("checkbox", {}, T);
   for (const box of screen.getAllByRole("checkbox")) await user.click(box);
@@ -86,7 +86,7 @@ describe("after a camera session", () => {
     expect(saved.body.sessionId).toBeUndefined();
     // Today tries the waiting upload again.
     await vi.waitFor(() => expect(posts(calls, "/api/sessions")).toHaveLength(2), T);
-    const { pendingCount } = await import("../src/lib/pendingUploads.js");
+    const { pendingCount } = await import("@/lib/pendingUploads.js");
     await vi.waitFor(() => expect(pendingCount()).toBe(0), T);
   });
 
@@ -94,7 +94,7 @@ describe("after a camera session", () => {
     const calls = realBackend([[422, { error: "bad payload", stage: "land" }]]);
     await doSession(userEvent.setup());
     expect(posts(calls, "/api/results")[0].body.sessionId).toBeUndefined();
-    const { pendingCount } = await import("../src/lib/pendingUploads.js");
+    const { pendingCount } = await import("@/lib/pendingUploads.js");
     expect(pendingCount()).toBe(0);
     expect(posts(calls, "/api/sessions")).toHaveLength(1);
   });
@@ -102,7 +102,7 @@ describe("after a camera session", () => {
 
 describe("recording bodies", () => {
   it("gzipped JSON that unpacks to the payload; plain JSON where the browser can't compress", async () => {
-    const { recordingBody } = await import("../src/api/index.js");
+    const { recordingBody } = await import("@/api/index.js");
     const payload = { payload_version: "1", session_id: "rec-9", frames: Array.from({ length: 300 }, (_, i) => ({ t_ms: i })) };
     const packed = await recordingBody(payload);
     expect(packed.headers).toEqual({ "Content-Encoding": "gzip" });

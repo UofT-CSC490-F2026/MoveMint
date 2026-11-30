@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { getPatientDetail, savePlan } from "../../api/index.js";
-import { EXERCISES, getExercise } from "../../data/exercises.js";
-import { LoadState, SmallButton, formatDay } from "../../components/clinician/common.jsx";
+import { getPatientDetail, savePlan } from "@/api/index.js";
+import { EXERCISES, getExercise } from "@/data/exercises.js";
+import { LoadState, SmallButton, formatDay } from "@/components/clinician/common.jsx";
 import { DAYS, DAY_NAMES, DEFAULT_REST_SECONDS, LOAD_SUGGESTIONS, MAX_REST_SECONDS, MAX_SETS, POSITION_WORDS,
-  describeDays, describePrescription, withDefaults } from "../../lib/prescription.js";
+  describeDays, describePrescription, withDefaults } from "@/lib/prescription.js";
 
 // Only exercises the backend accepts today (reps or holds). Walking needs a steps target first.
 const CHOICES = Object.values(EXERCISES).filter((e) => e.catalog !== false && (e.kind === "reps" || e.kind === "hold"));

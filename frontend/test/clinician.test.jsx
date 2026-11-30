@@ -7,8 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 const T = { timeout: 5000 };
 async function start(path) {
   sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+  const { default: App } = await import("@/App.jsx");
+  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
   render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 }
 const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
@@ -36,8 +36,8 @@ describe("patient list", () => {
 
   it("patients can't open clinician pages", async () => {
     sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    const { default: App } = await import("@/App.jsx");
+    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
     render(<MemoryRouter initialEntries={["/clinician/patients"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     expect(await h1(/Margaret/)).toBeInTheDocument();
   });
@@ -174,8 +174,8 @@ describe("real endpoints", () => {
       return new Response(JSON.stringify(routes[key] ?? {}), { status: routes[key] ? 200 : 404, headers: { "Content-Type": "application/json" } });
     }));
     const user = userEvent.setup();
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    const { default: App } = await import("@/App.jsx");
+    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
     render(<MemoryRouter initialEntries={["/clinician/patients/p1/plan"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     await h1("Change Ada’s plan");
     await user.clear(screen.getByLabelText(/^Target/));
@@ -233,8 +233,8 @@ describe("acknowledging unwell reports", () => {
       return new Response(JSON.stringify(routes[key] ?? {}), { status: routes[key] ? 200 : 404, headers: { "Content-Type": "application/json" } });
     }));
     const user = userEvent.setup();
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    const { default: App } = await import("@/App.jsx");
+    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
     render(<MemoryRouter initialEntries={["/clinician/patients/p1"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     await h1("Ada");
     await user.click(screen.getByRole("button", { name: /^Acknowledge the report from/ }));
@@ -303,8 +303,8 @@ describe("notes and plan history", () => {
       return new Response(JSON.stringify(answer[1]), { status: answer[0], headers: { "Content-Type": "application/json" } });
     }));
     const user = userEvent.setup();
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
+    const { default: App } = await import("@/App.jsx");
+    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
     render(<MemoryRouter initialEntries={["/clinician/patients/p1"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
     await h1("Ada");
     const box = screen.getByLabelText("Add a note about Ada");

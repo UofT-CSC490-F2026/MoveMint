@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { approveBaseline, getPatientDetail, uploadBaselineSession } from "../../api/index.js";
-import { getExercise } from "../../data/exercises.js";
-import { useCamera } from "../../lib/useCamera.js";
-import { cameraSetup } from "../../lib/counters/index.js";
-import CameraSetup from "../../components/session/CameraSetup.jsx";
-import LiveSession from "../../components/session/LiveSession.jsx";
-import { AlertIcon, CheckIcon } from "../../components/Icons.jsx";
-import { LoadState, SmallButton } from "../../components/clinician/common.jsx";
+import { approveBaseline, getPatientDetail, uploadBaselineSession } from "@/api/index.js";
+import { getExercise } from "@/data/exercises.js";
+import { useCamera } from "@/lib/useCamera.js";
+import { cameraSetup } from "@/lib/counters/index.js";
+import CameraSetup from "@/components/session/CameraSetup.jsx";
+import LiveSession from "@/components/session/LiveSession.jsx";
+import { AlertIcon, CheckIcon } from "@/components/Icons.jsx";
+import { LoadState, SmallButton } from "@/components/clinician/common.jsx";
 
 const NEEDED = 3;
 // The pipeline's reasons (data_pipeline/shared/gold_schema.py EXCLUSION_REASONS), in plain words.

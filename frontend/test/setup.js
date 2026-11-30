@@ -14,10 +14,12 @@ window.SpeechSynthesisUtterance = class {
   }
 };
 
-// Each test starts signed out, in mock mode, with fresh modules (the auth provider is picked at import).
+// Each test starts signed out, in mock mode, with fresh modules (the auth provider is picked at import),
+// and with nothing kept on the device (sound, display settings, seen notices), so tests don't depend on order.
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  localStorage.clear();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.useRealTimers();

@@ -1,4 +1,4 @@
-import { CheckIcon } from "./Icons.jsx";
+import { CheckIcon } from "@/components/Icons.jsx";
 
 export const LINK = "font-bold text-mint underline";
 
