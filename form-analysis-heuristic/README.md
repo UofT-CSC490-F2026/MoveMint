@@ -153,8 +153,15 @@ both arms is ambiguous and returns insufficient data. Top-phase frames lie withi
 | `too_low` | `(80 degrees - frontal lift beyond calibrated rest) / 30 degrees` | front, oblique |
 | `elbow_bent` | `(calibrated elbow target - 5 degrees - 25th-percentile top-phase elbow angle) / 20 degrees`; target capped at 175 degrees | any view with usable joints |
 | `arm_plane` | `(75th-percentile horizontal upper-arm deviation from the outside direction - 15 degrees) / 30 degrees` | side, oblique |
-| `shoulder_hike` | `(90th-percentile shoulder rise relative to the other shoulder and calibration, in torso lengths - .03) / .10` | front, oblique |
+| `shoulder_hike` | `(90th-percentile shoulder rise relative to the other shoulder and calibration, in torso lengths - .03) / .25` | front, oblique |
 | `trunk_lean` | `(90th-percentile sideways torso tilt from calibrated upright - 5 degrees) / 15 degrees` | front, oblique |
+
+In the app the engine measures with `signed=True`: values below zero are kept, and the mean of the
+three reference reps is subtracted before clipping, so every check compares a rep with that
+person's own raise. For example, references reaching 150 degrees and a rep reaching 120 degrees
+give `too_low` about 1.0, although both clear the 80-degree floor. Replayed on 170 UI-PRMD m07
+reps, this cued 91 of 100 incorrect reps (63 of 69 low raises as `too_low`; 2 before) against
+40 before. `measure()` called directly still returns nonnegative scores.
 
 The arm-plane check covers both forward and backward drift. View-sensitive checks
 require hip-axis alignment with calibration (dot product at least .85) for 80% of

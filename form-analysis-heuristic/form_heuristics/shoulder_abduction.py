@@ -24,7 +24,7 @@ class Tolerances:
     plane_grace_deg: float = 15.
     plane_scale_deg: float = 30.
     shoulder_hike_grace_ratio: float = .03
-    shoulder_hike_scale_ratio: float = .10
+    shoulder_hike_scale_ratio: float = .25
     trunk_lean_grace_deg: float = 5.
     trunk_lean_scale_deg: float = 15.
     top_band_deg: float = 20.
@@ -65,8 +65,13 @@ def _elbows(p):
     return {s: angle(sub(p[h], p[e]), sub(p[w], p[e])) for s, (h, e, w, _) in ARMS.items()}
 
 
-def measure(frames, calibration, camera_view=None, *, tolerances=DEFAULT_TOLERANCES, score_limit=1.):
-    """Measure a completed single-arm rep; omit checks unsupported by the view."""
+def measure(frames, calibration, camera_view=None, *, tolerances=DEFAULT_TOLERANCES, score_limit=1., signed=False):
+    """Measure a completed single-arm rep; omit checks unsupported by the view.
+
+    signed=True keeps negative values (better than the tolerance), so subtracting the mean of
+    three reference reps compares a rep with that person's own range: a rep 25 degrees lower than
+    the references scores about .8 too_low even when both are far above minimum_abduction_deg.
+    """
     reference = []
     for frame in calibration:
         p = points(frame, JOINTS)
@@ -119,7 +124,7 @@ def measure(frames, calibration, camera_view=None, *, tolerances=DEFAULT_TOLERAN
         top_level = percentile(excursions[side], .9)
         top = [i for i, value in enumerate(excursions[side]) if value >= top_level - tolerances.top_band_deg]
         elbows = _smooth([s["elbows"][side] for s in samples])
-        values = {"elbow_bent": max(0., targets[side] - tolerances.elbow_grace_deg -
+        values = {"elbow_bent": (targets[side] - tolerances.elbow_grace_deg -
                                      percentile([elbows[i] for i in top], .25)) / tolerances.elbow_scale_deg}
         visible = [i for i in top if samples[i]["aligned"]]
         if len(visible) >= .8 * len(top):
@@ -130,16 +135,18 @@ def measure(frames, calibration, camera_view=None, *, tolerances=DEFAULT_TOLERAN
                 rest = degrees(atan2(sign * dot(neutral[side], lateral), -dot(neutral[side], vertical)))
                 hikes = [(dot(sub(samples[i]["p"][h], samples[i]["p"][other]), vertical) - shoulder_rest[side]) / torso_length for i in visible]
                 leans = [abs(degrees(atan2(dot(torso(samples[i]["p"]), lateral), dot(torso(samples[i]["p"]), vertical)))) for i in visible]
-                values.update(too_low=max(0., tolerances.minimum_abduction_deg - (percentile(lifts, .9) - rest)) / tolerances.abduction_scale_deg,
-                              shoulder_hike=max(0., percentile(hikes, .9) - tolerances.shoulder_hike_grace_ratio) / tolerances.shoulder_hike_scale_ratio,
-                              trunk_lean=max(0., percentile(leans, .9) - tolerances.trunk_lean_grace_deg) / tolerances.trunk_lean_scale_deg)
+                values.update(too_low=(tolerances.minimum_abduction_deg - (percentile(lifts, .9) - rest)) / tolerances.abduction_scale_deg,
+                              shoulder_hike=(percentile(hikes, .9) - tolerances.shoulder_hike_grace_ratio) / tolerances.shoulder_hike_scale_ratio,
+                              trunk_lean=(percentile(leans, .9) - tolerances.trunk_lean_grace_deg) / tolerances.trunk_lean_scale_deg)
             if depth:
                 planes = [degrees(atan2(abs(dot(a, forward)), sign * dot(a, lateral))) for a in arms
                           if hypot(dot(a, lateral), dot(a, forward)) >= .1 * norm(a)]
                 if len(planes) >= .8 * len(visible):
-                    values["arm_plane"] = max(0., percentile(planes, .75) - tolerances.plane_grace_deg) / tolerances.plane_scale_deg
+                    values["arm_plane"] = (percentile(planes, .75) - tolerances.plane_grace_deg) / tolerances.plane_scale_deg
     if values is None:
         return None
     order = ("arm_plane", "elbow_bent", "shoulder_hike", "trunk_lean", "too_low")
+    if not signed:
+        values = {k: max(0., v) for k, v in values.items()}
     return {k: round(min(score_limit, values[k]) if score_limit is not None else values[k], 6)
             for k in order if k in values}

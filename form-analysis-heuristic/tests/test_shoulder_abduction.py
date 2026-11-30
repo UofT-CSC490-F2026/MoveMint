@@ -175,3 +175,15 @@ def test_mirror_preserves_raw_scores_personalization_and_cue(side, view, faults)
     assert baselines[1] == baselines[0]
     results = [e.evaluate(r, rep(), baseline=baseline) for e, r, baseline in zip(engines, (p, reflected), baselines)]
     assert results[1] == results[0]
+
+
+def test_too_low_is_relative_to_the_reference_reps():
+    # Both raises clear the 80 degree floor, so unsigned scores are 0; against references
+    # that reach 150 degrees, a 120 degree raise is still too low.
+    engine = FeedbackEngine(choose=lambda options: options[0])
+    high, low = payload(cycle(150), view="front"), payload(cycle(120), view="front")
+    assert measure(cycle(120), standing(), "front")["too_low"] == 0
+    baseline = engine.baseline_profile([(high, rep(i)) for i in range(3)])
+    assert baseline["scores"]["too_low"] < 0
+    assert engine.evaluate(high, rep(), baseline=baseline)["selected"] is None
+    assert engine.evaluate(low, rep(9), baseline=baseline)["selected"] == "too_low"
