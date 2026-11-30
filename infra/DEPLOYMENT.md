@@ -135,7 +135,9 @@ First release:
    `app_ses_emails = ["<sender>", "<tester>", ...]`. In the SES sandbox only these can receive email.
 2. Publish the API image (arm64 build, smoke test, push, digest pinned in `api.auto.tfvars`):
    `python -m infra.scripts.publish_api_image --model form-analysis-model/artifacts/<name>/model.joblib`.
-   Without the foundation's local state, add `--repository <account>.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`.
+   `--model` is sit-to-stand; the other exercises' models come from `form-analysis-model/exercise_models.json`,
+   and the smoke test fails unless every model loads. Without the foundation's local state, add
+   `--repository <account>.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`.
 3. `python -m infra.scripts.build_cognito_sender` (packages the Lambda that sends Cognito's code emails), then
    `terraform -chdir=infra/envs/prod plan -out=app.tfplan`, then apply. **Click the SES verification email
    for the sender before applying**: Cognito won't create the user pool until the sender is verified.

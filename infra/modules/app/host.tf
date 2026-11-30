@@ -38,6 +38,7 @@ locals {
     COGNITO_APP_CLIENT_ID = aws_cognito_user_pool_client.web.id
     NOTIFY_MODE           = "aws"
     NOTIFY_FROM_EMAIL     = var.ses_emails[0]
+    NOTIFY_SMS            = "off"  # email only: the host may not use SNS, and the free plan has no SMS
     EMAIL_STRIP_PLUS      = "true" # demo: name+tag@x is delivered to verified name@x
     APP_URL               = local.app_url
     SPEECH_MODE           = "off"
