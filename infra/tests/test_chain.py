@@ -15,11 +15,12 @@ from botocore.exceptions import ClientError
 from infra.scripts import chain, workflow
 from infra.tests.test_workflow import MemoryS3
 from infra.worker import chain_worker, run_requests
+from data_pipeline.synthetic import TRAIN_POOL_DEFAULTS
 
 
 STORAGE = SimpleNamespace(raw_bucket="raw", cleaned_bucket="cleaned")
 RECIPE = {"train_sources": ["clinic"], "selection_source": "clinic", "fit_assumed_normal": False,
-          "model": "logistic", "feature_set": "form", "seed": 490}
+          "model": "logistic", "feature_set": "form", "seed": 490, "synthetic_weight": None}
 
 
 class S3(MemoryS3):
@@ -131,6 +132,12 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual((request["gold"]["run_id"], request["training"]["run_id"]), ("gold-sts", "train-sts"))
         self.assertEqual(request["training"]["youtube_manifest"]["uri"],
                          "s3://raw/uploads/chain-sts/sources/youtube_manifest.json")
+        self.assertEqual(request["gold"]["youtube_manifest"], request["training"]["youtube_manifest"])
+        self.assertIsNone(request["gold"]["synthetic"])  # RECIPE fits real reps only
+
+    def test_gold_makes_the_synthetic_faults_a_recipe_fits(self):
+        self.run_chain(StepFunctions(), recipe={**RECIPE, "synthetic_weight": 0.3})
+        self.assertEqual(self.chain_request()["gold"]["synthetic"], TRAIN_POOL_DEFAULTS)
 
     def test_rerun_skips_accepted_silver_reuses_the_request_and_attaches_to_a_running_chain(self):
         self.run_chain(StepFunctions())
@@ -308,6 +315,27 @@ class PrepareStepTests(unittest.TestCase):
         self.assertEqual([run["run_id"] for run in manifest["silver_runs"]], ["sts-kinecal", "clinical-001"])
         stored = json.loads(self.s3.objects[("raw", "uploads/chain-sts/requests/gold.json")][-1])
         self.assertEqual(stored, reference)
+
+    def test_gold_pins_the_chain_manifest_for_synthetic_faults(self):
+        manifest = Path(self.tmp.name) / "youtube.json"
+        settings = {"faults": ["trunk_lean"], "per_fault": 1, "seed": 490}
+        with patch.object(chain, "prepare_training_inputs", return_value={"youtube_manifest.json": manifest}):
+            self.reference = chain.publish_chain(
+                self.s3, STORAGE, "chain-syn",
+                {"run_id": "gold-syn", "silver_runs": ["sts-kinecal"], "previous_gold": None,
+                 "split_seed": 490, "n_test": 2, "synthetic": settings},
+                {"run_id": "train-syn", "recipe": {**RECIPE, "synthetic_weight": 0.3}, "exercise_id": "sit_to_stand",
+                 "baseline_run": None, "gate_tolerance": 0.05})
+        self.run_step("prepare-gold")
+        request = json.loads(self.s3.objects[("raw", "uploads/gold-syn/request.json")][-1])
+        self.assertEqual(request["synthetic"], settings)
+        self.assertEqual([(entry["path"], entry["sha256"]) for entry in request["files"]],
+                         [("youtube_manifest.json", hashlib.sha256(manifest.read_bytes()).hexdigest())])
+        self.s3.objects.pop(("raw", "uploads/chain-syn/requests/gold.json"))
+        self.s3.accept("gold-syn", "gold", {"silver_runs": [{"run_id": "sts-kinecal"}], "previous_gold": None,
+                                            "split_seed": 490, "n_test_participants": 2, "synthetic": None})
+        with self.assertRaisesRegex(ValueError, "built with other synthetic, youtube_manifest"):
+            self.run_step("prepare-gold")
 
     def test_a_retried_step_reuses_its_identical_request(self):
         first = self.run_step("prepare-gold")

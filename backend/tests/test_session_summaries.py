@@ -11,7 +11,7 @@ from sqlalchemy import select
 from data_pipeline.tests.frontend_fixtures import session_payload
 from backend.app import main, models, patient_api
 
-from .conftest import introduce
+from .conftest import introduce, assign
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 11, 23)
@@ -31,6 +31,8 @@ def clock(monkeypatch):
 @pytest.fixture
 def plan(db, patient, clinician):
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, patient.id, clinician.id)
     item = models.PlanItem(patient_id=patient.id, exercise_id="sit_to_stand", position=0, target_reps=10, minutes=3,
                            start_date=TODAY - timedelta(days=6))
     db.add(item)
@@ -65,10 +67,19 @@ def test_the_summary_is_saved_and_shown(patient_client, clinician_client, patien
                                                                liveSummary=SUMMARY))
     assert response.status_code == 201, response.text
     shown = response.json()["plan"][0]["result"]
-    assert shown["liveSummary"] == {**SUMMARY, "coaching": []}
+    assert shown["liveSummary"] == {**SUMMARY, "coaching": [], "incomplete": []}
     assert shown["recordingId"] == "rec-1" and shown["sessionId"] == "rec-1"
     detail = clinician_client.get(f"/api/patients/{patient.id}").json()
     assert detail["recentResults"][0]["liveSummary"]["feedback"][1]["tone"] == "adjust"
+
+
+def test_incomplete_attempts_are_saved_with_their_cue(patient_client, patient, plan, db, clock):
+    introduce(db, patient, "sit_to_stand")
+    incomplete = [{"repIndex": 2, "atMs": 9100, "cue": "Try standing a little taller.", "issue": "extension"},
+                  {"repIndex": 3, "atMs": 11800, "cue": None, "issue": None}]
+    response = patient_client.post("/api/results", json=result(liveSummary={**SUMMARY, "incomplete": incomplete}))
+    assert response.status_code == 201, response.text
+    assert response.json()["plan"][0]["result"]["liveSummary"]["incomplete"] == incomplete
 
 
 @pytest.mark.parametrize("bad", [
@@ -76,6 +87,7 @@ def test_the_summary_is_saved_and_shown(patient_client, clinician_client, patien
     {**SUMMARY, "feedback": [{"atMs": 1, "text": "x", "tone": "loud"}]},
     {**SUMMARY, "reps": [{"rep": 0, "atMs": 1, "durationMs": 1}]},
     {**SUMMARY, "feedback": [{"atMs": 1, "text": "x" * 201, "tone": "good"}]},
+    {**SUMMARY, "incomplete": [{"repIndex": 0, "atMs": 1, "issue": "Not A Label"}]},
 ])
 def test_a_malformed_summary_is_refused(patient_client, patient, plan, db, clock, bad):
     introduce(db, patient, "sit_to_stand")
@@ -136,12 +148,12 @@ def test_locked_exercises_dont_count_against_adherence(patient_client, clinician
     progress = patient_client.get("/api/me/progress?days=7").json()
     assert progress["totals"]["planned"] == 0 and progress["totals"]["adherence"] is None
     listed = clinician_client.get("/api/patients").json()["patients"][0]
-    assert listed["reasons"] == ["needs_baseline"]  # not "no activity": nothing could be done yet
+    assert listed["reasons"] == ["needs_baseline", "new"]  # not "no activity": nothing could be done yet
 
     # Introduced in clinic yesterday: planned from yesterday on, not before.
     clock["now"] = NOW - timedelta(days=1)
-    clinician_client.post(f"/api/patients/{patient.id}/baselines", json={"exerciseId": "calf_raise"})
-    db.add(models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=1, target_reps=10, minutes=2,
+    clinician_client.post(f"/api/patients/{patient.id}/baselines", json={"exerciseId": "arm_abduction"})
+    db.add(models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=1, target_reps=10, minutes=2,
                            start_date=TODAY - timedelta(days=6)))
     db.commit()
     clock["now"] = NOW

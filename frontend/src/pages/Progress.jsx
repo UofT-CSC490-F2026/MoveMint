@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { getProgress } from "../api/index.js";
 import { getExercise } from "../data/exercises.js";
 import Button from "../components/Button.jsx";
-import { CheckIcon } from "../components/Icons.jsx";
+import Pictogram from "../components/Pictogram.jsx";
+import { CalendarIcon, CheckIcon, ProgressIcon, TodayIcon, TrendUpIcon } from "../components/Icons.jsx";
 
 const DAYS = 28;
 
@@ -23,6 +24,23 @@ function dayStatus(day, isToday) {
   return { kind: "none", short: "Not done", long: `none of ${day.planned} done` };
 }
 
+/**
+ * The days that count: from the first day anything was planned or done. A new account gets 28 days back
+ * from the server, but the days before they joined are empty, so showing them as weeks makes no sense.
+ */
+function sinceStart(days) {
+  const first = days.findIndex((day) => day.planned > 0 || day.done > 0 || day.extra > 0);
+  return first === -1 ? [] : days.slice(first);
+}
+
+/** "The last 4 weeks", "Since November 20" or "You started today", so the page never claims weeks they did not have. */
+function periodText(tracked, today) {
+  if (tracked.length === 0) return null;
+  if (tracked.length >= DAYS) return "The last 4 weeks";
+  if (tracked[0].date === today) return "You started today";
+  return `Since you started on ${monthDay(tracked[0].date)}`;
+}
+
 export default function Progress() {
   const [state, setState] = useState({ status: "loading", data: null });
   const load = useCallback(() => {
@@ -33,11 +51,14 @@ export default function Progress() {
   }, []);
   useEffect(load, [load]);
 
+  const tracked = state.status === "ready" ? sinceStart(state.data.days) : [];
+  const period = state.status === "ready" ? periodText(tracked, state.data.to) : null;
+
   return (
     <div className="flex flex-col gap-8 md:gap-10">
       <header>
         <h1 className="text-display font-bold tracking-[-0.02em]">My progress</h1>
-        <p className="mt-2 text-lead text-ink-soft">The last 4 weeks</p>
+        {period && <p className="mt-2 text-lead text-ink-soft">{period}</p>}
       </header>
       {state.status === "loading" && (
         <p aria-live="polite" aria-busy="true" className="text-lead text-ink-soft">
@@ -53,30 +74,62 @@ export default function Progress() {
           </Button>
         </section>
       )}
-      {state.status === "ready" && <ProgressBody data={state.data} />}
+      {state.status === "ready" && <ProgressBody data={state.data} tracked={tracked} />}
     </div>
   );
 }
 
-function ProgressBody({ data }) {
-  const { totals, days, byExercise, lastActivityAt } = data;
-  // Weeks end on today, newest first: this week is shown large, earlier weeks are folded away.
+function ProgressBody({ data, tracked }) {
+  const { totals, byExercise, lastActivityAt } = data;
+  const back = (
+    <Button to="/" variant="secondary" className="self-start">
+      Back to Today
+    </Button>
+  );
+
+  if (tracked.length === 0) {
+    return (
+      <>
+        <section aria-label="Summary" className="flex max-w-3xl gap-4">
+          <ProgressIcon className="mt-1 size-10 shrink-0 text-ink-soft" />
+          <div>
+            <p className="text-lead font-bold [text-wrap:pretty]">You do not have any exercises yet.</p>
+            <p className="mt-2 text-lead text-ink-soft [text-wrap:pretty]">
+              Your healthcare professional will add them. Your progress will show here once you start.
+            </p>
+          </div>
+        </section>
+        {back}
+      </>
+    );
+  }
+
+  // Weeks end on today, newest first: this week is shown large, earlier weeks are folded away. The oldest
+  // week can be short: it starts on the day they started.
   const weeks = [];
-  for (let end = days.length; end > 0; end -= 7) weeks.push(days.slice(Math.max(0, end - 7), end));
+  for (let end = tracked.length; end > 0; end -= 7) weeks.push(tracked.slice(Math.max(0, end - 7), end));
   const [thisWeek, ...earlier] = weeks;
+  const newToday = tracked.length === 1;
 
   return (
     <>
-      <Summary totals={totals} lastActivityAt={lastActivityAt} />
+      <Summary totals={totals} lastActivityAt={lastActivityAt} newToday={newToday} />
       <section aria-labelledby="days-heading" className="flex flex-col gap-6">
-        <h2 id="days-heading" className="text-title font-bold">
-          This week
+        <h2 id="days-heading" className="flex items-center gap-3 text-title font-bold">
+          {newToday ? <TodayIcon className="size-9 shrink-0 text-mint" /> : <CalendarIcon className="size-9 shrink-0 text-mint" />}
+          {newToday ? "Today" : "This week"}
         </h2>
-        <Week week={thisWeek} today={data.to} label="The last 7 days" big />
+        <Week week={thisWeek} today={data.to} label={newToday ? "Today" : "This week"} big />
+        {newToday && (
+          <p className="max-w-3xl text-lead text-ink-soft [text-wrap:pretty]">
+            Each day you exercise will be added here.
+          </p>
+        )}
         {earlier.length > 0 && (
           <details className="group rounded-control border-4 border-ink/15">
             <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-5 text-lead font-bold [&::-webkit-details-marker]:hidden">
-              <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">▸</span>
+              <span aria-hidden="true" className="inline-block transition-transform motion-reduce:transition-none group-open:rotate-90">▸</span>
+              <CalendarIcon className="size-8 shrink-0 text-ink-soft" />
               Earlier weeks
             </summary>
             <div className="flex flex-col gap-6 px-5 pb-5">
@@ -88,18 +141,13 @@ function ProgressBody({ data }) {
         )}
       </section>
       {byExercise.length > 0 && <ByExercise entries={byExercise} />}
-      <Button to="/" variant="secondary" className="self-start">
-        Back to Today
-      </Button>
+      {back}
     </>
   );
 }
 
-/** The headline. Never a big zero: before anything is done, say what was planned. */
-function Summary({ totals, lastActivityAt }) {
-  if (totals.planned === 0 && totals.done === 0) {
-    return <p className="max-w-3xl text-lead [text-wrap:pretty]">No exercises were planned in the last 4 weeks.</p>;
-  }
+/** The headline. Never a big zero: before anything is done, say what is planned. */
+function Summary({ totals, lastActivityAt, newToday }) {
   return (
     <section aria-label="Summary" className="flex flex-col gap-3">
       {totals.done > 0 ? (
@@ -108,14 +156,21 @@ function Summary({ totals, lastActivityAt }) {
           <span className="text-lead font-bold">of {totals.planned} planned exercises done</span>
         </p>
       ) : (
-        <p className="text-lead font-bold [text-wrap:pretty]">
-          {totals.planned} exercises were planned. Today is a good day to start.
+        <p className="max-w-3xl text-lead font-bold [text-wrap:pretty]">
+          {newToday
+            ? `You have ${totals.planned} ${totals.planned === 1 ? "exercise" : "exercises"} planned today. Start when you are ready.`
+            : `${totals.planned} exercises were planned. Today is a good day to start.`}
         </p>
       )}
-      <p className="text-lead text-ink-soft [text-wrap:pretty]">
-        You exercised on {totals.activeDays} {totals.activeDays === 1 ? "day" : "days"}.
-        {lastActivityAt && ` Your last exercise was on ${longDay(lastActivityAt.slice(0, 10))}.`}
-      </p>
+      {totals.activeDays > 0 && (
+        <p className="flex max-w-3xl gap-3 text-lead text-ink-soft [text-wrap:pretty]">
+          <CheckIcon className="mt-0.5 size-8 shrink-0 text-mint" />
+          <span>
+            You exercised on {totals.activeDays} {totals.activeDays === 1 ? "day" : "days"}.
+            {lastActivityAt && ` Your last exercise was on ${longDay(lastActivityAt.slice(0, 10))}.`}
+          </span>
+        </p>
+      )}
     </section>
   );
 }
@@ -127,13 +182,16 @@ const STOP = {
   none: "border-ink-soft bg-ground text-ink-soft",
 };
 
-/** Seven days as stops. big: this week, with larger stops. label: replaces "Week of <date>". */
+/**
+ * Up to seven days as stops. big: this week, with larger stops, named by the section heading above it.
+ * label: replaces "Week of <date>".
+ */
 function Week({ week, today, label: given, big = false }) {
   const label = given ?? `Week of ${monthDay(week[0].date)}`;
   return (
     <div>
-      <h3 className="text-lead font-bold">{label}</h3>
-      <ol aria-label={label} className={`mt-3 grid grid-cols-7 ${big ? "gap-2 sm:gap-4" : "gap-1 sm:gap-3"}`}>
+      {!big && <h3 className="text-lead font-bold">{label}</h3>}
+      <ol aria-label={label} className={`${big ? "" : "mt-3 "}grid grid-cols-7 ${big ? "gap-2 sm:gap-4" : "gap-1 sm:gap-3"}`}>
         {week.map((day) => {
           const status = dayStatus(day, day.date === today);
           return (
@@ -167,16 +225,19 @@ function Week({ week, today, label: given, big = false }) {
 }
 
 /**
- * "12 times in one go now. When you started (October 1): 6." Plain words, no streaks or badges. Shown only
+ * "Most in one go: 6 times when you started (October 1, 2026). 12 times now." Plain words, no streaks or badges. Shown only
  * when there is a first and a later result to compare; never framed as a loss if it went down.
  */
 function Growth({ first, latest }) {
   if (!first || !latest) return null;
   const unit = (value) => (latest.unit === "seconds" ? `${value} seconds` : `${value} ${value === 1 ? "time" : "times"}`);
   return (
-    <p className="mt-2 text-lead font-bold text-ink [text-wrap:pretty]">
-      {latest.unit === "seconds" ? "Longest hold" : "Most in one go"}: {unit(latest.value)} now. When you started (
-      {monthDayYear(first.at.slice(0, 10))}): {unit(first.value)}.
+    <p className="mt-3 flex gap-3 text-lead font-bold text-ink [text-wrap:pretty]">
+      <TrendUpIcon className="mt-0.5 size-8 shrink-0 text-mint" />
+      <span>
+      {latest.unit === "seconds" ? "Longest hold" : "Most in one go"}: {unit(first.value)} when you started (
+      {monthDayYear(first.at.slice(0, 10))}). {unit(latest.value)} now.
+      </span>
     </p>
   );
 }
@@ -184,8 +245,9 @@ function Growth({ first, latest }) {
 function ByExercise({ entries }) {
   return (
     <section aria-labelledby="exercise-heading" className="flex flex-col gap-4">
-      <h2 id="exercise-heading" className="text-title font-bold">
-        Each exercise
+      <h2 id="exercise-heading" className="flex items-center gap-3 text-title font-bold">
+        <ProgressIcon className="size-9 shrink-0 text-mint" />
+        Your exercises
       </h2>
       <ul className="flex flex-col gap-3">
         {entries.map((entry) => {
@@ -195,12 +257,15 @@ function ByExercise({ entries }) {
               ? `${Math.round(entry.totalSeconds)} seconds of holding in all`
               : `${entry.totalReps} repetitions in all`;
           return (
-            <li key={entry.exerciseId} className="rounded-control border-4 border-ink/15 p-5">
-              <p className="text-lead font-bold">{exercise?.name ?? entry.exerciseId}</p>
-              <p className="mt-1 text-lead text-ink-soft">
-                You did it {entry.times} {entry.times === 1 ? "time" : "times"}, {amount}.
-              </p>
-              <Growth first={entry.firstBest} latest={entry.latestBest} />
+            <li key={entry.exerciseId} className="flex gap-4 rounded-control border-4 border-ink/15 p-5 sm:gap-6">
+              <Pictogram name={exercise?.pictogram ?? entry.exerciseId} className="size-14 shrink-0 text-mint sm:size-20" />
+              <div className="min-w-0">
+                <p className="text-lead font-bold">{exercise?.name ?? entry.exerciseId}</p>
+                <p className="mt-1 text-lead text-ink-soft">
+                  You did it {entry.times} {entry.times === 1 ? "time" : "times"}, {amount}.
+                </p>
+                <Growth first={entry.firstBest} latest={entry.latestBest} />
+              </div>
             </li>
           );
         })}

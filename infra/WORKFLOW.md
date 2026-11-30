@@ -141,8 +141,9 @@ only for the task. KINECAL labels retain their `assumed_normal` provenance.
 ## Silver to gold
 
 `movemint-<env>-gold` builds the gold tables
-(`rep_features`, `rep_baselines`, `participant_splits`) from **accepted** silver
-runs. It uses the same `modules/workflow` source, worker image, attempt/retry rules
+(`rep_features`, `rep_baselines`, `participant_splits`), the movement sidecar
+(`movement_features`) and, with `--synthetic`, the synthetic faults kinecal-v4 fits
+(`synthetic_train_pool`, from train-pool reps) from **accepted** silver runs. It uses the same `modules/workflow` source, worker image, attempt/retry rules
 and publication role design as the silver workflow, so nothing is uploaded from
 your machine except a small request manifest.
 
@@ -170,7 +171,10 @@ pins its version, size and SHA-256 in `uploads/<run_id>/request.json` (written o
 You must choose
 `--previous-run` or `--fresh-split`. The cloud has no mutable `LATEST` pointer, so an
 omitted flag cannot silently redraw the test set. `--seed` and `--n-test` default to
-`GoldConfig` (490 and 2).
+`GoldConfig` (490 and 2). `--synthetic` uses `TRAIN_POOL_DEFAULTS` in
+`data_pipeline/synthetic.py` and also pins the YouTube manifest (`--manifest`), so people
+from AI-generated videos are never perturbed. `workflow run` adds it when the recipe fits
+synthetic faults.
 
 At most one accepted run per silver dataset (`ui_prmd`, `youtube`) is allowed per
 gold run. The worker checks that every input record is still the pinned version and
@@ -180,7 +184,8 @@ are uploaded with `If-None-Match: *`:
 
 ```text
 cleaned/runs/<gold-run_id>/attempts/<uuid>/
-  gold/rep_features.parquet, rep_baselines.parquet, participant_splits.parquet
+  gold/rep_features.parquet, rep_baselines.parquet, participant_splits.parquet,
+       movement_features.parquet, [synthetic_train_pool.parquet]
   processed.json   # inputs, gold_run_id, generated_at, output versions/hashes
   verified.json    # plus per-dataset rep/usable/correct counts and split roles
 ```
@@ -227,7 +232,7 @@ complete previous baseline unchanged.
 ## Model training
 
 `movemint-<env>-training` trains [form-analysis-model](../form-analysis-model/README.md)
-(the app's model) on an accepted gold run. With no options it builds the kinecal-v2 recipe.
+(the app's model) on an accepted gold run. With no options it builds the app's kinecal-v4 recipe.
 
 ```sh
 python -m infra.scripts.workflow prepare training --run-id train-example-002 --gold-run gold-example-001 --baseline-run train-example-001 --request-file infra/.requests/training.json
@@ -237,8 +242,10 @@ python -m infra.scripts.workflow start --request-file infra/.requests/training.j
 The request pins the gold run, the YouTube manifest (`--manifest`; marks AI-generated
 videos) and the recipe. Recipe options, defaulting to `DEFAULT_RECIPE`: `--train-sources`,
 `--selection-source`, `--[no-]fit-assumed-normal`, `--model` (`logistic`, `boosted_trees`,
-`auto`), `--seed`. Cloud gold has no movement sidecar, so the cloud trains the 5 form features
-without synthetic faults, not the app's kinecal-v4. `--exercise` must be `sit_to_stand` for now. Outputs land in
+`auto`), `--seed`, `--feature-set` (`form_stance_arm`, `form`, `movement`), `--synthetic-weight`
+or `--no-synthetic`. Every set but `form` needs the gold run's `movement_features`, and synthetic
+faults need its `synthetic_train_pool`; gold runs from before these tables are refused, so build
+a new gold run. `--exercise` must be `sit_to_stand` for now. Outputs land in
 `runs/<train-run_id>/attempts/<uuid>/training/`:
 
 ```text
@@ -291,8 +298,8 @@ runs and existing folders are refused. Commit the folder; the app keeps loading 
 
 ## New exercise ingestion status
 
-KINECAL eyes-open single-leg, tandem and semi-tandem balance trials and UI-PRMD
-standing straight-leg raises (`m06`) have cloud silver workflows and a separate
+KINECAL eyes-open single-leg, tandem and semi-tandem balance trials, UI-PRMD
+standing straight-leg raises (`m06`) and UI-PRMD shoulder abduction (`m07`) have cloud silver workflows and a separate
 measurement gold workflow. The existing sit-to-stand gold and training contracts
 remain separate.
 
@@ -301,6 +308,10 @@ remain separate.
 python -m infra.scripts.exercise_data --batch mobility-20261128-v1
 # Run four silver workflows in AWS, then measurement gold; no training is started.
 python -m infra.scripts.exercise_run --batch mobility-20261128-v1
+# Only some exercises (here a new one): gold covers just those, under its own run ID
+# (exercise-gold-<batch>-<exercises>), so an accepted all-exercise gold is never reused.
+python -m infra.scripts.exercise_data --batch mobility-20261129-v1 --exercise shoulder_abduction
+python -m infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise shoulder_abduction
 ```
 
 `exercise_data` downloads the three KINECAL movement sets from PhysioNet, checks
@@ -441,3 +452,62 @@ Run the workflow contract tests together with the pipeline tests it depends on:
 python -m unittest infra.tests.test_workflow infra.tests.test_gold_workflow infra.tests.test_frontend_workflow infra.tests.test_training_workflow data_pipeline.tests.test_gold_pipeline data_pipeline.tests.test_frontend infra.tests.test_s3_runtime data_pipeline.tests.test_local_runner data_pipeline.tests.test_ui_prmd data_pipeline.tests.test_dataset_mapper data_pipeline.tests.test_youtube data_pipeline.tests.test_youtube_pose -q
 terraform -chdir=infra/modules/workflow test
 ```
+## REHAB24: existing S3 videos to silver and exercise gold
+
+The shared silver workflow accepts `rehab24`. Deploy an updated workflow image
+and apply the workflow module changes before starting it; the image already
+packages the same MediaPipe pose model used by YouTube. The module adds the
+`rehab24/` output folder and dataset choice to the existing stage permissions.
+Dev and prod allow four hours for silver processing, one hour for verification,
+and 8 GiB of memory for silver and exercise gold. Full-batch inference has not
+been benchmarked on Fargate; these are configurable limits rather than measured
+completion times. Larger batches may need separate source prefixes/runs because
+the shared canonical mapper materializes pose tables in memory.
+
+The production source is
+`s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/REHAB24/v1/`.
+Preparation lists that prefix and pins only `Segmentation.csv` and annotated,
+non-transposed Ex1/Ex4 30 FPS videos. Other objects are not pinned or downloaded.
+All selected objects need S3 versioning; checksums and versions are pinned in the
+request before execution. `Segmentation.txt` may be present but is not an input.
+
+```powershell
+python -m infra.scripts.workflow prepare rehab24 --run-id rehab24-v1-001 --s3-prefix datasets/REHAB24/v1 --request-file infra/.requests/rehab24-v1-001.json
+python -m infra.scripts.workflow start --request-file infra/.requests/rehab24-v1-001.json --wait
+python -m infra.scripts.workflow prepare exercise_gold --run-id exercise-gold-rehab24-v1-001 --silver-runs rehab24-v1-001 --fresh-split --request-file infra/.requests/exercise-gold-rehab24-v1-001.json
+python -m infra.scripts.workflow start --request-file infra/.requests/exercise-gold-rehab24-v1-001.json --wait
+```
+
+Omitting `--s3-prefix` for `prepare rehab24` also selects `datasets/REHAB24/v1`
+in the configured environment's raw bucket. To upload a development sample,
+provide `--source-dir data/sample-raw-data/REHAB24` instead. Use new run IDs for
+new input versions. Run the gold command after silver succeeds.
+
+To run silver and then gold with a resumable local monitor instead:
+
+```powershell
+python -m infra.scripts.rehab24_run --run-id rehab24-v1-20261129-r2
+```
+
+The monitor saves `infra/.requests/<run-id>-status.json`, refreshes its AWS clients
+every four minutes and renews/retries calls that return expired-token errors.
+It starts gold only after silver publishes an accepted SUCCESS record. Rerunning
+the same command attaches to the saved execution or reuses accepted outputs;
+use a new run ID after fixing a failed worker. Both processing stages execute on
+AWS, while this local monitor must stay running to launch gold. Source annotations
+use one-based inclusive endpoints, converted to `[first_frame - 1, last_frame)`.
+Every selected video is decoded before inference so out-of-range annotations fail early.
+
+Silver attempts contain `rehab24/{recordings,pose_frames,rep_annotations}.parquet`.
+Verification checks canonical schemas, the decoded source timeline and recording
+bounds, source identity, model/annotation hashes and every repetition label and
+boundary. It decodes videos without rerunning MediaPipe. Gold pins the accepted
+silver SUCCESS record and independently recomputes its measurement tables during
+verification. Accepted gold attempts contain
+`exercise_gold/{movement_features,participant_splits,feature_dictionary}.parquet`.
+Each stage publishes through the existing conditional SUCCESS record protocol.
+
+Use `exercise_gold` for Ex1/Ex4. The `gold` and automatic training chain remain
+specific to sit-to-stand. Exercise gold version 3 combines shoulder and moving-arm measurements and
+supports `side_leg_raise`; it preserves dataset correctness labels and groups
+both camera views of a participant into one split. It does not train a classifier.

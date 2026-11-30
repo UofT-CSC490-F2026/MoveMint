@@ -12,7 +12,9 @@ from sqlalchemy import select
 from data_pipeline.tests.frontend_fixtures import session_payload
 from backend.app import models, patient_api
 
-from .conftest import introduce
+from .conftest import introduce, assign, make_clinician
+
+pytestmark = pytest.mark.usefixtures("hold_exercise")  # balance_hold: see conftest
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 11, 23)
@@ -27,11 +29,13 @@ def clock(monkeypatch):
 
 @pytest.fixture
 def ada(db, patient, clinician):
-    """The patient, Lee's, with a plan of sit to stand then calf raise, nothing introduced yet."""
+    """The patient, Lee's, with a plan of sit to stand then arm raises, nothing introduced yet."""
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, patient.id, clinician.id)
     db.add_all([models.PlanItem(patient_id=patient.id, exercise_id="sit_to_stand", position=0, target_reps=10,
                                 minutes=3, start_date=TODAY - timedelta(days=1)),
-                models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=1, target_reps=10,
+                models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=1, target_reps=10,
                                 minutes=2, start_date=TODAY - timedelta(days=1))])
     db.commit()
     return patient
@@ -54,17 +58,17 @@ def statuses(client):
     return [(i["exerciseId"], i["status"]) for i in client.get("/api/today").json()["plan"]]
 
 
-RESULT = {"exerciseId": "calf_raise", "kind": "reps", "mode": "manual", "target": {"reps": 10},
+RESULT = {"exerciseId": "arm_abduction", "kind": "reps", "mode": "manual", "target": {"reps": 10},
           "sides": [{"side": None, "reps": 10, "seconds": 0}]}
 
 
 # ------------------------------------------------------------------------------------------- patient side
 
 def test_exercises_are_locked_until_introduced(patient_client, ada, db, clock):
-    assert statuses(patient_client) == [("sit_to_stand", "locked"), ("calf_raise", "locked")]
-    introduce(db, ada, "calf_raise")
+    assert statuses(patient_client) == [("sit_to_stand", "locked"), ("arm_abduction", "locked")]
+    introduce(db, ada, "arm_abduction")
     # "next" skips the locked exercise.
-    assert statuses(patient_client) == [("sit_to_stand", "locked"), ("calf_raise", "next")]
+    assert statuses(patient_client) == [("sit_to_stand", "locked"), ("arm_abduction", "next")]
 
 
 def test_locked_exercises_cannot_be_saved_or_uploaded_but_unwell_always_works(patient_client, ada, clock):
@@ -75,16 +79,16 @@ def test_locked_exercises_cannot_be_saved_or_uploaded_but_unwell_always_works(pa
     assert patient_client.post("/api/results", json=RESULT).status_code == 403
     response = upload(patient_client, "/api/sessions", session_id="home-1")
     assert response.status_code == 403 and response.json()["code"] == "needs_baseline"
-    assert patient_client.post("/api/alerts/unwell", json={"exerciseId": "calf_raise"}).status_code == 201
+    assert patient_client.post("/api/alerts/unwell", json={"exerciseId": "arm_abduction"}).status_code == 201
 
 
 def test_done_today_stays_done_even_if_locked_later(patient_client, ada, db, clock):
-    introduce(db, ada, "calf_raise")
+    introduce(db, ada, "arm_abduction")
     assert patient_client.post("/api/results", json={**RESULT, "planIndex": 1}).status_code == 201
     for baseline in db.scalars(select(models.Baseline)):
         baseline.replaced_at = NOW
     db.commit()
-    assert statuses(patient_client) == [("sit_to_stand", "locked"), ("calf_raise", "done")]
+    assert statuses(patient_client) == [("sit_to_stand", "locked"), ("arm_abduction", "done")]
 
 
 # ------------------------------------------------------------------------------------------ clinician side
@@ -98,6 +102,7 @@ def test_record_in_clinic_approve_then_the_patient_can_start(clinician_client, c
     assert body["participant_id"] == f"frontend:{ada.participant_id}"  # the patient's, not the clinician's
     session = db.scalar(select(models.Session).where(models.Session.session_id == "clinic-1"))
     assert session.purpose == "baseline" and session.recorded_by == clinician.id
+    assert session.summary["baselineCheck"] == {"usableReps": 3, "needed": 3, "ok": True}  # used for approval
     assert statuses(patient_client)[0] == ("sit_to_stand", "locked")  # recorded is not approved
 
     response = approve(clinician_client, ada, exerciseId="sit_to_stand", sessionId="clinic-1", note="Good depth")
@@ -106,7 +111,7 @@ def test_record_in_clinic_approve_then_the_patient_can_start(clinician_client, c
         "id": response.json()["id"], "exerciseId": "sit_to_stand", "method": "camera", "sessionId": "clinic-1",
         "usableReps": 3, "note": "Good depth", "approvedAt": "2026-11-23T15:00:00+00:00",
         "approvedBy": {"id": str(clinician.id), "firstName": "Lee"}, "replacedAt": None}
-    assert statuses(patient_client) == [("sit_to_stand", "next"), ("calf_raise", "locked")]
+    assert statuses(patient_client) == [("sit_to_stand", "next"), ("arm_abduction", "locked")]
     assert upload(patient_client, "/api/sessions", session_id="home-1").status_code == 200
     # The patient sees the clinic recording among their own sessions.
     assert {s["session_id"] for s in patient_client.get("/api/sessions").json()} == {"clinic-1", "home-1"}
@@ -137,12 +142,12 @@ def test_approving_again_replaces_and_keeps_history(clinician_client, ada, clock
 
 
 def test_exercises_without_a_camera_counter_are_done_together_in_clinic(clinician_client, patient_client, ada, clock):
-    response = approve(clinician_client, ada, exerciseId="calf_raise", note="Holding the counter")
+    response = approve(clinician_client, ada, exerciseId="arm_abduction", note="Holding the counter")
     assert response.status_code == 201
     assert response.json()["method"] == "in_person" and response.json()["sessionId"] is None
-    assert statuses(patient_client)[1] == ("calf_raise", "next")
+    assert statuses(patient_client)[1] == ("arm_abduction", "next")
     # The camera can't record them, so neither a recording nor an approval with one is accepted.
-    payload = {**session_payload(session_id="clinic-x"), "exercise_id": "calf_raise"}
+    payload = {**session_payload(session_id="clinic-x"), "exercise_id": "arm_abduction"}
     response = clinician_client.post(f"/api/patients/{ada.id}/baseline-sessions", content=json.dumps(payload),
                                      headers={"Content-Type": "application/json"})
     assert response.status_code == 400 and response.json()["code"] == "no_camera_counter"
@@ -152,7 +157,7 @@ def test_exercises_without_a_camera_counter_are_done_together_in_clinic(clinicia
     ({"exerciseId": "sit_to_stand"}, "needs_recording"),             # camera exercises need a recording
     ({"exerciseId": "sit_to_stand", "sessionId": "nope"}, "unknown_session"),
     ({"exerciseId": "sit_to_stand", "sessionId": "home-1"}, "unknown_session"),  # a home session isn't a baseline
-    ({"exerciseId": "calf_raise", "sessionId": "clinic-1"}, "no_camera_counter"),
+    ({"exerciseId": "arm_abduction", "sessionId": "clinic-1"}, "no_camera_counter"),
 ])
 def test_approval_is_checked(clinician_client, patient_client, ada, db, clock, body, code):
     record(clinician_client, ada, "clinic-1")
@@ -163,15 +168,15 @@ def test_approval_is_checked(clinician_client, patient_client, ada, db, clock, b
 
 
 def test_only_the_patients_own_clinician(app, ada, patient_client, bearer, db, clock):
-    other = models.User(role="clinician", first_name="Kim", cognito_sub="sub-kim")
+    other = make_clinician(db, "Kim", "sub-kim")
     db.add(other)
     db.commit()
     kim = TestClient(app, headers=bearer("sub-kim"))
     assert record(kim, ada, "clinic-1").status_code == 404
-    assert approve(kim, ada, exerciseId="calf_raise").status_code == 404
+    assert approve(kim, ada, exerciseId="arm_abduction").status_code == 404
     assert kim.get(f"/api/patients/{ada.id}/baselines").status_code == 404
     assert kim.get(f"/api/patients/{uuid.uuid4()}/baselines").status_code == 404
-    assert approve(patient_client, ada, exerciseId="calf_raise").status_code == 403
+    assert approve(patient_client, ada, exerciseId="arm_abduction").status_code == 403
     assert record(patient_client, ada, "clinic-1").status_code == 403
     assert db.scalars(select(models.Session)).all() == []
 
@@ -180,18 +185,18 @@ def test_overview_and_attention(clinician_client, ada, db, clock):
     overview = clinician_client.get(f"/api/patients/{ada.id}/baselines").json()
     assert overview["neededReps"] == 3 and overview["cameraExercises"] == ["sit_to_stand"]
     assert [(e["exerciseId"], e["camera"], e["status"]) for e in overview["exercises"]] == [
-        ("sit_to_stand", True, "needed"), ("calf_raise", False, "needed")]
+        ("sit_to_stand", True, "needed"), ("arm_abduction", False, "needed")]
     listed = clinician_client.get("/api/patients").json()["patients"][0]
     assert listed["reasons"][0] == "needs_baseline" and listed["exercisesNeedingBaseline"] == 2
     detail = clinician_client.get(f"/api/patients/{ada.id}").json()
     assert detail["reasons"][0] == "needs_baseline"
     assert [e["status"] for e in detail["baselines"]] == ["needed", "needed"]
 
-    approve(clinician_client, ada, exerciseId="calf_raise")
-    introduce(db, ada, "one_leg_stand")  # not in the plan: listed after the plan's
+    approve(clinician_client, ada, exerciseId="arm_abduction")
+    introduce(db, ada, "balance_hold")  # not in the plan: listed after the plan's
     overview = clinician_client.get(f"/api/patients/{ada.id}/baselines").json()
     assert [(e["exerciseId"], e["status"]) for e in overview["exercises"]] == [
-        ("sit_to_stand", "needed"), ("calf_raise", "approved"), ("one_leg_stand", "approved")]
+        ("sit_to_stand", "needed"), ("arm_abduction", "approved"), ("balance_hold", "approved")]
     assert clinician_client.get("/api/patients").json()["patients"][0]["exercisesNeedingBaseline"] == 1
 
 

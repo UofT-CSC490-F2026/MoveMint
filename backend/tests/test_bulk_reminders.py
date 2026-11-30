@@ -9,11 +9,13 @@ from backend.app import models
 from backend.app.notify import OffSender
 from backend.app.reminders import send_reminders
 
-from .conftest import introduce
+from .conftest import introduce, make_clinician, assign
 from .test_reminders import NOW, TODAY, FakeSender, clock  # noqa: F401 (clock is a fixture)
 
-PLAN = [dict(exercise_id="calf_raise", position=0, target_reps=10, minutes=2),
-        dict(exercise_id="one_leg_stand", position=1, target_seconds=10, minutes=3)]
+pytestmark = pytest.mark.usefixtures("hold_exercise")  # balance_hold: see conftest
+
+PLAN = [dict(exercise_id="arm_abduction", position=0, target_reps=10, minutes=2),
+        dict(exercise_id="balance_hold", position=1, target_seconds=10, minutes=3)]
 
 
 @pytest.fixture
@@ -28,10 +30,12 @@ def make_patient(db, clinician):
         db.add(models.Patient(user_id=user.id, clinician_id=(owner or clinician).id, status=status,
                               reminder_time=time(9) if reminder else None, reminder_channel=channel,
                               reminder_destination=destination))
+        db.flush()
+        assign(db, user.id, (owner or clinician).id)
         if plan:
             db.add_all(models.PlanItem(patient_id=user.id, start_date=TODAY - timedelta(days=3), **item) for item in PLAN)
         db.commit()
-        introduce(db, user, "calf_raise", "one_leg_stand")
+        introduce(db, user, "arm_abduction", "balance_hold")
         return user
     return make
 
@@ -122,7 +126,7 @@ def test_with_sending_off_nothing_goes_out_and_the_clinician_is_told(clinician_c
 
 
 def test_someone_elses_patient_is_skipped_without_a_name(clinician_client, make_patient, sender, db, clock):
-    kim = models.User(role="clinician", first_name="Kim", cognito_sub="sub-kim")
+    kim = make_clinician(db, "Kim", "sub-kim")
     db.add(kim)
     db.commit()
     theirs = make_patient("Zed", owner=kim)

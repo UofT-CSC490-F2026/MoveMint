@@ -26,7 +26,7 @@ def run_pipeline(config: PipelineConfig, *, exercise="sit_to_stand"):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Convert UI-PRMD Kinect exercises to validated Parquet.")
-    parser.add_argument("--exercise", choices=("sit_to_stand", "standing_straight_leg_raise"),
+    parser.add_argument("--exercise", choices=("sit_to_stand", "standing_straight_leg_raise", "shoulder_abduction"),
                         default="sit_to_stand")
     parser.add_argument("input_path", nargs="?",
                         help="Dataset directory or URI; overrides configured input (relative to repository root)")

@@ -12,6 +12,10 @@ sources in bronze and runs silver followed by a separate measurement gold workfl
 See [new exercise ingestion](WORKFLOW.md#new-exercise-ingestion-status) for commands,
 the nullable-label/trial feature contract and the boundary before model training.
 
+REHAB24 Ex1/Ex4 videos also use the shared silver workflow and exercise gold.
+See [REHAB24 ingestion](WORKFLOW.md#rehab24-existing-s3-videos-to-silver-and-exercise-gold)
+for version-pinned processing from the existing raw S3 prefix.
+
 | Document | Contents |
 |---|---|
 | This README | Architecture, layout, environments, quickstart, and tests |

@@ -33,7 +33,7 @@ MISSING_OBJECT_CODES = ("NoSuchKey", "NoSuchVersion")
 
 
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
-SILVER_DATASETS = ("clinical", "youtube", "kinecal", "kinecal_fallers", *EXERCISE_SOURCES)
+SILVER_DATASETS = ("clinical", "youtube", "rehab24", "kinecal", "kinecal_fallers", *EXERCISE_SOURCES)
 KINECAL_GROUPS = {"kinecal": ("HA", "NF"), "kinecal_fallers": ("FHs", "FHm")}
 # Datasets with their own workflow; each workflow's IAM may write only runs with its prefix.
 RUN_PREFIXES = {"gold": "gold-", "frontend": "frontend-", "training": "train-", "exercise_gold": "exercise-gold-"}
@@ -47,8 +47,10 @@ OUTPUT_FILES = {
                                         ("movement_features", "participant_splits", "feature_dictionary")}),
     "clinical": ("ui_prmd", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     "youtube": ("youtube", {name: f"{name}.parquet" for name in SILVER_TABLES}),
+    "rehab24": ("rehab24", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     **{dataset: (dataset, {name: f"{name}.parquet" for name in SILVER_TABLES}) for dataset in KINECAL_GROUPS},
-    "gold": ("gold", {name: f"{name}.parquet" for name in ("rep_features", "rep_baselines", "participant_splits")}),
+    "gold": ("gold", {name: f"{name}.parquet" for name in ("rep_features", "rep_baselines", "participant_splits",
+                                                           "movement_features", "synthetic_train_pool")}),
     "frontend": ("frontend", {name: f"{name}.parquet" for name in (
         *SILVER_TABLES, "session_calibrations", "session_rep_features", "rep_baselines")}),
     # form-analysis-model's run directory; one cv-<estimator>.csv per estimator the recipe trains.
@@ -58,7 +60,9 @@ OUTPUT_FILES = {
                               "cv_boosted_trees": "cv-boosted_trees.csv"}),
 }
 # Cohort checks need assumed-normal cohorts; CV tables depend on the recipe's estimators.
-OPTIONAL_OUTPUTS = {"training": {"cohort_checks", "cv_logistic", "cv_boosted_trees"}}
+# Gold runs before the movement sidecar have neither of its extra tables; synthetic faults are on request.
+OPTIONAL_OUTPUTS = {"training": {"cohort_checks", "cv_logistic", "cv_boosted_trees"},
+                    "gold": {"movement_features", "synthetic_train_pool"}}
 
 
 def aws_client(service):
@@ -131,6 +135,12 @@ def load_request_manifest(s3, request, raw_bucket):
         raise ValueError("Request manifest SHA-256 mismatch")
     if manifest.get("schema_version") != 1 or any(manifest.get(name) != request[name] for name in ("run_id", "dataset")):
         raise ValueError("Manifest identity does not match run request")
+    return check_source_files(manifest, request, raw_bucket)
+
+
+def check_source_files(manifest, request, raw_bucket):
+    """The manifest's raw_uri is this run's upload prefix (or, for silver, a datasets/ batch) and
+    every file it lists is pinned by version, size and SHA-256."""
     raw_uri = manifest.get("raw_uri")
     uploaded = f"s3://{raw_bucket}/uploads/{request['run_id']}/sources"
     existing = f"s3://{raw_bucket}/datasets/"
@@ -173,6 +183,9 @@ def download_pinned(s3, bucket, key, entry, path):
 
 def silver_source_files(root, dataset):
     """Relative paths that must be present in the pinned silver source set."""
+    if dataset == "rehab24":
+        from data_pipeline.rehab24 import source_files
+        return source_files(root)
     if dataset in EXERCISE_SOURCES:
         return BRONZE_FILES
     if dataset in KINECAL_GROUPS:
@@ -308,6 +321,9 @@ def process(s3, request, manifest, attempt_id, output):
         elif request["dataset"] in KINECAL_GROUPS:
             from .kinecal_worker import build_silver
             build_silver(root, request["dataset"], output)
+        elif request["dataset"] == "rehab24":
+            from .rehab24_worker import build_silver
+            build_silver(root, manifest, output)
         else:
             from data_pipeline.youtube_pose import run_pipeline
             if hashlib.sha256(DEFAULT_MODEL.read_bytes()).hexdigest() != manifest.get("model_sha256"):
@@ -346,6 +362,9 @@ def verify(s3, request, manifest, attempt_id, output):
         elif request["dataset"] in KINECAL_GROUPS:
             from .kinecal_worker import verify_silver
             summary = verify_silver(root, request["dataset"], output)
+        elif request["dataset"] == "rehab24":
+            from .rehab24_worker import verify_silver
+            summary = verify_silver(root, manifest, output)
         else:
             inference = receipt["inference"]
             if inference["uri"] != output + "/inference_pose_frames.parquet":

@@ -71,9 +71,12 @@ def training_recipe(args):
     from infra.worker.training_worker import default_recipe
 
     recipe = default_recipe()
-    for name in ("train_sources", "selection_source", "fit_assumed_normal", "model", "seed"):
+    for name in ("train_sources", "selection_source", "fit_assumed_normal", "model", "seed", "feature_set",
+                 "synthetic_weight"):
         if getattr(args, name, None) is not None:
             recipe[name] = list(args.train_sources) if name == "train_sources" else getattr(args, name)
+    if getattr(args, "no_synthetic", False):
+        recipe["synthetic_weight"] = None
     return recipe
 
 
@@ -103,6 +106,10 @@ def prepare_from_s3(s3, storage, dataset, run_id, prefix):
             if key.endswith("/") and item["Size"] == 0:
                 continue
             path = validate_source_path(key[len(folder):])
+            if dataset == "rehab24":
+                from data_pipeline.adapters.rehab24 import selected_video
+                if path != "Segmentation.csv" and not selected_video(path):
+                    continue
             manifest["files"].append({"path": path, **pin_object(s3, storage.raw_bucket, key)})
     if not manifest["files"]:
         raise ValueError("No source files under the S3 batch prefix")
@@ -118,6 +125,16 @@ def prepare_from_s3(s3, storage, dataset, run_id, prefix):
     else:
         with tempfile.TemporaryDirectory(prefix="movemint-batch-") as directory:
             root = Path(directory)
+            if dataset == "rehab24":
+                from data_pipeline.adapters.rehab24 import inventory
+                annotation = entries.get("Segmentation.csv")
+                if annotation is None:
+                    raise ValueError("REHAB24 requires Segmentation.csv")
+                download_pinned(s3, storage.raw_bucket, folder + "Segmentation.csv", annotation, root / "Segmentation.csv")
+                expected = {"Segmentation.csv", *(source["path"] for source in inventory(root, entries))}
+                if expected != set(entries):
+                    raise ValueError("REHAB24 source set does not match annotations")
+                return publish_source_request(s3, storage, request, manifest)
             if dataset == "youtube":
                 for path, entry in entries.items():
                     if path == "manifest.json" or path.endswith(".info.json"):
@@ -165,13 +182,15 @@ def workflow_settings(dataset, environment="dev"):
 def check_prepare_options(parser, args):
     """Each dataset accepts only its own options; builds on earlier runs must choose explicitly."""
     allowed = {"clinical": {"source_dir", "s3_prefix"}, "youtube": {"source_dir", "manifest", "s3_prefix"},
+               "rehab24": {"source_dir", "s3_prefix"},
                **{dataset: {"source_dir", "s3_prefix"} for dataset in EXERCISE_SOURCES},
                "exercise_gold": {"silver_runs", "fresh_split", "seed", "n_test"},
                **{dataset: {"s3_prefix"} for dataset in KINECAL_GROUPS},
-               "gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test"},
+               "gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test", "synthetic", "manifest"},
                "frontend": {"source_dir", "previous_run", "fresh_baselines"},
                "training": {"gold_run", "manifest", "seed", "train_sources", "selection_source",
-                            "fit_assumed_normal", "model", "exercise", "baseline_run", "no_baseline", "gate_tolerance"}}
+                            "fit_assumed_normal", "model", "exercise", "baseline_run", "no_baseline", "gate_tolerance",
+                            "feature_set", "synthetic_weight", "no_synthetic"}}
     defaults = {"n_test": GOLD_DEFAULTS.n_test_participants}
     used = {name for name in set().union(*allowed.values())
             if getattr(args, name) not in (None, False, defaults.get(name))}
@@ -182,6 +201,8 @@ def check_prepare_options(parser, args):
         parser.error("--s3-prefix uses the files already in S3, including any annotation manifest")
     if args.dataset in ("gold", "exercise_gold") and (not args.silver_runs or not (args.previous_run or args.fresh_split)):
         parser.error("gold needs --silver-runs and either --previous-run (keep split roles) or --fresh-split")
+    if args.dataset == "gold" and args.manifest and not args.synthetic:
+        parser.error("gold uses --manifest only with --synthetic")
     if args.dataset == "frontend" and not (args.previous_run or args.fresh_baselines):
         parser.error("frontend needs --previous-run (keep baselines) or --fresh-baselines")
     if args.dataset == "training" and not args.gold_run:
@@ -204,6 +225,12 @@ def add_recipe_options(parser):
     parser.add_argument("--fit-assumed-normal", action=argparse.BooleanOptionalAction,
                         help="Training: fit KINECAL's assumed-normal reps as correct examples (default on)")
     parser.add_argument("--model", help="Training: logistic (default), boosted_trees, or auto (best CV score)")
+    parser.add_argument("--feature-set", choices=("form", "form_stance_arm", "movement"),
+                        help="Training: model inputs (default form_stance_arm; all but form need the gold sidecar)")
+    synthetic = parser.add_mutually_exclusive_group()
+    synthetic.add_argument("--synthetic-weight", type=float,
+                           help="Training: share of the incorrect class's weight for the gold run's synthetic faults (default 0.3)")
+    synthetic.add_argument("--no-synthetic", action="store_true", help="Training: fit real reps only")
     parser.add_argument("--baseline-run", metavar="RUN_ID", help="Training: accepted training run the gate compares with")
     parser.add_argument("--no-baseline", action="store_true", help="Training: first model, no gate comparison")
     parser.add_argument("--gate-tolerance", type=float, help="Training: allowed worsening per gate metric (default 0.05)")
@@ -230,6 +257,8 @@ def build_parser():
     upload.add_argument("--seed", type=int, help=f"Gold: split seed (default {GOLD_DEFAULTS.split_seed}); "
                                                   "training: training seed (default 490)")
     upload.add_argument("--n-test", type=int, default=GOLD_DEFAULTS.n_test_participants, help="Gold: test participants per dataset")
+    upload.add_argument("--synthetic", action="store_true",
+                        help="Gold: also make kinecal-v4's synthetic faults from train-pool reps (pins --manifest)")
     upload.add_argument("--gold-run", metavar="RUN_ID", help="Training: accepted gold run to train on")
     add_recipe_options(upload)
     chain = commands.add_parser("run", help="silver → gold → training in the cloud chain; rerun to resume")
@@ -277,7 +306,10 @@ def prepare_request(s3, storage, args):
                             dataset="exercise_gold")
     if args.dataset == "gold":
         seed = GOLD_DEFAULTS.split_seed if args.seed is None else args.seed
-        return prepare_gold(s3, storage, args.run_id, args.silver_runs, args.previous_run, seed, args.n_test)
+        from data_pipeline.synthetic import TRAIN_POOL_DEFAULTS
+
+        return prepare_gold(s3, storage, args.run_id, args.silver_runs, args.previous_run, seed, args.n_test,
+                            synthetic=TRAIN_POOL_DEFAULTS if args.synthetic else None, youtube_manifest=args.manifest)
     if args.dataset == "frontend":
         previous = accepted_reference(s3, storage, args.previous_run, "frontend")
         return prepare(s3, storage, "frontend", args.run_id, prepare_frontend_inputs(args.source_dir),
@@ -288,6 +320,12 @@ def prepare_request(s3, storage, args):
                                 youtube_manifest=args.manifest, gate_tolerance=args.gate_tolerance)
     if args.s3_prefix:
         return prepare_from_s3(s3, storage, args.dataset, args.run_id, args.s3_prefix)
+    if args.dataset == "rehab24":
+        if args.source_dir:
+            from data_pipeline.rehab24 import source_files
+            return prepare(s3, storage, "rehab24", args.run_id,
+                           {name: args.source_dir / name for name in source_files(args.source_dir)})
+        return prepare_from_s3(s3, storage, "rehab24", args.run_id, "datasets/REHAB24/v1")
     if args.dataset in EXERCISE_SOURCES:
         if not args.source_dir:
             raise ValueError("New exercises require --source-dir with source.zip/source.json, or --s3-prefix")

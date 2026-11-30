@@ -1,8 +1,9 @@
 """Persist selected raw exercise skeletons in bronze S3 before cloud silver/gold runs.
 
 KINECAL is downloaded from its public release and checked against each object's
-size and MD5 ETag. UI-PRMD uses the repository's already-downloaded Kinect m06
-segmented source copy (or --ui-prmd-root), never unsegmented/other movements.
+size and MD5 ETag. UI-PRMD uses the repository's already-downloaded Kinect segmented
+source copy (or --ui-prmd-root), only the exercise's own movement (m06, m07), never
+unsegmented/other movements.
 Each exercise is archived separately; source.zip and source.json are versioned
 and SHA-256 pinned by the existing seed/request contract.
 """
@@ -56,10 +57,11 @@ def kinecal_archive(exercise, target, workers):
             "source_unit": "m"}
 
 
-def ui_prmd_archive(root, target):
-    pattern = re.compile(r"m06_s\d{2}_e\d{2}_positions(_inc)?\.txt", re.I)
+def ui_prmd_archive(root, target, exercise):
+    movement = EXERCISE_SOURCES[exercise]["movement"]
+    pattern = re.compile(rf"{re.escape(movement)}_s\d{{2}}_e\d{{2}}_positions(_inc)?\.txt", re.I)
     files, lengths = {}, []
-    reader = UIPRMDMapper(root, segmented=True, exercise_id="standing_straight_leg_raise")
+    reader = UIPRMDMapper(root, segmented=True, exercise_id=exercise)
     inverse = {mp: native for native, mp in UI_PRMD_TO_MEDIAPIPE.items()}
     for positions in sorted(Path(root).rglob("*.txt")):
         match = pattern.fullmatch(positions.name)
@@ -78,7 +80,7 @@ def ui_prmd_archive(root, target):
                 raise ValueError(f"Duplicate UI-PRMD source: {key}")
             files[key] = path
     if not files:
-        raise ValueError("No paired segmented m06 Kinect source files")
+        raise ValueError(f"No paired segmented {movement} Kinect source files")
     median = float(np.median(lengths))
     units = [unit for unit, scale in (("m", 1), ("cm", 0.01), ("mm", 0.001)) if 0.1 <= median * scale <= 0.8]
     if len(units) != 1:
@@ -129,7 +131,7 @@ def main(argv=None):
             archive, provenance_file = local / "source.zip", local / "source.json"
             if not (archive.exists() and provenance_file.exists()):
                 details = (kinecal_archive(exercise, archive, args.workers)
-                           if EXERCISE_SOURCES[exercise]["source"] == "kinecal" else ui_prmd_archive(args.ui_prmd_root, archive))
+                           if EXERCISE_SOURCES[exercise]["source"] == "kinecal" else ui_prmd_archive(args.ui_prmd_root, archive, exercise))
                 provenance = {"schema_version": 1, "exercise_id": exercise, **EXERCISE_SOURCES[exercise], **details}
                 provenance_file.write_bytes(json_bytes(provenance))
             provenance = json.loads(provenance_file.read_text(encoding="utf-8"))

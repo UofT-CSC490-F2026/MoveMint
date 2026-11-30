@@ -117,9 +117,9 @@ variable "log_name" {
 variable "datasets" {
   description = "Request datasets this state machine accepts; processing may write only their output folders."
   type        = list(string)
-  default     = ["clinical", "youtube", "kinecal", "kinecal_fallers", "single_leg_balance", "tandem_stance", "semi_tandem_stance", "standing_straight_leg_raise"]
+  default     = ["clinical", "youtube", "rehab24", "kinecal", "kinecal_fallers", "single_leg_balance", "tandem_stance", "semi_tandem_stance", "standing_straight_leg_raise", "shoulder_abduction"]
   validation {
-    condition     = length(var.datasets) > 0 && alltrue([for dataset in var.datasets : contains(["clinical", "youtube", "kinecal", "kinecal_fallers", "gold", "frontend", "training", "single_leg_balance", "tandem_stance", "semi_tandem_stance", "standing_straight_leg_raise", "exercise_gold"], dataset)])
+    condition     = length(var.datasets) > 0 && alltrue([for dataset in var.datasets : contains(["clinical", "youtube", "rehab24", "kinecal", "kinecal_fallers", "gold", "frontend", "training", "single_leg_balance", "tandem_stance", "semi_tandem_stance", "standing_straight_leg_raise", "shoulder_abduction", "exercise_gold"], dataset)])
     error_message = "Datasets must be a nonempty subset of the supported silver, gold, exercise_gold, frontend and training request types."
   }
 }

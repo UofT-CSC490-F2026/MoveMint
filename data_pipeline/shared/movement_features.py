@@ -5,9 +5,13 @@ positions are relative to the body/feet; hip-centred coordinates are not global
 translation. Missing/occluded chains remain null. The v1 gold schema is unchanged.
 """
 
+from collections import defaultdict
 import json
+from pathlib import Path
+
 import numpy as np
 import pyarrow as pa
+import pyarrow.parquet as pq
 
 from .features import UP, angle, _prepare, compute_rep_features
 from .schema import MIN_VISIBILITY
@@ -223,3 +227,40 @@ def compute_movement_features(frames, start_ms, end_ms):
         put("pelvis_jerk_norm",legacy["jerk_norm"])
     out["movement_events_json"] = json.dumps(events,allow_nan=False)
     return out
+
+
+SIDECAR_FRAME_COLUMNS = ["recording_id", "frame_index", "timestamp_ms", "pose_detected", "world_landmarks"]
+
+
+def measure_silver(silver_base, keys):
+    """The movement sidecar for exactly these (recording_id, rep_index) keys, measured from silver.
+
+    silver_base holds one folder per dataset with rep_annotations.parquet and pose_frames.parquet.
+    Returns (table, [input paths read]); refuses missing or duplicate keys.
+    """
+    keys = set(keys)
+    rows, inputs = [], []
+    for directory in sorted(Path(silver_base).iterdir()):
+        annotations_path = directory / "rep_annotations.parquet"
+        if not annotations_path.exists():
+            continue
+        annotations = [row for row in pq.read_table(annotations_path).to_pylist()
+                       if (row["recording_id"], row["rep_index"]) in keys]
+        if not annotations:
+            continue
+        frame_path = directory / "pose_frames.parquet"
+        frames = defaultdict(list)
+        for frame in pq.read_table(frame_path, columns=SIDECAR_FRAME_COLUMNS).to_pylist():
+            frames[frame["recording_id"]].append(frame)
+        for recording in frames.values():
+            recording.sort(key=lambda frame: frame["frame_index"])
+        for rep in annotations:
+            window = [frame for frame in frames[rep["recording_id"]]
+                      if rep["start_frame"] <= frame["frame_index"] < rep["end_frame"]]
+            rows.append({"recording_id": rep["recording_id"], "rep_index": rep["rep_index"],
+                         **compute_movement_features(window, rep["start_ms"], rep["end_ms"])})
+        inputs.extend((frame_path, annotations_path))
+    found = [(row["recording_id"], row["rep_index"]) for row in rows]
+    if len(found) != len(set(found)) or set(found) != keys:
+        raise ValueError("Silver keys must match gold exactly, without duplicates")
+    return pa.Table.from_pylist(rows, schema=SCHEMA), inputs

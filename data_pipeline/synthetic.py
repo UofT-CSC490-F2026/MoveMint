@@ -72,6 +72,8 @@ LANDMARK_FAULTS = tuple(f for f in FAULTS if f != "too_fast")
 DEFAULT_LANDMARK_FAULTS = ("too_shallow", "trunk_lean", "asymmetry")
 SIGNAL_FAULTS = ("too_shallow", "too_fast", "trunk_lean", "asymmetry")
 STANCE_ARM_FAULTS = ("stance_wide", "stance_narrow", "arm_position")
+# The train-pool file the kinecal-v4 recipe fits (form-analysis-model/data/synthetic-train-pool.parquet).
+TRAIN_POOL_DEFAULTS = {"faults": [*DEFAULT_LANDMARK_FAULTS, *STANCE_ARM_FAULTS], "per_fault": 2, "seed": 490}
 # Variants alternate by copy: which leg is straighter, or which way the arms move.
 VARIANTS = {"asymmetry": ("left", "right"), "arm_position": ("forward", "outward")}
 MIN_STANCE_WIDTH = 0.35  # hip widths: narrower feet would overlap

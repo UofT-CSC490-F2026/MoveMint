@@ -36,7 +36,7 @@ from pydantic.alias_generators import to_camel
 from sqlalchemy import or_, select
 
 from .audit import record
-from .baselines import baseline_optional, current_baselines, introduced_since, require_baseline
+from .baselines import current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_current_user, get_db, require_patient
 from .notify import alert_view, deliver, get_sender, queue_unwell_alerts
 from .models import (DAYS, DEFAULT_TIMEZONE, MAX_SETS, Alert, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
@@ -115,6 +115,15 @@ class CoachingEntry(CamelModel):
     latency_ms: int = Field(ge=0, le=5 * 60000)
 
 
+class IncompleteEntry(CamelModel):
+    """An attempt the classifier didn't count, and the cue the patient heard for it (if one was spoken)."""
+
+    rep_index: int = Field(ge=0, le=1000)
+    at_ms: int = Field(ge=0, le=24 * 3600 * 1000)
+    cue: str | None = Field(None, min_length=1, max_length=350)
+    issue: str | None = Field(None, pattern=r"^[a-z_]{1,40}$")
+
+
 class LiveSummary(CamelModel):
     """What the browser saw during a camera session (frontend lib/liveSession.js summary())."""
 
@@ -124,7 +133,8 @@ class LiveSummary(CamelModel):
     live_reps: int = Field(0, ge=0, le=1000)
     reps: list[RepEntry] = Field(default_factory=list, max_length=1000)
     feedback: list[FeedbackEntry] = Field(default_factory=list, max_length=1000)
-    coaching: list[CoachingEntry] = Field(default_factory=list, max_length=1000)
+    coaching: list[CoachingEntry] = Field(default_factory=list, max_length=1000)  # older apps; not shown
+    incomplete: list[IncompleteEntry] = Field(default_factory=list, max_length=1000)
 
 
 class ResultIn(PlanRef):
@@ -298,7 +308,7 @@ def contact_view(patient):
 def today_view(db, user, patient, now):
     """Same shape as frontend/src/mocks/today.js: the first item not done is "next", the rest "later".
 
-    Items without a baseline are locked, except sit-to-stand with heuristic feedback.
+    Items without a baseline are locked: the care team shows each exercise first.
     """
     tz = ZoneInfo(patient.timezone)
     day = now.astimezone(tz).date()
@@ -319,7 +329,7 @@ def today_view(db, user, patient, now):
         result = latest.get(item.id)
         if result is not None:
             status = "done"
-        elif item.exercise_id not in introduced and not baseline_optional(item.exercise_id):
+        elif item.exercise_id not in introduced:
             status = "locked"
         elif not next_given:
             status, next_given = "next", True
@@ -583,8 +593,7 @@ def progress_view(db, user, patient, days, now):
     for offset in range(days):
         day = first + timedelta(days=offset)
         planned_ids = {item.id for item in items
-                       if is_scheduled(item, day) and (baseline_optional(item.exercise_id)
-                                                       or introduced.get(item.exercise_id, date.max) <= day)}
+                       if is_scheduled(item, day) and introduced.get(item.exercise_id, date.max) <= day}
         done_ids = {r.plan_item_id for r in results_by_day[day] if r.plan_item_id in planned_ids}
         extra = sum(1 for r in results_by_day[day] if r.plan_item_id not in planned_ids)
         day_rows.append({"date": day.isoformat(), "planned": len(planned_ids), "done": len(done_ids),

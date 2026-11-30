@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
-import { browserTimeZone, exportMyData, getTimeZone, setTimeZone } from "../api/index.js";
+import { Link, useLocation } from "react-router-dom";
+import { browserTimeZone, exportMyData, getMyCareTeam, getTimeZone, setTimeZone } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { AlertEmailSection, BirthYearSection, EmailSection, NameSection } from "../components/AccountSettings.jsx";
 import Button from "../components/Button.jsx";
 import DisplaySettings from "../components/DisplaySettings.jsx";
 import EmergencyContactSection from "../components/EmergencyContactSection.jsx";
 import Heading, { HeadingLevel } from "../components/Heading.jsx";
+import SignOutConfirm from "../components/SignOutConfirm.jsx";
 import ReminderSettings from "../components/ReminderSettings.jsx";
 import { Notice } from "../components/TextField.jsx";
 import { CONTACT_SAVED } from "./EmergencyContact.jsx";
@@ -26,10 +27,11 @@ const zoneName = (zone) => ZONES.find(([id]) => id === zone)?.[1] ?? `${city(zon
 
 /**
  * Settings for the signed-in person, in groups with a list of them at the top ("On this page").
- * Patients: their exercises (reminder, time zone), safety (emergency contact), how MoveMint looks, about
- * them (name, year of birth, email), privacy (their information), sign out. Clinicians: alerts (alert
+ * Patients: how MoveMint looks (text size first, so the rest is readable), about them (name, year of birth,
+ * email), safety (emergency contact), their exercises (reminder, time zone), care team, privacy, sign out. Clinicians: alerts (alert
  * email, time zone), about them (name, email), how MoveMint looks, sign out. There are no passwords:
  * everyone signs in with a code sent to their email. Help stays for help: what to do if unwell, and who to call.
+ * Clinicians get their own layout (ClinicianSettings), sized like their other screens; the patient one is unchanged.
  */
 export default function Settings() {
   const { user, signOut } = useAuth();
@@ -43,6 +45,7 @@ export default function Settings() {
     return () => clearTimeout(timer);
   }, [hash]);
   const patient = user.role === "patient";
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
 
   const signOutGroup = {
     id: "sign-out",
@@ -52,15 +55,25 @@ export default function Settings() {
         <p className="text-lead text-ink-soft">
           You are signed in as {user.firstName}. On a shared computer, sign out when you are done.
         </p>
-        <Button variant="secondary" className="self-start" onClick={() => signOut()}>
+        <Button variant="secondary" className="self-start" onClick={() => setConfirmingSignOut(true)}>
           Sign out
         </Button>
+        {confirmingSignOut && (
+          <SignOutConfirm
+            audience={patient ? "patient" : "clinician"}
+            onCancel={() => setConfirmingSignOut(false)}
+            onConfirm={() => signOut()}
+          />
+        )}
       </>
     ),
   };
+  // Patients, in the order people tend to look: make it easy to read first, then who they are, who to call if
+  // something happens, their daily exercises, the people who can see their information, then privacy and leaving.
   const groups = patient
     ? [
-        { id: "exercises", title: "Your exercises", body: <><ReminderSettings /><TimeZoneSection /></> },
+        { id: "display", title: "How MoveMint looks", body: <DisplaySettings camera /> },
+        { id: "about-you", title: "About you", body: <><NameSection /><BirthYearSection /><EmailSection /></> },
         {
           id: "safety",
           title: "Safety",
@@ -71,8 +84,8 @@ export default function Settings() {
             </>
           ),
         },
-        { id: "display", title: "How MoveMint looks", body: <DisplaySettings camera /> },
-        { id: "about-you", title: "About you", body: <><NameSection /><BirthYearSection /><EmailSection /></> },
+        { id: "exercises", title: "Your exercises", body: <><ReminderSettings /><TimeZoneSection /></> },
+        { id: "care-team", title: "Your care team", body: <CareTeamSection /> },
         { id: "privacy", title: "Privacy", body: <YourInformation /> },
         signOutGroup,
       ]
@@ -82,6 +95,8 @@ export default function Settings() {
         { id: "display", title: "How MoveMint looks", body: <DisplaySettings /> },
         signOutGroup,
       ];
+
+  if (!patient) return <ClinicianSettings groups={groups} />;
 
   return (
     <section className="flex flex-col gap-8">
@@ -99,12 +114,81 @@ export default function Settings() {
             </Group>
           ))}
 
-          <Button to={patient ? "/" : "/clinician/patients"} variant="secondary" className="self-start">
-            {patient ? "Back to Today" : "Back to Patients"}
+          <Button to="/" variant="secondary" className="self-start">
+            Back to Today
           </Button>
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Clinicians: the same groups, laid out like the other clinician pages (page header, cards, base text). The
+ * shared setting sections inside step down to the clinician scale through .clinician-compact (index.css).
+ */
+function ClinicianSettings({ groups }) {
+  const [current, setCurrent] = useCurrentGroup(groups.map(({ id }) => id));
+  return (
+    <div className="flex flex-col gap-6 text-base">
+      <header>
+        <h1 id="group-top" tabIndex={-1} className="scroll-mt-6 text-[2rem] font-bold tracking-[-0.01em] outline-none">
+          Settings
+        </h1>
+        <p className="mt-1 max-w-3xl text-ink-soft">
+          Where unwell alerts go, your details, how MoveMint looks, and signing out.
+        </p>
+      </header>
+
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start">
+        <nav aria-labelledby="contents-heading" className="rounded-xl border border-ink/15 bg-white/70 p-4 lg:sticky lg:top-6">
+          <h2 id="contents-heading" className="text-sm font-bold text-ink-soft">
+            On this page
+          </h2>
+          <ul className="mt-2 flex flex-wrap gap-2 lg:flex-col lg:gap-1">
+            {groups.map(({ id, title }) => {
+              const here = id === current;
+              return (
+                <li key={id}>
+                  <a
+                    href={`#${id}`}
+                    onClick={(event) => (setCurrent(id), jump(id)(event))}
+                    aria-current={here ? "location" : undefined}
+                    className={[
+                      "flex min-h-11 items-center rounded-lg px-3 font-bold no-underline",
+                      here ? "bg-mint-pale text-mint" : "text-ink hover:bg-ground-deep",
+                    ].join(" ")}
+                  >
+                    {title}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <div className="clinician-compact flex flex-col gap-6">
+          {groups.map(({ id, title, body }) => (
+            <section
+              key={id}
+              id={id}
+              aria-labelledby={`group-${id}`}
+              className="flex scroll-mt-6 flex-col gap-5 rounded-xl border border-ink/15 bg-white/70 p-5"
+            >
+              <h2 id={`group-${id}`} tabIndex={-1} className="scroll-mt-6 text-xl font-bold outline-none">
+                {title}
+              </h2>
+              <div className="flex max-w-3xl flex-col gap-6">
+                <HeadingLevel level={3}>{body}</HeadingLevel>
+              </div>
+            </section>
+          ))}
+          <Link to="/clinician/patients" className="self-start font-bold text-mint">
+            Back to Patients
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -217,8 +301,40 @@ function Group({ id, title, children }) {
   );
 }
 
+/** Patients: who looks after them, by first name. Being open about who can see their information. */
+function CareTeamSection() {
+  const [team, setTeam] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let current = true;
+    getMyCareTeam()
+      .then((value) => current && (Array.isArray(value) ? setTeam(value) : setFailed(true)))
+      .catch(() => current && setFailed(true));
+    return () => {
+      current = false;
+    };
+  }, []);
+  if (failed) return <p className="text-lead">We couldn’t load your care team. Try again later.</p>;
+  if (!team) return <p aria-busy="true" className="text-lead text-ink-soft">Loading…</p>;
+  if (team.length === 0) return <p className="text-lead">You don’t have a care team yet.</p>;
+  const main = team.find((m) => m.isMain);
+  const names = team.map((m) => m.firstName);
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return (
+    <div className="flex flex-col gap-3 text-lead [text-wrap:pretty]">
+      <p>
+        <strong>{list}</strong> {names.length === 1 ? "looks" : "look"} after your exercises.
+        {main && names.length > 1 && <> {main.firstName} is your main clinician.</>}
+      </p>
+      <p className="text-ink-soft">
+        They can see your exercises and progress. When this changes, you’ll see it in “Who has seen your information”.
+      </p>
+    </div>
+  );
+}
+
 /** Which calendar day counts as "today" for their plan and progress. */
-function TimeZoneSection({ clinician = false }) {
+export function TimeZoneSection({ clinician = false }) {
   const [zone, setZone] = useState(null);
   const [status, setStatus] = useState("loading"); // loading | ready | error | saving
   const [choosing, setChoosing] = useState(false);

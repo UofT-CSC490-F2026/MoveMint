@@ -16,7 +16,7 @@ export const MOCK_PATIENTS = [
   { id: "00000000-0000-4000-8000-000000000011", firstName: "Margaret", reasons: ["unwell"], unacknowledgedUnwell: 1, lastActivityAt: iso(daysAgo(0)),
     lastUnwellAt: iso(daysAgo(1, 14)), last7Days: { planned: 21, done: 17, adherence: 0.81, activeDays: 6, unwellReports: 1 },
     joinedAt: iso(daysAgo(40)), timezone: "America/Toronto" },
-  { id: "00000000-0000-4000-8000-000000000016", firstName: "Ruth", unacknowledgedUnwell: 0, reasons: ["needs_baseline"],
+  { id: "00000000-0000-4000-8000-000000000016", firstName: "Ruth", unacknowledgedUnwell: 0, reasons: ["needs_baseline", "new"],
     lastActivityAt: null, lastUnwellAt: null, last7Days: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 },
     joinedAt: iso(daysAgo(0, 14)), timezone: "America/Toronto", exercisesNeedingBaseline: 3 },
   { id: "00000000-0000-4000-8000-000000000012", firstName: "Harold", unacknowledgedUnwell: 0, reasons: ["no_activity"], lastActivityAt: iso(daysAgo(11)),
@@ -24,8 +24,8 @@ export const MOCK_PATIENTS = [
     joinedAt: iso(daysAgo(30)), timezone: "America/Toronto" },
   { id: "00000000-0000-4000-8000-000000000013", firstName: "Priya", unacknowledgedUnwell: 0, reasons: ["low_adherence"], lastActivityAt: iso(daysAgo(2)),
     lastUnwellAt: null, last7Days: { planned: 14, done: 5, adherence: 0.357, activeDays: 2, unwellReports: 0 },
-    joinedAt: iso(daysAgo(21)), timezone: "America/Toronto" },
-  { id: "00000000-0000-4000-8000-000000000014", firstName: "Walter", unacknowledgedUnwell: 0, reasons: ["no_plan"], lastActivityAt: null,
+    joinedAt: iso(daysAgo(45)), timezone: "America/Toronto" },
+  { id: "00000000-0000-4000-8000-000000000014", firstName: "Walter", unacknowledgedUnwell: 0, reasons: ["no_plan", "new"], lastActivityAt: null,
     lastUnwellAt: null, last7Days: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 },
     joinedAt: iso(daysAgo(1)), timezone: "America/Toronto" },
   { id: "00000000-0000-4000-8000-000000000015", firstName: "Joan", unacknowledgedUnwell: 0, reasons: [], lastActivityAt: iso(daysAgo(0, 13)),
@@ -36,9 +36,9 @@ export const MOCK_PATIENTS = [
 // With each prescription, like the backend's plan items (see lib/prescription.js).
 const PRESCRIPTION = { sets: 1, side: null, position: null, load: null, restSeconds: null, daysOfWeek: null };
 const PLAN = [
-  { exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2, ...PRESCRIPTION, position: "standing_with_support" },
+  { exerciseId: "arm_abduction", target: { reps: 10 }, minutes: 2, ...PRESCRIPTION, position: "seated" },
   { exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3, ...PRESCRIPTION },
-  { exerciseId: "one_leg_stand", target: { seconds: 10 }, minutes: 2, ...PRESCRIPTION, position: "standing_with_support" },
+  { exerciseId: "side_leg_raise", target: { reps: 10 }, minutes: 2, ...PRESCRIPTION, position: "standing_with_support" },
 ];
 
 // Which exercises each mock patient has been introduced to: everyone but Ruth (who just joined) already
@@ -93,12 +93,14 @@ export function mockPatientDetail(id, days = 28) {
                 { atMs: 8500, text: "2", tone: "good" },
                 { atMs: 10200, text: "I can’t see you. Step back into view.", tone: "adjust" },
                 { atMs: 12800, text: "I can see you again", tone: "good" }, { atMs: 14900, text: "3", tone: "good" },
-                { atMs: 18300, text: "4", tone: "good" }] } },
-          { id: 3, exerciseId: "calf_raise", kind: "reps", mode: "manual", target: { reps: 10 },
-            sides: [{ side: null, reps: 10, seconds: 0 }], stoppedEarly: false, feeling: "just_right",
+                { atMs: 18300, text: "4", tone: "good" }],
+              incomplete: [{ repIndex: 2, atMs: 21400, cue: "Try standing a little taller.", issue: "extension" },
+                { repIndex: 3, atMs: 24800, cue: "Stand up a little straighter.", issue: "extension" }] } },
+          { id: 3, exerciseId: "arm_abduction", kind: "reps", mode: "manual", target: { reps: 10 },
+            sides: [{ side: "left", reps: 10, seconds: 0 }, { side: "right", reps: 10, seconds: 0 }], stoppedEarly: false, feeling: "just_right",
             startedAt: row.lastActivityAt, endedAt: row.lastActivityAt, savedAt: row.lastActivityAt, sessionId: null, planItemId: 1 },
-          { id: 2, exerciseId: "one_leg_stand", kind: "hold", mode: "manual", target: { seconds: 10 },
-            sides: [{ side: "left", reps: 0, seconds: 10 }, { side: "right", reps: 0, seconds: 6 }], stoppedEarly: true,
+          { id: 2, exerciseId: "side_leg_raise", kind: "reps", mode: "manual", target: { reps: 10 },
+            sides: [{ side: "left", reps: 10, seconds: 0 }, { side: "right", reps: 6, seconds: 0 }], stoppedEarly: true,
             feeling: "hard", startedAt: iso(daysAgo(1, 14)), endedAt: iso(daysAgo(1, 14)), savedAt: iso(daysAgo(1, 14)),
             sessionId: null, planItemId: 3 },
         ]
@@ -109,8 +111,8 @@ export function mockPatientDetail(id, days = 28) {
       : [],
     planHistory: [],
     unwellReports: row.lastUnwellAt
-      ? [{ id: 1, reportedAt: row.lastUnwellAt, exerciseId: "one_leg_stand", planItemId: 3,
-           details: { sides: [{ side: "left", reps: 0, seconds: 4 }] }, acknowledgedAt: null, acknowledgedBy: null,
+      ? [{ id: 1, reportedAt: row.lastUnwellAt, exerciseId: "side_leg_raise", planItemId: 3,
+           details: { sides: [{ side: "left", reps: 4, seconds: 0 }] }, acknowledgedAt: null, acknowledgedBy: null,
            alerts: [{ to: "clinician", channel: "email", status: "sent", sentAt: row.lastUnwellAt, error: null },
              { to: "emergency_contact", channel: "sms", status: "skipped", sentAt: null,
                error: "The emergency contact's number can't be texted." }] }]

@@ -54,6 +54,26 @@ export function CheckIcon(props) {
   );
 }
 
+export function CalendarIcon(props) {
+  // a page of a wall calendar, with its two rings and one day marked
+  return (
+    <svg {...base} {...props}>
+      <rect x="5" y="7" width="22" height="20" rx="3" />
+      <path d="M5 13h22M11 4v5M21 4v5" />
+      <circle cx="16" cy="20" r="2.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function TrendUpIcon(props) {
+  // a line climbing to the right, with an arrow head: "getting better" (always shown with words)
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 24l8-8 5 5 11-11M20 10h8v8" />
+    </svg>
+  );
+}
+
 export function AlertIcon(props) {
   // a ring with an exclamation mark: "something needs fixing" (always shown with words)
   return (
@@ -76,12 +96,34 @@ export function PeopleIcon(props) {
   );
 }
 
+export function TeamIcon(props) {
+  // three heads side by side, the middle one in front: the clinic's team
+  return (
+    <svg {...base} {...props}>
+      <circle cx="16" cy="10" r="4" fill="currentColor" stroke="none" />
+      <circle cx="7" cy="13" r="3" fill="currentColor" stroke="none" />
+      <circle cx="25" cy="13" r="3" fill="currentColor" stroke="none" />
+      <path d="M9 27c0-4 3-7 7-7s7 3 7 7M2 26c.4-3 2.3-5 5-5M30 26c-.4-3-2.3-5-5-5" />
+    </svg>
+  );
+}
+
 export function TicketIcon(props) {
   // a ticket with a notch: a referral code
   return (
     <svg {...base} {...props}>
       <path d="M4 9h24v5a2.5 2.5 0 0 0 0 4v5H4v-5a2.5 2.5 0 0 0 0-4z" />
       <path d="M12 13h8M12 19h5" />
+    </svg>
+  );
+}
+
+export function MailIcon(props) {
+  // an envelope: a code or an invitation sent by email
+  return (
+    <svg {...base} {...props}>
+      <rect x="3" y="7" width="26" height="18" rx="3" />
+      <path d="M4 9l12 9 12-9" />
     </svg>
   );
 }

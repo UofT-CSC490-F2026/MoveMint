@@ -10,11 +10,11 @@ from sqlalchemy import func, select
 from data_pipeline.tests.frontend_fixtures import session_payload
 from backend.app import models, patient_api
 
-from .conftest import introduce
+from .conftest import introduce, assign, make_clinician
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 11, 23)
-RESULT = {"exerciseId": "calf_raise", "kind": "reps", "mode": "manual", "sides": [{"reps": 10}], "planIndex": 0}
+RESULT = {"exerciseId": "arm_abduction", "kind": "reps", "mode": "manual", "sides": [{"reps": 10}], "planIndex": 0}
 
 
 @pytest.fixture
@@ -26,10 +26,12 @@ def clock(monkeypatch):
 def ada(db, patient, clinician):
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id, emergency_contact_name="Dan",
                           emergency_contact_phone="416-555-0142"))
-    db.add(models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=0, target_reps=10, minutes=2,
+    db.flush()
+    assign(db, patient.id, clinician.id)
+    db.add(models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=0, target_reps=10, minutes=2,
                            start_date=TODAY - timedelta(days=3)))
     db.commit()
-    introduce(db, patient, "calf_raise", "sit_to_stand")
+    introduce(db, patient, "arm_abduction", "sit_to_stand")
     return patient
 
 
@@ -60,11 +62,13 @@ def test_discharged_patients_go_to_the_bottom_without_flags_unless_unwell(clinic
     db.add(other)
     db.flush()
     db.add(models.Patient(user_id=other.id, clinician_id=clinician.id))
+    db.flush()
+    assign(db, other.id, clinician.id)
     db.commit()
     clinician_client.post(f"/api/patients/{ada.id}/discharge", json={"reason": "Goals met"})
     listed = clinician_client.get("/api/patients").json()["patients"]
     assert [(p["firstName"], p["status"], p["reasons"]) for p in listed] == [
-        ("Zed", "active", ["no_plan"]), ("Ada", "discharged", [])]
+        ("Zed", "active", ["no_plan", "new"]), ("Ada", "discharged", [])]  # just joined: "new"
     patient_client.post("/api/alerts/unwell", json={})
     listed = clinician_client.get("/api/patients").json()["patients"]
     assert listed[0]["firstName"] == "Ada" and listed[0]["reasons"] == ["unwell"]
@@ -73,7 +77,7 @@ def test_discharged_patients_go_to_the_bottom_without_flags_unless_unwell(clinic
 
 
 def test_only_their_own_clinician(app, ada, bearer, db):
-    db.add(models.User(role="clinician", first_name="Kim", cognito_sub="sub-kim"))
+    make_clinician(db, "Kim", "sub-kim")
     db.commit()
     kim = TestClient(app, headers=bearer("sub-kim"))
     for action in ("pause", "resume", "discharge"):
@@ -83,7 +87,7 @@ def test_only_their_own_clinician(app, ada, bearer, db):
 # --------------------------------------------------------------------------------------------------- transfer
 
 def test_moving_a_patient_to_another_clinician(app, clinician_client, ada, db, bearer, clock):
-    kim = models.User(role="clinician", first_name="Kim", cognito_sub="sub-kim")
+    kim = make_clinician(db, "Kim", "sub-kim")
     db.add(kim)
     db.commit()
     colleagues = clinician_client.get("/api/clinicians").json()
@@ -113,7 +117,7 @@ def test_a_patient_downloads_everything(clinician_client, patient_client, ada, c
     assert set(data) == {"exportedAt", "account", "emergencyContact", "reminder", "plan", "results", "unwellReports",
                          "baselines", "cameraSessions", "clinicianNotes", "planChanges", "accessHistory"}
     assert data["account"]["clinician"]["firstName"] == "Lee" and data["account"]["status"] == "active"
-    assert data["results"][0]["exerciseId"] == "calf_raise"
+    assert data["results"][0]["exerciseId"] == "arm_abduction"
     assert data["unwellReports"][0]["details"]["note"] == "dizzy"
     assert data["clinicianNotes"] == [{"body": "Good progress", "createdAt": "2026-11-23T15:00:00+00:00"}]
     assert data["accessHistory"][0]["action"] == "data.exported"

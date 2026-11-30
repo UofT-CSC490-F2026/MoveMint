@@ -90,7 +90,7 @@ export default function Today() {
     <div className="flex flex-col gap-6 md:gap-10">
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <header>
-          <h1 className="text-display font-bold tracking-[-0.02em] [text-wrap:balance]">
+          <h1 className="text-[2.25rem] leading-[1.15] font-bold sm:text-display tracking-[-0.02em] [text-wrap:balance]">
             {greeting(now)}
             {name ? `, ${name}` : ""}
           </h1>
@@ -145,47 +145,61 @@ function Plan({ plan, done, open, name }) {
   const locked = plan.filter((item) => item.status === "locked");
   const allDone = open > 0 && done === open;
 
+  // "Exercise 2 of 3": where the next one sits among the ones that can be done today.
+  const position = next ? plan.slice(0, plan.indexOf(next)).filter((item) => item.status !== "locked").length + 1 : 0;
+
   return (
-    <section aria-labelledby="plan-heading" className="flex flex-col gap-8 md:gap-10">
-      <h2 id="plan-heading" className="sr-only">
-        Today’s exercises
-      </h2>
+    <div className="flex flex-col gap-10">
+      <section aria-labelledby="plan-heading" className="flex flex-col gap-6 sm:gap-8">
+        <h2 id="plan-heading" className="text-lead font-bold sm:text-title">
+          Today’s exercises
+        </h2>
+        {/* Which ones wait for the care team: said up front, under the heading, before the list. */}
+        {open > 0 && locked.length > 0 && <LockedNote items={locked} />}
+        <RouteLine plan={plan} justCompleted={justCompleted} />
+      </section>
 
-      <RouteLine plan={plan} justCompleted={justCompleted} />
-
+      <div>
       {open === 0 ? (
         <WaitingForCareTeam count={locked.length} />
       ) : allDone ? (
         <div>
-          <p className="max-w-4xl text-display font-bold tracking-[-0.02em] text-mint [text-wrap:balance]">
+          <p className="max-w-4xl text-title font-bold text-mint [text-wrap:balance] sm:text-display sm:tracking-[-0.02em]">
             Well done{name ? `, ${name}` : ""}. You finished{" "}
             {locked.length ? "everything you can do today" : "every exercise today"}.
           </p>
           <p className="mt-3 text-lead text-ink-soft">Your clinician will see today’s session.</p>
-          <Button to="/progress" variant="secondary" className="mt-8">
+          <Button to="/progress" variant="secondary" className="mt-6">
             See my progress
           </Button>
         </div>
       ) : (
         nextExercise && (
-          <div className="flex flex-col gap-3">
-            <Button to={`/session/${nextExercise.id}`} size="hero" className="w-full justify-between! text-left">
+          <section aria-labelledby="next-heading"
+            className="flex flex-col gap-4 rounded-control bg-ground-deep p-5 sm:p-8">
+            <h2 id="next-heading" className="text-lead font-bold text-mint">
+              Up next · exercise {position} of {open}
+            </h2>
+            {/* Say what to do before the button, so it reads as the thing to press. */}
+            <p className="max-w-3xl text-lead text-ink [text-wrap:pretty]">
+              When you are ready, press <strong>Start</strong>.
+            </p>
+            <Button to={`/session/${nextExercise.id}`} size="hero"
+              className="mt-1 w-full justify-between! px-6! py-4 text-left shadow-[0_6px_0_var(--color-mint-deep)] active:translate-y-1 active:shadow-[0_2px_0_var(--color-mint-deep)] sm:px-8!">
               <span className="flex items-center gap-5">
-                <Pictogram name={nextExercise.pictogram} className="size-14 shrink-0" />
+                <Pictogram name={nextExercise.pictogram} className="hidden size-14 shrink-0 sm:block" />
                 <span>Start: {nextExercise.name}</span>
               </span>
-              <ArrowIcon className="size-10 shrink-0" />
+              <ArrowIcon className="size-8 shrink-0 sm:size-10" />
             </Button>
             <p className="max-w-3xl text-body text-ink-soft">
-              {[...describePrescription(nextExercise, next), `about ${next.minutes} minutes`].join(" · ")}. We start
-              with a short safety check.
+              {describePrescription(nextExercise, next).join(" · ")}. We begin with a short safety check.
             </p>
-          </div>
+          </section>
         )
       )}
-
-      {open > 0 && locked.length > 0 && <LockedNote items={locked} />}
-    </section>
+      </div>
+    </div>
   );
 }
 
@@ -211,11 +225,11 @@ function LockedNote({ items }) {
   const names = items.map((item) => getExercise(item.exerciseId)?.name ?? item.exerciseId);
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
   return (
-    <p className="flex max-w-3xl items-start gap-3 text-body text-ink-soft [text-wrap:pretty]">
+    <p className="-mt-2 flex max-w-3xl items-start gap-3 text-body text-ink-soft [text-wrap:pretty] sm:-mt-4">
       <LockIcon className="mt-0.5 size-6 shrink-0" />
       <span>
-        {list} {names.length === 1 ? "is" : "are"} not ready yet. Your care team will show you{" "}
-        {names.length === 1 ? "it" : "them"} first, at your next visit.
+        {list} {names.length === 1 ? "is" : "are"} not ready yet. Your care team will show{" "}
+        {names.length === 1 ? "it" : "them"} to you first, at your next visit.
       </span>
     </p>
   );

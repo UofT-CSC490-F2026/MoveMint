@@ -4,6 +4,7 @@ import { MOCK_CODES, MOCK_INVITES } from "../mocks/accounts.js";
 import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "../mocks/accountStore.js";
 import { BASELINE_REPS, BIRTH_YEARS, CAMERA_EXERCISES, MOCK_ALL_DONE_TODAY, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, MOCK_REMINDERS, mockExerciseTrends, mockPatientDetail,
   mockStartingBaselines } from "../mocks/clinician.js";
+import { LEE_ID, MOCK_CLINIC, mockTeam } from "../mocks/clinic.js";
 import { mockProgress } from "../mocks/progress.js";
 import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "../mocks/today.js";
 import { getAccessToken, getIdToken, signedInEmail } from "../auth/tokens.js";
@@ -16,12 +17,16 @@ const coachingTransport = createCoachingTransport();
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 const MOCK_DELAY_MS = 300;
 
-/** An /api error: status, the backend's code (e.g. "expired", "invalid_code") and its plain message. */
+/**
+ * An /api error: status, the backend's code (e.g. "expired", "invalid_code") and its plain message.
+ * details: any other fields the backend sent to help fix the request, e.g. { patientIds } (ids only).
+ */
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, details = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -52,7 +57,8 @@ async function request(path, { method = "GET", body, headers = {}, signal } = {}
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new ApiError(response.status, data.code ?? null, data.error ?? `Request failed (${response.status})`);
+    const { error: message, code, ...details } = data;
+    const error = new ApiError(response.status, code ?? null, message ?? `Request failed (${response.status})`, details);
     if (response.status === 401) onSignedOut(error);
     throw error;
   }
@@ -217,21 +223,10 @@ export async function uploadSession(payload) {
   return request("/api/sessions", { method: "POST", ...(await recordingBody(payload)) });
 }
 
-/** Assess a temporary recording snapshot on the authenticated API, without saving a set. */
-export async function uploadReferenceSession(payload) {
-  if (USE_MOCKS) {
-    await wait(MOCK_DELAY_MS);
-    const count = payload.client?.live_rep_estimate ?? 0;
-    return { session_id: payload.session_id, baselineCheck: { usableReps: count, needed: 3, ok: count >= 3 } };
-  }
-  return request("/api/reference-sessions", { method: "POST", ...(await recordingBody(payload)) });
-}
-
-export async function prepareCoaching(exerciseId, referenceSessionId) {
+export async function prepareCoaching(exerciseId) {
   if (USE_MOCKS) return;
   return request("/api/coaching/prepare", { method: "POST",
-    body: JSON.stringify({ exercise_id: exerciseId, camera_view: "front",
-      ...(referenceSessionId ? { reference_session_id: referenceSessionId } : {}) }) });
+    body: JSON.stringify({ exercise_id: exerciseId, camera_view: "front" }) });
 }
 
 export async function streamCoaching(payload, { signal, onEvent }) {
@@ -592,7 +587,8 @@ export async function listPatients() {
         reasons: status === "active" ? detail.reasons : detail.unacknowledgedUnwell ? ["unwell"] : [],
         exercisesNeedingBaseline: detail.exercisesNeedingBaseline,
         previous7Days: previous === null ? { planned: 0, done: 0, adherence: null } : { planned: 21, done: Math.round(previous * 21), adherence: previous },
-        trend: mockTrend(p.last7Days.adherence, previous) };
+        trend: mockTrend(p.last7Days.adherence, previous),
+        myAccess: mockMyAccess(clinic, p.id), mainClinicianId: mockCareTeam(clinic, p.id).find((m) => m.isMain)?.clinicianId ?? null };
     });
   return { asOf: new Date().toISOString(), windowDays: 7, patients };
 }
@@ -702,6 +698,9 @@ export async function getPatientDetail(id, days = 28) {
   else if (saved) detail.plan.upcoming = saved.items;
   withBaselineReason(detail, clinic);
   if (status.status !== "active") detail.reasons = detail.unacknowledgedUnwell ? ["unwell"] : [];
+  detail.myAccess = mockMyAccess(clinic, id);
+  const main = mockCareTeam(clinic, id).find((m) => m.isMain);
+  detail.mainClinician = main ? { id: main.clinicianId, firstName: main.firstName } : null;
   return detail;
 }
 
@@ -971,11 +970,12 @@ export async function setPatientStatus(patientId, action, reason) {
   return saved;
 }
 
-/** The other clinicians a patient can be moved to: [{ id, firstName }]. Real: GET /api/clinicians. */
+/** The other clinicians in the clinic, to move a patient to: [{ id, firstName }]. Real: GET /api/clinicians. */
 export async function listClinicians() {
   if (!USE_MOCKS) return request("/api/clinicians");
   await wait(MOCK_DELAY_MS);
-  return [{ id: "00000000-0000-4000-8000-000000000003", firstName: "Priya" }];
+  return readTeam().members.filter((m) => m.id !== LEE_ID).map(({ id, firstName }) => ({ id, firstName }))
+    .sort((a, b) => a.firstName.localeCompare(b.firstName));
 }
 
 /** Move a patient to another clinician; the current one loses access. Real: POST /api/patients/{id}/transfer. */
@@ -1132,4 +1132,281 @@ export async function getSpeechAudio(text, { signal } = {}) {
     throw new ApiError(response.status, data.code ?? null, data.error ?? `Request failed (${response.status})`);
   }
   return response.blob();
+}
+
+// ------------------------------------------------------------------------------- clinic and care teams
+//
+// Mock mode: one demo clinic (mocks/clinic.js). Lee is its head and every mock patient's main clinician.
+// Someone who accepts an invitation gets a profile with clinicRole, the role they were invited as.
+
+const MOCK_TEAM_KEY = "movemint.mock.team";
+
+function readTeam() {
+  try {
+    const saved = sessionStorage.getItem(MOCK_TEAM_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch {
+    // fall through
+  }
+  return mockTeam();
+}
+
+function writeTeam(data) {
+  try {
+    sessionStorage.setItem(MOCK_TEAM_KEY, JSON.stringify(data));
+  } catch {
+    // memory only
+  }
+}
+
+function mockCareTeam(clinic, patientId) {
+  return clinic.careTeams?.[patientId] ?? [{ clinicianId: LEE_ID, firstName: "Lee", access: "full", isMain: true,
+    addedAt: null }];
+}
+
+/** What Lee (the mock clinician) may do for a patient, as the backend's myAccess. */
+function mockMyAccess(clinic, patientId) {
+  return mockCareTeam(clinic, patientId).find((m) => m.clinicianId === LEE_ID)?.access ?? "head";
+}
+
+async function mockClinician() {
+  const { sub, data } = await mockSignedInProfile();
+  const profile = data.profiles[sub];
+  if (!profile || profile.role !== "clinician") throw new ApiError(403, "wrong_role", "Only clinicians can do this.");
+  if (profile.clinicRemoved) throw new ApiError(403, "no_clinic", "You're no longer part of a clinic.");
+  return { ...profile, clinicRole: profile.clinicRole ?? "head" };
+}
+
+async function mockHead() {
+  const me = await mockClinician();
+  if (me.clinicRole !== "head") throw new ApiError(403, "not_head", "Only a head of the clinic can do this.");
+  return me;
+}
+
+const NOT_FOUND = () => new ApiError(404, "not_found", "No such clinician in this clinic.");
+
+/** The clinic and the signed-in clinician's role in it: { id, name, myRole }. ApiError no_clinic when they have
+ * none (removed). Real: GET /api/clinic. */
+export async function getMyClinic() {
+  if (!USE_MOCKS) return request("/api/clinic");
+  const me = await mockClinician();
+  return { ...MOCK_CLINIC, myRole: me.clinicRole };
+}
+
+/** Heads: everyone in the clinic, heads first: [{ id, firstName, role, joinedAt, mainPatients, totalPatients }].
+ * Real: GET /api/clinic/members. */
+export async function listClinicMembers() {
+  if (!USE_MOCKS) return request("/api/clinic/members");
+  await mockHead();
+  const clinic = readClinic();
+  const teams = MOCK_PATIENTS.filter((p) => !(clinic.transferred ?? []).includes(p.id)).map((p) => mockCareTeam(clinic, p.id));
+  return readTeam().members.map((m) => {
+    const mine = teams.flatMap((t) => t.filter((x) => x.clinicianId === m.id));
+    return { ...m, mainPatients: mine.filter((x) => x.isMain).length, totalPatients: mine.length };
+  }).sort((a, b) => (a.role === "head" ? 0 : 1) - (b.role === "head" ? 0 : 1) || a.firstName.localeCompare(b.firstName));
+}
+
+/** Heads: make someone a head or a clinician. ApiError last_head. Real: PATCH /api/clinic/members/{id}. */
+export async function changeMemberRole(userId, role) {
+  if (!USE_MOCKS) return request(`/api/clinic/members/${encodeURIComponent(userId)}`, { method: "PATCH", body: { role } });
+  await mockHead();
+  const team = readTeam();
+  const member = team.members.find((m) => m.id === userId);
+  if (!member) throw NOT_FOUND();
+  if (member.role === "head" && role !== "head" && team.members.filter((m) => m.role === "head").length === 1) {
+    throw new ApiError(409, "last_head", "A clinic needs at least one head. Make someone else a head first.");
+  }
+  member.role = role;
+  writeTeam(team);
+  return { id: userId, role };
+}
+
+/**
+ * Heads: take someone out of the clinic. reassign: { patientId: newMainClinicianId } for every patient they're
+ * main clinician for (ApiError reassign_needed with details.patientIds otherwise). Their unused codes expire
+ * and the invitations they sent are cancelled. Real: POST /api/clinic/members/{id}/remove.
+ */
+export async function removeClinicMember(userId, reassign = {}) {
+  if (!USE_MOCKS) {
+    return request(`/api/clinic/members/${encodeURIComponent(userId)}/remove`, { method: "POST", body: { reassign } });
+  }
+  await mockHead();
+  const team = readTeam();
+  const member = team.members.find((m) => m.id === userId);
+  if (!member) throw NOT_FOUND();
+  if (member.role === "head" && team.members.filter((m) => m.role === "head").length === 1) {
+    throw new ApiError(409, "last_head", "A clinic needs at least one head. Make someone else a head first.");
+  }
+  const clinic = readClinic();
+  const theirs = MOCK_PATIENTS.filter((p) => mockCareTeam(clinic, p.id).some((m) => m.clinicianId === userId && m.isMain))
+    .map((p) => p.id);
+  const missing = theirs.filter((id) => !reassign[id]);
+  if (missing.length) {
+    throw new ApiError(400, "reassign_needed", "Choose a new main clinician for each of their patients.",
+      { patientIds: missing });
+  }
+  clinic.careTeams = clinic.careTeams ?? {};
+  for (const p of MOCK_PATIENTS) {
+    const current = mockCareTeam(clinic, p.id);
+    if (!current.some((m) => m.clinicianId === userId)) continue;
+    let next = current.filter((m) => m.clinicianId !== userId);
+    const newMain = reassign[p.id];
+    if (newMain) {
+      const person = team.members.find((m) => m.id === newMain);
+      next = [{ clinicianId: newMain, firstName: person.firstName, access: "full", isMain: true, addedAt: new Date().toISOString() },
+        ...next.filter((m) => m.clinicianId !== newMain)];
+    }
+    clinic.careTeams[p.id] = next;
+  }
+  writeClinic(clinic);
+  const invitesCancelled = team.invites.filter((i) => i.invitedBy?.id === userId && i.status === "open").length;
+  team.invites = team.invites.map((i) => (i.invitedBy?.id === userId && i.status === "open" ? { ...i, status: "cancelled" } : i))
+    .filter((i) => i.status !== "cancelled");
+  team.members = team.members.filter((m) => m.id !== userId);
+  writeTeam(team);
+  return { id: userId, removedAt: new Date().toISOString(), patientsReassigned: theirs.length, codesExpired: 0, invitesCancelled };
+}
+
+const maskInvite = (invite) => ({ ...invite, email: invite.email ? maskEmail(invite.email) : null });
+
+/** Heads: invitations not yet accepted or cancelled, newest first. Real: GET /api/clinic/invites. */
+export async function listClinicianInvites() {
+  if (!USE_MOCKS) return request("/api/clinic/invites");
+  await mockHead();
+  return readTeam().invites.filter((i) => i.status === "open" || i.status === "expired").map(maskInvite);
+}
+
+/** Heads: invite someone by email ({ firstName, email, role: "clinician" | "head" }). ApiError invalid_email,
+ * invite_open, patient_invite_open or already_member. Real: POST /api/clinic/invites. */
+export async function inviteClinician({ firstName, email, role = "clinician" }) {
+  if (!USE_MOCKS) return request("/api/clinic/invites", { method: "POST", body: { firstName, email, role } });
+  const me = await mockHead();
+  const address = email.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
+    throw new ApiError(422, "invalid_email", "That doesn't look like an email address. Check it and try again.");
+  }
+  const team = readTeam();
+  if (team.invites.some((i) => i.email === address && i.status === "open")) {
+    throw new ApiError(409, "invite_open", "This address already has an open invitation.");
+  }
+  const now = new Date();
+  const invite = { id: crypto.randomUUID(), firstName: firstName.trim(), role, status: "open", email: address,
+    invitedBy: { id: me.id, firstName: me.first_name }, createdAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 7 * 864e5).toISOString(), sentAt: now.toISOString(), sends: 1, delivery: "sent" };
+  team.invites = [invite, ...team.invites];
+  writeTeam(team);
+  return maskInvite(invite);
+}
+
+/** Heads: email it again (at most 5 sends). Real: POST /api/clinic/invites/{id}/resend. */
+export async function resendClinicianInvite(id) {
+  if (!USE_MOCKS) return request(`/api/clinic/invites/${encodeURIComponent(id)}/resend`, { method: "POST" });
+  await mockHead();
+  const team = readTeam();
+  const invite = team.invites.find((i) => i.id === id);
+  if (!invite) throw new ApiError(404, "not_found", "No such invitation.");
+  if (invite.sends >= 5) {
+    throw new ApiError(429, "too_many_sends", "This invitation has been sent 5 times. Check the address, or cancel it and send a new one.");
+  }
+  Object.assign(invite, { sends: invite.sends + 1, sentAt: new Date().toISOString(), delivery: "sent" });
+  writeTeam(team);
+  return maskInvite(invite);
+}
+
+/** Heads: cancel an invitation; its address is forgotten. Real: DELETE /api/clinic/invites/{id}. */
+export async function cancelClinicianInvite(id) {
+  if (!USE_MOCKS) return request(`/api/clinic/invites/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await mockHead();
+  const team = readTeam();
+  const invite = team.invites.find((i) => i.id === id);
+  if (!invite) throw new ApiError(404, "not_found", "No such invitation.");
+  team.invites = team.invites.filter((i) => i.id !== id);
+  writeTeam(team);
+  return { ...invite, status: "cancelled", email: null };
+}
+
+/**
+ * Someone signed in without a MoveMint account: the clinician invitation for their verified email, or null.
+ * { id, clinicName, invitedByFirstName (null when MoveMint sent it), role, firstName, status: "open" | "expired",
+ * expiresAt }. Real: GET /api/me/clinician-invite (with the ID token, for the email).
+ */
+export async function getMyClinicianInvite() {
+  if (!USE_MOCKS) return request("/api/me/clinician-invite", { headers: await idTokenHeader() });
+  const { sub, data } = await mockSignedInProfile();
+  if (data.profiles[sub]) return null;
+  const invite = readTeam().invites.find((i) => i.email && i.email === signedInEmail());
+  if (!invite) return null;
+  return { id: invite.id, clinicName: MOCK_CLINIC.name, invitedByFirstName: invite.invitedBy?.firstName ?? null,
+    role: invite.role, firstName: invite.firstName, status: new Date(invite.expiresAt) <= new Date() ? "expired" : invite.status,
+    expiresAt: invite.expiresAt };
+}
+
+/** Accept it: become a clinician in that clinic. Resolves like getMe(). ApiError no_invite, invite_expired or
+ * use_work_email. Real: POST /api/me/clinician-invite/accept. */
+export async function acceptClinicianInvite() {
+  if (!USE_MOCKS) return request("/api/me/clinician-invite/accept", { method: "POST", headers: await idTokenHeader() });
+  const { sub, data } = await mockSignedInProfile();
+  const team = readTeam();
+  const invite = team.invites.find((i) => i.email && i.email === signedInEmail());
+  if (!invite) throw new ApiError(404, "no_invite", "There's no invitation for this email address.");
+  if (data.profiles[sub]) {
+    throw new ApiError(409, "use_work_email", "This email address already has a MoveMint account. Use your work email to join the clinic.");
+  }
+  const profile = { id: crypto.randomUUID(), role: "clinician", first_name: invite.firstName, clinicRole: invite.role };
+  data.profiles[sub] = profile;
+  saveMockAccounts(data);
+  team.invites = team.invites.filter((i) => i.id !== invite.id);
+  team.members = [...team.members, { id: profile.id, firstName: invite.firstName, role: invite.role, joinedAt: new Date().toISOString() }];
+  writeTeam(team);
+  return profile;
+}
+
+/** The patient's care team, main clinician first: [{ clinicianId, firstName, access, isMain, addedAt }].
+ * Real: GET /api/patients/{id}/care-team. */
+export async function getCareTeam(patientId) {
+  if (!USE_MOCKS) return request(`${patientPath(patientId)}/care-team`);
+  await mockClinician();
+  return mockCareTeam(readClinic(), patientId);
+}
+
+/**
+ * Heads: the whole care team, [{ clinicianId, access: "full" | "view", isMain }], exactly one main clinician with
+ * full access. Resolves like getCareTeam. Real: PUT /api/patients/{id}/care-team.
+ */
+export async function setCareTeam(patientId, members) {
+  if (!USE_MOCKS) return request(`${patientPath(patientId)}/care-team`, { method: "PUT", body: members });
+  await mockHead();
+  const mains = members.filter((m) => m.isMain);
+  if (mains.length !== 1) throw new ApiError(400, "one_main_needed", "Choose exactly one main clinician.");
+  if (mains[0].access !== "full") throw new ApiError(400, "main_needs_full_access", "The main clinician needs full access.");
+  const names = Object.fromEntries(readTeam().members.map((m) => [m.id, m.firstName]));
+  const clinic = readClinic();
+  const before = Object.fromEntries(mockCareTeam(clinic, patientId).map((m) => [m.clinicianId, m.addedAt]));
+  const next = members.map((m) => ({ clinicianId: m.clinicianId, firstName: names[m.clinicianId], access: m.access,
+    isMain: Boolean(m.isMain), addedAt: before[m.clinicianId] ?? new Date().toISOString() }))
+    .sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.firstName.localeCompare(b.firstName));
+  clinic.careTeams = { ...(clinic.careTeams ?? {}), [patientId]: next };
+  writeClinic(clinic);
+  return next;
+}
+
+/** Heads: add themselves with full access, so they can change the patient's care. Real: POST .../care-team/me. */
+export async function joinCareTeam(patientId) {
+  if (!USE_MOCKS) return request(`${patientPath(patientId)}/care-team/me`, { method: "POST" });
+  const me = await mockHead();
+  const clinic = readClinic();
+  const current = mockCareTeam(clinic, patientId).filter((m) => m.clinicianId !== me.id);
+  const next = [...current, { clinicianId: me.id, firstName: me.first_name, access: "full", isMain: false,
+    addedAt: new Date().toISOString() }];
+  clinic.careTeams = { ...(clinic.careTeams ?? {}), [patientId]: next };
+  writeClinic(clinic);
+  return next;
+}
+
+/** Patients: who looks after them, by first name, main clinician first: [{ firstName, isMain }].
+ * Real: GET /api/me/care-team. */
+export async function getMyCareTeam() {
+  if (!USE_MOCKS) return request("/api/me/care-team");
+  await mockSignedInProfile();
+  return [{ firstName: "Lee", isMain: true }];
 }

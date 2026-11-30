@@ -30,7 +30,7 @@ describe("finding Settings", () => {
     await show("/", "mock-margaret");
     await h1(/Margaret/);
     const nav = screen.getAllByRole("navigation", { name: "Main" })[0];
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Today", "My Progress", "Settings", "Help"]);
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Today", "Progress", "Settings", "Help"]);
   });
 
   it("patients: Help keeps the unwell advice and points to Settings", async () => {
@@ -38,7 +38,8 @@ describe("finding Settings", () => {
     await show("/help", "mock-margaret");
     await h1("Help");
     expect(screen.queryByRole("region", { name: "Daily reminder" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    // The header has its own Sign out; Help itself has none (account choices live in Settings).
+    expect(within(screen.getByRole("main")).queryByRole("button", { name: "Sign out" })).toBeNull();
     await user.click(screen.getByRole("link", { name: "Go to Settings" }));
     await h1("Settings");
     for (const name of ["Daily reminder", "Your time zone", "Your email", "Your information", "Sign out"]) {
@@ -58,6 +59,19 @@ describe("finding Settings", () => {
     for (const name of ["Your password", "Your sign-in app"]) expect(screen.queryByRole("region", { name })).toBeNull();
   });
 
+  it("clinicians: Help is about their job, not the patient advice", async () => {
+    const { container } = await show("/help", "mock-lee");
+    await h1("Help");
+    expect(await region("When a patient reports feeling unwell")).toBeInTheDocument();
+    for (const name of ["1. Add a patient", "3. Introduce each exercise in clinic", "4. Check who needs follow-up"]) {
+      expect(screen.getByRole("region", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("region", { name: "If you feel unwell" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Go to Referral codes" })).toHaveAttribute("href", "/clinician/codes");
+    expect(screen.getByRole("link", { name: "Back to Patients" })).toBeInTheDocument();
+    await noAxeProblems(container);
+  });
+
   it("old Help links still work", async () => {
     await show("/help/history", "mock-margaret");
     expect(await h1("Who has seen your information")).toBeInTheDocument();
@@ -74,7 +88,7 @@ describe("Settings groups", () => {
   it("patients: groups in order, listed on the page, with the emergency contact under Safety", async () => {
     await show("/settings", "mock-margaret");
     await h1("Settings");
-    const groups = ["Your exercises", "Safety", "How MoveMint looks", "About you", "Privacy", "Sign out"];
+    const groups = ["How MoveMint looks", "About you", "Safety", "Your exercises", "Your care team", "Privacy", "Sign out"];
     const contents = screen.getByRole("navigation", { name: "On this page" });
     expect(within(contents).getAllByRole("link").map((l) => l.textContent)).toEqual(groups);
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent).slice(1)).toEqual(groups);
@@ -90,11 +104,11 @@ describe("Settings groups", () => {
     await show("/settings", "mock-margaret");
     await h1("Settings");
     const contents = screen.getByRole("navigation", { name: "On this page" });
-    expect(within(contents).getByRole("link", { name: "Your exercises" })).toHaveAttribute("aria-current", "location");
+    expect(within(contents).getByRole("link", { name: "How MoveMint looks" })).toHaveAttribute("aria-current", "location");
     await user.click(within(contents).getByRole("link", { name: "About you" }));
     expect(screen.getByRole("heading", { level: 2, name: "About you" })).toHaveFocus();
     expect(within(contents).getByRole("link", { name: "About you" })).toHaveAttribute("aria-current", "location");
-    expect(within(contents).getByRole("link", { name: "Your exercises" })).not.toHaveAttribute("aria-current");
+    expect(within(contents).getByRole("link", { name: "How MoveMint looks" })).not.toHaveAttribute("aria-current");
     await user.click(within(await region("About you")).getByRole("link", { name: "Back to the top" }));
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toHaveFocus();
   });

@@ -18,14 +18,14 @@ describe("patient list", () => {
   it("most urgent first, flags in words, search and sort", async () => {
     const user = userEvent.setup();
     await start("/");
-    await h1("Patients");
+    await h1("Your Patients");
     await screen.findByRole("table", {}, T);
     expect(rowNames()).toEqual(["Margaret", "Ruth", "Harold", "Priya", "Walter", "Joan"]);
     expect(screen.getByRole("row", { name: /Ruth/ })).toHaveTextContent("Needs first session");
     const margaret = screen.getByRole("row", { name: /Margaret/ });
     expect(margaret).toHaveTextContent("Felt unwell");
     expect(screen.getByRole("row", { name: /Harold/ })).toHaveTextContent("No activity");
-    expect(screen.getByRole("row", { name: /Joan/ })).toHaveTextContent("None");
+    expect(screen.getByRole("row", { name: /Joan/ })).toHaveTextContent("On track");
     expect(screen.getByRole("row", { name: /Priya/ })).toHaveTextContent("5 of 14");
     await user.click(screen.getByRole("button", { name: /^Patient/ }));
     expect(rowNames()).toEqual(["Harold", "Joan", "Margaret", "Priya", "Ruth", "Walter"]);
@@ -79,7 +79,7 @@ describe("patient detail and plan", () => {
     const dayTable = within(screen.getByText("Show as table").closest("details")).getByRole("table");
     expect(within(dayTable).getAllByRole("row")).toHaveLength(29);
     expect(screen.getAllByText("Patient tapped")).toHaveLength(2);
-    expect(screen.getByText(/left 10 s, right 6 s/)).toBeInTheDocument();
+    expect(screen.getByText(/left 10, right 6 reps/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "416-555-0142" })).toBeInTheDocument();
   });
 
@@ -93,7 +93,7 @@ describe("patient detail and plan", () => {
     expect(targets).toHaveLength(3);
     await user.clear(targets[0]);
     await user.type(targets[0], "15");
-    await user.click(screen.getByRole("button", { name: "Move One leg stand up" }));
+    await user.click(screen.getByRole("button", { name: "Move Side leg raises up" }));
     await user.click(screen.getByRole("button", { name: "Remove Sit to stand" }));
     await user.click(screen.getByRole("button", { name: "Add an exercise" }));
     await user.selectOptions(screen.getAllByLabelText("Exercise").at(-1), "sit_to_stand");
@@ -106,16 +106,16 @@ describe("patient detail and plan", () => {
     await user.type(added, "8");
     const preview = screen.getByRole("region", { name: /What Margaret will see/ });
     expect(within(preview).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "Calf raises · 15 times · Standing, holding a support · about 2 minutes",
-      "One leg stand · 10 seconds each side · Standing, holding a support · about 2 minutes",
+      "Arm raises to the side · 15 times each side · Sitting down · about 2 minutes",
+      "Side leg raises · 10 times each side · Standing, holding a support · about 2 minutes",
       "Sit to stand · 8 times · about 2 minutes",
     ]);
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     await h1("Margaret");
     expect(screen.getByRole("status")).toHaveTextContent("Plan saved. It starts today.");
     const plan = within(screen.getByRole("region", { name: /Plan for today/ })).getAllByRole("table")[0];
-    expect(within(plan).getAllByRole("row").slice(1).map((r) => r.cells[1].textContent)).toEqual(["Calf raises", "One leg stand", "Sit to stand"]);
-    expect(plan).toHaveTextContent("15 times");
+    expect(within(plan).getAllByRole("row").slice(1).map((r) => r.cells[1].textContent)).toEqual(["Arm raises to the side", "Side leg raises", "Sit to stand"]);
+    expect(plan).toHaveTextContent("15 times each side");
   });
 
   it("unknown patient says so", async () => {
@@ -158,7 +158,7 @@ describe("real endpoints", () => {
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
     const calls = [];
     const detail = { patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
-      reasons: [], emergencyContact: null, plan: { today: "2026-11-23", current: [{ id: 5, exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2, order: 0, startDate: "2026-11-01", endDate: null }], upcoming: [] },
+      reasons: [], emergencyContact: null, plan: { today: "2026-11-23", current: [{ id: 5, exerciseId: "arm_abduction", target: { reps: 10 }, minutes: 2, order: 0, startDate: "2026-11-01", endDate: null }], upcoming: [] },
       progress: { from: "2026-11-17", to: "2026-11-23", timezone: "America/Toronto", days: [], totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 }, byExercise: [], lastActivityAt: null },
       recentResults: [], unwellReports: [] };
     const routes = {
@@ -183,7 +183,7 @@ describe("real endpoints", () => {
     await h1("Ada");
     const put = calls.find((c) => c.key === "PUT /api/patients/p1/plan");
     expect(put.auth).toBe("Bearer tok");
-    expect(put.body).toEqual({ startDate: "2026-11-23", items: [{ exerciseId: "calf_raise", target: { reps: 12 }, minutes: 2,
+    expect(put.body).toEqual({ startDate: "2026-11-23", items: [{ exerciseId: "arm_abduction", target: { reps: 12 }, minutes: 2,
       sets: 1, side: null, position: null, load: null, restSeconds: null, daysOfWeek: null }] });
   });
 });
@@ -206,7 +206,7 @@ describe("acknowledging unwell reports", () => {
     await screen.findByRole("table", {}, T);
     const row = screen.getByRole("row", { name: /Margaret/ });
     expect(row).not.toHaveTextContent("Felt unwell");
-    expect(row).toHaveTextContent("None");
+    expect(row).toHaveTextContent("On track");
   });
 
   it.each(["unwell", "possible_fall"])("real: acknowledges %s and clears its flag", async (reason) => {
@@ -278,7 +278,7 @@ describe("notes and plan history", () => {
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     await h1("Margaret");
     await user.click(screen.getByText("Plan history (1)"));
-    const entry = screen.getByText("Calf raises: 10 times · Standing, holding a support · Every day, 2 min · One leg stand: 10 seconds each side · Standing, holding a support · Every day, 2 min");
+    const entry = screen.getByText("Arm raises to the side: 10 times each side · Sitting down · Every day, 2 min · Side leg raises: 10 times each side · Standing, holding a support · Every day, 2 min");
     expect(entry.closest("li")).toHaveTextContent(/Lee · from/);
   });
 

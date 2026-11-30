@@ -16,12 +16,13 @@ describe("exercise registry", () => {
     for (const [path, data] of exerciseFiles) expect(path.split("/").at(-1)).toBe(`${data.id}.json`);
   });
 
-  it("gives screens the same exercises as before the registry", () => {
+  it("gives screens what each exercise file says", () => {
     expect(getExercise("sit_to_stand")).toMatchObject({ name: "Sit to stand", kind: "reps", perSide: false,
       tracking: "live", pictogram: "sit_to_stand", defaultTarget: { reps: 10 } });
-    expect(getExercise("calf_raise")).toMatchObject({ name: "Calf raises", kind: "reps", perSide: false, tracking: "manual" });
-    expect(getExercise("one_leg_stand")).toMatchObject({ name: "One leg stand", kind: "hold", perSide: true, tracking: "manual" });
-    expect(describeTarget(getExercise("one_leg_stand"), { seconds: 10 })).toBe("10 seconds each side");
+    expect(getExercise("arm_abduction")).toMatchObject({ name: "Arm raises to the side", kind: "reps", perSide: true, tracking: "manual" });
+    expect(getExercise("side_leg_raise")).toMatchObject({ name: "Side leg raises", kind: "reps", perSide: true, tracking: "manual" });
+    expect(describeTarget(getExercise("side_leg_raise"), { reps: 10 })).toBe("10 times each side");
+    expect(describeTarget({ kind: "hold", perSide: true }, { seconds: 10 })).toBe("10 seconds each side");
     expect(getExercise("no_such_exercise")).toBeNull();
   });
 

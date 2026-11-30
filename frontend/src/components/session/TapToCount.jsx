@@ -3,7 +3,7 @@ import Button from "../Button.jsx";
 import SessionBar from "./SessionBar.jsx";
 import SoundToggle from "./SoundToggle.jsx";
 import { useFullScreenLayout } from "../AppShell.jsx";
-import { ArrowIcon, MinusIcon, PlayIcon, PlusIcon, StopIcon } from "../Icons.jsx";
+import { AlertIcon, ArrowIcon, ChairIcon, CheckIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, StopIcon } from "../Icons.jsx";
 import { speak, stopSpeaking } from "../../lib/speech.js";
 import { CARRY_ON, FOOT_DOWN, HOLD, HOLD_DONE, HOLD_DONE_LAST, PAUSED, instructionsLine, repCue } from "../../lib/spokenLines.js";
 
@@ -337,16 +337,43 @@ function HoldPanel({ exercise, target, side, result, onChange, isLast, nextLabel
 export function Paused({ kind, onCarryOn }) {
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
+  const tips = [
+    { Icon: ChairIcon, title: "Rest", text: "Sit down if you need to. There is no rush." },
+    kind === "hold"
+      ? { Icon: ArrowIcon, title: "A fresh start", text: "When you carry on, this side starts again." }
+      : { Icon: CheckIcon, title: "Your count is kept", text: "Nothing is lost while you rest." },
+    { Icon: AlertIcon, title: "Not feeling well?", text: "Press “I feel unwell” at the top of the screen." },
+  ];
   return (
-    <div className="flex flex-1 flex-col justify-center gap-6">
-      <p aria-live="polite" className="text-display font-bold tracking-[-0.02em]">
-        Paused
-      </p>
-      <p className="max-w-2xl text-lead text-ink-soft [text-wrap:pretty]">
-        Take your time. Sit down if you need to.{" "}
-        {kind === "hold" ? "When you carry on, this side starts again." : "Your count is kept."}
-      </p>
-      <Button ref={ref} size="hero" onClick={onCarryOn} className="justify-start! self-start sm:min-w-[24rem]">
+    // Fills the space under the session bar: a calm panel with what to do now, and one big way back.
+    <div className="flex min-h-0 flex-1 flex-col gap-6 rounded-control bg-ground-deep p-6 sm:p-10">
+      <div className="flex flex-1 flex-col justify-center gap-8">
+        <header className="flex flex-wrap items-center gap-x-6 gap-y-4">
+          <span aria-hidden="true" className="grid size-24 shrink-0 place-items-center rounded-full bg-mint-pale text-mint sm:size-28">
+            <PauseIcon className="size-12 sm:size-14" />
+          </span>
+          <div>
+            <p aria-live="polite" className="text-signage font-bold tracking-[-0.03em]">
+              Paused
+            </p>
+            <p className="mt-2 text-lead text-ink-soft [text-wrap:pretty]">Take your time. Carry on when you feel ready.</p>
+          </div>
+        </header>
+
+        <ul className="grid gap-4 md:grid-cols-3">
+          {tips.map(({ Icon, title, text }) => (
+            <li key={title} className="flex items-start gap-4 rounded-control border-4 border-ink/15 bg-ground p-5">
+              <Icon aria-hidden="true" className="size-10 shrink-0 text-mint" />
+              <div>
+                <p className="text-lead font-bold">{title}</p>
+                <p className="mt-1 text-body text-ink-soft [text-wrap:pretty]">{text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <Button ref={ref} size="hero" onClick={onCarryOn} className="w-full">
         <PlayIcon className="size-9 shrink-0" />
         <span>Carry on</span>
       </Button>
@@ -358,21 +385,50 @@ export function ConfirmStop({ onStop, onKeepGoing }) {
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
   return (
-    <div role="alertdialog" aria-labelledby="stop-title" aria-describedby="stop-text" className="flex flex-1 flex-col justify-center gap-6">
-      <p id="stop-title" className="text-display font-bold tracking-[-0.02em]">
-        Stop this exercise?
-      </p>
-      <p id="stop-text" className="max-w-2xl text-lead text-ink-soft [text-wrap:pretty]">
-        What you have done so far is saved.
-      </p>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <Button ref={ref} variant="secondary" size="hero" onClick={onKeepGoing} className="sm:min-w-[20rem]">
-          Keep going
-        </Button>
-        <Button variant="danger" size="hero" onClick={onStop} className="sm:min-w-[20rem]">
-          <StopIcon className="size-8" />
-          Yes, stop
-        </Button>
+    // Same calm panel as Paused: the question, what each answer means, and two equal-sized choices.
+    <div
+      role="alertdialog"
+      aria-labelledby="stop-title"
+      aria-describedby="stop-text"
+      className="flex min-h-0 flex-1 flex-col gap-6 rounded-control bg-ground-deep p-6 sm:p-10"
+    >
+      <div className="flex flex-1 flex-col justify-center gap-8">
+        <header className="flex flex-wrap items-center gap-x-6 gap-y-4">
+          <span aria-hidden="true" className="grid size-24 shrink-0 place-items-center rounded-full bg-ground text-vermilion sm:size-28">
+            <StopIcon className="size-12 sm:size-14" />
+          </span>
+          <div>
+            <p id="stop-title" className="text-signage font-bold tracking-[-0.03em]">
+              Stop this exercise?
+            </p>
+            <p id="stop-text" className="mt-2 text-lead text-ink-soft [text-wrap:pretty]">
+              What you have done so far is saved.
+            </p>
+          </div>
+        </header>
+
+      </div>
+
+      {/* Each choice once: the button, with one line under it saying what happens. */}
+      <div className="grid gap-6 sm:grid-cols-2">
+        <div className="flex flex-col gap-3">
+          <Button ref={ref} variant="secondary" size="hero" onClick={onKeepGoing} aria-describedby="keep-going-text" className="w-full">
+            <PlayIcon className="size-9 shrink-0" />
+            Keep going
+          </Button>
+          <p id="keep-going-text" className="text-body text-ink-soft [text-wrap:pretty]">
+            Go back to where you left off.
+          </p>
+        </div>
+        <div className="flex flex-col gap-3">
+          <Button variant="danger" size="hero" onClick={onStop} aria-describedby="yes-stop-text" className="w-full">
+            <StopIcon className="size-8" />
+            Yes, stop
+          </Button>
+          <p id="yes-stop-text" className="text-body text-ink-soft [text-wrap:pretty]">
+            See a summary of what you did.
+          </p>
+        </div>
       </div>
     </div>
   );

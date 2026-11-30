@@ -51,7 +51,7 @@ describe("first session in clinic", () => {
     expect(screen.getAllByText("Needs first session").length).toBeGreaterThan(0);
     expect(section()).toHaveTextContent("Ruth can’t do 3 exercises at home until you’ve introduced them in clinic.");
     const rows = within(section()).getAllByRole("listitem");
-    expect(rows.map((r) => r.querySelector("p").textContent)).toEqual(["Calf raises", "Sit to stand", "One leg stand"]);
+    expect(rows.map((r) => r.querySelector("p").textContent)).toEqual(["Arm raises to the side", "Sit to stand", "Side leg raises"]);
     // Camera exercises are recorded; the others are done together.
     expect(within(rows[1]).getByRole("link", { name: "Record baseline" })).toHaveAttribute(
       "href", `/clinician/patients/${RUTH}/baseline/sit_to_stand`);
@@ -130,7 +130,7 @@ describe("recording a baseline", () => {
   });
 
   it("an exercise the camera can't count can't be recorded", async () => {
-    await start(`/clinician/patients/${RUTH}/baseline/calf_raise`);
+    await start(`/clinician/patients/${RUTH}/baseline/arm_abduction`);
     expect(await h1("The camera can’t record this exercise")).toBeInTheDocument();
   });
 });

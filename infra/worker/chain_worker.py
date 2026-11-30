@@ -44,8 +44,10 @@ def requested_inputs(chain, dataset):
     """What the chain asks this stage to be built from, in comparable form."""
     stage = chain[dataset]
     if dataset == "gold":
+        synthetic = stage.get("synthetic")
         return {"silver_runs": stage["silver_runs"], "previous_gold": stage["previous_gold"],
-                "split_seed": stage["split_seed"], "n_test_participants": stage["n_test"]}
+                "split_seed": stage["split_seed"], "n_test_participants": stage["n_test"], "synthetic": synthetic,
+                "youtube_manifest": stage["youtube_manifest"]["sha256"] if synthetic is not None else None}
     return {"gold_run": chain["gold"]["run_id"], "recipe": stage["recipe"], "exercise_id": stage["exercise_id"],
             "baseline_run": stage["baseline_run"], "gate_tolerance": stage["gate_tolerance"],
             "youtube_manifest": stage["youtube_manifest"]["sha256"]}
@@ -56,11 +58,12 @@ def built_inputs(manifest, dataset):
     def run_id(reference):
         return reference and reference["run_id"]
 
+    files = {entry["path"]: entry["sha256"] for entry in manifest.get("files", [])}
     if dataset == "gold":
         return {"silver_runs": [run_id(reference) for reference in manifest["silver_runs"]],
                 "previous_gold": run_id(manifest.get("previous_gold")),
-                "split_seed": manifest["split_seed"], "n_test_participants": manifest["n_test_participants"]}
-    files = {entry["path"]: entry["sha256"] for entry in manifest["files"]}
+                "split_seed": manifest["split_seed"], "n_test_participants": manifest["n_test_participants"],
+                "synthetic": manifest.get("synthetic"), "youtube_manifest": files.get("youtube_manifest.json")}
     return {"gold_run": run_id(manifest["gold_run"]), "recipe": manifest["recipe"],
             "exercise_id": manifest["exercise_id"], "baseline_run": run_id(manifest.get("baseline_run")),
             "gate_tolerance": manifest["gate_tolerance"], "youtube_manifest": files.get("youtube_manifest.json")}
@@ -79,13 +82,16 @@ def stage_request(s3, storage, chain, dataset):
         return None
     if found is not None:
         raise ValueError(f"{stage['run_id']} is an accepted {found} run, not {dataset}")
-    if dataset == "gold":
-        return prepare_gold(s3, storage, stage["run_id"], stage["silver_runs"], stage["previous_gold"],
-                            stage["split_seed"], stage["n_test"])
     with tempfile.TemporaryDirectory(prefix="movemint-chain-") as directory:
         manifest = Path(directory) / "youtube_manifest.json"
-        entry = stage["youtube_manifest"]
-        download_pinned(s3, *split_uri(entry["uri"]), entry, manifest)
+        entry = stage.get("youtube_manifest")
+        if entry is not None:
+            download_pinned(s3, *split_uri(entry["uri"]), entry, manifest)
+        if dataset == "gold":
+            synthetic = stage.get("synthetic")
+            return prepare_gold(s3, storage, stage["run_id"], stage["silver_runs"], stage["previous_gold"],
+                                stage["split_seed"], stage["n_test"], synthetic=synthetic,
+                                youtube_manifest=manifest if synthetic is not None else None)
         return prepare_training(s3, storage, stage["run_id"], chain["gold"]["run_id"], stage["recipe"],
                                 baseline_run_id=stage["baseline_run"], exercise_id=stage["exercise_id"],
                                 youtube_manifest=manifest, gate_tolerance=stage["gate_tolerance"])

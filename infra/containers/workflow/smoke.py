@@ -17,6 +17,7 @@ from infra.worker import chain_worker, frontend_worker, gold_worker, kinecal_wor
 from infra.worker import exercise_worker, exercise_gold_worker
 from data_pipeline.adapters.youtube_pose import pose_detector
 from data_pipeline.youtube_pose import DEFAULT_MODEL
+from infra.worker import rehab24_worker
 
 
 training_worker.default_recipe()  # imports form_analysis, which training loads lazily
@@ -30,6 +31,6 @@ print(json.dumps({"av": av.__version__, "mediapipe": mediapipe.__version__,
                   "pyarrow": pyarrow.__version__, "scipy": scipy.__version__,
                   "sklearn": sklearn.__version__,
                   "stages": [m.__name__ for m in (gold_worker, frontend_worker, kinecal_worker, training_worker,
-                                                  chain_worker)],
+                                                  chain_worker, rehab24_worker)],
                   "model_bytes": DEFAULT_MODEL.stat().st_size,
                   "native_cpu_inference": "passed", "nonroot_scratch": "passed"}))

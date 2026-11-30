@@ -29,12 +29,12 @@ docker compose -f backend/docker-compose.yml up -d     # Postgres on localhost:5
 cp backend/.env.example backend/.env                    # then: set -a; source backend/.env; set +a
 
 alembic -c backend/alembic.ini upgrade head            # create / update the tables
-python -m backend.app.seed                              # dev accounts: Margaret, clinician Lee, code DEMO2026
+python -m backend.app.seed                              # a demo clinic (Lee, Sam, Priya), patients, code DEMO2026
 
 uvicorn backend.app.main:app --reload --port 8000
 ```
 
-Then the frontend against it, signed in as Margaret:
+Then the frontend against it, signed in as Margaret (the seed's other people: see "Clinics and care teams"):
 
 ```bash
 TOKEN=$(python -m backend.app.dev_auth token dev-margaret)      # needs AUTH_MODE=dev (in .env)
@@ -182,15 +182,71 @@ schema migration is needed; event type and outcome use the existing JSON details
 `kind: "walk"` isn't accepted yet (the frontend registry allows it,
 but no exercise uses it); it needs a `steps` target first.
 
+## Clinics and care teams
+
+Every clinician is in one clinic (`clinic_members`), as a `head` or a `clinician`; a clinic always has
+at least one head. Each patient has a care team (`patient_care_team`): clinicians with `full` or `view`
+access, exactly one of them the main clinician (full access, gets the unwell emails). `app/access.py`
+decides every patient request:
+
+| Who | Sees the patient | Adds notes | Changes plan, baselines, status; acknowledges unwell |
+|---|---|---|---|
+| On the care team, full access | ✓ | ✓ | ✓ |
+| On the care team, view only | ✓ | ✓ | 403 `view_only` |
+| A head of the patient's clinic, not on the care team | ✓ | 403 `not_on_care_team` | 403 `not_on_care_team` |
+| Anyone else (another clinic, or not on the team) | 404 | 404 | 404 |
+
+A clinician removed from their clinic keeps their sign-in but gets 403 `no_clinic` on every clinician
+endpoint. A patient's clinic is their main clinician's clinic. A referral code belongs to its creator's
+clinic and stops working if they leave it; redeeming one puts the patient on the creator's care team, as
+main (switching clinicians with a new code replaces the old care team). The decisions behind this are in
+`docs/backend-handover.md`, "Clinics and care teams".
+
+Clinics are set up by MoveMint (`python -m backend.app.admin create-clinic`, see "Running on Lambda");
+heads invite everyone else from the app. An invitation is matched to the verified email in the ID token
+(`X-Id-Token`), so there's no Cognito console step and nothing secret in the emailed link.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/me/clinician-invite` | signed in, no account yet | the invitation for their verified email: `{id, clinicName, invitedByFirstName (null: from MoveMint), role, firstName, status: open/expired, expiresAt}`, or `null` |
+| `POST /api/me/clinician-invite/accept` | signed in, no account yet | become a clinician in that clinic (201, like `/api/me`); 404 `no_invite`, 409 `invite_expired`, 409 `use_work_email` (the sign-in already has an account, e.g. a patient's) |
+| `GET /api/clinic` | clinician | `{id, name, myRole}` |
+| `GET /api/clinic/members` | head | `[{id, firstName, role, joinedAt, mainPatients, totalPatients}]`, heads first |
+| `PATCH /api/clinic/members/{userId}` | head | `{role}`; 409 `last_head` |
+| `POST /api/clinic/members/{userId}/remove` | head | `{reassign: {patientId: newMainClinicianId}}` for each patient they're main for (400 `reassign_needed` with `patientIds` otherwise); takes them off every care team, expires their unused codes, cancels the invitations they sent; 409 `last_head` |
+| `GET` / `POST /api/clinic/invites` | head | open invitations; `POST {firstName, email, role?}` (7 days) → 201; 409 `invite_open`, `patient_invite_open`, `already_member` |
+| `POST /api/clinic/invites/{id}/resend`, `DELETE /api/clinic/invites/{id}` | head | send again (5 in all, then 429 `too_many_sends`); cancel (forgets the address) |
+| `GET /api/patients/{id}/care-team` | view access | `[{clinicianId, firstName, access, isMain, addedAt}]`, main first |
+| `PUT /api/patients/{id}/care-team` | head of the patient's clinic | the whole team, `[{clinicianId, access, isMain}]`: exactly one main, with full access, all in the clinic (400 `one_main_needed`, `main_needs_full_access`, `invalid_care_team`, `unknown_clinician`) |
+| `POST /api/patients/{id}/care-team/me` | head of the patient's clinic | add themselves with full access |
+| `GET /api/me/care-team` | patient | `[{firstName, isMain}]` |
+
+Every change is in the audit log (`clinic.created`, `clinician.invited` / `invite_resent` /
+`invite_cancelled` / `joined` / `role_changed` / `removed`, `care_team.added` / `removed` /
+`access_changed` / `main_changed`), with ids only. Care-team changes are on the patient's own record,
+so they show in their history.
+
+The seed (`python -m backend.app.seed`) makes one demo clinic, "Maple Street Physio (demo)". Dev tokens
+for each person: `python -m backend.app.dev_auth token <sub>`.
+
+| sub | Who |
+|---|---|
+| `dev-clinician` | Lee, head; Margaret's main clinician |
+| `dev-sam` | Sam, clinician; Walter's main clinician |
+| `dev-priya` | Priya, clinician; Ruth's main clinician, and view only on Margaret |
+| `dev-margaret`, `dev-walter`, `dev-ruth` | patients |
+
+Plus an open invitation for Jordan (`jordan@clinic.example`) and the code `DEMO2026` (Lee's).
+
 ## Clinician endpoints
 
-All need a signed-in clinician, and show only their own patients (the ones who redeemed their
-codes); anyone else's patient is a 404. camelCase, ISO 8601 times, patients' own calendar days.
+All need a signed-in clinician in a clinic, and show only the patients they can see (above): anyone
+else's patient is a 404. camelCase, ISO 8601 times, patients' own calendar days.
 
 | Endpoint | What |
 |---|---|
-| `GET /api/patients` | `{asOf, windowDays: 7, patients: [{id, firstName, birthYear, age, reasons, last7Days, lastActivityAt, lastUnwellAt, ...}]}`, most urgent first |
-| `GET /api/patients/{id}?days=28` | `patient` (with `birthYear` and `age`: this year minus the year of birth, so up to one more than it is before their birthday; both `null` for patients who joined before it was asked), `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults`, `unwellReports` and `notes`, last 10 `planHistory` |
+| `GET /api/patients` | `{asOf, windowDays: 7, patients: [{id, firstName, birthYear, age, reasons, last7Days, lastActivityAt, lastUnwellAt, myAccess, mainClinicianId, ...}]}`, most urgent first; `myAccess` is `full`, `view` or `head` (a head not on the care team) |
+| `GET /api/patients/{id}?days=28` | `patient` (with `birthYear` and `age`: this year minus the year of birth, so up to one more than it is before their birthday; both `null` for patients who joined before it was asked), `reasons`, `emergencyContact`, `plan: {today, current, upcoming}`, `progress` (same shape as `/api/me/progress`), last 20 `recentResults`, `unwellReports` and `notes`, last 10 `planHistory`, `myAccess`, `mainClinician` |
 | `POST /api/patients/{id}/unwell-reports/{reportId}/acknowledge` | Mark a report as seen → `{report, unacknowledgedUnwell}`; repeating it keeps the first acknowledgement |
 | `GET` / `POST /api/patients/{id}/notes` | Clinician notes, newest first; `POST {body}` (1–2000 characters) → 201. Add-only: no edit or delete, a correction is a new note |
 | `GET /api/patients/{id}/baselines`, `.../baselines/history`, `POST .../baselines`, `POST .../baseline-sessions` | See "Baselines" below |
@@ -219,7 +275,8 @@ is `body_position`, because `plan_items.position` was already the item's place i
 
 `reasons`, most urgent first: `unwell` (an unwell report nobody has acknowledged yet, however old),
 `needs_baseline` (an exercise in today's plan isn't introduced yet, so it's locked at home), then over the last 7 days `no_activity` (has a plan, did nothing), `low_adherence` (done ÷ planned
-under 50%), `no_plan` (nothing planned today). The list and detail also give `unacknowledgedUnwell`,
+under 50%), `no_plan` (nothing planned today), and last `new` (joined under 30 days ago). While a
+patient is `new`, `no_activity` and `low_adherence` aren't given: the adherence rules start after their first month. The list and detail also give `unacknowledgedUnwell`,
 and each report its `acknowledgedAt` and `acknowledgedBy`. The list sorts by the most urgent reason, then the latest unwell report, then the longest
 without activity.
 
@@ -237,9 +294,10 @@ so they never see a locked exercise; the lock is the safety net.
   clinician records the patient on their own computer. They upload it with
   `POST /api/patients/{id}/baseline-sessions`: the same payload as `/api/sessions`, saved as the
   patient's, `purpose = "baseline"`. The response is the usual summary plus
-  `baselineCheck: {usableReps, needed: 3, ok}`. The clinician then approves the recording they
+  `baselineCheck: {usableReps, needed: 3, ok}`, where `usableReps` counts reps the classifier can use as
+  references (`reference_eligible`: calibration ok, full seated depth). It's stored on the session. The clinician then approves the recording they
   consider the patient's ideal with `POST /api/patients/{id}/baselines {exerciseId, sessionId, note?}`.
-  It needs at least 3 usable reps, or it's refused with `not_enough_reps`; to record again, just
+  It needs at least 3 of those reps, so an approved baseline always enables the classifier, or it's refused with `not_enough_reps`; to record again, just
   upload another.
 - **Other exercises**: `POST /api/patients/{id}/baselines {exerciseId, note?}`, meaning "done
   together in clinic" (`method: "in_person"`). There's no recording until they get a camera counter.
@@ -260,7 +318,9 @@ pipeline's baseline, as it was when the session was processed, or `null` if the 
 **Form references are wired into the pipeline.** Home uploads and live snapshots use the first
 three eligible reps from the clinician-approved camera recording, in the same participant and
 camera view. Rejected and replaced clinic recordings are excluded from processing history. A
-carried-over introduction without a camera baseline uses the first three eligible home reps.
+carried-over or in-person introduction has no recording: in heuristic mode its sessions use the
+heuristic fallback until the clinician records and approves a camera baseline (which replaces it);
+LLM mode uses the first three eligible home reps.
 If an approved recording is missing or has a different view, coaching waits for usable references;
 it does not silently substitute an unapproved recording.
 
@@ -290,17 +350,12 @@ and model attribution, retaining the correctness classifier. Set `FORM_FAST_LIVE
 the same file to process live reps in memory with cached calibration/reference features and incremental
 uploads. It requires heuristic mode. Full session uploads still use the durable pipeline. Set it to
 `false` to restore the original live preprocessing path.
-If sit-to-stand has no usable movement baseline in heuristic mode, geometric checks determine feedback
-and rep acceptance directly. The baseline-relative classifier is skipped and no probability is reported.
-Today, live coaching, saving results, and recording uploads permit this fallback. Standing camera
+Sit-to-stand is locked until a baseline is approved, like every exercise. If a session still has no usable
+references (an in-person or carried-over baseline, or a different camera view), geometric checks determine
+feedback and rep acceptance directly as a fallback. The baseline-relative classifier is skipped and no
+probability is reported (`classifier_status: "skipped_missing_baseline"`). Standing camera
 calibration and tracking-quality checks remain required. With usable references, classification remains active.
-The patient session now offers optional reference recording before the exercise starts.
-`POST /api/reference-sessions` saves the patient's own capture, checks three usable reps with the
-demo's reference-eligibility rules, and returns `baselineCheck`. These recordings are tagged in
-`Session.summary.reference_capture`; they create no workout result and do not approve a clinician
-baseline. Coaching and session uploads accept an optional `reference_session_id`, verified against
-the authenticated patient, exercise, camera view, and successful capture check. If none is explicitly
-selected, clinician-approved references take priority, then the latest usable patient capture.
+References come only from the clinician-approved camera recording; patients don't record their own.
 The frontend uses the same stream and voice flow. `FORM_HEURISTIC_THRESHOLD=0.35` controls cue
 sensitivity. After three selections for an issue, it is accommodated for the next
 `FORM_HEURISTIC_ACCOMMODATION_REPS=5` completed reps. When all above-threshold issues are accommodated,
@@ -422,8 +477,11 @@ the "I feel unwell" message never wait for the network.
 - API: `backend.app.main.handler`.
 - Admin tasks: a second function from the same image with `backend.app.migrate.handler`, invoked
   from the console or CLI only: `{"command": "upgrade"}` (default), `"current"`,
-  `{"command": "add-clinician", "firstName": ..., "cognitoSub": ...}`, and `"seed"` (only with
-  `ALLOW_SEED=true`). See `docs/backend-handover.md` for the rest of the deploy.
+  `{"command": "create-clinic", "name": ..., "headFirstName": ..., "headEmail": ...}` (a clinic and an
+  emailed invitation for its first head), `{"command": "invite-head", "clinicId": ..., "firstName": ...,
+  "email": ...}` (a new head for a clinic left without one), `"list-clinics"`, and `"seed"` (only with
+  `ALLOW_SEED=true`). The same as `python -m backend.app.admin create-clinic | invite-head | list-clinics`.
+  `add-clinician` is gone. See `docs/backend-handover.md` for the rest of the deploy.
 
 ## Settings
 
@@ -451,10 +509,14 @@ the "I feel unwell" message never wait for the network.
 | Table | What's in it |
 |---|---|
 | `users` | patients and clinicians; each patient gets a random `participant_id` (never their id or email) |
-| `patients` | per patient: their clinician (who issued their code), emergency contact, time zone |
+| `patients` | per patient: their main clinician (`clinician_id`, kept equal to the care team's main; to be dropped), emergency contact, time zone |
+| `clinics` | a practice: id and name |
+| `clinic_members` | a clinician in a clinic, `head` or `clinician`; removal sets `removed_at` (one active membership each) |
+| `clinician_invites` | an emailed invitation to join a clinic; the address is kept only while it can be used |
+| `patient_care_team` | who looks after a patient: `full` or `view` access, one `is_main` |
 | `clinician_notes` | notes on a patient, with author and time; never edited or deleted |
 | `plan_changes` | each saved plan change: author, time, start date, the plan as sent |
-| `referral_codes` | codes a clinician creates and a patient redeems once (step 3) |
+| `referral_codes` | codes a clinician creates and a patient redeems once, with the clinic the patient joins |
 | `plan_items` | one exercise in a patient's plan: target reps *or* seconds (per set), minutes, active dates, and the prescription: sets, side, body_position, load, rest_seconds, days_of_week |
 | `exercise_results` | what `saveExerciseResult()` sends: sides (totals), sets (set by set, when sent), mode, feeling, and `target`, the prescription it was done against. Camera results also have `session_id` (the upload), `recording_id` and `live_summary` |
 | `unwell_reports` | what `reportUnwell()` sends |

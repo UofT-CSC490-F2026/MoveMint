@@ -79,10 +79,11 @@ module "workflow" {
   cleaned_bucket     = module.storage.bucket_names["cleaned"]
   log_retention_days = local.log_retention_days
   alert_emails       = var.alert_emails
-  # On 1 vCPU, the full YouTube manifest and KINECAL (~40 min to fetch and map) both
-  # outgrow 20 minutes, and verify redoes that work; the execution must fit two attempts.
-  stage_timeout_seconds     = { process = 3600, verify = 3600, record = 600 }
-  execution_timeout_seconds = 16200
+  # REHAB24 runs inference on full 1080p recordings from both cameras. Allow a
+  # longer process stage and memory for the materialized canonical pose tables.
+  task_memory_mib           = 8192
+  stage_timeout_seconds     = { process = 14400, verify = 3600, record = 600 }
+  execution_timeout_seconds = 37800
 }
 
 # Gold, frontend and training each get their own state machine from the same module and
@@ -99,6 +100,7 @@ module "pipeline_workflows" {
   name               = each.key
   log_name           = each.key
   datasets           = [each.key]
+  task_memory_mib    = each.key == "exercise_gold" ? 8192 : 4096
   run_prefix         = each.value
   image              = var.workflow_image
   image_repository   = local.image_repository

@@ -81,7 +81,8 @@ export default function PlanEditor() {
     getPatientDetail(patientId, 7)
       .then((data) => {
         setState({ status: "ready", data });
-        setRows(data.plan.current.map(fromItem));
+        // An exercise no longer in exercises/*.json can't be saved again, so it's left out (and named).
+        setRows(data.plan.current.filter((item) => getExercise(item.exerciseId)).map(fromItem));
         setStart(data.plan.today);
       })
       .catch(() => setState({ status: "error", data: null }));
@@ -90,6 +91,7 @@ export default function PlanEditor() {
 
   if (state.status !== "ready") return <LoadState status={state.status} what="the plan" onRetry={load} />;
   const { patient, plan } = state.data;
+  const retired = [...new Set(plan.current.filter((item) => !getExercise(item.exerciseId)).map((item) => item.exerciseId))];
 
   const update = (key, change) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...change } : r)));
   const choose = (key, exerciseId) => setRows((all) => all.map((r) => (r.key === key ? fitTo(r, exerciseId) : r)));
@@ -169,6 +171,13 @@ export default function PlanEditor() {
           Past days never change. Starting today, anything {patient.firstName} already did today still counts.
         </p>
       </div>
+
+      {retired.length > 0 && (
+        <p role="note" className="rounded-control border-2 border-ink p-4">
+          No longer offered, so left out of this plan: {retired.join(", ")}. Saving the plan removes{" "}
+          {retired.length === 1 ? "it" : "them"} for {patient.firstName}.
+        </p>
+      )}
 
       {errorCount > 0 && (
         <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-control border-2 border-ink p-4 font-bold outline-none">

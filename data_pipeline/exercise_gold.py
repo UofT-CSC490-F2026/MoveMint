@@ -1,6 +1,8 @@
-"""Gold measurement tables for balance trials and supplied leg-raise repetitions.
+"""Gold measurements for balance trials and supplied arm/leg repetitions.
 
 Balance rows describe complete recorded trials, not inferred successful holds.
+Arm-raise rows (ARM_EXERCISES) also get the moving arm's measurements from
+shared/arm_features; other rows leave those columns null.
 Labels remain null without source annotations. No sit-to-stand features or
 personal normality baselines are reused for these exercises.
 """
@@ -14,11 +16,17 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from .shared.arm_features import ARM_FEATURES, arm_measurements
 from .shared.exercise_sources import EXERCISE_SOURCES
 
 
-VERSION = "exercise_measurements_v1"
+VERSION = "exercise_measurements_v3"  # combines REHAB24 measurements and moving-arm features
+EXERCISE_KINDS = {exercise: spec["kind"] for exercise, spec in EXERCISE_SOURCES.items()} | {"side_leg_raise": "rep"}
+ARM_EXERCISES = frozenset({"shoulder_abduction"})
 FLOATS = (
+    "left_shoulder_min_deg", "left_shoulder_max_deg", "left_shoulder_rom_deg",
+    "right_shoulder_min_deg", "right_shoulder_max_deg", "right_shoulder_rom_deg",
+    "median_upper_arm_length_m",
     "left_hip_min_deg", "left_hip_max_deg", "left_hip_rom_deg",
     "right_hip_min_deg", "right_hip_max_deg", "right_hip_rom_deg",
     "left_knee_min_deg", "left_knee_max_deg", "left_knee_rom_deg",
@@ -37,8 +45,10 @@ FEATURE_SCHEMA = pa.schema([
     pa.field("n_frames", pa.int32(), False), pa.field("valid_frame_fraction", pa.float32(), False),
     pa.field("is_usable", pa.bool_(), False), pa.field("exclusion_reason", pa.string()),
     *[pa.field(name, pa.float32()) for name in FLOATS],
+    pa.field("arm_moving_side", pa.string()),
+    *[pa.field(name, pa.float32()) for name in ARM_FEATURES],
     pa.field("feature_set_version", pa.string(), False), pa.field("gold_run_id", pa.string(), False),
-], metadata={b"gold_schema_version": b"exercise_v1", b"feature_set_version": VERSION.encode(),
+], metadata={b"gold_schema_version": b"exercise_v3", b"feature_set_version": VERSION.encode(),
              b"balance_policy": b"complete recording; no inferred successful hold or correctness label",
              b"sway_policy": b"measured hip midpoint in sensor frame; x=ML z=AP; adjacent valid frames only"})
 SPLIT_SCHEMA = pa.schema([
@@ -58,18 +68,29 @@ def angle(a, b, c):
     return math.degrees(math.acos(float(np.clip(np.dot(u, v) / denom, -1, 1)))) if denom > 1e-8 else None
 
 
-def measurements(frames):
+def measurements(frames, exercise_id=None):
     signals = defaultdict(list)
     pelvis, times, indices = [], [], []
     valid = 0
     for f in frames:
         points = {p["joint_id"]: np.array([p[a] for a in "xyz"], dtype=float)
-                  for p in f["world_landmarks"] or ()}
-        required = (11, 12, 23, 24, 25, 26, 27, 28)
+                  for p in f["world_landmarks"] or ()
+                  if (p.get("visibility") is None or p["visibility"] >= 0.5)
+                  and (p.get("presence") is None or p["presence"] >= 0.5)}
+        required = ((11, 12, 13, 14, 23, 24) if exercise_id == "shoulder_abduction"
+                    else (11, 12, 23, 24, 25, 26, 27, 28))
         if not f["pose_detected"] or not all(j in points and np.isfinite(points[j]).all() for j in required):
             continue
         valid += 1
+        for side, shoulder, elbow, hip in (("left", 11, 13, 23), ("right", 12, 14, 24)):
+            if all(j in points for j in (shoulder, elbow, hip)):
+                value = angle(points[hip], points[shoulder], points[elbow])
+                if value is not None:
+                    signals[f"{side}_shoulder"].append(value)
+                signals["upper_arm"].append(np.linalg.norm(points[shoulder] - points[elbow]))
         for side, shoulder, hip, knee, ankle in (("left", 11, 23, 25, 27), ("right", 12, 24, 26, 28)):
+            if not all(j in points for j in (shoulder, hip, knee, ankle)):
+                continue
             for joint, triplet in (("hip", (shoulder, hip, knee)), ("knee", (hip, knee, ankle))):
                 value = angle(*(points[j] for j in triplet))
                 if value is not None:
@@ -79,14 +100,15 @@ def measurements(frames):
         trunk = (points[11] + points[12] - points[23] - points[24]) / 2
         if np.linalg.norm(trunk) > 1e-8:
             signals["lean"].append(math.degrees(math.acos(float(np.clip(-trunk[1] / np.linalg.norm(trunk), -1, 1)))))
-        signals["ankle_difference"].append(abs(points[27][1] - points[28][1]))
+        if 27 in points and 28 in points:
+            signals["ankle_difference"].append(abs(points[27][1] - points[28][1]))
         offset = f.get("hip_world_offset")
         if offset and all(math.isfinite(offset[a]) for a in "xyz"):
             pelvis.append([offset["x"], offset["z"]])
             times.append(f["timestamp_ms"] / 1000)
             indices.append(f["frame_index"])
     result = dict.fromkeys(FLOATS)
-    for joint in ("left_hip", "right_hip", "left_knee", "right_knee"):
+    for joint in ("left_shoulder", "right_shoulder", "left_hip", "right_hip", "left_knee", "right_knee"):
         values = signals[joint]
         if values:
             result.update({f"{joint}_min_deg": min(values), f"{joint}_max_deg": max(values),
@@ -94,6 +116,7 @@ def measurements(frames):
     for target, source, operation in (("trunk_lean_max_deg", "lean", max),
                                        ("ankle_height_difference_max_m", "ankle_difference", max),
                                        ("median_thigh_length_m", "thigh", np.median),
+                                       ("median_upper_arm_length_m", "upper_arm", np.median),
                                        ("median_shank_length_m", "shank", np.median)):
         if signals[source]:
             result[target] = operation(signals[source])
@@ -108,8 +131,9 @@ def measurements(frames):
             result["pelvis_mean_speed_xz_m_s"] = path / dt[adjacent].sum()
     fraction = valid / len(frames) if frames else 0.0
     reason = "missing_required_joints" if fraction < 0.8 else None
-    if not reason and any(result[k] is None or not 0.1 <= result[k] <= 0.8
-                          for k in ("median_thigh_length_m", "median_shank_length_m")):
+    bones = (("median_upper_arm_length_m",) if exercise_id == "shoulder_abduction"
+             else ("median_thigh_length_m", "median_shank_length_m"))
+    if not reason and any(result[k] is None or not 0.1 <= result[k] <= 0.8 for k in bones):
         reason = "implausible_bone_scale"
     return {k: finite(v) for k, v in result.items()}, fraction, reason
 
@@ -124,12 +148,12 @@ def build_gold(silver, output, *, run_id, seed=490):
         for a in pq.read_table(folder / "rep_annotations.parquet").to_pylist():
             annotations[a["recording_id"]].append(a)
         for r in recordings:
-            spec = EXERCISE_SOURCES[r["exercise_id"]]
+            kind = EXERCISE_KINDS[r["exercise_id"]]
             frames = sorted(by_recording[r["recording_id"]], key=lambda f: f["frame_index"])
-            if spec["kind"] == "rep":
+            if kind == "rep":
                 windows = annotations[r["recording_id"]]
                 if not windows:
-                    raise ValueError(f"{r['recording_id']}: leg raise requires supplied segmented repetitions")
+                    raise ValueError(f"{r['recording_id']}: exercise requires supplied segmented repetitions")
             else:
                 if annotations[r["recording_id"]]:
                     raise ValueError("Balance trials must not carry invented form labels")
@@ -137,17 +161,24 @@ def build_gold(silver, output, *, run_id, seed=490):
                             "start_ms": 0, "end_ms": r["duration_ms"], "correct": None, "label_source": None}]
             for w in windows:
                 window = [f for f in frames if w["start_frame"] <= f["frame_index"] < w["end_frame"]]
-                values, fraction, reason = measurements(window)
+                values, fraction, reason = measurements(window, r["exercise_id"])
+                arm = dict.fromkeys(ARM_FEATURES)
+                side = None
+                if r["exercise_id"] in ARM_EXERCISES:
+                    arm, side, _ = arm_measurements(window)
+                    if reason is None and (side is None or arm["arm_peak_elevation_deg"] is None):
+                        reason = "missing_arm_joints"
                 duration = w["end_ms"] - w["start_ms"]
                 reason = "too_short" if duration < 500 else reason
                 rows.append({"recording_id": r["recording_id"], "rep_index": w["rep_index"],
                              "exercise_id": r["exercise_id"], "participant_id": r["participant_id"],
-                             "source_dataset": r["source_dataset"], "window_kind": spec["kind"],
-                             "boundary_source": "source_recording" if spec["kind"] == "trial" else "dataset_segmented",
+                             "source_dataset": r["source_dataset"], "window_kind": kind,
+                             "boundary_source": "source_recording" if kind == "trial" else "dataset_segmented",
                              **{k: w[k] for k in ("start_frame", "end_frame", "start_ms", "end_ms")},
                              "duration_ms": duration, "label_correct": w["correct"], "label_source": w["label_source"],
                              "n_frames": len(window), "valid_frame_fraction": fraction,
                              "is_usable": reason is None, "exclusion_reason": reason, **values,
+                             "arm_moving_side": side, **{k: finite(v) for k, v in arm.items()},
                              "feature_set_version": VERSION, "gold_run_id": run_id})
     if not rows:
         raise ValueError("No selected exercise windows")
@@ -159,8 +190,9 @@ def build_gold(silver, output, *, run_id, seed=490):
     splits = [{"participant_id": pid, "source_family": pid.split(":", 1)[0],
                "split_role": "test" if int(hashlib.sha256(f"{seed}:{pid}".encode()).hexdigest()[:8], 16) % 5 == 0 else "train_pool",
                "split_version": "exercise_participant_hash_v1", "seed": seed} for pid in participants]
-    dictionary = [{"feature": name, "unit": "degrees" if name.endswith("_deg") else "m/s" if name.endswith("_s") else "metres"}
-                  for name in FLOATS]
+    dictionary = [{"feature": name, "unit": "degrees" if name.endswith("_deg") else "m/s" if name.endswith("_s")
+                   else "torso lengths" if name.endswith("_norm") else "metres"}
+                  for name in (*FLOATS, *ARM_FEATURES)]
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     tables = {"movement_features": pa.Table.from_pylist(rows, schema=FEATURE_SCHEMA),
@@ -175,3 +207,22 @@ def build_gold(silver, output, *, run_id, seed=490):
         pq.write_table(table, path, compression="zstd")
         paths[name] = path
     return paths
+
+
+def main(argv=None):
+    """Build local exercise gold; cloud runs use infra's exercise_gold workflow."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--silver", required=True, type=Path, help="Parent of canonical silver dataset folders")
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--seed", type=int, default=490)
+    args = parser.parse_args(argv)
+    for name, path in build_gold(args.silver, args.output, run_id=args.run_id, seed=args.seed).items():
+        print(f"{name}: {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

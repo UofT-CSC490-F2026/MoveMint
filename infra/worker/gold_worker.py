@@ -1,4 +1,9 @@
-"""Silver-to-gold processing and verification from accepted, version-pinned silver runs."""
+"""Silver-to-gold processing and verification from accepted, version-pinned silver runs.
+
+Besides the gold tables, gold writes the movement sidecar (movement_features) and, when the
+request asks, synthetic faulty reps made from train-pool reps (synthetic_train_pool), so
+every training run on this gold fits the same pinned file.
+"""
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -13,10 +18,45 @@ import pyarrow.parquet as pq
 from data_pipeline.gold import run_gold
 from data_pipeline.shared.config import GoldConfig
 from data_pipeline.shared.gold_schema import EXERCISE_ALIASES, SPLIT_VERSION
+from data_pipeline.shared.movement_features import measure_silver
+from data_pipeline.synthetic import LANDMARK_FAULTS, run as make_synthetic
 from .workflow_worker import (
-    SILVER_DATASETS, check_identity, check_outputs, check_reference, download_pinned, get_json, object_info,
-    output_tables, put_json, read_success, split_uri, upload, validate_request,
+    OUTPUT_FILES, SILVER_DATASETS, check_identity, check_outputs, check_reference, check_source_files, download_pinned, get_json,
+    object_info, output_tables, put_json, read_success, split_uri, upload, validate_request,
 )
+
+
+SYNTHETIC_KEYS = {"faults", "per_fault", "seed"}
+# The YouTube manifest says which participants are AI-generated; their reps are never perturbed.
+SYNTHETIC_FILES = {"youtube_manifest.json"}
+
+
+def check_synthetic(manifest, request, raw_bucket):
+    """synthetic is null, or generator settings plus the pinned YouTube manifest."""
+    if "synthetic" not in manifest:
+        raise ValueError("synthetic must be generator settings or explicitly null")
+    settings = manifest["synthetic"]
+    if settings is None:
+        if "files" in manifest or "raw_uri" in manifest:
+            raise ValueError("Gold takes source files only for synthetic faults")
+        return
+    validate_synthetic_settings(settings)
+    check_source_files(manifest, request, raw_bucket)
+    if {entry["path"] for entry in manifest["files"]} != SYNTHETIC_FILES:
+        raise ValueError(f"Synthetic faults need exactly these source files: {sorted(SYNTHETIC_FILES)}")
+
+
+def validate_synthetic_settings(settings):
+    if not isinstance(settings, dict) or set(settings) != SYNTHETIC_KEYS:
+        raise ValueError(f"synthetic must have exactly these fields: {sorted(SYNTHETIC_KEYS)}")
+    faults = settings["faults"]
+    if (not isinstance(faults, list) or not faults or len(set(faults)) != len(faults)
+            or not set(faults) <= set(LANDMARK_FAULTS)):
+        raise ValueError(f"synthetic faults must be distinct names from {LANDMARK_FAULTS}")
+    for name, minimum in (("per_fault", 1), ("seed", 0)):
+        if type(settings[name]) is not int or settings[name] < minimum:
+            raise ValueError(f"synthetic {name} must be an integer >= {minimum}")
+    return settings
 
 
 
@@ -46,6 +86,8 @@ def load_manifest(s3, request, raw_bucket, cleaned_bucket, *, dataset="gold"):
     for name, minimum in (("split_seed", 0), ("n_test_participants", 1)):
         if type(manifest.get(name)) is not int or manifest[name] < minimum:
             raise ValueError(f"{name} must be an integer >= {minimum}")
+    if dataset == "gold":
+        check_synthetic(manifest, request, raw_bucket)
     return manifest
 
 
@@ -72,32 +114,56 @@ def staged_inputs(s3, manifest, cleaned_bucket):
                 raise ValueError("previous_gold must be an accepted gold run")
             entry = record["outputs"]["participant_splits"]
             download_pinned(s3, *split_uri(entry["uri"]), entry, root / "previous" / "participant_splits.parquet")
+        if manifest.get("synthetic") is not None:
+            bucket, prefix = split_uri(manifest["raw_uri"])
+            for entry in manifest["files"]:
+                download_pinned(s3, bucket, f"{prefix}/{entry['path']}", entry, root / "sources" / entry["path"])
         yield root
 
 
 def build_gold(root, manifest, now):
-    """Run the gold pipeline on staged inputs. Relative paths keep gold_run_id independent of the temp directory."""
+    """Run the gold pipeline on staged inputs. Relative paths keep gold_run_id independent of the temp directory.
+
+    Then measure the movement sidecar for every gold rep and, if requested, make synthetic faults."""
     local = fs.SubTreeFileSystem(str(root), fs.LocalFileSystem())
     config = GoldConfig("silver", "gold", manifest["split_seed"], manifest["n_test_participants"])
     paths = run_gold(config, previous_split="previous" if manifest["previous_gold"] else None,
                      filesystem=local, now=now)
-    return {name: root / path for name, path in paths.items()}
+    paths = {name: root / path for name, path in paths.items()}
+    gold = paths["rep_features"].parent
+    keys = pq.read_table(paths["rep_features"], columns=["recording_id", "rep_index"]).to_pylist()
+    sidecar, _ = measure_silver(root / "silver", [(row["recording_id"], row["rep_index"]) for row in keys])
+    paths["movement_features"] = gold / "movement_features.parquet"
+    pq.write_table(sidecar, paths["movement_features"])
+    settings = manifest.get("synthetic")
+    if settings is not None:
+        paths["synthetic_train_pool"] = gold / "synthetic_train_pool.parquet"
+        _, synthetic = make_synthetic(gold, root / "silver", paths["synthetic_train_pool"], seed=settings["seed"],
+                                      per_fault=settings["per_fault"], faults=tuple(settings["faults"]),
+                                      roles=("train_pool",), manifest=root / "sources" / "youtube_manifest.json")
+        if synthetic.empty:
+            raise ValueError("No synthetic faults could be made: no train-pool participant has a correct rep "
+                             "beyond their reference reps")
+    return paths
 
 
 def receipt_inputs(manifest):
-    return {name: manifest[name] for name in ("silver_runs", "previous_gold", "split_seed", "n_test_participants")}
+    inputs = {name: manifest[name] for name in ("silver_runs", "previous_gold", "split_seed", "n_test_participants")}
+    if manifest["dataset"] == "gold":
+        inputs.update(synthetic=manifest["synthetic"], files=manifest.get("files"))
+    return inputs
 
 
 def process(s3, request, manifest, attempt_id, output):
     bucket, prefix = split_uri(output)
-    folder, names = output_tables("gold")
+    folder, files = OUTPUT_FILES["gold"]
     generated_at = datetime.now(timezone.utc)
     with staged_inputs(s3, manifest, bucket) as root:
         paths = build_gold(root, manifest, generated_at)
-        for name in names:
-            upload(s3, bucket, f"{prefix}/{folder}/{name}.parquet", paths[name])
+        for name in paths:
+            upload(s3, bucket, f"{prefix}/{folder}/{files[name]}", paths[name])
         gold_run_id = paths["rep_features"].parent.name
-    outputs = {name: object_info(s3, f"{output}/{folder}/{name}.parquet") for name in names}
+    outputs = {name: object_info(s3, f"{output}/{folder}/{files[name]}") for name in paths}
     receipt = {"request": request, "attempt_id": attempt_id, "outputs": outputs,
                "image": os.environ.get("WORKFLOW_IMAGE", "local"), "inputs": receipt_inputs(manifest),
                "gold_run_id": gold_run_id, "generated_at": generated_at.isoformat()}
@@ -134,6 +200,17 @@ def check_gold(root, tables, previous):
     for row in splits.values():
         roles = summary["datasets"].setdefault(row["source_dataset"], {}).setdefault("split_roles", {})
         roles[row["split_role"]] = roles.get(row["split_role"], 0) + 1
+    if "movement_features" in tables:
+        measured = tables["movement_features"].select(["recording_id", "rep_index"]).to_pylist()
+        if sorted((row["recording_id"], row["rep_index"]) for row in measured) != sorted(expected):
+            raise ValueError("The movement sidecar does not cover every gold rep exactly once")
+    if "synthetic_train_pool" in tables:
+        synthetic = tables["synthetic_train_pool"].to_pandas()
+        roles = {row["participant_id"]: row["split_role"] for row in splits.values()}
+        if synthetic.empty or set(synthetic.participant_id.map(roles)) != {"train_pool"}:
+            raise ValueError("Synthetic faults must come from train-pool participants only")
+        summary["synthetic_faults"] = {fault: int(count) for fault, count in
+                                       synthetic.synthetic_fault.value_counts().sort_index().items()}
     return summary
 
 
@@ -152,6 +229,8 @@ def verify(s3, request, manifest, attempt_id, output):
         expected = build_gold(root, manifest, datetime.fromisoformat(receipt["generated_at"]))
         if expected["rep_features"].parent.name != receipt.get("gold_run_id"):
             raise ValueError("gold_run_id differs from a recomputation of the pinned inputs")
+        if set(receipt["outputs"]) != set(expected):
+            raise ValueError("Processed outputs differ from what the request makes")
         tables = {}
         for name, entry in receipt["outputs"].items():
             path = download_pinned(s3, *split_uri(entry["uri"]), entry, root / "accepted" / f"{name}.parquet")

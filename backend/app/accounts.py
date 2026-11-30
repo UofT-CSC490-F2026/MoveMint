@@ -32,8 +32,9 @@ from sqlalchemy.exc import IntegrityError
 
 from .audit import record
 from .birth_year import check_birth_year
+from .access import membership, replace_care_team
 from .deps import ApiError, get_claims, get_current_user, get_db, get_verified_email, require_clinician, require_patient
-from .models import DEFAULT_TIMEZONE, Patient, ReferralCode, User, known_timezone, new_participant_id
+from .models import DEFAULT_TIMEZONE, ClinicMember, Patient, ReferralCode, User, known_timezone, new_participant_id
 
 router = APIRouter(prefix="/api")
 
@@ -145,7 +146,11 @@ def redeemable_code(db, raw, email):
     if code.redeemed_at is not None:
         raise ApiError(HTTPStatus.BAD_REQUEST, "This code has already been used. Ask your care team for a new one.",
                        "code_used")
-    if aware(code.expires_at) <= now():
+    creator = db.scalar(select(ClinicMember.id).where(ClinicMember.user_id == code.clinician_id,
+                                                      ClinicMember.clinic_id == code.clinic_id,
+                                                      ClinicMember.removed_at.is_(None)))
+    # A code also stops working when whoever made it has left that clinic (clinic_api.py expires them too).
+    if aware(code.expires_at) <= now() or creator is None:
         raise ApiError(HTTPStatus.BAD_REQUEST, "This code has expired. Ask your care team for a new one.",
                        "code_expired")
     if code.invite_email and code.invite_email != email:
@@ -155,15 +160,15 @@ def redeemable_code(db, raw, email):
 
 
 def make_code(db, clinician, days_valid):
-    """A new unused code row for this clinician (added, not committed)."""
+    """A new unused code row for this clinician, in their clinic (added, not committed)."""
     for _ in range(5):
         value = new_code()
         if db.get(ReferralCode, value) is None:
             break
     else:
         raise ApiError(HTTPStatus.INTERNAL_SERVER_ERROR, "Couldn't make a unique code. Try again.", "code_collision")
-    code = ReferralCode(code=value, clinician_id=clinician.id, expires_at=now() + timedelta(days=days_valid),
-                        invite_sends=0)
+    code = ReferralCode(code=value, clinician_id=clinician.id, clinic_id=membership(db, clinician).clinic_id,
+                        expires_at=now() + timedelta(days=days_valid), invite_sends=0)
     db.add(code)
     return code
 
@@ -280,8 +285,10 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), email=Depends(ge
     try:
         db.flush()
         # Their clinician is whoever gave them the code.
-        db.add(Patient(user_id=user.id, clinician_id=code.clinician_id, timezone=body.timezone or DEFAULT_TIMEZONE,
-                       birth_year=body.birth_year))
+        patient = Patient(user_id=user.id, clinician_id=code.clinician_id,
+                          timezone=body.timezone or DEFAULT_TIMEZONE, birth_year=body.birth_year)
+        db.add(patient)
+        replace_care_team(db, patient, code.clinician_id)
         code.patient_id, code.redeemed_at = user.id, now()
         code.invite_email = None  # done with: the patient's own sign-in email is kept by Cognito
         record(db, user, "account.created", user.id, code=code.code)
@@ -310,7 +317,7 @@ def redeem_code(body: RedeemIn, user=Depends(require_patient), email=Depends(get
     if patient.birth_year is None:
         patient.birth_year = body.birth_year
         record(db, user, "birth_year.changed", user.id, previous=None, birthYear=body.birth_year)
-    patient.clinician_id = code.clinician_id
+    replace_care_team(db, patient, code.clinician_id)  # the old care team (and clinic) loses access
     if patient.status == "discharged":
         patient.status, patient.status_changed_at, patient.status_reason = "active", now(), None
     code.patient_id, code.redeemed_at, code.invite_email = user.id, now(), None

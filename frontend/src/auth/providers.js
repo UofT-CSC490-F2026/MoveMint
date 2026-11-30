@@ -307,10 +307,13 @@ function cognitoProvider(region, clientId) {
 // ----------------------------------------------------------------------------------------------- dev
 
 // The backend's local stand-in has no email codes: `python -m backend.app.dev_auth token <sub>` makes a
-// token for one person. "Sign in" uses it again; "Sign out" sets it aside for this tab.
+// token for one person. "Sign in" uses it again; "Sign out" sets it aside for this tab. VITE_DEV_ID_TOKEN
+// (optional, `dev_auth token <sub> --id-email <email>`) is sent as the ID token, for accepting an emailed
+// clinician invitation, which is matched by verified email.
 const DEV_SIGNED_OUT = "movemint.devSignedOut";
 
 function devProvider(token) {
+  const devIdToken = import.meta.env.VITE_DEV_ID_TOKEN || null;
   const signedOutHere = () => {
     try {
       return sessionStorage.getItem(DEV_SIGNED_OUT) === "1";
@@ -330,12 +333,12 @@ function devProvider(token) {
     kind: "dev",
     canSignUp: false, // make a token for a new sub instead; the app then asks for the referral code
     restore() {
-      if (!signedOutHere()) saveTokens({ accessToken: token, email: "dev token" });
+      if (!signedOutHere()) saveTokens({ accessToken: token, idToken: devIdToken, email: "dev token" });
     },
     /** Signs in straight away with the token: no code to type, so nothing is pending. */
     async sendSignInCode() {
       markSignedOut(false);
-      saveTokens({ accessToken: token, email: "dev token" });
+      saveTokens({ accessToken: token, idToken: devIdToken, email: "dev token" });
       return null;
     },
     async confirmSignInCode() {

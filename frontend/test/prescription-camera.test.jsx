@@ -1,6 +1,6 @@
 // Camera sessions with sets: each set is its own recording, uploaded with set_index and side, and the
-// result is saved set by set. Also the plan editor's load, for an exercise that takes one (added here,
-// as the registry has none yet). Camera steps are stand-ins (they have their own tests).
+// result is saved set by set. Also the plan editor's load, for an exercise that takes one (a test-only one
+// added here). Camera steps are stand-ins (they have their own tests).
 import { gunzipSync } from "node:zlib";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -15,8 +15,8 @@ vi.mock("../src/components/session/CameraSetup.jsx", () => ({
 }));
 let recording = 0;
 vi.mock("../src/components/session/LiveSession.jsx", () => ({
-  default: ({ onFinish, stepLabel, referenceSessionId }) => (
-    <button data-reference={referenceSessionId ?? ""} onClick={() => {
+  default: ({ onFinish, stepLabel }) => (
+    <button onClick={() => {
       recording += 1;
       const id = `rec-${recording}`;
       onFinish({ exerciseId: "sit_to_stand", kind: "reps", mode: "live", target: { reps: 5 },
@@ -62,8 +62,6 @@ function realBackend(role = "patient") {
     if (url === "/api/today") reply = [200, PLAN];
     if (url === "/api/results") reply = [201, PLAN];
     if (url === "/api/sessions") reply = [200, { session_id: body.session_id }];
-    if (url === "/api/reference-sessions") reply = [200, { session_id: body.session_id,
-      baselineCheck: { ok: true, usableReps: 3, needed: 3 } }];
     if (url.startsWith("/api/patients/p1?")) reply = [200, DETAIL];
     if (url === "/api/patients/p1/plan") reply = [200, { startDate: "2026-11-23", items: [] }];
     return new Response(JSON.stringify(reply[1]), { status: reply[0], headers: { "Content-Type": "application/json" } });
@@ -78,34 +76,11 @@ async function start(path) {
 }
 
 describe("camera sets", () => {
-  it("records references before the workout and passes their id into the exercise", async () => {
-    recording = 0;
-    const calls = realBackend();
-    const user = userEvent.setup();
-    await start("/session/sit_to_stand");
-    await user.click(await screen.findByRole("button", { name: "Record 3 baseline reps" }, T));
-    const safety = async () => {
-      await screen.findAllByRole("checkbox", {}, T);
-      for (const checkbox of screen.getAllByRole("checkbox")) await user.click(checkbox);
-      await user.click(screen.getAllByRole("button").find((button) => /ready/i.test(button.textContent)));
-    };
-    await safety();
-    await user.click(screen.getByRole("button", { name: "Camera ready" }));
-    await user.click(screen.getByRole("button", { name: /Finish set \(Baseline:/ }));
-    await user.click(await screen.findByRole("button", { name: "Start my exercise" }, T));
-    expect(calls.filter((call) => call.key === "POST /api/reference-sessions")).toHaveLength(1);
-    expect(calls.some((call) => call.key === "POST /api/results")).toBe(false);
-    await safety();
-    await user.click(screen.getByRole("button", { name: "Camera ready" }));
-    expect(screen.getByRole("button", { name: /Finish set \(Set 1 of 2/ })).toHaveAttribute("data-reference", "rec-1");
-  });
-
   it("records and uploads each set with its number, then saves both sets linked to the first", async () => {
     recording = 0;
     const calls = realBackend();
     const user = userEvent.setup();
     await start("/session/sit_to_stand");
-    await user.click(await screen.findByRole("button", { name: "Continue without recording" }, T));
     await screen.findAllByRole("checkbox", {}, T);
     for (const box of screen.getAllByRole("checkbox")) await user.click(box);
     await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
@@ -161,7 +136,7 @@ describe("plan editor: load", () => {
     await user.selectOptions(within(row).getByLabelText("Exercise"), "arm_raise");
     await user.type(within(row).getByLabelText("Use (optional)"), "Red band");
     await user.selectOptions(within(row).getByLabelText("Side"), "left");
-    await user.selectOptions(within(row).getByLabelText("Exercise"), "calf_raise");
+    await user.selectOptions(within(row).getByLabelText("Exercise"), "sit_to_stand");
     expect(within(row).queryByLabelText("Use (optional)")).toBeNull();
     expect(within(row).queryByLabelText("Side")).toBeNull();
     await user.selectOptions(within(row).getByLabelText("Exercise"), "arm_raise");

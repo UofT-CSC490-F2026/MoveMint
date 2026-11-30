@@ -424,7 +424,7 @@ export function EmailSection() {
         Your email
       </Heading>
       {!auth.canChangeEmail ? (
-        <p className="text-lead text-ink-soft">Your email can’t be changed on this computer.</p>
+        <p className="text-lead text-ink-soft">Your email can’t be changed while signed in with a test account.</p>
       ) : step === "idle" ? (
         <>
           <p className="text-lead [text-wrap:pretty]">

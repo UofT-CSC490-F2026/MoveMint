@@ -6,8 +6,7 @@ import os
 
 import pyarrow.parquet as pq
 
-from data_pipeline.exercise_gold import build_gold
-from data_pipeline.shared.exercise_sources import EXERCISE_SOURCES
+from data_pipeline.exercise_gold import EXERCISE_KINDS, build_gold
 from . import gold_worker
 from .workflow_worker import (
     check_identity, check_outputs, download_pinned, get_json, object_info,
@@ -62,7 +61,7 @@ def verify(s3, request, manifest, attempt_id, output):
         for folder in (root / "silver").iterdir():
             recordings = pq.read_table(folder / "recordings.parquet").to_pylist()
             for r in recordings:
-                if EXERCISE_SOURCES[r["exercise_id"]]["kind"] == "trial":
+                if EXERCISE_KINDS[r["exercise_id"]] == "trial":
                     expected_windows.add((r["recording_id"], None))
             expected_windows.update((r["recording_id"], r["rep_index"]) for r in
                                     pq.read_table(folder / "rep_annotations.parquet").to_pylist())

@@ -21,10 +21,20 @@ const MAX_SIZE_RATIO = 1.3;
 const MAX_RETURN_TORSOS = 0.5;
 const MAX_FEET_SHIFT_TORSOS = 0.35; // planted feet: leaning changes how big the torso looks, not where the feet are
 const DEFAULT_ASPECT = 16 / 9;
+// Drifting to one side while counting (each sit-down can shift them a little) puts them behind the corner
+// cards. Setup asks for the middle 35–65% (framing.js); while counting a wider band, so it doesn't nag at the edge.
+const MIDDLE_BAND = [0.25, 0.75];
+const OFF_MIDDLE_MS = 2000; // standing outside the band this long (seated time doesn't count) before a reminder
+const MIDDLE_REMIND_MS = 8000; // at most one reminder this often
+export const MIDDLE_MESSAGE = "Step back to the middle of the screen";
 
 /** The camera counter for an exercise (exercises/<id>.json "camera.counter", in lib/counters/), or null. */
 export const counterFor = (exerciseId) => COUNTERS[getExercise(exerciseId)?.camera?.counter] ?? null;
 export const canTrackLive = (exerciseId) => Boolean(counterFor(exerciseId));
+
+/** Whether a classifier verdict counts the attempt: correct, or accepted with an accommodation. */
+export const attemptCounted = (assessment) =>
+  (assessment.predicted_correct && !assessment.needs_review) || assessment.accepted_with_accommodation === true;
 
 /** Which frame clock to use, chosen once per recording (same order as the capture demo). */
 function timeSourceFor(meta) {
@@ -62,7 +72,8 @@ function sameSpot(before, after, calibrated, aspect) {
  * phase: "calibrating" | "exercising" | "done". tone: "good" | "adjust" (never colour alone: the screen
  * also shows a word and an icon). events (this frame only): "calibrated", "rep", "lost", "found",
  * "target", "recalibrate", "moved" (a stand-up that was really walking: not counted), "hand" (a hand is
- * up: keep holding to stop), "handdown" (lowered before that).
+ * up: keep holding to stop), "handdown" (lowered before that), "middle" (standing off to one side: a
+ * reminder to step back to the middle; counting carries on).
  */
 export function createLiveSession({ exerciseId, target, clock = () => new Date(), requireAssessment = false }) {
   const definition = counterFor(exerciseId);
@@ -82,6 +93,10 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
   let spot = null; // calibrated standing place
   let standing = null; // where they last stood, before this rep
   let standUps = 0; // every stand-up the counter saw, counted or not
+  let offMiddleMs = 0; // standing time outside MIDDLE_BAND since last seen standing inside it
+  let lastFrameT = null;
+  let remindedAt = -Infinity;
+  let reminding = false; // the reminder is the message on screen
   let hand = createHandStop();
   let handNoticed = false;
   let handStopped = false;
@@ -93,6 +108,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
   let calibratedAt = null;
   let repLog = [];
   let feedbackLog = [];
+  let incompleteLog = []; // attempts the classifier didn't count, with the cue spoken for each
   let formState = requireAssessment ? "checking" : null;
   const assessedAttempts = new Set();
 
@@ -267,6 +283,30 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         message = "Count paused. Adjust your movement and try again.";
         tone = "adjust";
       }
+      // Off to one side: remind them, but keep counting. Only measured while standing, since sitting down
+      // onto a chair beside them moves the hips sideways.
+      const dt = lastFrameT === null ? 0 : Math.max(0, t - lastFrameT);
+      lastFrameT = t;
+      if (counter.current.atStart) {
+        const inMiddle = here.x >= MIDDLE_BAND[0] && here.x <= MIDDLE_BAND[1];
+        offMiddleMs = inMiddle ? 0 : offMiddleMs + dt;
+        if (inMiddle && reminding) {
+          reminding = false;
+          if (events.length === 0 && !handNoticed && formState !== "incorrect") {
+            message = "Keep going";
+            tone = "good";
+          }
+        }
+      }
+      const busy = events.some((event) => ["rep", "moved", "hand", "handdown", "found"].includes(event)) || handNoticed;
+      if (!busy && offMiddleMs >= OFF_MIDDLE_MS && t - remindedAt >= MIDDLE_REMIND_MS) {
+        remindedAt = t;
+        reminding = true;
+        message = MIDDLE_MESSAGE;
+        tone = "adjust";
+        note(t, message, tone);
+        events.push("middle");
+      }
       if (reps >= target && targetAt === null) {
         targetAt = t;
         events.push("target");
@@ -297,9 +337,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         return view();
       }
       assessedAttempts.add(rep.rep_index);
-      const correct = (assessment.predicted_correct && !assessment.needs_review) ||
-        assessment.accepted_with_accommodation === true;
-      if (!correct) {
+      if (!attemptCounted(assessment)) {
         formState = "incorrect";
         message = "Count paused. Adjust your movement and try again.";
         tone = "adjust";
@@ -336,6 +374,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
       lostSince = null;
       hand = createHandStop();
       handNoticed = false;
+      lastFrameT = null; // paused time isn't time spent off to one side
       return view();
     },
     finish() {
@@ -343,10 +382,27 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
       return view();
     },
 
+    /** Log an attempt the classifier checked and didn't count (any mode), once per attempt. */
+    noteAttempt(rep) {
+      const assessment = rep.assessment ?? {};
+      if (phase !== "exercising" || assessment.status !== "assessed" || typeof assessment.predicted_correct !== "boolean"
+          || attemptCounted(assessment) || incompleteLog.some((entry) => entry.repIndex === rep.rep_index)) return;
+      incompleteLog.push({ repIndex: rep.rep_index, atMs: Math.max(0, Math.round(rep.end_ms ?? 0)) });
+    },
+
+    /** Attach a cue the patient heard to its incomplete attempt. False: not an incomplete attempt. */
+    noteCoaching(cue) {
+      const entry = incompleteLog.find((item) => item.repIndex === cue.repIndex);
+      if (!entry || entry.cue) return Boolean(entry);
+      entry.cue = cue.text;
+      if (cue.heuristic) entry.issue = cue.heuristic;
+      return true;
+    },
+
     /**
      * What happened, as plain data (saved with the result, small enough to keep and show anywhere):
      * { version: 1, recordingId, calibrationMs, liveReps, reps: [{ rep, atMs, durationMs }],
-     *   feedback: [{ atMs, text, tone }] }. Times are on the recording's clock; durationMs is since the
+     *   feedback: [{ atMs, text, tone }], incomplete: [{ repIndex, atMs, cue?, issue? }] }. Times are on the recording's clock; durationMs is since the
      * previous rep (the first: since counting started). Only the exercise itself, not calibration.
      */
     summary() {
@@ -357,6 +413,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         liveReps: reps,
         reps: repLog.map((entry) => ({ ...entry })),
         feedback: feedbackLog.map((entry) => ({ ...entry })),
+        incomplete: incompleteLog.map((entry) => ({ ...entry })),
       };
     },
 

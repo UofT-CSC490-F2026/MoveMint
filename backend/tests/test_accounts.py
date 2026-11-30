@@ -5,14 +5,15 @@ from sqlalchemy import select
 
 from data_pipeline.adapters.frontend import ID_PATTERN
 from backend.app.accounts import CODE_ALPHABET, CODE_LENGTH
-from backend.app.admin import add_clinician
+from .conftest import make_clinician, clinic_of
+from backend.app.admin import ADD_CLINICIAN_GONE, main as admin_main
 from backend.app.models import ReferralCode, User
 from backend.app.seed import CLINICIAN_SUB, DEMO_CODE, MARGARET_SUB, seed
 
 
 @pytest.fixture
 def code(db, clinician):
-    row = ReferralCode(code="ABCD2345", clinician_id=clinician.id,
+    row = ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
                        expires_at=datetime.now(timezone.utc) + timedelta(days=7))
     db.add(row)
     db.commit()
@@ -43,7 +44,7 @@ def test_code_works_once(client, bearer, code):
 
 def test_account_signs_up_once(client, bearer, code, db, clinician):
     assert sign_up(client, bearer).status_code == 201
-    db.add(ReferralCode(code="WXYZ2345", clinician_id=clinician.id,
+    db.add(ReferralCode(code="WXYZ2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
                         expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
     db.commit()
     response = sign_up(client, bearer, code="WXYZ2345")
@@ -52,7 +53,7 @@ def test_account_signs_up_once(client, bearer, code, db, clinician):
 
 @pytest.mark.parametrize("value, error", [("NOPE9999", "invalid_code"), ("OLD23456", "code_expired")])
 def test_bad_codes(client, bearer, db, clinician, value, error):
-    db.add(ReferralCode(code="OLD23456", clinician_id=clinician.id,
+    db.add(ReferralCode(code="OLD23456", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
                         expires_at=datetime.now(timezone.utc) - timedelta(minutes=1)))
     db.commit()
     response = sign_up(client, bearer, code=value)
@@ -96,7 +97,7 @@ def test_redeemed_code_shows_the_patient(clinician_client, client, bearer):
 
 def test_codes_are_private_to_their_clinician(app, clinician_client, bearer, db):
     value = clinician_client.post("/api/referral-codes").json()["code"]
-    db.add(User(role="clinician", first_name="Other", cognito_sub="sub-other"))
+    make_clinician(db, "Other", "sub-other")
     db.commit()
     from fastapi.testclient import TestClient
     other = TestClient(app, headers=bearer("sub-other"))
@@ -122,13 +123,39 @@ def test_seed_gives_dev_accounts_and_a_code(db, client, bearer):
     assert sign_up(client, bearer, code=DEMO_CODE).status_code == 201
 
 
+def test_seed_builds_one_demo_clinic(db, client, bearer):
+    """Lee heads it and treats Margaret; Sam has Walter; Priya has Ruth and view-only access to Margaret."""
+    from backend.app.seed import DEMO_CLINIC, PRIYA_SUB, SAM_SUB
+
+    seed(db)
+    seed(db)  # safe to run again: nothing doubles
+
+    def listed(sub):
+        answer = client.get("/api/patients", headers=bearer(sub))
+        return {p["firstName"]: p["myAccess"] for p in answer.json()["patients"]}
+
+    assert listed(CLINICIAN_SUB) == {"Margaret": "full", "Walter": "head", "Ruth": "head"}
+    assert listed(SAM_SUB) == {"Walter": "full"}
+    assert listed(PRIYA_SUB) == {"Margaret": "view", "Ruth": "full"}
+    clinic = client.get("/api/clinic", headers=bearer(CLINICIAN_SUB)).json()
+    assert clinic["name"] == DEMO_CLINIC and clinic["myRole"] == "head"
+    members = client.get("/api/clinic/members", headers=bearer(CLINICIAN_SUB)).json()
+    assert [(m["firstName"], m["role"]) for m in members] == [("Lee", "head"), ("Priya", "clinician"),
+                                                               ("Sam", "clinician")]
+    invites = client.get("/api/clinic/invites", headers=bearer(CLINICIAN_SUB)).json()
+    assert [(i["firstName"], i["status"]) for i in invites] == [("Jordan", "open")]
+    assert db.get(ReferralCode, DEMO_CODE).clinician_id == db.scalar(
+        select(User.id).where(User.cognito_sub == CLINICIAN_SUB))
+
+
 def test_seed_backfills_margaret_from_step_2(db):
     db.add(User(role="patient", first_name="Margaret", participant_id="pmarg00000000000"))
     db.commit()
     assert seed(db).cognito_sub == MARGARET_SUB
 
 
-def test_admin_add_clinician(db):
-    first = add_clinician(db, "Kim", "sub-kim")
-    assert add_clinician(db, "Kim", "sub-kim").id == first.id
-    assert first.role == "clinician" and first.participant_id is None
+def test_admin_add_clinician_is_gone():
+    """It made clinicians with no clinic; the old flags are accepted so the message is what they see."""
+    with pytest.raises(SystemExit, match="create-clinic"):
+        admin_main(["add-clinician", "--first-name", "Kim", "--cognito-sub", "sub-kim"])
+    assert "create-clinic" in ADD_CLINICIAN_GONE

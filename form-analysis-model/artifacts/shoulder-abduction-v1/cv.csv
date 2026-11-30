@@ -1,0 +1,11 @@
+participant_id,real_correct,false_alarms,real_incorrect,caught
+ui-prmd:s01,7,1,10,7
+ui-prmd:s02,7,0,10,10
+ui-prmd:s03,7,0,10,10
+ui-prmd:s04,7,0,10,9
+ui-prmd:s05,7,0,10,8
+ui-prmd:s06,7,0,10,10
+ui-prmd:s07,7,0,10,9
+ui-prmd:s08,7,0,10,10
+ui-prmd:s09,7,0,10,10
+ui-prmd:s10,7,0,10,10

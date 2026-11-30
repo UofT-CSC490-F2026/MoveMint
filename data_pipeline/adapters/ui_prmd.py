@@ -13,11 +13,12 @@ from ..shared.coordinates import (
 from ..shared.dataset_mapper import ClinicalDatasetMapper, resolve_filesystem
 
 
-EXERCISE_MOVEMENTS = {"sit_to_stand": "m05", "standing_straight_leg_raise": "m06"}
+EXERCISE_MOVEMENTS = {"sit_to_stand": "m05", "standing_straight_leg_raise": "m06",
+                      "shoulder_abduction": "m07"}
 
 
 class UIPRMDMapper(ClinicalDatasetMapper):
-    """Map selected UI-PRMD Kinect m05 or m06 into canonical Parquet tables.
+    """Map selected UI-PRMD Kinect m05, m06 or m07 into canonical Parquet tables.
 
     Accepts the extraction root or a Kinect directory, local or on S3. Only
     Positions files below Kinect are read; Vicon and other exercises are ignored.
