@@ -21,13 +21,16 @@ export function fallDebugEnabled() {
 export function createFallDebugLog({ log = console.log } = {}) {
   let frames = [];
   let lastReason = null;
+  let lastLogAt = -Infinity;
   return {
     push(gate, info, now) {
       const reason = gate ?? info?.reason ?? "";
       frames.push({ at: now, gate, reason, ...(gate ? {} : info) });
       frames = frames.filter((f) => now - f.at <= WINDOW_MS);
-      if (reason !== lastReason) {
+      // Each change of reason, and every 2 s anyway so a long stretch of one reason still shows its numbers.
+      if (reason !== lastReason || now - lastLogAt >= 2000) {
         lastReason = reason;
+        lastLogAt = now;
         log?.("[fall]", reason, gate ? "" : round(info));
       }
     },
@@ -98,6 +101,8 @@ export default function FallDebug({ log }) {
             pass={Number.isFinite(f.torsoRatio) ? f.torsoRatio < L.shortRatio : undefined} />
           <Row label="below stand" value={fmt(f.lyingDrop)} limit={`> ${L.lyingDrop} torso`} pass={Number.isFinite(f.lyingDrop) ? f.lyingDrop > L.lyingDrop : undefined} />
           <Row label="lying ms" value={fmt(f.lyingMs, 0)} limit={`≥ ${L.lyingHoldMs}`} />
+          <Row label="went down" value={f.wentDown === undefined ? "–" : f.wentDown ? "yes" : "no"} limit="for unseen" pass={f.wentDown} />
+          <Row label="unseen ms" value={fmt(f.unseenMs, 0)} limit={`≥ ${L.lostMs} after down`} />
           <Row label="frame gap" value={fmt(f.frameGapMs, 0)} limit={`≤ ${L.staleMs} ms`} pass={Number.isFinite(f.frameGapMs) ? f.frameGapMs <= L.staleMs : undefined} />
           {Object.entries(FALL_POINTS).map(([i, name]) => (
             <Row key={i} label={name} value={fmt(f.visibility?.[i])} limit={`≥ ${L.minVisibility}`}

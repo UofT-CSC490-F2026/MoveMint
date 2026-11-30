@@ -149,6 +149,47 @@ describe("fall detection through tracking flicker and slow falls", () => {
   });
 });
 
+describe("going down, then out of view", () => {
+  const blurred = () => { const p = fallen(); for (const i of [11, 12, 23, 24]) p.landmarks[0][i].visibility = 0.2; return p; };
+  const goDown = (d, end = 2000) => feed(d, 550, end, () => tilted(31, 0.75, 0.12)); // your third mat test
+
+  it("asks after 10 s unseen when the last view was going down, even through a mistaken giant detection", () => {
+    const d = createFallDetector();
+    feed(d, 0, 500, () => pose());
+    goDown(d);
+    expect(d.inspect().wentDown).toBe(true);
+    expect(feed(d, 2050, 6000, blurred)).toEqual([]);
+    d.update(tilted(10, 0.5, 0.74), 6050); // oversized "person": not a sighting
+    expect(d.inspect().reason).toBe("implausible_size");
+    expect(feed(d, 6100, 11950, blurred)).toEqual([]);
+    expect(feed(d, 12000, 12100, nobody)).toEqual([{ type: "suspected_fall", trigger: "lost_after_going_down", detectedAtMs: 12000 }]);
+  });
+  it("never asks for someone who walks out of view standing, sits out of view, or got up before leaving", () => {
+    const walked = createFallDetector();
+    feed(walked, 0, 500, () => pose());
+    expect(feed(walked, 550, 20000, nobody)).toEqual([]);
+
+    const seated = createFallDetector(); // hips low but torso upright and full length: sitting in the chair
+    feed(seated, 0, 500, () => pose());
+    feed(seated, 550, 2000, () => tilted(5, 0.75, 0.24));
+    expect(seated.inspect().wentDown).toBe(false);
+    expect(feed(seated, 2050, 20000, blurred)).toEqual([]);
+
+    const recovered = createFallDetector();
+    feed(recovered, 0, 500, () => pose());
+    goDown(recovered);
+    feed(recovered, 2050, 3000, () => pose()); // stood up again
+    expect(feed(recovered, 3050, 20000, nobody)).toEqual([]);
+  });
+  it("accepts visibility down to 0.5, like the rest of the app", () => {
+    const d = createFallDetector();
+    const dim = pose();
+    for (const i of [11, 12, 23, 24]) dim.landmarks[0][i].visibility = 0.55;
+    d.update(dim, 0);
+    expect(d.inspect().reason).not.toBe("low_visibility");
+  });
+});
+
 describe("fall detector diagnostics", () => {
   it("says which check blocked detection on each frame", () => {
     const d = createFallDetector();

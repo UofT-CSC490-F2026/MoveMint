@@ -304,7 +304,9 @@ length), a strongly tilted torso, and a lowered posture sustained for one second
 It runs only during active exercise, after calibration. It is disabled during
 pauses, count-in, setup, rest, manual counting, and clinician baseline capture.
 Missing/multiple/low-confidence poses or frame gaps over 500 ms clear the candidate;
-tracking loss alone never confirms a fall. World landmarks are hip-centred and
+tracking loss alone never confirms a fall. Being seen going down (hips below standing,
+tipped over or foreshortened) and then not seen for 10 s does open the check-in, which
+can be answered by voice from out of view (`lost_after_going_down` in `lib/fallDetection.js`). World landmarks are hip-centred and
 are not used as a global hip-height trajectory.
 
 A detection stops counting and coaching and shows and speaks an “Are you okay?”
