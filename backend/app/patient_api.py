@@ -302,7 +302,7 @@ def contact_view(patient):
         return None
     return {"name": patient.emergency_contact_name, "phone": patient.emergency_contact_phone,
             "relationship": patient.emergency_contact_relationship,
-            "textWhenUnwell": bool(patient.text_contact_when_unwell)}
+            "textWhenUnwell": bool(patient.notify_contact_when_unwell)}
 
 
 def today_view(db, user, patient, now):
@@ -508,8 +508,8 @@ def set_emergency_contact(body: EmergencyContactIn, context=Depends(get_patient)
     patient.emergency_contact_phone = body.phone
     patient.emergency_contact_relationship = body.relationship or None
     if body.text_when_unwell is not None:
-        patient.text_contact_when_unwell = body.text_when_unwell
-    record(db, user, "contact.changed", user.id, textWhenUnwell=bool(patient.text_contact_when_unwell))
+        patient.notify_contact_when_unwell = body.text_when_unwell
+    record(db, user, "contact.changed", user.id, textWhenUnwell=bool(patient.notify_contact_when_unwell))
     db.commit()
     return contact_view(patient)
 
@@ -519,7 +519,7 @@ def delete_emergency_contact(context=Depends(get_patient), db=Depends(get_db)):
     _, patient = context
     patient.emergency_contact_name = patient.emergency_contact_phone = None
     patient.emergency_contact_relationship = None
-    patient.text_contact_when_unwell = False  # a new contact must be agreed to again
+    patient.notify_contact_when_unwell = False  # a new contact must be agreed to again
     record(db, context[0], "contact.removed", context[0].id)
     db.commit()
     return None

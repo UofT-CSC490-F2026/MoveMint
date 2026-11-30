@@ -126,8 +126,9 @@ class Patient(Base):
     emergency_contact_name: Mapped[str | None] = mapped_column(String(100))
     emergency_contact_phone: Mapped[str | None] = mapped_column(String(32))
     emergency_contact_relationship: Mapped[str | None] = mapped_column(String(50))
-    # The patient agreed that their emergency contact gets a text when they report feeling unwell.
-    text_contact_when_unwell: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    emergency_contact_email: Mapped[str | None] = mapped_column(String(254))
+    # The patient agreed that their emergency contact is told (email, or text) when they report feeling unwell.
+    notify_contact_when_unwell: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Daily reminder (reminders.py): at this local time, by email or text, to this address. NULL time = off.
     reminder_time: Mapped[time | None] = mapped_column(Time)
     reminder_channel: Mapped[str | None] = mapped_column(String(8))

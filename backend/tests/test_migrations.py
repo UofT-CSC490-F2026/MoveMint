@@ -291,3 +291,32 @@ def test_0021_deletes_the_retired_exercises_and_keeps_the_rest(engine, db, patie
             assert connection.execute(select(model.exercise_id)).scalars().all() == [keep["exercise_id"]]
         assert connection.execute(select(func.count()).select_from(models.Alert)).scalar() == 1
         assert connection.execute(select(models.PlanChange.items)).scalars().all() == [[step("sit_to_stand")]]
+
+
+def test_0022_keeps_the_contact_consent_both_ways(engine, db, patient):
+    """Renaming the consent column keeps each patient's answer, on upgrade and on downgrade."""
+    from alembic import command
+    from sqlalchemy import inspect as inspect_db, select, text
+
+    from backend.app import models
+    from .conftest import alembic_config
+
+    row = db.get(models.Patient, patient.id) or models.Patient(user_id=patient.id)
+    db.add(row)
+    row.notify_contact_when_unwell = True
+    row.emergency_contact_email = "daniel@example.com"
+    db.commit()
+    db.close()
+
+    with engine.begin() as connection:
+        command.downgrade(alembic_config(connection), "0021")
+    columns = {column["name"] for column in inspect_db(engine).get_columns("patients")}
+    assert "text_contact_when_unwell" in columns and "emergency_contact_email" not in columns
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT text_contact_when_unwell FROM patients")).scalars().all() == [True]
+
+    migrate(engine, "head")
+    with engine.connect() as connection:
+        rows = connection.execute(select(models.Patient.notify_contact_when_unwell,
+                                         models.Patient.emergency_contact_email)).all()
+    assert [tuple(r) for r in rows] == [(True, None)]

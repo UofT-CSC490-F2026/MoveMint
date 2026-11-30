@@ -3,7 +3,7 @@
 When a patient reports feeling unwell (patient_api.report_unwell), alerts are written to the alerts
 table (an outbox) and sent straight away:
   - their clinician, by email (users.alert_email), always if they have one;
-  - their emergency contact, by text, only if the patient agreed (patients.text_contact_when_unwell).
+  - their emergency contact, by text, only if the patient agreed (patients.notify_contact_when_unwell).
 
 How they're sent is NOTIFY_MODE (config.py):
   off  record them only; nothing leaves the server (the default, so nothing is sent by accident)
@@ -187,7 +187,7 @@ def queue_unwell_alerts(db, report, user, patient):
                             last_error=None if clinician.alert_email else "The clinician has no alert email.",
                             attempts=0))
     details = report.details or {}
-    consent = details.get("notify_contact", False) if details.get("kind") == "suspected_fall" else patient.text_contact_when_unwell
+    consent = details.get("notify_contact", False) if details.get("kind") == "suspected_fall" else patient.notify_contact_when_unwell
     if consent and patient.emergency_contact_phone:
         phone = textable(patient.emergency_contact_phone)
         alerts.append(Alert(unwell_report_id=report.id, patient_id=user.id, recipient="emergency_contact",
