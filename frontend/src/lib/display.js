@@ -8,7 +8,7 @@
 //
 // captions: whether the camera exercise shows its spoken coaching as words on screen (LiveSession.jsx).
 //   null = not chosen: shown. false = hidden, but only while sound is on (effectiveCaptions), and safety
-//   words ("I can't see you", "Keep your hand up to stop") always show. The count is always shown.
+//   words ("I can't see you", "Keep both hands up to stop") always show. The count is always shown.
 
 const KEY = "movemint.display";
 export const TEXT_SIZES = ["standard", "large", "largest"];

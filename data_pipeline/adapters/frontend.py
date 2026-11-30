@@ -16,6 +16,13 @@ import re
 from ..shared.coordinates import normalize_world_landmarks
 from ..shared.dataset_mapper import ClinicalDatasetMapper
 from ..shared.schema import CAMERA_VIEWS, EXERCISE_IDS
+from ..shared.gold_schema import EXERCISE_ALIASES
+
+
+def analysis_payload(payload):
+    """Resolve app IDs for analysis without changing plan/session persistence IDs."""
+    exercise_id = payload.get("exercise_id")
+    return {**payload, "exercise_id": EXERCISE_ALIASES.get(exercise_id, exercise_id)} if exercise_id else dict(payload)
 
 
 PAYLOAD_VERSION = "1"
@@ -72,9 +79,11 @@ def validate_payload(payload, path="payload"):
     for key in ("session_id", "participant_id"):
         if not isinstance(payload[key], str) or not ID_PATTERN.fullmatch(payload[key]):
             _fail(f"{path}.{key}", "expected 1-64 letters, digits, '_', '.' or '-' (pseudonymous, no PII)")
-    if payload["exercise_id"] not in EXERCISE_IDS:
+    if EXERCISE_ALIASES.get(payload["exercise_id"], payload["exercise_id"]) not in EXERCISE_IDS:
         _fail(f"{path}.exercise_id", f"must be one of {sorted(EXERCISE_IDS)}")
     parse_captured_at(payload["captured_at"], f"{path}.captured_at")
+    if payload.get("side") not in (None, "left", "right"):
+        _fail(f"{path}.side", "must be left, right or null")
     if payload.get("camera_view") is not None and payload["camera_view"] not in CAMERA_VIEWS:
         _fail(f"{path}.camera_view", f"must be one of {sorted(CAMERA_VIEWS)} or null")
     client = payload["client"]
@@ -204,10 +213,11 @@ class FrontendSessionMapper(ClinicalDatasetMapper):
                 "calibration": None if calibration is None else {
                     "start_ms": int(round(calibration["start_ms"])), "end_ms": int(round(calibration["end_ms"]))},
                 "client": payload["client"],
+                "side": payload.get("side"),
                 "payload_sha256": payload_sha256(payload),
                 **stats,
             }
-            yield {"recording_id": recording_id, "exercise_id": payload["exercise_id"],
+            yield {"recording_id": recording_id, "exercise_id": analysis_payload(payload)["exercise_id"],
                    "participant_id": f"frontend:{payload['participant_id']}",
                    "source_dataset": self.dataset_name, "video_uri": None,
                    "frame_count": len(frames), "duration_ms": frames[-1]["timestamp_ms"] + last_frame_ms,

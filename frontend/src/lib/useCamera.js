@@ -23,7 +23,7 @@ function classify(error) {
 
 /**
  * status:  "idle" | "starting" | "ready" | "error"
- * problem: null | "denied" | "notfound" | "inuse" | "lost" | "model" | "unsupported" | "unknown"
+ * problem: null | "denied" | "notfound" | "inuse" | "lost" | "model" | "graphics" | "tracking" | "unsupported" | "unknown"
  */
 export function useCamera() {
   const [status, setStatus] = useState("idle");
@@ -65,6 +65,13 @@ export function useCamera() {
   const fail = useCallback(
     (kind) => {
       stopTracks();
+      const failed = model.current;
+      model.current = null;
+      modelPromise.current = null;
+      if (failed) {
+        try { failed.landmarker.close(); }
+        catch (error) { console.warn("Pose model cleanup failed", error); }
+      }
       setProblem(kind);
       setStatus("error");
     },
@@ -97,7 +104,7 @@ export function useCamera() {
       await preload();
     } catch (error) {
       console.warn("Pose model did not load", error);
-      fail("model");
+      fail(error?.name === "WebGLUnavailableError" ? "graphics" : "model");
       return;
     }
     if (streamRef.current === stream) setStatus("ready");
@@ -129,13 +136,17 @@ export function useCamera() {
           result = landmarker.detectForVideo(video, now);
         } catch (error) {
           console.warn("Pose detection failed on a frame", error);
+          // A failed graph can keep allocating work on every frame until WASM
+          // runs out of memory. Stop it and let Try again build a fresh model.
+          fail("tracking");
+          return;
         }
         if (result) for (const listener of listeners.current) listener(result, now, meta);
       }
       schedule();
     }
     schedule();
-  }, []);
+  }, [fail]);
 
   /** Listen to every pose result: (result, now, frameMetadata). Returns an unsubscribe function. */
   const subscribe = useCallback((listener) => {

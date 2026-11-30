@@ -9,5 +9,5 @@
   "loads": true,
   "defaultTarget": { "reps": 10 },
   "instructions": "Stand or sit tall with your arms down. Lift one arm out to the side to shoulder height, then lower it slowly.",
-  "camera": null
+  "camera": { "counter": "shoulder_abduction", "view": "front", "positions": ["standing", "standing_with_support"] }
 }

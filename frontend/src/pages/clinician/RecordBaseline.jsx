@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { approveBaseline, getPatientDetail, uploadBaselineSession } from "../../api/index.js";
 import { getExercise } from "../../data/exercises.js";
 import { useCamera } from "../../lib/useCamera.js";
+import { cameraSetup } from "../../lib/counters/index.js";
 import CameraSetup from "../../components/session/CameraSetup.jsx";
 import LiveSession from "../../components/session/LiveSession.jsx";
 import { AlertIcon, CheckIcon } from "../../components/Icons.jsx";
@@ -18,7 +19,9 @@ const EXCLUSIONS = {
 };
 
 /**
- * Record a patient's baseline for a camera exercise, in clinic, on the clinician's computer. The patient
+ * Record a patient's baseline for a camera exercise, in clinic, on the clinician's computer. The patient may
+ * see this page, so it's worded as a safety check and practice: it never says "baseline" or that home
+ * sessions are compared with it. The patient
  * does the exercise in front of the camera with the same screens as at home (camera setup, count-in,
  * standing calibration, live count) aiming for 3 good reps. The recording is processed like any session;
  * the clinician then sees each rep and either uses it as the baseline (needs 3 usable reps) or records again.
@@ -98,7 +101,7 @@ export default function RecordBaseline() {
       return (
         <CameraSetup
           exercise={exercise}
-          stepLabel={`${firstName}’s baseline`}
+          stepLabel="Practice in clinic"
           camera={camera}
           onReady={() => setStep("live")}
           onManual={() => leave("cancelled")}
@@ -111,7 +114,8 @@ export default function RecordBaseline() {
           key={attempt}
           exercise={exercise}
           target={{ reps: NEEDED }}
-          stepLabel={`${firstName}’s baseline: ${NEEDED} good ones`}
+          side={exercise.perSide ? "left" : null}
+          stepLabel={`Practice in clinic: ${NEEDED} careful ones`}
           camera={camera}
           leaveLabel="Go back"
           onManual={() => leave("cancelled")}
@@ -171,6 +175,7 @@ const STOPPED = {
 };
 
 function Intro({ firstName, exercise, back, stopped, onStart }) {
+  const setup = cameraSetup(exercise);
   const headingRef = useRef(null);
   useEffect(() => headingRef.current?.focus(), []);
   return (
@@ -180,11 +185,11 @@ function Intro({ firstName, exercise, back, stopped, onStart }) {
           ← {firstName}
         </Link>
         <h1 id="baseline-heading" ref={headingRef} tabIndex={-1} className="mt-3 text-[2rem] font-bold tracking-[-0.01em] outline-none">
-          Record {firstName}’s baseline: {exercise.name}
+          Practise {exercise.name.toLowerCase()} with {firstName}
         </h1>
         <p className="mt-1 text-ink-soft">
-          Until you approve a baseline, {firstName} can’t do {exercise.name.toLowerCase()} at home. Their home sessions
-          are compared with it.
+          A safety check before {firstName} does {exercise.name.toLowerCase()} at home: try it together here, and approve
+          it once you’re happy they can do it safely on their own.
         </p>
       </div>
       {stopped && (
@@ -194,14 +199,17 @@ function Intro({ firstName, exercise, back, stopped, onStart }) {
         </p>
       )}
       <ol className="flex list-decimal flex-col gap-2 pl-6">
-        <li>Put this computer on a table with the camera facing a clear space and a sturdy chair.</li>
-        <li>{firstName} stands 2 to 3 big steps back, beside the chair. Stay close enough to help.</li>
+        <li>Put this computer on a table with the camera facing {setup.clinicSpace}.</li>
+        <li>
+          {firstName} stands 2 to 3 big steps back, {setup.clinicPlace}. Stay close enough to help.
+        </li>
         <li>
           The screen guides them: it finds them, counts in from 5, checks they’re standing still for 3 seconds, then counts.
         </li>
         <li>
-          Ask for {NEEDED} of their best sit-to-stands, the way you want them done at home. You’ll see each rep before
-          you approve it.
+          Ask for {NEEDED} careful {setup.repsName}
+          {exercise.perSide ? ` using their left ${exercise.bodyArea === "upper" ? "arm" : "leg"}` : ""}, slowly and at a pace
+          that feels safe. You’ll see each one before you approve it.
         </li>
       </ol>
       <p className="text-ink-soft">
@@ -243,6 +251,8 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
   const { summary } = upload;
   const check = summary.baselineCheck;
   const reps = summary.reps ?? [];
+  const { measures } = cameraSetup(exercise);
+  const calibrationFailed = summary.calibration?.calibration_status && summary.calibration.calibration_status !== "ok";
 
   async function approve() {
     setSaving(true);
@@ -263,16 +273,23 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
           ← {firstName}
         </Link>
         <h1 id="review-heading" ref={headingRef} tabIndex={-1} className="mt-3 text-[2rem] font-bold tracking-[-0.01em] outline-none">
-          {check.ok ? "Use this as the baseline?" : "Not enough usable reps"}
+          {check.ok ? "Ready to do this at home?" : "Not enough clear reps"}
         </h1>
         <p className="mt-2 flex items-center gap-2 font-bold">
           {check.ok ? <CheckIcon className="size-6 shrink-0 text-mint" /> : <AlertIcon className="size-6 shrink-0" />}
-          {check.usableReps} usable of {check.needed} needed
+          {check.usableReps} clear of {check.needed} needed
         </p>
-        {!check.ok && (
+        {!check.ok && calibrationFailed && (
+          <p className="mt-1" role="alert">
+            The standing camera check failed{summary.calibration.calibration_status === "not_still"
+              ? " because the tracked joint positions were not stable enough" : ""}.
+            These reps can’t be checked. Try again and hold still during the standing check at the start.
+          </p>
+        )}
+        {!check.ok && !calibrationFailed && (
           <p className="mt-1">
-            A baseline needs {check.needed} reps the system could measure. Record again, and make sure {firstName}’s whole
-            body stays in view.
+            The camera needs to see {check.needed} reps clearly. Try again, and make sure {firstName}’s whole body stays in
+            view.
           </p>
         )}
       </div>
@@ -284,8 +301,11 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
             <tr className="border-b-2 border-ink">
               <th scope="col" className="px-3 py-2">Rep</th>
               <th scope="col" className="px-3 py-2">Time</th>
-              <th scope="col" className="px-3 py-2">Knee bend</th>
-              <th scope="col" className="px-3 py-2">Forward lean</th>
+              {measures.map(([field, label]) => (
+                <th key={field} scope="col" className="px-3 py-2">
+                  {label}
+                </th>
+              ))}
               <th scope="col" className="px-3 py-2">Usable?</th>
             </tr>
           </thead>
@@ -294,10 +314,13 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
               <tr key={rep.rep_index} className="border-b border-ink/15">
                 <td className="tabular px-3 py-2">{rep.rep_index + 1}</td>
                 <td className="tabular px-3 py-2">{measure(rep.rep_duration_ms, (v) => `${(v / 1000).toFixed(1)} s`)}</td>
-                <td className="tabular px-3 py-2">{measure(rep.knee_rom_deg, (v) => `${Math.round(v)}°`)}</td>
-                <td className="tabular px-3 py-2">{measure(rep.trunk_lean_max_deg, (v) => `${Math.round(v)}°`)}</td>
+                {measures.map(([field]) => (
+                  <td key={field} className="tabular px-3 py-2">
+                    {measure(rep[field], (v) => `${Math.round(v)}°`)}
+                  </td>
+                ))}
                 <td className="px-3 py-2">
-                  {rep.is_usable ? "Yes" : `No: ${EXCLUSIONS[rep.exclusion_reason] ?? rep.exclusion_reason ?? "not measurable"}`}
+                  {calibrationFailed ? "No: standing camera check failed" : rep.is_usable ? "Yes" : `No: ${EXCLUSIONS[rep.exclusion_reason] ?? rep.exclusion_reason ?? "not measurable"}`}
                 </td>
               </tr>
             ))}
@@ -308,8 +331,7 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
       {check.ok && (
         <div className="flex max-w-xl flex-col gap-2">
           <p>
-            Approve only if these were done the way you want {firstName} to do them at home. Their home sessions are
-            compared with this.
+            Approve only if {firstName} did these safely and the way you’d like them done at home.
           </p>
           <label htmlFor={noteId} className="font-bold">
             Note (optional)
@@ -331,7 +353,7 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
       <div className="flex flex-wrap gap-2">
         {check.ok && (
           <SmallButton variant="primary" onClick={approve} disabled={saving}>
-            {saving ? "Saving…" : "Use as baseline"}
+            {saving ? "Saving…" : "Approve for home"}
           </SmallButton>
         )}
         <SmallButton variant={check.ok ? "secondary" : "primary"} onClick={onRecordAgain} disabled={saving}>

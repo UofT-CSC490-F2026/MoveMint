@@ -8,8 +8,17 @@ const MIN_DWELL_MS = 200;
 export default {
   id: "sit_to_stand",
   // Calibration: the position they hold still in for the first seconds, which the pipeline measures from.
-  startMessage: "Stand tall and still beside your chair",
+  startMessage: "Stand tall and still in front of your chair",
   notInStartMessage: "Stand up tall and stay still",
+  setup: {
+    getReady: "Stand tall in front of your chair",
+    place: "with your chair behind you",
+    clinicSpace: "a clear space and a sturdy chair",
+    clinicPlace: "in front of the chair",
+    repsName: "sit-to-stands",
+    chair: "behind",
+    measures: [["knee_rom_deg", "Knee bend"], ["trunk_lean_max_deg", "Forward lean"]],
+  },
   inStartPosition: (world) => kneeAngle(world) > STANDING_MIN_DEG,
   create() {
     let confirmed = null; // last state that lasted MIN_DWELL_MS

@@ -24,18 +24,18 @@ The real backend in dev mode, with the seed's demo clinic. You sign in as one pe
 **Once, from the repo root** (first terminal: keep uvicorn running):
 
 ```bash
-docker compose -f backend/docker-compose.yml up -d     
-set -a; source backend/.env; set +a                     
+docker compose -f backend/docker-compose.yml up -d
+set -a; source backend/.env; set +a
 alembic -c backend/alembic.ini upgrade head
-python -m backend.app.seed                              
-NOTIFY_MODE=log uvicorn backend.app.main:app --reload --port 8000   
+python -m backend.app.seed
+NOTIFY_MODE=log uvicorn backend.app.main:app --reload --port 8000
 ```
 
 **Each time you switch person** (second terminal, any folder in the repo):
 
 ```bash
-sh frontend/scripts/dev-as.sh dev-margaret      
-cd frontend && npm run dev                
+sh frontend/scripts/dev-as.sh dev-margaret
+cd frontend && npm run dev
 ```
 
 Then open a **new tab** at http://localhost:5174 (a tab that was already open can keep the last person) and
@@ -374,8 +374,8 @@ runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame 
   otherwise "Go back to your spot, so I can count". The
   pipeline checks each rep the same way (`data_pipeline/shared/rep_screen.py`): walking is kept but
   marked `moved_from_spot` and not usable. Neither tells a squat from a sit-to-stand.
-- **Raised hand:** one hand held above the head for 1.5 s stops the session, as well as the Stop button
-  (never instead of it). Lowering it carries on. The raised hand is left out of the recording.
+- **Raised hands:** both hands held above the head for 1.5 s stop the session, as well as the Stop button
+  (never instead of it). Lowering either hand carries on. The raised hands are left out of the recording.
 - The outline, angle, walking and hand limits are prototype values, not yet tried with different
   people, rooms or laptops.
 - **Finishing:** 4 s after the target it ends by itself. The camera turns off.

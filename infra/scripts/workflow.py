@@ -67,9 +67,23 @@ def prepare_frontend_inputs(source=None):
 
 
 def training_recipe(args):
-    """The request recipe: the app's default recipe, with any options the caller changed."""
+    """The request recipe: the app's default recipe, with any options the caller changed.
+    Per-exercise models (exercise_training.EXERCISES) take only --seed, --synthetic-weight and --no-synthetic."""
+    from infra.worker import exercise_training
     from infra.worker.training_worker import default_recipe
 
+    if getattr(args, "exercise", None) in exercise_training.EXERCISES:
+        other = [name for name in ("train_sources", "selection_source", "fit_assumed_normal", "model", "feature_set")
+                 if getattr(args, name, None) is not None]
+        if other:
+            raise ValueError(f"{args.exercise} training does not take " + ", ".join("--" + n.replace("_", "-") for n in other))
+        recipe = exercise_training.default_recipe(args.exercise)
+        for name in ("seed", "synthetic_weight"):
+            if getattr(args, name, None) is not None:
+                recipe[name] = getattr(args, name)
+        if getattr(args, "no_synthetic", False):
+            recipe["synthetic_weight"] = None
+        return recipe
     recipe = default_recipe()
     for name in ("train_sources", "selection_source", "fit_assumed_normal", "model", "seed", "feature_set",
                  "synthetic_weight"):
@@ -184,7 +198,7 @@ def check_prepare_options(parser, args):
     allowed = {"clinical": {"source_dir", "s3_prefix"}, "youtube": {"source_dir", "manifest", "s3_prefix"},
                "rehab24": {"source_dir", "s3_prefix"},
                **{dataset: {"source_dir", "s3_prefix"} for dataset in EXERCISE_SOURCES},
-               "exercise_gold": {"silver_runs", "fresh_split", "seed", "n_test"},
+               "exercise_gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test"},
                **{dataset: {"s3_prefix"} for dataset in KINECAL_GROUPS},
                "gold": {"silver_runs", "previous_run", "fresh_split", "seed", "n_test", "synthetic", "manifest"},
                "frontend": {"source_dir", "previous_run", "fresh_baselines"},
@@ -218,7 +232,8 @@ def check_baseline_option(parser, args):
 
 def add_recipe_options(parser):
     """Training options; defaults come from form_analysis.training.DEFAULT_RECIPE (the app's model)."""
-    parser.add_argument("--exercise", help="Training: exercise to train (default sit_to_stand, the only one supported)")
+    parser.add_argument("--exercise", help="Training: exercise to train (default sit_to_stand; shoulder_abduction "
+                                           "trains the per-exercise model on an exercise_gold --gold-run)")
     parser.add_argument("--train-sources", nargs="+", metavar="DATASET",
                         help="Training: datasets to fit (default ui_prmd kinecal)")
     parser.add_argument("--selection-source", help="Training: dataset whose CV score selects the model (default ui_prmd)")
@@ -301,8 +316,9 @@ def build_parser():
 def prepare_request(s3, storage, args):
     """The run request for `prepare <dataset>`, after uploading and pinning its inputs."""
     if args.dataset == "exercise_gold":
-        return prepare_gold(s3, storage, args.run_id, args.silver_runs,
+        return prepare_gold(s3, storage, args.run_id, args.silver_runs, previous_run=args.previous_run,
                             split_seed=GOLD_DEFAULTS.split_seed if args.seed is None else args.seed,
+                              n_test=args.n_test,
                             dataset="exercise_gold")
     if args.dataset == "gold":
         seed = GOLD_DEFAULTS.split_seed if args.seed is None else args.seed

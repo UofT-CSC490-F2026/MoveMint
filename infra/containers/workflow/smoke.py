@@ -21,6 +21,9 @@ from infra.worker import rehab24_worker
 
 
 training_worker.default_recipe()  # imports form_analysis, which training loads lazily
+training_worker.exercise.default_recipe("shoulder_abduction")
+training_worker.exercise.form_analysis("exercise_training")
+import data_pipeline.synthetic_arm  # noqa: E402,F401  (exercise training remakes synthetic faults)
 assert os.getuid() == 10001
 with tempfile.TemporaryDirectory() as directory:
     (Path(directory) / "scratch-check").write_bytes(b"writable")

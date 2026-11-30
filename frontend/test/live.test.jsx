@@ -4,8 +4,10 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import LiveSession from "../src/components/session/LiveSession.jsx";
 import { pose } from "./poses.js";
+import { getExercise } from "../src/data/exercises.js";
 
-const EXERCISE = { id: "sit_to_stand", kind: "reps", name: "Sit to stand", defaultTarget: { reps: 10 } };
+const EXERCISE = { id: "sit_to_stand", kind: "reps", name: "Sit to stand", defaultTarget: { reps: 10 },
+  camera: { counter: "sit_to_stand", view: "front" } };
 
 function fakeCamera(status = "ready") {
   const listeners = new Set();
@@ -48,6 +50,33 @@ const sitThenStand = (camera) => {
 };
 
 describe("live camera session", () => {
+  it.each([
+    ["arm_abduction", "left", "Left arm"], ["arm_abduction", "right", "Right arm"],
+    ["side_leg_raise", "left", "Left leg"], ["side_leg_raise", "right", "Right leg"],
+  ])("announces the %s %s side before movement starts", (id, side, name) => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.sound", "on");
+    const spoken = [];
+    vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => spoken.push(utterance.text));
+    const camera = fakeCamera();
+    show(camera, { exercise: getExercise(id), side });
+    expect(spoken[0]).toMatch(new RegExp(`^${name}\\.`));
+    countIn();
+    camera.feed(3100, () => {
+      const result = pose({ knee: 180 });
+      const p = result.worldLandmarks[0];
+      for (const [shoulder, elbow, wrist, x] of [[11, 13, 15, -.18], [12, 14, 16, .18]]) {
+        p[shoulder] = { ...p[shoulder], x, y: -.5 };
+        p[elbow] = { ...p[elbow], x, y: -.2 };
+        p[wrist] = { ...p[wrist], x, y: .1 };
+      }
+      return result;
+    });
+    const begin = spoken.find((line) => line.includes("Now begin"));
+    expect(begin).toBeDefined();
+    expect(begin.indexOf(name)).toBeLessThan(begin.indexOf("Now begin"));
+  });
+
   it("interrupts exercise for a possible fall and escalates once without finishing a rep", () => {
     vi.useFakeTimers();
     const camera = fakeCamera();
@@ -135,17 +164,17 @@ describe("live camera session", () => {
     expect(onFinish.mock.calls[0][0]).toMatchObject({ stoppedEarly: true, recording: { payload: null, liveReps: 0 } });
   });
 
-  it("a hand held above the head finishes early", () => {
+  it("both hands held above the head finish early", () => {
     vi.useFakeTimers();
     const camera = fakeCamera();
     const { onFinish } = show(camera);
     countIn();
     camera.feed(3100, () => pose());
-    expect(screen.getByText("To stop, raise one hand above your head.")).toBeInTheDocument();
+    expect(screen.getByText("To stop, raise both hands above your head.")).toBeInTheDocument();
     sitThenStand(camera);
-    camera.feed(800, () => pose({ hand: true }));
-    expect(screen.getByText("Keep your hand up to stop")).toBeInTheDocument();
-    camera.feed(1200, () => pose({ hand: true }));
+    camera.feed(800, () => pose({ hands: true }));
+    expect(screen.getByText("Keep both hands up to stop")).toBeInTheDocument();
+    camera.feed(1200, () => pose({ hands: true }));
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(onFinish.mock.calls[0][0]).toMatchObject({ stoppedEarly: true, sides: [{ side: null, reps: 1, seconds: 0 }] });
   });
@@ -226,7 +255,7 @@ describe("the full-screen camera view", () => {
     localStorage.setItem("movemint.display", JSON.stringify({ captions: false }));
     const camera = fakeCamera();
     show(camera);
-    expect(screen.queryByText("Stand tall beside your chair")).not.toBeInTheDocument();
+    expect(screen.queryByText("Stand tall in front of your chair")).not.toBeInTheDocument();
     countIn();
     camera.feed(3100, () => pose());
     expect(screen.queryByText("Now begin")).not.toBeInTheDocument();
@@ -240,7 +269,7 @@ describe("the full-screen camera view", () => {
     localStorage.setItem("movemint.display", JSON.stringify({ captions: false }));
     localStorage.setItem("movemint.sound", "off");
     show(fakeCamera());
-    expect(screen.getByText("Stand tall beside your chair")).toBeInTheDocument();
+    expect(screen.getByText("Stand tall in front of your chair")).toBeInTheDocument();
     localStorage.clear();
   });
 

@@ -362,7 +362,7 @@ function AtAGlance({ progress, recentResults }) {
 }
 
 const HOW = {
-  camera: (b) => `Recorded with the camera, ${b.usableReps} usable reps`,
+  camera: (b) => `Practised with the camera, ${b.usableReps} clear reps`,
   in_person: () => "Done together in clinic",
   carried_over: () => "Already doing it before first sessions were recorded",
 };
@@ -382,7 +382,8 @@ function Baselines({ patientId, firstName, baselines, onApproved, canEdit = true
         {needed
           ? `${firstName} can’t do ${needed === 1 ? "1 exercise" : `${needed} exercises`} at home until you’ve introduced ${needed === 1 ? "it" : "them"} in clinic.`
           : `Every exercise has been introduced, so ${firstName} can do them all at home.`}{" "}
-        Exercises the camera can count are recorded as their baseline (3 good reps you choose as their best).
+        For exercises the camera can count, practise together in front of the camera and approve once they’ve done 3
+        careful reps safely.
       </p>
       <ul className="flex max-w-3xl flex-col divide-y divide-ink/15 border-y border-ink/15">
         {baselines.map((entry) => (
@@ -446,7 +447,7 @@ function BaselineRow({ patientId, entry, onApproved, canEdit }) {
               approved ? "border-ink text-ink hover:bg-ground-deep" : "border-mint bg-mint text-ground hover:bg-mint-deep",
             ].join(" ")}
           >
-            {approved ? "Record a new baseline" : "Record baseline"}
+            {approved ? "Practise again" : "Practise with camera"}
           </Link>
         ) : (
           !approved &&

@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import { contactChannel } from "../lib/contactChannel.js";
 import { queueUpload, shouldRetry } from "../lib/pendingUploads.js";
 import { getExercise } from "../data/exercises.js";
+import { canTrackLive } from "../lib/liveSession.js";
 import { combineParts, restBefore, sessionParts } from "../lib/prescription.js";
 import { LockIcon } from "../components/Icons.jsx";
 import { useCamera } from "../lib/useCamera.js";
@@ -83,6 +84,7 @@ export default function Session() {
   const [result, setResult] = useState(null);
   const [partIndex, setPartIndex] = useState(0);
   const done = useRef([]); // each finished part: { set, side, reps, seconds, startedAt, endedAt }
+  const safetyPassed = useRef(false);
   const camera = useCamera();
   // Each set's recording and its background upload (resolves to { sessionId } or { error }).
   const recordings = useRef([]);
@@ -94,9 +96,14 @@ export default function Session() {
         const index = findStop(today.plan, exerciseId);
         if (current && index >= 0) {
           setStop({ index, id: today.plan[index].id ?? null, item: today.plan[index] });
+          if (!canTrackLive(exerciseId, today.plan[index].position)) {
+            camera.stop();
+            setMode("manual");
+            setStep((s) => s === "camera" ? (safetyPassed.current ? "exercise" : "safety") : s);
+          }
           // Opened directly (a bookmark, the back button) before it was introduced in clinic.
           if (today.plan[index].status === "locked") setStep((s) => (s === "safety" || s === "camera" ? "locked" : s));
-          else if (exerciseId === "sit_to_stand") {
+          else if (canTrackLive(exerciseId, today.plan[index].position)) {
             void prepareCoaching(exerciseId).catch(() => {}); // the live request still reports any failure
           }
         }
@@ -237,6 +244,7 @@ export default function Session() {
           exercise={exercise}
           stepLabel={stepLabel("Safety check")}
           onReady={() => {
+            safetyPassed.current = true;
             // Ask for the microphone now, from this button press, so a fall check-in can hear "I'm okay"
             // without a permission prompt appearing while someone may be on the floor.
             if (mode === "live") void primeMicrophone();
@@ -259,6 +267,7 @@ export default function Session() {
       return (
         <LiveSession
           key={partIndex}
+          side={part.side}
           coaching
           notifyFallContact={notifyFallContact && Boolean(fallContactBy)}
           fallContactBy={fallContactBy}

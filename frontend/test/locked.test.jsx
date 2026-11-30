@@ -5,7 +5,8 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 const T = { timeout: 5000 };
-const item = (id, exerciseId, status, target = { reps: 10 }) => ({ id, exerciseId, target, minutes: 2, status });
+const item = (id, exerciseId, status, target = { reps: 10 }) => ({ id, exerciseId, target, minutes: 2, status,
+  ...(exerciseId === "arm_abduction" ? { position: "seated" } : {}) });
 
 function realBackend(plan, extra = {}) {
   vi.stubEnv("VITE_USE_MOCKS", "false");

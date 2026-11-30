@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const T = { timeout: 5000 };
 const PLAN = { date: "2026-11-23", timezone: "America/Toronto", patient: { firstName: "Margaret" }, plan: [
-  { id: 41, exerciseId: "arm_abduction", target: { reps: 10 }, minutes: 2, status: "next" },
+  { id: 41, exerciseId: "arm_abduction", target: { reps: 10 }, position: "seated", minutes: 2, status: "next" },
   { id: 42, exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3, status: "later" },
   { id: 43, exerciseId: "side_leg_raise", target: { seconds: 10 }, minutes: 2, status: "later" }] };
 const ANSWER = { id: 7, reportedAt: "2026-11-23T15:00:00+00:00", alertSent: false, careTeam: { clinicianFirstName: "Lee" },

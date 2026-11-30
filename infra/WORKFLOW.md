@@ -10,7 +10,7 @@ worker image:
 | `movemint-<env>-pipeline` | `clinical`, `youtube`, `kinecal`, `kinecal_fallers` | any other | Uploaded raw sources | bronze → silver |
 | `movemint-<env>-gold` | `gold` | `gold-*` | Accepted silver runs | silver → gold ([below](#silver-to-gold)) |
 | `movemint-<env>-frontend` | `frontend` | `frontend-*` | Uploaded webcam session JSON | sessions → silver → session gold ([below](#frontend-sessions)) |
-| `movemint-<env>-training` | `training` | `train-*` | An accepted gold run + uploaded config and baseline | train → evaluate → gate ([below](#model-training)) |
+| `movemint-<env>-training` | `training` | `train-*` | An accepted gold or exercise gold run + uploaded config and baseline | train → evaluate → gate ([below](#model-training)) |
 | `movemint-<env>-exercise_gold` | `exercise_gold` | `exercise-gold-*` | Accepted new-exercise silver runs | silver → movement measurement gold ([below](#new-exercise-ingestion-status)) |
 
 Each workflow can write only its own runs. `start` picks the state machine from the
@@ -245,7 +245,8 @@ videos) and the recipe. Recipe options, defaulting to `DEFAULT_RECIPE`: `--train
 `auto`), `--seed`, `--feature-set` (`form_stance_arm`, `form`, `movement`), `--synthetic-weight`
 or `--no-synthetic`. Every set but `form` needs the gold run's `movement_features`, and synthetic
 faults need its `synthetic_train_pool`; gold runs from before these tables are refused, so build
-a new gold run. `--exercise` must be `sit_to_stand` for now. Outputs land in
+a new gold run. `--exercise` defaults to `sit_to_stand`; for `shoulder_abduction` and
+`side_leg_raise` see [below](#shoulder-abduction-and-side-leg-raise-cloud-training). Outputs land in
 `runs/<train-run_id>/attempts/<uuid>/training/`:
 
 ```text
@@ -319,7 +320,7 @@ every frame against its listed size and MD5 ETag, and archives the original fram
 register and inventory per exercise. All four register cohorts are included.
 For UI-PRMD it uses the already-downloaded segmented Kinect export at
 `data/sample-raw-data/UI-PRMD/Segmented` (override with `--ui-prmd-root`), selecting
-only paired `m06` positions/angles. Its centimetre scale is checked from median
+only the exercise's paired positions/angles (`m06` or `m07`). Its centimetre scale is checked from median
 bone lengths and recorded explicitly; the unit must not be assumed from the paper.
 
 Bronze batches are `raw/datasets/<exercise>/<batch>/source.zip` and `source.json`,
@@ -334,10 +335,11 @@ The verify task stages the same pinned bronze and independently recomputes all
 three silver tables, including metadata. Selected sources contain only the requested
 movement; unsafe archive paths, duplicate members and oversized archives are refused.
 
-Gold writes `movement_features.parquet`, `participant_splits.parquet` and
-`feature_dictionary.parquet` under the accepted attempt's `exercise_gold/` folder.
-There is one gold row per supplied UI-PRMD rep, preserving its correctness label,
-and one per complete KINECAL balance recording, with null `rep_index` and correctness.
+Gold writes `movement_features.parquet`, `balance_trials.parquet`, `participant_splits.parquet`
+and `feature_dictionary.parquet` under the accepted attempt's `exercise_gold/` folder.
+`movement_features` has one row per supplied rep (UI-PRMD, REHAB24), preserving its
+correctness label; `balance_trials` has one per complete KINECAL balance recording, with
+no rep index or label. Runs before `exercise_v5` kept the trials in `movement_features`.
 Recording duration is not a successful hold duration. Features describe bilateral
 internal shoulder-hip-knee and hip-knee-ankle angles, ROM, trunk lean relative to
 camera vertical, relative ankle height and sensor-frame pelvis sway. Sway uses
@@ -347,10 +349,18 @@ Rows with under 80% required-joint coverage, less than 500 ms duration or implau
 metric bone lengths are retained with an exclusion reason. Missing features remain null.
 Do not treat excluded rows as model-ready examples.
 
-Participant roles use a versioned, seeded hash of participant identity, preserving
-one role across these exercises. This is a new split version, independent of the
-sit-to-stand model's frozen splits; merging model datasets requires an explicit
-split reconciliation. Gold verification recomputes tables and checks complete source
+Participant roles use the same `shared.splits.assign_splits` algorithm as sit-to-stand,
+separately per exercise: a seeded draw of two test people per mixed-label dataset
+(`--n-test` overrides this), with one LOSO `cv_fold` per training-pool person and no
+fold for test people. All camera views of a person stay together within an exercise.
+The shared single-class policy also applies: evaluation-only by default, with the
+existing KINECAL fraction exception. A mixed-label dataset too small to retain a
+held-out person is rejected. Splits are keyed by `(exercise_id, participant_id)`.
+Use `--previous-run <accepted-exercise-gold-run>` to preserve roles, folds and
+timestamps; only new participants are assigned. `exercise_seeded_split_v2` requires
+an explicit `--fresh-split` when migrating from old hash splits; old artifacts and
+their metrics are not rewritten. The trainer uses only train-pool people in CV.
+Gold verification recomputes tables and checks complete source
 window coverage before publishing `SUCCESS.json`. The gold receipt pins all four
 accepted silver records. Local request/execution reports are under `infra/.requests/`.
 
@@ -363,12 +373,62 @@ The existing cloud route is implemented in these files:
 | Silver publication | `worker/workflow_worker.py` processes, independently verifies, and publishes tables in cleaned `runs/<run_id>/attempts/<uuid>/`, then records the accepted attempt in `SUCCESS.json`. |
 | Cloud chain | `scripts/chain.py`, `worker/chain_worker.py` and `modules/chain/` run silver sources in parallel, then gold, then training. The laptop prepares the requests; it can disconnect after the chain starts. |
 | Gold | `worker/gold_worker.py` stages accepted silver versions and runs `data_pipeline.gold`. Current features are specific to sit-to-stand; the new exercises are skipped. |
-| Training | `worker/training_worker.py` invokes `form-analysis-model/form_analysis/training.py`, verifies by retraining from pinned inputs, and gates against a prior accepted model. It accepts only `sit_to_stand` and the `form` feature set. |
+| Training | `worker/training_worker.py` invokes `form-analysis-model/form_analysis/training.py` (sit-to-stand) or, through `worker/exercise_training.py`, `form_analysis/exercise_training.py` (shoulder abduction, side leg raise), verifies by retraining from pinned inputs, and gates against a prior accepted model of the same exercise. |
 | App promotion | `workflow promote` downloads a registered model to `form-analysis-model/artifacts/<name>/` with pinned checksums and provenance. Deployment of the app remains separate. |
 
-The cloud training worker still accepts only sit-to-stand. Training these exercises
-needs exercise-specific models and reviewed labels/hold boundaries where absent;
-balance trials must not become supervised examples by assigning cohort labels.
+### Shoulder abduction and side leg raise: cloud training
+
+The training workflow trains `shoulder_abduction` and `side_leg_raise` (trainer
+`exercise_model`) on an accepted exercise gold run with seeded, exercise-scoped splits
+(`exercise_seeded_split_v2`); gold runs from before that split are refused, so build a
+fresh one. Training remakes the synthetic faults from the gold run and its pinned silver
+runs with the recipe's seed, so they need no upload; verify remakes them and retrains, and
+the outputs must match byte for byte. The gate compares the held-out false-alarm and
+detection rates with `--baseline-run` (same exercise). Publish the workflow image and apply
+dev first, from `main` once this code is merged: an image from a branch is replaced by the
+next apply from `main`. Commit the pinned digest in `infra/envs/dev/workflow.auto.tfvars` with
+a small PR. If a run can't wait for the merge, apply from the branch, tell the team not to
+apply dev until it merges, then republish from `main`. Check no one is mid-run on dev; the plan
+should change only the image digest.
+
+```powershell
+python -m infra.scripts.publish_image --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines
+terraform -chdir=infra/envs/dev init "-backend-config=backend.hcl"
+terraform -chdir=infra/envs/dev plan -out=dev.tfplan
+terraform -chdir=infra/envs/dev apply dev.tfplan
+```
+
+```powershell
+# Shoulder abduction (UI-PRMD m07): bronze and silver, then a fresh-split gold and training.
+# Skip the first two commands if the mobility-20261129-v1 silver run already exists.
+python -m infra.scripts.exercise_data --batch mobility-20261129-v1 --exercise shoulder_abduction
+python -m infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise shoulder_abduction
+python -m infra.scripts.workflow prepare exercise_gold --run-id exercise-gold-shoulder-abduction-s2 `
+    --request-file infra/.requests/exercise-gold-shoulder-abduction-s2.json `
+    --silver-runs mobility-20261129-v1-shoulder_abduction --fresh-split
+python -m infra.scripts.workflow start --request-file infra/.requests/exercise-gold-shoulder-abduction-s2.json --wait
+python -m infra.scripts.workflow prepare training --run-id train-shoulder-abduction-001 `
+    --request-file infra/.requests/train-shoulder-abduction-001.json `
+    --exercise shoulder_abduction --gold-run exercise-gold-shoulder-abduction-s2 --no-baseline
+python -m infra.scripts.workflow start --request-file infra/.requests/train-shoulder-abduction-001.json --wait
+python -m infra.scripts.workflow promote train-shoulder-abduction-001 --name shoulder-abduction-cloud-v1
+
+# Side leg raise (REHAB24 Ex4): the accepted silver run, a fresh-split gold, then training.
+python -m infra.scripts.workflow prepare exercise_gold --run-id exercise-gold-rehab24-s2 `
+    --request-file infra/.requests/exercise-gold-rehab24-s2.json `
+    --silver-runs rehab24-v1-20261129-r2 --fresh-split
+python -m infra.scripts.workflow start --request-file infra/.requests/exercise-gold-rehab24-s2.json --wait
+python -m infra.scripts.workflow prepare training --run-id train-side-leg-raise-001 `
+    --request-file infra/.requests/train-side-leg-raise-001.json `
+    --exercise side_leg_raise --gold-run exercise-gold-rehab24-s2 --no-baseline
+python -m infra.scripts.workflow start --request-file infra/.requests/train-side-leg-raise-001.json --wait
+python -m infra.scripts.workflow promote train-side-leg-raise-001 --name side-leg-abduction-cloud-v1
+```
+
+The recipe defaults to synthetic weight 0.2, two faults per source rep, from
+train_pool and test people (test people's are diagnostics only, never trained on or used in CV); `--seed`,
+`--synthetic-weight` and `--no-synthetic` change it. Balance trials are not trained and
+must not become supervised examples by assigning cohort labels.
 
 ## Attempts and publication
 
@@ -449,7 +509,7 @@ trigger, database, or web application in this workflow.
 Run the workflow contract tests together with the pipeline tests it depends on:
 
 ```sh
-python -m unittest infra.tests.test_workflow infra.tests.test_gold_workflow infra.tests.test_frontend_workflow infra.tests.test_training_workflow data_pipeline.tests.test_gold_pipeline data_pipeline.tests.test_frontend infra.tests.test_s3_runtime data_pipeline.tests.test_local_runner data_pipeline.tests.test_ui_prmd data_pipeline.tests.test_dataset_mapper data_pipeline.tests.test_youtube data_pipeline.tests.test_youtube_pose -q
+python -m unittest infra.tests.test_workflow infra.tests.test_gold_workflow infra.tests.test_frontend_workflow infra.tests.test_training_workflow infra.tests.test_exercise_workflow infra.tests.test_exercise_training_workflow infra.tests.test_rehab24_workflow data_pipeline.tests.test_gold_pipeline data_pipeline.tests.test_exercise_gold data_pipeline.tests.test_frontend infra.tests.test_s3_runtime data_pipeline.tests.test_local_runner data_pipeline.tests.test_ui_prmd data_pipeline.tests.test_dataset_mapper data_pipeline.tests.test_youtube data_pipeline.tests.test_youtube_pose -q
 terraform -chdir=infra/modules/workflow test
 ```
 ## REHAB24: existing S3 videos to silver and exercise gold
@@ -504,10 +564,11 @@ bounds, source identity, model/annotation hashes and every repetition label and
 boundary. It decodes videos without rerunning MediaPipe. Gold pins the accepted
 silver SUCCESS record and independently recomputes its measurement tables during
 verification. Accepted gold attempts contain
-`exercise_gold/{movement_features,participant_splits,feature_dictionary}.parquet`.
+`exercise_gold/{movement_features,balance_trials,participant_splits,feature_dictionary}.parquet`.
 Each stage publishes through the existing conditional SUCCESS record protocol.
 
-Use `exercise_gold` for Ex1/Ex4. The `gold` and automatic training chain remain
-specific to sit-to-stand. Exercise gold version 3 combines shoulder and moving-arm measurements and
-supports `side_leg_raise`; it preserves dataset correctness labels and groups
-both camera views of a participant into one split. It does not train a classifier.
+Use `exercise_gold` for Ex1/Ex4. The `gold` workflow and the automatic chain remain
+specific to sit-to-stand. Exercise gold (`exercise_v5`) combines shoulder, moving-arm and
+moving-leg measurements, preserves dataset correctness labels and keeps both camera views of a
+participant in one split. Exercise gold itself trains nothing; the training workflow does
+([above](#shoulder-abduction-and-side-leg-raise-cloud-training)).

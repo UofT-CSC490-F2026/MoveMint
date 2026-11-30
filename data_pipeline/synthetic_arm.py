@@ -19,6 +19,7 @@ reported cause; never evaluate on them as real reps or use them as references.
 
 import argparse
 from collections import defaultdict
+import json
 import logging
 import math
 from pathlib import Path
@@ -27,7 +28,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from data_pipeline.exercise_gold import ARM_EXERCISES, measurements
+from data_pipeline.exercise_gold import ARM_EXERCISES, gold_provenance, measurements
 from data_pipeline.shared.arm_features import ARM_FEATURES, arm_measurements
 from data_pipeline.synthetic import _positions, _rotate, _with_positions
 
@@ -140,7 +141,9 @@ def max_stretch(before, after, side, *, trunk=True):
 
 def select_sources(rows, splits=None, *, roles=("train_pool",)):
     """Correct, usable shoulder-abduction reps after each person's first REFERENCE_REPS correct reps."""
-    allowed = None if splits is None else {s["participant_id"] for s in splits if s["split_role"] in roles}
+    # Splits are per (person, exercise): only this exercise's roles count.
+    allowed = None if splits is None else {s["participant_id"] for s in splits if s["split_role"] in roles
+                                           and s.get("exercise_id", EXERCISE_ID) == EXERCISE_ID}
     by_person = defaultdict(list)
     for r in sorted(rows, key=lambda r: (r["participant_id"], r["recording_id"], r["rep_index"] or 0)):
         if r["exercise_id"] in ARM_EXERCISES and r["label_correct"] is True and r["is_usable"]:
@@ -206,6 +209,12 @@ def generate(sources, windows, *, seed=490, per_fault=2, faults=FAULTS):
     return rows
 
 
+def provenance_metadata(gold_dir, roles):
+    """Parquet metadata naming the gold run (and its checksums) and the split roles the reps came from."""
+    return {b"gold_provenance": json.dumps(gold_provenance(gold_dir), sort_keys=True).encode(),
+            b"source_roles": json.dumps(sorted(roles)).encode()}
+
+
 def run(gold_dir, silver_base, output, *, seed=490, per_fault=2, faults=FAULTS, roles=("train_pool",)):
     gold_dir = Path(gold_dir)
     rows = pq.read_table(gold_dir / "movement_features.parquet").to_pylist()
@@ -219,7 +228,8 @@ def run(gold_dir, silver_base, output, *, seed=490, per_fault=2, faults=FAULTS, 
     output.parent.mkdir(parents=True, exist_ok=True)
     table = pa.Table.from_pylist(synthetic)
     pq.write_table(table.replace_schema_metadata({b"synthetic_version": SYNTHETIC_VERSION.encode(),
-                                                  b"seed": str(seed).encode()}), output)
+                                                  b"seed": str(seed).encode(),
+                                                  **provenance_metadata(gold_dir, roles)}), output)
     return output, len(sources), len(synthetic)
 
 

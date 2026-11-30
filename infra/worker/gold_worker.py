@@ -110,8 +110,8 @@ def staged_inputs(s3, manifest, cleaned_bucket):
                 download_pinned(s3, *split_uri(entry["uri"]), entry, root / "silver" / folder / f"{name}.parquet")
         if manifest["previous_gold"] is not None:
             record = read_success(s3, manifest["previous_gold"], cleaned_bucket)
-            if record["request"]["dataset"] != "gold":
-                raise ValueError("previous_gold must be an accepted gold run")
+            if record["request"]["dataset"] != manifest["dataset"]:
+                raise ValueError("previous_gold must be an accepted run of the same gold workflow")
             entry = record["outputs"]["participant_splits"]
             download_pinned(s3, *split_uri(entry["uri"]), entry, root / "previous" / "participant_splits.parquet")
         if manifest.get("synthetic") is not None:

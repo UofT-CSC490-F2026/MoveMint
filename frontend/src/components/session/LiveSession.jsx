@@ -9,7 +9,8 @@ import { PauseIcon } from "../Icons.jsx";
 import { effectiveCaptions, readDisplay } from "../../lib/display.js";
 import { COUNT_IN_S, createLiveSession } from "../../lib/liveSession.js";
 import { isSoundOn, speak, stopSpeaking } from "../../lib/speech.js";
-import { BEGIN, CALIBRATE, FOUND, GET_READY, LOST, liveRepLine } from "../../lib/spokenLines.js";
+import { beginLine, CALIBRATE, FOUND, getReadyLine, LOST, liveRepLine } from "../../lib/spokenLines.js";
+import { cameraSetup } from "../../lib/counters/index.js";
 import { streamCoaching } from "../../api/index.js";
 import { createLiveCoaching } from "../../lib/liveCoaching.js";
 import { kneeAngle } from "../../lib/pose.js";
@@ -19,12 +20,12 @@ import FallDebug, { createFallDebugLog, fallDebugEnabled } from "./FallDebug.jsx
 import { onScreen } from "../../lib/onScreen.js";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
-const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown", "middle"]);
+const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown", "middle", "side"]);
 const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this often
 
 /**
  * The camera exercise: a 5 s count-in, a 3 s standing calibration (the start of the recording), then
- * live counting. Hands-free: everything is shown large and spoken, and a hand held above the head stops
+ * live counting. Hands-free: everything is shown large and spoken, and both hands held above the head stop
  * it as well as the Stop button. Pause, Stop and "I feel unwell" are always there. onFinish gets the same result shape as tap-to-count (mode "live"), plus
  * `recording` = { payload, liveReps, summary }: payload is the landmark upload (null if calibration never
  * finished); summary is each rep and message as plain data (see liveSession.js summary()).
@@ -32,14 +33,14 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * onBack (optional): back to the step before; offered only during the count-in, before anything is recorded.
  * The screen is the full-screen camera view (FullScreen.jsx): the count bottom left, the words top left (they
  * can be hidden in Settings, except safety words), Pause, "I feel unwell" and Help top right, and how to stop
- * hands-free bottom right. Stop is on the Pause screen, and raising a hand stops too.
+ * hands-free bottom right. Stop is on the Pause screen, and raising both hands stops too.
  */
-export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onFall, notifyFallContact = false, fallContactBy = "email", onManual, onBack, leaveLabel, coaching = false }) {
+export default function LiveSession({ exercise, target, side = null, stepLabel, camera, onFinish, onUnwell, onFall, notifyFallContact = false, fallContactBy = "email", onManual, onBack, leaveLabel, coaching = false }) {
   const fallDetector = useRef(createFallDetector());
   const fallIncident = useRef(null);
   const [fallDebug] = useState(() => (fallDebugEnabled() ? createFallDebugLog() : null));
   const [fall, setFall] = useState(null);
-  const requireAssessment = coaching && exercise.id === "sit_to_stand" && import.meta.env.VITE_USE_MOCKS === "false";
+  const requireAssessment = coaching && Boolean(exercise.camera) && import.meta.env.VITE_USE_MOCKS === "false";
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const headingRef = useRef(null);
   const sessionRef = useRef(null);
@@ -84,7 +85,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
   }, []);
 
   useEffect(() => {
-    if (!coaching || exercise.id !== "sit_to_stand") return undefined;
+    if (!coaching || !exercise.camera) return undefined;
     const controller = createLiveCoaching({ request: streamCoaching, onState(state) {
       setCoachState(state);
       if (state?.status === "unavailable" && requireAssessment && sessionRef.current) {
@@ -158,7 +159,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
   useEffect(() => {
     if (stage !== "countin" || paused || confirming) return undefined;
     setCount(COUNT_IN_S);
-    say(GET_READY, { always: true });
+    say(getReadyLine(exercise, side), { always: true, urgent: true });
     let left = COUNT_IN_S;
     const timer = setInterval(() => {
       left -= 1;
@@ -168,7 +169,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         return;
       }
       clearInterval(timer);
-      sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, requireAssessment });
+      sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, side, requireAssessment });
       const first = sessionRef.current.startCalibration();
       setView(first);
       show(first.message, first.tone, true);
@@ -176,7 +177,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       setStage("live");
     }, 1000);
     return () => clearInterval(timer);
-  }, [stage, paused, confirming, exercise.id, total, requireAssessment, say, show]);
+  }, [stage, paused, confirming, exercise.id, total, side, requireAssessment, say, show]);
 
   // Every pose result goes to the session; the screen updates only when what it shows changes.
   const { subscribe } = camera;
@@ -212,11 +213,11 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         coach.current?.suspend();
       }
       for (const event of next.events) {
-        if (event === "calibrated") say(BEGIN, { always: true });
+        if (event === "calibrated") say(beginLine(exercise, side), { always: true, urgent: true });
         if (event === "rep") say(liveRepLine(next.reps, total), { always: true, urgent: true });
         if (event === "lost") say(LOST, { always: true, urgent: true });
         if (event === "found") say(FOUND, { always: true });
-        if (event === "recalibrate" || event === "moved" || event === "middle") say(next.message);
+        if (event === "recalibrate" || event === "moved" || event === "middle" || event === "side") say(next.message);
         if (event === "hand" || event === "handdown") say(next.message, { always: true });
       }
       const urgent = next.events.some((e) => URGENT.has(e));
@@ -224,7 +225,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       if (next.phase === "exercising" && !next.lost && !coachingPaused.current) {
         if (next.events.includes("attempt")) coach.current?.submit(
           () => session.payload(camera.videoRef.current, camera.delegate()));
-        coach.current?.observe(kneeAngle(result.worldLandmarks?.[0]), now,
+        if (exercise.id === "sit_to_stand") coach.current?.observe(kneeAngle(result.worldLandmarks?.[0]), now,
           () => session.payload(camera.videoRef.current, camera.delegate()));
       } else if (next.lost || next.phase === "calibrating") coach.current?.suspend();
       const key = `${next.phase}|${next.reps}|${next.lost}|${next.formState}|${Math.round(next.calibration * 10)}`;
@@ -234,7 +235,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       }
       if (next.phase === "done") finish(next.handStopped && next.reps < total);
     });
-  }, [stage, subscribe, camera.videoRef, say, show, total, finish, onFall, fallDebug]);
+  }, [stage, subscribe, camera.videoRef, say, show, total, finish, exercise.id, side, onFall, fallDebug]);
 
   if (fall) return <FallCheckIn notifyContact={notifyFallContact} contactBy={fallContactBy ?? "email"}
     onOkay={() => finish(true)}
@@ -250,11 +251,16 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
     return (
       <section role="alert" className="flex flex-1 flex-col justify-center gap-6">
         <h1 ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
-          The camera stopped
+          {camera.problem === "tracking" || camera.problem === "graphics" ? "Body tracking stopped" : "The camera stopped"}
         </h1>
         <p className="max-w-2xl text-lead text-ink-soft">
           {leaveLabel ? "Nothing was recorded. Check the camera, then try again." : "You can carry on by tapping a button for each one."}
         </p>
+        {(camera.problem === "tracking" || camera.problem === "graphics") && (
+          <p className="max-w-2xl text-body text-ink-soft">
+            Turn on graphics acceleration in your browser settings, then close and reopen the browser before trying the camera again.
+          </p>
+        )}
         <Button size="hero" onClick={onManual} className="self-start">
           {leaveLabel ?? "Count by tapping instead"}
         </Button>
@@ -352,7 +358,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       <FullScreen camera={camera} guide={stage === "countin" || view.phase === "calibrating"} good={view.calibration > 0}>
         <Corner at="top-left" card={false} className="flex flex-col items-start gap-3">
           {stage === "countin"
-            ? captions && <Caption tone="none">Stand tall beside your chair</Caption>
+            ? captions && <Caption tone="none">{cameraSetup(exercise).getReady}</Caption>
             : (captions || safety) && (
                 <Caption tone={shown.tone} live={view.lost ? "assertive" : "polite"}>
                   {captionText(shown.message, total)}
@@ -418,9 +424,9 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
 }
 
 // Words that show even when words on screen are hidden: without them, someone with the sound off
-// wouldn't know why counting stopped, that a raised hand is about to stop the exercise, or that they have
+// wouldn't know why counting stopped, that raised hands are about to stop the exercise, or that they have
 // drifted off to one side (behind the corner cards).
-const SAFETY = ["I can’t see you", "Keep your hand up", "Go back to your spot", "Count paused", "Checking your movement", "Step back to the middle"];
+const SAFETY = ["I can’t see you", "Keep both hands up", "Go back to your spot", "Count paused", "Checking your movement", "Step back to the middle", "Lift your left", "Lift your right"];
 
 /** After a counted one the message is just the number, which the count already shows: say something kind instead. */
 function captionText(message, total) {

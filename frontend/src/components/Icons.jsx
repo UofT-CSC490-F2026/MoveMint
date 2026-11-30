@@ -289,12 +289,12 @@ export function SettingsIcon(props) {
   );
 }
 
-export function RaiseHandIcon(props) {
-  // a person with one arm raised above the head: the hands-free way to stop
+export function RaiseHandIcon({ both = false, ...props }) {
+  // One raised arm means ready between sets; both raised arms mean stop.
   return (
     <svg {...base} strokeWidth={3} {...props}>
       <circle cx="14" cy="7" r="3.2" fill="currentColor" stroke="none" />
-      <path d="M14 12v9M14 21l-4 8M14 21l4 8M14 14l-5 5M14 13l7-10" />
+      <path d={`M14 12v9M14 21l-4 8M14 21l4 8${both ? "M14 13L7 3" : "M14 14l-5 5"}M14 13l7-10`} />
     </svg>
   );
 }

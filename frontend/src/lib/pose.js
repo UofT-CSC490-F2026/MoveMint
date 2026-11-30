@@ -14,6 +14,16 @@ export const SEATED_MAX_DEG = 120;
 export const STANDING_MIN_DEG = 150;
 
 export async function createLandmarker() {
+  // MediaPipe may report successful initialization even when its image pipeline
+  // cannot create a graphics context. Catch that before starting camera frames.
+  const canvas = document.createElement("canvas");
+  const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+  if (!gl || gl.isContextLost()) {
+    const error = new Error("Body tracking requires a working WebGL context");
+    error.name = "WebGLUnavailableError";
+    throw error;
+  }
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
   const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
   const options = (delegate) => ({
     baseOptions: { modelAssetPath: MODEL_URL, delegate },

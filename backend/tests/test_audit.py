@@ -42,6 +42,7 @@ def actions(db, patient_id=None):
     return list(db.scalars(query))
 
 
+@pytest.mark.usefixtures("hold_exercise")  # arm_abduction is a camera exercise; balance_hold is approved in person
 def test_clinician_views_and_changes_are_recorded(clinician_client, ada, db, clock):
     clinician_client.get("/api/patients")
     clinician_client.get(f"/api/patients/{ada.id}")
@@ -51,11 +52,12 @@ def test_clinician_views_and_changes_are_recorded(clinician_client, ada, db, clo
     clinician_client.put(f"/api/patients/{ada.id}/plan",
                          json={"items": [{"exerciseId": "arm_abduction", "target": {"reps": 12}, "minutes": 2}]})
     clinician_client.get(f"/api/patients/{ada.id}/baselines")
-    clinician_client.post(f"/api/patients/{ada.id}/baselines", json={"exerciseId": "arm_abduction"})
+    response = clinician_client.post(f"/api/patients/{ada.id}/baselines", json={"exerciseId": "balance_hold"})
+    assert response.status_code == 201, response.text
     assert actions(db) == ["patients.listed", "patient.viewed", "notes.viewed", "note.added", "plan_history.viewed",
                            "plan.changed", "baselines.viewed", "baseline.approved"]
     approved = db.scalar(select(models.AuditEvent).where(models.AuditEvent.action == "baseline.approved"))
-    assert approved.detail == {"exerciseId": "arm_abduction", "method": "in_person", "sessionId": None}
+    assert approved.detail == {"exerciseId": "balance_hold", "method": "in_person", "sessionId": None}
     assert approved.actor_role == "clinician" and approved.patient_id == ada.id
     assert approved.at.replace(tzinfo=timezone.utc) == NOW
 

@@ -61,9 +61,10 @@ export default function ClinicianHelp() {
           </p>
           <ul className={LIST}>
             <li>
-              <strong>Camera exercises</strong> (like sit-to-stand): record a baseline on your computer. The patient does
-              the exercise in front of the camera, you review each rep, and you approve 3 good reps as their baseline. If
-              there aren’t 3 usable reps, record again.
+              <strong>Camera exercises</strong> (like sit-to-stand): choose <strong>Practise with camera</strong> and
+              practise together on your computer. The patient does 3 careful reps in front of the camera, you check each
+              one, and you approve the exercise for home once they’ve done it safely. If the camera couldn’t see 3 reps
+              clearly, try again.
             </li>
             <li>
               <strong>Other exercises</strong>: choose <strong>Mark as done together</strong>.

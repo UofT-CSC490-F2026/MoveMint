@@ -1,5 +1,10 @@
 # Cloud pipeline plan
 
+**Retired 2026-11-29.** The team chose Option A: sit-to-stand keeps `gold.py`, every other
+exercise uses the separate `exercise_gold.py` (`exercise_v5`), so PR 6 (one gold contract) and
+PR 7 below won't be built. New exercises are owned by teammates; how to run them in the cloud is
+in [infra/WORKFLOW.md](../infra/WORKFLOW.md). Kept as a record for the write-up.
+
 Status 2026-11-28. Phase 1 (PRs 1–4, #12–#16) is merged into `main`. Dev runs
 `a2-cloud-pipeline-4-exercise-ingestion` (PR 5a), rebased on `main`.
 

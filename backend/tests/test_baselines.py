@@ -122,7 +122,7 @@ def test_too_few_usable_reps_cannot_be_approved_record_again(clinician_client, a
     assert body["baselineCheck"] == {"usableReps": 2, "needed": 3, "ok": False}
     response = approve(clinician_client, ada, exerciseId="sit_to_stand", sessionId="clinic-1")
     assert response.status_code == 400 and response.json()["code"] == "not_enough_reps"
-    assert "2 usable reps; 3 are needed" in response.json()["error"]
+    assert "2 clear reps; 3 are needed" in response.json()["error"]
     record(clinician_client, ada, "clinic-2")
     assert approve(clinician_client, ada, exerciseId="sit_to_stand", sessionId="clinic-2").status_code == 201
 
@@ -141,13 +141,16 @@ def test_approving_again_replaces_and_keeps_history(clinician_client, ada, clock
     assert overview["exercises"][0]["baseline"]["sessionId"] == "clinic-2"
 
 
-def test_exercises_without_a_camera_counter_are_done_together_in_clinic(clinician_client, patient_client, ada, clock):
-    response = approve(clinician_client, ada, exerciseId="arm_abduction", note="Holding the counter")
+def test_exercises_without_a_camera_counter_are_done_together_in_clinic(clinician_client, patient_client, ada, clock, db):
+    db.add(models.PlanItem(patient_id=ada.id, exercise_id="balance_hold", position=2, target_seconds=10,
+                           minutes=2, start_date=TODAY - timedelta(days=1)))
+    db.commit()
+    response = approve(clinician_client, ada, exerciseId="balance_hold", note="Holding the counter")
     assert response.status_code == 201
     assert response.json()["method"] == "in_person" and response.json()["sessionId"] is None
-    assert statuses(patient_client)[1] == ("arm_abduction", "next")
+    assert statuses(patient_client)[2] == ("balance_hold", "next")
     # The camera can't record them, so neither a recording nor an approval with one is accepted.
-    payload = {**session_payload(session_id="clinic-x"), "exercise_id": "arm_abduction"}
+    payload = {**session_payload(session_id="clinic-x"), "exercise_id": "balance_hold"}
     response = clinician_client.post(f"/api/patients/{ada.id}/baseline-sessions", content=json.dumps(payload),
                                      headers={"Content-Type": "application/json"})
     assert response.status_code == 400 and response.json()["code"] == "no_camera_counter"
@@ -157,7 +160,8 @@ def test_exercises_without_a_camera_counter_are_done_together_in_clinic(clinicia
     ({"exerciseId": "sit_to_stand"}, "needs_recording"),             # camera exercises need a recording
     ({"exerciseId": "sit_to_stand", "sessionId": "nope"}, "unknown_session"),
     ({"exerciseId": "sit_to_stand", "sessionId": "home-1"}, "unknown_session"),  # a home session isn't a baseline
-    ({"exerciseId": "arm_abduction", "sessionId": "clinic-1"}, "no_camera_counter"),
+    ({"exerciseId": "balance_hold", "sessionId": "clinic-1"}, "no_camera_counter"),
+    ({"exerciseId": "arm_abduction", "sessionId": "clinic-1"}, "unknown_session"),
 ])
 def test_approval_is_checked(clinician_client, patient_client, ada, db, clock, body, code):
     record(clinician_client, ada, "clinic-1")
@@ -183,16 +187,17 @@ def test_only_the_patients_own_clinician(app, ada, patient_client, bearer, db, c
 
 def test_overview_and_attention(clinician_client, ada, db, clock):
     overview = clinician_client.get(f"/api/patients/{ada.id}/baselines").json()
-    assert overview["neededReps"] == 3 and overview["cameraExercises"] == ["sit_to_stand"]
+    assert overview["neededReps"] == 3
+    assert overview["cameraExercises"] == ["arm_abduction", "shoulder_abduction", "side_leg_raise", "sit_to_stand"]
     assert [(e["exerciseId"], e["camera"], e["status"]) for e in overview["exercises"]] == [
-        ("sit_to_stand", True, "needed"), ("arm_abduction", False, "needed")]
+        ("sit_to_stand", True, "needed"), ("arm_abduction", True, "needed")]
     listed = clinician_client.get("/api/patients").json()["patients"][0]
     assert listed["reasons"][0] == "needs_baseline" and listed["exercisesNeedingBaseline"] == 2
     detail = clinician_client.get(f"/api/patients/{ada.id}").json()
     assert detail["reasons"][0] == "needs_baseline"
     assert [e["status"] for e in detail["baselines"]] == ["needed", "needed"]
 
-    approve(clinician_client, ada, exerciseId="arm_abduction")
+    introduce(db, ada, "arm_abduction")
     introduce(db, ada, "balance_hold")  # not in the plan: listed after the plan's
     overview = clinician_client.get(f"/api/patients/{ada.id}/baselines").json()
     assert [(e["exerciseId"], e["status"]) for e in overview["exercises"]] == [
@@ -237,3 +242,33 @@ def test_the_clinician_sees_each_home_rep_against_the_baseline(clinician_client,
     assert set(measured["reps"][0]) == {"repIndex", "usable", "exclusionReason", "durationMs", "kneeRomDeg",
                                         "trunkLeanDeg", "kneeRomRatio", "durationRatio", "trunkLeanDeltaDeg"}
     assert all(rep["usable"] and rep["kneeRomRatio"] is not None for rep in measured["reps"])
+
+
+@pytest.fixture
+def heuristic_feedback(monkeypatch):
+    """Feedback as deployed (FORM_FEEDBACK_MODE=heuristic), not the llm default; set before the app is built."""
+    monkeypatch.setenv("FORM_FEEDBACK_MODE", "heuristic")
+
+
+@pytest.mark.usefixtures("heuristic_feedback")
+@pytest.mark.parametrize("exercise", ["arm_abduction", "side_leg_raise"])
+def test_abduction_baseline_approval_and_authenticated_live_stream(clinician_client, patient_client, ada, db, clock, exercise):
+    from data_pipeline.tests.abduction_fixtures import abduction_payload
+
+    reference_id = exercise + "-clinic"
+    payload = abduction_payload(exercise, session=reference_id)
+    response = clinician_client.post(f"/api/patients/{ada.id}/baseline-sessions", json=payload)
+    assert response.status_code == 200, response.text
+    assert response.json()["baselineCheck"]["ok"]
+    stored = db.scalar(select(models.Session).where(models.Session.session_id == reference_id))
+    assert stored.exercise_id == exercise
+    assert approve(clinician_client, ada, exerciseId=exercise, sessionId=reference_id).status_code == 201
+    home = abduction_payload(exercise, session=exercise + "-home")
+    home["captured_at"] = "2026-11-29T13:00:00Z"
+    response = patient_client.post("/api/coaching", json=home)
+    assert response.status_code == 200
+    events = [json.loads(line) for line in response.text.splitlines()]
+    assert [event["type"] for event in events] == ["snapshot", "rep_feedback", "complete"]
+    reps = events[-1]["summary"]["reps"]
+    assert len(reps) == 3
+    assert all(rep["assessment"]["assessment_basis"] == "exercise_classifier" for rep in reps)

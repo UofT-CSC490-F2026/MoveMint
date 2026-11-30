@@ -6,10 +6,11 @@
 // recording starts (or restarts) with calibration: if the person moves, sits or leaves the frame,
 // the calibration and the recording begin again.
 import { checkFraming, spotOf, stoodStill } from "./framing.js";
-import { HAND_NOTICE_MS, createHandStop, handRaised } from "./handStop.js";
+import { HAND_NOTICE_MS, createHandStop, bothHandsRaised } from "./handStop.js";
 import { getExercise } from "../data/exercises.js";
 import { COUNTERS } from "./counters/index.js";
 import { buildPayload, landmarkRows } from "./pose.js";
+import { checkStandingCalibration } from "./standingCalibration.js";
 
 export const COUNT_IN_S = 5;
 export const CALIBRATION_MS = 3000;
@@ -30,7 +31,10 @@ export const MIDDLE_MESSAGE = "Step back to the middle of the screen";
 
 /** The camera counter for an exercise (exercises/<id>.json "camera.counter", in lib/counters/), or null. */
 export const counterFor = (exerciseId) => COUNTERS[getExercise(exerciseId)?.camera?.counter] ?? null;
-export const canTrackLive = (exerciseId) => Boolean(counterFor(exerciseId));
+export const canTrackLive = (exerciseId, position = null) => {
+  const camera = getExercise(exerciseId)?.camera;
+  return Boolean(counterFor(exerciseId)) && (!position || !camera.positions || camera.positions.includes(position));
+};
 
 /** Whether a classifier verdict counts the attempt: correct, or accepted with an accommodation. */
 export const attemptCounted = (assessment) =>
@@ -75,7 +79,7 @@ function sameSpot(before, after, calibrated, aspect) {
  * up: keep holding to stop), "handdown" (lowered before that), "middle" (standing off to one side: a
  * reminder to step back to the middle; counting carries on).
  */
-export function createLiveSession({ exerciseId, target, clock = () => new Date(), requireAssessment = false }) {
+export function createLiveSession({ exerciseId, target, side = null, clock = () => new Date(), requireAssessment = false }) {
   const definition = counterFor(exerciseId);
   if (!definition) throw new Error(`No live counter for ${exerciseId}`);
   const counter = { make: definition.create, current: null };
@@ -93,6 +97,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
   let spot = null; // calibrated standing place
   let standing = null; // where they last stood, before this rep
   let standUps = 0; // every stand-up the counter saw, counted or not
+  let counterHint = null;
   let offMiddleMs = 0; // standing time outside MIDDLE_BAND since last seen standing inside it
   let lastFrameT = null;
   let remindedAt = -Infinity;
@@ -151,7 +156,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
     startCalibration() {
       phase = "calibrating";
       sessionId = crypto.randomUUID();
-      counter.current = counter.make();
+      counter.current = counter.make(side);
       restartCalibration(definition.startMessage);
       return view();
     },
@@ -193,11 +198,21 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         message = "Hold still…";
         tone = "good";
         if (t - t0 >= CALIBRATION_MS) {
+          const calibrationFrames = frames.filter((frame) => Math.round(frame.t_ms) < CALIBRATION_MS);
+          const checked = checkStandingCalibration(calibrationFrames);
+          if (!checked.ok) {
+            events.push("recalibrate");
+            restartCalibration(checked.message);
+            return view(events);
+          }
           phase = "exercising";
           spot = here;
           standing = here;
           message = "Now begin";
           calibratedAt = at(t);
+          counter.current.calibrate?.(calibrationFrames.map((frame) =>
+            frame.world.map(([x, y, z, visibility, presence]) => ({ x, y, z, visibility, presence }))));
+          counter.current.update(world, t - t0); // anchor limb counters in the calibrated rest pose
           note(t, message, tone);
           events.push("calibrated");
         }
@@ -226,9 +241,9 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         events.push("found");
       }
       const points = result.landmarks[0];
-      const raised = hand.update(handRaised(points), t);
+      const raised = hand.update(bothHandsRaised(points), t);
       if (raised.done) {
-        // Leave out the raised hand and whatever follows, such as walking back to the laptop.
+        // Leave out the raised hands and whatever follows, such as walking back to the laptop.
         const cut = roundMs(raised.startedAt - t0);
         frames = frames.filter((frame) => frame.t_ms < cut);
         handStopped = true;
@@ -237,7 +252,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
       }
       if (!handNoticed && raised.held >= HAND_NOTICE_MS) {
         handNoticed = true;
-        message = "Keep your hand up to stop";
+        message = "Keep both hands up to stop";
         tone = "adjust";
         note(t, message, tone);
         events.push("hand");
@@ -261,7 +276,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         tone = "adjust";
         note(t, message, tone);
         events.push("moved");
-      } else if (stoodUp) {
+      } else if (stoodUp && reps < target) {
         if (requireAssessment) {
           events.push("attempt");
           if (formState !== "incorrect") {
@@ -283,8 +298,18 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         message = "Count paused. Adjust your movement and try again.";
         tone = "adjust";
       }
+      const hint = counter.current.hint ?? null;
+      if (hint && !handNoticed && !events.some((event) => ["rep", "attempt", "moved"].includes(event))) {
+        message = hint;
+        tone = "adjust";
+        if (counterHint !== hint) { note(t, message, tone); events.push("side"); }
+      } else if (!hint && counterHint && message === counterHint) {
+        message = "Keep going";
+        tone = "good";
+      }
+      counterHint = hint;
       // Off to one side: remind them, but keep counting. Only measured while standing, since sitting down
-      // onto a chair beside them moves the hips sideways.
+      // onto a chair can move the hips sideways.
       const dt = lastFrameT === null ? 0 : Math.max(0, t - lastFrameT);
       lastFrameT = t;
       if (counter.current.atStart) {
@@ -419,10 +444,10 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
 
     /** The POST /api/sessions body. calibrationMs only when calibration finished. */
     payload(video, delegate) {
-      return buildPayload({
+      const payload = buildPayload({
         sessionId,
         exerciseId,
-        cameraView: "front",
+        cameraView: getExercise(exerciseId)?.camera?.view ?? "front",
         capturedAt,
         calibrationMs: phase === "calibrating" ? null : CALIBRATION_MS,
         frames,
@@ -431,6 +456,7 @@ export function createLiveSession({ exerciseId, target, clock = () => new Date()
         timeSource,
         liveRepEstimate: reps,
       });
+      return side ? { ...payload, side } : payload;
     },
   };
 }

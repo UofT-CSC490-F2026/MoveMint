@@ -267,7 +267,7 @@ def prepare_gold(s3, storage, run_id, silver_runs, previous_run=None,
             raise ValueError(f"{silver_run} is not a silver run")
         references.append(reference)
     manifest = {"schema_version": 1, "run_id": run_id, "dataset": dataset, "silver_runs": references,
-                "previous_gold": accepted_reference(s3, storage, previous_run, "gold"),
+                "previous_gold": accepted_reference(s3, storage, previous_run, dataset),
                 "split_seed": split_seed, "n_test_participants": n_test}
     if dataset == "gold":
         manifest["synthetic"] = synthetic
@@ -289,20 +289,32 @@ def prepare_training_inputs(youtube_manifest=None):
 
 def prepare_training(s3, storage, run_id, gold_run_id, recipe, *, baseline_run_id, exercise_id="sit_to_stand",
                      youtube_manifest=None, gate_tolerance=None):
-    """Pin the gold run, manifest, recipe and frozen baseline; the request is checked before any upload."""
+    """Pin the gold run, manifest, recipe and frozen baseline; the request is checked before any upload.
+
+    Exercises the exercise_model trainer supports (shoulder_abduction) train on an accepted
+    exercise_gold run and pin only their recipe; sit-to-stand pins the YouTube manifest."""
+    from . import exercise_training
     from .training_worker import DEFAULT_GATE_TOLERANCE, TRAINER, validate_training_request
 
-    gold_run = accepted_reference(s3, storage, gold_run_id, "gold")
+    trainer = exercise_training.TRAINER if exercise_id in exercise_training.EXERCISES else TRAINER
+    gold_dataset = "exercise_gold" if trainer == exercise_training.TRAINER else "gold"
+    gold_run = accepted_reference(s3, storage, gold_run_id, gold_dataset)
     baseline_run = accepted_reference(s3, storage, baseline_run_id, "training")
     if baseline_run is not None:  # checked now, before the request uses up run_id
         try:
-            trainer = read_success(s3, baseline_run, storage.cleaned_bucket)["summary"].get("trainer")
+            summary = read_success(s3, baseline_run, storage.cleaned_bucket)["summary"]
         except (KeyError, ValueError) as error:
             raise ValueError(f"Baseline {baseline_run_id} is not a usable training run: {error}") from error
-        if trainer != TRAINER:
-            raise ValueError(f"Baseline {baseline_run_id} was trained by {trainer!r}, not the {TRAINER} trainer")
-    extra = {"gold_run": gold_run, "trainer": TRAINER, "exercise_id": exercise_id, "recipe": recipe,
+        if summary.get("trainer") != trainer:
+            raise ValueError(f"Baseline {baseline_run_id} was trained by {summary.get('trainer')!r}, "
+                             f"not the {trainer} trainer")
+        if summary.get("exercise_id", "sit_to_stand") != exercise_id:
+            raise ValueError(f"Baseline {baseline_run_id} is a {summary.get('exercise_id')} model, not {exercise_id}")
+    extra = {"gold_run": gold_run, "trainer": trainer, "exercise_id": exercise_id, "recipe": recipe,
              "baseline_run": baseline_run,
              "gate_tolerance": DEFAULT_GATE_TOLERANCE if gate_tolerance is None else gate_tolerance}
     validate_training_request(extra)
+    if trainer == exercise_training.TRAINER:
+        with tempfile.TemporaryDirectory(prefix="movemint-exercise-recipe-") as directory:
+            return prepare(s3, storage, "training", run_id, exercise_training.request_files(recipe, directory), extra)
     return prepare(s3, storage, "training", run_id, prepare_training_inputs(youtube_manifest), extra)
