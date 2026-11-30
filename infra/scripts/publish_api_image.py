@@ -1,10 +1,11 @@
 """Build the API image with the chosen models, smoke-test it, push it, and pin its digest for prod.
 
-    python -m infra.scripts.publish_api_image --model form-analysis-model/artifacts/kinecal-v4/model.joblib
+    python -m infra.scripts.publish_api_image [--model form-analysis-model/artifacts/<name>/model.joblib]
 
---model is the sit-to-stand model; the other exercises' models are the ones form-analysis-model/
-exercise_models.json lists (--registry to use another). They are copied to infra/containers/api/build/
-with a registry pointing at the copies, and the image serves that folder as /app/model.
+--model is the sit-to-stand model, by default the one the pinned release names. The other exercises'
+models are the ones form-analysis-model/exercise_models.json lists (--registry to use another). They are
+copied to infra/containers/api/build/ with a registry pointing at the copies, and the image serves that
+folder as /app/model.
 
 Like publish_image.py, a build is a release step: Terraform deploys only the tested digest this writes
 to infra/envs/prod/api.auto.tfvars. The image is arm64, for the t4g demo host.
@@ -59,6 +60,12 @@ def release_text(tag, pinned, models):
     return f'# Published release: {tag} (models: {listed})\napi_image = "{pinned}"\n'
 
 
+def pinned_model(release=RELEASE):
+    """The sit-to-stand model the pinned release names, as release_text wrote it."""
+    match = re.search(r"sit_to_stand=([^,)]+)", release.read_text(encoding="utf-8")) if release.is_file() else None
+    return Path(match.group(1)) if match else None
+
+
 def relative(path):
     path = Path(path).resolve()
     return path.relative_to(PROJECT_ROOT).as_posix() if path.is_relative_to(PROJECT_ROOT) else path.as_posix()
@@ -66,20 +73,26 @@ def relative(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--model", required=True, type=Path,
-                        help="sit-to-stand model.joblib to serve (an evaluated, promoted artifact)")
+    parser.add_argument("--model", type=Path,
+                        help="sit-to-stand model.joblib to serve (an evaluated, promoted artifact); "
+                             "default: the pinned release's")
     parser.add_argument("--registry", type=Path, default=REGISTRY,
                         help="exercise model registry (default form-analysis-model/exercise_models.json)")
     parser.add_argument("--repository", help="ECR repository URL, for machines without the foundation's local state")
     parser.add_argument("--skip-push", action="store_true", help="Build and smoke-test only")
     args = parser.parse_args(argv)
+    args.model = args.model or pinned_model()
+    if args.model is None:
+        parser.error(f"{relative(RELEASE)} names no sit-to-stand model; pass --model")
     model = (PROJECT_ROOT / args.model).resolve() if not args.model.is_absolute() else args.model
     if not model.is_file():
         parser.error(f"no model at {args.model}")
     registry = (PROJECT_ROOT / args.registry).resolve() if not args.registry.is_absolute() else args.registry
     if not registry.is_file():
         parser.error(f"no registry at {args.registry}")
-    if args.repository:
+    if args.skip_push:
+        repository = region = None  # only a push needs the repository
+    elif args.repository:
         match = REPOSITORY.fullmatch(args.repository)
         if not match:
             parser.error("--repository must look like <account>.dkr.ecr.<region>.amazonaws.com/<name>")

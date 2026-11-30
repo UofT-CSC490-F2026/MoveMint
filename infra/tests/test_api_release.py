@@ -15,6 +15,14 @@ class ApiReleaseTest(unittest.TestCase):
         self.assertIn("sit_to_stand=artifacts/kinecal-v4/model.joblib", text)
         self.assertIn("side_leg_raise=artifacts/leg-s2/model.joblib", text)
 
+    def test_the_default_model_is_the_pinned_releases_sit_to_stand(self):
+        with tempfile.TemporaryDirectory() as directory:
+            release = Path(directory) / "api.auto.tfvars"
+            release.write_text(publish_api_image.release_text("api-1", "repo@sha256:" + "a" * 64, {
+                "sit_to_stand": "artifacts/kinecal-v4/model.joblib", "side_leg_raise": "artifacts/leg/model.joblib"}))
+            self.assertEqual(publish_api_image.pinned_model(release), Path("artifacts/kinecal-v4/model.joblib"))
+            self.assertIsNone(publish_api_image.pinned_model(Path(directory) / "missing.tfvars"))
+
     def test_models_are_staged_with_a_registry_of_the_copies(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
