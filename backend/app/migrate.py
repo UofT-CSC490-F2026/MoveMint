@@ -15,6 +15,12 @@ same DATABASE_URL. Invoke it from the console or the CLI only; never put it behi
     {"command": "seed-demo", "clinicId": "<id>"}
                                               fictional patients with two weeks of results, under the clinic's
                                               head (who must have signed in); nobody can sign in as them
+    {"command": "inventory"}                  every clinic and user: role, clinic, care team, data counts
+    {"command": "seed-users", "clinic": "...", "users": [{"sub", "email", "firstName", "role", ...}]}
+                                              demo accounts people can sign in as (users_admin.seed_users);
+                                              run through infra/scripts/demo_users.py, which makes the logins
+    {"command": "remove-user", "cognitoSub": "<sub>"}
+                                              a patient and their data, or a clinician from their clinic
     {"command": "send-alerts"}                retry unwell alerts that failed (run every few minutes on a
                                               schedule, e.g. an EventBridge rule; uses NOTIFY_MODE)
     {"command": "send-reminders"}             send the daily reminders that are due (every 15 minutes)
@@ -46,6 +52,13 @@ ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 def _current(engine):
     with engine.connect() as connection:
         return MigrationContext.configure(connection).get_current_revision()
+
+
+def _processor(settings, env):
+    """The app's session storage, to delete a removed patient's recordings. No models are loaded."""
+    from data_pipeline.shared.config import FrontendConfig
+    from .sessions import SessionProcessor
+    return SessionProcessor(FrontendConfig.load(settings.frontend_config, environ=env), analysis=False)
 
 
 def handler(event, context=None, *, environ=None):
@@ -104,6 +117,19 @@ def handler(event, context=None, *, environ=None):
                 except SystemExit as exc:
                     return {"ok": False, "command": name, "error": str(exc)}
                 return {"ok": True, "command": name, "careTeamOf": head.first_name, "added": added}
+        if name in ("inventory", "seed-users", "remove-user"):
+            from .users_admin import inventory, remove_user, seed_users
+            with make_sessionmaker(engine)() as db:
+                try:
+                    if name == "inventory":
+                        return {"ok": True, "command": name, **inventory(db)}
+                    if name == "seed-users":
+                        return {"ok": True, "command": name, **seed_users(db, event)}
+                    return {"ok": True, "command": name,
+                            **remove_user(db, event.get("cognitoSub") or "", _processor(settings, env))}
+                except ValueError as exc:
+                    db.rollback()
+                    return {"ok": False, "command": name, "error": str(exc)}
         if name == "send-alerts":
             with make_sessionmaker(engine)() as db:
                 tried = retry_alerts(db, make_sender(settings), datetime.now(timezone.utc))

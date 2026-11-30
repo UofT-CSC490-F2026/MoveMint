@@ -1,0 +1,13 @@
+{
+  "clinic": "MoveMint Demo Clinic",
+  "users": [
+    {"email": "teammate1@example.com", "firstName": "Alex", "role": "head"},
+    {"email": "teammate2@example.com", "firstName": "Sam", "role": "clinician"},
+    {"email": "teammate1+patient@example.com", "firstName": "Margaret", "role": "patient",
+     "birthYear": 1948, "clinician": "teammate2@example.com", "resultsDays": 14},
+    {"email": "teammate2+patient@example.com", "firstName": "Walter", "role": "patient",
+     "birthYear": 1944, "resultsDays": 0, "baselines": false,
+     "plan": [{"exerciseId": "sit_to_stand", "reps": 8},
+              {"exerciseId": "side_leg_raise", "reps": 10, "position": "standing_with_support"}]}
+  ]
+}
