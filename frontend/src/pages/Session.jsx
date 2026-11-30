@@ -402,6 +402,15 @@ function FallReport({ answer, notifyContact, onRetry }) {
   </section>;
 }
 
+/** The upload's outcome, or { error: timeout } after UPLOAD_WAIT_MS. The timer is cleared either way. */
+function waitForUpload(upload) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ error: new Error("timeout") }), UPLOAD_WAIT_MS);
+  });
+  return Promise.race([upload, timeout]).finally(() => clearTimeout(timer));
+}
+
 /**
  * What a camera result carries about its recordings: the first set's summary, its recording's id, and
  * its uploaded session's id once the upload has gone through (every set's recording is uploaded, with
@@ -409,9 +418,8 @@ function FallReport({ answer, notifyContact, onRetry }) {
  * again; the server links the first one to this result by recordingId when it arrives.
  */
 async function sessionLinks(recordings) {
-  const timeout = () => new Promise((resolve) => setTimeout(() => resolve({ error: new Error("timeout") }), UPLOAD_WAIT_MS));
   const outcomes = await Promise.all(recordings.map(({ recording, upload }) =>
-    recording?.payload && upload ? Promise.race([upload, timeout()]) : Promise.resolve(null)));
+    recording?.payload && upload ? waitForUpload(upload) : Promise.resolve(null)));
   outcomes.forEach((outcome, index) => {
     const payload = recordings[index].recording?.payload;
     if (outcome && !outcome.sessionId && shouldRetry(outcome.error)) queueUpload(payload);

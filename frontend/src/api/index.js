@@ -53,7 +53,8 @@ async function request(path, { method = "GET", body, headers = {}, signal } = {}
       },
       body: body === undefined ? undefined : typeof body === "string" || isBytes(body) ? body : JSON.stringify(body),
     });
-  } catch {
+  } catch (error) {
+    if (error?.name === "AbortError") throw error; // cancelled by the caller, not a network problem
     throw new ApiError(0, "network", "We couldn't reach MoveMint. Check that your internet is on, then try again.");
   }
   const data = await response.json().catch(() => ({}));
@@ -378,7 +379,11 @@ export async function getProgress(days = 28) {
 async function mockSignedInProfile() {
   await wait(MOCK_DELAY_MS);
   const sub = subFromMockToken(await getAccessToken());
-  if (!sub) throw new ApiError(401, "signed_out", "Please sign in.");
+  if (!sub) {
+    const error = new ApiError(401, "signed_out", "Please sign in.");
+    onSignedOut(error); // as request() does, so mock and real sign-outs behave the same
+    throw error;
+  }
   return { sub, data: loadMockAccounts() };
 }
 
@@ -1142,7 +1147,8 @@ export async function getSpeechAudio(text, { signal } = {}) {
       body: JSON.stringify({ text }),
       signal,
     });
-  } catch {
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
     throw new ApiError(0, "network", "We couldn't reach MoveMint.");
   }
   if (!response.ok) {

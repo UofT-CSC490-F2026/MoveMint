@@ -44,6 +44,7 @@ const MESSAGES = {
   not_set_up: "Sign-in isn't set up on this computer yet.",
   email_in_use: "Another account already uses this email. Use a different one.",
   bad_email: "That doesn't look like an email address. Check it and try again.",
+  session_expired: "You were signed out. Please sign in again.",
 };
 
 const fail = (code) => new AuthFailure(code, MESSAGES[code]);

@@ -23,8 +23,9 @@ before. Items within a phase are independent and can go in parallel PRs.
    (build check), `localStorage.clear()` in `test/setup.js` (from 8.1), 5.3 (`checkJs`) and the import
    alias (7.3), 8.3 + 9.12 (`contactChannel` test, coverage), 9.18 (upload contract test), 9.14
    (bundle baseline). Done 2026-11-30, except the Prettier formatting pass (9.6).
-2. **Small fixes.** 2.2, 2.3, 2.5, 2.4 together with 9.1, 2.6 together with 9.7.
-3. **Foundations.** 3.9 with 9.2 and 9.9, then 3.8, then 2.7 (needs 3.8). Also 3.2, 3.3 (fixes 2.1),
+2. **Small fixes.** 2.2, 2.3, 2.5, 2.4, 2.6 with 9.7. Done 2026-11-30, except 9.7's backend endpoint.
+   9.1 moved to phase 3: the API functions get a `signal` together with `useLoad`.
+3. **Foundations.** 3.9 with 9.2 and 9.9, then 3.8, then 2.7 (needs 3.8). Also 3.2, 9.1 with 3.3 (fixes 2.1),
    3.4, 7.4.
 4. **API split.** 3.1 with 5.2. Confirm the 1.3 check passes on a build with no mock code.
 5. **File moves, one PR, no logic changes.** 7.3, 7.5. Merge it quickly and tell the team.
@@ -64,17 +65,17 @@ before. Items within a phase are independent and can go in parallel PRs.
 - [ ] **2.1 The wrong patient's data can show up.** `PatientDetail.jsx:23-29`, `PlanEditor.jsx:79`
   and `ExerciseTrends.jsx:17` load on `patientId` change but don't ignore a response that arrives late.
   Switching patients quickly can show the earlier patient. Fixed for free by `useLoad` (3.3).
-- [ ] **2.2 A sign-in error has no message.** `src/auth/providers.js:59` throws `fail("session_expired")`,
+- [x] **2.2 A sign-in error has no message.** `src/auth/providers.js:59` throws `fail("session_expired")`,
   but `MESSAGES` has no `session_expired`, so the message is `undefined`.
-- [ ] **2.3 A 401 at startup signs out twice.** The 401 handler in `request()` signs out, then the
+- [x] **2.3 A 401 at startup signs out twice.** The 401 handler in `request()` signs out, then the
   `catch` in `check()` (`src/auth/AuthContext.jsx:71-74`) signs out again and replaces the notice
   ("You are signed out" can become no notice).
-- [ ] **2.4 Cancelled requests look like network failures.** `request()` and `getSpeechAudio` turn
+- [x] **2.4 Cancelled requests look like network failures.** `request()` and `getSpeechAudio` turn
   every `fetch` failure into `ApiError(0, "network")`, including an `AbortSignal` cancel. Re-throw when
   `error.name === "AbortError"`.
-- [ ] **2.5 Timer leak in `sessionLinks`** (`src/pages/Session.jsx`). The upload-timeout timers are
+- [x] **2.5 Timer leak in `sessionLinks`** (`src/pages/Session.jsx`). The upload-timeout timers are
   never cleared once the upload finishes.
-- [ ] **2.6 No error boundary.** A crash in `Session` (MediaPipe, camera) blanks the whole app. Add an
+- [x] **2.6 No error boundary.** A crash in `Session` (MediaPipe, camera) blanks the whole app. Add an
   error boundary around the routes that shows a calm "Something went wrong" page with a way back to
   Today and the safety text from 6.1.
 - [ ] **2.7 Sign-out leaves the previous person's settings on the device.** Tokens are in sessionStorage
@@ -370,6 +371,8 @@ Additions from a second review, 2026-11-30:
   formatting pass as one commit and list it in `.git-blame-ignore-revs`.
 - [ ] **9.7 Error boundary reports the error (2.6).** A crash on a patient's device is otherwise invisible
   to us. Send it to the backend, or at least log it in a structured way.
+  Done so far: `ErrorBoundary.jsx` logs one structured `movemint.crash` line. Still to do: a backend
+  endpoint to send it to.
 - [ ] **9.8 Pin dependency versions consistently.** `react-router-dom` uses `^7.18.5` while React and
   MediaPipe are pinned exactly.
 - [ ] **9.9 Debug switches ship to production.** `?debugFall=1` turns on the fall-detector overlay and

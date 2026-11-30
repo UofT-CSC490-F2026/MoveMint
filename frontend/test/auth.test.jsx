@@ -257,6 +257,28 @@ describe("real API with a dev token", () => {
     expect(screen.getByRole("status")).toHaveTextContent("signed out to keep your information safe");
   });
 
+  it("a 401 at startup signs out once, and the notice stays", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    api({ "GET /api/me": [401, { error: "Not signed in.", code: "invalid_token" }] });
+    const { provider } = await import("@/auth/providers.js");
+    const signOut = vi.spyOn(provider, "signOut");
+    await start();
+    await heading("Welcome to MoveMint");
+    expect(screen.getByRole("status")).toHaveTextContent("You are signed out.");
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("a cancelled request is passed on as a cancel, not a network error", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }));
+    const { getSpeechAudio, getToday } = await import("@/api/index.js");
+    await expect(getSpeechAudio("Hello")).rejects.toMatchObject({ name: "AbortError" });
+    await expect(getToday()).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("not_registered goes to the 2-step code flow and redeems with the token", async () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok-new");

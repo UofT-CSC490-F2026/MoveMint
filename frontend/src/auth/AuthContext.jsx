@@ -80,14 +80,12 @@ export function AuthProvider({ children }) {
         setState({ status, user: null, notice: null, invite });
         return status;
       }
-      if (error instanceof ApiError && error.status === 401) {
-        signedOut(error.code === "expired" ? NOTICES.expired : null);
-        return "signedOut";
-      }
+      // The 401 handler (setSignedOutHandler below) has already signed them out with the right notice.
+      if (error instanceof ApiError && error.status === 401) return "signedOut";
       setState({ status: "offline", user: null, notice: null });
       return "offline";
     }
-  }, [signedOut]);
+  }, []);
 
   useEffect(() => {
     // Any API call that comes back 401 ends the sign-in, wherever it happened.

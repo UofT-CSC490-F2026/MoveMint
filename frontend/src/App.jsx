@@ -1,8 +1,9 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext.jsx";
 import IdleTimeout from "@/auth/IdleTimeout.jsx";
 import AppShell from "@/components/AppShell.jsx";
 import Button from "@/components/Button.jsx";
+import ErrorBoundary from "@/components/ErrorBoundary.jsx";
 import ClinicianInvite from "@/pages/ClinicianInvite.jsx";
 import EmergencyContact from "@/pages/EmergencyContact.jsx";
 import Help from "@/pages/Help.jsx";
@@ -33,6 +34,7 @@ import Settings from "@/pages/Settings.jsx";
  */
 export default function App() {
   const auth = useAuth();
+  const { pathname } = useLocation();
   const { status, user } = auth;
   const patient = status === "signedIn" && user.role === "patient";
   const clinician = status === "signedIn" && user.role === "clinician";
@@ -66,6 +68,7 @@ export default function App() {
 
   return (
     <AppShell nav={patient ? "patient" : head ? "head" : clinician ? "clinician" : false}>
+      <ErrorBoundary resetKey={pathname} home={home}>
       <Routes>
         <Route path="/welcome" element={only(["signedOut"], <Welcome />)} />
         <Route path="/sign-in" element={only(["signedOut"], <SignIn />)} />
@@ -95,6 +98,7 @@ export default function App() {
         <Route path="/clinician/team" element={head ? <Team /> : <Navigate to={home} replace />} />
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>
+      </ErrorBoundary>
       {status === "signedIn" && <IdleTimeout />}
     </AppShell>
   );
