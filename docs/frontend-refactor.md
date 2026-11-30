@@ -347,6 +347,30 @@ Additions from a second review, 2026-11-30:
   service worker) isn't needed.
 - [ ] **9.17 `<noscript>` message in `index.html`.** With JavaScript off, the page is blank.
 
+Deployment:
+
+Nothing in the repo deploys the frontend today. `infra/` covers the data pipeline only (its
+`movemint-<env>-frontend` workflow processes uploaded session JSON, not the web app), CI builds nothing,
+and the backend doesn't serve `frontend/dist`. So this refactor can't break a deployment, but two things
+still matter:
+
+- [ ] **9.18 Keep the session upload format unchanged.** The uploaded session JSON is a contract with
+  `data_pipeline.frontend`, which lands and processes it in the deployed workflow. 3.1 and 7.5 move the
+  code that builds and sends it. If its shape changes by accident, uploads still succeed but the pipeline
+  rejects or misreads them later. Keep the payload identical, and add a test that checks the app's upload
+  against the pipeline's expected schema (`data_pipeline/tests/frontend_fixtures.py` has sample sessions).
+- **Requirements for whoever adds hosting later:**
+  - Code-splitting (4.1) gives built files hashed names. Serve `index.html` with `Cache-Control:
+    no-cache` and `assets/*` as `immutable`. Otherwise a tab left open across a deploy asks for a chunk
+    that no longer exists; the error boundary (2.6) should catch that error and offer a reload.
+  - Self-hosted MediaPipe (2.8) adds several MB to the build. Serve `.wasm` as `application/wasm`, or
+    loading falls back to a slower path or fails.
+  - Build production with `VITE_USE_MOCKS=false`; the build check from 1.3 enforces that mocks, the dev
+    token and debug switches (3.1, 9.2, 9.9) are absent.
+  - The security headers in 9.3 come from the hosting, not the code.
+  - `BrowserRouter` needs the host to return `index.html` for unknown paths, so links like
+    `/clinician/patients/123` work on reload.
+
 Considered and not planned: Storybook for `components/ui/` (too much for about 8 building blocks), a full
 TypeScript migration (5.3's `checkJs` gives most of the benefit), and a state management library (three
 small contexts don't need one).
