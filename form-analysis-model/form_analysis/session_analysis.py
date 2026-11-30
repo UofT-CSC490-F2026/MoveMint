@@ -83,7 +83,7 @@ class SessionAnalysis:
         if not self.heuristic_only:
             import joblib
             from .exercise_model import ExerciseFormModel, RECIPES
-            for exercise_id, name in (("shoulder_abduction", "shoulder-abduction-v1"), ("side_leg_raise", "side-leg-abduction-v1")):
+            for exercise_id, name in (("shoulder_abduction", "shoulder-abduction-cloud-v2"), ("side_leg_raise", "side-leg-abduction-v1")):
                 path = Path(os.environ.get(exercise_id.upper() + "_MODEL_PATH") or ROOT / "form-analysis-model" / "artifacts" / name / "model.joblib")
                 try:
                     candidate = joblib.load(path)
