@@ -6,10 +6,11 @@
 // recording starts (or restarts) with calibration: if the person moves, sits or leaves the frame,
 // the calibration and the recording begin again.
 import { checkFraming, spotOf, stoodStill } from "./framing.js";
-import { HAND_NOTICE_MS, createHandStop, handRaised } from "./handStop.js";
+import { HAND_NOTICE_MS, createHandStop, bothHandsRaised } from "./handStop.js";
 import { getExercise } from "../data/exercises.js";
 import { COUNTERS } from "./counters/index.js";
 import { buildPayload, landmarkRows } from "./pose.js";
+import { checkStandingCalibration } from "./standingCalibration.js";
 
 export const COUNT_IN_S = 5;
 export const CALIBRATION_MS = 3000;
@@ -196,11 +197,20 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
         message = "Hold still…";
         tone = "good";
         if (t - t0 >= CALIBRATION_MS) {
+          const calibrationFrames = frames.filter((frame) => Math.round(frame.t_ms) < CALIBRATION_MS);
+          const checked = checkStandingCalibration(calibrationFrames);
+          if (!checked.ok) {
+            events.push("recalibrate");
+            restartCalibration(checked.message);
+            return view(events);
+          }
           phase = "exercising";
           spot = here;
           standing = here;
           message = "Now begin";
           calibratedAt = at(t);
+          counter.current.calibrate?.(calibrationFrames.map((frame) =>
+            frame.world.map(([x, y, z, visibility, presence]) => ({ x, y, z, visibility, presence }))));
           counter.current.update(world, t - t0); // anchor limb counters in the calibrated rest pose
           note(t, message, tone);
           events.push("calibrated");
@@ -230,9 +240,9 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
         events.push("found");
       }
       const points = result.landmarks[0];
-      const raised = hand.update(handRaised(points), t);
+      const raised = hand.update(bothHandsRaised(points), t);
       if (raised.done) {
-        // Leave out the raised hand and whatever follows, such as walking back to the laptop.
+        // Leave out the raised hands and whatever follows, such as walking back to the laptop.
         const cut = roundMs(raised.startedAt - t0);
         frames = frames.filter((frame) => frame.t_ms < cut);
         handStopped = true;
@@ -241,7 +251,7 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
       }
       if (!handNoticed && raised.held >= HAND_NOTICE_MS) {
         handNoticed = true;
-        message = "Keep your hand up to stop";
+        message = "Keep both hands up to stop";
         tone = "adjust";
         note(t, message, tone);
         events.push("hand");
@@ -265,7 +275,7 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
         tone = "adjust";
         note(t, message, tone);
         events.push("moved");
-      } else if (stoodUp) {
+      } else if (stoodUp && reps < target) {
         if (requireAssessment) {
           events.push("attempt");
           if (formState !== "incorrect") {

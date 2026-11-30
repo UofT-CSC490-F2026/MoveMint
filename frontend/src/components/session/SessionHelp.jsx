@@ -109,7 +109,7 @@ function helpFor(step, kind) {
       return [
         ["The buttons", [
           `Pause: stop for a moment. ${kept}`,
-          "To stop the exercise early, raise one hand above your head. Or press Pause, then Stop. What you have done so far is saved.",
+          "To stop the exercise early, raise both hands above your head. Or press Pause, then Stop. What you have done so far is saved.",
           "I feel unwell: stops at once and shows you who to call.",
           "Sound, and counting by tapping, are below, under “Change this screen”.",
         ]],

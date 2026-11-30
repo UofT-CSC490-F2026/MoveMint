@@ -76,3 +76,55 @@ def test_backend_detects_only_the_requested_side(exercise):
     canonical = analysis_payload(payload)["exercise_id"]
     assert len(segment_exercise(movement, canonical, side="left", calibration_frames=standing)) == 3
     assert segment_exercise(movement, canonical, side="right", calibration_frames=standing) == []
+
+
+@pytest.mark.parametrize("peak,issue,bad", [(8, "too_low", False), (45, None, False), (35, "knee_bent", True)])
+def test_side_leg_live_and_saved_assess_range_and_form(tmp_path, monkeypatch, peak, issue, bad):
+    monkeypatch.setenv("FORM_FEEDBACK_MODE", "heuristic")
+    monkeypatch.setenv("FORM_FAST_LIVE_ENABLED", "true")
+    monkeypatch.setenv("FORM_HEURISTIC_ONLY", "true")
+    config = FrontendConfig(*(str(tmp_path / name) for name in ("landing", "silver", "gold")))
+    processor = SessionProcessor(config, analysis=SessionAnalysis(feedback_mode="heuristic"))
+    try:
+        payload = abduction_payload("side_leg_raise", peak=peak, bad=bad, reps=1)
+        payload["camera_view"] = "front"
+        live = list(processor.preview(json.dumps(payload), history_sessions=[], reference_sessions=[]))[-1]["summary"]
+        status, saved, _ = processor.process(json.dumps(payload), history_sessions=[], reference_sessions=[])
+        assert status == 200, saved
+        for summary in (live, saved):
+            assert len(summary["reps"]) == 1
+            assessment = summary["reps"][0]["assessment"]
+            assert assessment["status"] == "assessed", assessment
+            assert assessment["heuristic_feedback"]["selected"] == issue
+            assert assessment["predicted_correct"] is (issue is None)
+    finally:
+        processor.close()
+
+
+def test_consecutive_side_leg_reps_survive_incremental_uploads_and_retries(tmp_path, monkeypatch):
+    monkeypatch.setenv("FORM_FEEDBACK_MODE", "heuristic")
+    monkeypatch.setenv("FORM_FAST_LIVE_ENABLED", "true")
+    monkeypatch.setenv("FORM_HEURISTIC_ONLY", "true")
+    config = FrontendConfig(*(str(tmp_path / name) for name in ("landing", "silver", "gold")))
+    processor = SessionProcessor(config, analysis=SessionAnalysis(feedback_mode="heuristic"))
+    try:
+        payload = abduction_payload("side_leg_raise", rest_frames=0)
+        last = payload["frames"][-1]
+        payload["frames"] += [{**last, "t_ms": last["t_ms"] + i * 50} for i in range(1, 6)]
+        cursor = None
+        for index, end in enumerate((5150, 7200, 9350)):
+            request = {**payload, "frames": [f for f in payload["frames"] if f["t_ms"] <= end]}
+            if cursor:
+                request.update(live_context_token=cursor["context_token"], calibration=None,
+                               frames=[f for f in request["frames"] if f["t_ms"] >= cursor["next_start_ms"]])
+            summary = list(processor.preview(json.dumps(request), history_sessions=[], reference_sessions=[]))[-1]["summary"]
+            assert [r["rep_index"] for r in summary["reps"]] == [index]
+            assert summary["reps"][0]["assessment"]["predicted_correct"] is True
+            retry = list(processor.preview(json.dumps(request), history_sessions=[], reference_sessions=[]))[-1]["summary"]
+            assert retry["reps"] == summary["reps"]
+            cursor = summary["coaching_transport"]
+        status, saved, _ = processor.process(json.dumps(payload), history_sessions=[], reference_sessions=[])
+        assert status == 200, saved
+        assert [r["rep_index"] for r in saved["reps"]] == [0, 1, 2]
+    finally:
+        processor.close()

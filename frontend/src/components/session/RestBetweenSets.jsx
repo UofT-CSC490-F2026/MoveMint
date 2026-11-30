@@ -30,7 +30,7 @@ export default function RestBetweenSets({ exercise, seconds, nextLabel, subtitle
   const holdRef = useRef(false); // paused or asking about Stop: a raised hand doesn't count
   holdRef.current = paused || confirmingStop;
 
-  // A hand held above the head (like stopping on camera) means "I'm ready".
+  // One hand held above the head means "I'm ready".
   useEffect(() => {
     if (!camera) return undefined;
     const hand = createHandStop();
