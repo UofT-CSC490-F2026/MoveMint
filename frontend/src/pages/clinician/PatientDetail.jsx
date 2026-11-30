@@ -164,6 +164,9 @@ export default function PatientDetail() {
                           {label}
                         </th>
                       ))}
+                      <th scope="col" className={TH}>
+                        <span className="sr-only">Session</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -310,6 +313,14 @@ function EmergencyContact({ contact }) {
           <a href={`tel:${contact.phone.replace(/[^\d+]/g, "")}`} className="tabular whitespace-nowrap font-bold text-mint">
             {contact.phone}
           </a>
+          {contact.email && (
+            <>
+              {" · "}
+              <a href={`mailto:${contact.email}`} className="break-all font-bold text-mint">
+                {contact.email}
+              </a>
+            </>
+          )}
         </p>
       ) : (
         <p className="text-ink-soft">The patient hasn’t added one.</p>
@@ -485,7 +496,7 @@ function ResultRow({ result: r }) {
   const summary = r.liveSummary;
   return (
     <Fragment>
-      <tr className={open ? "" : "border-b border-ink/10"}>
+      <tr className={`align-top ${open ? "" : "border-b border-ink/10"}`}>
         <td className="px-3 py-2">{formatDateTime(r.savedAt)}</td>
         <td className="px-3 py-2">{exerciseName(r.exerciseId)}</td>
         <td className="tabular px-3 py-2">
@@ -493,24 +504,26 @@ function ResultRow({ result: r }) {
           {r.stoppedEarly && <span className="block text-ink-soft">stopped early</span>}
         </td>
         <td className="px-3 py-2">{FEELINGS[r.feeling] ?? "—"}</td>
-        <td className="px-3 py-2">
-          {r.mode === "live" ? "Camera" : "Patient tapped"}
+        <td className="px-3 py-2">{r.mode === "live" ? "Camera" : "Patient tapped"}</td>
+        {/* No vertical padding: the 44px button's label then lines up with the other cells' first line. */}
+        <td className="px-3 text-right">
           {summary && (
             <button
               type="button"
               aria-expanded={open}
               aria-controls={detailsId}
               onClick={() => setOpen((o) => !o)}
-              className="ml-2 min-h-11 text-sm font-bold text-mint underline underline-offset-4"
+              className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-sm font-bold text-mint underline underline-offset-4"
             >
               {open ? "Hide session" : "Show session"}
+              <span aria-hidden="true" className="no-underline">{open ? "▴" : "▾"}</span>
             </button>
           )}
         </td>
       </tr>
       {summary && open && (
         <tr id={detailsId} className="border-b border-ink/15">
-          <td colSpan={5} className="px-3 pb-4">
+          <td colSpan={6} className="px-3 pb-4">
             <SessionSummary summary={summary} uploaded={Boolean(r.sessionId)} />
           </td>
         </tr>
@@ -846,7 +859,8 @@ function UnwellReports({ patientId, reports, onAcknowledged, canAcknowledge = tr
   );
 }
 
-const ALERT_TO = { clinician: "Email to you", emergency_contact: "Text to their emergency contact" };
+const alertTo = (a) => a.to === "clinician" ? "Email to you"
+  : a.to === "emergency_contact" ? `${a.channel === "sms" ? "Text" : "Email"} to their emergency contact` : a.to;
 const ALERT_STATUS = {
   sent: () => "sent",
   logged: () => "not sent (test mode: logged only)",
@@ -863,7 +877,7 @@ function AlertsSent({ alerts = [] }) {
       {alerts.map((a, index) => (
         <span key={index} className={`flex items-center gap-1.5 ${a.status === "sent" ? "" : "font-bold"}`}>
           {a.status === "sent" ? <CheckIcon className="size-5 shrink-0 text-mint" /> : <AlertIcon className="size-5 shrink-0" />}
-          {ALERT_TO[a.to] ?? a.to}: {(ALERT_STATUS[a.status] ?? (() => a.status))(a)}
+          {alertTo(a)}: {(ALERT_STATUS[a.status] ?? (() => a.status))(a)}
           {a.status === "sent" && a.sentAt && <span className="text-ink-soft"> · {formatDateTime(a.sentAt)}</span>}
         </span>
       ))}

@@ -26,7 +26,8 @@ export const NOTICES = {
   deleted: "Your account and information were deleted. Thank you for using MoveMint.",
 };
 
-const toUser = (me) => ({ id: me.id, role: me.role, firstName: me.first_name });
+// smsEnabled: whether texts can be chosen anywhere (NOTIFY_SMS); off when the answer doesn't say.
+const toUser = (me) => ({ id: me.id, role: me.role, firstName: me.first_name, smsEnabled: Boolean(me.smsEnabled) });
 
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ status: "loading", user: null, notice: null, invite: null });
