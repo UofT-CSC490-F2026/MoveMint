@@ -13,6 +13,10 @@ npm run dev          # http://localhost:5174
 
 Everything runs on mock data by default, so no backend is needed.
 
+A build for the deployed demo needs the real settings, or it silently falls back to mocks: put
+`VITE_USE_MOCKS=false`, `VITE_COGNITO_REGION` and `VITE_COGNITO_CLIENT_ID` in git-ignored
+`.env.production.local`, then `npm run build` with Node 22 (upload steps in `infra/DEPLOYMENT.md`).
+
 Try other Today screen states by adding `?state=` to the address:
 `notStarted`, `inProgress` (default), `allDone`, `restDay`, `error`.
 
@@ -160,7 +164,7 @@ Sign-up sends the browser's time zone, so "today" is the patient's own day (if t
 that zone, sign-up goes ahead with Toronto). Settings shows the zone in plain words ("Eastern time
 (Toronto, Ottawa)"), offers this computer's zone when it differs, and lets people pick a Canadian zone.
 
-**There are no passwords.** Patients and clinicians sign in with a 6-digit code sent to their email.
+**There are no passwords.** Patients and clinicians sign in with a code sent to their email: 8 digits from Cognito at sign-in, 6 to confirm a new account or a changed email (the screens accept 6–8 at sign-in).
 
 Signed out, people see Welcome → Sign in, or "I have a code" → one question per screen: code, first
 name, year of birth, email, the 6-digit code from the email. Only the year of birth is asked

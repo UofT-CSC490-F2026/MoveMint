@@ -111,6 +111,59 @@ terraform -chdir=infra/envs/prod apply prod.tfplan
 (PowerShell: use `Copy-Item` in place of `cp`.) Check that the plan creates prod's
 own resources and changes nothing in dev.
 
+## 5. The demo web app (prod only)
+
+`modules/app`, called from `envs/prod` only while `api_image` is set in `api.auto.tfvars`. It serves the
+whole app from one URL:
+
+```text
+Browser ─ CloudFront ─┬─ /*      → S3 site bucket (the built frontend)
+                      └─ /api/*  → EC2 t4g.small :8000 (X-Origin-Secret header; SG allows CloudFront only)
+EC2 (IMDSv2, SSM, no SSH) ─ Docker: uvicorn backend.app.main:app, 1 worker; /data on its own EBS volume
+RDS PostgreSQL 17 db.t4g.micro (private) · Cognito (email codes) · SES (sandbox)
+```
+
+One uvicorn worker because live coaching keeps its context in memory. Systemd timers on the host run
+`send-alerts` (5 min), `send-reminders` (15 min) and `forget-invites` (daily). About $37/month.
+
+**Before any prod apply, publish or deploy**, check nothing is running: `python -m infra.scripts.deploy_api
+--check`. A prod plan should touch only `module.app`; anything else is someone's unapplied change.
+
+First release:
+
+1. Put the email addresses in git-ignored `envs/prod/app.local.auto.tfvars`:
+   `app_ses_emails = ["<sender>", "<tester>", ...]`. In the SES sandbox only these can receive email.
+2. Publish the API image (arm64 build, smoke test, push, digest pinned in `api.auto.tfvars`):
+   `python -m infra.scripts.publish_api_image --model form-analysis-model/artifacts/<name>/model.joblib`.
+   Without the foundation's local state, add `--repository <account>.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`.
+3. `terraform -chdir=infra/envs/prod plan -out=app.tfplan`, then apply. **Click the SES verification email
+   for the sender before applying**: Cognito won't create the user pool until the sender is verified.
+4. Check `curl -s "$(terraform -chdir=infra/envs/prod output -json app | jq -r .url)/api/health"` → `{"ok": true}`.
+5. Frontend: write git-ignored `frontend/.env.production.local` with `VITE_USE_MOCKS=false`,
+   `VITE_COGNITO_REGION` and `VITE_COGNITO_CLIENT_ID` (from `terraform output -json app`); then
+   `npm --prefix frontend run build` (Node 22), `aws s3 sync frontend/dist s3://<site_bucket> --delete` and
+   `aws cloudfront create-invalidation --distribution-id <distribution_id> --paths "/*"`.
+6. On the host (`aws ssm start-session --target <instance_id>`, needs the Session Manager plugin):
+   `sudo docker exec movemint-api python -m backend.app.migrate create-clinic '{"name":"...","headFirstName":"...","headEmail":"<verified>"}'`.
+   The head accepts from the emailed link; then, optionally, fictional patients with two weeks of results:
+   `... migrate seed-demo '{"clinicId":"<id from list-clinics>"}'`. Heads invite clinicians in the app.
+
+Redeploy (new code or model): steps 2–3 (the plan changes only the `IMAGE` setting), then
+`python -m infra.scripts.deploy_api`, which runs the host script through SSM and checks health. Roll back
+by putting the previous digest back in `api.auto.tfvars`.
+
+Things that bit the first release:
+
+- The free plan caps RDS backup retention at 1 day.
+- Cognito email sign-in codes are 8 digits; sign-up and email-change codes are 6.
+- Terraform ignores `user_data` changes, so an edited `containers/api/host/movemint-api.sh` reaches a running
+  host only by copying it there (or replacing the instance).
+- Gmail often files SES mail from a gmail.com sender under Spam.
+
+Teardown: `app_teardown = true` in `app.local.auto.tfvars`, apply (turns off deletion protection); then
+remove `api_image` from `api.auto.tfvars` and apply (destroys `module.app` only). Left behind: `api-*` images
+in ECR, AWS Backup recovery points for `/data`, the final RDS snapshot.
+
 ## Retired: the clinical-only task
 
 A2's first step ran UI-PRMD as a single Fargate task (`modules/clinical_compute`, its own
