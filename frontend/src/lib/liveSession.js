@@ -97,6 +97,7 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
   let spot = null; // calibrated standing place
   let standing = null; // where they last stood, before this rep
   let standUps = 0; // every stand-up the counter saw, counted or not
+  let counterHint = null;
   let offMiddleMs = 0; // standing time outside MIDDLE_BAND since last seen standing inside it
   let lastFrameT = null;
   let remindedAt = -Infinity;
@@ -297,6 +298,16 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
         message = "Count paused. Adjust your movement and try again.";
         tone = "adjust";
       }
+      const hint = counter.current.hint ?? null;
+      if (hint && !handNoticed && !events.some((event) => ["rep", "attempt", "moved"].includes(event))) {
+        message = hint;
+        tone = "adjust";
+        if (counterHint !== hint) { note(t, message, tone); events.push("side"); }
+      } else if (!hint && counterHint && message === counterHint) {
+        message = "Keep going";
+        tone = "good";
+      }
+      counterHint = hint;
       // Off to one side: remind them, but keep counting. Only measured while standing, since sitting down
       // onto a chair can move the hips sideways.
       const dt = lastFrameT === null ? 0 : Math.max(0, t - lastFrameT);

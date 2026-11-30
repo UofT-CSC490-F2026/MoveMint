@@ -308,11 +308,26 @@ class SessionAnalysis:
                 if (baseline or {}).get("rep_count") == 3:
                     summary["form_analysis"]["baseline_used"] = True
             for rep in summary["reps"]:
-                if (rep["assessment"].get("heuristic_review_required")
-                        and rep["assessment"].get("heuristic_review_status") == "complete"):
+                if (rep["assessment"].get("height_review_status") == "failed" or
+                        (rep["assessment"].get("heuristic_review_required")
+                         and rep["assessment"].get("heuristic_review_status") == "complete")):
                     continue  # Preserve resolved verdicts on repeated snapshots.
-                result = self.heuristics.evaluate(payload, rep, baseline=baseline)
                 assessment = rep["assessment"]
+                if (payload.get("exercise_id") == "side_leg_raise" and assessment.get("status") == "assessed"
+                        and assessment.get("predicted_correct") is True):
+                    # A classifier pass cannot bypass the requested leg-height
+                    # check. Review height alone, preserving the other verdicts.
+                    review = {**rep, "assessment": {**assessment, "predicted_correct": False}}
+                    height = self.heuristics.evaluate(payload, review, baseline=baseline, checks=("too_low",))
+                    if height.get("selected") == "too_low":
+                        assessment.update(classifier_predicted_correct=True, predicted_correct=False, needs_review=True,
+                                          form_needs_review=True,
+                                          height_review_required=True, height_review_status="failed")
+                        result = height
+                    else:
+                        result = self.heuristics.evaluate(payload, rep, baseline=baseline)
+                else:
+                    result = self.heuristics.evaluate(payload, rep, baseline=baseline)
                 # A novelty referral is not a confirmed form error. Resolve it
                 # before the frontend decides whether to count this attempt.
                 if assessment.get("heuristic_review_required"):

@@ -17,8 +17,8 @@ LEGS = {"left": (23, 25, 27, 24), "right": (24, 26, 28, 23)}
 
 @dataclass(frozen=True)
 class Tolerances:
-    minimum_abduction_deg: float = 20.
-    abduction_scale_deg: float = 20.
+    minimum_abduction_deg: float = 30.
+    abduction_scale_deg: float = 10.
     knee_grace_deg: float = 5.
     knee_scale_deg: float = 20.
     forward_grace_deg: float = 15.
