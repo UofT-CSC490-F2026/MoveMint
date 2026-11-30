@@ -68,9 +68,12 @@ After three **coaching selections** for an issue, the following five completed r
 `form_heuristics/side_leg_raise.py` is registered as `side_leg_raise`, the same
 exercise ID used by the leg-abduction model and REHAB24 pipeline. It follows the
 existing `measure(rep_frames, calibration_frames, camera_view)` and `RESPONSES`
-interface. `FeedbackEngine.evaluate()` therefore uses its existing incorrect-rep
-gate, ranking, three-reference personalization, retry cache and temporary
-accommodations. No model, NumPy or network import is required by the heuristic.
+interface. It uses ranking, three-reference personalization and retry caching.
+Height is also reviewed when the classifier accepts a side-leg rep, so a model
+pass cannot skip the `too_low` requirement. This extra review checks height alone;
+the other model verdicts keep their existing behavior. Repeated `too_low` failures
+do not receive an automatic temporary accommodation. Other checks retain their
+existing accommodations. No model, NumPy or network import is required by the heuristic.
 
 The payload uses the existing 33-point `world` arrays, `n_poses=1`, `t_ms` timestamps
 and standing calibration window. Calibration needs five usable frames. A rep needs
@@ -86,7 +89,7 @@ the top use frames within 10 degrees of the 90th-percentile thigh excursion.
 
 | Issue | Nonnegative deviation before clipping | Supported views |
 |---|---|---|
-| `too_low` | `(20° - frontal-plane lift beyond calibrated rest) / 20°` | front, oblique |
+| `too_low` | `(30° - frontal-plane lift beyond calibrated rest) / 10°` | front, oblique |
 | `knee_bent` | `(calibrated knee target - 5° - top-phase knee angle) / 20°`; target capped at 175° | any supplied view with usable joints |
 | `leg_forward` | `(75th-percentile horizontal thigh deviation from the outside direction - 15°) / 30°` | side, oblique |
 | `hip_hike` | `(90th-percentile rise of moving hip relative to other hip and calibration, in torso lengths - .03) / .10` | front, oblique |
@@ -100,6 +103,11 @@ checks are also omitted for a nearly vertical thigh. With no identifiable leg
 movement, a reliable frontal view can report only `too_low`; other views return
 insufficient data. Equal saturated scores prioritize direction/alignment before
 asking for a larger lift. The engine still selects at most one cue.
+
+With the default score threshold of 0.35 and no personal range offset, the
+30-degree height target rejects measured lifts below about 26.5 degrees; the old
+20-degree target and 20-degree scale allowed lifts as low as about 13 degrees.
+Approved baseline references continue to personalize the range requirement.
 
 `Tolerances` exposes the numeric defaults as keyword overrides. These are prototype
 tuning settings, not prescribed ranges of motion. The movement cues are consistent
@@ -132,19 +140,31 @@ Side-leg capture, rep segmentation and model routing now use the shared coaching
 API and frontend counter registry. Approved references personalize the heuristic
 and classifier through the same live and saved-session paths as sit-to-stand.
 
-Side-leg **attempt detection** uses a 6-degree excursion from the median standing
-calibration pose. The initial rest window is 4 degrees; an active lift returns
-within half its peak excursion, capped at 8 degrees, so normal consecutive raises
-keep their usual return window. After a counted return, the detector clears the
-old peak and measures the next lift from the returned excursion (or a lower rest
-observed afterward). A fresh 6-degree rise is required: a stationary offset in
-the previous return band cannot repeatedly re-arm the counter. Both the raised
-phase and return must last 200 ms.
-These browser/backend thresholds allow shallow raises to reach
-the `too_low` check; they do not set the acceptable exercise range. A single
-tracking spike cannot create an attempt. Brief missing/low-confidence frames
-interrupt holds but preserve an active lift; more than 250 ms without usable
-tracking discards it. Arms retain their separate 12-degree/8-degree thresholds.
+**Attempt detection** uses median standing calibration and causal three-frame
+median smoothing in both the browser and backend. Side-leg lifts start with a
+6-degree excursion and 4-degree rest band; arms use 12 and 8 degrees. The return
+band adapts to a quarter of the lift's excursion (capped at 12 degrees for legs,
+25 for arms), with its rest band as the minimum and half the lift as the maximum.
+This allows consecutive raises and modest standing offsets without requiring an
+exact match to the initial pose. After a counted return, both detectors clear
+the old peak and require a fresh lift from the returned excursion (or a lower
+rest observed afterward). Holding still cannot repeatedly re-arm the counter.
+The raised phase and return each require 200 ms.
+
+Detection uses the torso and proximal limb joints; a briefly hidden wrist or
+ankle cannot erase a visible upper-arm/thigh lift. Full form measurements still
+require all assessment joints and 80% coverage, so detecting an attempt does not
+automatically accept it. Missing detection joints interrupt holds; more than
+500 ms without usable tracking discards the attempt. These thresholds allow
+shallow attempts to reach coaching; they do not set the acceptable exercise
+range. A sustained opposite-side lift receives a local reminder of the prescribed
+side instead of leaving the user without an explanation.
+
+Fast live contexts retain compact timestamped angles between requests. Only new
+frames are converted to angles; segmentation reuses the complete signal, so an
+incremental upload cannot reset the rest offset, smoothing or return phase and
+create different reps from a saved recording. Old poses are not retained for this
+history, and previously assessed reps are not classified again.
 
 ### Arm abduction
 

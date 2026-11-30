@@ -72,3 +72,33 @@ def test_fresh_lift_after_offset_return_counts_again():
         if frame["t_ms"] >= 3000:
             payload["frames"].append({**frame, "t_ms": frame["t_ms"] + 7000})
     assert len(segments(payload)) == 2
+
+
+@pytest.mark.parametrize("exercise", ["arm_abduction", "side_leg_raise"])
+def test_attempt_detection_ignores_distal_occlusion_but_preserves_assessment_quality(exercise):
+    from data_pipeline.shared.abduction_live import measure_exercise
+    canonical = "shoulder_abduction" if exercise == "arm_abduction" else exercise
+    payload = abduction_payload(exercise, reps=1)
+    distal = 16 if exercise == "arm_abduction" else 28
+    for frame in payload["frames"]:
+        if 4000 <= frame["t_ms"] <= 4500:
+            frame["world"][distal][3] = .1
+    frames, _ = clean_frames("distal", payload["frames"])
+    found = segment_exercise([f for f in frames if f["timestamp_ms"] >= 3000], canonical,
+                             calibration_frames=[f for f in frames if f["timestamp_ms"] < 3000])
+    assert len(found) == 1
+    segment = found[0]
+    rep = [f for f in frames if segment["start_frame"] <= f["frame_index"] < segment["end_frame"]]
+    assert measure_exercise(rep, canonical, segment["start_ms"], segment["end_ms"])["is_usable"] is False
+
+
+@pytest.mark.parametrize("exercise", ["arm_abduction", "side_leg_raise"])
+def test_continuous_cycles_are_separate_for_both_exercises(exercise):
+    canonical = "shoulder_abduction" if exercise == "arm_abduction" else exercise
+    payload = abduction_payload(exercise, rest_frames=0)
+    last = payload["frames"][-1]
+    payload["frames"] += [{**last, "t_ms": last["t_ms"] + i * 50} for i in range(1, 8)]
+    frames, _ = clean_frames("continuous", payload["frames"])
+    found = segment_exercise([f for f in frames if f["timestamp_ms"] >= 3000], canonical,
+                             calibration_frames=[f for f in frames if f["timestamp_ms"] < 3000])
+    assert len(found) == 3

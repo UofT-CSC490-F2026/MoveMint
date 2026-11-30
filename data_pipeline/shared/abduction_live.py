@@ -5,6 +5,7 @@ same arm/leg measurements as offline training. Frame indices remain half-open.
 """
 
 import math
+from statistics import median
 
 import numpy as np
 
@@ -19,7 +20,9 @@ ATTEMPT_DEG = 12.
 LEG_REST_DEG = 4.
 LEG_ATTEMPT_DEG = 6.
 DWELL_MS = 200
-MAX_GAP_MS = 250
+MAX_GAP_MS = 500
+ARM_DETECTION_JOINTS = (11, 12, 13, 14, 23, 24)
+LEG_DETECTION_JOINTS = (11, 12, 23, 24, 25, 26)
 
 
 def _points(frame, joints):
@@ -31,30 +34,42 @@ def _points(frame, joints):
     return p if all(j in p and np.isfinite(p[j]).all() for j in joints) else None
 
 
-def segment_abductions(frames, exercise_id, calibration_frames=None, side=None):
-    """Rest -> excursion -> rest with dwell, no counting across tracking gaps."""
-    joints = ARM_JOINTS if exercise_id == "shoulder_abduction" else LEG_JOINTS
+def abduction_observations(frames, exercise_id, calibration_frames):
+    """Compact unsmoothed angles; live contexts retain these instead of old poses."""
+    joints = ARM_DETECTION_JOINTS if exercise_id == "shoulder_abduction" else LEG_DETECTION_JOINTS
     limbs = ((11, 13), (12, 14)) if exercise_id == "shoulder_abduction" else ((23, 25), (24, 26))
-    # Match the browser's attempt detector, independently of form acceptance.
-    rest_deg, attempt_deg = (LEG_REST_DEG, LEG_ATTEMPT_DEG) if exercise_id == "side_leg_raise" else (REST_DEG, ATTEMPT_DEG)
     reference = [p for f in (calibration_frames or frames[:5]) if (p := _points(f, joints)) is not None]
     if len(reference) < 5:
         return []
     neutral = [np.median([p[e] - p[h] for p in reference], axis=0) for h, e in limbs]
+    observations = []
+    for frame in frames:
+        p = _points(frame, joints)
+        angles = [_angle(p[e] - p[h], n) for (h, e), n in zip(limbs, neutral)] if p is not None else []
+        valid = len(angles) == 2 and all(a is not None and math.isfinite(a) for a in angles)
+        observations.append({"timestamp_ms": frame["timestamp_ms"], "frame_index": frame["frame_index"],
+                             "angles": angles if valid else None})
+    return observations
+
+
+def segment_abduction_observations(frames, exercise_id, side=None):
+    """Rest -> excursion -> rest from the same ordered signal in live/saved sets."""
+    rest_deg, attempt_deg = (LEG_REST_DEG, LEG_ATTEMPT_DEG) if exercise_id == "side_leg_raise" else (REST_DEG, ATTEMPT_DEG)
     segments, anchor, active, returned, previous = [], None, False, None, None
     lifting = None
     peak = 0.
     floor = None
+    history = [[], []]
     for i, f in enumerate(frames):
         t = f["timestamp_ms"]
-        p = _points(f, joints)
-        angles = [_angle(p[e] - p[h], n) for (h, e), n in zip(limbs, neutral)] if p is not None else []
-        valid = len(angles) == 2 and all(a is not None and math.isfinite(a) for a in angles)
+        angles = f["angles"]
+        valid = angles is not None
         if previous is not None and t - previous > MAX_GAP_MS:
             anchor, active, returned = None, False, None
             lifting = None
             peak = 0.
             floor = None
+            history = [[], []]
         if not valid:
             # Never bridge an unseen hold, but allow a brief occlusion mid-lift.
             returned, lifting = None, None
@@ -63,13 +78,20 @@ def segment_abductions(frames, exercise_id, calibration_frames=None, side=None):
                 peak = 0.
             continue
         previous = t
+        for h, value in zip(history, angles):
+            h.append(value)
+            del h[:-3]
+        angles = [median(h) for h in history]
         excursion = angles[0] if side == "left" else angles[1] if side == "right" else max(angles)
         if not active:
-            floor = min(floor if floor is not None else excursion, excursion) if exercise_id == "side_leg_raise" else 0.
+            floor = min(floor if floor is not None else excursion, excursion)
         if active:
             peak = max(peak, excursion)
-        # Preserve the normal return window while requiring shallow lifts to lower.
-        return_deg = floor + (min(REST_DEG, (peak - floor) / 2) if active and exercise_id == "side_leg_raise" else rest_deg)
+        # Match the smoothed, offset-tolerant browser return signal. Quality and
+        # correctness still use every required joint in measure_exercise below.
+        excursion_range = peak - floor
+        return_deg = floor + (min(excursion_range / 2, max(rest_deg,
+            min(12. if exercise_id == "side_leg_raise" else 25., excursion_range / 4))) if active else rest_deg)
         if not active:
             if excursion <= floor + rest_deg + 1e-6:
                 lifting = None
@@ -102,11 +124,15 @@ def segment_abductions(frames, exercise_id, calibration_frames=None, side=None):
                                  "start_ms": frames[anchor]["timestamp_ms"],
                                  "end_ms": frames[end]["timestamp_ms"]})
                 anchor, active, returned = returned, False, None
-                floor = excursion if exercise_id == "side_leg_raise" else 0.
+                floor = excursion
                 peak, lifting = 0., None
         else:
             returned = None
     return segments
+
+
+def segment_abductions(frames, exercise_id, calibration_frames=None, side=None):
+    return segment_abduction_observations(abduction_observations(frames, exercise_id, calibration_frames), exercise_id, side)
 
 
 def segment_exercise(frames, exercise_id, *, standing_deg=155., calibration_frames=None, side=None):

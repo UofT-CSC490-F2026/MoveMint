@@ -29,8 +29,8 @@ vi.mock("../src/components/session/CameraSetup.jsx", () => ({
 const recording = (reps) => ({ recording: { liveReps: reps, payload: reps === null ? null : {
   payload_version: "1", session_id: `s-${reps}-${Math.random()}`, exercise_id: "sit_to_stand", client: { live_rep_estimate: reps } } } });
 vi.mock("../src/components/session/LiveSession.jsx", () => ({
-  default: ({ target, onFinish, onUnwell }) => (
-    <div>
+  default: ({ target, side, onFinish, onUnwell }) => (
+    <div data-side={side}>
       <h1>Live, aiming for {target.reps}</h1>
       <button onClick={() => onFinish(recording(3))}>Finish with 3</button>
       <button onClick={() => onFinish(recording(2))}>Finish with 2</button>
@@ -79,6 +79,17 @@ describe("first session in clinic", () => {
 
 describe("recording a baseline", () => {
   const path = `/clinician/patients/${RUTH}/baseline/sit_to_stand`;
+
+  it.each([["arm_abduction", "arm"], ["side_leg_raise", "leg"]])("assigns an announced side to the %s baseline", async (exerciseId, limb) => {
+    const user = userEvent.setup();
+    await start(`/clinician/patients/${RUTH}/baseline/${exerciseId}`);
+    await screen.findByRole("button", { name: "Start camera" }, T);
+    expect(screen.getByText(new RegExp(`using their left ${limb}`))).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Start camera" }));
+    await user.click(await screen.findByRole("button", { name: "Camera ready" }));
+    const heading = await h1("Live, aiming for 3");
+    expect(heading.parentElement).toHaveAttribute("data-side", "left");
+  });
 
   it("explains a failed standing check and does not label the rejected baseline reps usable", async () => {
     const api = await import("../src/api/index.js");

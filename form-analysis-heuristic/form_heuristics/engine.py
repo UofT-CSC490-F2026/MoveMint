@@ -81,7 +81,7 @@ class FeedbackEngine:
         return {"rep_count": 3,
                 "scores": {name: mean(scores[name] for scores in measured) for name in sorted(common)}}
 
-    def evaluate(self, payload, rep, *, baseline=None):
+    def evaluate(self, payload, rep, *, baseline=None, checks=None):
         assessment = rep.get("assessment", {})
         result = {"status": "local", "source": "heuristic", "summary": "", "scores": {},
                   "selected": None, "accommodated": [], "model": None}
@@ -91,7 +91,8 @@ class FeedbackEngine:
         if exercise not in self.exercises:
             return {**result, "reason": "unsupported_exercise"}
         offsets = (baseline or {}).get("scores", {}) if (baseline or {}).get("rep_count") == 3 else {}
-        key = (payload["participant_id"], payload["session_id"], exercise, tuple(sorted(offsets.items())))
+        key = (payload["participant_id"], payload["session_id"], exercise, tuple(sorted(offsets.items())),
+               None if checks is None else tuple(sorted(checks)))
         with self.lock:
             now = monotonic()
             for old in list(self.sessions):
@@ -110,10 +111,13 @@ class FeedbackEngine:
             raw_scores = self.measure_rep(payload, rep)
             if raw_scores is None:
                 return {**result, "reason": "insufficient_tracking"}
+            if checks is not None:
+                raw_scores = {name: value for name, value in raw_scores.items() if name in checks}
             scores = {name: round(min(1., max(0., value - offsets.get(name, 0.))), 6)
                       for name, value in raw_scores.items()}
             index = rep["rep_index"]
-            accommodated = [name for name, until in state["until"].items() if index <= until]
+            accommodated = [name for name, until in state["until"].items() if index <= until
+                            and not (exercise == "side_leg_raise" and name == "too_low")]
             eligible = {name: score for name, score in scores.items()
                         if score > self.config.thresholds.get(name, self.config.threshold) and name not in accommodated}
             suppressed = [name for name in accommodated if scores.get(name, 0) >
@@ -125,12 +129,15 @@ class FeedbackEngine:
                           reason="below_threshold" if not selected else "selected")
             if selected:
                 result.update(status="generated", summary=self.choose(responses[selected]))
-                failures = state["failures"].get(selected, 0) + 1
-                state["failures"][selected] = failures
-                if failures >= self.config.failed_attempts:
-                    state["until"][selected] = index + self.config.accommodation_reps
-                    state["failures"][selected] = 0
-                    result["accommodation_starts_next_rep"] = selected
+                # Range below the leg-height requirement must not start counting
+                # merely because the same low lift was repeated three times.
+                if not (exercise == "side_leg_raise" and selected == "too_low"):
+                    failures = state["failures"].get(selected, 0) + 1
+                    state["failures"][selected] = failures
+                    if failures >= self.config.failed_attempts:
+                        state["until"][selected] = index + self.config.accommodation_reps
+                        state["failures"][selected] = 0
+                        result["accommodation_starts_next_rep"] = selected
             state["results"][rep_id] = result
             # Bound retained retry results even for unusually long sessions.
             if len(state["results"]) > 256:

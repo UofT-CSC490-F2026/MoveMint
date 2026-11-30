@@ -15,7 +15,8 @@ from data_pipeline.shared.features import compute_rep_features
 from data_pipeline.shared.movement_features import compute_movement_features
 from data_pipeline.shared.rep_screen import aspect_ratio, stays_in_place, NOT_IN_PLACE
 from data_pipeline.shared.segmentation import segment_frames, standing_threshold
-from data_pipeline.shared.abduction_live import segment_exercise, measure_exercise
+from data_pipeline.shared.abduction_live import (EXERCISES, abduction_observations,
+                                               segment_abduction_observations, segment_exercise, measure_exercise)
 
 
 class ContextExpired(ValueError):
@@ -153,9 +154,23 @@ class LiveInference:
             reference_frames = apply_rotation(reference_frames, calibration["rotation"])
             # Keep a short standing hold after calibration to establish the cycle.
             rotated = [f for f in rotated if f["timestamp_ms"] >= window.get("end_ms", 0)]
-            segments = segment_exercise(rotated, payload["exercise_id"],
-                                        standing_deg=standing_threshold(calibration.get("knee_stand_ref_deg")),
-                                        calibration_frames=reference_frames, side=payload.get("side"))
+            abduction = payload["exercise_id"] in EXERCISES
+            if abduction:
+                # A transport window is not a new movement: retain smoothing,
+                # return and rest history using only compact timestamped angles.
+                observations = state.setdefault("abduction_observations", [])
+                after = observations[-1]["timestamp_ms"] if observations else -1
+                fresh = [f for f in rotated if f["timestamp_ms"] > after]
+                if fresh:
+                    state.setdefault("movement_frame_offset", fresh[0]["frame_index"])
+                for observation in abduction_observations(fresh, payload["exercise_id"], reference_frames):
+                    observation["frame_index"] = state["movement_frame_offset"] + len(observations)
+                    observations.append(observation)
+                segments = segment_abduction_observations(observations, payload["exercise_id"], payload.get("side"))
+            else:
+                segments = segment_exercise(rotated, payload["exercise_id"],
+                                            standing_deg=standing_threshold(calibration.get("knee_stand_ref_deg")),
+                                            calibration_frames=reference_frames, side=payload.get("side"))
             references, sources = self._reference_rows(payload, reference_sessions)
             reference_key = (payload["participant_id"], payload["exercise_id"], payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
             profile = self.references[reference_key]["profile"]
@@ -164,7 +179,8 @@ class LiveInference:
             for segment in segments:
                 if segment["end_ms"] <= state["last_end"] + 100:
                     continue
-                frames = [f for f in rotated if segment["start_frame"] <= f["frame_index"] < segment["end_frame"]]
+                frames = ([f for f in rotated if segment["start_ms"] <= f["timestamp_ms"] < segment["end_ms"]]
+                          if abduction else [f for f in rotated if segment["start_frame"] <= f["frame_index"] < segment["end_frame"]])
                 values = measure_exercise(frames, payload["exercise_id"], segment["start_ms"], segment["end_ms"])
                 values.update(compute_movement_features(frames, segment["start_ms"], segment["end_ms"]))
                 if stays_in_place(frames, aspect=aspect_ratio(payload["client"]), standing_start=values["start_posture"] != "seated") is False:

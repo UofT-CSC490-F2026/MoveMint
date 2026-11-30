@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import LiveSession from "../src/components/session/LiveSession.jsx";
 import { pose } from "./poses.js";
+import { getExercise } from "../src/data/exercises.js";
 
 const EXERCISE = { id: "sit_to_stand", kind: "reps", name: "Sit to stand", defaultTarget: { reps: 10 } };
 
@@ -48,6 +49,33 @@ const sitThenStand = (camera) => {
 };
 
 describe("live camera session", () => {
+  it.each([
+    ["arm_abduction", "left", "Left arm"], ["arm_abduction", "right", "Right arm"],
+    ["side_leg_raise", "left", "Left leg"], ["side_leg_raise", "right", "Right leg"],
+  ])("announces the %s %s side before movement starts", (id, side, name) => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.sound", "on");
+    const spoken = [];
+    vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => spoken.push(utterance.text));
+    const camera = fakeCamera();
+    show(camera, { exercise: getExercise(id), side });
+    expect(spoken[0]).toMatch(new RegExp(`^${name}\\.`));
+    countIn();
+    camera.feed(3100, () => {
+      const result = pose({ knee: 180 });
+      const p = result.worldLandmarks[0];
+      for (const [shoulder, elbow, wrist, x] of [[11, 13, 15, -.18], [12, 14, 16, .18]]) {
+        p[shoulder] = { ...p[shoulder], x, y: -.5 };
+        p[elbow] = { ...p[elbow], x, y: -.2 };
+        p[wrist] = { ...p[wrist], x, y: .1 };
+      }
+      return result;
+    });
+    const begin = spoken.find((line) => line.includes("Now begin"));
+    expect(begin).toBeDefined();
+    expect(begin.indexOf(name)).toBeLessThan(begin.indexOf("Now begin"));
+  });
+
   it("counts in from 5, calibrates, counts each stand-up and finishes with a recording", () => {
     vi.useFakeTimers();
     const camera = fakeCamera();

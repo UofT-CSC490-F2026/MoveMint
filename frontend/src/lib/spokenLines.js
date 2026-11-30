@@ -29,6 +29,16 @@ export function repCue(count, total) {
 export const GET_READY = `Get ready. Stand tall beside your chair. ${COUNT_IN_S}`;
 export const CALIBRATE = "Stand still for a moment";
 export const BEGIN = "Good. Now begin. To stop, raise both hands above your head.";
+const movementSideName = (exercise, side) => side && ["arm_abduction", "shoulder_abduction", "side_leg_raise"].includes(exercise.id)
+  ? `${side === "left" ? "Left" : "Right"} ${exercise.id === "side_leg_raise" ? "leg" : "arm"}` : null;
+export const getReadyLine = (exercise, side) => {
+  const name = movementSideName(exercise, side);
+  return name ? `${name}. ${GET_READY}` : GET_READY;
+};
+export const beginLine = (exercise, side) => {
+  const name = movementSideName(exercise, side);
+  return name ? `${name}. ${BEGIN}` : BEGIN;
+};
 export const LOST = "I can't see you. Step back into view.";
 export const FOUND = "I can see you again.";
 export const liveRepLine = (reps, total) => (reps >= total ? `${reps}. That's all ${total}. Well done!` : String(reps));
@@ -43,7 +53,8 @@ export function sessionLines(exercise, target, { sides = [null], live = false } 
   const total = repsTarget(exercise, target);
   const lines = [UNWELL_LINE];
   if (live) {
-    lines.push(GET_READY, CALIBRATE, BEGIN, LOST, FOUND);
+    lines.push(CALIBRATE, LOST, FOUND);
+    for (const side of sides) lines.push(getReadyLine(exercise, side), beginLine(exercise, side));
     for (let n = 1; n < COUNT_IN_S; n += 1) lines.push(String(n));
     for (let reps = 1; reps <= total; reps += 1) lines.push(liveRepLine(reps, total));
   }

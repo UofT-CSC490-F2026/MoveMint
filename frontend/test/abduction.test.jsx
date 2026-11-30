@@ -3,6 +3,7 @@ import { createLiveSession, canTrackLive } from "../src/lib/liveSession.js";
 import { getExercise } from "../src/data/exercises.js";
 import { pose } from "./poses.js";
 import legCounter from "../src/lib/counters/side_leg_raise.js";
+import armCounter from "../src/lib/counters/shoulder_abduction.js";
 
 function raised(exercise, elevation = 0, side = "right") {
   const result = pose({ knee: 180 });
@@ -62,6 +63,21 @@ describe.each(["arm_abduction", "side_leg_raise"])("%s camera integration", (exe
     for (let i = 0; i <= 40; i++) session.frame(raised(exerciseId, peak * Math.sin(Math.PI * i / 40), "right"), 3450 + i * 50);
     for (let t = 5500; t <= 6000; t += 50) session.frame(raised(exerciseId), t);
     expect(session.view.reps).toBe(0);
+  });
+
+  it("explains which side to lift instead of silently waiting on the opposite side", () => {
+    const session = createLiveSession({ exerciseId, side: "left", target: 10 });
+    session.startCalibration();
+    for (let t = 0; t <= 3400; t += 50) session.frame(raised(exerciseId), t);
+    let notice = null;
+    for (let t = 3450; t <= 4700; t += 50) {
+      const view = session.frame(raised(exerciseId, 40, "right"), t);
+      if (view.events.includes("side")) notice = view.message;
+    }
+    expect(notice).toBe(`Lift your left ${exerciseId === "side_leg_raise" ? "leg" : "arm"} for this set.`);
+    expect(session.view.reps).toBe(0);
+    for (let t = 4750; t <= 5100; t += 50) session.frame(raised(exerciseId), t);
+    expect(session.view.message).toBe("Keep going");
   });
 });
 
@@ -161,4 +177,46 @@ it("keeps the baseline count at its target during the automatic finish delay", (
   }
   expect(session.view.reps).toBe(1);
   expect(session.summary().reps).toHaveLength(1);
+});
+
+describe.each(["arm_abduction", "side_leg_raise"])("%s responsive detection", (exerciseId) => {
+  const peak = exerciseId === "arm_abduction" ? 90 : 45;
+  function feed(samples, change = () => {}) {
+    const counter = (exerciseId === "arm_abduction" ? armCounter : legCounter).create("left");
+    let count = 0;
+    for (const [t, elevation] of samples) {
+      const world = raised(exerciseId, elevation, "left").worldLandmarks[0];
+      change(world, t);
+      count = counter.update(world, t);
+    }
+    return count;
+  }
+  const cycle = (offset = 0) => [
+    ...Array.from({ length: 10 }, (_, i) => [i * 50, 0]),
+    ...Array.from({ length: 41 }, (_, i) => [500 + i * 50, Math.max(offset, peak * Math.sin(Math.PI * i / 40))]),
+    ...Array.from({ length: 80 }, (_, i) => [2550 + i * 50, offset]),
+  ];
+
+  it("recognizes the return with a modest standing offset and stays at one while idle", () => {
+    expect(feed(cycle(exerciseId === "arm_abduction" ? 18 : 10))).toBe(1);
+  });
+
+  it("detects movement through an occluded wrist or ankle, leaving form assessment to the server", () => {
+    expect(feed(cycle(), (world, t) => {
+      if (t >= 1000 && t <= 1450) world[exerciseId === "arm_abduction" ? 15 : 27].visibility = .1;
+    })).toBe(1);
+  });
+
+  it("keeps a lift through a 350 ms frame gap", () => {
+    expect(feed(cycle().filter(([t]) => t < 1100 || t > 1350))).toBe(1);
+  });
+
+  it("recognizes three continuous cycles without requiring a pause at the bottom", () => {
+    const samples = Array.from({ length: 10 }, (_, i) => [i * 50, 0]);
+    for (let rep = 0; rep < 3; rep++) {
+      for (let i = 0; i < 40; i++) samples.push([500 + rep * 2000 + i * 50, peak * Math.sin(Math.PI * i / 40)]);
+    }
+    for (let t = 6500; t <= 7000; t += 50) samples.push([t, 0]);
+    expect(feed(samples)).toBe(3);
+  });
 });
