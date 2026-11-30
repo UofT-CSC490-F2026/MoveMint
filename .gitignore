@@ -77,3 +77,5 @@ wandb/
 Thumbs.db
 # rewritten on every local app run
 data/frontend/gold/LATEST
+# Stray CLI output (backend/app/migrate.py writes it to the repo root)
+/out.json

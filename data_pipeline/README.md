@@ -54,6 +54,23 @@ For processing and verification on AWS, use the infrastructure's
 [manifest-driven workflow](../infra/WORKFLOW.md). It calls these same pipeline
 modules and records the accepted attempt after verification.
 
+## Getting the data
+
+Datasets are not in git (`data/` is ignored). Download what you need from the source
+into the default paths, or point the commands at another folder:
+
+| Data | Source | Default local path |
+|---|---|---|
+| UI-PRMD Kinect segmented (correct + incorrect) | [UI-PRMD dataset page](https://www.idahofallshighered.org/vakanski/ui-prmd.html) | `data/sample-raw-data/UI-PRMD/Segmented/Kinect/{Positions,Angles}` |
+| KINECAL | `python -m data_pipeline.kinecal download` (PhysioNet) | `data/sample-raw-data/kinecal` |
+| REHAB24-6 | [Zenodo 13305826](https://zenodo.org/records/13305826) | `data/sample-raw-data/REHAB24` |
+| YouTube clips | `python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json` | `data/sample-raw-data/youtube` |
+
+Silver and gold tables (`data/sample-clean-data`, `data/gold`) and app sessions
+(`data/frontend`) are outputs: rebuild them locally with the commands below or use the
+accepted runs in the cleaned bucket ([WORKFLOW.md](../infra/WORKFLOW.md)). App webcam
+sessions are recordings of real people and must not be committed.
+
 ## Clean a clinical dataset at a path
 
 Run from the repository root:
