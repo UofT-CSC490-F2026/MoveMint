@@ -102,6 +102,27 @@ def test_seed_needs_allow_seed(db, env):
     assert handler({"command": "seed"}, environ={**env, "ALLOW_SEED": "true"})["ok"] is True
 
 
+def test_seed_demo_adds_fictional_patients_to_a_real_clinic(app, db, env, bearer, make_token):
+    from .test_invites import id_token
+
+    clinic_id = handler({"command": "create-clinic", "name": "Birch", "headFirstName": "Lee",
+                         "headEmail": "lee@birch.example"}, environ=env)["clinicId"]
+    assert "hasn't accepted" in handler({"command": "seed-demo", "clinicId": clinic_id}, environ=env)["error"]
+    lee = TestClient(app, headers={**bearer("sub-lee"), **id_token(make_token, "sub-lee", "lee@birch.example")})
+    assert lee.post("/api/me/clinician-invite/accept").status_code == 201
+
+    result = handler({"command": "seed-demo", "clinicId": clinic_id}, environ=env)
+    assert result == {"ok": True, "command": "seed-demo", "careTeamOf": "Lee", "added": ["Margaret", "Walter", "Ruth"]}
+    assert handler({"command": "seed-demo", "clinicId": clinic_id}, environ=env)["added"] == []  # repeatable
+    assert handler({"command": "seed-demo", "clinicId": "nope"}, environ=env)["ok"] is False
+
+    patients = lee.get("/api/patients").json()
+    patients = patients["patients"] if isinstance(patients, dict) else patients
+    assert sorted(p["firstName"] for p in patients) == ["Margaret", "Ruth", "Walter"]
+    detail = lee.get(f"/api/patients/{patients[0]['id']}").json()
+    assert detail["recentResults"] and detail["progress"]
+
+
 def test_unknown_command(env):
     assert handler({"command": "drop-everything"}, environ=env) == {
         "ok": False, "command": "drop-everything", "error": "unknown command"}
@@ -122,3 +143,14 @@ def test_origin_secret_blocks_requests_that_skip_cloudfront(settings, engine):
 def test_no_origin_secret_by_default():
     assert Settings.from_env({}).origin_secret is None
     assert Settings.from_env({"ORIGIN_SECRET": "x"}).origin_secret == "x"
+
+
+def test_command_line_runs_the_same_commands(engine, env, capsys):
+    from backend.app.migrate import main
+    with pytest.raises(SystemExit) as done:
+        main(["current"], environ=env)
+    assert done.value.code == 0
+    assert '"command": "current"' in capsys.readouterr().out
+    with pytest.raises(SystemExit) as done:
+        main(["no-such-command"], environ=env)
+    assert done.value.code == 1

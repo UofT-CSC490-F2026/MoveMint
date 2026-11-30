@@ -12,6 +12,9 @@ same DATABASE_URL. Invoke it from the console or the CLI only; never put it behi
     {"command": "list-clinics"}               each clinic's id and name, with counts (no names or addresses)
     ("add-clinician" is no longer used: heads invite clinicians from the app.)
     {"command": "seed"}                       fictional dev data; refused unless ALLOW_SEED=true
+    {"command": "seed-demo", "clinicId": "<id>"}
+                                              fictional patients with two weeks of results, under the clinic's
+                                              head (who must have signed in); nobody can sign in as them
     {"command": "send-alerts"}                retry unwell alerts that failed (run every few minutes on a
                                               schedule, e.g. an EventBridge rule; uses NOTIFY_MODE)
     {"command": "send-reminders"}             send the daily reminders that are due (every 15 minutes)
@@ -93,6 +96,14 @@ def handler(event, context=None, *, environ=None):
             with make_sessionmaker(engine)() as db:
                 margaret = seed(db)
                 return {"ok": True, "command": name, "margaretId": str(margaret.id)}
+        if name == "seed-demo":
+            from .seed import seed_demo
+            with make_sessionmaker(engine)() as db:
+                try:
+                    head, added = seed_demo(db, event.get("clinicId"))
+                except SystemExit as exc:
+                    return {"ok": False, "command": name, "error": str(exc)}
+                return {"ok": True, "command": name, "careTeamOf": head.first_name, "added": added}
         if name == "send-alerts":
             with make_sessionmaker(engine)() as db:
                 tried = retry_alerts(db, make_sender(settings), datetime.now(timezone.utc))
@@ -109,3 +120,31 @@ def handler(event, context=None, *, environ=None):
         return {"ok": False, "command": name, "error": "unknown command"}
     finally:
         engine.dispose()
+
+
+def main(argv=None, *, environ=None):
+    """The same commands from a shell, for the demo host (no Lambda there):
+
+        python -m backend.app.migrate send-alerts
+        python -m backend.app.migrate create-clinic '{"name": "...", "headFirstName": "...", "headEmail": "..."}'
+
+    Prints the result as JSON; exits 1 when it isn't ok."""
+    import argparse
+    import json
+    import sys
+
+    parser = argparse.ArgumentParser(description="MoveMint admin commands")
+    parser.add_argument("command", nargs="?", default="upgrade")
+    parser.add_argument("options", nargs="?", default="{}", help="the command's other fields, as a JSON object")
+    args = parser.parse_args(argv)
+    options = json.loads(args.options)
+    if not isinstance(options, dict):
+        parser.error("options must be a JSON object")
+    logging.basicConfig(level=logging.INFO)
+    result = handler({**options, "command": args.command}, environ=environ)
+    print(json.dumps(result, default=str))
+    sys.exit(0 if result.get("ok") else 1)
+
+
+if __name__ == "__main__":
+    main()

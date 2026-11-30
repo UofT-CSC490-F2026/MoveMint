@@ -26,8 +26,8 @@ from sqlalchemy import select
 from .access import main_clinician_id, membership, set_main_clinician
 from .config import Settings
 from .db import make_engine, make_sessionmaker
-from .models import (Baseline, CareTeamMember, Clinic, ClinicianInvite, ClinicMember, Patient, PlanItem, ReferralCode,
-                     User, new_participant_id)
+from .models import (Baseline, CareTeamMember, Clinic, ClinicianInvite, ClinicMember, ExerciseResult, Patient, PlanItem,
+                     ReferralCode, User, new_participant_id)
 
 MARGARET_SUB = "dev-margaret"
 CLINICIAN_SUB = "dev-clinician"
@@ -139,6 +139,65 @@ def seed(db):
                             expires_at=datetime.now(timezone.utc) + timedelta(days=365)))
     db.commit()
     return margaret
+
+
+# Fictional patients for a real clinic (seed-demo): name, birth year, plan, and which of the last 14 days they
+# exercised (0 = today). Reps per day ramp up a little; Ruth finds sit to stand hard on her bad days.
+DEMO_PATIENTS = [
+    ("Margaret", 1948, MARGARET_PLAN, range(1, 14)),
+    ("Walter", 1944, SHORT_PLAN, (1, 2, 5, 6, 9, 12, 13)),
+    ("Ruth", 1951, SHORT_PLAN, (1, 2, 3, 4, 6, 7, 8, 10, 11)),
+]
+
+
+def _demo_results(db, patient, days, now):
+    items = db.scalars(select(PlanItem).where(PlanItem.patient_id == patient.id).order_by(PlanItem.position)).all()
+    from .patient_api import prescription_snapshot
+    for day in days:
+        start = (now - timedelta(days=day)).replace(hour=15, minute=0, second=0, microsecond=0)  # ~10:00 Toronto
+        for item in items:
+            reps = max(4, item.target_reps - 1 - day // 4)
+            hard = patient.first_name == "Ruth" and item.exercise_id == "sit_to_stand" and day % 3 == 0
+            sets = item.sets or 1
+            db.add(ExerciseResult(
+                patient_id=patient.id, plan_item_id=item.id, exercise_id=item.exercise_id, kind="reps", mode="manual",
+                target=prescription_snapshot(item), sides=[{"side": None, "reps": reps * sets, "seconds": 40 * sets}],
+                stopped_early=hard, feeling="hard" if hard else ("just_right" if day % 2 else "easy"),
+                started_at=start, ended_at=start + timedelta(seconds=40 * sets), created_at=start + timedelta(minutes=1)))
+            start += timedelta(minutes=item.minutes or 2)
+
+
+def seed_demo(db, clinic_id, now=None):
+    """Fictional patients, plans and two weeks of results under this clinic's head, who must have signed in.
+
+    The patients have made-up Cognito subs ("demo-..."), so nobody can sign in as them; real clinicians and
+    patients are still added through the app. Safe to run again: a patient already there is skipped."""
+    from uuid import UUID
+    now = now or datetime.now(timezone.utc)
+    try:
+        clinic = db.get(Clinic, UUID(str(clinic_id)))
+    except ValueError:
+        clinic = None
+    if clinic is None:
+        raise SystemExit("No clinic with that clinicId (see list-clinics).")
+    head = db.scalar(select(User).join(ClinicMember, ClinicMember.user_id == User.id)
+                     .where(ClinicMember.clinic_id == clinic.id, ClinicMember.role == "head"))
+    if head is None:
+        raise SystemExit("The clinic's head hasn't accepted their invitation yet: sign in as them first.")
+    added = []
+    for first_name, birth_year, plan, days in DEMO_PATIENTS:
+        sub = f"demo-{first_name.lower()}-{clinic.id.hex[:12]}"
+        if db.scalar(select(User.id).where(User.cognito_sub == sub)) is not None:
+            continue
+        patient = _patient(db, sub, first_name, birth_year, plan)
+        details = db.get(Patient, patient.id)
+        details.emergency_contact_name, details.emergency_contact_phone = "Daniel", "416-555-0142"  # fictional
+        details.emergency_contact_relationship = "Son"
+        _care_team(db, patient, head)
+        _demo_results(db, patient, days, now)
+        added.append(first_name)
+    db.commit()
+    return head, added
 
 
 def main():
