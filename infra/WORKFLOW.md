@@ -425,6 +425,25 @@ python -m infra.scripts.workflow start --request-file infra/.requests/train-side
 python -m infra.scripts.workflow promote train-side-leg-raise-001 --name side-leg-abduction-cloud-v1
 ```
 
+The same shoulder steps in one command: `exercise_run` makes silver, then gold from it plus any
+`--extra-silver-runs` (under the `--gold-run-id` you name), then trains with the default recipe and
+waits. It prints whether the gate registered or rejected the model. Reruns reuse accepted runs, and an
+accepted gold run is reused only if it was built from the same silver runs. The sit-to-stand `run`
+chain refuses other exercises: it builds sit-to-stand gold, and its AWS role can't start exercise gold.
+
+```powershell
+python -m infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise shoulder_abduction `
+    --extra-silver-runs rehab24-v1-20261129-r2 --gold-run-id exercise-gold-shoulder-abduction-s4 `
+    --train train-shoulder-abduction-006 --baseline train-shoulder-abduction-005
+python -m infra.scripts.workflow promote train-shoulder-abduction-006 --name shoulder-abduction-cloud-v4
+```
+
+The exercise gate re-scores the baseline model on the new gold run's test people and compares that
+with the candidate on the same people (`baseline_scored_on: candidate_test_people` in the summary).
+Each report's own test rates come from its own gold split, which a fresh split redraws, so comparing
+the two reports directly would judge the models on different people. If the baseline can't be scored
+on the new gold run (for example, it needs inputs the gold doesn't have), the gate rejects and says why.
+
 The recipe defaults to synthetic weight 0.2, two faults per source rep, from
 train_pool and test people (test people's are diagnostics only, never trained on or used in CV); `--seed`,
 `--synthetic-weight` and `--no-synthetic` change it. Balance trials are not trained and

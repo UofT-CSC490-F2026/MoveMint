@@ -1,7 +1,10 @@
-"""Run accepted bronze exercise batches through cloud silver and measurement gold only.
+"""Run accepted bronze exercise batches through cloud silver and measurement gold, then optionally train.
 
-This deliberately does not invoke the training chain. A saved report names every
-execution and accepted output; reruns reuse accepted runs and running executions.
+This does not use the sit-to-stand training chain. --extra-silver-runs adds other accepted
+silver runs (e.g. REHAB24) to the gold run, under the gold run ID --gold-run-id names. --train
+then trains the one named exercise's model on that gold run (exercise_model trainer, default
+recipe), gated against --baseline. A saved report names every execution and accepted output;
+reruns reuse accepted runs and running executions.
 """
 
 import argparse
@@ -11,7 +14,8 @@ import time
 
 from infra.scripts.s3_runtime import environment_storage, refresh_credentials
 from infra.scripts.workflow import prepare_from_s3, start, workflow_settings
-from infra.worker.run_requests import accepted_dataset, prepare_gold
+from infra.worker.exercise_training import EXERCISES as TRAINABLE, default_recipe
+from infra.worker.run_requests import accepted_dataset, accepted_inputs, prepare_gold, prepare_training
 from infra.worker.workflow_worker import aws_client, get_json
 from data_pipeline.shared.config import PROJECT_ROOT
 from data_pipeline.shared.exercise_sources import EXERCISE_SOURCES
@@ -24,7 +28,15 @@ def main(argv=None):
                         help="Exercises to run (default: all); gold then covers only these")
     parser.add_argument("--environment", choices=("dev", "prod"), default="dev")
     parser.add_argument("--report", type=Path, default=PROJECT_ROOT / "infra/.requests/exercise-runs.json")
+    parser.add_argument("--extra-silver-runs", nargs="+", default=[], metavar="RUN_ID",
+                        help="Accepted silver runs to add to the gold run (e.g. a REHAB24 run); needs --gold-run-id")
+    parser.add_argument("--gold-run-id", help="Gold run ID (exercise-gold-...); default exercise-gold-<batch>[-<exercises>]")
+    parser.add_argument("--train", metavar="RUN_ID", help="Also train the one --exercise on the gold run (train-...)")
+    parser.add_argument("--baseline", metavar="RUN_ID",
+                        help="Accepted training run of the same exercise to gate against (default: none, first model)")
+    parser.add_argument("--no-synthetic", action="store_true", help="Train on real reps only")
     args = parser.parse_args(argv)
+    check_options(parser, args)
     report = json.loads(args.report.read_text()) if args.report.exists() else {"batch": args.batch, "executions": {}, "accepted": {}}
     if report["batch"] != args.batch:
         raise ValueError("Report belongs to a different batch")
@@ -79,15 +91,61 @@ def main(argv=None):
                 time.sleep(10)
         wait_for(runs)
         selected = sorted(set(args.exercise))
-        gold_id = (f"exercise-gold-{args.batch}" if selected == sorted(EXERCISE_SOURCES)
-                   else f"exercise-gold-{args.batch}-" + "-".join(selected))
-        if accepted_dataset(s3, storage, gold_id) != "exercise_gold":
-            request = prepare_gold(s3, storage, gold_id, list(runs), dataset="exercise_gold")
+        gold_id = args.gold_run_id or (f"exercise-gold-{args.batch}" if selected == sorted(EXERCISE_SOURCES)
+                                       else f"exercise-gold-{args.batch}-" + "-".join(selected))
+        silver_runs = [*runs, *args.extra_silver_runs]
+        if accepted_dataset(s3, storage, gold_id) == "exercise_gold":
+            check_reused_gold(s3, storage, gold_id, silver_runs)
+        else:
+            request = prepare_gold(s3, storage, gold_id, silver_runs, dataset="exercise_gold")
             report["executions"][gold_id] = launch("exercise_gold", gold_id, request)
             save()
         wait_for({gold_id: "exercise_gold"})
+        if args.train:
+            exercise = args.exercise[0]
+            if accepted_dataset(s3, storage, args.train) != "training":
+                recipe = {**default_recipe(exercise), **({"synthetic_weight": None} if args.no_synthetic else {})}
+                request = prepare_training(s3, storage, args.train, gold_id, recipe,
+                                           baseline_run_id=args.baseline, exercise_id=exercise)
+                report["executions"][args.train] = launch("training", args.train, request)
+                save()
+            wait_for({args.train: "training"})
+            print(training_outcome(report["accepted"][args.train]), flush=True)
         report["raw_bucket"], report["cleaned_bucket"] = storage.raw_bucket, storage.cleaned_bucket
         save()
+
+
+def check_options(parser, args):
+    """Refuse option combinations before anything is uploaded or started."""
+    if args.extra_silver_runs and not args.gold_run_id:
+        parser.error("--extra-silver-runs needs --gold-run-id, so the default gold run (without them) is never reused")
+    if args.gold_run_id and not args.gold_run_id.startswith("exercise-gold-"):
+        parser.error("--gold-run-id must start with exercise-gold-")
+    if (args.baseline or args.no_synthetic) and not args.train:
+        parser.error("--baseline and --no-synthetic only apply with --train")
+    if args.train:
+        if len(set(args.exercise)) != 1 or args.exercise[0] not in TRAINABLE:
+            parser.error(f"--train needs exactly one --exercise with a trainer: {', '.join(TRAINABLE)}")
+        if not args.train.startswith("train-"):
+            parser.error("--train must be a run ID that starts with train-")
+
+
+def check_reused_gold(s3, storage, gold_id, silver_runs):
+    """An accepted gold run is reused only if it was built from exactly these silver runs."""
+    built = sorted(reference["run_id"] for reference in accepted_inputs(s3, storage, gold_id)["silver_runs"])
+    if built != sorted(silver_runs):
+        raise ValueError(f"{gold_id} is accepted but was built from {', '.join(built)}, not "
+                         f"{', '.join(sorted(silver_runs))}; use another --gold-run-id")
+
+
+def training_outcome(record):
+    """One line: registered or rejected, and the gate's reasons."""
+    summary = record.get("summary", {})
+    gate = summary.get("gate") or {}
+    reasons = "; ".join(gate.get("reasons") or []) or "no reasons given"
+    if summary.get("status") == "registered":
+        return f"{record['request']['run_id']}: registered (gate passed: {reasons})"
+    return f"{record['request']['run_id']}: REJECTED by the gate: {reasons}"
 
 
 if __name__ == "__main__":
