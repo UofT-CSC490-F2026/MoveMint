@@ -298,7 +298,7 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
         tone = "adjust";
       }
       // Off to one side: remind them, but keep counting. Only measured while standing, since sitting down
-      // onto a chair beside them moves the hips sideways.
+      // onto a chair can move the hips sideways.
       const dt = lastFrameT === null ? 0 : Math.max(0, t - lastFrameT);
       lastFrameT = t;
       if (counter.current.atStart) {

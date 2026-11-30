@@ -58,7 +58,7 @@ describe("first session in clinic", () => {
     const rows = within(section()).getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector("p").textContent)).toEqual(["Arm raises to the side", "Sit to stand", "Side leg raises"]);
     for (const [index, exercise] of ["arm_abduction", "sit_to_stand", "side_leg_raise"].entries()) {
-      expect(within(rows[index]).getByRole("link", { name: "Record baseline" })).toHaveAttribute(
+      expect(within(rows[index]).getByRole("link", { name: "Practise with camera" })).toHaveAttribute(
         "href", `/clinician/patients/${RUTH}/baseline/${exercise}`);
     }
   });
@@ -68,7 +68,7 @@ describe("first session in clinic", () => {
     await h1("Harold");
     expect(section()).toHaveTextContent("Every exercise has been introduced");
     expect(section()).toHaveTextContent("Already doing it before first sessions were recorded");
-    const links = within(section()).getAllByRole("link", { name: "Record a new baseline" });
+    const links = within(section()).getAllByRole("link", { name: "Practise again" });
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/clinician/patients/00000000-0000-4000-8000-000000000012/baseline/arm_abduction",
       "/clinician/patients/00000000-0000-4000-8000-000000000012/baseline/sit_to_stand",
@@ -92,32 +92,32 @@ describe("recording a baseline", () => {
     await user.click(await screen.findByRole("button", { name: "Start camera" }, T));
     await user.click(await screen.findByRole("button", { name: "Camera ready" }));
     await user.click(await screen.findByRole("button", { name: "Finish with 3" }));
-    await h1("Not enough usable reps");
+    await h1("Not enough clear reps");
     expect(screen.getByRole("alert")).toHaveTextContent("tracked joint positions were not stable enough");
     expect(screen.getAllByText("No: standing camera check failed")).toHaveLength(3);
-    expect(screen.queryByRole("button", { name: "Use as baseline" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve for home" })).not.toBeInTheDocument();
   });
 
   it("records 3 good reps, shows each rep, and approving unlocks the exercise", async () => {
     const user = userEvent.setup();
     await start(path);
-    await h1("Record Ruth’s baseline: Sit to stand");
+    await h1("Practise sit to stand with Ruth");
     await user.click(screen.getByRole("button", { name: "Start camera" }));
     expect(camera.start).toHaveBeenCalled();
     await user.click(await screen.findByRole("button", { name: "Camera ready" }));
     expect(await h1("Live, aiming for 3")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Finish with 3" }));
     expect(camera.stop).toHaveBeenCalled();
-    expect(await h1("Use this as the baseline?")).toBeInTheDocument();
-    expect(screen.getByText("3 usable of 3 needed")).toBeInTheDocument();
+    expect(await h1("Ready to do this at home?")).toBeInTheDocument();
+    expect(screen.getByText("3 clear of 3 needed")).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "Each rep, as measured" })).getAllByRole("row")).toHaveLength(4);
     await user.type(screen.getByLabelText("Note (optional)"), "Good depth");
-    await user.click(screen.getByRole("button", { name: "Use as baseline" }));
+    await user.click(screen.getByRole("button", { name: "Approve for home" }));
 
     await h1("Ruth");
     expect(screen.getByRole("status")).toHaveTextContent("Sit to stand is now unlocked for Ruth at home.");
     const row = within(section()).getAllByRole("listitem")[1];
-    expect(row).toHaveTextContent("Recorded with the camera, 3 usable reps");
+    expect(row).toHaveTextContent("Practised with the camera, 3 clear reps");
     expect(row).toHaveTextContent("“Good depth”");
   });
 
@@ -127,9 +127,9 @@ describe("recording a baseline", () => {
     await user.click(await screen.findByRole("button", { name: "Start camera" }, T));
     await user.click(await screen.findByRole("button", { name: "Camera ready" }));
     await user.click(await screen.findByRole("button", { name: "Finish with 2" }));
-    expect(await h1("Not enough usable reps")).toBeInTheDocument();
-    expect(screen.getByText("2 usable of 3 needed")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Use as baseline" })).not.toBeInTheDocument();
+    expect(await h1("Not enough clear reps")).toBeInTheDocument();
+    expect(screen.getByText("2 clear of 3 needed")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve for home" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Record again" }));
     expect(await screen.findByRole("heading", { name: "Camera setup" })).toBeInTheDocument();
   });
@@ -150,6 +150,34 @@ describe("recording a baseline", () => {
     await user.click(await screen.findByRole("button", { name: "Camera ready" }));
     await user.click(await screen.findByRole("button", { name: "Finish with nothing" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Nothing was recorded");
+  });
+
+  it.each([
+    ["sit_to_stand", "a clear space and a sturdy chair", "in front of the chair", "3 careful sit-to-stands", ["Knee bend", "Forward lean"]],
+    ["arm_abduction", "room to lift both arms out to the sides", "with their arms by their sides", "3 careful arm raises", ["Arm lift", "Side lean"]],
+    ["side_leg_raise", "a sturdy chair to hold", "holding the back of the chair", "3 careful side leg raises", ["Leg lift", "Side lean"]],
+  ])("the %s baseline describes that exercise", async (exerciseId, space, place, ask, columns) => {
+    const api = await import("../src/api/index.js");
+    vi.spyOn(api, "uploadBaselineSession").mockResolvedValueOnce({
+      session_id: `measured-${exerciseId}`, baselineCheck: { usableReps: 3, needed: 3, ok: true },
+      reps: Array.from({ length: 3 }, (_, rep_index) => ({ rep_index, is_usable: true, rep_duration_ms: 2000,
+        knee_rom_deg: 80, trunk_lean_max_deg: 30, arm_peak_elevation_deg: 85, arm_trunk_side_lean_deg: 4,
+        leg_peak_abduction_deg: 25, leg_trunk_side_lean_deg: 6 })),
+    });
+    const user = userEvent.setup();
+    await start(`/clinician/patients/${RUTH}/baseline/${exerciseId}`);
+    const intro = (await screen.findByRole("button", { name: "Start camera" }, T)).closest("section");
+    expect(intro).toHaveTextContent(space);
+    expect(intro).toHaveTextContent(place);
+    expect(intro).toHaveTextContent(ask);
+    if (exerciseId === "arm_abduction") expect(intro).not.toHaveTextContent(/chair|sit-to-stand/);
+    expect(intro).not.toHaveTextContent(/baseline|compared/i);
+    await user.click(screen.getByRole("button", { name: "Start camera" }));
+    await user.click(await screen.findByRole("button", { name: "Camera ready" }));
+    await user.click(await screen.findByRole("button", { name: "Finish with 3" }));
+    await h1("Ready to do this at home?");
+    const headers = within(screen.getByRole("table", { name: "Each rep, as measured" })).getAllByRole("columnheader");
+    expect(headers.map((th) => th.textContent)).toEqual(["Rep", "Time", ...columns, "Usable?"]);
   });
 
   it("an exercise the camera can't count can't be recorded", async () => {

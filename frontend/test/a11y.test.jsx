@@ -98,7 +98,7 @@ const SCREENS = [
   ["Team", "/clinician/team", "mock-lee", "Team"],
   ["Clinician invitation, signed out", "/clinician-invite", null, /Join your clinic/],
   ["Record baseline", "/clinician/patients/00000000-0000-4000-8000-000000000016/baseline/sit_to_stand", "mock-lee",
-    /Record Ruth/],
+    /with Ruth/],
 ];
 
 describe("axe finds no problems", () => {

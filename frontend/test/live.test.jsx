@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import LiveSession from "../src/components/session/LiveSession.jsx";
 import { pose } from "./poses.js";
 
-const EXERCISE = { id: "sit_to_stand", kind: "reps", name: "Sit to stand", defaultTarget: { reps: 10 } };
+const EXERCISE = { id: "sit_to_stand", kind: "reps", name: "Sit to stand", defaultTarget: { reps: 10 },
+  camera: { counter: "sit_to_stand", view: "front" } };
 
 function fakeCamera(status = "ready") {
   const listeners = new Set();
@@ -183,7 +184,7 @@ describe("the full-screen camera view", () => {
     localStorage.setItem("movemint.display", JSON.stringify({ captions: false }));
     const camera = fakeCamera();
     show(camera);
-    expect(screen.queryByText("Stand tall beside your chair")).not.toBeInTheDocument();
+    expect(screen.queryByText("Stand tall in front of your chair")).not.toBeInTheDocument();
     countIn();
     camera.feed(3100, () => pose());
     expect(screen.queryByText("Now begin")).not.toBeInTheDocument();
@@ -197,7 +198,7 @@ describe("the full-screen camera view", () => {
     localStorage.setItem("movemint.display", JSON.stringify({ captions: false }));
     localStorage.setItem("movemint.sound", "off");
     show(fakeCamera());
-    expect(screen.getByText("Stand tall beside your chair")).toBeInTheDocument();
+    expect(screen.getByText("Stand tall in front of your chair")).toBeInTheDocument();
     localStorage.clear();
   });
 

@@ -9,7 +9,8 @@ import { PauseIcon } from "../Icons.jsx";
 import { effectiveCaptions, readDisplay } from "../../lib/display.js";
 import { COUNT_IN_S, createLiveSession } from "../../lib/liveSession.js";
 import { isSoundOn, speak, stopSpeaking } from "../../lib/speech.js";
-import { BEGIN, CALIBRATE, FOUND, GET_READY, LOST, liveRepLine } from "../../lib/spokenLines.js";
+import { BEGIN, CALIBRATE, FOUND, LOST, getReadyLine, liveRepLine } from "../../lib/spokenLines.js";
+import { cameraSetup } from "../../lib/counters/index.js";
 import { streamCoaching } from "../../api/index.js";
 import { createLiveCoaching } from "../../lib/liveCoaching.js";
 import { kneeAngle } from "../../lib/pose.js";
@@ -151,7 +152,7 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
   useEffect(() => {
     if (stage !== "countin" || paused || confirming) return undefined;
     setCount(COUNT_IN_S);
-    say(GET_READY, { always: true });
+    say(getReadyLine(exercise), { always: true });
     let left = COUNT_IN_S;
     const timer = setInterval(() => {
       left -= 1;
@@ -321,7 +322,7 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
       <FullScreen camera={camera} guide={stage === "countin" || view.phase === "calibrating"} good={view.calibration > 0}>
         <Corner at="top-left" card={false} className="flex flex-col items-start gap-3">
           {stage === "countin"
-            ? captions && <Caption tone="none">Stand tall beside your chair</Caption>
+            ? captions && <Caption tone="none">{cameraSetup(exercise).getReady}</Caption>
             : (captions || safety) && (
                 <Caption tone={shown.tone} live={view.lost ? "assertive" : "polite"}>
                   {captionText(shown.message, total)}

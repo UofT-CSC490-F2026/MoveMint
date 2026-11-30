@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { cameraInstruction } from "../../data/exercises.js";
+import { cameraSetup } from "../../lib/counters/index.js";
 import Button from "../Button.jsx";
 import { useFullScreenLayout } from "../AppShell.jsx";
 import ReadAloudButton from "./ReadAloudButton.jsx";
@@ -73,17 +74,22 @@ function BackButton({ onBack }) {
 const SETTINGS_LINE =
   "During the exercise your camera fills the screen. To turn the words on screen or the sound on or off, go to Settings, then How MoveMint looks.";
 
-const EXPLAIN_TEXT = [
-  "Next, your camera.",
-  "The camera lets MoveMint count your movements and tell you how you are doing.",
-  "The video stays on this computer. It is never saved or sent.",
-  "Only the positions of your joints are sent to your care team.",
-  "Put the laptop on a table. Stand 2 to 3 big steps back, about 2 metres, with your chair beside you.",
-  "When you press Turn on camera, your browser will ask to use it. Choose Allow.",
-  SETTINGS_LINE,
-].join(" ");
+const explainText = (exercise) =>
+  [
+    "Next, your camera.",
+    "The camera lets MoveMint count your movements and tell you how you are doing.",
+    "The video stays on this computer. It is never saved or sent.",
+    "Only the positions of your joints are sent to your care team.",
+    `Put the laptop on a table. Stand 2 to 3 big steps back, about 2 metres, ${cameraSetup(exercise).place}.`,
+    cameraInstruction(exercise),
+    "When you press Turn on camera, your browser will ask to use it. Choose Allow.",
+    SETTINGS_LINE,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
 function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, leaveLabel }) {
+  const setup = cameraSetup(exercise);
   return (
     <section aria-labelledby="camera-heading" className="flex flex-col gap-6 md:gap-8">
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
@@ -95,7 +101,7 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
             {exercise.name} · {stepLabel}
           </p>
         </header>
-        <ReadAloudButton text={[EXPLAIN_TEXT, cameraInstruction(exercise)].join(" ")} />
+        <ReadAloudButton text={explainText(exercise)} />
       </div>
 
       <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
@@ -116,9 +122,9 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
           <p className="font-bold [text-wrap:pretty]">Your browser will ask to use the camera. Choose “Allow”.</p>
         </div>
         <figure className="m-0">
-          <SetupPicture className="mx-auto max-h-56 w-full" />
+          <SetupPicture chair={setup.chair} className="mx-auto max-h-56 w-full" />
           <figcaption className="mt-3 text-body text-ink-soft [text-wrap:pretty]">
-            Put the laptop on a table. Stand 2 to 3 big steps back (about 2 metres), with your chair beside you.
+            Put the laptop on a table. Stand 2 to 3 big steps back (about 2 metres), {setup.place}.
             {" "}{cameraInstruction(exercise)}
           </figcaption>
           <p className="mt-3 text-body [text-wrap:pretty]">{SETTINGS_LINE}</p>
@@ -144,14 +150,14 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
   );
 }
 
-/** Side view: laptop on a table, the patient a few steps back, chair beside them. */
-function SetupPicture({ className = "" }) {
+/** Side view: laptop on a table, the patient a few steps back, and their chair ("behind" or "beside" them) if the exercise uses one. */
+function SetupPicture({ chair = null, className = "" }) {
   return (
     <svg
       viewBox="0 0 400 214"
       className={className}
       role="img"
-      aria-label="A laptop on a table, and a person standing a few steps back with a chair beside them"
+      aria-label={`A laptop on a table, and a person standing a few steps back${chair ? ` with a chair ${chair} them` : ""}`}
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"
@@ -169,8 +175,10 @@ function SetupPicture({ className = "" }) {
       <path d="M48 70L262 24M48 70L262 178" className="text-ink-soft" strokeWidth="3" strokeDasharray="7 8" />
       {/* distance: 2 to 3 big steps */}
       <path d="M126 200H262M136 192l-10 8 10 8M252 192l10 8-10 8" className="text-mint" strokeWidth="5" />
+      {/* chair behind them: further from the camera, its seat facing their back */}
+      {chair === "behind" && <path d="M352 96V178M326 140H352M326 140V178" className="text-ink-soft" strokeWidth="7" />}
       {/* chair beside them: the same distance from the camera, so it sits behind them in this side view */}
-      <path d="M318 96V178M294 140H318M294 140V178" className="text-ink-soft" strokeWidth="7" />
+      {chair === "beside" && <path d="M318 96V178M294 140H318M294 140V178" className="text-ink-soft" strokeWidth="7" />}
       {/* person standing */}
       <g className="text-mint" strokeWidth="9">
         <circle cx="296" cy="48" r="14" fill="currentColor" stroke="none" />

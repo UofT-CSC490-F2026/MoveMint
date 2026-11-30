@@ -122,7 +122,7 @@ def test_too_few_usable_reps_cannot_be_approved_record_again(clinician_client, a
     assert body["baselineCheck"] == {"usableReps": 2, "needed": 3, "ok": False}
     response = approve(clinician_client, ada, exerciseId="sit_to_stand", sessionId="clinic-1")
     assert response.status_code == 400 and response.json()["code"] == "not_enough_reps"
-    assert "2 usable reps; 3 are needed" in response.json()["error"]
+    assert "2 clear reps; 3 are needed" in response.json()["error"]
     record(clinician_client, ada, "clinic-2")
     assert approve(clinician_client, ada, exerciseId="sit_to_stand", sessionId="clinic-2").status_code == 201
 

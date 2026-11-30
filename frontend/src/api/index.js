@@ -749,7 +749,7 @@ export async function approveBaseline(patientId, body) {
     }
     if (session.usableReps < BASELINE_REPS) {
       throw new ApiError(400, "not_enough_reps",
-        `That recording has ${session.usableReps} usable reps; ${BASELINE_REPS} are needed. Record again.`);
+        `The camera saw ${session.usableReps} clear reps; ${BASELINE_REPS} are needed. Try again.`);
     }
     usableReps = session.usableReps;
   }

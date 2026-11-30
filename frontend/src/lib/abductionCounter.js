@@ -12,6 +12,28 @@ const angle = (a, b) => {
   return size > 1e-8 ? Math.acos(Math.max(-1, Math.min(1, a.reduce((s, v, i) => s + v * b[i], 0) / size))) * 180 / Math.PI : NaN;
 };
 
+// How each exercise is set up and described (lib/counters/index.js cameraSetup).
+const SETUP = {
+  shoulder_abduction: {
+    getReady: "Stand tall, arms by your sides",
+    place: "with room to lift your arms out to the sides",
+    clinicSpace: "a clear space, with room to lift both arms out to the sides",
+    clinicPlace: "with their arms by their sides",
+    repsName: "arm raises",
+    chair: null,
+    measures: [["arm_peak_elevation_deg", "Arm lift"], ["arm_trunk_side_lean_deg", "Side lean"]],
+  },
+  side_leg_raise: {
+    getReady: "Stand tall, holding your chair",
+    place: "with a sturdy chair beside you to hold",
+    clinicSpace: "a clear space and a sturdy chair to hold",
+    clinicPlace: "holding the back of the chair",
+    repsName: "side leg raises",
+    chair: "beside",
+    measures: [["leg_peak_abduction_deg", "Leg lift"], ["leg_trunk_side_lean_deg", "Side lean"]],
+  },
+};
+
 export function abductionCounter(id, limbs) {
   // Attempt thresholds are below the form target: small leg raises still need a cue.
   // Keep these in sync with data_pipeline/shared/abduction_live.py.
@@ -28,7 +50,8 @@ export function abductionCounter(id, limbs) {
   return {
     id,
     startMessage: id === "shoulder_abduction" ? "Stand tall and still with your arms by your sides" : "Stand tall and still with both feet down",
-    notInStartMessage: "Lower your raised limb and stand still",
+    notInStartMessage: id === "shoulder_abduction" ? "Lower your arm and stand still" : "Lower your leg and stand still",
+    setup: SETUP[id],
     inStartPosition(world) {
       const v = vectors(world);
       return Boolean(v && v.every((a) => angle(a, [0, 1, 0]) < 20));

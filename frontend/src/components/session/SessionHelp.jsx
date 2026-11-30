@@ -89,7 +89,7 @@ function helpFor(step, kind) {
   const kept = kind === "hold" ? "When you carry on, this side starts again." : "Your count is kept.";
   const cameraTips = [
     "Put the laptop on a table.",
-    "Stand 2 to 3 big steps back, with your chair beside you.",
+    "Stand 2 to 3 big steps back, about 2 metres.",
     "Your whole body, from your head to your feet, should be inside the outline.",
     "Turn on a light. Try not to have a bright window behind you.",
   ];
