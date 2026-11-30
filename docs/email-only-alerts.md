@@ -1,6 +1,7 @@
 # Email-only alerts (Option B): steps for an agent
 
-**Deferred (2026-11-29):** not in the first deploy. It ships the current code with contact texts off.
+**Done (2026-11-29)** on `add-fall-detection`, fall alerts included. Left for the cloud track: the prod
+settings in step 8 and SES production access.
 
 Prod sends no SMS (AWS free-tier account). The clinician alert is already email; this change lets the
 **emergency contact** be emailed instead of texted, and turns every SMS path off by a setting.

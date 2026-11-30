@@ -284,7 +284,7 @@ same words.
 
 On the patient list (`components/clinician/BulkReminder.jsx`), tick patients (the header box selects
 everyone shown; with a search, only the matches), then **Send reminder…**. The check lists who will get
-one and how ("Margaret, by text") and who won't and why: hasn't set up a daily reminder, paused,
+one and how ("Margaret, by email") and who won't and why: hasn't set up a daily reminder, a text reminder while texts are off, paused,
 discharged, nothing left to do today, already had a reminder today, or no longer your patient. Nothing
 is sent until **Yes, send N reminders**. Each patient gets their own daily reminder, by the channel and
 to the address they chose; it counts as today's, so the scheduled one doesn't follow. The result says
@@ -320,8 +320,11 @@ microphone is requested when the patient presses “I'm ready” on the safety s
 recognition (Firefox) or with the microphone blocked, the buttons and timer still work. Chrome and
 Edge send the audio to their own speech service; nothing is recorded or sent to MoveMint.
 “I need help” or no response within 90 seconds calls `POST /api/alerts/fall` and
-stops the camera. Emergency-contact texting requires a separate, unchecked-by-default
-opt-in on that session's safety screen; the unwell-text preference is independent.
+stops the camera. Telling the emergency contact requires a separate, unchecked-by-default
+opt-in on that session's safety screen; the "I feel unwell" preference is independent. The opt-in
+says "email" (or "text" when texts are on and the contact has no email), and the check-in says the
+same. It's offered only when the contact can be reached; otherwise the screen says to add their email
+in Settings (`lib/contactChannel.js`).
 Actual notifications use the backend's existing notification mode and outbox.
 Failed report saves offer retry with the same event ID. Mock mode saves a local
 report and explicitly reports that no real alert was sent.
@@ -401,7 +404,8 @@ Not built yet: form feedback (step 7).
 ## Privacy and programme screens
 
 **Patients, in Settings:**
-- **Daily reminder:** one message a day at a chosen time (6 a.m. to 9 p.m.), by text or email.
+- **Daily reminder:** one message a day at a chosen time (6 a.m. to 9 p.m.), by email. Text is offered
+  only when `GET /api/me` says `smsEnabled`; a text reminder saved earlier asks for an email instead.
 - **Your information:**
   - **Who has seen your information** (`/settings/history`): every look or change, in plain words, for
     example "Lee, your clinician, looked at your exercises and progress".
@@ -427,17 +431,18 @@ Preview in mock mode with `?state=paused`.
 
 ## "I feel unwell" alerts
 
-- **The emergency contact page** has a switch: "Yes, text Daniel when I press 'I feel unwell'". It's
-  off until the patient chooses it. The page shows the exact text that would be sent, and says nothing
-  else about their health is sent. Help says whether the contact will be texted.
+- **The emergency contact page** has the contact's email (optional) and a switch: "Yes, email Daniel when
+  I press 'I feel unwell'". It's off until the patient chooses it, and needs the email (unless texts are
+  on, when it says "text" for a contact without one). The page shows the exact message that would be
+  sent, and says nothing else about their health is sent. Help says whether the contact will be told.
 - **The "Stop and sit down" screen** says exactly who was told, from each alert's status. For example:
   - "We emailed Lee, your clinician, ..."
-  - "We sent Daniel a text ..."
+  - "We sent Daniel an email ..." (or "a text", when that's how it went)
   - "We are still trying to tell Lee" when the email failed
   - "will see it, but they are not told right away" when nothing was sent
 
   It never claims someone was told when they weren't.
-- **Mock mode** behaves as if sending is on.
+- **Mock mode** behaves as if sending is on and texts are off (`smsEnabled: false`).
 
 ## Clinician screens
 
@@ -451,7 +456,7 @@ own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (
   Referral codes, 14 days), for the first visit, before the patient has a page. **Waiting to join** lists
   invites not used yet, with Resend and Cancel; once someone joins, they move to the table.
 - **Patient detail:** unwell reports, each saying what was sent: the email to the clinician and the
-  text to the emergency contact, each sent, or not sent and why. Each has an Acknowledge button (the "Felt unwell" flag stays
+  email (or text) to the emergency contact, each sent, or not sent and why. The contact card shows their email too. Each has an Acknowledge button (the "Felt unwell" flag stays
   until every report is acknowledged, and shows how many are left), today's and upcoming plan with
   its history (who changed it, when, to what), notes (add-only, with author and time), a 28-day planned-vs-done chart with
   "Show as table", recent exercises, emergency contact.
