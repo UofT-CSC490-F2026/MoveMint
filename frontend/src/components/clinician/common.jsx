@@ -1,6 +1,7 @@
 // Shared pieces for the clinician screens: compact (16px) and dense, but still WCAG AA, and never
 // colour alone: every flag is an icon plus words.
 import { AlertIcon } from "@/components/Icons.jsx";
+import { ago, formatDate, formatDateTime } from "@/lib/format.js";
 
 export const REASONS = {
   possible_fall: { label: "Possible fall", detail: "An unconfirmed camera fall report needs acknowledgement", urgent: true },
@@ -46,25 +47,6 @@ export function Flags({ reasons, unacknowledged = 0, none = "None" }) {
 /** Focus for a scrollable region (focusable so the keyboard can scroll it): a thin mint outline, like text fields (index.css). */
 export const SCROLL_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-mint";
 
-const DATE = { year: "numeric", month: "short", day: "numeric" };
-const DATE_TIME = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
-
-export const formatDate = (iso) => (iso ? new Date(iso).toLocaleDateString("en-CA", DATE) : "—");
-export const formatDateTime = (iso) => (iso ? new Date(iso).toLocaleString("en-CA", DATE_TIME) : "—");
-// Calendar dates from the API ("YYYY-MM-DD") are the patient's own days: read them without a time zone shift.
-export const formatDay = (day, options = DATE) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-CA", { ...options, timeZone: "UTC" });
-
-/** "today", "yesterday", "5 days ago", or "never": how fresh someone's data is. */
-export function ago(iso, now = new Date()) {
-  if (!iso) return "Never";
-  const then = new Date(iso);
-  const days = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) -
-    Date.UTC(then.getFullYear(), then.getMonth(), then.getDate())) / 864e5);
-  if (days <= 0) return "Today";
-  if (days === 1) return "Yesterday";
-  return `${days} days ago`;
-}
-
 /**
  * A date in a dense table: how long ago ("11 days ago"), with the full date on hover and for screen readers,
  * never wrapping onto a second line.
@@ -80,8 +62,6 @@ export function When({ iso, withTime = false, lower = false }) {
     </time>
   );
 }
-
-export const percent = (value) => (value === null || value === undefined ? "—" : `${Math.round(value * 100)}%`);
 
 export function LoadState({ status, what, onRetry }) {
   if (status === "loading") {

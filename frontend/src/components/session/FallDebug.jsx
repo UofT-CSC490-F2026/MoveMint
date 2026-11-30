@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { FALL_LIMITS, FALL_POINTS } from "@/lib/fallDetection.js";
+import { DEBUG_SWITCHES } from "@/config.js";
 
-// Developer-only view of the fall detector, turned on with ?debugFall=1 in the URL.
+// Developer-only view of the fall detector, turned on with ?debugFall=1 in the URL (npm run dev only;
+// production builds ignore it, see config.js).
 // Frames arrive far faster than anyone can read, so it also keeps the peaks of the last few
 // seconds and how often each check blocked detection. Every change of reason is logged to the
 // console as well, so a pretend fall can be read back afterwards.
@@ -9,6 +11,7 @@ import { FALL_LIMITS, FALL_POINTS } from "@/lib/fallDetection.js";
 const WINDOW_MS = 3000;
 
 export function fallDebugEnabled() {
+  if (!DEBUG_SWITCHES) return false;
   try {
     return new URLSearchParams(window.location.search).has("debugFall");
   } catch {

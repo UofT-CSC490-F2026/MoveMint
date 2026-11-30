@@ -19,14 +19,19 @@ fail() {
   failed=1
 }
 
-# The real API, not the mocks. (When config.js (3.9) reads the flag once, this text may change; update
-# the check with it.)
-grep -q 'VITE_USE_MOCKS:`false`' "${chunks[@]}" || fail "built without VITE_USE_MOCKS=false"
+# The real API, not the mocks (index.html records the flag the build was made with).
+grep -q '<meta name="movemint-use-mocks" content="false"' dist/index.html || fail "built without VITE_USE_MOCKS=false"
 
-# No developer sign-in token (an empty value is fine).
+# No developer sign-in token. config.js leaves them out of production builds; this checks it stayed so,
+# and that nothing copies the whole import.meta.env object (with every VITE_* value) into the bundle.
 grep -Eq 'VITE_DEV_(ID_)?TOKEN:`[^`]' "${chunks[@]}" && fail "contains a VITE_DEV_TOKEN or VITE_DEV_ID_TOKEN value (check frontend/.env.local)"
+grep -q 'VITE_USE_MOCKS:`' "${chunks[@]}" && fail "contains the whole import.meta.env object; read settings through src/config.js"
+if [ -f .env.local ]; then
+  token=$(sed -n 's/^VITE_DEV_TOKEN=//p' .env.local | head -n 1)
+  [ -n "$token" ] && grep -qF -- "$token" "${chunks[@]}" && fail "contains the VITE_DEV_TOKEN from frontend/.env.local"
+fi
 
-# Add as they land: DEMO2026 and movemint.mock. (3.1), debugFall (9.9), devProvider (9.2).
+# Add as it lands: DEMO2026 and movemint.mock. (3.1, mock code left out of production builds).
 
 [ "$failed" -eq 0 ] && echo "check-bundle: ok (${#chunks[@]} chunk(s))"
 exit "$failed"

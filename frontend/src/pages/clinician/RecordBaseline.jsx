@@ -8,6 +8,7 @@ import CameraSetup from "@/components/session/CameraSetup.jsx";
 import LiveSession from "@/components/session/LiveSession.jsx";
 import { AlertIcon, CheckIcon } from "@/components/Icons.jsx";
 import { LoadState, SmallButton } from "@/components/clinician/common.jsx";
+import { useLoad } from "@/hooks/useLoad.js";
 
 const NEEDED = 3;
 // The pipeline's reasons (data_pipeline/shared/gold_schema.py EXCLUSION_REASONS), in plain words.
@@ -33,19 +34,12 @@ export default function RecordBaseline() {
   const navigate = useNavigate();
   const exercise = getExercise(exerciseId);
   const camera = useCamera();
-  const [patient, setPatient] = useState({ status: "loading", data: null });
+  const patient = useLoad((signal) => getPatientDetail(patientId, 7, { signal }), [patientId]);
   const [step, setStep] = useState("intro");
   const [attempt, setAttempt] = useState(0);
   const [stopped, setStopped] = useState(null); // why the last attempt ended without a recording
   const [upload, setUpload] = useState({ status: "idle", payload: null, summary: null, error: "" });
 
-  const load = useCallback(() => {
-    setPatient({ status: "loading", data: null });
-    getPatientDetail(patientId, 7)
-      .then((data) => setPatient({ status: "ready", data }))
-      .catch(() => setPatient({ status: "error", data: null }));
-  }, [patientId]);
-  useEffect(load, [load]);
 
   const { stop: stopCamera } = camera;
   useEffect(() => stopCamera, [stopCamera]); // the camera is off whenever this page isn't showing
@@ -67,7 +61,7 @@ export default function RecordBaseline() {
     [patientId],
   );
 
-  if (patient.status !== "ready") return <LoadState status={patient.status} what="this patient" onRetry={load} />;
+  if (patient.status !== "ready") return <LoadState status={patient.status} what="this patient" onRetry={patient.reload} />;
   const { firstName } = patient.data.patient;
   const back = `/clinician/patients/${patientId}`;
 

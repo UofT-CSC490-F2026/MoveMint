@@ -3,36 +3,30 @@
 //
 // Two voices:
 // 1. The natural voice: MP3 clips from the backend (POST /api/speech, Amazon Polly). Same voice on every
-//    device. Clips are kept for the page's lifetime, and preloadSpeech() fetches a session's lines ahead,
-//    so counts and cues play at once.
+//    device. The most recent clips are kept (MAX_CLIPS), and preloadSpeech() fetches a session's lines
+//    ahead, so counts and cues play at once. Sign-out drops them all (clearSpeechCache).
 // 2. The browser's own voice, the best one it has (see pickVoice), whenever the natural voice is off,
 //    slow, fails or can't play. Coaching never goes silent waiting on the network.
 
 import { getSpeechAudio } from "@/api/index.js";
+import { KEYS, getItem, setItem } from "@/lib/storage.js";
 
-const SOUND_KEY = "movemint.sound";
 // How long a line waits for a clip that isn't ready before the browser voice says it instead.
 const CLIP_WAIT_MS = 1200;
 // After a clip fails (network, server), use the browser voice for a while rather than waiting each time.
 const RETRY_AFTER_MS = 60_000;
 const PRELOAD_AT_ONCE = 3;
+// Enough for a session's lines; older clips are released, so a long session doesn't keep growing.
+const MAX_CLIPS = 50;
 
 export const canSpeak = () => typeof window !== "undefined" && "speechSynthesis" in window;
 
 export function isSoundOn() {
-  try {
-    return localStorage.getItem(SOUND_KEY) !== "off";
-  } catch {
-    return true;
-  }
+  return getItem(KEYS.sound) !== "off";
 }
 
 export function setSoundOn(on) {
-  try {
-    localStorage.setItem(SOUND_KEY, on ? "on" : "off");
-  } catch {
-    // storage unavailable (private window): the setting lasts for this page only
-  }
+  setItem(KEYS.sound, on ? "on" : "off"); // private window: the setting lasts for this page only
   if (!on) stopSpeaking();
 }
 
@@ -40,6 +34,7 @@ export function setSoundOn(on) {
 
 const clips = new Map(); // text -> Promise<object URL | null>
 const ready = new Map(); // text -> object URL, once fetched
+let generation = 0; // bumped by clearSpeechCache, so a clip fetched for the last person isn't kept
 let serverOff = false; // the backend has no voice (or mock mode): for this page's lifetime
 let retryAt = 0;
 
@@ -52,10 +47,13 @@ function clip(text) {
   if (!serverUsable()) return Promise.resolve(null);
   let pending = clips.get(text);
   if (!pending) {
+    const mine = generation;
     pending = getSpeechAudio(text)
       .then((blob) => {
+        if (mine !== generation) return null; // signed out while it was fetched
+        clips.delete(text);
         const url = URL.createObjectURL(blob);
-        ready.set(text, url);
+        keep(text, url);
         return url;
       })
       .catch((error) => {
@@ -67,6 +65,26 @@ function clip(text) {
     clips.set(text, pending);
   }
   return pending;
+}
+
+/** Remember a clip as the most recently used, releasing the oldest beyond MAX_CLIPS. */
+function keep(text, url) {
+  ready.delete(text);
+  ready.set(text, url); // a Map keeps insertion order: the oldest is first
+  while (ready.size > MAX_CLIPS) {
+    const [oldest, oldUrl] = ready.entries().next().value;
+    ready.delete(oldest);
+    URL.revokeObjectURL?.(oldUrl);
+  }
+}
+
+/** Sign-out: stop speaking and release every clip, so the next person on this device starts fresh. */
+export function clearSpeechCache() {
+  stopSpeaking();
+  generation += 1;
+  for (const url of ready.values()) URL.revokeObjectURL?.(url);
+  ready.clear();
+  clips.clear();
 }
 
 /** Fetch these lines' clips in the background, so they play straight away when said. */
@@ -194,6 +212,7 @@ export function speak(text, { force = false, onEnd, urgent = false } = {}) {
 
   const url = ready.get(text);
   if (url) {
+    keep(text, url);
     playClip(url, text, myTurn, done);
     return;
   }

@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { getMyAudit } from "@/api/index.js";
 import Button from "@/components/Button.jsx";
+import { useLoad } from "@/hooks/useLoad.js";
+import { formatLongDateTime } from "@/lib/format.js";
 
 // What each recorded action means, in words for the patient. Anything else uses the server's words.
 const PHRASES = {
@@ -34,21 +36,14 @@ const PHRASES = {
   "care_team.main_changed": "changed your main clinician",
 };
 
-const when = (iso) =>
-  new Date(iso).toLocaleString("en-CA", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+const when = formatLongDateTime;
 
 /** Settings > Who has seen your information: every look or change, newest first, in plain words. */
 export default function MyHistory() {
-  const [state, setState] = useState({ status: "loading", events: [] });
+  const state = useLoad((signal) => getMyAudit({ signal }), []);
+  const events = state.data ?? [];
   const headingRef = useRef(null);
 
-  const load = () => {
-    setState({ status: "loading", events: [] });
-    getMyAudit()
-      .then((events) => setState({ status: "ready", events }))
-      .catch(() => setState({ status: "error", events: [] }));
-  };
-  useEffect(load, []);
   useEffect(() => headingRef.current?.focus(), []);
 
   return (
@@ -70,17 +65,17 @@ export default function MyHistory() {
       {state.status === "error" && (
         <div role="alert">
           <p className="text-lead font-bold">We could not load the list. Check that your internet is on.</p>
-          <Button variant="secondary" className="mt-4" onClick={load}>
+          <Button variant="secondary" className="mt-4" onClick={state.reload}>
             Try again
           </Button>
         </div>
       )}
-      {state.status === "ready" && state.events.length === 0 && (
+      {state.status === "ready" && events.length === 0 && (
         <p className="text-lead">Nobody has looked at your information yet.</p>
       )}
-      {state.status === "ready" && state.events.length > 0 && (
+      {state.status === "ready" && events.length > 0 && (
         <ol className="flex flex-col divide-y-2 divide-ink/15 border-y-2 border-ink/15">
-          {state.events.map((event) => (
+          {events.map((event) => (
             <li key={event.id} className="py-4">
               <p className="text-lead">
                 <span className="font-bold">{event.actor.role === "patient" ? "You" : name(event.actor)}</span>{" "}

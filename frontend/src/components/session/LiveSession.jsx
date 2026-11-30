@@ -18,6 +18,7 @@ import { createFallDetector } from "@/lib/fallDetection.js";
 import FallCheckIn from "@/components/session/FallCheckIn.jsx";
 import FallDebug, { createFallDebugLog, fallDebugEnabled } from "@/components/session/FallDebug.jsx";
 import { onScreen } from "@/lib/onScreen.js";
+import { USE_MOCKS } from "@/config.js";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
 const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown", "middle", "side"]);
@@ -40,7 +41,7 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
   const fallIncident = useRef(null);
   const [fallDebug] = useState(() => (fallDebugEnabled() ? createFallDebugLog() : null));
   const [fall, setFall] = useState(null);
-  const requireAssessment = coaching && Boolean(exercise.camera) && import.meta.env.VITE_USE_MOCKS === "false";
+  const requireAssessment = coaching && Boolean(exercise.camera) && !USE_MOCKS;
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const headingRef = useRef(null);
   const sessionRef = useRef(null);

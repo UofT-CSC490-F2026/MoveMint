@@ -19,9 +19,9 @@
 // resendEmailCode() sends the code again.
 import { loadMockAccounts, mockToken, saveMockAccounts, subFromMockToken } from "@/mocks/accountStore.js";
 import { clearTokens, getAccessToken, saveTokens, setRefresher, setSignedInEmail } from "@/auth/tokens.js";
+import { COGNITO_CLIENT_ID, COGNITO_REGION, DEV_ID_TOKEN, DEV_TOKEN, USE_MOCKS } from "@/config.js";
+import { KEYS, getItem, removeItem, setItem } from "@/lib/storage.js";
 
-const env = import.meta.env;
-const USE_MOCKS = env.VITE_USE_MOCKS !== "false";
 
 /** A sign-in problem with a code the screens switch on, and a plain-language message. */
 export class AuthFailure extends Error {
@@ -311,25 +311,11 @@ function cognitoProvider(region, clientId) {
 // token for one person. "Sign in" uses it again; "Sign out" sets it aside for this tab. VITE_DEV_ID_TOKEN
 // (optional, `dev_auth token <sub> --id-email <email>`) is sent as the ID token, for accepting an emailed
 // clinician invitation, which is matched by verified email.
-const DEV_SIGNED_OUT = "movemint.devSignedOut";
 
 function devProvider(token) {
-  const devIdToken = import.meta.env.VITE_DEV_ID_TOKEN || null;
-  const signedOutHere = () => {
-    try {
-      return sessionStorage.getItem(DEV_SIGNED_OUT) === "1";
-    } catch {
-      return false;
-    }
-  };
-  const markSignedOut = (value) => {
-    try {
-      if (value) sessionStorage.setItem(DEV_SIGNED_OUT, "1");
-      else sessionStorage.removeItem(DEV_SIGNED_OUT);
-    } catch {
-      // ignore
-    }
-  };
+  const devIdToken = DEV_ID_TOKEN;
+  const signedOutHere = () => getItem(KEYS.devSignedOut) === "1";
+  const markSignedOut = (value) => (value ? setItem(KEYS.devSignedOut, "1") : removeItem(KEYS.devSignedOut));
   return {
     kind: "dev",
     canSignUp: false, // make a token for a new sub instead; the app then asks for the referral code
@@ -375,10 +361,8 @@ function notSetUpProvider() {
 
 function pickProvider() {
   if (USE_MOCKS) return mockProvider;
-  if (env.VITE_COGNITO_REGION && env.VITE_COGNITO_CLIENT_ID) {
-    return cognitoProvider(env.VITE_COGNITO_REGION, env.VITE_COGNITO_CLIENT_ID);
-  }
-  if (env.VITE_DEV_TOKEN) return devProvider(env.VITE_DEV_TOKEN);
+  if (COGNITO_REGION && COGNITO_CLIENT_ID) return cognitoProvider(COGNITO_REGION, COGNITO_CLIENT_ID);
+  if (DEV_TOKEN) return devProvider(DEV_TOKEN);
   return notSetUpProvider();
 }
 

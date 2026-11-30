@@ -22,7 +22,8 @@ export default defineConfig([
       // Only the two classic hooks rules for now. The plugin's React Compiler rules
       // (recommended-latest) can be turned on later, one at a time.
       "react-hooks/rules-of-hooks": "error",
-      "react-hooks/exhaustive-deps": "error",
+      // useLoad(load, deps) takes deps like useEffect, so its calls are checked the same way.
+      "react-hooks/exhaustive-deps": ["error", { additionalHooks: "^useLoad$" }],
       // `const { a, ...rest } = x` is the usual way to drop a field.
       "no-unused-vars": ["error", { ignoreRestSiblings: true, caughtErrors: "none" }],
     },

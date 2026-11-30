@@ -10,12 +10,12 @@ import SessionHelpButton from "@/components/session/SessionHelp.jsx";
 import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodStill } from "@/lib/framing.js";
 import { speak, stopSpeaking } from "@/lib/speech.js";
 import { onScreen } from "@/lib/onScreen.js";
+import { KEYS, getItem, setItem } from "@/lib/storage.js";
 
 const SEEN_HOLD_MS = 1500; // the body must be in place and still this long before we confirm
 const SETTLE_MS = 800; // a new instruction must hold this long before it replaces the one on screen
 const REPEAT_MS = 8000; // repeat an unchanged instruction aloud this often (the patient is across the room)
 const START_IN_S = 3; // after "I can see you", count 3, 2, 1 on screen, then move on to the count-in
-const TIP_KEY = "movemint.tip.screenSettings"; // the "you can change this screen in Settings" tip, shown once
 const LIGHT_CHECK_MS = 1000;
 
 /**
@@ -254,13 +254,7 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, 
   // Speak each new message, then repeat it while nothing changes.
   const message = confirmed ? "I can see you. Get ready to start." : status.message;
   const [startIn, setStartIn] = useState(START_IN_S);
-  const [tip] = useState(() => {
-    try {
-      return localStorage.getItem(TIP_KEY) !== "seen";
-    } catch {
-      return false;
-    }
-  });
+  const [tip] = useState(() => getItem(KEYS.screenSettingsTip) !== "seen");
   useEffect(() => {
     // "I can see you" is shown at once but spoken only when confirmed, so it is not said twice.
     if (helpOpen || (status.ok && !confirmed)) return undefined;
@@ -288,11 +282,7 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, 
   // The settings tip shows once, the first time they are seen in place.
   useEffect(() => {
     if (!confirmed || !tip) return;
-    try {
-      localStorage.setItem(TIP_KEY, "seen");
-    } catch {
-      // private window: it may show again next time
-    }
+    setItem(KEYS.screenSettingsTip, "seen"); // private window: it may show again next time
   }, [confirmed, tip]);
 
   useEffect(() => stopSpeaking, []);

@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   cancelClinicianInvite, changeMemberRole, inviteClinician, listClinicMembers, listClinicianInvites, listPatients,
   removeClinicMember, resendClinicianInvite,
 } from "@/api/index.js";
 import { useAuth } from "@/auth/AuthContext.jsx";
-import { LoadState, SmallButton, formatDate } from "@/components/clinician/common.jsx";
+import { LoadState, SmallButton } from "@/components/clinician/common.jsx";
+import { formatDate } from "@/lib/format.js";
+import { useLoad } from "@/hooks/useLoad.js";
+import { useAction } from "@/hooks/useAction.js";
 
 const TH = "px-3 py-2 text-sm font-bold text-ink-soft";
 const TD = "px-3 py-2 align-middle";
@@ -19,20 +22,18 @@ const DELIVERY = { sent: "Sent", logged: "Written to the log (dev)", not_sent: "
  */
 export default function Team() {
   const auth = useAuth();
-  const [state, setState] = useState({ status: "loading", members: null, invites: null });
+  const state = useLoad(async (signal) => {
+    const [members, invites] = await Promise.all([listClinicMembers({ signal }), listClinicianInvites({ signal })]);
+    return { members, invites };
+  }, []);
+  const load = state.refresh; // after a change: quietly, keeping the page as it is if it fails
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(null); // the member being removed
 
-  const load = useCallback(() => {
-    Promise.all([listClinicMembers(), listClinicianInvites()])
-      .then(([members, invites]) => setState({ status: "ready", members, invites }))
-      .catch(() => setState((s) => ({ ...s, status: s.members ? "ready" : "error" })));
-  }, []);
-  useEffect(load, [load]);
 
-  if (state.status !== "ready") return <LoadState status={state.status} what="your team" onRetry={load} />;
-  const { members, invites } = state;
+  if (state.status !== "ready") return <LoadState status={state.status} what="your team" onRetry={state.reload} />;
+  const { members, invites } = state.data;
   const heads = members.filter((m) => m.role === "head").length;
 
   async function act(work, done) {
@@ -170,28 +171,27 @@ export default function Team() {
   );
 }
 
+const NO_INVITE = { firstName: "", email: "", role: "clinician" };
+
 function InviteClinician({ onSent }) {
-  const [values, setValues] = useState({ firstName: "", email: "", role: "clinician" });
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [values, setValues] = useState(NO_INVITE);
+  const [incomplete, setIncomplete] = useState(false);
+  const send = useAction(inviteClinician);
+  const busy = send.busy;
   const id = useId();
+  const error = incomplete
+    ? "Type their first name and work email."
+    : send.error && (send.error.message || "Couldn’t send the invitation. Try again.");
 
   async function submit(event) {
     event.preventDefault();
-    if (!values.firstName.trim() || !values.email.trim()) {
-      setError("Type their first name and work email.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      onSent(await inviteClinician(values));
-      setValues({ firstName: "", email: "", role: "clinician" });
-    } catch (failure) {
-      setError(failure.message || "Couldn’t send the invitation. Try again.");
-    } finally {
-      setBusy(false);
-    }
+    const missing = !values.firstName.trim() || !values.email.trim();
+    setIncomplete(missing);
+    if (missing) return;
+    const sent = await send.run(values);
+    if (!sent.ok) return;
+    onSent(sent.value);
+    setValues(NO_INVITE);
   }
 
   const field = "min-h-11 rounded-control border-2 border-ink bg-ground px-3 font-normal";

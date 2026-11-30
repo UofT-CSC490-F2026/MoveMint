@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createReferralCode, expireReferralCode, listReferralCodes, resendInvite } from "@/api/index.js";
-import { LoadState, SmallButton, formatDate } from "@/components/clinician/common.jsx";
+import { LoadState, SmallButton } from "@/components/clinician/common.jsx";
+import { formatDate } from "@/lib/format.js";
 import { AlertIcon, CheckIcon } from "@/components/Icons.jsx";
 import { InviteForm, codeStatus, sentMessage, spaced } from "@/components/clinician/Invites.jsx";
+import { useLoad } from "@/hooks/useLoad.js";
 
 export default function ReferralCodes() {
-  const [state, setState] = useState({ status: "loading", codes: null });
+  const state = useLoad((signal) => listReferralCodes({ signal }), []);
+  const { setData: setCodes } = state;
   const [days, setDays] = useState("14");
   const [busy, setBusy] = useState(false);
   const [handout, setHandout] = useState(null); // the code shown as a printable handout
@@ -14,25 +17,19 @@ export default function ReferralCodes() {
   const [message, setMessage] = useState(null);
   const handoutRef = useRef(null);
 
-  const load = useCallback(() => {
-    listReferralCodes()
-      .then((codes) => setState({ status: "ready", codes }))
-      .catch(() => setState((s) => ({ status: s.codes ? "ready" : "error", codes: s.codes })));
-  }, []);
-  useEffect(load, [load]);
   useEffect(() => {
     if (handout) handoutRef.current?.focus();
   }, [handout]);
 
   const replaceCode = (updated) =>
-    setState((s) => ({ ...s, codes: s.codes.map((c) => (c.code === updated.code ? updated : c)) }));
+    setCodes((codes) => codes.map((c) => (c.code === updated.code ? updated : c)));
 
   async function create() {
     setBusy(true);
     setMessage(null);
     try {
       const code = await createReferralCode(Number(days));
-      setState((s) => ({ ...s, codes: [code, ...(s.codes ?? [])] }));
+      setCodes((codes) => [code, ...(codes ?? [])]);
       setHandout(code);
     } catch {
       setMessage("Couldn’t create a code. Try again.");
@@ -42,7 +39,7 @@ export default function ReferralCodes() {
   }
 
   function invited(code) {
-    setState((s) => ({ ...s, codes: [code, ...(s.codes ?? [])] }));
+    setCodes((codes) => [code, ...(codes ?? [])]);
     setInviting(null);
     setHandout(null);
     setMessage(sentMessage(code));
@@ -155,8 +152,8 @@ export default function ReferralCodes() {
       <section aria-labelledby="codes-heading" className={`flex flex-col gap-3 ${handout ? "print:hidden" : ""}`}>
         <h2 id="codes-heading" className="text-xl font-bold">Your codes</h2>
         {state.status !== "ready" ? (
-          <LoadState status={state.status} what="your codes" onRetry={load} />
-        ) : state.codes.length === 0 ? (
+          <LoadState status={state.status} what="your codes" onRetry={state.reload} />
+        ) : state.data.length === 0 ? (
           <p className="text-ink-soft">No codes yet.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -171,7 +168,7 @@ export default function ReferralCodes() {
                 </tr>
               </thead>
               <tbody>
-                {state.codes.map((c) => (
+                {state.data.map((c) => (
                   <tr key={c.code} className="border-b border-ink/15 align-middle">
                     <th scope="row" className="tabular whitespace-nowrap px-3 py-2 font-bold tracking-[0.08em]" title={`Created ${formatDate(c.created_at)}`}>
                       {spaced(c.code)}

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { getExerciseTrends } from "@/api/index.js";
 import { getExercise } from "@/data/exercises.js";
-import { LoadState, formatDay } from "@/components/clinician/common.jsx";
+import { LoadState } from "@/components/clinician/common.jsx";
+import { formatDay } from "@/lib/format.js";
+import { useLoad } from "@/hooks/useLoad.js";
 
 const WEEKS = 12;
 const UNIT_WORDS = { reps: "times", seconds: "seconds" };
@@ -13,14 +15,7 @@ const format = (value) => (value === null || value === undefined ? "—" : Strin
  * each week, with every number in a table. Weeks with nothing saved show as gaps, never as zero.
  */
 export default function ExerciseTrends({ patientId }) {
-  const [state, setState] = useState({ status: "loading", data: null });
-  const load = useCallback(() => {
-    setState({ status: "loading", data: null });
-    getExerciseTrends(patientId, WEEKS)
-      .then((data) => setState({ status: "ready", data }))
-      .catch(() => setState({ status: "error", data: null }));
-  }, [patientId]);
-  useEffect(load, [load]);
+  const state = useLoad((signal) => getExerciseTrends(patientId, WEEKS, { signal }), [patientId]);
 
   return (
     <section aria-labelledby="exercise-trends-heading" className="flex flex-col gap-4">
@@ -28,7 +23,7 @@ export default function ExerciseTrends({ patientId }) {
         Each exercise, last {WEEKS} weeks
       </h2>
       {state.status !== "ready" ? (
-        <LoadState status={state.status} what="each exercise over time" onRetry={load} />
+        <LoadState status={state.status} what="each exercise over time" onRetry={state.reload} />
       ) : state.data.exercises.length === 0 ? (
         <p className="text-ink-soft">No exercises planned or saved in these weeks.</p>
       ) : (

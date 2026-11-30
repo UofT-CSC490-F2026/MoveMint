@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { acknowledgeUnwellReport, addNote, approveBaseline, getPatientDetail, joinCareTeam, setPatientBirthYear } from "@/api/index.js";
 import { useAuth } from "@/auth/AuthContext.jsx";
@@ -9,7 +9,9 @@ import AccessHistory from "@/pages/clinician/AccessHistory.jsx";
 import ExerciseTrends from "@/components/clinician/ExerciseTrends.jsx";
 import Programme from "@/pages/clinician/Programme.jsx";
 import { AlertIcon, CheckIcon } from "@/components/Icons.jsx";
-import { Flags, LoadState, SCROLL_FOCUS, SmallButton, ago, formatDate, formatDateTime, formatDay, percent } from "@/components/clinician/common.jsx";
+import { Flags, LoadState, SCROLL_FOCUS, SmallButton } from "@/components/clinician/common.jsx";
+import { ago, formatDate, formatDateTime, formatDay, percent } from "@/lib/format.js";
+import { useLoad } from "@/hooks/useLoad.js";
 
 const DAYS = 28;
 const exerciseName = (id) => getExercise(id)?.name ?? id;
@@ -19,16 +21,10 @@ export default function PatientDetail() {
   const auth = useAuth();
   const { patientId } = useParams();
   const location = useLocation();
-  const [state, setState] = useState({ status: "loading", data: null });
-  const load = useCallback(() => {
-    setState({ status: "loading", data: null });
-    getPatientDetail(patientId, DAYS)
-      .then((data) => setState({ status: "ready", data }))
-      .catch((error) => setState({ status: error.status === 404 ? "missing" : "error", data: null }));
-  }, [patientId]);
-  useEffect(load, [load]);
+  const state = useLoad((signal) => getPatientDetail(patientId, DAYS, { signal }), [patientId]);
+  const { setData, refresh: load } = state;
 
-  if (state.status === "missing") {
+  if (state.status === "error" && state.error?.status === 404) {
     return (
       <div className="text-base">
         <h1 className="text-[2rem] font-bold">Patient not found</h1>
@@ -39,7 +35,7 @@ export default function PatientDetail() {
       </div>
     );
   }
-  if (state.status !== "ready") return <LoadState status={state.status} what="this patient" onRetry={load} />;
+  if (state.status !== "ready") return <LoadState status={state.status} what="this patient" onRetry={state.reload} />;
 
   const { patient, reasons, unacknowledgedUnwell, emergencyContact, plan, progress, recentResults, unwellReports, notes = [],
     planHistory = [], baselines = [], myAccess = "full", mainClinician = null } = state.data;
@@ -47,35 +43,32 @@ export default function PatientDetail() {
   // clinic not on the care team (read only, until they join it).
   const can = { edit: myAccess === "full", note: myAccess !== "head", hand: mainClinician?.id === auth.user.id };
   const head = auth.user.clinic?.myRole === "head";
-  const noteAdded = (note) => setState((s) => ({ ...s, data: { ...s.data, notes: [note, ...(s.data.notes ?? [])] } }));
-  const yearSaved = (year) => setState((s) => ({ ...s, data: { ...s.data, patient: { ...s.data.patient, ...year } } }));
+  const noteAdded = (note) => setData((data) => ({ ...data, notes: [note, ...(data.notes ?? [])] }));
+  const yearSaved = (year) => setData((data) => ({ ...data, patient: { ...data.patient, ...year } }));
 
   // A baseline approved here (done together in clinic) updates the page in place.
   const introduced = (baseline) =>
-    setState((s) => {
-      const list = s.data.baselines.map((b) =>
+    setData((data) => {
+      const list = data.baselines.map((b) =>
         b.exerciseId === baseline.exerciseId ? { ...b, status: "approved", baseline } : b,
       );
-      const today = new Set(s.data.plan.current.map((i) => i.exerciseId));
+      const today = new Set(data.plan.current.map((i) => i.exerciseId));
       const stillLocked = list.some((b) => b.status === "needed" && today.has(b.exerciseId));
       return {
-        ...s,
-        data: {
-          ...s.data,
-          baselines: list,
-          reasons: stillLocked ? s.data.reasons : s.data.reasons.filter((r) => r !== "needs_baseline"),
-        },
+        ...data,
+        baselines: list,
+        reasons: stillLocked ? data.reasons : data.reasons.filter((r) => r !== "needs_baseline"),
       };
     });
 
   // An acknowledgement updates this page in place (and the flag clears once none are left).
   const acknowledged = ({ report, unacknowledgedUnwell: left }) =>
-    setState((s) => {
-      const reports = s.data.unwellReports.map((r) => (r.id === report.id ? report : r));
-      const otherReasons = s.data.reasons.filter((r) => !["unwell", "possible_fall"].includes(r));
+    setData((data) => {
+      const reports = data.unwellReports.map((r) => (r.id === report.id ? report : r));
+      const otherReasons = data.reasons.filter((r) => !["unwell", "possible_fall"].includes(r));
       const reason = reports.some((r) => !r.acknowledgedAt && r.details?.kind === "suspected_fall") ? "possible_fall" : "unwell";
-      return { ...s, data: { ...s.data, unwellReports: reports, unacknowledgedUnwell: left,
-        reasons: left ? [reason, ...otherReasons] : otherReasons } };
+      return { ...data, unwellReports: reports, unacknowledgedUnwell: left,
+        reasons: left ? [reason, ...otherReasons] : otherReasons };
     });
   // Introducing an exercise in clinic is something to do now when it blocks today's plan; otherwise it is a record.
   const baselineNeeded = baselines.some((b) => b.status === "needed");
@@ -229,13 +222,10 @@ export default function PatientDetail() {
             canEdit={can.edit}
             canHandOver={can.hand}
             onChanged={(status) =>
-              setState((s) => ({
-                ...s,
-                data: {
-                  ...s.data,
-                  patient: { ...s.data.patient, ...status },
-                  reasons: status.status === "active" ? s.data.reasons : s.data.unacknowledgedUnwell ? ["unwell"] : [],
-                },
+              setData((data) => ({
+                ...data,
+                patient: { ...data.patient, ...status },
+                reasons: status.status === "active" ? data.reasons : data.unacknowledgedUnwell ? ["unwell"] : [],
               }))
             }
           />

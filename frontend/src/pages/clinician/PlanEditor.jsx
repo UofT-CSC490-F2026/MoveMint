@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getPatientDetail, savePlan } from "@/api/index.js";
 import { EXERCISES, getExercise } from "@/data/exercises.js";
-import { LoadState, SmallButton, formatDay } from "@/components/clinician/common.jsx";
+import { LoadState, SmallButton } from "@/components/clinician/common.jsx";
+import { formatDay } from "@/lib/format.js";
 import { DAYS, DAY_NAMES, DEFAULT_REST_SECONDS, LOAD_SUGGESTIONS, MAX_REST_SECONDS, MAX_SETS, POSITION_WORDS,
   describeDays, describePrescription, withDefaults } from "@/lib/prescription.js";
+import { useLoad } from "@/hooks/useLoad.js";
 
 // Only exercises the backend accepts today (reps or holds). Walking needs a steps target first.
 const CHOICES = Object.values(EXERCISES).filter((e) => e.catalog !== false && (e.kind === "reps" || e.kind === "hold"));
@@ -68,29 +70,23 @@ function toItem(row) {
 
 export default function PlanEditor() {
   const { patientId } = useParams();
+  const state = useLoad((signal) => getPatientDetail(patientId, 7, { signal }), [patientId]);
+  if (state.status !== "ready") return <LoadState status={state.status} what="the plan" onRetry={state.reload} />;
+  // Keyed by patient, so the form starts again from the loaded plan for each one.
+  return <PlanForm key={patientId} patientId={patientId} data={state.data} />;
+}
+
+/** The editor itself, filled from the plan that was loaded. */
+function PlanForm({ patientId, data }) {
   const navigate = useNavigate();
-  const [state, setState] = useState({ status: "loading", data: null });
-  const [rows, setRows] = useState([]);
-  const [start, setStart] = useState("");
+  // An exercise no longer in exercises/*.json can't be saved again, so it's left out (and named).
+  const [rows, setRows] = useState(() => data.plan.current.filter((item) => getExercise(item.exerciseId)).map(fromItem));
+  const [start, setStart] = useState(data.plan.today);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const errorRef = useRef(null);
 
-  const load = useCallback(() => {
-    setState({ status: "loading", data: null });
-    getPatientDetail(patientId, 7)
-      .then((data) => {
-        setState({ status: "ready", data });
-        // An exercise no longer in exercises/*.json can't be saved again, so it's left out (and named).
-        setRows(data.plan.current.filter((item) => getExercise(item.exerciseId)).map(fromItem));
-        setStart(data.plan.today);
-      })
-      .catch(() => setState({ status: "error", data: null }));
-  }, [patientId]);
-  useEffect(load, [load]);
-
-  if (state.status !== "ready") return <LoadState status={state.status} what="the plan" onRetry={load} />;
-  const { patient, plan } = state.data;
+  const { patient, plan } = data;
   const retired = [...new Set(plan.current.filter((item) => !getExercise(item.exerciseId)).map((item) => item.exerciseId))];
 
   const update = (key, change) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...change } : r)));

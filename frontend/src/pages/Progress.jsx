@@ -1,19 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
 import { getProgress } from "@/api/index.js";
 import { getExercise } from "@/data/exercises.js";
 import Button from "@/components/Button.jsx";
 import Pictogram from "@/components/Pictogram.jsx";
 import { CalendarIcon, CheckIcon, ProgressIcon, TodayIcon, TrendUpIcon } from "@/components/Icons.jsx";
+import { useLoad } from "@/hooks/useLoad.js";
+import { LONG_DAY, formatDay } from "@/lib/format.js";
 
 const DAYS = 28;
 
-// Dates arrive as "YYYY-MM-DD" in the patient's own calendar; read them at noon UTC so no time zone
-// shifts them to the day before.
-const asDate = (iso) => new Date(`${iso}T12:00:00Z`);
-const longDay = (iso) => asDate(iso).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
-const shortDay = (iso) => asDate(iso).toLocaleDateString("en-CA", { weekday: "short", timeZone: "UTC" });
-const monthDay = (iso) => asDate(iso).toLocaleDateString("en-CA", { month: "long", day: "numeric", timeZone: "UTC" });
-const monthDayYear = (iso) => asDate(iso).toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+// Dates arrive as "YYYY-MM-DD" in the patient's own calendar (lib/format.js reads them without a zone shift).
+const longDay = (iso) => formatDay(iso, LONG_DAY);
+const shortDay = (iso) => formatDay(iso, { weekday: "short" });
+const monthDay = (iso) => formatDay(iso, { month: "long", day: "numeric" });
+const monthDayYear = (iso) => formatDay(iso, { month: "long", day: "numeric", year: "numeric" });
 
 /** What a day's stop says, in words (never colour alone). */
 function dayStatus(day, isToday) {
@@ -42,14 +41,7 @@ function periodText(tracked, today) {
 }
 
 export default function Progress() {
-  const [state, setState] = useState({ status: "loading", data: null });
-  const load = useCallback(() => {
-    setState({ status: "loading", data: null });
-    getProgress(DAYS)
-      .then((data) => setState({ status: "ready", data }))
-      .catch(() => setState({ status: "error", data: null }));
-  }, []);
-  useEffect(load, [load]);
+  const state = useLoad((signal) => getProgress(DAYS, { signal }), []);
 
   const tracked = state.status === "ready" ? sinceStart(state.data.days) : [];
   const period = state.status === "ready" ? periodText(tracked, state.data.to) : null;
@@ -69,7 +61,7 @@ export default function Progress() {
         <section role="alert" className="max-w-2xl">
           <h2 className="text-title font-bold">We could not load your progress</h2>
           <p className="mt-3 text-lead text-ink-soft">Check that your internet is on, then try again.</p>
-          <Button variant="secondary" className="mt-8" onClick={load}>
+          <Button variant="secondary" className="mt-8" onClick={state.reload}>
             Try again
           </Button>
         </section>

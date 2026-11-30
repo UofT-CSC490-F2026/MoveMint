@@ -12,10 +12,10 @@ import { withDefaults } from "@/lib/prescription.js";
 import { readFeedbackStream } from "@/lib/feedbackStream.js";
 import { createCoachingTransport } from "@/lib/coachingTransport.js";
 import { getExercise } from "@/data/exercises.js";
+import { USE_MOCKS } from "@/config.js";
 
 const coachingTransport = createCoachingTransport();
 
-const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 const MOCK_DELAY_MS = 300;
 
 /**
@@ -39,8 +39,16 @@ export function setSignedOutHandler(handler) {
 
 const isBytes = (body) => body instanceof Uint8Array || body instanceof ArrayBuffer || body instanceof Blob;
 
-async function request(path, { method = "GET", body, headers = {}, signal } = {}) {
+/**
+ * Every call to /api goes through here: the sign-in token, the body, and one way of reporting problems.
+ * Resolves to the Response when it's ok (JSON, a stream or a file). Otherwise throws an ApiError: status 0
+ * "network" when MoveMint can't be reached, or the backend's status, code and message. A cancel (signal)
+ * is passed on as the AbortError it is. A 401 ends the sign-in, unless signOutOn401 is false.
+ */
+async function rawRequest(path, { method = "GET", body, headers = {}, signal, signOutOn401 = true,
+  fallbackMessage = null } = {}) {
   const token = await getAccessToken();
+  signal?.throwIfAborted();
   let response;
   try {
     response = await fetch(path, {
@@ -57,14 +65,20 @@ async function request(path, { method = "GET", body, headers = {}, signal } = {}
     if (error?.name === "AbortError") throw error; // cancelled by the caller, not a network problem
     throw new ApiError(0, "network", "We couldn't reach MoveMint. Check that your internet is on, then try again.");
   }
-  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const { error: message, code, ...details } = data;
-    const error = new ApiError(response.status, code ?? null, message ?? `Request failed (${response.status})`, details);
-    if (response.status === 401) onSignedOut(error);
+    const { error: message, code, ...details } = await response.json().catch(() => ({}));
+    const error = new ApiError(response.status, code ?? null,
+      message ?? fallbackMessage ?? `Request failed (${response.status})`, details);
+    if (response.status === 401 && signOutOn401) onSignedOut(error);
     throw error;
   }
-  return data;
+  return response;
+}
+
+/** A JSON call to /api: the answer's body ({} when it has none). See rawRequest for errors. */
+async function request(path, options) {
+  const response = await rawRequest(path, options);
+  return response.json().catch(() => ({}));
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -114,8 +128,8 @@ function restatus(plan) {
  * (saving it is refused with code "needs_baseline"). ?state=someLocked or newPatient previews it; ?state=withSets
  * previews sets and a chosen side; ?state=planChanged an exercise on another day and "Your plan has changed".
  */
-export async function getToday() {
-  if (!USE_MOCKS) return request("/api/today");
+export async function getToday({ signal } = {}) {
+  if (!USE_MOCKS) return request("/api/today", { signal });
   await wait(MOCK_DELAY_MS);
   const requested = new URLSearchParams(window.location.search).get("state");
   if (requested === "error") throw new Error("Mock network error");
@@ -240,21 +254,17 @@ export async function prepareCoaching(exerciseId) {
 export async function streamCoaching(payload, { signal, onEvent }) {
   if (USE_MOCKS) return; // mock screens never send poses or invent clinical feedback
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const [token, recording] = await Promise.all([getAccessToken(), recordingBody(coachingTransport.payload(payload))]);
-    signal?.throwIfAborted();
-    const response = await fetch("/api/coaching", {
-      method: "POST", signal, body: recording.body,
-      headers: { "Content-Type": "application/json", ...recording.headers,
-        ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      if (attempt === 0 && response.status === 409 && data.code === "coaching_context_expired") {
+    const recording = await recordingBody(coachingTransport.payload(payload));
+    let response;
+    try {
+      response = await rawRequest("/api/coaching", { method: "POST", signal, ...recording,
+        fallbackMessage: "Coaching is unavailable." });
+    } catch (error) {
+      // The server forgot this session's earlier frames (a restart): send them all again, once.
+      if (attempt === 0 && error instanceof ApiError && error.status === 409 && error.code === "coaching_context_expired") {
         coachingTransport.reset(payload.session_id);
         continue;
       }
-      const error = new ApiError(response.status, data.code ?? null, data.error ?? "Coaching is unavailable.");
-      if (response.status === 401) onSignedOut(error);
       throw error;
     }
     await readFeedbackStream(response, (event) => {
@@ -329,8 +339,8 @@ function writeMockContact(contact) {
 }
 
 /** The patient's emergency contact { name, phone, relationship, email, notifyWhenUnwell } or null. Real: GET /api/me/emergency-contact. */
-export async function getEmergencyContact() {
-  if (!USE_MOCKS) return request("/api/me/emergency-contact");
+export async function getEmergencyContact({ signal } = {}) {
+  if (!USE_MOCKS) return request("/api/me/emergency-contact", { signal });
   await wait(MOCK_DELAY_MS);
   return readMockContact();
 }
@@ -368,8 +378,8 @@ export async function removeEmergencyContact() {
  * Planned vs done for each of the last `days` days (oldest first), totals, and a summary per exercise.
  * Real: GET /api/me/progress?days=N.
  */
-export async function getProgress(days = 28) {
-  if (!USE_MOCKS) return request(`/api/me/progress?days=${days}`);
+export async function getProgress(days = 28, { signal } = {}) {
+  if (!USE_MOCKS) return request(`/api/me/progress?days=${days}`, { signal });
   await wait(MOCK_DELAY_MS);
   return mockProgress(days);
 }
@@ -589,8 +599,8 @@ function mockTrend(now, before) {
  * Own patients, most urgent first: { asOf, windowDays, patients: [...] }. Each has previous7Days and a
  * trend ("up" / "down" / "steady" / null), and status (active / paused / discharged). Real: GET /api/patients.
  */
-export async function listPatients() {
-  if (!USE_MOCKS) return request("/api/patients");
+export async function listPatients({ signal } = {}) {
+  if (!USE_MOCKS) return request("/api/patients", { signal });
   await wait(MOCK_DELAY_MS);
   const clinic = readClinic();
   const patients = structuredClone(MOCK_PATIENTS)
@@ -690,8 +700,8 @@ export async function acknowledgeUnwellReport(patientId, reportId) {
  * sessions, sets, total, perSet, bestSet, sides: { left, right } | null, loadKg }] }] }. A week with nothing
  * saved has sessions 0 and null values. Real: GET /api/patients/{id}/exercise-trends?weeks=N.
  */
-export async function getExerciseTrends(id, weeks = 12) {
-  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(id)}/exercise-trends?weeks=${weeks}`);
+export async function getExerciseTrends(id, weeks = 12, { signal } = {}) {
+  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(id)}/exercise-trends?weeks=${weeks}`, { signal });
   await wait(MOCK_DELAY_MS);
   const trends = mockExerciseTrends(id, weeks);
   if (!trends) throw new ApiError(404, "not_found", "No such patient.");
@@ -699,8 +709,8 @@ export async function getExerciseTrends(id, weeks = 12) {
 }
 
 /** One patient: plan, progress, recent results, unwell reports. Real: GET /api/patients/{id}?days=N. */
-export async function getPatientDetail(id, days = 28) {
-  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(id)}?days=${days}`);
+export async function getPatientDetail(id, days = 28, { signal } = {}) {
+  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(id)}?days=${days}`, { signal });
   await wait(MOCK_DELAY_MS);
   const detail = mockPatientDetail(id, days);
   const clinic = readClinic();
@@ -830,8 +840,8 @@ export async function addNote(patientId, body) {
 }
 
 /** The clinician's referral codes, newest first. Real: GET /api/referral-codes. */
-export async function listReferralCodes() {
-  if (!USE_MOCKS) return request("/api/referral-codes");
+export async function listReferralCodes({ signal } = {}) {
+  if (!USE_MOCKS) return request("/api/referral-codes", { signal });
   await wait(MOCK_DELAY_MS);
   return readClinic().codes;
 }
@@ -923,16 +933,16 @@ function mockAudit() {
  * Who viewed or changed one patient's data, newest first: [{ id, at, action, what, actor: { id, role,
  * firstName }, detail }]. Reading it is itself recorded. Real: GET /api/patients/{id}/audit.
  */
-export async function getPatientAudit(patientId) {
-  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(patientId)}/audit`);
+export async function getPatientAudit(patientId, { signal } = {}) {
+  if (!USE_MOCKS) return request(`/api/patients/${encodeURIComponent(patientId)}/audit`, { signal });
   await wait(MOCK_DELAY_MS);
   return [{ id: 5, at: new Date().toISOString(), action: "audit.viewed", what: "Looked at the access history", actor: LEE,
     detail: null }, ...mockAudit()];
 }
 
 /** Who looked at or changed the signed-in patient's information. Real: GET /api/me/audit. */
-export async function getMyAudit() {
-  if (!USE_MOCKS) return request("/api/me/audit");
+export async function getMyAudit({ signal } = {}) {
+  if (!USE_MOCKS) return request("/api/me/audit", { signal });
   await wait(MOCK_DELAY_MS);
   return mockAudit();
 }
@@ -1138,24 +1148,8 @@ export async function setPatientBirthYear(patientId, birthYear) {
  */
 export async function getSpeechAudio(text, { signal } = {}) {
   if (USE_MOCKS) throw new ApiError(503, "speech_off", "No coaching voice in mock mode.");
-  const token = await getAccessToken();
-  let response;
-  try {
-    response = await fetch("/api/speech", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ text }),
-      signal,
-    });
-  } catch (error) {
-    if (error?.name === "AbortError") throw error;
-    throw new ApiError(0, "network", "We couldn't reach MoveMint.");
-  }
-  if (!response.ok) {
-    // Not onSignedOut: a missed clip falls back to the browser voice, and the next real call signs them out.
-    const data = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, data.code ?? null, data.error ?? `Request failed (${response.status})`);
-  }
+  // Not signed out on a 401: a missed clip falls back to the browser voice, and the next real call signs them out.
+  const response = await rawRequest("/api/speech", { method: "POST", body: { text }, signal, signOutOn401: false });
   return response.blob();
 }
 
@@ -1220,8 +1214,8 @@ export async function getMyClinic() {
 
 /** Heads: everyone in the clinic, heads first: [{ id, firstName, role, joinedAt, mainPatients, totalPatients }].
  * Real: GET /api/clinic/members. */
-export async function listClinicMembers() {
-  if (!USE_MOCKS) return request("/api/clinic/members");
+export async function listClinicMembers({ signal } = {}) {
+  if (!USE_MOCKS) return request("/api/clinic/members", { signal });
   await mockHead();
   const clinic = readClinic();
   const teams = MOCK_PATIENTS.filter((p) => !(clinic.transferred ?? []).includes(p.id)).map((p) => mockCareTeam(clinic, p.id));
@@ -1295,8 +1289,8 @@ export async function removeClinicMember(userId, reassign = {}) {
 const maskInvite = (invite) => ({ ...invite, email: invite.email ? maskEmail(invite.email) : null });
 
 /** Heads: invitations not yet accepted or cancelled, newest first. Real: GET /api/clinic/invites. */
-export async function listClinicianInvites() {
-  if (!USE_MOCKS) return request("/api/clinic/invites");
+export async function listClinicianInvites({ signal } = {}) {
+  if (!USE_MOCKS) return request("/api/clinic/invites", { signal });
   await mockHead();
   return readTeam().invites.filter((i) => i.status === "open" || i.status === "expired").map(maskInvite);
 }

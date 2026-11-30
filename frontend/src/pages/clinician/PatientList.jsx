@@ -3,9 +3,11 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext.jsx";
 import { expireReferralCode, listPatients, listReferralCodes, resendInvite } from "@/api/index.js";
 import BulkReminder from "@/components/clinician/BulkReminder.jsx";
-import { Flags, LoadState, SmallButton, When, formatDate, formatDateTime, percent } from "@/components/clinician/common.jsx";
+import { Flags, LoadState, SmallButton, When } from "@/components/clinician/common.jsx";
+import { formatDate, formatDateTime, percent } from "@/lib/format.js";
 import { AlertIcon } from "@/components/Icons.jsx";
 import { InviteForm, codeStatus, sentMessage } from "@/components/clinician/Invites.jsx";
+import { useLoad } from "@/hooks/useLoad.js";
 
 const COLUMNS = [
   { key: "attention", label: "How they’re doing" },
@@ -67,7 +69,7 @@ export default function PatientList() {
   const me = auth.user.id;
   const OWNER_FILTERS = useMemo(() => ownerFilters(auth.user.clinic?.myRole === "head"), [auth.user.clinic?.myRole]);
   const [owner, setOwner] = useState("all");
-  const [state, setState] = useState({ status: "loading", data: null });
+  const state = useLoad((signal) => listPatients({ signal }), []);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("attention");
   const [flag, setFlag] = useState("all");
@@ -82,14 +84,16 @@ export default function PatientList() {
       .then((codes) => setInvites(codes.filter((c) => c.invite && c.status === "active")))
       .catch(() => {}); // the patient list matters more; the section just doesn't show
   }, []);
-  const load = useCallback(() => {
-    setState((s) => ({ status: s.data ? "refreshing" : "loading", data: s.data }));
-    listPatients()
-      .then((data) => setState({ status: "ready", data }))
-      .catch(() => setState((s) => ({ status: s.data ? "ready" : "error", data: s.data, refreshFailed: Boolean(s.data) })));
-    loadInvites(); // someone who joined since leaves "Waiting to join" and appears in the table
-  }, [loadInvites]);
-  useEffect(load, [load]);
+  useEffect(loadInvites, [loadInvites]);
+  // Refresh keeps the table showing; someone who joined since leaves "Waiting to join" and appears in it.
+  const refresh = () => {
+    state.refresh();
+    loadInvites();
+  };
+  const retry = () => {
+    state.reload();
+    loadInvites();
+  };
 
   const rows = useMemo(() => {
     const patients = state.data?.patients ?? [];
@@ -146,8 +150,8 @@ export default function PatientList() {
             Invite a patient
           </SmallButton>
           {state.data && (
-            <SmallButton onClick={load} disabled={state.status === "refreshing"}>
-              {state.status === "refreshing" ? "Refreshing…" : "Refresh"}
+            <SmallButton onClick={refresh} disabled={state.refreshing}>
+              {state.refreshing ? "Refreshing…" : "Refresh"}
             </SmallButton>
           )}
         </div>
@@ -160,13 +164,13 @@ export default function PatientList() {
         onChange={(update) => setInvites((list) => update(list ?? []))}
       />
 
-      {state.refreshFailed && (
+      {Boolean(state.refreshError) && (
         <p role="alert" className="font-bold">
           Couldn’t refresh. Showing data from {formatDateTime(state.data.asOf)}.
         </p>
       )}
       {(state.status === "loading" || state.status === "error") && (
-        <LoadState status={state.status} what="your patients" onRetry={load} />
+        <LoadState status={state.status} what="your patients" onRetry={retry} />
       )}
 
       {state.data && (

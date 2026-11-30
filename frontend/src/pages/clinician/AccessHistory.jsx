@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { getPatientAudit } from "@/api/index.js";
-import { SmallButton, formatDateTime } from "@/components/clinician/common.jsx";
+import { SmallButton } from "@/components/clinician/common.jsx";
+import { formatDateTime } from "@/lib/format.js";
 
 /**
  * Who viewed or changed this patient's data, newest first. Loaded only when asked for: opening it is

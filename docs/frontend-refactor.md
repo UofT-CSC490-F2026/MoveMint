@@ -26,7 +26,8 @@ before. Items within a phase are independent and can go in parallel PRs.
 2. **Small fixes.** 2.2, 2.3, 2.5, 2.4, 2.6 with 9.7. Done 2026-11-30, except 9.7's backend endpoint.
    9.1 moved to phase 3: the API functions get a `signal` together with `useLoad`.
 3. **Foundations.** 3.9 with 9.2 and 9.9, then 3.8, then 2.7 (needs 3.8). Also 3.2, 9.1 with 3.3 (fixes 2.1),
-   3.4, 7.4.
+   3.4, 7.4. Done 2026-11-30. `useAction` (3.4) is used in Team's invite form so far; the other forms move
+   to it as their files are split in phase 7.
 4. **API split.** 3.1 with 5.2. Confirm the 1.3 check passes on a build with no mock code.
 5. **File moves, one PR, no logic changes.** 7.3, 7.5. Merge it quickly and tell the team.
 6. **Shared UI and copy.** 7.1, 3.5, 5.1, then 6.1, 6.2, 6.3. The safety wording (6.1) must be in
@@ -62,7 +63,7 @@ before. Items within a phase are independent and can go in parallel PRs.
 
 ## 2. Small correctness issues
 
-- [ ] **2.1 The wrong patient's data can show up.** `PatientDetail.jsx:23-29`, `PlanEditor.jsx:79`
+- [x] **2.1 The wrong patient's data can show up.** `PatientDetail.jsx:23-29`, `PlanEditor.jsx:79`
   and `ExerciseTrends.jsx:17` load on `patientId` change but don't ignore a response that arrives late.
   Switching patients quickly can show the earlier patient. Fixed for free by `useLoad` (3.3).
 - [x] **2.2 A sign-in error has no message.** `src/auth/providers.js:59` throws `fail("session_expired")`,
@@ -78,7 +79,7 @@ before. Items within a phase are independent and can go in parallel PRs.
 - [x] **2.6 No error boundary.** A crash in `Session` (MediaPipe, camera) blanks the whole app. Add an
   error boundary around the routes that shows a calm "Something went wrong" page with a way back to
   Today and the safety text from 6.1.
-- [ ] **2.7 Sign-out leaves the previous person's settings on the device.** Tokens are in sessionStorage
+- [x] **2.7 Sign-out leaves the previous person's settings on the device.** Tokens are in sessionStorage
   because shared devices are common (`src/auth/tokens.js:1-2`), but sign-out only calls `clearTokens()`.
   `movemint.planChangeSeen` (`Today.jsx:285`), `movemint.clinicianFirstRun` (`ClinicianInvite.jsx:17`),
   `movemint.tip.screenSettings` and `movemint.sound` stay in localStorage and aren't tied to a user, so
@@ -108,10 +109,10 @@ before. Items within a phase are independent and can go in parallel PRs.
     `DEMO2026` and the `movemint.mock.*` keys);
   - the sessionStorage read/write-with-try/catch helper, copied about 8 times (`readStore`,
     `readClinic`, `readMockContact`, `readMockAlertEmail`…), becomes one `mockStorage(key, fallback)`.
-- [ ] **3.2 One low-level fetch helper.** `streamCoaching` and `getSpeechAudio` repeat the token header,
+- [x] **3.2 One low-level fetch helper.** `streamCoaching` and `getSpeechAudio` repeat the token header,
   error parsing and 401 handling from `request()`. Add a `rawRequest()` that returns the `Response`, and
   build `request()`, streaming and blob downloads on it.
-- [ ] **3.3 `useLoad(fn, deps)` hook.** About 12 screens (Today, Progress, MyHistory, PlanEditor,
+- [x] **3.3 `useLoad(fn, deps)` hook.** About 12 screens (Today, Progress, MyHistory, PlanEditor,
   ExerciseTrends, PatientDetail…) repeat `useState({ status: "loading", data })` plus a `load` callback.
   Return `{ status, data, reload, setData }` and ignore stale responses (fixes 2.1).
 - [ ] **3.4 `useAction(asyncFn)` hook.** `PatientDetail` has 9 `busy`/`saving`/`error` state pairs,
@@ -134,13 +135,13 @@ before. Items within a phase are independent and can go in parallel PRs.
   `UnwellReports`, `Baselines`, `BirthYear` and `ResultRow`/`SessionSummary` to
   `src/components/clinician/`, like `CareTeam` and `ExerciseTrends` already are. While moving them,
   replace `key={index}` on lists that reload (`PatientDetail.jsx:600` and `:879`) with a stable ID.
-- [ ] **3.8 One browser-storage module.** Outside the mocks (3.1), about 20 `*_KEY` constants (`TZ_KEY`,
+- [x] **3.8 One browser-storage module.** Outside the mocks (3.1), about 20 `*_KEY` constants (`TZ_KEY`,
   `SOUND_KEY`, `TIP_KEY`, `SEEN_KEY`, `FIRST_RUN_KEY`, `BIRTH_YEAR_KEY`…) each wrap
   `localStorage`/`sessionStorage` in their own try/catch, in 9 files (`tokens.js`, `providers.js`,
   `invite.js`, `display.js`, `speech.js`, `CameraSetup.jsx`, `Today.jsx`, `ClinicianInvite.jsx`,
   `mocks/accountStore.js`). Add `src/lib/storage.js` with safe get/set and one list of every key, so it's
   clear in one place what the app keeps on the device (privacy, and what sign-out must clear).
-- [ ] **3.9 One `src/config.js` for environment flags.** `VITE_USE_MOCKS` is read in three places with
+- [x] **3.9 One `src/config.js` for environment flags.** `VITE_USE_MOCKS` is read in three places with
   two different checks: `src/api/index.js`, `src/auth/providers.js:24` (`!== "false"`) and inside a
   component at `src/components/session/LiveSession.jsx:43` (`=== "false"`). Read it once and export
   `USE_MOCKS`, `IDLE_MINUTES` (from `IdleTimeout.jsx`) and the Cognito settings.
@@ -255,7 +256,7 @@ time after the moves.
     times, and `vi.mock("../src/lib/useCamera.js")` (3 files), `speech.js` and `pose.js` mock by path.
     A stale `vi.mock` path doesn't fail: the mock just stops applying, and the real camera or
     MediaPipe module loads. After the move, check that every `vi.mock` path still exists.
-- [ ] **7.4 Date and number formatting in `src/lib/format.js`.** `components/clinician/common.jsx` mixes
+- [x] **7.4 Date and number formatting in `src/lib/format.js`.** `components/clinician/common.jsx` mixes
   components with plain functions. Move `formatDate`, `formatDateTime`, `formatDay`, `ago` and `percent`
   out, and use them in `Today.jsx`, `Progress.jsx` and `MyHistory.jsx`, which each format dates their
   own way. `Flags`, `LoadState` and `SmallButton` stay in `common.jsx`.
@@ -336,7 +337,11 @@ src/
 
 - **Open decision: React 19.** React is on 18.3.1. Decide whether upgrading is part of this refactor or
   explicitly deferred, so it doesn't get mixed into unrelated changes.
-- **Open decision: write `useLoad` / `useAction` (3.3, 3.4) ourselves or use a library.** TanStack Query
+- **Decided, 2026-11-30: write `useLoad` / `useAction` ourselves** (`src/hooks/`). TanStack Query's defaults
+  (retrying 401s, refetching on tab focus, a cache that outlives sign-out) would all need changing here, and
+  nothing needs shared caching yet. Screens call `useLoad`, so it can be swapped in later if that changes.
+  The notes that led to it:
+- **(Was) open decision: write `useLoad` / `useAction` (3.3, 3.4) ourselves or use a library.** TanStack Query
   already ignores and cancels stale requests, retries, caches, and reloads data after a save
   (`invalidateQueries`), which is what `PatientDetail`'s 9 busy/error pairs do by hand. React Router v7
   loaders/actions are the other option, but the app uses declarative `<BrowserRouter>`
@@ -346,10 +351,10 @@ src/
 
 Additions from a second review, 2026-11-30:
 
-- [ ] **9.1 Pass `AbortSignal` through the API.** `AbortController` is used in one place only
+- [x] **9.1 Pass `AbortSignal` through the API.** `AbortController` is used in one place only
   (`src/lib/liveCoaching.js:26`), so 2.4 has almost nothing to act on. Let API functions take a
   `signal` and pass it to `fetch`; `useLoad` (3.3) aborts the previous request when its deps change.
-- [ ] **9.2 Keep dev-only code out of production builds.** Every `VITE_*` variable is baked into the
+- [x] **9.2 Keep dev-only code out of production builds.** Every `VITE_*` variable is baked into the
   bundle as plain text. `VITE_DEV_TOKEN` (`src/auth/providers.js:380`), `VITE_DEV_ID_TOKEN` (`:316`)
   and `devProvider` should be left out of production builds like the mocks in 3.1, and the build check
   in 1.3 should assert they're absent. Today's release check covers only `VITE_DEV_TOKEN`.
@@ -375,7 +380,7 @@ Additions from a second review, 2026-11-30:
   endpoint to send it to.
 - [ ] **9.8 Pin dependency versions consistently.** `react-router-dom` uses `^7.18.5` while React and
   MediaPipe are pinned exactly.
-- [ ] **9.9 Debug switches ship to production.** `?debugFall=1` turns on the fall-detector overlay and
+- [x] **9.9 Debug switches ship to production.** `?debugFall=1` turns on the fall-detector overlay and
   console logging in production builds (`src/components/session/FallDebug.jsx:11-17`), and `?state=` is
   read in `src/api/index.js:119` (goes away with 3.1). Put them behind `import.meta.env.DEV` (or
   `config.js`, 3.9) so the code is left out of the production build. Fits with 9.2.

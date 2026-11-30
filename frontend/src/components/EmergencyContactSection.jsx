@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { getEmergencyContact } from "@/api/index.js";
 import { useAuth } from "@/auth/AuthContext.jsx";
 import { contactChannel } from "@/lib/contactChannel.js";
 import Button from "@/components/Button.jsx";
 import Heading from "@/components/Heading.jsx";
+import { useLoad } from "@/hooks/useLoad.js";
 
 /**
  * The patient's emergency contact, with a phone link that works on phones and tablets.
@@ -14,18 +14,11 @@ import Heading from "@/components/Heading.jsx";
 export default function EmergencyContactSection({ editable = true, headingLevel }) {
   const location = useLocation();
   const smsEnabled = Boolean(useAuth().user?.smsEnabled);
-  const [state, setState] = useState({ status: "loading", contact: null });
-  useEffect(() => {
-    let current = true;
-    getEmergencyContact()
-      // Anything without a name and phone counts as no contact, so a bad answer can't break Help.
-      .then((contact) => current && setState({ status: "ready", contact: contact?.name && contact?.phone ? contact : null }))
-      .catch(() => current && setState({ status: "error", contact: null }));
-    return () => {
-      current = false;
-    };
+  const { status, data: contact } = useLoad(async (signal) => {
+    const found = await getEmergencyContact({ signal });
+    // Anything without a name and phone counts as no contact, so a bad answer can't break Help.
+    return found?.name && found?.phone ? found : null;
   }, []);
-  const { status, contact } = state;
   const by = contactChannel(contact, smsEnabled);
   const change = editable ? "To change this, press Change." : "You can change this in Settings.";
 

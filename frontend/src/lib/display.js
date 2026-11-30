@@ -10,24 +10,20 @@
 // captions: whether the camera exercise shows its spoken coaching as words on screen (LiveSession.jsx).
 //   null = not chosen: shown. false = hidden, but only while sound is on (effectiveCaptions), and safety
 //   words ("I can't see you", "Keep both hands up to stop") always show. The count is always shown.
+import { KEYS, getJSON, setJSON } from "@/lib/storage.js";
 
-const KEY = "movemint.display";
 export const TEXT_SIZES = ["standard", "large", "largest"];
 export const CONTRASTS = ["standard", "high"];
 const DEFAULTS = { textSize: "standard", contrast: null, captions: null }; // null = not chosen
 const isCaptions = (value) => value === true || value === false;
 
 export function readDisplay() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return {
-      textSize: TEXT_SIZES.includes(saved.textSize) ? saved.textSize : DEFAULTS.textSize,
-      contrast: CONTRASTS.includes(saved.contrast) ? saved.contrast : DEFAULTS.contrast,
-      captions: isCaptions(saved.captions) ? saved.captions : DEFAULTS.captions,
-    };
-  } catch {
-    return { ...DEFAULTS };
-  }
+  const saved = getJSON(KEYS.display, {});
+  return {
+    textSize: TEXT_SIZES.includes(saved.textSize) ? saved.textSize : DEFAULTS.textSize,
+    contrast: CONTRASTS.includes(saved.contrast) ? saved.contrast : DEFAULTS.contrast,
+    captions: isCaptions(saved.captions) ? saved.captions : DEFAULTS.captions,
+  };
 }
 
 /**
@@ -77,10 +73,6 @@ export function adoptAccountDisplay(display) {
 }
 
 export function saveDisplay(settings) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(settings));
-  } catch {
-    // private browsing: still applied for this visit
-  }
+  setJSON(KEYS.display, settings); // private browsing: still applied for this visit
   applyDisplay(settings);
 }

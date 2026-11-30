@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { getMyBirthYear, getToday } from "@/api/index.js";
 import { retryPendingUploads } from "@/lib/pendingUploads.js";
@@ -9,6 +9,9 @@ import Button from "@/components/Button.jsx";
 import Pictogram from "@/components/Pictogram.jsx";
 import RouteLine from "@/components/RouteLine.jsx";
 import { ArrowIcon, LockIcon } from "@/components/Icons.jsx";
+import { KEYS, getItem, setItem } from "@/lib/storage.js";
+import { useLoad } from "@/hooks/useLoad.js";
+import { LONG_DAY, formatDay, formatLongDate, localDay } from "@/lib/format.js";
 
 function greeting(date) {
   const hour = date.getHours();
@@ -17,8 +20,6 @@ function greeting(date) {
   return "Good evening";
 }
 
-const formatDate = (date) =>
-  date.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" });
 
 /** Index of the exercise finished in the session the patient just came back from, if any. */
 function useJustCompleted() {
@@ -51,17 +52,9 @@ function Count({ done, total, size }) {
 }
 
 export default function Today() {
-  const [state, setState] = useState({ status: "loading", data: null });
+  const state = useLoad((signal) => getToday({ signal }), []);
   const now = new Date();
 
-  const load = useCallback(() => {
-    setState({ status: "loading", data: null });
-    getToday()
-      .then((data) => setState({ status: "ready", data }))
-      .catch(() => setState({ status: "error", data: null }));
-  }, []);
-
-  useEffect(load, [load]);
   useEffect(() => {
     retryPendingUploads(); // recordings that didn't upload after an earlier session
   }, []);
@@ -94,7 +87,7 @@ export default function Today() {
             {greeting(now)}
             {name ? `, ${name}` : ""}
           </h1>
-          <p className="mt-2 text-lead text-ink-soft">{formatDate(now)}</p>
+          <p className="mt-2 text-lead text-ink-soft">{formatLongDate(now)}</p>
           {open > 0 && (
             <div className="md:hidden">
               <Count done={done} total={open} size="inline" />
@@ -113,7 +106,7 @@ export default function Today() {
           Getting today’s exercises…
         </p>
       )}
-      {state.status === "error" && <LoadError onRetry={load} />}
+      {state.status === "error" && <LoadError onRetry={state.reload} />}
       {state.status === "ready" && state.data.programme && <ProgrammeMessage programme={state.data.programme} />}
       {state.status === "ready" && !state.data.programme && state.data.planChange && (
         <PlanChanged change={state.data.planChange} />
@@ -282,23 +275,10 @@ function AddBirthYear() {
   );
 }
 
-const SEEN_KEY = "movemint.planChangeSeen";
-
-function seenChange() {
-  try {
-    return localStorage.getItem(SEEN_KEY);
-  } catch {
-    return null;
-  }
-}
 
 /** "The new plan started today" / "on Monday, November 24". */
 function startedWhen(startDate) {
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  if (startDate === today) return "today";
-  const day = new Date(`${startDate}T12:00:00`);
-  return `on ${day.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}`;
+  return startDate === localDay() ? "today" : `on ${formatDay(startDate, LONG_DAY)}`;
 }
 
 /**
@@ -306,15 +286,11 @@ function startedWhen(startDate) {
  * patient presses "Got it". Remembered on this device only; the server shows it for a week after it starts.
  */
 function PlanChanged({ change }) {
-  const [hidden, setHidden] = useState(() => seenChange() === String(change.id));
+  const [hidden, setHidden] = useState(() => getItem(KEYS.planChangeSeen) === String(change.id));
   if (hidden) return null;
   const who = change.by?.firstName ? `${change.by.firstName}, your clinician,` : "Your care team";
   const dismiss = () => {
-    try {
-      localStorage.setItem(SEEN_KEY, String(change.id));
-    } catch {
-      // not remembered: it shows again next time
-    }
+    setItem(KEYS.planChangeSeen, String(change.id)); // not remembered: it shows again next time
     setHidden(true);
   };
   return (

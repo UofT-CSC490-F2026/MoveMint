@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import Button from "@/components/Button.jsx";
 import { NOTICES, useAuth } from "@/auth/AuthContext.jsx";
+import { IDLE_MINUTES } from "@/config.js";
 
 // Sign out after a while with no use, to protect health information on shared computers.
 // Never during an exercise: people exercise hands-free, away from the keyboard.
-const IDLE_MS = (Number(import.meta.env.VITE_IDLE_MINUTES) || 15) * 60_000;
+const IDLE_MS = IDLE_MINUTES * 60_000;
 const WARNING_MS = Math.min(2 * 60_000, IDLE_MS / 2);
 const ACTIVITY = ["pointerdown", "keydown", "wheel", "touchstart"];
 

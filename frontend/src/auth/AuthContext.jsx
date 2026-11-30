@@ -5,6 +5,8 @@ import { ApiError, acceptClinicianInvite, deleteMyAccount, getMe, getMyClinic, g
 import { provider } from "@/auth/providers.js";
 import { adoptAccountDisplay } from "@/lib/display.js";
 import { hasTokens } from "@/auth/tokens.js";
+import { clearSpeechCache } from "@/lib/speech.js";
+import { clearPersonalData } from "@/lib/storage.js";
 
 /**
  * Who is signed in. status:
@@ -41,8 +43,11 @@ export function AuthProvider({ children }) {
   navigateRef.current = navigate;
 
   // Wherever they were (Help is open to everyone), signing out lands on Welcome, where the notice shows.
+  // Shared devices: nothing about the last person stays (see lib/storage.js for what's kept and why).
   const signedOut = useCallback((notice = null) => {
     provider.signOut();
+    clearPersonalData();
+    clearSpeechCache();
     setState({ status: "signedOut", user: null, notice });
     navigateRef.current("/welcome", { replace: true });
   }, []);

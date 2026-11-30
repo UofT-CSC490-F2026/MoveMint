@@ -198,6 +198,24 @@ describe("mock mode", () => {
     await heading("Welcome to MoveMint");
     expect(screen.getByRole("status")).toHaveTextContent("You are signed out.");
   });
+
+  it("signing out leaves nothing about the person on a shared device", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("movemint.sound", "off");
+    localStorage.setItem("movemint.planChangeSeen", "7");
+    localStorage.setItem("movemint.display", JSON.stringify({ textSize: "large" }));
+    await start();
+    await signIn(user, "margaret@example.com");
+    await heading(/Margaret/);
+    await user.click(screen.getAllByRole("link", { name: /settings/i })[0]);
+    await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Sign out" }));
+    await user.click(screen.getByRole("button", { name: "Yes, sign me out" }));
+    await heading("Welcome to MoveMint");
+    expect(localStorage.getItem("movemint.sound")).toBeNull();
+    expect(localStorage.getItem("movemint.planChangeSeen")).toBeNull();
+    expect(sessionStorage.getItem("movemint.auth")).toBeNull();
+    expect(localStorage.getItem("movemint.display")).not.toBeNull(); // the text size stays (lib/storage.js)
+  });
 });
 
 describe("idle timeout", () => {

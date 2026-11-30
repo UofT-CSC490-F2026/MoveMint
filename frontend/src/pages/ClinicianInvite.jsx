@@ -11,27 +11,13 @@ import StepLayout, { LINK, LinkCards } from "@/components/StepLayout.jsx";
 import TextField, { FormError } from "@/components/TextField.jsx";
 import { TimeZoneSection } from "@/pages/Settings.jsx";
 import { BUSINESS_EMAIL, looksLikeEmail } from "@/pages/SignIn.jsx";
+import { KEYS, getItem, removeItem, setItem } from "@/lib/storage.js";
 
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
 // Set when they accept, so the "check your details" step shows once, even across a reload.
-const FIRST_RUN_KEY = "movemint.clinicianFirstRun";
-
 const firstRun = {
-  get: () => {
-    try {
-      return sessionStorage.getItem(FIRST_RUN_KEY) === "1";
-    } catch {
-      return false;
-    }
-  },
-  set: (on) => {
-    try {
-      if (on) sessionStorage.setItem(FIRST_RUN_KEY, "1");
-      else sessionStorage.removeItem(FIRST_RUN_KEY);
-    } catch {
-      // memory only: the step just won't survive a reload
-    }
-  },
+  get: () => getItem(KEYS.clinicianFirstRun) === "1",
+  set: (on) => (on ? setItem(KEYS.clinicianFirstRun, "1") : removeItem(KEYS.clinicianFirstRun)),
 };
 
 /**
