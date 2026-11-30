@@ -39,11 +39,12 @@ export function setSignedOutHandler(handler) {
 
 const isBytes = (body) => body instanceof Uint8Array || body instanceof ArrayBuffer || body instanceof Blob;
 
-async function request(path, { method = "GET", body, headers = {} } = {}) {
+async function request(path, { method = "GET", body, headers = {}, signal } = {}) {
   const token = await getAccessToken();
   let response;
   try {
     response = await fetch(path, {
+      signal,
       method,
       headers: {
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -166,17 +167,36 @@ export async function saveExerciseResult(result) {
  * saves it. Resolves to { alertSent, careTeam: { clinicianFirstName } | null, emergencyContact | null }.
  * alertSent is false for now: the report is saved for the care team, but nobody is notified yet.
  */
+export async function reportFall(report) {
+  if (!USE_MOCKS) return request("/api/alerts/fall", { method: "POST", body: report, signal: AbortSignal.timeout(15000) });
+  await wait(MOCK_DELAY_MS);
+  const data = structuredClone(readStore());
+  data.unwellReports = data.unwellReports ?? [];
+  if (!data.unwellReports.some((r) => r.eventId === report.eventId)) {
+    data.unwellReports.push({ ...report, kind: "suspected_fall", reportedAt: new Date().toISOString() });
+    writeStore(data);
+  }
+  // Demo mode never claims a real notification was delivered.
+  return { alerts: [{ to: "clinician", status: "not_sent" }], emergencyContact: readMockContact(), alertSent: false };
+}
+
 export async function reportUnwell(report) {
   if (!USE_MOCKS) return request("/api/alerts/unwell", { method: "POST", body: report });
   await wait(MOCK_DELAY_MS);
   const data = structuredClone(readStore());
   data.unwellReports = [...(data.unwellReports ?? []), { ...report, reportedAt: new Date().toISOString() }];
   writeStore(data);
-  // Like the backend with NOTIFY_MODE=aws: the clinician is emailed; the contact is texted if agreed to.
+  // Like the backend with NOTIFY_MODE=aws and NOTIFY_SMS=off: the clinician is emailed; the contact is emailed
+  // if agreed to.
   const emergencyContact = readMockContact();
   const sentAt = new Date().toISOString();
   const alerts = [{ to: "clinician", channel: "email", status: "sent", sentAt, error: null }];
-  if (emergencyContact?.textWhenUnwell) alerts.push({ to: "emergency_contact", channel: "sms", status: "sent", sentAt, error: null });
+  if (emergencyContact?.notifyWhenUnwell) {
+    alerts.push(emergencyContact.email
+      ? { to: "emergency_contact", channel: "email", status: "sent", sentAt, error: null }
+      : { to: "emergency_contact", channel: "email", status: "skipped", sentAt: null,
+        error: "The emergency contact has no email address." });
+  }
   return { ...structuredClone(MOCK_UNWELL_ANSWER), alertSent: true, alerts, emergencyContact };
 }
 
@@ -307,7 +327,7 @@ function writeMockContact(contact) {
   }
 }
 
-/** The patient's emergency contact { name, phone, relationship } or null. Real: GET /api/me/emergency-contact. */
+/** The patient's emergency contact { name, phone, relationship, email, notifyWhenUnwell } or null. Real: GET /api/me/emergency-contact. */
 export async function getEmergencyContact() {
   if (!USE_MOCKS) return request("/api/me/emergency-contact");
   await wait(MOCK_DELAY_MS);
@@ -315,14 +335,20 @@ export async function getEmergencyContact() {
 }
 
 /**
- * Save { name, phone, relationship?, textWhenUnwell? }. textWhenUnwell: the patient agrees their contact is
- * texted when they say they feel unwell. Resolves to the saved contact. Real: PUT /api/me/emergency-contact.
+ * Save { name, phone, relationship?, email?, notifyWhenUnwell? }. notifyWhenUnwell: the patient agrees their
+ * contact is told (by email; by text only when texts are on) when they say they feel unwell. Resolves to the
+ * saved contact. Real: PUT /api/me/emergency-contact. ApiError invalid_email, or contact_email_needed when
+ * they agree but the contact has no email (and texts are off).
  */
 export async function saveEmergencyContact(contact) {
   if (!USE_MOCKS) return request("/api/me/emergency-contact", { method: "PUT", body: contact });
   await wait(MOCK_DELAY_MS);
   const saved = { name: contact.name.trim(), phone: contact.phone.trim(), relationship: contact.relationship?.trim() || null,
-    textWhenUnwell: contact.textWhenUnwell ?? readMockContact()?.textWhenUnwell ?? false };
+    email: contact.email?.trim() || null,
+    notifyWhenUnwell: contact.notifyWhenUnwell ?? readMockContact()?.notifyWhenUnwell ?? false };
+  if (saved.notifyWhenUnwell && !saved.email) {
+    throw new ApiError(422, "contact_email_needed", `Add an email address for ${saved.name} so we can tell them, or turn this off.`);
+  }
   writeMockContact(saved);
   return saved;
 }
@@ -365,7 +391,7 @@ export async function setMyName(firstName) {
   return data.profiles[sub];
 }
 
-/** The signed-in person: { id, role: "patient" | "clinician", first_name }. Real: GET /api/me. */
+/** The signed-in person: { id, role: "patient" | "clinician", first_name, smsEnabled }. Real: GET /api/me. */
 export async function getMe() {
   if (!USE_MOCKS) return request("/api/me");
   const { sub, data } = await mockSignedInProfile();
@@ -373,7 +399,7 @@ export async function getMe() {
   if (!profile) {
     throw new ApiError(403, "not_registered", "Your account isn't set up yet. Enter the code from your care team.");
   }
-  return profile;
+  return { ...profile, smsEnabled: false }; // like a deploy with NOTIFY_SMS=off
 }
 
 const CODE_ERRORS = {
@@ -884,7 +910,7 @@ function mockAudit() {
     { id: 3, at: minutesAgo(60 * 24), action: "plan.changed", what: "Changed the plan", actor: LEE, detail: { exercises: 3 } },
     { id: 2, at: minutesAgo(60 * 24 + 5), action: "note.added", what: "Added a note", actor: LEE, detail: { noteId: 1 } },
     { id: 1, at: minutesAgo(60 * 72), action: "contact.changed", what: "Changed the emergency contact", actor: MARGARET,
-      detail: { textWhenUnwell: false } },
+      detail: { notifyWhenUnwell: false, email: null } },
   ];
 }
 
@@ -922,10 +948,16 @@ export async function getReminder() {
   }
 }
 
-/** Save the reminder ({ enabled: false } turns it off). Resolves to the saved reminder. Real: PUT /api/me/reminder. */
+/**
+ * Save the reminder ({ enabled: false } turns it off). Resolves to the saved reminder. Real: PUT /api/me/reminder.
+ * ApiError sms_disabled for a text reminder while texts are off (GET /api/me smsEnabled).
+ */
 export async function saveReminder(reminder) {
   if (!USE_MOCKS) return request("/api/me/reminder", { method: "PUT", body: reminder });
   await wait(MOCK_DELAY_MS);
+  if (reminder.enabled && reminder.channel === "sms") { // the mock is a deploy with NOTIFY_SMS=off
+    throw new ApiError(422, "sms_disabled", "Reminders can't be sent by text. Choose email instead.");
+  }
   const digits = (reminder.destination ?? "").replace(/\D/g, "");
   const saved = reminder.enabled
     ? { ...reminder, destination: reminder.channel === "sms" && digits.length === 10 ? `+1${digits}` : reminder.destination }

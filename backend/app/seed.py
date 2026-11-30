@@ -124,6 +124,9 @@ def seed(db):
         details.emergency_contact_name = "Daniel"
         details.emergency_contact_phone = "416-555-0142"  # 555-01xx: reserved fictional numbers
         details.emergency_contact_relationship = "Son"
+    if details.emergency_contact_email is None:  # also for a Daniel seeded before contacts had an email
+        details.emergency_contact_email = "daniel@example.com"
+        details.notify_contact_when_unwell = True
     db.flush()
     _care_team(db, margaret, lee, (priya, "view"))
     _care_team(db, _patient(db, WALTER_SUB, "Walter", 1944, SHORT_PLAN), sam)

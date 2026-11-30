@@ -3,6 +3,7 @@
 import { AlertIcon } from "../Icons.jsx";
 
 export const REASONS = {
+  possible_fall: { label: "Possible fall", detail: "An unconfirmed camera fall report needs acknowledgement", urgent: true },
   unwell: { label: "Felt unwell", detail: "Has unwell reports nobody has acknowledged yet", urgent: true },
   needs_baseline: {
     label: "Needs first session",
@@ -32,7 +33,7 @@ export function Flags({ reasons, unacknowledged = 0, none = "None" }) {
           >
             {info.urgent && <AlertIcon className="size-5 shrink-0" />}
             {info.label}
-            {reason === "unwell" && unacknowledged > 0 && (
+            {["unwell", "possible_fall"].includes(reason) && unacknowledged > 0 && (
               <span className="font-normal"> · {unacknowledged} to acknowledge</span>
             )}
           </li>

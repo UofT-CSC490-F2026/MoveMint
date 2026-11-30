@@ -14,6 +14,9 @@ import { cameraSetup } from "../../lib/counters/index.js";
 import { streamCoaching } from "../../api/index.js";
 import { createLiveCoaching } from "../../lib/liveCoaching.js";
 import { kneeAngle } from "../../lib/pose.js";
+import { createFallDetector } from "../../lib/fallDetection.js";
+import FallCheckIn from "./FallCheckIn.jsx";
+import FallDebug, { createFallDebugLog, fallDebugEnabled } from "./FallDebug.jsx";
 import { onScreen } from "../../lib/onScreen.js";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
@@ -32,7 +35,11 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * can be hidden in Settings, except safety words), Pause, "I feel unwell" and Help top right, and how to stop
  * hands-free bottom right. Stop is on the Pause screen, and raising both hands stops too.
  */
-export default function LiveSession({ exercise, target, side = null, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false }) {
+export default function LiveSession({ exercise, target, side = null, stepLabel, camera, onFinish, onUnwell, onFall, notifyFallContact = false, fallContactBy = "email", onManual, onBack, leaveLabel, coaching = false }) {
+  const fallDetector = useRef(createFallDetector());
+  const fallIncident = useRef(null);
+  const [fallDebug] = useState(() => (fallDebugEnabled() ? createFallDebugLog() : null));
+  const [fall, setFall] = useState(null);
   const requireAssessment = coaching && Boolean(exercise.camera) && import.meta.env.VITE_USE_MOCKS === "false";
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const headingRef = useRef(null);
@@ -179,9 +186,27 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
     let last = null;
     return subscribe((result, now, meta) => {
       const session = sessionRef.current;
-      if (!session || finished.current) return;
+      if (!session || finished.current || fallIncident.current) return;
       const video = camera.videoRef.current;
       if (video?.videoWidth) videoSize.current = { videoWidth: video.videoWidth, videoHeight: video.videoHeight };
+      if (onFall && session.view.phase === "exercising" && !session.view.paused) {
+        const aspect = videoSize.current.videoWidth / videoSize.current.videoHeight || 16 / 9;
+        const detected = fallDetector.current.update(result, now, aspect);
+        fallDebug?.push(null, fallDetector.current.inspect(), now);
+        if (detected) {
+          const incident = { eventId: crypto.randomUUID() };
+          fallIncident.current = incident;
+          coachingPaused.current = true;
+          coach.current?.suspend();
+          session.pause();
+          stopSpeaking();
+          setFall(incident);
+          return;
+        }
+      } else {
+        fallDetector.current.reset();
+        fallDebug?.push(!onFall ? "no_fall_handler" : session.view.paused ? "paused" : session.view.phase, null, now);
+      }
       const next = session.frame(result, now, meta);
       if (next.events.some((event) => ["hand", "handdown", "moved", "lost", "found"].includes(event))) {
         safetyUntil.current = performance.now() + HOLD_MESSAGE_MS;
@@ -210,7 +235,16 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
       }
       if (next.phase === "done") finish(next.handStopped && next.reps < total);
     });
-  }, [stage, subscribe, camera.videoRef, say, show, total, finish, exercise.id, side]);
+  }, [stage, subscribe, camera.videoRef, say, show, total, finish, exercise.id, side, onFall, fallDebug]);
+
+  if (fall) return <FallCheckIn notifyContact={notifyFallContact} contactBy={fallContactBy ?? "email"}
+    onOkay={() => finish(true)}
+    onHelp={(resolution) => {
+      if (finished.current) return;
+      finished.current = true;
+      coach.current?.close();
+      onFall({ ...fall, resolution, notifyContact: notifyFallContact });
+    }} />;
 
   // The camera can fail mid-session (unplugged, turned off by the system).
   if (camera.status === "error") {
@@ -236,6 +270,7 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
 
   const reps = view.reps;
   const pause = () => {
+    fallDetector.current.reset();
     coachingPaused.current = true;
     coach.current?.suspend();
     setPaused(true);
@@ -243,6 +278,7 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
     stopSpeaking();
   };
   const carryOn = () => {
+    fallDetector.current.reset();
     coachingPaused.current = false;
     setPaused(false);
     sessionRef.current?.resume();
@@ -381,6 +417,7 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
         )}
 
         <StopSign onCameraOff={onManual} />
+        {fallDebug && <FallDebug log={fallDebug} />}
       </FullScreen>
     </section>
   );

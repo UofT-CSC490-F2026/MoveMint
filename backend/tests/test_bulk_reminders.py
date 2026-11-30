@@ -118,7 +118,7 @@ def test_failures_are_reported_audited_and_can_be_tried_again(clinician_client, 
 
 def test_with_sending_off_nothing_goes_out_and_the_clinician_is_told(clinician_client, make_patient, app, db, clock):
     ada = make_patient("Ada")
-    app.state.sender = OffSender()
+    app.state.sender = OffSender(sms_enabled=True)
     assert clinician_client.post("/api/reminders/bulk/preview", json=ids(ada)).json()["notifyMode"] == "off"
     off = clinician_client.post("/api/reminders/bulk", json=ids(ada)).json()
     assert off["notifyMode"] == "off" and off["results"][0]["outcome"] == "not_sent"
@@ -133,6 +133,16 @@ def test_someone_elses_patient_is_skipped_without_a_name(clinician_client, make_
     body = clinician_client.post("/api/reminders/bulk", json=ids(theirs)).json()
     assert body["skipped"] == [{"id": str(theirs.id), "firstName": None, "reason": "not_found"}]
     assert sender.sent == []
+
+
+def test_with_texts_off_a_text_reminder_is_skipped(clinician_client, make_patient, sender, clock):
+    sender.sms_enabled = False
+    ada = make_patient("Ada")
+    bea = make_patient("Bea", reminder=("email", "bea@example.com"))
+    body = clinician_client.post("/api/reminders/bulk", json=ids(ada, bea)).json()
+    assert [r["firstName"] for r in body["results"]] == ["Bea"]
+    assert body["skipped"] == [{"id": str(ada.id), "firstName": "Ada", "reason": "sms_disabled"}]
+    assert [s[0] for s in sender.sent] == ["email"]
 
 
 @pytest.mark.parametrize("body", [{}, {"patientIds": []}, {"patientIds": ["not-a-uuid"]}])

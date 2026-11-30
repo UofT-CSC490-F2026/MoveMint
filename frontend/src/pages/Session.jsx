@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ApiError, getToday, prepareCoaching, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
+import { ApiError, getEmergencyContact, getToday, prepareCoaching, reportFall, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
+import { useAuth } from "../auth/AuthContext.jsx";
+import { contactChannel } from "../lib/contactChannel.js";
 import { queueUpload, shouldRetry } from "../lib/pendingUploads.js";
 import { getExercise } from "../data/exercises.js";
 import { canTrackLive } from "../lib/liveSession.js";
@@ -16,7 +18,8 @@ import SafetyCheck from "../components/session/SafetyCheck.jsx";
 import Summary, { didAny } from "../components/session/Summary.jsx";
 import TapToCount from "../components/session/TapToCount.jsx";
 import Unwell from "../components/session/Unwell.jsx";
-import { preloadSpeech } from "../lib/speech.js";
+import { preloadSpeech, speak, stopSpeaking } from "../lib/speech.js";
+import { primeMicrophone } from "../lib/voiceAnswer.js";
 import { sessionLines } from "../lib/spokenLines.js";
 
 // A session is a fixed sequence of steps. Each step is its own component; this page decides
@@ -73,6 +76,11 @@ export default function Session() {
   const [mode, setMode] = useState(exercise?.tracking === "live" ? "live" : "manual");
   const [stop, setStop] = useState(null); // { index, id, item } in today's plan
   const [unwellAnswer, setUnwellAnswer] = useState(null); // null while saving, then the answer or { failed }
+  const [notifyFallContact, setNotifyFallContact] = useState(false);
+  // How the emergency contact would be told of a possible fall ("email" or "text"), or null: not offered.
+  const [fallContactBy, setFallContactBy] = useState(null);
+  const smsEnabled = Boolean(useAuth().user?.smsEnabled);
+  const [fallReport, setFallReport] = useState(null);
   const [result, setResult] = useState(null);
   const [partIndex, setPartIndex] = useState(0);
   const done = useRef([]); // each finished part: { set, side, reps, seconds, startedAt, endedAt }
@@ -106,10 +114,26 @@ export default function Session() {
     };
   }, [exerciseId]);
 
+  useEffect(() => {
+    let current = true;
+    getEmergencyContact()
+      .then((contact) => current && setFallContactBy(contactChannel(contact, smsEnabled)))
+      .catch(() => {}); // not offered: the care team is still told
+    return () => {
+      current = false;
+    };
+  }, [smsEnabled]);
+
   const resumable = step === "camera" && partIndex === 0 && mode === "live";
   useEffect(() => {
     if (resumable === (searchParams.get("step") === "camera")) return;
-    setSearchParams(resumable ? { step: "camera" } : {}, { replace: true });
+    // Only touch "step": other params (such as ?debugFall=1) must survive.
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (resumable) next.set("step", "camera");
+      else next.delete("step");
+      return next;
+    }, { replace: true });
   }, [resumable, searchParams, setSearchParams]);
 
   const parts = useMemo(() => (exercise ? sessionParts(exercise, stop?.item) : []), [exercise, stop]);
@@ -213,10 +237,17 @@ export default function Session() {
     case "safety":
       return (
         <SafetyCheck
+          fallMonitoring={mode === "live"}
+          notifyFallContact={notifyFallContact && Boolean(fallContactBy)}
+          onNotifyFallContact={setNotifyFallContact}
+          fallContactBy={fallContactBy}
           exercise={exercise}
           stepLabel={stepLabel("Safety check")}
           onReady={() => {
             safetyPassed.current = true;
+            // Ask for the microphone now, from this button press, so a fall check-in can hear "I'm okay"
+            // without a permission prompt appearing while someone may be on the floor.
+            if (mode === "live") void primeMicrophone();
             setStep(mode === "live" ? "camera" : "exercise");
           }}
         />
@@ -238,6 +269,16 @@ export default function Session() {
           key={partIndex}
           side={part.side}
           coaching
+          notifyFallContact={notifyFallContact && Boolean(fallContactBy)}
+          fallContactBy={fallContactBy}
+          onFall={(incident) => {
+            camera.stop();
+            const report = { ...incident, exerciseId: exercise.id, planItemId: stop?.id ?? undefined };
+            setFallReport(report);
+            setUnwellAnswer(null);
+            setStep("fall");
+            reportFall(report).then(setUnwellAnswer).catch(() => setUnwellAnswer({ failed: true }));
+          }}
           exercise={exercise}
           target={target}
           stepLabel={[partProps.partLabel, stepLabel("Exercise")].filter(Boolean).join(" · ")}
@@ -290,6 +331,11 @@ export default function Session() {
           onUnwell={() => unwellDuring(null)}
         />
       );
+    case "fall":
+      return <FallReport answer={unwellAnswer} notifyContact={notifyFallContact && Boolean(fallContactBy)} onRetry={() => {
+        setUnwellAnswer(null);
+        reportFall(fallReport).then(setUnwellAnswer).catch(() => setUnwellAnswer({ failed: true }));
+      }} />;
     case "summary":
       return (
         <Summary
@@ -328,6 +374,32 @@ export default function Session() {
     default:
       return <Unwell answer={unwellAnswer} />;
   }
+}
+
+function FallReport({ answer, notifyContact, onRetry }) {
+  const heading = useRef(null);
+  useEffect(() => {
+    heading.current?.focus();
+    speak("Your exercise has stopped. If you are hurt or need urgent help, call 911. MoveMint does not call emergency services.", { urgent: true });
+    return stopSpeaking;
+  }, []);
+  return <section className="flex max-w-4xl flex-col gap-6" aria-labelledby="fall-report-heading">
+    <h1 id="fall-report-heading" ref={heading} tabIndex={-1} className="text-display font-bold outline-none">Your exercise has stopped</h1>
+    <p role="alert" className="text-lead">If you are hurt or need urgent help, call 911. MoveMint does not call emergency services.</p>
+    <p role="status" className="text-lead">{answer === null ? "Saving the possible fall report…" : answer.failed
+      ? "We could not save the report. Please contact someone you trust."
+      : "The possible fall report is saved for your care team."}</p>
+    {answer?.alerts?.map((alert) => <p key={alert.to} className="text-lead">
+      {alert.to === "clinician" ? "Care team email" : `Emergency contact ${alert.channel === "sms" ? "text" : "email"}`}: {alert.status === "sent"
+        ? "sent to the messaging service; delivery is not confirmed."
+        : "not sent yet. Please contact someone you trust directly."}
+    </p>)}
+    {answer && !answer.failed && notifyContact && !answer.alerts?.some((a) => a.to === "emergency_contact") &&
+      <p className="text-lead">No message was sent to your emergency contact. Please call someone you trust directly.</p>}
+    {answer?.failed && <Button onClick={onRetry}>Try saving again</Button>}
+    <Button to="/help" size="hero">Help and contacts</Button>
+    <Button to="/" variant="secondary">Back to Today</Button>
+  </section>;
 }
 
 /**

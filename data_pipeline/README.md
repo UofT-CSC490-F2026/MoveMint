@@ -13,6 +13,7 @@ data_pipeline/
   frontend.py           # app webcam sessions: landing JSON -> silver -> inference gold
   youtube.py            # download YouTube videos and source metadata
   youtube_pose.py       # extract MediaPipe poses from annotated raw videos
+  fall_videos.py        # UR Fall videos -> app-format poses for frontend/scripts/fall-replay.js (not committed)
   adapters/
     ui_prmd.py          # UI-PRMD reading, joint mapping, and labels
     kinecal.py          # KINECAL source clocks, measured Kinect joints and cohort assumptions

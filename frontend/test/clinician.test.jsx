@@ -73,7 +73,7 @@ describe("patient detail and plan", () => {
     expect(screen.getByRole("heading", { name: /Felt unwell \(1\)/ })).toBeInTheDocument();
     const unwell = screen.getByRole("region", { name: /Felt unwell/ });
     expect(unwell).toHaveTextContent("Email to you: sent");
-    expect(unwell).toHaveTextContent("Text to their emergency contact: not sent: The emergency contact's number can't be texted.");
+    expect(unwell).toHaveTextContent("Email to their emergency contact: sent");
     expect(screen.getByRole("img", { name: /planned and done each day/ })).toBeInTheDocument();
     await user.click(screen.getByText("Show as table"));
     const dayTable = within(screen.getByText("Show as table").closest("details")).getByRole("table");
@@ -81,6 +81,7 @@ describe("patient detail and plan", () => {
     expect(screen.getAllByText("Patient tapped")).toHaveLength(2);
     expect(screen.getByText(/left 10, right 6 reps/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "416-555-0142" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "daniel@example.com" })).toHaveAttribute("href", "mailto:daniel@example.com");
   });
 
   it("change the plan: edit, reorder, remove, validate, save, see it", async () => {
@@ -209,14 +210,15 @@ describe("acknowledging unwell reports", () => {
     expect(row).toHaveTextContent("On track");
   });
 
-  it("real: posts to the acknowledge endpoint with the token", async () => {
+  it.each(["unwell", "possible_fall"])("real: acknowledges %s and clears its flag", async (reason) => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
     const calls = [];
     const report = { id: 9, reportedAt: "2026-11-23T14:00:00+00:00", exerciseId: null, planItemId: null, details: null,
       acknowledgedAt: null, acknowledgedBy: null };
+    if (reason === "possible_fall") report.details = { kind: "suspected_fall", resolution: "unanswered" };
     const detail = { patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
-      reasons: ["unwell"], unacknowledgedUnwell: 1, emergencyContact: null, plan: { today: "2026-11-23", current: [], upcoming: [] },
+      reasons: [reason], unacknowledgedUnwell: 1, emergencyContact: null, plan: { today: "2026-11-23", current: [], upcoming: [] },
       progress: { from: "2026-10-27", to: "2026-11-23", timezone: "America/Toronto", days: [], totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 1 }, byExercise: [], lastActivityAt: null },
       recentResults: [], unwellReports: [report] };
     const routes = {
@@ -239,6 +241,7 @@ describe("acknowledging unwell reports", () => {
     expect(await screen.findByText(/^Acknowledged by Lee,/, {}, T)).toBeInTheDocument();
     expect(calls.find((c) => c.key.startsWith("POST"))).toEqual({ key: "POST /api/patients/p1/unwell-reports/9/acknowledge", auth: "Bearer tok" });
     expect(screen.queryByText("Felt unwell", { selector: "li" })).toBeNull();
+    expect(screen.queryByText("Possible fall", { selector: "li" })).toBeNull();
   });
 });
 

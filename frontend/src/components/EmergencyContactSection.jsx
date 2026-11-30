@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { getEmergencyContact } from "../api/index.js";
+import { useAuth } from "../auth/AuthContext.jsx";
+import { contactChannel } from "../lib/contactChannel.js";
 import Button from "./Button.jsx";
 import Heading from "./Heading.jsx";
 
@@ -11,6 +13,7 @@ import Heading from "./Heading.jsx";
  */
 export default function EmergencyContactSection({ editable = true, headingLevel }) {
   const location = useLocation();
+  const smsEnabled = Boolean(useAuth().user?.smsEnabled);
   const [state, setState] = useState({ status: "loading", contact: null });
   useEffect(() => {
     let current = true;
@@ -23,6 +26,8 @@ export default function EmergencyContactSection({ editable = true, headingLevel 
     };
   }, []);
   const { status, contact } = state;
+  const by = contactChannel(contact, smsEnabled);
+  const change = editable ? "To change this, press Change." : "You can change this in Settings.";
 
   return (
     <section aria-labelledby="contact-heading" className="flex flex-col gap-4">
@@ -53,12 +58,13 @@ export default function EmergencyContactSection({ editable = true, headingLevel 
             >
               {contact.phone}
             </a>
+            {contact.email && <p className="text-body break-all">{contact.email}</p>}
             <p className="text-body text-ink-soft">
-              {contact.textWhenUnwell
-                ? "We text them if you press “I feel unwell”."
-                : editable
-                  ? "They won’t get a text if you press “I feel unwell”. To change this, press Change."
-                  : "They won’t get a text if you press “I feel unwell”. You can change this in Settings."}
+              {!contact.notifyWhenUnwell
+                ? `They won’t be told if you press “I feel unwell”. ${change}`
+                : by
+                  ? `We ${by} them if you press “I feel unwell”.`
+                  : `We can’t tell them if you press “I feel unwell” until you add their email. ${change}`}
             </p>
           </div>
           {editable && (

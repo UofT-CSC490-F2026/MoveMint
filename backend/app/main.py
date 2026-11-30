@@ -210,7 +210,8 @@ def create_app(settings=None, processor=None, engine=None):
     app.state.settings = settings
     app.state.auth = Auth(settings)
     app.state.processor = processor
-    app.state.sender = make_sender(settings)  # how "I feel unwell" alerts go out (notify.py)
+    # How "I feel unwell" alerts, invites and bulk reminders go out (notify.py): quick, since someone waits.
+    app.state.sender = make_sender(settings, quick=True)
     app.state.voice = make_voice(settings)  # the coaching voice (speech.py)
     # Built on first use (see deps.get_db), so a Lambda cold start opens no connection.
     app.state.sessionmaker = make_sessionmaker(engine) if engine is not None else None
