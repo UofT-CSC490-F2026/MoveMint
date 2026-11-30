@@ -1,9 +1,11 @@
 name: App tests
 
-# Backend (pytest on Postgres) and frontend (vitest). Runs on pull requests; "Run workflow" on the
-# Actions tab runs it on any branch that has this file.
+# Backend (pytest on Postgres) and frontend (vitest). Runs when a PR is opened, reopened or marked
+# ready, not on every push to it. To rerun after new pushes: "Run workflow" on the Actions tab, or
+# close and reopen the PR.
 on:
   pull_request:
+    types: [opened, reopened, ready_for_review]
     paths:
       - 'backend/**'
       - 'frontend/**'
