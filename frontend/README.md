@@ -324,6 +324,22 @@ Actual notifications use the backend's existing notification mode and outbox.
 Failed report saves offer retry with the same event ID. Mock mode saves a local
 report and explicitly reports that no real alert was sent.
 
+**Evaluation** (`npm run fall:replay`; `scripts/fall-replay.js` replays recordings frame by frame
+as the app would; `test/fallReplay.test.jsx` guards the results):
+
+- Normal exercise: 24 recorded sit-to-stand sessions (20.6 min, `data/frontend/landing`):
+  no fall flagged; the closest was a 1.1 s lean in the chair (lying limit 2 s).
+- UR Fall Detection Dataset, front camera (`python -m data_pipeline.fall_videos --download
+  --download-model`; CC BY-NC-SA 4.0, kept under the git-ignored `data/external/`): clips stop
+  0.1–2 s after the person lands, so as recorded 6 of 30 falls are caught (fast drop). Continued
+  10 s by repeating the last frame (the person stays down): 28 of 30, by fast drop (7, median
+  0.9 s after landing), lying (4, 2.0 s) or out of view (17, 10.3 s). Missed: a fall ending
+  sitting upright on the floor (looks like sitting in a chair), and one barely tracked.
+- UR Fall everyday activities: none of the 24 that never lie down is flagged as recorded (one,
+  bending over in a dark room and then untracked, is flagged when continued). 10 of the 16 that
+  lie down on purpose are flagged: posture can't tell lying down from having fallen; the
+  check-in resolves it.
+
 The detector is a prototype, not a validated safety monitor. It may miss slow,
 front/back, occluded or out-of-frame falls and can confuse other movements with
 falls. Thresholds need evaluation with varied cameras and real exercise recordings,

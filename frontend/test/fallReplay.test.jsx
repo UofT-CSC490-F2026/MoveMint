@@ -34,3 +34,27 @@ describe("fall detector on recorded sit-to-stand sessions", () => {
     expect(frameResult({ n_poses: 0, image: null }).landmarks).toEqual([]);
   });
 });
+
+// UR Fall Detection Dataset poses (data_pipeline/fall_videos.py; CC BY-NC-SA, never committed). Clips stop
+// soon after the fall, so each is continued 10 s by repeating its last frame: someone staying where they are.
+// Guards the measured results: falls caught, and no flag for everyday activities that never lie down.
+// Lying down on purpose looks like lying after a fall and is not counted against the detector.
+const URFALL = join(import.meta.dirname, "../../data/external/urfall/recordings");
+const urfall = (kind) => (existsSync(join(URFALL, kind))
+  ? readdirSync(join(URFALL, kind)).filter((n) => n.endsWith(".json"))
+    .map((n) => JSON.parse(readFileSync(join(URFALL, kind, n), "utf8")))
+  : []);
+
+describe("fall detector on UR Fall clips (when downloaded)", () => {
+  const falls = urfall("fall");
+  const adls = urfall("adl");
+  it.skipIf(!falls.length)("catches at least 28 of 30 falls when the person stays down", () => {
+    const caught = falls.filter((r) => replay(r, { holdMs: 10000 }).falls.length);
+    expect(caught.length).toBeGreaterThanOrEqual(28);
+  });
+  it.skipIf(!adls.length)("flags no everyday activity that never lies down, as recorded", () => {
+    const flagged = adls.filter((r) => !r.frames.some((f) => f.label === 1))
+      .filter((r) => replay(r).falls.length).map((r) => r.sequence);
+    expect(flagged).toEqual([]);
+  });
+});
