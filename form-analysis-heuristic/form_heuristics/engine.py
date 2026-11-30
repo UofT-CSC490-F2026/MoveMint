@@ -59,7 +59,7 @@ class FeedbackEngine:
 
     @staticmethod
     def _measure_shoulder_abduction(frames, standing, view):
-        return shoulder_abduction.measure(frames, standing, view, score_limit=None)
+        return shoulder_abduction.measure(frames, standing, view, score_limit=None, signed=True)
 
     def measure_rep(self, payload, rep):
         exercise = self.exercises.get(payload["exercise_id"])
