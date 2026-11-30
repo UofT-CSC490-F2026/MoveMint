@@ -24,7 +24,7 @@ export function abductionCounter(id, limbs) {
       const v = vectors(world);
       return Boolean(v && v.every((a) => angle(a, [0, 1, 0]) < 20));
     },
-    create() {
+    create(side = null) {
       let neutral = null;
       let restSince = null;
       let returnSince = null;
@@ -42,7 +42,8 @@ export function abductionCounter(id, limbs) {
           }
           previous = t;
           neutral ??= v;
-          const excursion = Math.max(...v.map((a, i) => angle(a, neutral[i])));
+          const angles = v.map((a, i) => angle(a, neutral[i]));
+          const excursion = side === "left" ? angles[0] : side === "right" ? angles[1] : Math.max(...angles);
           if (!Number.isFinite(excursion)) return reps;
           atStart = excursion <= REST;
           if (!active) {

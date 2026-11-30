@@ -2,6 +2,7 @@
   "$schema": "./exercise.schema.json",
   "id": "shoulder_abduction",
   "name": "Side arm raises",
+  "catalog": false,
   "bodyArea": "upper",
   "kind": "reps",
   "sides": "each",

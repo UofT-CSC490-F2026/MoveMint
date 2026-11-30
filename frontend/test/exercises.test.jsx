@@ -19,7 +19,10 @@ describe("exercise registry", () => {
   it("gives screens what each exercise file says", () => {
     expect(getExercise("sit_to_stand")).toMatchObject({ name: "Sit to stand", kind: "reps", perSide: false,
       tracking: "live", pictogram: "sit_to_stand", defaultTarget: { reps: 10 } });
-    expect(getExercise("arm_abduction")).toMatchObject({ name: "Arm raises to the side", kind: "reps", perSide: true, tracking: "manual" });
+    expect(getExercise("arm_abduction")).toMatchObject({ name: "Arm raises to the side", kind: "reps", perSide: true, tracking: "live" });
+    expect(canTrackLive("arm_abduction", "standing")).toBe(true);
+    expect(canTrackLive("arm_abduction", "seated")).toBe(false);
+    expect(getExercise("shoulder_abduction").catalog).toBe(false);
     expect(getExercise("side_leg_raise")).toMatchObject({ name: "Side leg raises", kind: "reps", perSide: true, tracking: "live" });
     expect(getExercise("shoulder_abduction")).toMatchObject({ kind: "reps", perSide: true, tracking: "live" });
     expect(describeTarget(getExercise("side_leg_raise"), { reps: 10 })).toBe("10 times each side");

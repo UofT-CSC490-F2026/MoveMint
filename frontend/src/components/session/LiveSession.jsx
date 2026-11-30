@@ -31,7 +31,7 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * can be hidden in Settings, except safety words), Pause, "I feel unwell" and Help top right, and how to stop
  * hands-free bottom right. Stop is on the Pause screen, and raising a hand stops too.
  */
-export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false }) {
+export default function LiveSession({ exercise, target, side = null, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false }) {
   const requireAssessment = coaching && Boolean(exercise.camera) && import.meta.env.VITE_USE_MOCKS === "false";
   const total = target?.reps ?? exercise.defaultTarget?.reps ?? 10;
   const headingRef = useRef(null);
@@ -161,7 +161,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
         return;
       }
       clearInterval(timer);
-      sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, requireAssessment });
+      sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, side, requireAssessment });
       const first = sessionRef.current.startCalibration();
       setView(first);
       show(first.message, first.tone, true);
@@ -169,7 +169,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
       setStage("live");
     }, 1000);
     return () => clearInterval(timer);
-  }, [stage, paused, confirming, exercise.id, total, requireAssessment, say, show]);
+  }, [stage, paused, confirming, exercise.id, total, side, requireAssessment, say, show]);
 
   // Every pose result goes to the session; the screen updates only when what it shows changes.
   const { subscribe } = camera;
@@ -216,11 +216,16 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
     return (
       <section role="alert" className="flex flex-1 flex-col justify-center gap-6">
         <h1 ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
-          The camera stopped
+          {camera.problem === "tracking" || camera.problem === "graphics" ? "Body tracking stopped" : "The camera stopped"}
         </h1>
         <p className="max-w-2xl text-lead text-ink-soft">
           {leaveLabel ? "Nothing was recorded. Check the camera, then try again." : "You can carry on by tapping a button for each one."}
         </p>
+        {(camera.problem === "tracking" || camera.problem === "graphics") && (
+          <p className="max-w-2xl text-body text-ink-soft">
+            Turn on graphics acceleration in your browser settings, then close and reopen the browser before trying the camera again.
+          </p>
+        )}
         <Button size="hero" onClick={onManual} className="self-start">
           {leaveLabel ?? "Count by tapping instead"}
         </Button>

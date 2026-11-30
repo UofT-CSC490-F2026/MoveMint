@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, getToday, prepareCoaching, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
 import { queueUpload, shouldRetry } from "../lib/pendingUploads.js";
 import { getExercise } from "../data/exercises.js";
+import { canTrackLive } from "../lib/liveSession.js";
 import { combineParts, restBefore, sessionParts } from "../lib/prescription.js";
 import { LockIcon } from "../components/Icons.jsx";
 import { useCamera } from "../lib/useCamera.js";
@@ -75,6 +76,7 @@ export default function Session() {
   const [result, setResult] = useState(null);
   const [partIndex, setPartIndex] = useState(0);
   const done = useRef([]); // each finished part: { set, side, reps, seconds, startedAt, endedAt }
+  const safetyPassed = useRef(false);
   const camera = useCamera();
   // Each set's recording and its background upload (resolves to { sessionId } or { error }).
   const recordings = useRef([]);
@@ -86,9 +88,14 @@ export default function Session() {
         const index = findStop(today.plan, exerciseId);
         if (current && index >= 0) {
           setStop({ index, id: today.plan[index].id ?? null, item: today.plan[index] });
+          if (!canTrackLive(exerciseId, today.plan[index].position)) {
+            camera.stop();
+            setMode("manual");
+            setStep((s) => s === "camera" ? (safetyPassed.current ? "exercise" : "safety") : s);
+          }
           // Opened directly (a bookmark, the back button) before it was introduced in clinic.
           if (today.plan[index].status === "locked") setStep((s) => (s === "safety" || s === "camera" ? "locked" : s));
-          else if (exercise?.camera) {
+          else if (canTrackLive(exerciseId, today.plan[index].position)) {
             void prepareCoaching(exerciseId).catch(() => {}); // the live request still reports any failure
           }
         }
@@ -208,7 +215,10 @@ export default function Session() {
         <SafetyCheck
           exercise={exercise}
           stepLabel={stepLabel("Safety check")}
-          onReady={() => setStep(mode === "live" ? "camera" : "exercise")}
+          onReady={() => {
+            safetyPassed.current = true;
+            setStep(mode === "live" ? "camera" : "exercise");
+          }}
         />
       );
     case "camera":
@@ -226,6 +236,7 @@ export default function Session() {
       return (
         <LiveSession
           key={partIndex}
+          side={part.side}
           coaching
           exercise={exercise}
           target={target}

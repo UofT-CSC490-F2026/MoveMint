@@ -44,6 +44,8 @@ once used: plans and results keep it.
 | `defaultTarget` | `{ "reps": n }`, `{ "seconds": n }` or `{ "steps": n }`, matching `kind`. Only used if the plan can't load. |
 | `instructions` | One or two short sentences, at a grade 6 reading level |
 | `camera` | `null` for tap-to-count, or `{ "counter": "<name>", "view": "front" \| "side" \| "oblique" }` |
+| `camera.positions` | Optional supported camera positions. Other prescribed positions use tap-to-count. |
+| `catalog` | Optional boolean, default true. False preserves a compatibility ID without offering it for new plans. |
 
 That's enough for the plan editor, Today, tap-to-count, progress and the backend's plan checks.
 
@@ -73,6 +75,12 @@ Set `camera` in the JSON, then add both halves:
   `lib/liveSession.js` does everything else for every exercise: framing, holding still, losing and
   finding the person, the raised-hand stop, not counting a rep that ends somewhere else (walking),
   and the recording.
+
+`arm_abduction` is the stable plan ID and uses the `shoulder_abduction` counter and
+analysis alias. The `shoulder_abduction` registry file remains a hidden compatibility
+entry. Add new model artifacts to `form-analysis-model/exercise_models.json` (or a
+deployment-mounted registry); the shared API and frontend transport need no
+exercise-specific endpoints. See `backend/README.md`, "Exercise coaching and deployment".
 - **Pipeline:** add the id to `EXERCISE_IDS` in `data_pipeline/shared/schema.py` and to
   `EXERCISE_ALIASES` in `data_pipeline/shared/gold_schema.py`, with the segmentation and features
   that measure it.

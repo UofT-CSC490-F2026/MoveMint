@@ -8,7 +8,7 @@ from threading import Lock
 from time import monotonic, perf_counter
 from uuid import uuid4
 
-from data_pipeline.adapters.frontend import clean_frames, recording_id_for
+from data_pipeline.adapters.frontend import clean_frames, recording_id_for, analysis_payload
 from data_pipeline.frontend import recording_rows
 from data_pipeline.shared.calibration import calibrate, apply_rotation, reject_implausible
 from data_pipeline.shared.features import compute_rep_features
@@ -46,6 +46,7 @@ class LiveInference:
 
     def _reference_rows(self, payload, reference_sessions):
         from form_analysis.references import select_references
+        payload = analysis_payload(payload)
 
         key = (payload["participant_id"], payload["exercise_id"], payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
         self._trim(self.references)
@@ -62,12 +63,12 @@ class LiveInference:
             path = root / (session + ".json")
             if not path.is_file() or path.resolve().parent != root.resolve():
                 continue
-            approved = json.loads(path.read_bytes())
+            approved = analysis_payload(json.loads(path.read_bytes()))
             if approved["participant_id"] != payload["participant_id"] or approved["exercise_id"] != payload["exercise_id"]:
                 continue
             recording = recording_id_for(approved)
             frames, _ = clean_frames(recording, approved["frames"])
-            source = {"calibration": approved.get("calibration"), "client": approved["client"],
+            source = {"calibration": approved.get("calibration"), "client": approved["client"], "side": approved.get("side"),
                       "captured_at": approved["captured_at"], "session_id": session}
             metadata = {"pose_model_version": "live", "schema_version": "1", "sensor": "mediapipe_pose_web"}
             _, measured = recording_rows(
@@ -86,19 +87,21 @@ class LiveInference:
 
     def heuristic_baseline(self, payload, reference_sessions):
         """Reuse the same bounded, participant/view/reference-scoped cache as live assessment."""
+        payload = analysis_payload(payload)
         with self.lock:
             self._reference_rows(payload, reference_sessions)
             key = (payload["participant_id"], payload["exercise_id"], payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
             return deepcopy(self.references[key]["profile"])
 
     def validate_context(self, payload, reference_sessions):
+        payload = analysis_payload(payload)
         token = payload.get("live_context_token")
         if not token:
             return
         if not isinstance(token, str) or len(token) != 32:
             raise ContextExpired("Live context expired; resend calibration")
         key = (payload["participant_id"], payload["session_id"], payload["exercise_id"],
-               payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
+               payload.get("camera_view"), tuple(sorted(reference_sessions or ())), payload.get("side"))
         with self.lock:
             self._trim(self.contexts)
             state = self.contexts.get(key)
@@ -112,9 +115,10 @@ class LiveInference:
             return len(rows)
 
     def preview(self, payload, *, reference_sessions):
+        payload = analysis_payload(payload)
         started = perf_counter()
         key = (payload["participant_id"], payload["session_id"], payload["exercise_id"],
-               payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
+               payload.get("camera_view"), tuple(sorted(reference_sessions or ())), payload.get("side"))
         # Protect retry/state updates independently of the durable upload lock.
         with self.lock:
             self._trim(self.contexts)
@@ -151,7 +155,7 @@ class LiveInference:
             rotated = [f for f in rotated if f["timestamp_ms"] >= window.get("end_ms", 0)]
             segments = segment_exercise(rotated, payload["exercise_id"],
                                         standing_deg=standing_threshold(calibration.get("knee_stand_ref_deg")),
-                                        calibration_frames=reference_frames)
+                                        calibration_frames=reference_frames, side=payload.get("side"))
             references, sources = self._reference_rows(payload, reference_sessions)
             reference_key = (payload["participant_id"], payload["exercise_id"], payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
             profile = self.references[reference_key]["profile"]
@@ -186,7 +190,7 @@ class LiveInference:
             next_start = max(window.get("end_ms", 0), state["last_end"])
             result = {"session_id": payload["session_id"], "recording_id": recording,
                       "participant_id": "frontend:" + payload["participant_id"], "reps": reps,
-                      "form_analysis": {**self.processor.analysis.settings(), "reference_reps_used": len(references)},
+                      "form_analysis": {**self.processor.analysis.settings(payload["exercise_id"]), "reference_reps_used": len(references)},
                       "timings_s": {"assessment": round(perf_counter() - started, 6)},
                       "attempt_status": "assessed" if new_reps else "awaiting_completed_rep",
                       "coaching_transport": {"fast": True, "context_token": state["token"], "next_start_ms": next_start}}

@@ -363,6 +363,65 @@ that deployment receives a completed stream per attempt, rather than individual 
 True event-by-event delivery in AWS requires a streaming-capable serving path. This change does not
 alter infrastructure. Requests still start during the set, so coaching no longer waits for set upload.
 
+## Exercise coaching and deployment
+
+Arm abduction and side leg raises use the same authenticated `/api/coaching/prepare`,
+`/api/coaching` NDJSON stream and `/api/sessions` upload flow as sit-to-stand. The
+browser runs MediaPipe and sends joint landmarks, never video. Local counters
+identify completed attempts; the server's verdict or temporary accommodation
+determines whether they count. Each set/side has its own recording and retries
+reuse completed rep indices. The requested side is included in live snapshots.
+
+Plans and stored sessions retain `arm_abduction`. Analysis resolves that ID to
+`shoulder_abduction` using `data_pipeline/shared/gold_schema.py:EXERCISE_ALIASES`.
+The old shoulder ID remains supported for existing recordings, but is hidden
+from new plan choices with `catalog: false`. Camera settings and supported
+positions come from the shared exercise JSON. Seated arm prescriptions use
+tap-to-count because the current camera calibration requires standing. New
+camera baselines are recorded standing. Clinician approval remains required.
+
+Exercise weights are selected in `form-analysis-model/exercise_models.json`;
+the defaults are the verified REHAB24 cloud s2 artifacts. Set
+`FORM_EXERCISE_MODEL_REGISTRY` to a mounted registry for a deployment, or override
+individual paths with `SHOULDER_ABDUCTION_MODEL_PATH` and
+`SIDE_LEG_RAISE_MODEL_PATH`. Registry-relative paths resolve against that registry's
+folder. These are trusted server settings, never browser-supplied model paths.
+Preparation reports the requested exercise's model readiness and canonical ID.
+Artifact versions and exercise identity are checked when loading. Registration
+and successful loading are technical checks; inspect the held-out report before
+selecting an artifact for a release, especially the shoulder model's false alarms.
+
+Build the streaming ASGI API from the repository root:
+
+```sh
+docker build -f backend/Dockerfile -t movemint-api .
+docker run --rm -p 8000:8000 --env-file backend/.env \
+  --mount type=volume,source=movemint-recordings,target=/data movemint-api
+```
+
+The image includes the registry, model weights, exercise files, pipelines and
+heuristics; `.env` files, local keys and tests are excluded. Supply the existing
+database/Cognito/voice settings through the deployment's environment or secrets.
+Use `AUTH_MODE=cognito` in AWS. Run migrations separately as documented below.
+Configure `VITE_USE_MOCKS=false` for the frontend and route `/api/*` on its origin
+to this service. Keep response buffering disabled on the coaching route and
+allow the existing request/time limits through the proxy. No browser URL or AWS
+resource is embedded in the exercise code.
+
+The container runs one Uvicorn worker. Initially deploy one service replica with
+durable `/data` storage: approved reference recordings must survive restarts.
+Contexts, retries and accommodation counters are process-local. Multiple replicas
+require shared recording storage plus consistent session routing or shared state;
+increasing worker/replica counts alone does not preserve coaching continuity.
+This Dockerfile is a streaming alternative to the buffered Mangum handler; it
+does not create an AWS service or change the existing Lambda deployment.
+
+To add another exercise, add its shared JSON and counter module, canonical
+pipeline segmentation/measurement support, model recipe and registry entry, and
+heuristic registration. The API's exercise allowlist, frontend counter discovery,
+model loader and streaming transport then use those registrations. Add a pipeline
+alias only when the persisted application ID differs from the analysis ID.
+
 ## Audit log, reminders, patient lifecycle, display settings
 
 **Audit log** (`app/audit.py`, table `audit_events`):

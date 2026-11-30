@@ -128,9 +128,9 @@ Tests cover both legs, six deviations, camera
 rotation/scale/translation, visibility failures, ambiguous motion, view exclusions,
 baseline subtraction, classifier gating, retries and accommodations.
 
-This is registry-level support for completed leg repetitions. The current live
-API, segmentation and heuristic-only fallback still route sit-to-stand; this
-module alone does not enable side-leg capture or classifier routing in the app.
+Side-leg capture, rep segmentation and model routing now use the shared coaching
+API and frontend counter registry. Approved references personalize the heuristic
+and classifier through the same live and saved-session paths as sit-to-stand.
 
 ### Arm abduction
 
@@ -167,9 +167,10 @@ translation and joint camera/calibration rotation.
 `Tolerances` exposes all numeric defaults. These are prototype tuning settings,
 not prescribed ranges of motion or validated clinical thresholds. Personalized
 baseline scores are subtracted before clipping. This module provides registry
-support for completed single-arm repetitions; live API segmentation, capture,
-classifier routing and the heuristic-only fallback still need exercise support
-before it can be used through the app. Tests cover both arms, all five deviations,
+support for completed single-arm repetitions. The app's `arm_abduction` ID now
+resolves to this canonical analysis ID and uses the shared live API, capture and
+classifier routing. Standing calibration is required; seated prescriptions remain
+manual. Tests cover both arms, all five deviations,
 view exclusions, tracking failures, invariance, baselines, retries and accommodation.
 
 ### Adding further exercises

@@ -343,7 +343,7 @@ def create_app(settings=None, processor=None, engine=None):
             approved, _ = await run_in_threadpool(pipeline_baseline_sessions, db, patient.id, patient.participant_id)
             references = await run_in_threadpool(processor.live_inference.prepare, patient.participant_id,
                                                  payload["exercise_id"], payload.get("camera_view", "front"), approved)
-        return {**processor.analysis.settings(), "reference_reps_used": references}
+        return {**processor.analysis.settings(payload["exercise_id"]), "reference_reps_used": references}
 
     @app.post("/api/coaching")
     async def live_coaching(request: Request, patient=Depends(require_patient), db=Depends(get_db)):

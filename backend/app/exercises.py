@@ -40,7 +40,7 @@ def check(data, filename=None):
         return ["must be a JSON object"]
     problems = []
     missing = FIELDS - data.keys()
-    extra = data.keys() - FIELDS - {"$schema"}
+    extra = data.keys() - FIELDS - {"$schema", "catalog"}
     if missing:
         problems.append(f"missing {sorted(missing)}")
     if extra:
@@ -67,6 +67,8 @@ def check(data, filename=None):
         problems.append(f"positions must be a list of different values from {sorted(POSITIONS)}")
     if "loads" in data and not isinstance(data["loads"], bool):
         problems.append("loads must be true or false")
+    if "catalog" in data and not isinstance(data["catalog"], bool):
+        problems.append("catalog must be true or false")
     target = data.get("defaultTarget")
     if "defaultTarget" in data and kind in KINDS:
         key = KINDS[kind]
@@ -76,10 +78,14 @@ def check(data, filename=None):
             problems.append(f"defaultTarget must be {{\"{key}\": 1-{TARGET_MAX[key]}}} for kind {kind}")
     camera = data.get("camera")
     if camera is not None and "camera" in data:
-        if not (isinstance(camera, dict) and set(camera) == {"counter", "view"}
+        if not (isinstance(camera, dict) and {"counter", "view"} <= set(camera) <= {"counter", "view", "positions"}
                 and isinstance(camera["counter"], str) and ID.fullmatch(camera["counter"])
                 and camera["view"] in CAMERA_VIEWS):
             problems.append(f"camera must be null or {{counter, view}}, view one of {sorted(CAMERA_VIEWS)}")
+        elif "positions" in camera and not (isinstance(camera["positions"], list) and camera["positions"]
+                                             and all(p in POSITIONS for p in camera["positions"])
+                                             and len(set(camera["positions"])) == len(camera["positions"])):
+            problems.append("camera positions must be distinct supported positions")
     return problems
 
 

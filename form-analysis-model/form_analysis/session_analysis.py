@@ -5,12 +5,12 @@ from concurrent.futures import as_completed
 from copy import deepcopy
 from dataclasses import replace
 import logging
-import os
 import sys
 from pathlib import Path
 from typing import Protocol
 
 from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES
+from data_pipeline.adapters.frontend import analysis_payload
 
 from .artifacts import load_model
 from .arm_checks import arm_rule_applies, check_arm_position, reference_arm_status
@@ -80,11 +80,14 @@ class SessionAnalysis:
             self.heuristics = FeedbackEngine(Config.from_env(config))
         LOGGER.info("Feedback mode=%s fast_live_enabled=%s heuristic_only=%s", self.feedback_mode, self.fast_live_enabled, self.heuristic_only)
         self.exercise_models = {}
+        self.exercise_errors = {}
+        from .exercise_model import RECIPES
+        self.exercise_recipes = RECIPES
         if not self.heuristic_only:
             import joblib
-            from .exercise_model import ExerciseFormModel, RECIPES
-            for exercise_id, name in (("shoulder_abduction", "shoulder-abduction-v1"), ("side_leg_raise", "side-leg-abduction-v1")):
-                path = Path(os.environ.get(exercise_id.upper() + "_MODEL_PATH") or ROOT / "form-analysis-model" / "artifacts" / name / "model.joblib")
+            from .exercise_model import ExerciseFormModel
+            from .exercise_registry import model_paths
+            for exercise_id, path in model_paths().items():
                 try:
                     candidate = joblib.load(path)
                     if (not isinstance(candidate, ExerciseFormModel) or candidate.exercise_id != exercise_id
@@ -93,6 +96,7 @@ class SessionAnalysis:
                     self.exercise_models[exercise_id] = candidate
                 except Exception as error:
                     LOGGER.warning("%s model unavailable (%s)", exercise_id, type(error).__name__)
+                    self.exercise_errors[exercise_id] = "The model for this exercise is unavailable."
         if self.model is None and not self.heuristic_only:
             try:
                 self.model = load_model(model_path)
@@ -104,8 +108,8 @@ class SessionAnalysis:
                     "Form model unavailable. Configure the backend with a trained model.joblib artifact."
                 )
 
-    def settings(self) -> dict:
-        return {
+    def settings(self, exercise_id=None) -> dict:
+        result = {
             "status": "ready" if self.model is not None or self.heuristic_only else "unavailable",
             "model_input_version": getattr(self.model, "model_input_version", None),
             "untrained_features": list(getattr(self.model, "untrained_features", ())),
@@ -121,6 +125,15 @@ class SessionAnalysis:
             "exercise_models": {key: {"status": "ready", "input_version": value.input_version}
                                 for key, value in self.exercise_models.items()},
         }
+        if exercise_id is not None:
+            canonical = analysis_payload({"exercise_id": exercise_id})["exercise_id"]
+            model = self.model if canonical == "sit_to_stand" else self.exercise_models.get(canonical)
+            ready = model is not None or (self.heuristic_only and self.heuristics is not None and canonical in self.heuristics.exercises)
+            result.update(exercise_id=exercise_id, analysis_exercise_id=canonical,
+                          status="ready" if ready else "unavailable",
+                          model_input_version=getattr(model, "input_version", getattr(model, "model_input_version", None)),
+                          error=None if ready else self.exercise_errors.get(canonical, self.error))
+        return result
 
     def assess(
         self,
@@ -146,7 +159,7 @@ class SessionAnalysis:
         references = select_references(reference_rows, sources, summary["participant_id"], view, exercise_id)
         by_index = {row["rep_index"]: row for row in current}
         summary["form_analysis"] = {
-            **self.settings(),
+            **self.settings(exercise_id),
             "reference_reps_used": len(references),
             "joint_flag_threshold": threshold,
             "llm_enabled": llm and self.feedback_mode == "llm",
@@ -214,7 +227,7 @@ class SessionAnalysis:
                 "message": "This rep preceded completion of the movement reference set.",
             }
 
-        if row.get("exercise_id") in ("shoulder_abduction", "side_leg_raise"):
+        if row.get("exercise_id") in self.exercise_recipes:
             model = self.exercise_models.get(row["exercise_id"])
             if model is None:
                 return {"status": "unavailable", "message": "The model for this exercise is unavailable."}
@@ -288,6 +301,7 @@ class SessionAnalysis:
     def attach_heuristic_feedback(self, summary: dict, payload: dict, *, baseline=None) -> None:
         """Evaluate completed, segmented reps only; never retain raw poses in the summary."""
         if self.heuristics is not None:
+            payload = analysis_payload(payload)
             if "form_analysis" in summary:
                 summary["form_analysis"].update(heuristic_baseline=baseline,
                     heuristic_baseline_reps=(baseline or {}).get("rep_count", 0))

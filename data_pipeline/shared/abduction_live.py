@@ -29,7 +29,7 @@ def _points(frame, joints):
     return p if all(j in p and np.isfinite(p[j]).all() for j in joints) else None
 
 
-def segment_abductions(frames, exercise_id, calibration_frames=None):
+def segment_abductions(frames, exercise_id, calibration_frames=None, side=None):
     """Rest -> excursion -> rest with dwell, no counting across tracking gaps."""
     joints = ARM_JOINTS if exercise_id == "shoulder_abduction" else LEG_JOINTS
     limbs = ((11, 13), (12, 14)) if exercise_id == "shoulder_abduction" else ((23, 25), (24, 26))
@@ -49,7 +49,7 @@ def segment_abductions(frames, exercise_id, calibration_frames=None):
             if not valid:
                 continue
         previous = t
-        excursion = max(angles)
+        excursion = angles[0] if side == "left" else angles[1] if side == "right" else max(angles)
         if not active:
             if excursion <= REST_DEG:
                 if anchor is None:
@@ -76,9 +76,9 @@ def segment_abductions(frames, exercise_id, calibration_frames=None):
     return segments
 
 
-def segment_exercise(frames, exercise_id, *, standing_deg=155., calibration_frames=None):
+def segment_exercise(frames, exercise_id, *, standing_deg=155., calibration_frames=None, side=None):
     if exercise_id in EXERCISES:
-        return segment_abductions(frames, exercise_id, calibration_frames)
+        return segment_abductions(frames, exercise_id, calibration_frames, side)
     from .segmentation import segment_frames
     return segment_frames(frames, standing_deg=standing_deg, include_partial=True)
 

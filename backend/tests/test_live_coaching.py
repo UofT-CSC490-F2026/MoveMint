@@ -34,9 +34,11 @@ def coaching_api(monkeypatch):
     return app, TestClient(app), processor, fake_db, user
 
 
-def test_stream_is_authenticated_scoped_and_does_not_save_partial_sets(coaching_api):
+@pytest.mark.parametrize("exercise", ["sit_to_stand", "arm_abduction", "side_leg_raise"])
+def test_stream_is_authenticated_scoped_and_does_not_save_partial_sets(coaching_api, exercise):
     app, client, processor, db, user = coaching_api
-    response = client.post("/api/coaching", content=gzip.compress(json.dumps(session_payload()).encode()),
+    payload = {**session_payload(), "exercise_id": exercise}
+    response = client.post("/api/coaching", content=gzip.compress(json.dumps(payload).encode()),
                            headers={"Content-Encoding": "gzip"})
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/x-ndjson")
@@ -47,7 +49,7 @@ def test_stream_is_authenticated_scoped_and_does_not_save_partial_sets(coaching_
     assert options == {"history_sessions": ["approved"], "reference_sessions": ["approved"]}
     db.add.assert_not_called()
     db.commit.assert_not_called()
-    main.require_baseline.assert_called_once_with(db, user.id, "sit_to_stand")
+    main.require_baseline.assert_called_once_with(db, user.id, exercise)
     app.dependency_overrides.pop(get_current_user)
     assert client.post("/api/coaching", json=session_payload()).status_code == 401
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { cameraInstruction } from "../../data/exercises.js";
 import Button from "../Button.jsx";
 import { useFullScreenLayout } from "../AppShell.jsx";
 import ReadAloudButton from "./ReadAloudButton.jsx";
@@ -94,7 +95,7 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
             {exercise.name} · {stepLabel}
           </p>
         </header>
-        <ReadAloudButton text={EXPLAIN_TEXT} />
+        <ReadAloudButton text={[EXPLAIN_TEXT, cameraInstruction(exercise)].join(" ")} />
       </div>
 
       <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
@@ -118,6 +119,7 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
           <SetupPicture className="mx-auto max-h-56 w-full" />
           <figcaption className="mt-3 text-body text-ink-soft [text-wrap:pretty]">
             Put the laptop on a table. Stand 2 to 3 big steps back (about 2 metres), with your chair beside you.
+            {" "}{cameraInstruction(exercise)}
           </figcaption>
           <p className="mt-3 text-body [text-wrap:pretty]">{SETTINGS_LINE}</p>
         </figure>
@@ -398,6 +400,18 @@ const PROBLEMS = {
   model: {
     title: "Body tracking did not load",
     steps: ["Check that your internet is on.", "Press “Try again”."],
+  },
+  graphics: {
+    title: "Body tracking is unavailable in this browser",
+    steps: ["Open your browser settings and turn on graphics acceleration.",
+      "Close and reopen the browser, then try again.",
+      "If it still does not work, try Chrome or Edge, or use tap-to-count."],
+  },
+  tracking: {
+    title: "Body tracking stopped",
+    steps: ["Press “Try again” to restart body tracking.",
+      "If it stops again, turn on graphics acceleration in your browser settings and restart the browser.",
+      "You can also use tap-to-count."],
   },
   unsupported: {
     title: "This browser cannot use the camera",

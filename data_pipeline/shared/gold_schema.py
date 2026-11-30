@@ -16,7 +16,8 @@ _SCHEMA_METADATA = {b"gold_schema_version": GOLD_SCHEMA_VERSION.encode("utf-8")}
 
 # Old silver v2 files used a hyphenated spelling; v3 adapters write sit_to_stand.
 EXERCISE_ALIASES = {"sit-to-stand": "sit_to_stand", "sit_to_stand": "sit_to_stand",
-                    "shoulder_abduction": "shoulder_abduction", "side_leg_raise": "side_leg_raise"}
+                    "shoulder_abduction": "shoulder_abduction", "arm_abduction": "shoulder_abduction",
+                    "side_leg_raise": "side_leg_raise"}
 
 SPLIT_ROLES = frozenset({"train_pool", "test"})
 EVAL_ROLES = frozenset({"cv_validation", "test"})

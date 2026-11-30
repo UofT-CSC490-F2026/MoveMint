@@ -109,14 +109,15 @@ def recording_rows(recording, frames, source, metadata, gold_run_id):
     calibration = calibrate(frames, window.get("start_ms"), window.get("end_ms"))
     ok = calibration["calibration_status"] == "ok"
     rotated = apply_rotation(frames, calibration["rotation"])
+    standing = [f for f in rotated if window and window["start_ms"] <= f["timestamp_ms"] < window["end_ms"]]
     if window:
         rotated = [frame for frame in rotated
                    if not window["start_ms"] <= frame["timestamp_ms"] < window["end_ms"]]
-    segments = segment_exercise(rotated, recording["exercise_id"], standing_deg=standing_threshold(
-        calibration["knee_stand_ref_deg"] if ok else None))
     exercise_id = EXERCISE_ALIASES.get(recording["exercise_id"])
     if exercise_id is None:
         raise ValueError(f"{recording['recording_id']}: unknown exercise_id {recording['exercise_id']!r}")
+    segments = segment_exercise(rotated, exercise_id, standing_deg=standing_threshold(
+        calibration["knee_stand_ref_deg"] if ok else None), calibration_frames=standing, side=source.get("side"))
     pose_model_version = f"{metadata['pose_model_version']}|silver_v{metadata['schema_version']}"
     aspect = aspect_ratio(source.get("client"))
     rows = []

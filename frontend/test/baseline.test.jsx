@@ -8,6 +8,12 @@ import { describe, expect, it, vi } from "vitest";
 
 const RUTH = "00000000-0000-4000-8000-000000000016";
 const T = { timeout: 5000 };
+vi.mock("../src/data/exercises.js", async (importOriginal) => {
+  const original = await importOriginal();
+  const EXERCISES = { ...original.EXERCISES, balance_hold: { id: "balance_hold", name: "Balance hold", kind: "hold",
+    sides: "each", perSide: true, camera: null, tracking: "manual", defaultTarget: { seconds: 10 } } };
+  return { ...original, EXERCISES, getExercise: (id) => EXERCISES[id] ?? null };
+});
 
 const camera = { start: vi.fn(), stop: vi.fn(), status: "idle" };
 vi.mock("../src/lib/useCamera.js", () => ({ useCamera: () => camera }));
@@ -44,23 +50,17 @@ const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
 const section = () => screen.getByRole("region", { name: "First session in clinic" });
 
 describe("first session in clinic", () => {
-  it("shows what's locked, and marks an exercise as done together", async () => {
-    const user = userEvent.setup();
+  it("offers camera baseline recordings for each locked exercise", async () => {
     await start(`/clinician/patients/${RUTH}`);
     await h1("Ruth");
     expect(screen.getAllByText("Needs first session").length).toBeGreaterThan(0);
     expect(section()).toHaveTextContent("Ruth can’t do 3 exercises at home until you’ve introduced them in clinic.");
     const rows = within(section()).getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector("p").textContent)).toEqual(["Arm raises to the side", "Sit to stand", "Side leg raises"]);
-    // Camera exercises are recorded; the others are done together.
-    expect(within(rows[1]).getByRole("link", { name: "Record baseline" })).toHaveAttribute(
-      "href", `/clinician/patients/${RUTH}/baseline/sit_to_stand`);
-    await user.click(within(rows[0]).getByRole("button", { name: "Mark as done together" }));
-    await user.type(within(rows[0]).getByLabelText("Note (optional)"), "Holds the counter");
-    await user.click(within(rows[0]).getByRole("button", { name: "Yes, done together in clinic" }));
-    expect(await within(rows[0]).findByText(/Done together in clinic/, {}, T)).toBeInTheDocument();
-    expect(within(rows[0]).getByText("“Holds the counter”")).toBeInTheDocument();
-    expect(section()).toHaveTextContent("can’t do 2 exercises");
+    for (const [index, exercise] of ["arm_abduction", "sit_to_stand", "side_leg_raise"].entries()) {
+      expect(within(rows[index]).getByRole("link", { name: "Record baseline" })).toHaveAttribute(
+        "href", `/clinician/patients/${RUTH}/baseline/${exercise}`);
+    }
   });
 
   it("patients already exercising before baselines show as introduced", async () => {
@@ -70,6 +70,7 @@ describe("first session in clinic", () => {
     expect(section()).toHaveTextContent("Already doing it before first sessions were recorded");
     const links = within(section()).getAllByRole("link", { name: "Record a new baseline" });
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/clinician/patients/00000000-0000-4000-8000-000000000012/baseline/arm_abduction",
       "/clinician/patients/00000000-0000-4000-8000-000000000012/baseline/sit_to_stand",
       "/clinician/patients/00000000-0000-4000-8000-000000000012/baseline/side_leg_raise",
     ]);
@@ -134,7 +135,7 @@ describe("recording a baseline", () => {
   });
 
   it("an exercise the camera can't count can't be recorded", async () => {
-    await start(`/clinician/patients/${RUTH}/baseline/arm_abduction`);
+    await start(`/clinician/patients/${RUTH}/baseline/balance_hold`);
     expect(await h1("The camera can’t record this exercise")).toBeInTheDocument();
   });
 });

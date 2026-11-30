@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 from unittest.mock import Mock
+import pytest
 
 from fastapi.testclient import TestClient
 
@@ -11,7 +12,8 @@ from backend.app.deps import get_current_user, get_db
 from backend.app.sessions import SessionProcessor
 
 
-def test_preparation_warms_only_approved_references_for_authenticated_patient(monkeypatch):
+@pytest.mark.parametrize("exercise,view", [("sit_to_stand", "front"), ("arm_abduction", "oblique"), ("side_leg_raise", "oblique")])
+def test_preparation_warms_only_approved_references_for_authenticated_patient(monkeypatch, exercise, view):
     processor = Mock(spec=SessionProcessor)
     processor.analysis = Mock(fast_live_enabled=True)
     processor.analysis.settings.return_value = {"status": "ready", "fast_live_enabled": True}
@@ -26,10 +28,11 @@ def test_preparation_warms_only_approved_references_for_authenticated_patient(mo
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_db] = lambda: db
     client = TestClient(app)
-    response = client.post("/api/coaching/prepare", json={"exercise_id": "sit_to_stand", "participant_id": "other"})
+    response = client.post("/api/coaching/prepare", json={"exercise_id": exercise, "camera_view": view, "participant_id": "other"})
     assert response.status_code == 200
     assert response.json()["reference_reps_used"] == 3
-    processor.live_inference.prepare.assert_called_once_with("own", "sit_to_stand", "front", ["approved"])
+    processor.live_inference.prepare.assert_called_once_with("own", exercise, view, ["approved"])
+    processor.analysis.settings.assert_called_once_with(exercise)
     db.add.assert_not_called()
     db.commit.assert_not_called()
     app.dependency_overrides.pop(get_current_user)

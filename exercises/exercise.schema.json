@@ -8,6 +8,7 @@
   "required": ["id", "name", "bodyArea", "kind", "sides", "positions", "loads", "defaultTarget", "instructions", "camera"],
   "properties": {
     "$schema": { "type": "string" },
+    "catalog": { "type": "boolean", "description": "False hides a compatibility ID from new plan choices; existing plans still work." },
     "id": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$", "description": "Stable id, snake_case. Never rename: plans and results keep it." },
     "name": { "type": "string", "minLength": 1, "maxLength": 60, "description": "What patients and clinicians see, e.g. \"Arm raises\"." },
     "bodyArea": { "enum": ["upper", "lower"] },
@@ -39,6 +40,7 @@
           "required": ["counter", "view"],
           "properties": {
             "counter": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },
+            "positions": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "enum": ["seated", "standing", "standing_with_support"] } },
             "view": { "enum": ["front", "side", "oblique"], "description": "Where the camera should be, relative to the person." }
           }
         }

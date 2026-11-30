@@ -1,0 +1,4 @@
+{
+  "shoulder_abduction": "artifacts/rehab24-shoulder-abduction-cloud-s2/model.joblib",
+  "side_leg_raise": "artifacts/rehab24-side-leg-abduction-cloud-s2/model.joblib"
+}
