@@ -256,6 +256,10 @@ class LauncherTests(unittest.TestCase):
                             sources=["kinecal"], recipe=RECIPE, settings=dict)
         with self.assertRaisesRegex(ValueError, "Sources"):
             self.run_chain(StepFunctions(), sources=[], silver_runs=[])
+        sfn = StepFunctions()
+        with self.assertRaisesRegex(ValueError, "sit_to_stand only.*exercise_run"):
+            self.run_chain(sfn, exercise_id="shoulder_abduction")
+        self.assertFalse([key for _, key in self.s3.objects if key.startswith("uploads/")])
         self.s3.accept("sts-kinecal", "clinical")
         with self.assertRaisesRegex(ValueError, "accepted clinical run"):
             self.run_chain(StepFunctions())

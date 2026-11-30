@@ -233,7 +233,8 @@ def check_baseline_option(parser, args):
 def add_recipe_options(parser):
     """Training options; defaults come from form_analysis.training.DEFAULT_RECIPE (the app's model)."""
     parser.add_argument("--exercise", help="Training: exercise to train (default sit_to_stand; shoulder_abduction "
-                                           "trains the per-exercise model on an exercise_gold --gold-run)")
+                                           "trains the per-exercise model on an exercise_gold --gold-run). "
+                                           "The run chain is sit_to_stand only; use infra.scripts.exercise_run --train")
     parser.add_argument("--train-sources", nargs="+", metavar="DATASET",
                         help="Training: datasets to fit (default ui_prmd kinecal)")
     parser.add_argument("--selection-source", help="Training: dataset whose CV score selects the model (default ui_prmd)")
