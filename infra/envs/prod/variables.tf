@@ -48,3 +48,9 @@ variable "app_teardown" {
   type        = bool
   default     = false
 }
+
+variable "ci_plan_repository" {
+  description = "GitHub owner/name whose prod-plan environment may use the read-only plan role (ci.tf); null removes it."
+  type        = string
+  default     = "UofT-CSC490-F2026/MoveMint"
+}

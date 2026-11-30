@@ -415,15 +415,23 @@ class PrepareStepTests(unittest.TestCase):
             run_requests.seed(self.s3, STORAGE, "uploads/x", {"a.txt": source}, provenance)
 
     def test_seed_provenance_names_the_commit_and_refuses_uncommitted_copies(self):
-        files = workflow.prepare_clinical_inputs()
-        record = workflow.seed_provenance("clinical", files)
-        self.assertRegex(record["git_commit"], r"^[0-9a-f]{40}$")
-        self.assertIn("PMC5773117", record["source_url"])
-        def git(command, **options):  # every file tracked, one with an uncommitted change
-            return SimpleNamespace(stdout="\0".join(map(str, files.values())) if command[1] == "ls-files"
-                                   else " M changed.txt\n")
+        # Stand-ins for the tracked UI-PRMD copy (the data lives in S3 now, not in the repository); git is faked.
+        root = workflow.PROJECT_ROOT / "data/sample-raw-data/UI-PRMD/Segmented"
+        files = {"Kinect/Positions/m05_s01_e01_positions.txt": root / "Positions/m05_s01_e01_positions.txt",
+                 "Kinect/Angles/m05_s01_e01_angles.txt": root / "Angles/m05_s01_e01_angles.txt"}
+        commit = "a" * 40
 
-        with patch("subprocess.run", side_effect=git):
+        def git(status):
+            def run(command, **options):
+                outputs = {"ls-files": "\0".join(map(str, files.values())), "status": status, "log": commit + "\n"}
+                return SimpleNamespace(stdout=outputs[command[1]])
+            return run
+
+        with patch("subprocess.run", side_effect=git("")):
+            record = workflow.seed_provenance("clinical", files)
+        self.assertEqual((record["git_commit"], record["copied_from"]), (commit, "repository"))
+        self.assertIn("PMC5773117", record["source_url"])
+        with patch("subprocess.run", side_effect=git(" M changed.txt\n")):
             with self.assertRaisesRegex(ValueError, "uncommitted"):
                 workflow.seed_provenance("clinical", files)
 

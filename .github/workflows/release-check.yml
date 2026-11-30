@@ -1,0 +1,113 @@
+name: Release check
+
+# Every release step except the ones that change AWS (push, apply, deploy, upload), so a PR is known to
+# release cleanly before it merges. Nothing here can overwrite prod: the API image is built and
+# smoke-tested but not pushed, the frontend is built but not uploaded, and the plan is read-only.
+#   - api-image, frontend-build: in the merge queue and on "Run workflow"; skipped at once on the PR itself.
+#   - plan: only on "Run workflow", in the prod-plan environment (a reviewer approves each run), and only
+#     once the repository variable AWS_PLAN_ROLE_ARN is set (infra/envs/prod/ci.tf, DEPLOYMENT.md).
+# The repository is public, so its logs are too: the plan prints only resource addresses and actions, and
+# the SES addresses are masked.
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-image:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04-arm  # the demo host is arm64 (t4g): build natively
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and smoke-test (not pushed)
+        run: |
+          # The sit-to-stand model of the pinned release; the others come from exercise_models.json.
+          model=$(grep -o 'sit_to_stand=[^,)]*' infra/envs/prod/api.auto.tfvars | cut -d= -f2)
+          python -m infra.scripts.publish_api_image --model "$model" --skip-push \
+            --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines
+
+  frontend-build:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Production build (not uploaded)
+        env:  # as DEPLOYMENT.md's frontend release; the client id is public (it is in the served bundle)
+          VITE_USE_MOCKS: 'false'
+          VITE_COGNITO_REGION: us-east-2
+          VITE_COGNITO_CLIENT_ID: ${{ vars.COGNITO_CLIENT_ID || '7c2ogc2g8098ho2m9c4bqhe26i' }}
+        run: npm run build
+      - name: The bundle uses the real API and has no dev token
+        run: |
+          grep -q 'VITE_USE_MOCKS:`false`' dist/assets/index-*.js
+          ! grep -q 'VITE_DEV_TOKEN:`' dist/assets/index-*.js
+
+  plan:
+    if: github.event_name == 'workflow_dispatch' && vars.AWS_PLAN_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: prod-plan
+    permissions:
+      contents: read
+      id-token: write  # OIDC sign-in to the read-only role
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.0
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: us-east-2
+      - name: SES addresses (the git-ignored app.local.auto.tfvars)
+        env:
+          APP_SES_EMAILS: ${{ secrets.APP_SES_EMAILS }}  # a JSON list, sender first, as in app.local.auto.tfvars
+        run: |
+          test -n "$APP_SES_EMAILS" || { echo "Set the APP_SES_EMAILS secret"; exit 1; }
+          for email in $(echo "$APP_SES_EMAILS" | jq -r '.[]'); do echo "::add-mask::$email"; done
+          echo "app_ses_emails = $APP_SES_EMAILS" > infra/envs/prod/app.local.auto.tfvars
+      - run: python -m infra.scripts.build_cognito_sender
+      - run: terraform -chdir=infra/envs/prod init -input=false -no-color -backend-config=backend.hcl > /dev/null
+      - name: Plan (read-only, no lock)
+        run: |
+          terraform -chdir=infra/envs/prod plan -lock=false -input=false -no-color -out=ci.tfplan > plan.txt \
+            || { tail -40 plan.txt; exit 1; }
+          grep -E '^(Plan:|No changes)' plan.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          terraform -chdir=infra/envs/prod show -json ci.tfplan \
+            | jq -r '.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"])
+                     | "\(.change.actions | join("+"))  \(.address)"' | tee changes.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          if grep -Eq '^[a-z+]*delete' changes.txt; then  # delete, delete+create or create+delete (replace)
+            echo "The plan deletes or replaces something: read it on a machine before anyone applies." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

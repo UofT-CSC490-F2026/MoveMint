@@ -1,19 +1,14 @@
 name: App tests
 
-# Backend (pytest on Postgres) and frontend (vitest). Runs when a PR is opened, reopened or marked
-# ready, not on every push to it. To rerun after new pushes: "Run workflow" on the Actions tab, or
-# close and reopen the PR.
+# Backend (pytest on Postgres) and frontend (vitest). Never on a push. They run:
+#   - when a PR enters the merge queue ("Merge when ready"): on the PR merged with the latest main, so only a
+#     PR without conflicts gets there, and it merges only if these pass;
+#   - on "Run workflow" (Actions tab, any branch), to check a branch before asking for a merge.
+# On the PR itself the jobs are skipped at once: a skipped job counts as passed for the required checks, so
+# the PR can enter the queue without a run.
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review]
-    paths:
-      - 'backend/**'
-      - 'frontend/**'
-      - 'data_pipeline/**'
-      - 'form-analysis-model/**'
-      - 'form-analysis-heuristic/**'
-      - 'exercises/**'
-      - '.github/workflows/tests.yml'
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -25,6 +20,7 @@ concurrency:
 
 jobs:
   backend:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -54,6 +50,7 @@ jobs:
       - run: pytest backend -q
 
   frontend:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:

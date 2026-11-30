@@ -70,3 +70,8 @@ output "app" {
     database_endpoint = module.app[0].database_endpoint
   }, null)
 }
+
+output "ci_plan_role_arn" {
+  description = "The read-only plan role (ci.tf); set it as the repository variable AWS_PLAN_ROLE_ARN."
+  value       = var.ci_plan_repository == null ? null : aws_iam_role.ci_plan[0].arn
+}
