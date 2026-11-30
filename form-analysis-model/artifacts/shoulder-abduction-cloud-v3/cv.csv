@@ -1,0 +1,15 @@
+participant_id,cv_fold,real_correct,false_alarms,real_incorrect,caught
+rehab24:1,0,7,0,0,0
+rehab24:2,1,2,0,0,0
+rehab24:4,2,3,0,0,0
+rehab24:7,4,2,0,0,0
+rehab24:8,5,3,1,0,0
+rehab24:9,6,3,1,0,0
+ui-prmd:s01,7,7,1,10,7
+ui-prmd:s04,8,7,0,10,9
+ui-prmd:s05,9,7,0,10,9
+ui-prmd:s06,10,7,1,10,10
+ui-prmd:s07,11,7,0,10,10
+ui-prmd:s08,12,7,0,10,10
+ui-prmd:s09,13,7,0,10,10
+ui-prmd:s10,14,7,0,10,10

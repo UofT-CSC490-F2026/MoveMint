@@ -1,0 +1,29 @@
+{
+  "run_id": "train-shoulder-abduction-006",
+  "success_record": {
+    "run_id": "train-shoulder-abduction-006",
+    "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/train-shoulder-abduction-006/SUCCESS.json",
+    "version_id": "FMt2JBWTerm307NO8emFWkE7y77mjg0m",
+    "sha256": "61020526fb09989e3bb89d9ed59ba24999249bd7e6492d961b14f1636d22e4e0",
+    "size": 3703
+  },
+  "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:764cab1331841fb6a928f59b9cd9ffbe6d6d960b017a0e452e739f816c0f04f5",
+  "gold_run_id": "exercise-gold-shoulder-abduction-s3",
+  "baseline_run": null,
+  "gate": {
+    "checks": [],
+    "passed": true,
+    "reasons": [
+      "no baseline: first model"
+    ]
+  },
+  "selected_model": "logistic",
+  "files": {
+    "cv.csv": "8e8017825947998ef80a474f63c3ed607ff2e207f2ba0e425d7b467c3db8a221",
+    "example-input.json": "af950884fa3d11aa31cd3a1377d3178b54cd524982c33a4a10f202bff81f435a",
+    "model.joblib": "d2bd411c6981c50bd115588507d3977cd1a0465130fad388ff253c34a3c68cca",
+    "report.json": "f87fa4045ef4993b7c898caa7724b7d546fd81e67c7106ad9dbe63f4981fb3bd",
+    "report.md": "a75fa2d0f388f02335b3e6f755cacc12314968e0e04a56a6b731e6abedf95516",
+    "test.csv": "65c6694fe313bd43b512fe62b3f0f07daeb39c58e0c151f5f937f809129c3a31"
+  }
+}
