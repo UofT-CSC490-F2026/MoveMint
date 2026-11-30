@@ -78,3 +78,6 @@ Thumbs.db
 
 # Model copied in for an API image build (infra/scripts/publish_api_image.py)
 infra/containers/api/build/
+
+# Cognito email sender build (infra/modules/app/auth.tf)
+infra/modules/app/.build/

@@ -38,6 +38,8 @@ class Settings:
     # aws = SES email from notify_from_email and SNS texts. Off by default, so nothing is sent by accident.
     notify_mode: str = "off"
     notify_from_email: str | None = None
+    # Demo only: send mail for name+tag@x to name@x, so test accounts reuse SES-verified inboxes.
+    email_strip_plus: bool = False
     # The app's public address (https://..., no trailing slash), for the link in emailed invites.
     # Unset: http://localhost:5173 (the Vite dev server), except that NOTIFY_MODE=aws refuses to send.
     app_url: str | None = None
@@ -85,6 +87,7 @@ class Settings:
             origin_secret=env.get("ORIGIN_SECRET") or None,
             notify_mode=notify_mode,
             notify_from_email=env.get("NOTIFY_FROM_EMAIL") or None,
+            email_strip_plus=(env.get("EMAIL_STRIP_PLUS") or "").strip().lower() == "true",
             app_url=(env.get("APP_URL") or "").strip().rstrip("/") or None,
             speech_mode=speech_mode,
             speech_voice=(env.get("SPEECH_VOICE") or "").strip() or "Joanna",

@@ -59,10 +59,11 @@ class AwsSender:
 
     mode = "aws"
 
-    def __init__(self, from_email, *, ses=None, sns=None):
+    def __init__(self, from_email, *, ses=None, sns=None, strip_plus=False):
         if not from_email:
             raise ValueError("NOTIFY_MODE=aws needs NOTIFY_FROM_EMAIL (a verified SES sender)")
         self.from_email = from_email
+        self.strip_plus = strip_plus
         self._ses, self._sns = ses, sns
 
     def _client(self, name):
@@ -79,8 +80,9 @@ class AwsSender:
                 html = getattr(alert, "html", None)  # invites have one (a large Start button); alerts don't
                 if html:
                     body["Html"] = {"Data": html, "Charset": "UTF-8"}
+                to = without_plus(alert.destination) if self.strip_plus else alert.destination
                 self._ses.send_email(
-                    Source=self.from_email, Destination={"ToAddresses": [alert.destination]},
+                    Source=self.from_email, Destination={"ToAddresses": [to]},
                     Message={"Subject": {"Data": alert.subject or "MoveMint", "Charset": "UTF-8"}, "Body": body})
             else:
                 self._sns = self._sns or self._client("sns")
@@ -91,9 +93,15 @@ class AwsSender:
         return "sent"
 
 
+def without_plus(email):
+    """name+demo@x -> name@x. Demo only (EMAIL_STRIP_PLUS): test accounts share one verified inbox."""
+    local, at, domain = email.partition("@")
+    return local.split("+", 1)[0] + at + domain if at else email
+
+
 def make_sender(settings):
     if settings.notify_mode == "aws":
-        return AwsSender(settings.notify_from_email)
+        return AwsSender(settings.notify_from_email, strip_plus=settings.email_strip_plus)
     if settings.notify_mode == "log":
         return LogSender()
     return OffSender()

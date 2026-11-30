@@ -136,7 +136,8 @@ First release:
 2. Publish the API image (arm64 build, smoke test, push, digest pinned in `api.auto.tfvars`):
    `python -m infra.scripts.publish_api_image --model form-analysis-model/artifacts/<name>/model.joblib`.
    Without the foundation's local state, add `--repository <account>.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`.
-3. `terraform -chdir=infra/envs/prod plan -out=app.tfplan`, then apply. **Click the SES verification email
+3. `python -m infra.scripts.build_cognito_sender` (packages the Lambda that sends Cognito's code emails), then
+   `terraform -chdir=infra/envs/prod plan -out=app.tfplan`, then apply. **Click the SES verification email
    for the sender before applying**: Cognito won't create the user pool until the sender is verified.
 4. Check `curl -s "$(terraform -chdir=infra/envs/prod output -json app | jq -r .url)/api/health"` → `{"ok": true}`.
 5. Frontend: write git-ignored `frontend/.env.production.local` with `VITE_USE_MOCKS=false`,
@@ -147,6 +148,8 @@ First release:
    `sudo docker exec movemint-api python -m backend.app.migrate create-clinic '{"name":"...","headFirstName":"...","headEmail":"<verified>"}'`.
    The head accepts from the emailed link; then, optionally, fictional patients with two weeks of results:
    `... migrate seed-demo '{"clinicId":"<id from list-clinics>"}'`. Heads invite clinicians in the app.
+   Test accounts: the app sends mail for `name+tag@x` to `name@x` (`EMAIL_STRIP_PLUS`), so one verified inbox
+   can hold many accounts. This covers Cognito's code emails too (the `cognito_sender` Lambda).
 
 Redeploy (new code or model): steps 2–3 (the plan changes only the `IMAGE` setting), then
 `python -m infra.scripts.deploy_api`, which runs the host script through SSM and checks health. Roll back

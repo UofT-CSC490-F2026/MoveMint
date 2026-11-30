@@ -39,12 +39,29 @@ mock_provider "aws" {
   mock_resource "aws_sesv2_email_identity" {
     defaults = { arn = "arn:aws:ses:us-east-2:123456789012:identity/sender@example.com" }
   }
+  mock_resource "aws_lambda_function" {
+    defaults = { arn = "arn:aws:lambda:us-east-2:123456789012:function:movemint-prod-cognito-sender" }
+  }
+  mock_resource "aws_cognito_user_pool" {
+    defaults = { arn = "arn:aws:cognito-idp:us-east-2:123456789012:userpool/us-east-2_abc" }
+  }
+  mock_resource "aws_kms_key" {
+    defaults = { arn = "arn:aws:kms:us-east-2:123456789012:key/00000000-0000-0000-0000-000000000000" }
+  }
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
   mock_resource "aws_s3_bucket" {
     defaults = { arn = "arn:aws:s3:::movemint-prod-site-1", bucket = "movemint-prod-site-1" }
   }
 }
 
 mock_provider "random" {}
+
+override_data {
+  target = data.archive_file.cognito_sender
+  values = { output_path = "cognito_sender.zip", output_base64sha256 = "AAAA" }
+}
 
 variables {
   environment          = "prod"

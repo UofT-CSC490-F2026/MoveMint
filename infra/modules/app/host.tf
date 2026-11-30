@@ -38,6 +38,7 @@ locals {
     COGNITO_APP_CLIENT_ID = aws_cognito_user_pool_client.web.id
     NOTIFY_MODE           = "aws"
     NOTIFY_FROM_EMAIL     = var.ses_emails[0]
+    EMAIL_STRIP_PLUS      = "true" # demo: name+tag@x is delivered to verified name@x
     APP_URL               = local.app_url
     SPEECH_MODE           = "off"
     FRONTEND_CONFIG       = "none"

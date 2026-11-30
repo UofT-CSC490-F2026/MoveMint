@@ -12,6 +12,7 @@ import argparse
 import json
 import subprocess
 import time
+import ssl
 import urllib.request
 
 from .s3_runtime import command_json
@@ -39,6 +40,15 @@ def pinned_image():
         if line.startswith("api_image"):
             return line.split("=", 1)[1].strip().strip('"')
     raise SystemExit("No api_image in infra/envs/prod/api.auto.tfvars: run publish_api_image first.")
+
+
+def https_context():
+    """python.org's macOS Python has no CA certificates of its own; use certifi's when installed."""
+    try:
+        import certifi
+    except ImportError:
+        return ssl.create_default_context()
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 def main(argv=None):
@@ -82,7 +92,7 @@ def main(argv=None):
     else:
         raise SystemExit(f"Deploy still running after 5 minutes (SSM command {command_id}).")
 
-    with urllib.request.urlopen(f"{app['url']}/api/health", timeout=15) as response:
+    with urllib.request.urlopen(f"{app['url']}/api/health", timeout=15, context=https_context()) as response:
         print(f"Deployed {live.split('@')[1][:19]}; health {response.status} {response.read().decode().strip()}")
 
 
