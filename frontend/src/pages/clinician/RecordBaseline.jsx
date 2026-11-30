@@ -111,6 +111,7 @@ export default function RecordBaseline() {
           key={attempt}
           exercise={exercise}
           target={{ reps: NEEDED }}
+          side={exercise.perSide ? "left" : null}
           stepLabel={`${firstName}’s baseline: ${NEEDED} good ones`}
           camera={camera}
           leaveLabel="Go back"
@@ -200,7 +201,7 @@ function Intro({ firstName, exercise, back, stopped, onStart }) {
           The screen guides them: it finds them, counts in from 5, checks they’re standing still for 3 seconds, then counts.
         </li>
         <li>
-          Ask for {NEEDED} of their best sit-to-stands, the way you want them done at home. You’ll see each rep before
+          Ask for {NEEDED} of their best {exercise.name.toLowerCase()}{exercise.perSide ? ` using their left ${exercise.bodyArea === "upper" ? "arm" : "leg"}` : ""}, the way you want them done at home. You’ll see each rep before
           you approve it.
         </li>
       </ol>

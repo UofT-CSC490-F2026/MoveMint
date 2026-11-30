@@ -75,3 +75,5 @@ wandb/
 # OS / editor clutter
 .DS_Store
 Thumbs.db
+# rewritten on every local app run
+data/frontend/gold/LATEST

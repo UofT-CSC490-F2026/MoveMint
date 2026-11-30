@@ -196,3 +196,51 @@ def test_tolerances_and_response_registry():
     for changes in ({"knee_scale_deg": 0}, {"minimum_axis_alignment": 2}, {"minimum_abduction_deg": float("nan")}):
         with pytest.raises(ValueError):
             Tolerances(**changes)
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_low_twenty_five_degree_lift_fails_but_thirty_five_degree_lift_passes(side):
+    engine = FeedbackEngine(choose=lambda options: options[0])
+    low = engine.evaluate(payload(cycle(peak=25, side=side)), rep())
+    assert low["selected"] == "too_low"
+    assert low["scores"]["too_low"] > .35
+    good = engine.evaluate({**payload(cycle(peak=35, side=side)), "session_id": "higher"}, rep())
+    assert good["selected"] is None
+
+
+def test_repeating_low_lifts_does_not_automatically_waive_the_height_requirement():
+    engine = FeedbackEngine()
+    p = payload(cycle(peak=20))
+    for index in range(9):
+        feedback = engine.evaluate(p, rep(index))
+        assert feedback["selected"] == "too_low"
+        assert not feedback["accepted_with_accommodation"]
+        assert "accommodation_starts_next_rep" not in feedback
+
+
+def test_height_review_blocks_a_classifier_pass_and_is_stable_on_repeated_snapshots(monkeypatch):
+    sys.path.insert(0, str(ROOT / "form-analysis-model"))
+    from form_analysis.session_analysis import SessionAnalysis
+    monkeypatch.setenv("FORM_HEURISTIC_ONLY", "true")
+    monkeypatch.setenv("FORM_FAST_LIVE_ENABLED", "true")
+    analysis = SessionAnalysis(feedback_mode="heuristic")
+    try:
+        low = rep(correct=True)
+        low["assessment"].update(assessment_basis="exercise_classifier", needs_review=False, probability_correct=.99)
+        summary = {"reps": [low]}
+        p = payload(cycle(peak=25))
+        analysis.attach_heuristic_feedback(summary, p)
+        a = low["assessment"]
+        assert a["classifier_predicted_correct"] is True
+        assert a["predicted_correct"] is False
+        assert a["needs_review"] is True
+        assert a["height_review_status"] == "failed"
+        assert a["heuristic_feedback"]["selected"] == "too_low"
+        result = dict(a)
+        analysis.attach_heuristic_feedback(summary, p)
+        assert a == result
+        good = rep(index=1, correct=True)
+        analysis.attach_heuristic_feedback({"reps": [good]}, payload(cycle(peak=35)))
+        assert good["assessment"]["predicted_correct"] is True
+    finally:
+        analysis.feedback_runtime.close()
