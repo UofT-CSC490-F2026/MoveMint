@@ -1,2 +1,2 @@
-# Published release: api-20261130T090313Z-9142a7d7 (models: sit_to_stand=form-analysis-model/artifacts/kinecal-v4/model.joblib, shoulder_abduction=form-analysis-model/artifacts/shoulder-abduction-cloud-v3/model.joblib, side_leg_raise=form-analysis-model/artifacts/rehab24-side-leg-abduction-cloud-s2/model.joblib)
-api_image = "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:769d1f76169cac961a12a103046b1580b3626e79226fda4bf131f6ad6df32900"
+# Published release: api-20261130T094107Z-7131e473 (models: sit_to_stand=form-analysis-model/artifacts/kinecal-v4/model.joblib, shoulder_abduction=form-analysis-model/artifacts/shoulder-abduction-cloud-v3/model.joblib, side_leg_raise=form-analysis-model/artifacts/rehab24-side-leg-abduction-cloud-s2/model.joblib)
+api_image = "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:972f38ff4c2b2fb366f5119f0169321667810e0e04964594244b72598aeeba2e"
