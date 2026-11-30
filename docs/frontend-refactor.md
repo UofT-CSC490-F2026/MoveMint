@@ -283,3 +283,81 @@ src/
 
 - **Open decision: React 19.** React is on 18.3.1. Decide whether upgrading is part of this refactor or
   explicitly deferred, so it doesn't get mixed into unrelated changes.
+- **Open decision: write `useLoad` / `useAction` (3.3, 3.4) ourselves or use a library.** TanStack Query
+  already ignores and cancels stale requests, retries, caches, and reloads data after a save
+  (`invalidateQueries`), which is what `PatientDetail`'s 9 busy/error pairs do by hand. React Router v7
+  loaders/actions are the other option, but the app uses declarative `<BrowserRouter>`
+  (`src/main.jsx`), so that also means a router migration. Writing our own is fine for this project;
+  record the choice here. If we write our own, `useLoad` should cancel the old request with an
+  `AbortSignal`, not only ignore its result.
+
+Additions from a second review, 2026-11-30:
+
+- [ ] **9.1 Pass `AbortSignal` through the API.** `AbortController` is used in one place only
+  (`src/lib/liveCoaching.js:26`), so 2.4 has almost nothing to act on. Let API functions take a
+  `signal` and pass it to `fetch`; `useLoad` (3.3) aborts the previous request when its deps change.
+- [ ] **9.2 Keep dev-only code out of production builds.** Every `VITE_*` variable is baked into the
+  bundle as plain text. `VITE_DEV_ID_TOKEN` and `devProvider` (`src/auth/providers.js:316`) should be
+  left out of production builds like the mocks in 3.1, and the build check in 1.3 should assert they're
+  absent.
+- [ ] **9.3 Security headers from hosting.** Tokens are in sessionStorage, so any XSS can read them, and a
+  Content-Security-Policy is the main defence. 2.8 only mentions CSP as a reason to self-host MediaPipe.
+  Have the hosting (e.g. CloudFront response headers) send a CSP with `script-src 'self'
+  'wasm-unsafe-eval'` (MediaPipe's WASM needs it), `Permissions-Policy: camera=(self),
+  microphone=(self)`, and a `Referrer-Policy`. Easier after 2.8, since no outside origins are needed.
+- [ ] **9.4 Measure pose detection on a low-end device.** `detectForVideo` runs synchronously on the main
+  thread in every video-frame callback (`src/lib/useCamera.js:128-147`). Older adults often have older
+  tablets and laptops, where this can make buttons, speech and the fall-alert UI lag. Measure frame time
+  first. Moving inference into a Web Worker is the standard fix; probably a separate piece of work.
+- [ ] **9.5 End-to-end test of the session flow.** 3.6 rewrites `Session`, the most safety-critical flow
+  (fall detection, unwell, 911 text), and only jsdom tests cover it. Playwright can give Chrome a fake
+  camera (`--use-fake-device-for-media-stream --use-file-for-fake-video-capture=clip.y4m`). Add one
+  happy-path test and one fall test before 3.6, so the real camera + MediaPipe + speech wiring is
+  checked before and after.
+- [ ] **9.6 Add Prettier with ESLint (1.1).** 1.1 notes Prettier is missing but only adds ESLint. Do the
+  formatting pass as one commit and list it in `.git-blame-ignore-revs`.
+- [ ] **9.7 Error boundary reports the error (2.6).** A crash on a patient's device is otherwise invisible
+  to us. Send it to the backend, or at least log it in a structured way.
+- [ ] **9.8 Pin dependency versions consistently.** `react-router-dom` uses `^7.18.5` while React and
+  MediaPipe are pinned exactly.
+- [ ] **9.9 Debug switches ship to production.** `?debugFall=1` turns on the fall-detector overlay and
+  console logging in production builds (`src/components/session/FallDebug.jsx:11-17`), and `?state=` is
+  read in `src/api/index.js:119` (goes away with 3.1). Put them behind `import.meta.env.DEV` (or
+  `config.js`, 3.9) so the code is left out of the production build. Fits with 9.2.
+- [ ] **9.10 Decide which browsers we support.** `vite.config.js` sets no `build.target`, and Vite's
+  default only covers fairly recent browsers. Older adults are more likely to be on an old iPad stuck on an
+  older iOS. Pick a minimum (e.g. Safari 15), set `build.target`, and test the camera screen there once
+  (older Safari has gaps in WASM and video-frame support).
+- [ ] **9.11 Split up `frontend/README.md` (564 lines).** It mixes how to run the app with how features
+  behave (the fall check-in alone is about 100 lines, plus sign-in, prescriptions, privacy screens). Keep
+  setup, mock vs. backend, tests and structure in the README; move behaviour sections to
+  `docs/frontend/*.md`. Do it in the same pass as 7.6.
+- [ ] **9.12 Coverage for the safety-critical logic.** Vitest has no coverage set up. Add
+  `@vitest/coverage-v8` with a minimum threshold on `lib/fallDetection.js`, `lib/contactChannel.js` and
+  the counters, so the restructuring (7.5) can't quietly lose their tests. Builds on 8.3.
+- [ ] **9.13 Automated dependency updates.** `.github/` has workflows but no Dependabot config. Add one
+  for `frontend/` (grouped minor/patch updates) and `npm audit --audit-level=high` in CI.
+- [ ] **9.14 Check bundle size before and after.** 4.1 states the 750 KB figure but nothing measures it
+  again. Add `rollup-plugin-visualizer` (or `vite-bundle-visualizer`) to see what's in the chunk.
+  Optionally fail CI if the patient entry chunk grows past a set size.
+- [ ] **9.15 Serve the font as `.woff2`.** `src/index.css:5` loads a `.woff`; `.woff2` is about 20–30%
+  smaller. Preloading it in `index.html` also avoids the text visibly switching fonts on first load.
+- [ ] **9.16 Web app manifest.** `index.html` has a `theme-color` but no manifest. With one, patients can
+  "Add to Home Screen" and get an app icon, which is easier than finding a bookmark. Offline support (a
+  service worker) isn't needed.
+- [ ] **9.17 `<noscript>` message in `index.html`.** With JavaScript off, the page is blank.
+
+Considered and not planned: Storybook for `components/ui/` (too much for about 8 building blocks), a full
+TypeScript migration (5.3's `checkJs` gives most of the benefit), and a state management library (three
+small contexts don't need one).
+
+Process notes:
+
+- **Keep file moves and logic changes in separate PRs.** Section 7 touches almost every import. Do the
+  moves (7.3, 7.5) as one PR with no logic changes, land it quickly and tell the team, since it will
+  conflict with every open branch. Mixing moves and edits makes review and `git blame` hard.
+- **Turn on type checking (5.3) before the moves, not after.** `checkJs` catches broken imports and
+  shape mismatches across the reorganization, so it's most useful while files are moving.
+- **Let callers override classes on shared components (7.1).** Callers will pass extra `className`s, and
+  conflicting Tailwind classes don't override predictably. Use `clsx` + `tailwind-merge`, or a fixed
+  `variant` prop, from the start.
