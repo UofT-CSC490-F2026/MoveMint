@@ -9,18 +9,33 @@ import { getExercise } from "../src/data/exercises.js";
 import { combineParts, describeAmount, describeDays, describeForClinician, describePrescription, restBefore,
   sessionParts } from "../src/lib/prescription.js";
 
+// Two kinds of exercise the registry (exercises/*.json) has none of right now, for these tests only, so
+// the screens keep working for any exercise added later: tap-to-count with no sides or load, and a
+// timed hold on each side.
+vi.mock("../src/data/exercises.js", async (importOriginal) => {
+  const original = await importOriginal();
+  const manual = { bodyArea: "lower", sides: "none", perSide: false, loads: false, camera: null, tracking: "manual" };
+  const EXERCISES = { ...original.EXERCISES,
+    marching: { ...manual, id: "marching", name: "Marching", kind: "reps", positions: ["standing_with_support", "standing"],
+      defaultTarget: { reps: 10 }, instructions: "Hold the chair and march on the spot.", pictogram: "marching" },
+    balance_hold: { ...manual, id: "balance_hold", name: "Balance hold", kind: "hold", sides: "each", perSide: true,
+      positions: ["standing_with_support", "standing"], defaultTarget: { seconds: 10 },
+      instructions: "Hold the chair, lift one foot and balance.", pictogram: "balance_hold" } };
+  return { ...original, EXERCISES, getExercise: (id) => EXERCISES[id] ?? null };
+});
+
 const T = { timeout: 5000 };
-const calf = getExercise("calf_raise");
-const oneLeg = getExercise("one_leg_stand");
+const marching = getExercise("marching");
+const hold = getExercise("balance_hold");
 const UPPER = { id: "arm_raise", name: "Arm raises", bodyArea: "upper", kind: "reps", perSide: true };
 
 describe("in plain words", () => {
   it("says the amount, then side, position and load when set", () => {
-    expect(describePrescription(calf, { target: { reps: 10 } })).toEqual(["10 times"]);
-    expect(describePrescription(calf, { target: { reps: 10 }, sets: 2, position: "standing_with_support" }))
+    expect(describePrescription(marching, { target: { reps: 10 } })).toEqual(["10 times"]);
+    expect(describePrescription(marching, { target: { reps: 10 }, sets: 2, position: "standing_with_support" }))
       .toEqual(["2 sets of 10 times", "Standing, holding a support"]);
-    expect(describeAmount(oneLeg, { target: { seconds: 10 } })).toBe("10 seconds each side");
-    expect(describePrescription(oneLeg, { target: { seconds: 10 }, side: "left" })).toEqual(["10 seconds", "Left leg only"]);
+    expect(describeAmount(hold, { target: { seconds: 10 } })).toBe("10 seconds each side");
+    expect(describePrescription(hold, { target: { seconds: 10 }, side: "left" })).toEqual(["10 seconds", "Left leg only"]);
     expect(describePrescription(UPPER, { target: { reps: 8 }, sets: 3, side: "right", position: "seated",
       load: { description: "Red band" } })).toEqual(["3 sets of 8 times", "Right arm only", "Sitting down", "Use: Red band"]);
   });
@@ -29,7 +44,7 @@ describe("in plain words", () => {
     expect(describeDays(null)).toBe("Every day");
     expect(describeDays(["fri", "mon", "wed"])).toBe("Mondays, Wednesdays and Fridays");
     expect(describeDays(["tue"], { short: true })).toBe("Tue");
-    expect(describeForClinician(calf, { target: { reps: 10 }, sets: 2, daysOfWeek: ["mon", "thu"] }))
+    expect(describeForClinician(marching, { target: { reps: 10 }, sets: 2, daysOfWeek: ["mon", "thu"] }))
       .toBe("2 sets of 10 times · Mon, Thu · 30 s rest (default)");
     expect(describeForClinician(UPPER, { target: { reps: 8 }, load: { description: "Water bottle", kg: 0.5 }, sets: 2,
       restSeconds: 45 })).toBe("2 sets of 8 times each side · Use: Water bottle · 0.5 kg · Every day · 45 s rest");
@@ -37,10 +52,10 @@ describe("in plain words", () => {
   });
 
   it("a session's parts: each set, each side; rest only between sets", () => {
-    expect(sessionParts(calf, { target: { reps: 10 } })).toEqual([{ set: 1, side: null }]);
-    const parts = sessionParts(oneLeg, { target: { seconds: 10 }, sets: 2 });
+    expect(sessionParts(marching, { target: { reps: 10 } })).toEqual([{ set: 1, side: null }]);
+    const parts = sessionParts(hold, { target: { seconds: 10 }, sets: 2 });
     expect(parts).toEqual([{ set: 1, side: "left" }, { set: 1, side: "right" }, { set: 2, side: "left" }, { set: 2, side: "right" }]);
-    expect(sessionParts(oneLeg, { target: { seconds: 10 }, side: "right" })).toEqual([{ set: 1, side: "right" }]);
+    expect(sessionParts(hold, { target: { seconds: 10 }, side: "right" })).toEqual([{ set: 1, side: "right" }]);
     expect(parts.map((_, i) => restBefore(parts, i, { sets: 2, restSeconds: 20 }))).toEqual([0, 0, 20, 0]);
     expect(restBefore(parts, 2, { sets: 2 })).toBe(30); // the app's default
   });
@@ -59,26 +74,26 @@ describe("in plain words", () => {
 
 const ITEM = { sets: 1, side: null, position: null, load: null, restSeconds: null, daysOfWeek: null };
 const PLAN = { date: "2026-11-23", timezone: "America/Toronto", patient: { firstName: "Margaret" }, plan: [
-  { id: 41, exerciseId: "calf_raise", target: { reps: 3 }, minutes: 3, ...ITEM, sets: 2, restSeconds: 2,
+  { id: 41, exerciseId: "marching", target: { reps: 3 }, minutes: 3, ...ITEM, sets: 2, restSeconds: 2,
     position: "standing_with_support", status: "next" },
-  { id: 43, exerciseId: "one_leg_stand", target: { seconds: 10 }, minutes: 2, ...ITEM, side: "left", status: "later" }] };
+  { id: 43, exerciseId: "balance_hold", target: { seconds: 10 }, minutes: 2, ...ITEM, side: "left", status: "later" }] };
 const DETAIL = { asOf: "2026-11-23T15:00:00Z", patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto",
   joinedAt: "2026-11-01T00:00:00Z", status: "active" }, reasons: [], unacknowledgedUnwell: 0, emergencyContact: null,
   plan: { today: "2026-11-23", upcoming: [], current: [
-    { id: 5, exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2, ...ITEM, sets: 2, restSeconds: 45,
+    { id: 5, exerciseId: "marching", target: { reps: 10 }, minutes: 2, ...ITEM, sets: 2, restSeconds: 45,
       daysOfWeek: ["mon", "wed", "fri"], order: 0, startDate: "2026-11-01", endDate: null }] },
   progress: { from: "2026-11-17", to: "2026-11-23", timezone: "America/Toronto", days: [],
     totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 }, byExercise: [], lastActivityAt: null },
   recentResults: [], unwellReports: [], notes: [], planHistory: [], baselines: [] };
 
-function realBackend(role = "patient") {
+function realBackend(role = "patient", detail = DETAIL) {
   vi.stubEnv("VITE_USE_MOCKS", "false");
   vi.stubEnv("VITE_DEV_TOKEN", "tok");
   const calls = [];
   const routes = {
     "GET /api/me": [200, { id: "u1", role, first_name: role === "patient" ? "Margaret" : "Lee" }],
     "GET /api/today": [200, PLAN], "POST /api/results": [201, PLAN],
-    "GET /api/patients/p1?days=7": [200, DETAIL], "GET /api/patients/p1?days=28": [200, DETAIL],
+    "GET /api/patients/p1?days=7": [200, detail], "GET /api/patients/p1?days=28": [200, detail],
     "PUT /api/patients/p1/plan": [200, { startDate: "2026-11-23", items: [] }],
   };
   vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
@@ -108,7 +123,7 @@ describe("Today", () => {
     await start("/");
     expect(await screen.findByText("2 sets of 3 times", {}, T)).toBeInTheDocument();
     expect(screen.getByText("10 seconds")).toBeInTheDocument(); // left only: not "each side"
-    expect(screen.getByText(/2 sets of 3 times · Standing, holding a support · about 3 minutes/)).toBeInTheDocument();
+    expect(screen.getByText(/2 sets of 3 times · Standing, holding a support\. We begin/)).toBeInTheDocument();
   });
 });
 
@@ -116,7 +131,7 @@ describe("a session, set by set", () => {
   it("does set 1, rests until they're ready, does set 2, then saves both sets", async () => {
     const calls = realBackend();
     const user = userEvent.setup();
-    await start("/session/calf_raise");
+    await start("/session/marching");
     await passSafetyCheck(user);
     expect(await screen.findByText(/Set 1 of 2/, {}, T)).toBeInTheDocument();
     for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole("button", { name: "I did one" }));
@@ -137,7 +152,7 @@ describe("a session, set by set", () => {
     await user.click(screen.getByRole("radio", { name: /Just right/ }));
     await user.click(screen.getByRole("button", { name: "Save and go to Today" }));
     const saved = await vi.waitFor(() => calls.find((c) => c.key === "POST /api/results") ?? Promise.reject(new Error("not yet")));
-    expect(saved.body).toMatchObject({ exerciseId: "calf_raise", planItemId: 41, stoppedEarly: true,
+    expect(saved.body).toMatchObject({ exerciseId: "marching", planItemId: 41, stoppedEarly: true,
       sets: [{ set: 1, sides: [{ side: null, reps: 3, seconds: 0 }] }, { set: 2, sides: [{ side: null, reps: 2, seconds: 0 }] }],
       sides: [{ side: null, reps: 5, seconds: 0 }] });
     expect(saved.body.setsPlanned).toBeUndefined(); // only for the summary
@@ -146,7 +161,7 @@ describe("a session, set by set", () => {
   it("Stop during the rest keeps the sets already done", async () => {
     const calls = realBackend();
     const user = userEvent.setup();
-    await start("/session/calf_raise");
+    await start("/session/marching");
     await passSafetyCheck(user);
     for (let i = 0; i < 3; i += 1) await user.click(await screen.findByRole("button", { name: "I did one" }, T));
     await user.click(screen.getByRole("button", { name: /Next: set 2/ }));
@@ -162,7 +177,7 @@ describe("a session, set by set", () => {
   it("one side only: no switching sides", async () => {
     realBackend();
     const user = userEvent.setup();
-    await start("/session/one_leg_stand");
+    await start("/session/balance_hold");
     await passSafetyCheck(user);
     const bar = await screen.findByText(/Left side/, {}, T);
     expect(bar).toBeInTheDocument();
@@ -182,28 +197,28 @@ describe("plan editor", () => {
     // The saved prescription is shown as it is.
     expect(screen.getByLabelText("Sets")).toHaveValue(2);
     expect(screen.getByLabelText("Rest between sets (s)")).toHaveValue(45);
-    expect(screen.getByLabelText("Calf raises on Tuesdays")).not.toBeChecked();
-    expect(screen.queryByLabelText("Side")).toBeNull(); // calf raises aren't done on each side
+    expect(screen.getByLabelText("Marching on Tuesdays")).not.toBeChecked();
+    expect(screen.queryByLabelText("Side")).toBeNull(); // marching raises aren't done on each side
     expect(screen.queryByLabelText(/Use/)).toBeNull(); // nor do they take a load
     await user.selectOptions(screen.getByLabelText("Position"), "standing");
-    await user.click(screen.getByLabelText("Calf raises on Tuesdays"));
-    // Add one leg stand on the left only.
+    await user.click(screen.getByLabelText("Marching on Tuesdays"));
+    // Add a balance hold on the left only.
     await user.click(screen.getByRole("button", { name: "Add an exercise" }));
     const added = within(screen.getByRole("group", { name: "Exercises, in order" })).getAllByRole("listitem").at(-1);
-    await user.selectOptions(within(added).getByLabelText("Exercise"), "one_leg_stand");
+    await user.selectOptions(within(added).getByLabelText("Exercise"), "balance_hold");
     await user.type(within(added).getByLabelText(/^Target/), "15");
     await user.selectOptions(within(added).getByLabelText("Side"), "left");
     const preview = screen.getByRole("region", { name: /What Ada will see/ });
     expect(within(preview).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "Calf raises · 2 sets of 10 times · Standing, no support · about 2 minutes (Mondays, Tuesdays, Wednesdays and Fridays only)",
-      "One leg stand · 15 seconds · Left leg only · about 2 minutes",
+      "Marching · 2 sets of 10 times · Standing, no support · about 2 minutes (Mondays, Tuesdays, Wednesdays and Fridays only)",
+      "Balance hold · 15 seconds · Left leg only · about 2 minutes",
     ]);
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     const put = await vi.waitFor(() => calls.find((c) => c.key === "PUT /api/patients/p1/plan") ?? Promise.reject(new Error("not yet")));
     expect(put.body.items).toEqual([
-      { exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2, sets: 2, side: null, position: "standing", load: null,
+      { exerciseId: "marching", target: { reps: 10 }, minutes: 2, sets: 2, side: null, position: "standing", load: null,
         restSeconds: 45, daysOfWeek: ["mon", "tue", "wed", "fri"] },
-      { exerciseId: "one_leg_stand", target: { seconds: 15 }, minutes: 2, sets: 1, side: "left", position: null, load: null,
+      { exerciseId: "balance_hold", target: { seconds: 15 }, minutes: 2, sets: 1, side: "left", position: null, load: null,
         restSeconds: null, daysOfWeek: null },
     ]);
   });
@@ -215,12 +230,25 @@ describe("plan editor", () => {
     await screen.findByRole("heading", { level: 1, name: "Change Ada’s plan" }, T);
     await user.clear(screen.getByLabelText("Sets"));
     await user.type(screen.getByLabelText("Sets"), "6");
-    for (const day of ["Mondays", "Wednesdays", "Fridays"]) await user.click(screen.getByLabelText(`Calf raises on ${day}`));
+    for (const day of ["Mondays", "Wednesdays", "Fridays"]) await user.click(screen.getByLabelText(`Marching on ${day}`));
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     expect(await screen.findByRole("alert", {}, T)).toHaveTextContent("Fix 2 things below");
-    expect(screen.getByText("Calf raises: Enter 1 to 5 sets.")).toBeInTheDocument();
-    expect(screen.getByText("Calf raises: Choose at least one day.")).toBeInTheDocument();
+    expect(screen.getByText("Marching: Enter 1 to 5 sets.")).toBeInTheDocument();
+    expect(screen.getByText("Marching: Choose at least one day.")).toBeInTheDocument();
     expect(calls.some((c) => c.key === "PUT /api/patients/p1/plan")).toBe(false);
+  });
+
+  it("leaves out an exercise that's no longer offered, says so, and saves without it", async () => {
+    const retired = { ...DETAIL.plan.current[0], id: 6, exerciseId: "calf_raise", order: 1 };
+    const calls = realBackend("clinician", { ...DETAIL, plan: { ...DETAIL.plan, current: [...DETAIL.plan.current, retired] } });
+    const user = userEvent.setup();
+    await start("/clinician/patients/p1/plan");
+    await screen.findByRole("heading", { level: 1, name: "Change Ada’s plan" }, T);
+    expect(screen.getByRole("note")).toHaveTextContent("No longer offered, so left out of this plan: calf_raise.");
+    expect(screen.getAllByLabelText(/^Target/)).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Save plan" }));
+    const put = await vi.waitFor(() => calls.find((c) => c.key === "PUT /api/patients/p1/plan") ?? Promise.reject(new Error("not yet")));
+    expect(put.body.items.map((item) => item.exerciseId)).toEqual(["marching"]);
   });
 
   it("the patient page shows each prescription", async () => {
@@ -241,7 +269,7 @@ describe("accessibility", () => {
   it("the rest screen and a plan with every field have no axe problems", async () => {
     realBackend();
     const user = userEvent.setup();
-    await start("/session/calf_raise");
+    await start("/session/marching");
     await passSafetyCheck(user);
     for (let i = 0; i < 3; i += 1) await user.click(await screen.findByRole("button", { name: "I did one" }, T));
     await user.click(screen.getByRole("button", { name: /Next: set 2/ }));
@@ -254,7 +282,7 @@ describe("accessibility", () => {
     const user = userEvent.setup();
     await start("/clinician/patients/p1/plan");
     await screen.findByRole("heading", { level: 1, name: "Change Ada’s plan" }, T);
-    for (const day of ["Mondays", "Wednesdays", "Fridays"]) await user.click(screen.getByLabelText(`Calf raises on ${day}`));
+    for (const day of ["Mondays", "Wednesdays", "Fridays"]) await user.click(screen.getByLabelText(`Marching on ${day}`));
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     await screen.findByRole("alert", {}, T);
     expect(await problems(document.body)).toEqual([]);

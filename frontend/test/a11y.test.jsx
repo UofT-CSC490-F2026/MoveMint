@@ -79,7 +79,7 @@ const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
 
 const SCREENS = [
   ["Welcome", "/welcome", null, /Welcome/],
-  ["Sign in", "/sign-in", null, /Sign in/],
+  ["Sign in", "/sign-in", null, /Welcome back/],
   ["Join with a code", "/join", null, /code/i],
   ["Help, signed out", "/help", null, "Help"],
   ["Today", "/", "mock-margaret", /Margaret/],
@@ -89,7 +89,7 @@ const SCREENS = [
   ["Settings, patient", "/settings", "mock-margaret", "Settings"],
   ["Who has seen your information", "/settings/history", "mock-margaret", "Who has seen your information"],
   ["Delete account", "/settings/delete", "mock-margaret", "Delete your account"],
-  ["Safety check", "/session/calf_raise", "mock-margaret", /.+/],
+  ["Safety check", "/session/arm_abduction", "mock-margaret", /.+/],
   ["Patient list", "/clinician/patients", "mock-lee", "Your Patients"],
   ["Patient detail", "/clinician/patients/00000000-0000-4000-8000-000000000011", "mock-lee", "Margaret"],
   ["Change plan", "/clinician/patients/00000000-0000-4000-8000-000000000011/plan", "mock-lee", /Change/],
@@ -112,7 +112,7 @@ describe("axe finds no problems", () => {
 
   it("a session: tap-to-count, the summary, and 'I feel unwell'", async () => {
     const user = userEvent.setup();
-    const { container } = await show("/session/calf_raise", "mock-margaret");
+    const { container } = await show("/session/arm_abduction", "mock-margaret");
     await screen.findAllByRole("checkbox", {}, T);
     for (const box of screen.getAllByRole("checkbox")) await user.click(box);
     await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
@@ -126,7 +126,7 @@ describe("axe finds no problems", () => {
 
   it("the unwell screen", async () => {
     const user = userEvent.setup();
-    const { container } = await show("/session/calf_raise", "mock-margaret");
+    const { container } = await show("/session/arm_abduction", "mock-margaret");
     await screen.findAllByRole("checkbox", {}, T);
     for (const box of screen.getAllByRole("checkbox")) await user.click(box);
     await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));

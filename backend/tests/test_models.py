@@ -9,6 +9,8 @@ from data_pipeline.adapters.frontend import ID_PATTERN
 from backend.app.models import Clinic, ExerciseResult, PlanItem, ReferralCode, UnwellReport, User, new_participant_id
 from backend.app.seed import MARGARET_PLAN, seed
 
+pytestmark = pytest.mark.usefixtures("hold_exercise")  # balance_hold: see conftest
+
 
 def patient(name="Ada", **extra):
     return User(role="patient", first_name=name, participant_id=new_participant_id(), **extra)
@@ -54,7 +56,7 @@ def test_plan_item_needs_exactly_one_target(db, targets):
     user = patient()
     db.add(user)
     db.flush()
-    db.add(PlanItem(patient_id=user.id, exercise_id="calf_raise", position=0, minutes=2, **targets))
+    db.add(PlanItem(patient_id=user.id, exercise_id="arm_abduction", position=0, minutes=2, **targets))
     with pytest.raises(IntegrityError):
         db.commit()
 
@@ -63,15 +65,15 @@ def test_result_report_and_referral_rows(db):
     user, clinician, clinic = patient(), User(role="clinician", first_name="Dr"), Clinic(name="Clinic")
     db.add_all([user, clinician, clinic])
     db.flush()
-    item = PlanItem(patient_id=user.id, exercise_id="one_leg_stand", position=0, target_seconds=10, minutes=2)
+    item = PlanItem(patient_id=user.id, exercise_id="balance_hold", position=0, target_seconds=10, minutes=2)
     db.add(item)
     db.flush()
     sides = [{"side": "left", "reps": 0, "seconds": 10}, {"side": "right", "reps": 0, "seconds": 9}]
     db.add_all([
-        ExerciseResult(patient_id=user.id, plan_item_id=item.id, exercise_id="one_leg_stand", kind="hold",
+        ExerciseResult(patient_id=user.id, plan_item_id=item.id, exercise_id="balance_hold", kind="hold",
                        mode="manual", target={"seconds": 10}, sides=sides, stopped_early=False,
                        feeling="just_right", started_at=datetime.now(timezone.utc), ended_at=datetime.now(timezone.utc)),
-        UnwellReport(patient_id=user.id, plan_item_id=item.id, exercise_id="one_leg_stand", details={"sides": sides}),
+        UnwellReport(patient_id=user.id, plan_item_id=item.id, exercise_id="balance_hold", details={"sides": sides}),
         ReferralCode(code="ABCD1234", clinician_id=clinician.id, clinic_id=clinic.id, expires_at=datetime.now(timezone.utc) + timedelta(days=7)),
     ])
     db.commit()
@@ -84,7 +86,7 @@ def test_result_feeling_must_be_known(db):
     user = patient()
     db.add(user)
     db.flush()
-    db.add(ExerciseResult(patient_id=user.id, exercise_id="calf_raise", kind="reps", mode="manual",
+    db.add(ExerciseResult(patient_id=user.id, exercise_id="arm_abduction", kind="reps", mode="manual",
                           sides=[{"side": None, "reps": 10, "seconds": 0}], feeling="great"))
     with pytest.raises(IntegrityError):
         db.commit()
@@ -96,4 +98,4 @@ def test_seed_creates_margaret_once(db):
     assert again.id == margaret.id
     items = db.scalars(select(PlanItem).where(PlanItem.patient_id == margaret.id).order_by(PlanItem.position)).all()
     assert [i.exercise_id for i in items] == [p["exercise_id"] for p in MARGARET_PLAN]
-    assert items[2].target_seconds == 10 and items[0].target_reps == 10
+    assert all(i.target_reps == 10 and i.target_seconds is None for i in items)

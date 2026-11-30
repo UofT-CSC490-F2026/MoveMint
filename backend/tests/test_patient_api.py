@@ -8,6 +8,8 @@ from backend.app import models, patient_api
 
 from .conftest import introduce, clinic_of
 
+pytestmark = pytest.mark.usefixtures("hold_exercise")  # balance_hold: see conftest
+
 # 10:00 in Toronto on Monday 23 November 2026.
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 11, 23)
@@ -22,20 +24,20 @@ def clock(monkeypatch):
 
 @pytest.fixture
 def plan(db, patient):
-    items = [models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=0, target_reps=10, minutes=2,
+    items = [models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=0, target_reps=10, minutes=2,
                              start_date=TODAY - timedelta(days=7)),
              models.PlanItem(patient_id=patient.id, exercise_id="sit_to_stand", position=1, target_reps=10, minutes=3,
                              start_date=TODAY - timedelta(days=7)),
-             models.PlanItem(patient_id=patient.id, exercise_id="one_leg_stand", position=2, target_seconds=10,
+             models.PlanItem(patient_id=patient.id, exercise_id="balance_hold", position=2, target_seconds=10,
                              minutes=2, start_date=TODAY - timedelta(days=7))]
     db.add_all(items)
     db.commit()
-    introduce(db, patient, "calf_raise", "sit_to_stand", "one_leg_stand")
+    introduce(db, patient, "arm_abduction", "sit_to_stand", "balance_hold")
     return items
 
 
-def result(exercise="calf_raise", **extra):
-    body = {"exerciseId": exercise, "kind": "hold" if exercise == "one_leg_stand" else "reps", "mode": "manual",
+def result(exercise="arm_abduction", **extra):
+    body = {"exerciseId": exercise, "kind": "hold" if exercise == "balance_hold" else "reps", "mode": "manual",
             "target": {"reps": 10}, "sides": [{"side": None, "reps": 10, "seconds": 0}], "stoppedEarly": False,
             "startedAt": "2026-11-23T14:55:00Z", "endedAt": "2026-11-23T14:58:00Z", "feeling": "just_right"}
     return {**body, **extra}
@@ -56,16 +58,16 @@ def test_rest_day(patient_client, clock):
 def test_today_matches_the_mock_shape(patient_client, plan, clock):
     today = patient_client.get("/api/today").json()
     assert statuses(today) == ["next", "later", "later"]
-    assert today["plan"][0] == {"id": plan[0].id, "exerciseId": "calf_raise", "target": {"reps": 10}, "minutes": 2,
+    assert today["plan"][0] == {"id": plan[0].id, "exerciseId": "arm_abduction", "target": {"reps": 10}, "minutes": 2,
                                 "status": "next", "sets": 1, "side": None, "position": None, "load": None,
                                 "restSeconds": None, "daysOfWeek": None}
     assert today["plan"][2]["target"] == {"seconds": 10}
 
 
 def test_only_items_active_today(patient_client, plan, db, patient, clock):
-    db.add_all([models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=3, target_reps=5, minutes=1,
+    db.add_all([models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=3, target_reps=5, minutes=1,
                                 start_date=TODAY - timedelta(days=30), end_date=TODAY - timedelta(days=1)),
-                models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=4, target_reps=5, minutes=1,
+                models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=4, target_reps=5, minutes=1,
                                 start_date=TODAY + timedelta(days=1))])
     db.commit()
     assert len(patient_client.get("/api/today").json()["plan"]) == 3
@@ -86,7 +88,7 @@ def test_save_by_plan_index_like_the_mock(patient_client, plan, clock, db):
 
 
 def test_save_by_plan_item_id_out_of_order(patient_client, plan, clock):
-    today = patient_client.post("/api/results", json=result("one_leg_stand", planItemId=plan[2].id,
+    today = patient_client.post("/api/results", json=result("balance_hold", planItemId=plan[2].id,
                                                             target={"seconds": 10},
                                                             sides=[{"side": "left", "seconds": 10},
                                                                    {"side": "right", "seconds": 9.5}])).json()
@@ -125,7 +127,7 @@ def test_cannot_save_to_another_patients_plan(app, patient_client, plan, db, bea
 
 
 @pytest.mark.parametrize("change", [
-    {"sides": []}, {"kind": "walk"}, {"mode": "auto"}, {"feeling": "great"}, {"exerciseId": "Calf Raise!"},
+    {"sides": []}, {"kind": "walk"}, {"mode": "auto"}, {"feeling": "great"}, {"exerciseId": "Arm Raise!"},
     {"sides": [{"reps": -1}]}, {"sides": [{"side": "middle"}]},
 ], ids=["no-sides", "walk", "mode", "feeling", "exercise-id", "negative", "side"])
 def test_result_validation(patient_client, plan, clock, change):
@@ -173,12 +175,12 @@ def test_unknown_time_zone_is_refused():
 
 def test_unwell_report_is_always_saved(patient_client, plan, db, clock):
     response = patient_client.post("/api/alerts/unwell", json={
-        "exerciseId": "one_leg_stand", "planIndex": 9, "sides": [{"side": "left", "seconds": 4}]})
+        "exerciseId": "balance_hold", "planIndex": 9, "sides": [{"side": "left", "seconds": 4}]})
     assert response.status_code == 201
     body = response.json()
     assert body["alertSent"] is False and body["emergencyContact"] is None
     row = db.scalar(select(models.UnwellReport))
-    assert row.exercise_id == "one_leg_stand" and row.plan_item_id is None
+    assert row.exercise_id == "balance_hold" and row.plan_item_id is None
     assert row.details == {"sides": [{"side": "left", "reps": 0, "seconds": 4.0}], "planIndex": 9}
 
 
@@ -193,7 +195,7 @@ def test_unwell_links_the_plan_item_and_shows_who_to_contact(patient_client, pla
     assert body["careTeam"] == {"clinicianFirstName": "Lee"}
     assert body["emergencyContact"]["name"] == "Daniel"
     report = db.scalar(select(models.UnwellReport))
-    assert report.plan_item_id == plan[2].id and report.exercise_id == "one_leg_stand"
+    assert report.plan_item_id == plan[2].id and report.exercise_id == "balance_hold"
 
 
 def test_unwell_with_nothing_else(patient_client, clock):
@@ -239,8 +241,8 @@ def test_progress(patient_client, plan, db, patient, clock):
         {"date": "2026-11-23", "planned": 3, "done": 1, "extra": 1, "unwell": 1},
     ]
     assert progress["totals"] == {"planned": 9, "done": 3, "adherence": 0.333, "activeDays": 2, "unwellReports": 1}
-    calf = next(e for e in progress["byExercise"] if e["exerciseId"] == "calf_raise")
-    assert calf["times"] == 2 and calf["totalReps"] == 20 and calf["feelings"]["easy"] == 1
+    arms = next(e for e in progress["byExercise"] if e["exerciseId"] == "arm_abduction")
+    assert arms["times"] == 2 and arms["totalReps"] == 20 and arms["feelings"]["easy"] == 1
     assert progress["lastActivityAt"] == "2026-11-23T15:00:00+00:00"
 
 
@@ -252,15 +254,15 @@ def test_progress_now_vs_when_they_started(patient_client, plan, clock):
     patient_client.post("/api/results", json=result(sets=[
         {"set": 1, "sides": [{"side": None, "reps": 12, "seconds": 0}]},
         {"set": 2, "sides": [{"side": None, "reps": 10, "seconds": 0}]}], sides=None))
-    patient_client.post("/api/results", json=result("one_leg_stand", sides=[{"side": "left", "reps": 0, "seconds": 9},
+    patient_client.post("/api/results", json=result("balance_hold", sides=[{"side": "left", "reps": 0, "seconds": 9},
                                                                             {"side": "right", "reps": 0, "seconds": 7}]))
     entries = {e["exerciseId"]: e for e in patient_client.get("/api/me/progress").json()["byExercise"]}
-    assert entries["calf_raise"]["firstBest"] == {"value": 6, "unit": "reps", "at": "2026-10-01T15:00:00+00:00"}
-    assert entries["calf_raise"]["latestBest"] == {"value": 12, "unit": "reps", "at": "2026-11-23T15:00:00+00:00"}
-    assert entries["calf_raise"]["times"] == 1  # only the result in the 28 days counts here
+    assert entries["arm_abduction"]["firstBest"] == {"value": 6, "unit": "reps", "at": "2026-10-01T15:00:00+00:00"}
+    assert entries["arm_abduction"]["latestBest"] == {"value": 12, "unit": "reps", "at": "2026-11-23T15:00:00+00:00"}
+    assert entries["arm_abduction"]["times"] == 1  # only the result in the 28 days counts here
     # Only one result: nothing to compare yet.
-    assert entries["one_leg_stand"]["firstBest"] == {"value": 9, "unit": "seconds", "at": "2026-11-23T15:00:00+00:00"}
-    assert entries["one_leg_stand"]["latestBest"] is None
+    assert entries["balance_hold"]["firstBest"] == {"value": 9, "unit": "seconds", "at": "2026-11-23T15:00:00+00:00"}
+    assert entries["balance_hold"]["latestBest"] is None
 
 
 def test_progress_with_no_plan_has_no_adherence(patient_client, clock):

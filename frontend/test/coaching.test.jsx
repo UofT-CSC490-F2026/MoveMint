@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ASSESSMENT_TIMEOUT_MS, COACHING_TIMEOUT_MS, createLiveCoaching } from "../src/lib/liveCoaching.js";
 import { readFeedbackStream } from "../src/lib/feedbackStream.js";
 import { pose } from "./poses.js";
+import { getExercise } from "../src/data/exercises.js";
 
 const cue = (text = "Lower back toward the chair comfortably.") => ({ type: "rep_feedback", rep_index: 0,
   feedback: { status: "generated", summary: text } });
@@ -183,7 +184,7 @@ describe("live coaching", () => {
       videoRef: { current: { videoWidth: 1280, videoHeight: 720 } },
       subscribe(fn) { listener = fn; return () => {}; } };
     const spoken = vi.spyOn(window.speechSynthesis, "speak");
-    render(<MemoryRouter><LiveSession exercise={{ id: "sit_to_stand", name: "Sit to stand", kind: "reps" }}
+    render(<MemoryRouter><LiveSession exercise={getExercise("sit_to_stand")}
       target={{ reps: 10 }} camera={camera}
       onFinish={() => {}} onUnwell={() => {}} onManual={() => {}} coaching /></MemoryRouter>);
     await act(() => vi.advanceTimersByTimeAsync(5000));
@@ -201,7 +202,7 @@ describe("live coaching", () => {
     act(() => options.onEvent({ type: "snapshot", summary: { form_analysis: { status: "ready" }, reps: [
       { rep_index: 0, end_ms: 4000, assessment: { status: "assessed", predicted_correct: false, needs_review: true } },
     ] } }));
-    expect(screen.getByText("Count paused. Adjust your movement and try again.")).toBeInTheDocument();
+    expect(screen.getByText("Count paused. Adjust and try again.")).toBeInTheDocument();
     act(() => options.onEvent(cue()));
     expect(screen.getByText("Lower back toward the chair comfortably.")).toBeInTheDocument();
     expect(spoken.mock.calls.at(-1)[0].text).toContain("chair");
@@ -218,8 +219,8 @@ describe("live coaching", () => {
     expect(screen.queryByText("Count paused until your next movement passes the form check.")).not.toBeInTheDocument();
     act(() => options.onEvent({ type: "rep_feedback", feedback: { status: "error", message: "AI request failed" } }));
     expect(screen.getByText("1 of 10")).toBeInTheDocument();
-    expect(screen.getByText(/Movement checking is still active; only attempts that pass will count/)).toBeInTheDocument();
-    expect(screen.queryByText("Form checking is unavailable. Your count is on hold.")).not.toBeInTheDocument();
+    expect(screen.getByText("Form tips are off. Only checked reps count.")).toBeInTheDocument();
+    expect(screen.queryByText("Count on hold. Form checking is unavailable.")).not.toBeInTheDocument();
     screen.getByRole("button", { name: /pause/i }).click();
     expect(options.signal.aborted).toBe(true);
     vi.doUnmock("../src/api/index.js");

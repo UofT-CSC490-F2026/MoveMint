@@ -51,7 +51,7 @@ describe("first session in clinic", () => {
     expect(screen.getAllByText("Needs first session").length).toBeGreaterThan(0);
     expect(section()).toHaveTextContent("Ruth can’t do 3 exercises at home until you’ve introduced them in clinic.");
     const rows = within(section()).getAllByRole("listitem");
-    expect(rows.map((r) => r.querySelector("p").textContent)).toEqual(["Calf raises", "Sit to stand", "One leg stand"]);
+    expect(rows.map((r) => r.querySelector("p").textContent)).toEqual(["Arm raises to the side", "Sit to stand", "Side leg raises"]);
     // Camera exercises are recorded; the others are done together.
     expect(within(rows[1]).getByRole("link", { name: "Record baseline" })).toHaveAttribute(
       "href", `/clinician/patients/${RUTH}/baseline/sit_to_stand`);
@@ -68,7 +68,11 @@ describe("first session in clinic", () => {
     await h1("Harold");
     expect(section()).toHaveTextContent("Every exercise has been introduced");
     expect(section()).toHaveTextContent("Already doing it before first sessions were recorded");
-    expect(within(section()).getByRole("link", { name: "Record a new baseline" })).toBeInTheDocument();
+    const links = within(section()).getAllByRole("link", { name: "Record a new baseline" });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/clinician/patients/00000000-0000-4000-8000-000000000012/baseline/sit_to_stand",
+      "/clinician/patients/00000000-0000-4000-8000-000000000012/baseline/side_leg_raise",
+    ]);
   });
 });
 
@@ -130,7 +134,7 @@ describe("recording a baseline", () => {
   });
 
   it("an exercise the camera can't count can't be recorded", async () => {
-    await start(`/clinician/patients/${RUTH}/baseline/calf_raise`);
+    await start(`/clinician/patients/${RUTH}/baseline/arm_abduction`);
     expect(await h1("The camera can’t record this exercise")).toBeInTheDocument();
   });
 });

@@ -36,9 +36,9 @@ export const MOCK_PATIENTS = [
 // With each prescription, like the backend's plan items (see lib/prescription.js).
 const PRESCRIPTION = { sets: 1, side: null, position: null, load: null, restSeconds: null, daysOfWeek: null };
 const PLAN = [
-  { exerciseId: "calf_raise", target: { reps: 10 }, minutes: 2, ...PRESCRIPTION, position: "standing_with_support" },
+  { exerciseId: "arm_abduction", target: { reps: 10 }, minutes: 2, ...PRESCRIPTION, position: "seated" },
   { exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3, ...PRESCRIPTION },
-  { exerciseId: "one_leg_stand", target: { seconds: 10 }, minutes: 2, ...PRESCRIPTION, position: "standing_with_support" },
+  { exerciseId: "side_leg_raise", target: { reps: 10 }, minutes: 2, ...PRESCRIPTION, position: "standing_with_support" },
 ];
 
 // Which exercises each mock patient has been introduced to: everyone but Ruth (who just joined) already
@@ -96,11 +96,11 @@ export function mockPatientDetail(id, days = 28) {
                 { atMs: 18300, text: "4", tone: "good" }],
               incomplete: [{ repIndex: 2, atMs: 21400, cue: "Try standing a little taller.", issue: "extension" },
                 { repIndex: 3, atMs: 24800, cue: "Stand up a little straighter.", issue: "extension" }] } },
-          { id: 3, exerciseId: "calf_raise", kind: "reps", mode: "manual", target: { reps: 10 },
-            sides: [{ side: null, reps: 10, seconds: 0 }], stoppedEarly: false, feeling: "just_right",
+          { id: 3, exerciseId: "arm_abduction", kind: "reps", mode: "manual", target: { reps: 10 },
+            sides: [{ side: "left", reps: 10, seconds: 0 }, { side: "right", reps: 10, seconds: 0 }], stoppedEarly: false, feeling: "just_right",
             startedAt: row.lastActivityAt, endedAt: row.lastActivityAt, savedAt: row.lastActivityAt, sessionId: null, planItemId: 1 },
-          { id: 2, exerciseId: "one_leg_stand", kind: "hold", mode: "manual", target: { seconds: 10 },
-            sides: [{ side: "left", reps: 0, seconds: 10 }, { side: "right", reps: 0, seconds: 6 }], stoppedEarly: true,
+          { id: 2, exerciseId: "side_leg_raise", kind: "reps", mode: "manual", target: { reps: 10 },
+            sides: [{ side: "left", reps: 10, seconds: 0 }, { side: "right", reps: 6, seconds: 0 }], stoppedEarly: true,
             feeling: "hard", startedAt: iso(daysAgo(1, 14)), endedAt: iso(daysAgo(1, 14)), savedAt: iso(daysAgo(1, 14)),
             sessionId: null, planItemId: 3 },
         ]
@@ -111,8 +111,8 @@ export function mockPatientDetail(id, days = 28) {
       : [],
     planHistory: [],
     unwellReports: row.lastUnwellAt
-      ? [{ id: 1, reportedAt: row.lastUnwellAt, exerciseId: "one_leg_stand", planItemId: 3,
-           details: { sides: [{ side: "left", reps: 0, seconds: 4 }] }, acknowledgedAt: null, acknowledgedBy: null,
+      ? [{ id: 1, reportedAt: row.lastUnwellAt, exerciseId: "side_leg_raise", planItemId: 3,
+           details: { sides: [{ side: "left", reps: 4, seconds: 0 }] }, acknowledgedAt: null, acknowledgedBy: null,
            alerts: [{ to: "clinician", channel: "email", status: "sent", sentAt: row.lastUnwellAt, error: null },
              { to: "emergency_contact", channel: "sms", status: "skipped", sentAt: null,
                error: "The emergency contact's number can't be texted." }] }]

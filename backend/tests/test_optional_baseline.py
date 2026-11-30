@@ -13,7 +13,7 @@ def test_every_exercise_needs_a_baseline(monkeypatch, mode):
     """Your care team shows you each exercise first, sit-to-stand included, in any feedback mode."""
     monkeypatch.setenv("FORM_FEEDBACK_MODE", mode)
     monkeypatch.setattr(baselines, "current_baselines", lambda *args: {})
-    for exercise_id in ("sit_to_stand", "calf_raise"):
+    for exercise_id in ("sit_to_stand", "arm_abduction"):
         with pytest.raises(ApiError):
             baselines.require_baseline(Mock(), "patient", exercise_id)
 
@@ -21,7 +21,7 @@ def test_every_exercise_needs_a_baseline(monkeypatch, mode):
 def test_today_locks_sit_to_stand_without_a_baseline(monkeypatch):
     monkeypatch.setenv("FORM_FEEDBACK_MODE", "heuristic")
     items = [SimpleNamespace(id=1, exercise_id="sit_to_stand", minutes=3),
-             SimpleNamespace(id=2, exercise_id="calf_raise", minutes=2)]
+             SimpleNamespace(id=2, exercise_id="arm_abduction", minutes=2)]
     monkeypatch.setattr(patient_api, "scheduled_items", lambda *args: items)
     monkeypatch.setattr(patient_api, "current_baselines", lambda *args: {})
     monkeypatch.setattr(patient_api, "prescription_view", lambda item: {})

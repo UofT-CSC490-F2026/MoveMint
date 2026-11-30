@@ -39,12 +39,12 @@ DEMO_CODE = "DEMO2026"
 DEMO_CLINIC = "Maple Street Physio (demo)"
 INVITE_EMAIL = "jordan@clinic.example"
 MARGARET_PLAN = [
-    {"exercise_id": "calf_raise", "target_reps": 10, "sets": 2, "rest_seconds": 30, "body_position": "standing_with_support",
+    {"exercise_id": "arm_abduction", "target_reps": 10, "sets": 2, "rest_seconds": 30, "body_position": "seated",
      "minutes": 3},
     {"exercise_id": "sit_to_stand", "target_reps": 10, "minutes": 3},
-    {"exercise_id": "one_leg_stand", "target_seconds": 10, "body_position": "standing_with_support", "minutes": 2},
+    {"exercise_id": "side_leg_raise", "target_reps": 10, "body_position": "standing_with_support", "minutes": 2},
 ]
-SHORT_PLAN = MARGARET_PLAN[:2]  # Walter's and Ruth's: calf raises and sit to stand
+SHORT_PLAN = MARGARET_PLAN[:2]  # Walter's and Ruth's: arm raises and sit to stand
 
 
 def _plan(db, patient, items):

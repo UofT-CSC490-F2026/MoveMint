@@ -12,6 +12,8 @@ from backend.app.reminders import send_reminders
 
 from .conftest import TEST_DATABASE_URL, introduce
 
+pytestmark = pytest.mark.usefixtures("hold_exercise")  # balance_hold: see conftest
+
 NOW = datetime(2026, 11, 23, 14, 5, tzinfo=timezone.utc)  # 9:05 in Toronto
 TODAY = date(2026, 11, 23)
 
@@ -37,12 +39,12 @@ def clock(monkeypatch):
 @pytest.fixture
 def ada(db, patient):
     db.add(models.Patient(user_id=patient.id))
-    db.add_all([models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=0, target_reps=10, minutes=2,
+    db.add_all([models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=0, target_reps=10, minutes=2,
                                 start_date=TODAY - timedelta(days=3)),
-                models.PlanItem(patient_id=patient.id, exercise_id="one_leg_stand", position=1, target_seconds=10,
+                models.PlanItem(patient_id=patient.id, exercise_id="balance_hold", position=1, target_seconds=10,
                                 minutes=3, start_date=TODAY - timedelta(days=3))])
     db.commit()
-    introduce(db, patient, "calf_raise", "one_leg_stand")
+    introduce(db, patient, "arm_abduction", "balance_hold")
     return patient
 
 
@@ -100,7 +102,7 @@ def test_email_has_a_subject_and_says_how_to_stop(patient_client, ada, db, clock
 
 def test_only_whats_left_and_nothing_when_all_done_or_locked(patient_client, ada, db, clock):
     remind_at(patient_client)
-    patient_client.post("/api/results", json={"exerciseId": "calf_raise", "kind": "reps", "mode": "manual",
+    patient_client.post("/api/results", json={"exerciseId": "arm_abduction", "kind": "reps", "mode": "manual",
                                               "sides": [{"reps": 10}], "planIndex": 0})
     sender = FakeSender()
     send_reminders(db, sender, NOW)

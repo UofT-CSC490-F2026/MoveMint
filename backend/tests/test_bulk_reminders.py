@@ -12,8 +12,10 @@ from backend.app.reminders import send_reminders
 from .conftest import introduce, make_clinician, assign
 from .test_reminders import NOW, TODAY, FakeSender, clock  # noqa: F401 (clock is a fixture)
 
-PLAN = [dict(exercise_id="calf_raise", position=0, target_reps=10, minutes=2),
-        dict(exercise_id="one_leg_stand", position=1, target_seconds=10, minutes=3)]
+pytestmark = pytest.mark.usefixtures("hold_exercise")  # balance_hold: see conftest
+
+PLAN = [dict(exercise_id="arm_abduction", position=0, target_reps=10, minutes=2),
+        dict(exercise_id="balance_hold", position=1, target_seconds=10, minutes=3)]
 
 
 @pytest.fixture
@@ -33,7 +35,7 @@ def make_patient(db, clinician):
         if plan:
             db.add_all(models.PlanItem(patient_id=user.id, start_date=TODAY - timedelta(days=3), **item) for item in PLAN)
         db.commit()
-        introduce(db, user, "calf_raise", "one_leg_stand")
+        introduce(db, user, "arm_abduction", "balance_hold")
         return user
     return make
 

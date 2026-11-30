@@ -29,7 +29,7 @@ def ada(db, patient, clinician):
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id))
     db.flush()
     assign(db, patient.id, clinician.id)
-    db.add(models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=0, target_reps=10, minutes=2,
+    db.add(models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=0, target_reps=10, minutes=2,
                            start_date=TODAY - timedelta(days=3)))
     db.commit()
     return patient
@@ -49,13 +49,13 @@ def test_clinician_views_and_changes_are_recorded(clinician_client, ada, db, clo
     clinician_client.post(f"/api/patients/{ada.id}/notes", json={"body": "Doing well"})
     clinician_client.get(f"/api/patients/{ada.id}/plan/history")
     clinician_client.put(f"/api/patients/{ada.id}/plan",
-                         json={"items": [{"exerciseId": "calf_raise", "target": {"reps": 12}, "minutes": 2}]})
+                         json={"items": [{"exerciseId": "arm_abduction", "target": {"reps": 12}, "minutes": 2}]})
     clinician_client.get(f"/api/patients/{ada.id}/baselines")
-    clinician_client.post(f"/api/patients/{ada.id}/baselines", json={"exerciseId": "calf_raise"})
+    clinician_client.post(f"/api/patients/{ada.id}/baselines", json={"exerciseId": "arm_abduction"})
     assert actions(db) == ["patients.listed", "patient.viewed", "notes.viewed", "note.added", "plan_history.viewed",
                            "plan.changed", "baselines.viewed", "baseline.approved"]
     approved = db.scalar(select(models.AuditEvent).where(models.AuditEvent.action == "baseline.approved"))
-    assert approved.detail == {"exerciseId": "calf_raise", "method": "in_person", "sessionId": None}
+    assert approved.detail == {"exerciseId": "arm_abduction", "method": "in_person", "sessionId": None}
     assert approved.actor_role == "clinician" and approved.patient_id == ada.id
     assert approved.at.replace(tzinfo=timezone.utc) == NOW
 

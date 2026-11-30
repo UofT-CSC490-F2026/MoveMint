@@ -6,8 +6,8 @@
   "kind": "reps",
   "sides": "each",
   "positions": ["standing_with_support", "standing"],
-  "loads": false,
+  "loads": true,
   "defaultTarget": { "reps": 10 },
-  "instructions": "Stand tall with a sturdy chair nearby for support. Lift one leg out to the side within your comfortable range, then lower it slowly.",
+  "instructions": "Hold the back of a sturdy chair for support. Keep your leg straight and lift it out to the side within your comfortable range, then lower it slowly.",
   "camera": { "counter": "side_leg_raise", "view": "oblique" }
 }

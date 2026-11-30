@@ -13,28 +13,27 @@ const FIGURES = {
       <path d="M37 39l-1 19M38 39l7 19" />
     </>
   ),
-  calf_raise: (
+  arm_abduction: (
     <>
-      {/* chair back held for balance */}
-      <path d="M10 18v40M10 18h9" />
-      <circle cx="36" cy="9" r="6.5" stroke="none" fill="currentColor" />
-      <path d="M36 19v19" strokeWidth="9" />
-      <path d="M35 24l-15 2" />
-      <path d="M34 38v14M38 38v14" />
-      {/* up on tiptoe: heels lifted, an upward arrow beside the feet */}
-      <path d="M34 52l2 5M38 52l2 5" strokeWidth="5" />
-      <path d="M52 56V40M46 46l6-6 6 6" strokeWidth="4.5" />
+      {/* facing us: one arm down, the other lifted straight out to shoulder height */}
+      <circle cx="28" cy="10" r="6.5" stroke="none" fill="currentColor" />
+      <path d="M28 20v19" strokeWidth="9" />
+      <path d="M26 25l-11 11" />
+      <path d="M30 25h16" />
+      <path d="M26 39l-3 19M30 39l3 19" />
     </>
   ),
-  one_leg_stand: (
+  side_leg_raise: (
     <>
-      {/* chair back for support */}
-      <path d="M10 18v40M10 18h9" />
-      <circle cx="36" cy="10" r="6.5" stroke="none" fill="currentColor" />
-      <path d="M36 20v19" strokeWidth="9" />
-      <path d="M35 25l-15 2" />
-      <path d="M35 39v19" />
-      <path d="M38 39l9 5-1 10" />
+      {/* chair with its back toward the person: back post, seat and far leg */}
+      <path d="M22 24v34M8 40h14M8 40v18" />
+      {/* facing us, a hand on the chair back: one leg straight, the other lifted out to the side */}
+      <circle cx="34" cy="10" r="6.5" stroke="none" fill="currentColor" />
+      <path d="M34 20v19" strokeWidth="9" />
+      <path d="M33 25l-11-1" />
+      <path d="M36 25l8 9" />
+      <path d="M33 39v19" />
+      <path d="M36 39l18 12" />
     </>
   ),
 };

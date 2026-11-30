@@ -24,16 +24,16 @@ describe("each exercise over time", () => {
     const section = await region();
     const charts = await within(section).findAllByRole("img", {}, T);
     expect(charts.map((c) => c.getAttribute("aria-label"))).toEqual([
-      "Calf raises: most in one set each week, in times",
+      "Arm raises to the side: most in one set each week, in times",
       "Sit to stand: most in one set each week, in times",
-      "One leg stand: most in one set each week, in seconds",
+      "Side leg raises: most in one set each week, in times",
     ]);
-    const leg = within(section).getByRole("figure", { name: /One leg stand/ });
-    expect(within(leg).getByText(/Most in one set: \d+ seconds \(week of/)).toBeInTheDocument();
+    const leg = within(section).getByRole("figure", { name: /Side leg raises/ });
+    expect(within(leg).getByText(/Most in one set: \d+ times \(week of/)).toBeInTheDocument();
     await user.click(within(leg).getByText("Show as table"));
-    const table = within(leg).getByRole("table", { name: "One leg stand, week by week" });
+    const table = within(leg).getByRole("table", { name: "Side leg raises, week by week" });
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(
-      ["Week of", "Sessions", "Sets", "Total (seconds)", "Per set", "Most in one set", "Left", "Right"]);
+      ["Week of", "Sessions", "Sets", "Total (times)", "Per set", "Most in one set", "Left", "Right"]);
     expect(within(table).getAllByRole("row")).toHaveLength(13);
     expect(within(table).getByText("Nothing saved")).toBeInTheDocument(); // the missed week
     // Every bar says its week in words on hover, and a missed week says so.
@@ -68,7 +68,7 @@ describe("each exercise over time", () => {
     const week = (weekStart, extra = {}) => ({ weekStart, sessions: 0, sets: 0, total: 0, perSet: null, bestSet: null,
       sides: null, loadKg: null, ...extra });
     const trends = { from: "2026-11-16", to: "2026-11-25", timezone: "America/Toronto", weeks: 2, exercises: [
-      { exerciseId: "calf_raise", unit: "reps", perSide: false, weeks: [
+      { exerciseId: "arm_abduction", unit: "reps", perSide: false, weeks: [
         week("2026-11-16"), week("2026-11-23", { sessions: 2, sets: 4, total: 40, perSet: 10, bestSet: 12, loadKg: 1.5 })] }] };
     const urls = [];
     vi.stubGlobal("fetch", vi.fn(async (url) => {

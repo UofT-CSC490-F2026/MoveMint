@@ -30,7 +30,7 @@ ROUTES = [
     ("PUT", "/api/patients/{id}/plan", "edit", {"items": []}),
     ("PUT", "/api/patients/{id}/birth-year", "edit", {"birthYear": 1948}),
     ("POST", "/api/patients/{id}/unwell-reports/1/acknowledge", "edit", None),
-    ("POST", "/api/patients/{id}/baselines", "edit", {"exerciseId": "calf_raise"}),
+    ("POST", "/api/patients/{id}/baselines", "edit", {"exerciseId": "arm_abduction"}),
     ("POST", "/api/patients/{id}/baseline-sessions", "edit", {}),
     ("POST", "/api/patients/{id}/pause", "edit", {}),
     ("POST", "/api/patients/{id}/resume", "edit", None),

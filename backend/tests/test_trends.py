@@ -10,6 +10,8 @@ from sqlalchemy import select
 from backend.app import exercises, models, patient_api
 from .conftest import assign, make_clinician
 
+pytestmark = pytest.mark.usefixtures("hold_exercise")  # balance_hold: see conftest
+
 NOW = datetime(2026, 11, 25, 15, 0, tzinfo=timezone.utc)  # Wednesday 25 November, 10:00 in Toronto
 THIS_WEEK = date(2026, 11, 23)  # its Monday
 
@@ -36,9 +38,9 @@ def ada(db, clinician):
     db.add(models.Patient(user_id=user.id, clinician_id=clinician.id))
     db.flush()
     assign(db, user.id, clinician.id)
-    db.add_all([models.PlanItem(patient_id=user.id, exercise_id="one_leg_stand", position=0, target_seconds=10,
+    db.add_all([models.PlanItem(patient_id=user.id, exercise_id="balance_hold", position=0, target_seconds=10,
                                 minutes=2, start_date=THIS_WEEK - timedelta(weeks=4)),
-                models.PlanItem(patient_id=user.id, exercise_id="calf_raise", position=1, target_reps=10, minutes=2,
+                models.PlanItem(patient_id=user.id, exercise_id="sit_to_stand", position=1, target_reps=10, minutes=2,
                                 sets=2, start_date=THIS_WEEK - timedelta(weeks=4))])
     db.commit()
     return user
@@ -63,28 +65,28 @@ def trends(client, user, weeks=3):
 def test_every_week_is_listed_and_gaps_stay_gaps(clinician_client, ada, clock):
     body = trends(clinician_client, ada)
     assert (body["from"], body["to"], body["weeks"]) == ("2026-11-09", "2026-11-25", 3)
-    assert [e["exerciseId"] for e in body["exercises"]] == ["one_leg_stand", "calf_raise"]  # plan order
-    calf = body["exercises"][1]
-    assert (calf["unit"], calf["perSide"]) == ("reps", False)
-    assert calf["weeks"] == [{"weekStart": day, "sessions": 0, "sets": 0, "total": 0, "perSet": None, "bestSet": None,
+    assert [e["exerciseId"] for e in body["exercises"]] == ["balance_hold", "sit_to_stand"]  # plan order
+    stand = body["exercises"][1]
+    assert (stand["unit"], stand["perSide"]) == ("reps", False)
+    assert stand["weeks"] == [{"weekStart": day, "sessions": 0, "sets": 0, "total": 0, "perSet": None, "bestSet": None,
                               "sides": None, "loadKg": None} for day in ("2026-11-09", "2026-11-16", "2026-11-23")]
 
 
 def test_sets_sides_best_set_and_older_results(clinician_client, ada, db, clock):
     last_week = THIS_WEEK - timedelta(weeks=1)
     # Set by set: 10 then 8.
-    saved(db, ada, "calf_raise", at(last_week), sets=[{"set": 1, "sides": [{"side": None, "reps": 10, "seconds": 0}]},
+    saved(db, ada, "sit_to_stand", at(last_week), sets=[{"set": 1, "sides": [{"side": None, "reps": 10, "seconds": 0}]},
                                                      {"set": 2, "sides": [{"side": None, "reps": 8, "seconds": 0}]}],
           sides=[{"side": None, "reps": 18, "seconds": 0}])
     # Saved before set by set: one set of 12.
-    saved(db, ada, "calf_raise", at(last_week + timedelta(days=2)), sides=[{"side": None, "reps": 12, "seconds": 0}])
+    saved(db, ada, "sit_to_stand", at(last_week + timedelta(days=2)), sides=[{"side": None, "reps": 12, "seconds": 0}])
     # A hold on each side, this week.
-    saved(db, ada, "one_leg_stand", at(THIS_WEEK), kind="hold",
+    saved(db, ada, "balance_hold", at(THIS_WEEK), kind="hold",
           sets=[{"set": 1, "sides": [{"side": "left", "reps": 0, "seconds": 10}, {"side": "right", "reps": 0, "seconds": 7.5}]}],
           sides=[{"side": "left", "reps": 0, "seconds": 10}, {"side": "right", "reps": 0, "seconds": 7.5}])
     body = trends(clinician_client, ada)
-    leg, calf = body["exercises"]
-    assert calf["weeks"][1] == {"weekStart": "2026-11-16", "sessions": 2, "sets": 3, "total": 30, "perSet": 10.0,
+    leg, stand = body["exercises"]
+    assert stand["weeks"][1] == {"weekStart": "2026-11-16", "sessions": 2, "sets": 3, "total": 30, "perSet": 10.0,
                                 "bestSet": 12, "sides": None, "loadKg": None}
     assert (leg["unit"], leg["perSide"]) == ("seconds", True)
     assert leg["weeks"][2] | {"sides": {"left": 10, "right": 7.5}, "bestSet": 10, "total": 17.5, "perSet": 17.5} == leg["weeks"][2]
@@ -106,10 +108,10 @@ def test_load_in_kg_and_exercises_outside_the_plan(clinician_client, ada, db, cl
 
 def test_weeks_follow_the_patients_time_zone(clinician_client, ada, db, clock):
     # Monday 23 November 02:00 UTC is still Sunday evening in Toronto: last week.
-    saved(db, ada, "calf_raise", datetime(2026, 11, 23, 2, 0, tzinfo=timezone.utc),
+    saved(db, ada, "sit_to_stand", datetime(2026, 11, 23, 2, 0, tzinfo=timezone.utc),
           sides=[{"side": None, "reps": 5, "seconds": 0}])
-    calf = trends(clinician_client, ada)["exercises"][1]
-    assert [w["sessions"] for w in calf["weeks"]] == [0, 1, 0]
+    stand = trends(clinician_client, ada)["exercises"][1]
+    assert [w["sessions"] for w in stand["weeks"]] == [0, 1, 0]
 
 
 def test_own_patients_only_and_audited(app, clinician_client, ada, db, bearer, clock):

@@ -217,7 +217,7 @@
       "kind": "custom",
       "refersTo": "stop-next",
       "description": "The signature route line: done, next and later stops, status in words.",
-      "html": "<ol class=\"ds-route\"><li><span class=\"ds-stop done\"></span><b>Calf raises</b><em>Done</em></li><li><span class=\"ds-stop next\"></span><b>Sit to stand</b><em class=\"pill\">Next</em></li><li><span class=\"ds-stop later\"></span><b>One leg stand</b><em>Later</em></li></ol>",
+      "html": "<ol class=\"ds-route\"><li><span class=\"ds-stop done\"></span><b>Arm raises to the side</b><em>Done</em></li><li><span class=\"ds-stop next\"></span><b>Sit to stand</b><em class=\"pill\">Next</em></li><li><span class=\"ds-stop later\"></span><b>Side leg raises</b><em>Later</em></li></ol>",
       "css": ".ds-route{font-family:'Atkinson Hyperlegible Next',ui-sans-serif,system-ui,sans-serif;position:relative;display:grid;grid-template-columns:repeat(3,1fr);list-style:none;margin:0;padding:0;color:#102341;background:linear-gradient(#065c4a,#065c4a) no-repeat 16.6% 48px/33.4% 16px}.ds-route li{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:1.25rem}.ds-stop{position:relative;width:112px;height:112px;border-radius:50%;border:5px solid}.ds-stop.done{background:#065c4a;border-color:#065c4a}.ds-stop.next{background:#d5e9e0;border-color:#065c4a;outline:4px solid #065c4a;outline-offset:4px}.ds-stop.later{background:#f5f1e6;border-color:#34445f}.ds-route b{font-size:1.5rem}.ds-route em{font-style:normal;font-weight:700;color:#34445f}.ds-route li:first-child em{color:#065c4a}.ds-route em.pill{background:#065c4a;color:#f5f1e6;border-radius:9999px;padding:2px 16px}"
     },
     {

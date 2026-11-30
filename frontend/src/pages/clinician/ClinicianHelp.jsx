@@ -1,5 +1,6 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext.jsx";
+import { backLabel, backTo } from "../../lib/helpBack.js";
 
 /**
  * Help for clinicians: their job in MoveMint, in the order it happens. Help.jsx hands clinicians here, so the
@@ -8,6 +9,7 @@ import { useAuth } from "../../auth/AuthContext.jsx";
  */
 export default function ClinicianHelp() {
   const auth = useAuth();
+  const from = useLocation().state?.from;
   const head = auth.user.clinic?.myRole === "head";
   return (
     <div className="flex flex-col gap-6 text-base">
@@ -124,8 +126,8 @@ export default function ClinicianHelp() {
         </Topic>
       </div>
 
-      <Link to="/clinician/patients" className="self-start font-bold text-mint">
-        Back to Patients
+      <Link to={backTo(from, "/clinician/patients")} className="self-start font-bold text-mint">
+        {backLabel(from, "Back to Patients")}
       </Link>
     </div>
   );

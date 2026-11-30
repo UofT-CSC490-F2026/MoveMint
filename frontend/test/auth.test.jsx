@@ -74,13 +74,13 @@ describe("mock mode", () => {
     await user.click(screen.getByRole("button", { name: "Send a new code" }));
     expect(await screen.findByText(/We sent a new code to margaret@example.com/, {}, { timeout: 5000 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Use a different email" }));
-    expect(await heading("Sign in")).toBeInTheDocument();
+    expect(await heading("Welcome back")).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toHaveValue("margaret@example.com");
   });
 
   it("the old forgot-password address goes to Sign in", async () => {
     await start("/forgot-password");
-    expect(await heading("Sign in")).toBeInTheDocument();
+    expect(await heading("Welcome back")).toBeInTheDocument();
   });
 
   it("new patient joins in 5 steps, with no password, and lands on Today", async () => {
@@ -189,7 +189,8 @@ describe("mock mode", () => {
     await signIn(user, "margaret@example.com");
     await heading(/Margaret/);
     await user.click(screen.getAllByRole("link", { name: /settings/i })[0]);
-    await user.click(await screen.findByRole("button", { name: "Sign out" }));
+    await heading("Settings");
+    await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Sign out" }));
     // Older adults are asked first, and staying signed in is the default.
     const dialog = screen.getByRole("alertdialog", { name: "Do you want to sign out?" });
     expect(within(dialog).getByRole("button", { name: "No, stay signed in" })).toHaveFocus();

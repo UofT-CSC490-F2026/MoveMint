@@ -14,9 +14,9 @@ const item = (exerciseId, target, minutes, prescription = {}) => ({ exerciseId, 
   position: null, load: null, restSeconds: null, daysOfWeek: null, ...prescription });
 
 const baseItems = [
-  item("calf_raise", { reps: 10 }, 2, { position: "standing_with_support" }),
+  item("arm_abduction", { reps: 10 }, 2, { position: "seated" }),
   item("sit_to_stand", { reps: 10 }, 3),
-  item("one_leg_stand", { seconds: 10 }, 2, { position: "standing_with_support" }),
+  item("side_leg_raise", { reps: 10 }, 2, { position: "standing_with_support" }),
 ];
 
 const withStatus = (doneCount) =>
@@ -44,12 +44,12 @@ export const TODAY_STATES = {
   restDay: { patient: { firstName: "Margaret" }, plan: [] },
   someLocked: { patient: { firstName: "Margaret" }, plan: withLocked(["sit_to_stand"]) },
   newPatient: { patient: { firstName: "Margaret" }, plan: withLocked(baseItems.map((item) => item.exerciseId)) },
-  // Sets: two sets of calf raises with a short rest, and one leg stand on the left only.
+  // Sets: two sets of arm raises with a short rest, and side leg raises on the left only.
   withSets: { patient: { firstName: "Margaret" }, plan: [
     { ...baseItems[0], sets: 2, restSeconds: 5, status: "next" },
     { ...baseItems[2], side: "left", status: "later" },
   ] },
-  // Days of the week: calf raises only on another day (so not listed today), and a note that the plan
+  // Days of the week: arm raises only on another day (so not listed today), and a note that the plan
   // changed today (GET /api/today's planChange).
   planChanged: { patient: { firstName: "Margaret" }, plan: [
     { ...baseItems[0], daysOfWeek: [otherDay()], status: "later" },

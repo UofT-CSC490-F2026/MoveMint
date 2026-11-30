@@ -27,8 +27,8 @@ const zoneName = (zone) => ZONES.find(([id]) => id === zone)?.[1] ?? `${city(zon
 
 /**
  * Settings for the signed-in person, in groups with a list of them at the top ("On this page").
- * Patients: their exercises (reminder, time zone), safety (emergency contact), how MoveMint looks, about
- * them (name, year of birth, email), privacy (their information), sign out. Clinicians: alerts (alert
+ * Patients: how MoveMint looks (text size first, so the rest is readable), about them (name, year of birth,
+ * email), safety (emergency contact), their exercises (reminder, time zone), care team, privacy, sign out. Clinicians: alerts (alert
  * email, time zone), about them (name, email), how MoveMint looks, sign out. There are no passwords:
  * everyone signs in with a code sent to their email. Help stays for help: what to do if unwell, and who to call.
  * Clinicians get their own layout (ClinicianSettings), sized like their other screens; the patient one is unchanged.
@@ -68,9 +68,12 @@ export default function Settings() {
       </>
     ),
   };
+  // Patients, in the order people tend to look: make it easy to read first, then who they are, who to call if
+  // something happens, their daily exercises, the people who can see their information, then privacy and leaving.
   const groups = patient
     ? [
-        { id: "exercises", title: "Your exercises", body: <><ReminderSettings /><TimeZoneSection /></> },
+        { id: "display", title: "How MoveMint looks", body: <DisplaySettings camera /> },
+        { id: "about-you", title: "About you", body: <><NameSection /><BirthYearSection /><EmailSection /></> },
         {
           id: "safety",
           title: "Safety",
@@ -81,8 +84,7 @@ export default function Settings() {
             </>
           ),
         },
-        { id: "display", title: "How MoveMint looks", body: <DisplaySettings camera /> },
-        { id: "about-you", title: "About you", body: <><NameSection /><BirthYearSection /><EmailSection /></> },
+        { id: "exercises", title: "Your exercises", body: <><ReminderSettings /><TimeZoneSection /></> },
         { id: "care-team", title: "Your care team", body: <CareTeamSection /> },
         { id: "privacy", title: "Privacy", body: <YourInformation /> },
         signOutGroup,

@@ -77,6 +77,20 @@ Set `camera` in the JSON, then add both halves:
   `EXERCISE_ALIASES` in `data_pipeline/shared/gold_schema.py`, with the segmentation and features
   that measure it.
 
+## Retire an exercise
+
+Delete its JSON file (and its pictogram and counter, if it had them). Plans can't use it after that,
+so add an Alembic migration that moves the plan items still running onto another exercise:
+`backend/migrations/versions/0020_replace_retired_exercises.py` is the example. To remove it from
+the app entirely, add a second migration that deletes its old results, unwell reports, baselines,
+sessions and ended plan items, and drops it from plan history (`0021_delete_retired_exercise_records.py`).
+If a plan still names it, the plan editor leaves it out and says so.
+
+Tests in `frontend/test` and `backend/tests` should use exercises from this folder. To test a kind
+the folder has none of right now (a timed hold, or tap-to-count with no sides), add a test-only
+exercise: `hold_exercise` in `backend/tests/conftest.py`, or a `vi.mock` of `src/data/exercises.js`
+as in `frontend/test/prescription.test.jsx`.
+
 ## Checks
 
 - `npm test` in `frontend/` (`test/exercises.test.jsx`): every exercise loads with what screens need

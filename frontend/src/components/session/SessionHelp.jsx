@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useOptionalAuth } from "../../auth/AuthContext.jsx";
 import Button from "../Button.jsx";
 import EmergencyContactSection from "../EmergencyContactSection.jsx";
-import { HelpIcon } from "../Icons.jsx";
+import { AlertIcon, HelpIcon } from "../Icons.jsx";
 import { stopSpeaking } from "../../lib/speech.js";
 import ReadAloudButton from "./ReadAloudButton.jsx";
 import SoundToggle from "./SoundToggle.jsx";
@@ -240,56 +240,65 @@ function SessionHelp({ step, kind, onClose, onUnwell, onManual }) {
           </Button>
         </div>
 
-        <div className="flex min-h-0 flex-col gap-8 overflow-y-auto p-6 sm:p-8">
-          {groups.map(([heading, lines]) => (
-            <section key={heading} className="flex flex-col gap-3">
-              <h3 className="text-title font-bold">{heading}</h3>
-              <ul className="flex list-disc flex-col gap-2 pl-7 text-lead [text-wrap:pretty]">
-                {lines.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </section>
-          ))}
+        {/* Wide screens: two columns, so the popup needs less scrolling. Help for this step reads down the left;
+            what to do if unwell, and who to call, stay together on the right. Phones: one column. */}
+        <div className="grid min-h-0 items-start gap-8 overflow-y-auto p-6 sm:p-8 lg:grid-cols-2 lg:gap-x-12">
+          <div className="flex flex-col gap-8">
+            {groups.map(([heading, lines]) => (
+              <section key={heading} className="flex flex-col gap-3">
+                <h3 className="text-title font-bold">{heading}</h3>
+                <ul className="flex list-disc flex-col gap-2 pl-7 text-lead [text-wrap:pretty]">
+                  {lines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </section>
+            ))}
 
-          {cameraStep && (
-            <section aria-labelledby="session-help-screen" className="flex flex-col gap-4">
-              <h3 id="session-help-screen" className="text-title font-bold">
-                Change this screen
-              </h3>
-              <div className="flex flex-wrap gap-3">
-                <SoundToggle />
-                {onManual && (
-                  <Button variant="secondary" onClick={onManual}>
-                    Count by tapping instead
-                  </Button>
-                )}
-              </div>
-              <p className="text-lead [text-wrap:pretty]">{CHANGE_SCREEN}</p>
-            </section>
-          )}
-
-          <section aria-labelledby="session-help-unwell" className="flex flex-col gap-4">
-            <h3 id="session-help-unwell" className="text-title font-bold">
-              If you feel unwell
-            </h3>
-            <p className="text-lead [text-wrap:pretty]">Stop and sit down on your chair. Rest until you feel better.</p>
-            <div className="rounded-control border-4 border-ink p-6">
-              <p className="text-title font-bold [text-wrap:balance]">Call 911 now if you have:</p>
-              <ul className="mt-3 flex list-disc flex-col gap-1 pl-7 text-lead">
-                {CALL_911.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-            {onUnwell && (
-              <Button variant="danger" onClick={onUnwell} className="self-start">
-                I feel unwell
-              </Button>
+            {cameraStep && (
+              <section aria-labelledby="session-help-screen" className="flex flex-col gap-4">
+                <h3 id="session-help-screen" className="text-title font-bold">
+                  Change this screen
+                </h3>
+                <div className="flex flex-wrap gap-3">
+                  <SoundToggle />
+                  {onManual && (
+                    <Button variant="secondary" onClick={onManual}>
+                      Count by tapping instead
+                    </Button>
+                  )}
+                </div>
+                <p className="text-lead [text-wrap:pretty]">{CHANGE_SCREEN}</p>
+              </section>
             )}
-          </section>
+          </div>
 
-          {patient && <EmergencyContactSection editable={false} headingLevel={3} />}
+          <div className="flex flex-col gap-8">
+            <section aria-labelledby="session-help-unwell" className="flex flex-col gap-4">
+              <h3 id="session-help-unwell" className="text-title font-bold">
+                If you feel unwell
+              </h3>
+              <p className="text-lead [text-wrap:pretty]">Stop and sit down on your chair. Rest until you feel better.</p>
+              <div className="rounded-control border-4 border-ink p-6">
+                <p className="flex items-center gap-3 text-title font-bold [text-wrap:balance]">
+                  <AlertIcon className="size-10 shrink-0" />
+                  Call 911 now if you have:
+                </p>
+                <ul className="mt-3 flex list-disc flex-col gap-1 pl-7 text-lead">
+                  {CALL_911.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+              {onUnwell && (
+                <Button variant="danger" onClick={onUnwell} className="self-start">
+                  I feel unwell
+                </Button>
+              )}
+            </section>
+
+            {patient && <EmergencyContactSection editable={false} headingLevel={3} />}
+          </div>
         </div>
       </div>
     </div>,
