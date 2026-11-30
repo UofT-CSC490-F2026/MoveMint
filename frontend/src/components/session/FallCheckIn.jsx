@@ -16,12 +16,13 @@ export const FALL_HOLD_OFF_MS = 8000;
 // answer comes when the question ends. The rest is on screen and in the reprompts.
 const FIRST_PROMPT = "You may have fallen. Are you okay? Say I'm okay, or say help.";
 // The last one says what happens next; the others only the question.
-const reprompt = (seconds, notifyContact) => `Are you okay? Say I'm okay, or say help.` + (seconds > 35 ? "" :
-  ` If you do not answer, we will try to tell your care team${notifyContact ? " and text your emergency contact" : ""}.`);
+const alsoContact = (notifyContact, contactBy) => notifyContact ? ` and ${contactBy === "text" ? "text" : "email"} your emergency contact` : "";
+const reprompt = (seconds, notifyContact, contactBy) => `Are you okay? Say I'm okay, or say help.` + (seconds > 35 ? "" :
+  ` If you do not answer, we will try to tell your care team${alsoContact(notifyContact, contactBy)}.`);
 
 // Absolute deadline: delayed timer callbacks must not extend the response window.
 // Spoken even with sound turned off (force): this is a safety question, not coaching.
-export default function FallCheckIn({ onOkay, onHelp, notifyContact }) {
+export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy = "email" }) {
   const heading = useRef(null);
   const deadline = useRef(Date.now() + FALL_CHECK_IN_MS);
   const handled = useRef(false);
@@ -69,7 +70,7 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact }) {
       if (Date.now() >= deadline.current) return respondRef.current("unanswered");
       if (Date.now() >= nextPrompt && left > 5) {
         nextPrompt += FALL_REPROMPT_MS;
-        say(reprompt(left, notifyContact));
+        say(reprompt(left, notifyContact, contactBy));
       }
     }, 250);
     return () => {
@@ -81,7 +82,7 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact }) {
   }, []); // callbacks stay current without restarting the deadline
 
   const total = FALL_CHECK_IN_MS / 1000;
-  const careTeam = `we will try to tell your care team${notifyContact ? " and text your emergency contact" : ""}`;
+  const careTeam = `we will try to tell your care team${alsoContact(notifyContact, contactBy)}`;
 
   return (
     <section aria-labelledby="fall-heading" className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-8 py-4">

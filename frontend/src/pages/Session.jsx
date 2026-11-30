@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ApiError, getToday, prepareCoaching, reportFall, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
+import { ApiError, getEmergencyContact, getToday, prepareCoaching, reportFall, reportUnwell, saveExerciseResult, uploadSession } from "../api/index.js";
+import { useAuth } from "../auth/AuthContext.jsx";
+import { contactChannel } from "../lib/contactChannel.js";
 import { queueUpload, shouldRetry } from "../lib/pendingUploads.js";
 import { getExercise } from "../data/exercises.js";
 import { combineParts, restBefore, sessionParts } from "../lib/prescription.js";
@@ -74,6 +76,9 @@ export default function Session() {
   const [stop, setStop] = useState(null); // { index, id, item } in today's plan
   const [unwellAnswer, setUnwellAnswer] = useState(null); // null while saving, then the answer or { failed }
   const [notifyFallContact, setNotifyFallContact] = useState(false);
+  // How the emergency contact would be told of a possible fall ("email" or "text"), or null: not offered.
+  const [fallContactBy, setFallContactBy] = useState(null);
+  const smsEnabled = Boolean(useAuth().user?.smsEnabled);
   const [fallReport, setFallReport] = useState(null);
   const [result, setResult] = useState(null);
   const [partIndex, setPartIndex] = useState(0);
@@ -101,6 +106,16 @@ export default function Session() {
       current = false;
     };
   }, [exerciseId]);
+
+  useEffect(() => {
+    let current = true;
+    getEmergencyContact()
+      .then((contact) => current && setFallContactBy(contactChannel(contact, smsEnabled)))
+      .catch(() => {}); // not offered: the care team is still told
+    return () => {
+      current = false;
+    };
+  }, [smsEnabled]);
 
   const resumable = step === "camera" && partIndex === 0 && mode === "live";
   useEffect(() => {
@@ -216,8 +231,9 @@ export default function Session() {
       return (
         <SafetyCheck
           fallMonitoring={mode === "live"}
-          notifyFallContact={notifyFallContact}
+          notifyFallContact={notifyFallContact && Boolean(fallContactBy)}
           onNotifyFallContact={setNotifyFallContact}
+          fallContactBy={fallContactBy}
           exercise={exercise}
           stepLabel={stepLabel("Safety check")}
           onReady={() => {
@@ -244,7 +260,8 @@ export default function Session() {
         <LiveSession
           key={partIndex}
           coaching
-          notifyFallContact={notifyFallContact}
+          notifyFallContact={notifyFallContact && Boolean(fallContactBy)}
+          fallContactBy={fallContactBy}
           onFall={(incident) => {
             camera.stop();
             const report = { ...incident, exerciseId: exercise.id, planItemId: stop?.id ?? undefined };
@@ -306,7 +323,7 @@ export default function Session() {
         />
       );
     case "fall":
-      return <FallReport answer={unwellAnswer} notifyContact={notifyFallContact} onRetry={() => {
+      return <FallReport answer={unwellAnswer} notifyContact={notifyFallContact && Boolean(fallContactBy)} onRetry={() => {
         setUnwellAnswer(null);
         reportFall(fallReport).then(setUnwellAnswer).catch(() => setUnwellAnswer({ failed: true }));
       }} />;
@@ -364,12 +381,12 @@ function FallReport({ answer, notifyContact, onRetry }) {
       ? "We could not save the report. Please contact someone you trust."
       : "The possible fall report is saved for your care team."}</p>
     {answer?.alerts?.map((alert) => <p key={alert.to} className="text-lead">
-      {alert.to === "clinician" ? "Care team email" : "Emergency contact text"}: {alert.status === "sent"
+      {alert.to === "clinician" ? "Care team email" : `Emergency contact ${alert.channel === "sms" ? "text" : "email"}`}: {alert.status === "sent"
         ? "sent to the messaging service; delivery is not confirmed."
         : "not sent yet. Please contact someone you trust directly."}
     </p>)}
     {answer && !answer.failed && notifyContact && !answer.alerts?.some((a) => a.to === "emergency_contact") &&
-      <p className="text-lead">No emergency contact text was sent. Please call someone you trust directly.</p>}
+      <p className="text-lead">No message was sent to your emergency contact. Please call someone you trust directly.</p>}
     {answer?.failed && <Button onClick={onRetry}>Try saving again</Button>}
     <Button to="/help" size="hero">Help and contacts</Button>
     <Button to="/" variant="secondary">Back to Today</Button>

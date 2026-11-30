@@ -853,7 +853,7 @@ function UnwellReports({ patientId, reports, onAcknowledged, canAcknowledge = tr
       <p aria-live="polite" className="mt-2 font-bold empty:hidden">{message}</p>
       <p className="mt-2 text-sm text-ink-soft">
         The patient was shown their emergency contact and when to call 911. Alerts go to your alert email, and
-        to the emergency contact by text if the patient agreed.
+        to the emergency contact by email if the patient agreed.
       </p>
     </section>
   );

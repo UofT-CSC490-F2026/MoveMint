@@ -299,6 +299,13 @@ describe("fall check-in", () => {
     expect(onOkay).toHaveBeenCalledTimes(1);
     expect(onHelp).not.toHaveBeenCalled();
   });
+  it("says how the emergency contact will be told", () => {
+    const { unmount } = render(<FallCheckIn onHelp={vi.fn()} onOkay={vi.fn()} notifyContact />);
+    expect(screen.getByText(/we will try to tell your care team and email your emergency contact\./)).toBeInTheDocument();
+    unmount();
+    render(<FallCheckIn onHelp={vi.fn()} onOkay={vi.fn()} notifyContact contactBy="text" />);
+    expect(screen.getByText(/and text your emergency contact\./)).toBeInTheDocument();
+  });
   it("allows help immediately and does not send again at the deadline", () => {
     vi.useFakeTimers();
     const onHelp = vi.fn();

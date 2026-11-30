@@ -73,7 +73,7 @@ describe("patient detail and plan", () => {
     expect(screen.getByRole("heading", { name: /Felt unwell \(1\)/ })).toBeInTheDocument();
     const unwell = screen.getByRole("region", { name: /Felt unwell/ });
     expect(unwell).toHaveTextContent("Email to you: sent");
-    expect(unwell).toHaveTextContent("Text to their emergency contact: not sent: The emergency contact's number can't be texted.");
+    expect(unwell).toHaveTextContent("Email to their emergency contact: sent");
     expect(screen.getByRole("img", { name: /planned and done each day/ })).toBeInTheDocument();
     await user.click(screen.getByText("Show as table"));
     const dayTable = within(screen.getByText("Show as table").closest("details")).getByRole("table");
@@ -81,6 +81,7 @@ describe("patient detail and plan", () => {
     expect(screen.getAllByText("Patient tapped")).toHaveLength(2);
     expect(screen.getByText(/left 10, right 6 reps/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "416-555-0142" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "daniel@example.com" })).toHaveAttribute("href", "mailto:daniel@example.com");
   });
 
   it("change the plan: edit, reorder, remove, validate, save, see it", async () => {

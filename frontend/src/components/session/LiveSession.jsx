@@ -34,7 +34,7 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * can be hidden in Settings, except safety words), Pause, "I feel unwell" and Help top right, and how to stop
  * hands-free bottom right. Stop is on the Pause screen, and raising a hand stops too.
  */
-export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onFall, notifyFallContact = false, onManual, onBack, leaveLabel, coaching = false }) {
+export default function LiveSession({ exercise, target, stepLabel, camera, onFinish, onUnwell, onFall, notifyFallContact = false, fallContactBy = "email", onManual, onBack, leaveLabel, coaching = false }) {
   const fallDetector = useRef(createFallDetector());
   const fallIncident = useRef(null);
   const [fallDebug] = useState(() => (fallDebugEnabled() ? createFallDebugLog() : null));
@@ -236,7 +236,7 @@ export default function LiveSession({ exercise, target, stepLabel, camera, onFin
     });
   }, [stage, subscribe, camera.videoRef, say, show, total, finish, onFall, fallDebug]);
 
-  if (fall) return <FallCheckIn notifyContact={notifyFallContact}
+  if (fall) return <FallCheckIn notifyContact={notifyFallContact} contactBy={fallContactBy ?? "email"}
     onOkay={() => finish(true)}
     onHelp={(resolution) => {
       if (finished.current) return;

@@ -259,22 +259,41 @@ it("Help survives a malformed contact answer and offers to add one", async () =>
   expect(screen.getByRole("heading", { level: 1, name: "Help" })).toBeInTheDocument();
 });
 
-describe("texting the emergency contact", () => {
-  it("off until chosen; shows the exact text; saves the choice; Help says so", async () => {
+describe("emailing the emergency contact", () => {
+  const open = async () => {
     sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
     const { default: App } = await import("../src/App.jsx");
     const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
-    const user = userEvent.setup();
     render(<MemoryRouter initialEntries={["/settings/contact"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
-    const box = await screen.findByRole("checkbox", { name: /Yes, text Daniel when I press “I feel unwell”/ }, { timeout: 5000 });
+    return screen.findByRole("checkbox", { name: /Yes, email Daniel when I press “I feel unwell”/ }, { timeout: 5000 });
+  };
+
+  it("off until chosen; shows the exact message; saves the choice; Settings says so", async () => {
+    const user = userEvent.setup();
+    const box = await open();
     expect(box).not.toBeChecked();
+    expect(screen.getByLabelText(/Their email/)).toHaveValue("daniel@example.com");
     expect(screen.getByText(/Margaret reported feeling unwell during their exercises at 10:05 a.m. Please check on Margaret./))
       .toBeInTheDocument();
     expect(screen.getByText(/Nothing else about your health is sent/)).toBeInTheDocument();
     await user.click(box);
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("We text them if you press “I feel unwell”.", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText("We email them if you press “I feel unwell”.", {}, { timeout: 5000 })).toBeInTheDocument();
     const { getEmergencyContact } = await import("../src/api/index.js");
-    expect((await getEmergencyContact()).textWhenUnwell).toBe(true);
+    expect(await getEmergencyContact()).toMatchObject({ email: "daniel@example.com", notifyWhenUnwell: true });
+  });
+
+  it("agreeing needs their email, and a typed email must look like one", async () => {
+    const user = userEvent.setup();
+    const box = await open();
+    const email = screen.getByLabelText(/Their email/);
+    await user.clear(email);
+    await user.click(box);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText(/Type their email so we can tell them/)).toBeInTheDocument();
+    expect(email).toHaveFocus();
+    await user.type(email, "daniel at example");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText(/Check the email address/)).toBeInTheDocument();
   });
 });
