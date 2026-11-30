@@ -118,7 +118,7 @@ export default function SafetyCheck({ exercise, stepLabel, onReady, fallMonitori
 
       {fallMonitoring && <div className="flex flex-col gap-3 text-body">
         <p>During active camera exercise, MoveMint checks for possible falls. It can miss falls or mistake other movements for a fall. Checks stop when paused, resting, or the camera is off.</p>
-        <p>If a possible fall is detected, the exercise stops and asks if you are okay. If you need help or do not answer within 30 seconds, we will try to notify your care team. MoveMint does not call emergency services.</p>
+        <p>If a possible fall is detected, the exercise stops and asks if you are okay. You can answer by pressing a button or by saying “I’m okay” or “help”, so your browser may ask to use your microphone. If you need help or do not answer within a minute and a half, we will try to notify your care team. MoveMint does not call emergency services.</p>
         <label className="flex min-h-14 cursor-pointer items-center gap-3">
           <input type="checkbox" className="size-6" checked={notifyFallContact}
             onChange={(event) => onNotifyFallContact(event.target.checked)} />

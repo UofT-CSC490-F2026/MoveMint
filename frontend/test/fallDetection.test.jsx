@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createFallDetector } from "../src/lib/fallDetection.js";
-import FallCheckIn from "../src/components/session/FallCheckIn.jsx";
+import FallCheckIn, { FALL_CHECK_IN_MS } from "../src/components/session/FallCheckIn.jsx";
+import { answerFrom } from "../src/lib/voiceAnswer.js";
+import { speak } from "../src/lib/speech.js";
 import { createFallDebugLog } from "../src/components/session/FallDebug.jsx";
 import { pose, nobody } from "./poses.js";
 
@@ -188,12 +190,18 @@ describe("fall detector diagnostics", () => {
 
 describe("fall check-in", () => {
   afterEach(() => vi.useRealTimers());
-  it("reports an unanswered check-in once after 30 seconds", () => {
+  it("reports an unanswered check-in once after 90 seconds, asking again every 20 seconds", () => {
     vi.useFakeTimers();
+    vi.mocked(speak).mockClear();
     const onHelp = vi.fn();
     render(<FallCheckIn onHelp={onHelp} onOkay={vi.fn()} notifyContact={false} />);
-    act(() => vi.advanceTimersByTime(29999));
+    expect(FALL_CHECK_IN_MS).toBe(90000);
+    expect(screen.getByRole("timer")).toHaveTextContent("90 seconds to answer");
+    act(() => vi.advanceTimersByTime(89999));
     expect(onHelp).not.toHaveBeenCalled();
+    // The first question, then again at 20, 40, 60 and 80 seconds; always spoken, even with sound off.
+    expect(vi.mocked(speak).mock.calls.map((c) => c[0].startsWith("Are you okay?"))).toEqual([false, true, true, true, true]);
+    expect(vi.mocked(speak).mock.calls.every((c) => c[1].force)).toBe(true);
     act(() => vi.advanceTimersByTime(10001));
     expect(onHelp).toHaveBeenCalledExactlyOnceWith("unanswered");
   });
@@ -202,7 +210,7 @@ describe("fall check-in", () => {
     const onOkay = vi.fn(), onHelp = vi.fn();
     render(<FallCheckIn onHelp={onHelp} onOkay={onOkay} />);
     fireEvent.click(screen.getByRole("button", { name: /I'm okay/ }));
-    act(() => vi.advanceTimersByTime(40000));
+    act(() => vi.advanceTimersByTime(100000));
     expect(onOkay).toHaveBeenCalledTimes(1);
     expect(onHelp).not.toHaveBeenCalled();
   });
@@ -211,7 +219,83 @@ describe("fall check-in", () => {
     const onHelp = vi.fn();
     render(<FallCheckIn onHelp={onHelp} onOkay={vi.fn()} notifyContact />);
     fireEvent.click(screen.getByRole("button", { name: "I need help" }));
-    act(() => vi.advanceTimersByTime(40000));
+    act(() => vi.advanceTimersByTime(100000));
     expect(onHelp).toHaveBeenCalledExactlyOnceWith("requested_help");
+  });
+});
+
+// A stand-in for the browser's speech recognition: say() delivers what was "heard".
+function fakeRecognition() {
+  const made = [];
+  class FakeRecognition {
+    constructor() { made.push(this); this.running = false; }
+    start() { this.running = true; }
+    abort() { this.running = false; }
+    say(text) {
+      if (!this.running) return;
+      this.onresult?.({ resultIndex: 0, results: [[{ transcript: text }]] });
+    }
+  }
+  vi.stubGlobal("webkitSpeechRecognition", FakeRecognition);
+  return { latest: () => made.at(-1), made };
+}
+
+describe("answering the fall check-in by voice", () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.mocked(speak).mockReset(); });
+  const speakAndFinish = () => vi.mocked(speak).mockImplementation((text, options) => options?.onEnd?.());
+
+  it("understands okay and help, and treats 'not okay' as help", () => {
+    expect(answerFrom("I'm okay")).toBe("okay");
+    expect(answerFrom("I’m fine")).toBe("okay");
+    expect(answerFrom("yes I am alright")).toBe("okay");
+    expect(answerFrom("help")).toBe("help");
+    expect(answerFrom("I'm not okay")).toBe("help");
+    expect(answerFrom("I can't get up")).toBe("help");
+    expect(answerFrom("the weather is nice")).toBe(null);
+  });
+  it("listens once the question has been spoken, and 'I'm okay' ends the check-in", () => {
+    vi.useFakeTimers();
+    speakAndFinish();
+    const mic = fakeRecognition();
+    const onOkay = vi.fn(), onHelp = vi.fn();
+    render(<FallCheckIn onHelp={onHelp} onOkay={onOkay} />);
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.getByText(/Listening. Say/)).toBeInTheDocument();
+    act(() => mic.latest().say("I'm okay"));
+    expect(onOkay).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(100000));
+    expect(onHelp).not.toHaveBeenCalled();
+  });
+  it("saying help sends the report straight away", () => {
+    vi.useFakeTimers();
+    speakAndFinish();
+    const mic = fakeRecognition();
+    const onHelp = vi.fn();
+    render(<FallCheckIn onHelp={onHelp} onOkay={vi.fn()} />);
+    act(() => vi.advanceTimersByTime(500));
+    act(() => mic.latest().say("help me"));
+    expect(onHelp).toHaveBeenCalledExactlyOnceWith("requested_help");
+  });
+  it("does not listen while the app is talking, so it can't answer itself", () => {
+    vi.useFakeTimers();
+    vi.mocked(speak).mockImplementation(() => {}); // still talking: onEnd not called yet
+    const mic = fakeRecognition();
+    const onOkay = vi.fn();
+    render(<FallCheckIn onHelp={vi.fn()} onOkay={onOkay} />);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(mic.made.every((r) => !r.running)).toBe(true);
+    mic.made.forEach((r) => r.say("say I'm okay"));
+    expect(onOkay).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Listening. Say/)).not.toBeInTheDocument();
+  });
+  it("still works by button and timer where the browser has no speech recognition", () => {
+    vi.useFakeTimers();
+    speakAndFinish();
+    const onHelp = vi.fn();
+    render(<FallCheckIn onHelp={onHelp} onOkay={vi.fn()} />);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.queryByText(/Listening. Say/)).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(90000));
+    expect(onHelp).toHaveBeenCalledExactlyOnceWith("unanswered");
   });
 });

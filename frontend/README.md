@@ -309,7 +309,13 @@ are not used as a global hip-height trajectory.
 
 A detection stops counting and coaching and shows and speaks an “Are you okay?”
 check-in. “I'm okay” ends the set early with the existing summary/upload flow.
-“I need help” or no response within 30 seconds calls `POST /api/alerts/fall` and
+The question is repeated every 20 seconds. The patient can press a button or say “I'm okay” or
+“help” (`lib/voiceAnswer.js`, the browser's speech recognition, listening only during the check-in
+and paused while the app is talking; “not okay”, “hurt”, “no” and the like count as help). The
+microphone is requested when the patient presses “I'm ready” on the safety screen. Without speech
+recognition (Firefox) or with the microphone blocked, the buttons and timer still work. Chrome and
+Edge send the audio to their own speech service; nothing is recorded or sent to MoveMint.
+“I need help” or no response within 90 seconds calls `POST /api/alerts/fall` and
 stops the camera. Emergency-contact texting requires a separate, unchecked-by-default
 opt-in on that session's safety screen; the unwell-text preference is independent.
 Actual notifications use the backend's existing notification mode and outbox.

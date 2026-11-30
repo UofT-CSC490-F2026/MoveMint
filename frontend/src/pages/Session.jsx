@@ -16,6 +16,7 @@ import Summary, { didAny } from "../components/session/Summary.jsx";
 import TapToCount from "../components/session/TapToCount.jsx";
 import Unwell from "../components/session/Unwell.jsx";
 import { preloadSpeech, speak, stopSpeaking } from "../lib/speech.js";
+import { primeMicrophone } from "../lib/voiceAnswer.js";
 import { sessionLines } from "../lib/spokenLines.js";
 
 // A session is a fixed sequence of steps. Each step is its own component; this page decides
@@ -219,7 +220,12 @@ export default function Session() {
           onNotifyFallContact={setNotifyFallContact}
           exercise={exercise}
           stepLabel={stepLabel("Safety check")}
-          onReady={() => setStep(mode === "live" ? "camera" : "exercise")}
+          onReady={() => {
+            // Ask for the microphone now, from this button press, so a fall check-in can hear "I'm okay"
+            // without a permission prompt appearing while someone may be on the floor.
+            if (mode === "live") void primeMicrophone();
+            setStep(mode === "live" ? "camera" : "exercise");
+          }}
         />
       );
     case "camera":

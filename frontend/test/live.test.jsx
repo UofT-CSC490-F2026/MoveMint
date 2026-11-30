@@ -62,7 +62,7 @@ describe("live camera session", () => {
     });
     expect(screen.getByRole("heading", { name: "Are you okay?" })).toHaveFocus();
     expect(screen.queryByRole("button", { name: /pause/i })).not.toBeInTheDocument();
-    act(() => vi.advanceTimersByTime(30000));
+    act(() => vi.advanceTimersByTime(90000));
     expect(onFall).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       resolution: "unanswered", notifyContact: true, eventId: expect.any(String),
     }));

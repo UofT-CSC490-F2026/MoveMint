@@ -140,7 +140,7 @@ def clinician_message(report, user, patient, tz, zone_name=None):
     The time is in tz: the clinician's own zone when they chose one, else the patient's."""
     exercise = exercise_name(report.exercise_id)
     if (report.details or {}).get("kind") == "suspected_fall":
-        outcome = "asked for help" if report.details["resolution"] == "requested_help" else "did not answer the 30-second check-in"
+        outcome = "asked for help" if report.details["resolution"] == "requested_help" else "did not answer the 90-second check-in"
         return (f"MoveMint: possible fall for {user.first_name}",
                 f"MoveMint detected a possible fall for {user.first_name} at {_when(report, tz)} "
                 f"({zone_name or patient.timezone}). They {outcome}. This is an unconfirmed camera detection. "
