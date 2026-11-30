@@ -1,7 +1,7 @@
 # Email-only alerts (Option B): steps for an agent
 
-**Done (2026-11-29)** on `add-fall-detection`, fall alerts included. Left for the cloud track: the prod
-settings in step 8 and SES production access.
+**Code done (2026-11-29)** on `add-fall-detection`, fall alerts included (steps 1–8 below, checked by hand
+in `NOTIFY_MODE=log`). **Left: the AWS setup** at the end of this file, for the cloud track.
 
 Prod sends no SMS (AWS free-tier account). The clinician alert is already email; this change lets the
 **emergency contact** be emailed instead of texted, and turns every SMS path off by a setting.
@@ -19,7 +19,9 @@ Prod sends no SMS (AWS free-tier account). The clinician alert is already email;
 - `GET /api/me` adds `smsEnabled` so the frontend can hide SMS choices.
 - Addresses in the audit log are masked with `accounts.mask_email`, as invites do.
 
-## Steps
+## Steps (done)
+
+The record of the code change. Step 1 was skipped: the work went onto `add-fall-detection`.
 
 ### 1. Branch
 
@@ -113,3 +115,111 @@ email to `daniel@example.com` and no SMS.
   and the SNS route from "For the cloud track".
 - Prod Lambda env: `NOTIFY_MODE=aws`, `NOTIFY_SMS=off`, `NOTIFY_FROM_EMAIL=<verified SES sender>`.
   SES still needs production access to email unverified contacts.
+
+## AWS setup (to do)
+
+Nothing here is in Terraform yet: the API Lambda and its migrate Lambda belong to the cloud track (see
+`docs/backend-handover.md`). Region as the handover: `us-east-2`. Do these in order; 1 and 2 can start now,
+because production access takes AWS up to a day or more to review.
+
+### 1. SES sender
+
+- Verify a sender identity in SES, in the Lambda's region. A domain is better than a single address
+  (DKIM, and any `alerts@` or `noreply@` address works):
+
+  ```sh
+  aws sesv2 create-email-identity --email-identity <domain> --region us-east-2
+  ```
+
+  Add the three DKIM CNAME records it returns to the domain's DNS, then wait for `VerifiedForSendingStatus: true`
+  (`aws sesv2 get-email-identity --email-identity <domain>`). The same identity sends Cognito's sign-in
+  codes and invites, so it may already exist.
+- Pick the sender address, e.g. `alerts@<domain>`. It becomes `NOTIFY_FROM_EMAIL`.
+
+### 2. SES production access
+
+In the SES sandbox, mail only reaches verified addresses, and emergency contacts never are. Request it
+(console: SES → Account dashboard → Request production access, or):
+
+```sh
+aws sesv2 put-account-details --region us-east-2 --production-access-enabled --mail-type TRANSACTIONAL \
+  --website-url https://<app domain> \
+  --use-case-description "Transactional email only: sign-in codes, clinic invites, daily exercise reminders the \
+patient turns on, and safety alerts to a clinician and to an emergency contact the patient named and agreed to. \
+No marketing. Bounces and complaints are monitored in CloudWatch."
+```
+
+Until it's granted, verify each test inbox (`aws sesv2 create-email-identity --email-identity <test address>`)
+to try the flow.
+
+### 3. Lambda settings
+
+On **both** the API Lambda and the migrate Lambda (the migrate one runs `send-alerts` and `send-reminders`,
+and reads the same settings):
+
+| Variable | Value |
+|---|---|
+| `NOTIFY_MODE` | `aws` |
+| `NOTIFY_SMS` | `off` |
+| `NOTIFY_FROM_EMAIL` | the sender from step 1 |
+| `APP_URL` | the app's public address, no trailing slash (invites refuse to send without it in `aws` mode) |
+
+A bad `NOTIFY_SMS` value (anything but `on` or `off`) stops the app at start-up, on purpose.
+
+### 4. IAM
+
+Add to both Lambda roles:
+
+```json
+{ "Effect": "Allow", "Action": "ses:SendEmail",
+  "Resource": "arn:aws:ses:us-east-2:<account>:identity/<domain>" }
+```
+
+No `sns:Publish`: with `NOTIFY_SMS=off` the code never calls SNS.
+
+### 5. Network
+
+The Lambdas run in the VPC with no NAT and only the S3 gateway endpoint, so SES isn't reachable yet. Add
+an SES interface endpoint in the Lambdas' subnets, as the handover does for Polly:
+
+- Service: the SES API endpoint for the region (`com.amazonaws.us-east-2.email`). The code calls the SES
+  v1 API (`boto3.client("ses").send_email`); check in the VPC console that this endpoint serves it. If
+  not, switch `AwsSender` to `sesv2` (`send_email` with `Content.Simple`) rather than adding a NAT.
+- Private DNS on; its security group allows 443 from the Lambdas' group.
+- Cost: an interface endpoint is about US$7 a month per AZ, like Polly's.
+
+Without it, each send waits up to about 16 seconds (`connect_timeout=3`, `read_timeout=5`, 2 attempts)
+before it is marked `failed` and left for `send-alerts` to retry. The report is still saved, but the app
+gives up on a fall report after 15 seconds and says it couldn't be saved (its retry finds the saved one).
+So add the endpoint before setting `NOTIFY_MODE=aws`.
+
+### 6. Schedules
+
+EventBridge Scheduler (or rules) invoking the migrate Lambda with these payloads:
+
+| Payload | Every |
+|---|---|
+| `{"command": "send-alerts"}` | 5 minutes |
+| `{"command": "send-reminders"}` | 15 minutes |
+| `{"command": "forget-invites"}` | day |
+
+The scheduler's role needs `lambda:InvokeFunction` on the migrate Lambda.
+
+### 7. Check it
+
+1. Run migrations (`{"command": "upgrade"}`); `{"command": "current"}` should say `0022`.
+2. Sign in as a test patient whose emergency contact email is an inbox you can read (verified, while in
+   the sandbox). Turn on "Email them if you feel unwell".
+3. Press "I feel unwell". The screen should say who was emailed. In the clinician's patient detail, both
+   alerts say `sent`; both emails arrive.
+4. Start a camera session with the fall opt-in ticked, use `?debugFall=1`, and let the check-in time
+   out. Both emails arrive, the contact's with the subject "MoveMint: possible fall for <name>".
+5. In CloudWatch logs, no `Alert ... failed` warnings, and nothing mentions SNS.
+
+### 8. After launch
+
+- Watch SES bounce and complaint rates (SES → Reputation metrics). AWS can pause sending if they climb,
+  which would stop sign-in codes too. A CloudWatch alarm on `Reputation.BounceRate` above 5% is enough
+  to start.
+- To turn texts on later: `NOTIFY_SMS=on`, `sns:Publish`, an SNS route from the VPC, and an origination
+  number for Canada. No code change.
