@@ -188,10 +188,11 @@ an SES interface endpoint in the Lambdas' subnets, as the handover does for Poll
 - Private DNS on; its security group allows 443 from the Lambdas' group.
 - Cost: an interface endpoint is about US$7 a month per AZ, like Polly's.
 
-Without it, each send waits up to about 16 seconds (`connect_timeout=3`, `read_timeout=5`, 2 attempts)
-before it is marked `failed` and left for `send-alerts` to retry. The report is still saved, but the app
-gives up on a fall report after 15 seconds and says it couldn't be saved (its retry finds the saved one).
-So add the endpoint before setting `NOTIFY_MODE=aws`.
+Without it, nothing is emailed: every alert fails and `send-alerts` keeps retrying it. Reports stay quick
+all the same: during a report each alert gets one try (2 s to connect, 3 s to read), and no new send starts
+after 4 seconds (`notify.SEND_BUDGET`), so a report answers in under about 10 seconds, inside the app's
+15-second limit for a fall report. Alerts not tried stay `pending` for `send-alerts`, which uses longer
+timeouts and up to 3 attempts. Add the endpoint before setting `NOTIFY_MODE=aws`.
 
 ### 6. Schedules
 
