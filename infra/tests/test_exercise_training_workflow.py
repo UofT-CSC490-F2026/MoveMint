@@ -23,6 +23,7 @@ from infra.worker.run_requests import success_reference
 
 STORAGE = SimpleNamespace(raw_bucket="raw", cleaned_bucket="cleaned")
 GOLD_RUN = "exercise-gold-ex"
+OTHER_GOLD_RUN = "exercise-gold-ex-reseeded"  # same silver, another seeded split: other test people
 SILVER_RUN = "ex-silver"
 
 
@@ -60,6 +61,7 @@ class ShoulderAbductionTrainingTests(unittest.TestCase):
         root = Path(cls.tmp.name)
         cls.silver = write_exercise_silver(root / "silver", cls.EXERCISE, cls.FOLDER, cls.POSE, *cls.PEAKS)
         cls.gold = build_gold(root / "silver", root / "gold", run_id=GOLD_RUN)
+        cls.other_gold = build_gold(root / "silver", root / "other-gold", run_id=OTHER_GOLD_RUN, seed=7)
 
     @classmethod
     def tearDownClass(cls):
@@ -71,6 +73,7 @@ class ShoulderAbductionTrainingTests(unittest.TestCase):
                                            for name in ("recordings", "pose_frames", "rep_annotations")})
         reference, _ = success_reference(self.s3, "cleaned", SILVER_RUN)
         self.accept(GOLD_RUN, "exercise_gold", self.gold, inputs={"silver_runs": [reference]})
+        self.accept(OTHER_GOLD_RUN, "exercise_gold", self.other_gold, inputs={"silver_runs": [reference]})
 
     def accept(self, run_id, dataset, files, inputs=None):
         """An accepted run holding these local files as its outputs, with verified.json and SUCCESS.json."""
@@ -88,9 +91,9 @@ class ShoulderAbductionTrainingTests(unittest.TestCase):
                              summary={}, image="pinned", inputs=inputs or {}))
         return worker.record_success(self.s3, request, attempt, output)
 
-    def train(self, run_id, recipe=None, baseline=None):
+    def train(self, run_id, recipe=None, baseline=None, gold_run=GOLD_RUN):
         recipe = recipe or exercise_training.default_recipe(self.EXERCISE)
-        request = workflow.prepare_training(self.s3, STORAGE, run_id, GOLD_RUN, dict(recipe),
+        request = workflow.prepare_training(self.s3, STORAGE, run_id, gold_run, dict(recipe),
                                             baseline_run_id=baseline, exercise_id=self.EXERCISE)
         manifest = training.load_manifest(self.s3, request, "raw", "cleaned")
         attempt = str(uuid4())
@@ -131,6 +134,28 @@ class ShoulderAbductionTrainingTests(unittest.TestCase):
         self.assertEqual((summary["status"], summary["baseline_run"]), ("registered", "train-sa-001"))
         self.assertEqual({check["metric"] for check in summary["gate"]["checks"]},
                          {"false_alarm_rate", "incorrect_detection_rate"})
+
+    def test_the_baseline_is_rescored_on_the_candidates_test_people(self):
+        first = self.train("train-sa-001")
+        second = self.train("train-sa-002", baseline="train-sa-001", gold_run=OTHER_GOLD_RUN)
+        first_report, second_report = self.report(first), self.report(second)
+        self.assertNotEqual(first_report["test_people"], second_report["test_people"],
+                            "the two gold runs must hold out different people for this test to mean anything")
+        import joblib
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.joblib"
+            path.write_bytes(self.s3.objects[worker.split_uri(first["outputs"]["model"]["uri"])][0])
+            model = joblib.load(path)
+        expected = exercise_training.form_analysis("exercise_training").rescore_test(
+            model, Path(self.other_gold["movement_features"]).parent, self.EXERCISE)
+        self.assertEqual(expected["test_people"], second_report["test_people"])
+        gate = second["summary"]["gate"]
+        self.assertEqual(gate["baseline_scored_on"], "candidate_test_people")
+        self.assertEqual({c["metric"]: c["baseline"] for c in gate["checks"]},
+                         {k: v for k, v in expected["test_rates"].items() if v is not None})
+        self.assertEqual({c["metric"]: c["candidate"] for c in gate["checks"]},
+                         {k: second_report["test_rates"][k] for k in expected["test_rates"]
+                          if expected["test_rates"][k] is not None})
 
     def test_real_reps_only_needs_no_silver(self):
         recipe = {**exercise_training.default_recipe(self.EXERCISE), "synthetic_weight": None}

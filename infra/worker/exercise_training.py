@@ -28,6 +28,7 @@ RECIPE_FILE = "exercise_recipe.json"
 GOLD_TABLES = ("movement_features", "participant_splits")
 SYNTHETIC_FILE = "synthetic.parquet"
 VOLATILE_REPORT_FIELDS = ("gold",)  # the staged gold folder's temporary path
+BASELINE_MODEL = "baseline_model.joblib"
 
 
 def form_analysis(module):
@@ -113,8 +114,9 @@ def staged_inputs(s3, manifest, cleaned_bucket):
             if (baseline["request"]["dataset"] != "training" or baseline["summary"].get("trainer") != TRAINER
                     or baseline["summary"].get("exercise_id") != manifest["exercise_id"]):
                 raise ValueError(f"baseline_run must be an accepted {TRAINER} run for {manifest['exercise_id']}")
-            entry = baseline["outputs"]["report"]
-            download_pinned(s3, *split_uri(entry["uri"]), entry, work / "baseline_report.json")
+            for name, filename in (("report", "baseline_report.json"), ("model", BASELINE_MODEL)):
+                entry = baseline["outputs"][name]
+                download_pinned(s3, *split_uri(entry["uri"]), entry, work / filename)
         yield work, gold_run_id
 
 
@@ -143,6 +145,20 @@ def stable_report(report):
 def gate_view(report):
     """The report in the shape training_worker.gate compares: test metrics per source."""
     return None if report is None else {"test": {report["exercise_id"]: report.get("test_rates") or {}}}
+
+
+def baseline_gate_view(work, gold_run_id, manifest):
+    """The baseline model re-scored on this gold run's test people, in gate_view's shape.
+
+    Each report's own test rates come from its own gold run's test people, which a fresh split
+    redraws; comparing those would judge the two models on different people.
+    """
+    import joblib
+
+    form_analysis("exercise_model")  # the pickled model's module must be importable
+    model = joblib.load(work / BASELINE_MODEL)
+    scored = form_analysis("exercise_training").rescore_test(model, work / "gold" / gold_run_id, manifest["exercise_id"])
+    return {"test": {manifest["exercise_id"]: scored["test_rates"]}}
 
 
 def check_report(work, gold_run_id, report, synthetic, manifest):
