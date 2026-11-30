@@ -11,6 +11,9 @@
 //   Lying partly toward or away from the camera looks less tilted but shorter, so a clearly shortened torso
 //   (vs standing) counts as lying at a lower tilt. A forward lean in the chair shortens the torso without
 //   tilting it, and a sideways lean tilts it without shortening it, so neither alone is enough.
+//   Lying straight toward or away from the camera can look barely tilted (15-25 degrees) but much
+//   shorter; that counts as lying at any tilt when the hips are also far below standing (flatDrop). A
+//   forward lean in the chair reaches that only for a moment, so it is held for shortLyingHoldMs.
 //   Brief moments that don't look like lying (up to lyingGapMs) don't restart the count, and moments
 //   not seen at all (up to lostMs) don't either: the count carries on, and the first frame seen again
 //   must still look like lying.
@@ -33,16 +36,21 @@ export const FALL_LIMITS = {
   // Lying seen at a lower tilt when the torso looks this much shorter than standing; "keep" values
   // are looser so a posture near the limit doesn't flicker in and out.
   shortTilt: 40, shortRatio: 0.75, keepShortTilt: 35, keepShortRatio: 0.8,
+  // Lying at any tilt: torso this much shorter than standing and hips this far below it (in standing torso
+  // lengths). In the recorded sit-to-stand sessions this lasted at most 0.1 s (1.0 s in UR Fall everyday activities).
+  flatRatio: 0.6, flatDrop: 0.8, keepFlatRatio: 0.65, keepFlatDrop: 0.7,
   // Going down before being lost: below standing by lyingDrop, and tilted past downTilt or shorter than
   // downRatio of standing; lost for lostMs within downBeforeLostMs of that.
   downTilt: 35, downRatio: 0.6, downBeforeLostMs: 2000, lostMs: 10000, maxTorsoRatio: 2.5,
 };
 const L = FALL_LIMITS;
 
-function looksLying(tilt, ratio, keep) {
+function looksLying(tilt, ratio, drop, keep) {
   return keep
-    ? tilt > L.keepFallTilt || (tilt > L.keepShortTilt && ratio < L.keepShortRatio)
-    : tilt > L.minFallTilt || (tilt > L.shortTilt && ratio < L.shortRatio);
+    ? tilt > L.keepFallTilt || (tilt > L.keepShortTilt && ratio < L.keepShortRatio) ||
+      (ratio < L.keepFlatRatio && drop > L.keepFlatDrop)
+    : tilt > L.minFallTilt || (tilt > L.shortTilt && ratio < L.shortRatio) ||
+      (ratio < L.flatRatio && drop > L.flatDrop);
 }
 
 // inspect() returns what the last update() saw and why it did or did not move toward a fall.
@@ -153,12 +161,12 @@ export function createFallDetector() {
       }
 
       // lying_after_upright
-      if (!lying && recentUpright && looksLying(tilt, torsoRatio, false) && lyingDrop > L.lyingDrop) {
+      if (!lying && recentUpright && looksLying(tilt, torsoRatio, lyingDrop, false) && lyingDrop > L.lyingDrop) {
         lying = { since: now, seenAt: now, baselineY: standing.y, torso: standing.torso, frames: 0, tipped: 0 };
       }
       if (lying) {
-        const lowered = (hip.y - lying.baselineY) / lying.torso > L.lyingDrop;
-        const still = lowered && looksLying(tilt, torso / lying.torso, true);
+        const loweredBy = (hip.y - lying.baselineY) / lying.torso;
+        const still = loweredBy > L.lyingDrop && looksLying(tilt, torso / lying.torso, loweredBy, true);
         if (still) {
           lying.seenAt = now;
           lying.frames += 1;
@@ -175,7 +183,7 @@ export function createFallDetector() {
       else if (lying) info.reason = "lying_holding";
       // Tilted but neither started: with an upright reference, the hips are not low enough for either.
       else if (!info.reason) {
-        info.reason = !recentUpright ? "no_upright_frame" : !looksLying(tilt, torsoRatio, false) ? "tilt_too_low" : "drop_too_small";
+        info.reason = !recentUpright ? "no_upright_frame" : !looksLying(tilt, torsoRatio, lyingDrop, false) ? "tilt_too_low" : "drop_too_small";
       }
       history.push({ at: now, y: hip.y, torso, tilt });
       return null;

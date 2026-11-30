@@ -42,10 +42,14 @@ export async function primeMicrophone() {
  * Listen until stopped. onAnswer("okay" | "help") for each recognised answer; onState("listening" |
  * "paused" | "unavailable"). pause() while the app itself is talking (so it can't hear its own
  * "say I'm okay") and resume() after. Returns { pause, resume, stop }.
+ * onHeard(): someone is talking (any speech, answer or not), so the app can wait before talking again.
+ * log(...): what was heard and how recognition is going, for the ?debugFall=1 console; off by default.
  */
-export function listenForAnswer({ onAnswer, onState = () => {}, lang } = {}) {
+export function listenForAnswer({ onAnswer, onState = () => {}, onHeard = () => {}, lang, log = null } = {}) {
+  const say = (...args) => log?.("[voice]", ...args);
   const Impl = Recognition();
   if (!Impl) {
+    say("unavailable: this browser has no speech recognition");
     onState("unavailable");
     return { pause() {}, resume() {}, stop() {} };
   }
@@ -62,18 +66,26 @@ export function listenForAnswer({ onAnswer, onState = () => {}, lang } = {}) {
     r.interimResults = true;
     r.maxAlternatives = 3;
     r.onresult = (event) => {
-      if (r !== recognition || !wanted) return; // heard while paused (our own voice): ignore
+      const ignored = r !== recognition || !wanted; // heard while paused (our own voice): ignore
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        for (const alternative of event.results[i]) {
-          const answer = answerFrom(alternative.transcript ?? "");
-          if (answer) {
-            onAnswer(answer);
-            return;
-          }
+        const result = event.results[i];
+        const heard = Array.from(result, (a) => `"${a.transcript ?? ""}"${a.confidence ? ` ${a.confidence.toFixed(2)}` : ""}`);
+        const answer = ignored ? null : Array.from(result).map((a) => answerFrom(a.transcript ?? "")).find(Boolean) ?? null;
+        say(ignored ? "heard (ignored, app talking)" : "heard", result.isFinal ? "final" : "interim", heard.join(" | "),
+          answer ? `-> ${answer}` : "-> no answer");
+        if (answer) {
+          onAnswer(answer);
+          return;
         }
+        if (!ignored) onHeard();
       }
     };
+    r.onspeechstart = () => {
+      say("speech started");
+      if (r === recognition && wanted) onHeard();
+    };
     r.onerror = (event) => {
+      say("error", event.error, event.message ?? "");
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
         stopped = true;
         onState("unavailable");
@@ -82,14 +94,17 @@ export function listenForAnswer({ onAnswer, onState = () => {}, lang } = {}) {
     // Recognition ends by itself after a silence: start again while still wanted.
     r.onend = () => {
       if (r !== recognition) return;
+      say("ended", !stopped && wanted ? "(restarting)" : "");
       recognition = null;
       if (!stopped && wanted) restartTimer = setTimeout(start, 250);
     };
     recognition = r;
     try {
       r.start();
+      say("listening", r.lang);
       onState("listening");
-    } catch {
+    } catch (error) {
+      say("could not start", error?.message ?? error);
       recognition = null;
       stopped = true;
       onState("unavailable");
@@ -108,6 +123,7 @@ export function listenForAnswer({ onAnswer, onState = () => {}, lang } = {}) {
 
   return {
     pause() {
+      if (wanted) say("paused while the app talks");
       wanted = false;
       halt();
       if (!stopped) onState("paused");

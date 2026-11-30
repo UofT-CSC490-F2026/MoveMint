@@ -156,6 +156,20 @@ describe("fall detection through tracking flicker and slow falls", () => {
     expect(feed(bend, 2550, 4450, () => tilted(150, 0.9, 0.1))).toEqual([]);
     expect(feed(bend, 4550, 10000, () => pose())).toEqual([]);
   });
+  it("catches lying straight toward the camera, barely tilted but much shorter, after 3 s", () => {
+    // Live session: torso 0.26 standing, 0.13 on the floor, tilt 15-22 degrees throughout.
+    const down = (t) => tilted([17, 19, 21, 18][(t / 50) % 4], 0.85, 0.12);
+    const quick = createFallDetector();
+    feed(quick, 0, 500, () => pose());
+    expect(feed(quick, 550, 2500, down)).toEqual([]);
+    expect(feed(quick, 2550, 4000, () => pose())).toEqual([]);
+    const d = createFallDetector();
+    feed(d, 0, 500, () => pose());
+    const events = feed(d, 550, 4000, down);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ trigger: "lying_after_upright" });
+    expect(events[0].detectedAtMs).toBeGreaterThanOrEqual(3550);
+  });
   it("does not treat a forward lean (short, not tilted) or sideways lean (tilted, full length) in the chair as lying", () => {
     for (const lean of [() => tilted(15, 0.75, 0.15), () => tilted(50, 0.75, 0.25)]) {
       const d = createFallDetector();
@@ -258,7 +272,7 @@ describe("fall detector diagnostics", () => {
 
 describe("fall check-in", () => {
   afterEach(() => vi.useRealTimers());
-  it("reports an unanswered check-in once after 90 seconds, asking again every 20 seconds", () => {
+  it("reports an unanswered check-in once after 90 seconds, asking again every 30 seconds", () => {
     vi.useFakeTimers();
     vi.mocked(speak).mockClear();
     const onHelp = vi.fn();
@@ -267,8 +281,11 @@ describe("fall check-in", () => {
     expect(screen.getByRole("timer")).toHaveTextContent("90 seconds to answer");
     act(() => vi.advanceTimersByTime(89999));
     expect(onHelp).not.toHaveBeenCalled();
-    // The first question, then again at 20, 40, 60 and 80 seconds; always spoken, even with sound off.
-    expect(vi.mocked(speak).mock.calls.map((c) => c[0].startsWith("Are you okay?"))).toEqual([false, true, true, true, true]);
+    // The first question, then again at 30 and 60 seconds (the last saying what happens next); always spoken.
+    const said = vi.mocked(speak).mock.calls.map((c) => c[0]);
+    expect(said.map((text) => text.startsWith("Are you okay?"))).toEqual([false, true, true]);
+    expect(said[1]).not.toMatch(/care team/);
+    expect(said[2]).toMatch(/care team/);
     expect(vi.mocked(speak).mock.calls.every((c) => c[1].force)).toBe(true);
     act(() => vi.advanceTimersByTime(10001));
     expect(onHelp).toHaveBeenCalledExactlyOnceWith("unanswered");
@@ -333,6 +350,41 @@ describe("answering the fall check-in by voice", () => {
     expect(onOkay).toHaveBeenCalledTimes(1);
     act(() => vi.advanceTimersByTime(100000));
     expect(onHelp).not.toHaveBeenCalled();
+  });
+  it("logs what it hears to the console with ?debugFall=1, and nothing without it", async () => {
+    const { listenForAnswer } = await import("../src/lib/voiceAnswer.js");
+    vi.useFakeTimers();
+    const mic = fakeRecognition();
+    const log = vi.fn();
+    const onAnswer = vi.fn();
+    const listen = listenForAnswer({ onAnswer, log });
+    listen.resume();
+    act(() => vi.advanceTimersByTime(500));
+    mic.latest().say("the weather");
+    mic.latest().say("I'm okay");
+    const lines = log.mock.calls.map((c) => c.join(" "));
+    expect(lines).toContain('[voice] heard interim "the weather" -> no answer');
+    expect(lines).toContain('[voice] heard interim "I\'m okay" -> okay');
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith("okay");
+    listen.stop();
+    const quiet = vi.spyOn(console, "log");
+    speakAndFinish();
+    render(<FallCheckIn onHelp={vi.fn()} onOkay={vi.fn()} />);
+    act(() => vi.advanceTimersByTime(500));
+    act(() => mic.latest().say("hello"));
+    expect(quiet.mock.calls.filter((c) => c[0] === "[voice]")).toEqual([]);
+  });
+  it("waits before asking again while it hears someone talking", () => {
+    vi.useFakeTimers();
+    speakAndFinish();
+    const mic = fakeRecognition();
+    render(<FallCheckIn onHelp={vi.fn()} onOkay={vi.fn()} />);
+    act(() => vi.advanceTimersByTime(25000));
+    act(() => mic.latest().say("where is my phone")); // talking, but not an answer
+    act(() => vi.advanceTimersByTime(7000)); // 32 s: would have asked at 30 s
+    expect(vi.mocked(speak)).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(1500)); // 8 s after the talking
+    expect(vi.mocked(speak)).toHaveBeenCalledTimes(2);
   });
   it("saying help sends the report straight away", () => {
     vi.useFakeTimers();

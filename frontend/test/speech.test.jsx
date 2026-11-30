@@ -62,6 +62,18 @@ describe("the browser voice", () => {
     expect(spoken[0].rate).toBe(0.9);
     expect(fetch).not.toHaveBeenCalled();
   });
+  it("still reports a line finished when the browser never does (Chrome's lost onend)", async () => {
+    const { speak, browserLineMs } = await load({ mocks: true });
+    vi.useFakeTimers();
+    const onEnd = vi.fn();
+    speak("Are you okay? Say I'm okay, or say help.", { onEnd });
+    vi.advanceTimersByTime(4000); // still plausibly talking
+    expect(onEnd).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(browserLineMs("Are you okay? Say I'm okay, or say help.", 0.9));
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    spoken[0].onend(); // the browser's own report, late: no second call
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("the natural voice", () => {

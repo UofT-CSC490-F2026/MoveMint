@@ -311,9 +311,11 @@ are not used as a global hip-height trajectory.
 
 A detection stops counting and coaching and shows and speaks an “Are you okay?”
 check-in. “I'm okay” ends the set early with the existing summary/upload flow.
-The question is repeated every 20 seconds. The patient can press a button or say “I'm okay” or
+The question is short and repeated every 30 seconds, held off for 8 seconds after the patient is heard
+talking. The patient can press a button or say “I'm okay” or
 “help” (`lib/voiceAnswer.js`, the browser's speech recognition, listening only during the check-in
-and paused while the app is talking; “not okay”, “hurt”, “no” and the like count as help). The
+and paused while the app is talking; “not okay”, “hurt”, “no” and the like count as help). With
+`?debugFall=1`, everything recognised is logged to the console as `[voice]` lines. The
 microphone is requested when the patient presses “I'm ready” on the safety screen. Without speech
 recognition (Firefox) or with the microphone blocked, the buttons and timer still work. Chrome and
 Edge send the audio to their own speech service; nothing is recorded or sent to MoveMint.
