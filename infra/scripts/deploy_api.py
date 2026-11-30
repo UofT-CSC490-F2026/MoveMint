@@ -5,21 +5,22 @@
 
 Order: publish_api_image.py → terraform plan/apply prod (updates the IMAGE setting) → this script, which
 runs the host's /opt/movemint/movemint-api.sh through SSM (migrations, then the new container; ~30 s
-without the API) and checks /api/health through CloudFront.
+without the API), then checks the live app: /api/health through CloudFront, the database from the running
+container, every model loading there (smoke.py), and Cognito's signing keys.
 """
 
 import argparse
 import json
-import subprocess
-import time
 import ssl
 import urllib.request
 
+from .prod_host import REGION, app_output, run_shell
 from .s3_runtime import command_json
 
 PREFIX = "movemint-"
 SCRIPT = "/opt/movemint/movemint-api.sh"
-REGION = "us-east-2"  # the workflows and the app share prod's region
+# One container, so these see the same image, settings and database as the API itself.
+CHECKS = "docker exec movemint-api sh -c 'python -m backend.app.migrate current && python /app/smoke.py'"
 
 
 def running_executions(region):
@@ -51,6 +52,29 @@ def https_context():
     return ssl.create_default_context(cafile=certifi.where())
 
 
+def get(url):
+    with urllib.request.urlopen(url, timeout=15, context=https_context()) as response:
+        return response.status, response.read().decode().strip()
+
+
+def check_live(app):
+    """Raise SystemExit unless the API answers, reaches the database, loads every model, and sign-in has keys."""
+    status, body = get(f"{app['url']}/api/health")
+    invocation = run_shell(app["instance_id"], [CHECKS], "MoveMint post-deploy checks")
+    if invocation["Status"] != "Success":
+        raise SystemExit(f"Post-deploy checks {invocation['Status']}:\n{invocation['StandardErrorContent'][-2000:]}")
+    lines = invocation["StandardOutputContent"].splitlines()
+    revision = next(json.loads(line)["revision"] for line in lines if line.startswith('{"ok"'))
+    models = next(line for line in lines if line.startswith("smoke ok"))
+    cognito = app["cognito"]
+    keys = json.loads(get(f"https://cognito-idp.{cognito['region']}.amazonaws.com/{cognito['user_pool_id']}"
+                          "/.well-known/jwks.json")[1])["keys"]
+    if not keys:
+        raise SystemExit("Cognito's user pool publishes no signing keys: sign-in can't work.")
+    print(f"health {status} {body}\ndatabase revision {revision}\n{models}\n"
+          f"cognito {len(keys)} signing key(s)")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="Only list running workflows")
@@ -62,38 +86,17 @@ def main(argv=None):
             raise SystemExit("Not deploying while workflows run; wait for them to finish.")
         return
 
-    app = command_json("terraform", "-chdir=infra/envs/prod", "output", "-json", "app")
-    if not app:
-        raise SystemExit("The app isn't deployed (terraform output app is null).")
-    region = app["cognito"]["region"]
-
-    live = command_json("aws", "ssm", "get-parameter", "--region", region, "--output", "json",
+    app = app_output()
+    live = command_json("aws", "ssm", "get-parameter", "--region", REGION, "--output", "json",
                         "--name", "/movemint-prod/api/IMAGE")["Parameter"]["Value"]
     if live != pinned_image():
         raise SystemExit("The IMAGE setting differs from api.auto.tfvars: plan and apply prod first.")
 
-    command = command_json("aws", "ssm", "send-command", "--region", region, "--output", "json",
-                           "--instance-ids", app["instance_id"], "--document-name", "AWS-RunShellScript",
-                           "--comment", "MoveMint API deploy", "--parameters", json.dumps({"commands": [SCRIPT]}))
-    command_id = command["Command"]["CommandId"]
-    for _ in range(60):
-        time.sleep(5)
-        result = subprocess.run(["aws", "ssm", "get-command-invocation", "--region", region, "--output", "json",
-                                 "--command-id", command_id, "--instance-id", app["instance_id"]],
-                                capture_output=True, text=True)
-        if result.returncode:
-            continue  # the invocation isn't registered yet
-        invocation = json.loads(result.stdout)
-        if invocation["Status"] in ("Pending", "InProgress", "Delayed"):
-            continue
-        if invocation["Status"] != "Success":
-            raise SystemExit(f"Deploy {invocation['Status']}:\n{invocation['StandardErrorContent'][-2000:]}")
-        break
-    else:
-        raise SystemExit(f"Deploy still running after 5 minutes (SSM command {command_id}).")
-
-    with urllib.request.urlopen(f"{app['url']}/api/health", timeout=15, context=https_context()) as response:
-        print(f"Deployed {live.split('@')[1][:19]}; health {response.status} {response.read().decode().strip()}")
+    invocation = run_shell(app["instance_id"], [SCRIPT], "MoveMint API deploy", timeout=300, poll=5)
+    if invocation["Status"] != "Success":
+        raise SystemExit(f"Deploy {invocation['Status']}:\n{invocation['StandardErrorContent'][-2000:]}")
+    print(f"Deployed {live.split('@')[1][:19]}")
+    check_live(app)
 
 
 if __name__ == "__main__":

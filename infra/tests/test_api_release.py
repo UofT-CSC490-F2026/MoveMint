@@ -64,6 +64,26 @@ class ApiReleaseTest(unittest.TestCase):
                 deploy_api.main([])
         self.assertIn("Not deploying", str(stopped.exception))
 
+    def test_post_deploy_checks_need_the_database_models_and_sign_in(self):
+        app = {"cognito": {"region": "us-east-2", "user_pool_id": "pool"}, "instance_id": "i-1",
+               "url": "https://d.example"}
+        passed = {"Status": "Success", "StandardOutputContent":
+                  '{"ok": true, "command": "current", "revision": "0022"}\nsmoke ok: {"sit_to_stand": "v4"}\n'}
+        pages = {"https://d.example/api/health": (200, '{"ok": true}'),
+                 "https://cognito-idp.us-east-2.amazonaws.com/pool/.well-known/jwks.json": (200, '{"keys": [{}]}')}
+        with mock.patch.object(deploy_api, "run_shell", return_value=passed), \
+                mock.patch.object(deploy_api, "get", side_effect=pages.get), \
+                mock.patch("builtins.print") as printed:
+            deploy_api.check_live(app)
+        self.assertIn("database revision 0022", printed.call_args.args[0])
+
+        failed = {"Status": "Failed", "StandardOutputContent": "", "StandardErrorContent": "AssertionError: side_leg_raise"}
+        with mock.patch.object(deploy_api, "run_shell", return_value=failed), \
+                mock.patch.object(deploy_api, "get", side_effect=pages.get):
+            with self.assertRaises(SystemExit) as stopped:
+                deploy_api.check_live(app)
+        self.assertIn("side_leg_raise", str(stopped.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

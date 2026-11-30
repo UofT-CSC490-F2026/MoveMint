@@ -13,50 +13,13 @@ the logins are made and deleted here in Cognito. Needs the AWS identity used for
 """
 
 import argparse
-import base64
 import json
 from pathlib import Path
 import secrets
 import subprocess
-import time
 
+from .prod_host import REGION, app_output, run_admin
 from .s3_runtime import command_json
-
-REGION = "us-east-2"
-
-
-def app_output():
-    app = command_json("terraform", "-chdir=infra/envs/prod", "output", "-json", "app")
-    if not app:
-        raise SystemExit("The app isn't deployed (terraform output app is null).")
-    return app
-
-
-def run_on_host(instance_id, command, options=None):
-    """python -m backend.app.migrate <command> '<options>' in the API container; returns its JSON."""
-    encoded = base64.b64encode(json.dumps(options or {}).encode()).decode()
-    shell = (f'docker exec movemint-api python -m backend.app.migrate {command} '
-             f'"$(echo {encoded} | base64 -d)" 2>/dev/null')
-    sent = command_json("aws", "ssm", "send-command", "--region", REGION, "--output", "json",
-                        "--instance-ids", instance_id, "--document-name", "AWS-RunShellScript",
-                        "--comment", f"MoveMint admin {command}", "--parameters", json.dumps({"commands": [shell]}))
-    command_id = sent["Command"]["CommandId"]
-    for _ in range(60):
-        time.sleep(2)
-        result = subprocess.run(["aws", "ssm", "get-command-invocation", "--region", REGION, "--output", "json",
-                                 "--command-id", command_id, "--instance-id", instance_id],
-                                capture_output=True, text=True)
-        if result.returncode:
-            continue
-        invocation = json.loads(result.stdout)
-        if invocation["Status"] in ("Pending", "InProgress", "Delayed"):
-            continue
-        output = invocation["StandardOutputContent"].strip().splitlines()
-        try:
-            return json.loads(output[-1])
-        except (IndexError, json.JSONDecodeError):
-            raise SystemExit(f"{command} {invocation['Status']}: {invocation['StandardErrorContent'][-1500:]}")
-    raise SystemExit(f"{command} still running after 2 minutes (SSM command {command_id}).")
 
 
 def cognito_users(pool_id):
@@ -85,21 +48,29 @@ def verified_inboxes():
             if i.get("VerificationStatus") == "SUCCESS" and "@" in i["IdentityName"]}
 
 
+def find_login(pool_id, email):
+    """The Cognito user with this email, or None."""
+    users = command_json("aws", "cognito-idp", "list-users", "--region", REGION, "--output", "json",
+                         "--user-pool-id", pool_id, "--filter", f'email = "{email}"')["Users"]
+    return users[0] if users else None
+
+
+def sub_of(user):
+    return next(a["Value"] for a in user["Attributes"] if a["Name"] == "sub")
+
+
 def login_for(pool_id, email):
     """The sub of the login with this email, made (confirmed, email verified, no invitation email) if missing.
     Sign-in is by emailed code; the random password only moves the user out of FORCE_CHANGE_PASSWORD."""
-    found = command_json("aws", "cognito-idp", "list-users", "--region", REGION, "--output", "json",
-                         "--user-pool-id", pool_id, "--filter", f'email = "{email}"')["Users"]
-    if not found:
-        command_json("aws", "cognito-idp", "admin-create-user", "--region", REGION, "--output", "json",
-                     "--user-pool-id", pool_id, "--username", email, "--message-action", "SUPPRESS",
-                     "--user-attributes", f"Name=email,Value={email}", "Name=email_verified,Value=true")
+    user = find_login(pool_id, email)
+    if user is None:
+        user = command_json("aws", "cognito-idp", "admin-create-user", "--region", REGION, "--output", "json",
+                            "--user-pool-id", pool_id, "--username", email, "--message-action", "SUPPRESS",
+                            "--user-attributes", f"Name=email,Value={email}", "Name=email_verified,Value=true")["User"]
         subprocess.run(["aws", "cognito-idp", "admin-set-user-password", "--region", REGION,
                         "--user-pool-id", pool_id, "--username", email, "--permanent",
                         "--password", secrets.token_urlsafe(24) + "aA1!"], check=True, capture_output=True)
-        found = command_json("aws", "cognito-idp", "list-users", "--region", REGION, "--output", "json",
-                             "--user-pool-id", pool_id, "--filter", f'email = "{email}"')["Users"]
-    return next(a["Value"] for a in found[0]["Attributes"] if a["Name"] == "sub")
+    return sub_of(user)
 
 
 def show(listing, logins):
@@ -137,7 +108,7 @@ def main(argv=None):
     pool_id, instance = app["cognito"]["user_pool_id"], app["instance_id"]
 
     if args.command == "list":
-        listing = run_on_host(instance, "inventory")
+        listing = run_admin(instance, "inventory")
         if not listing.get("ok"):
             raise SystemExit(listing.get("error"))
         show(listing, cognito_users(pool_id))
@@ -152,24 +123,22 @@ def main(argv=None):
                              "Add them to app_ses_emails, apply, and click AWS's email first.")
         for user in spec["users"]:
             user["sub"] = login_for(pool_id, user["email"].strip().lower())
-        result = run_on_host(instance, "seed-users", spec)
+        result = run_admin(instance, "seed-users", spec)
         print(json.dumps(result, indent=2))
         if result.get("ok"):
             print("They sign in at", app["url"], "with their email; the code goes to the verified inbox.")
         return
 
     email = args.email.strip().lower()
-    found = command_json("aws", "cognito-idp", "list-users", "--region", REGION, "--output", "json",
-                         "--user-pool-id", pool_id, "--filter", f'email = "{email}"')["Users"]
-    if not found:
+    login = find_login(pool_id, email)
+    if login is None:
         raise SystemExit(f"No login for {email}.")
-    sub = next(a["Value"] for a in found[0]["Attributes"] if a["Name"] == "sub")
-    result = run_on_host(instance, "remove-user", {"cognitoSub": sub})
+    result = run_admin(instance, "remove-user", {"cognitoSub": sub_of(login)})
     print(json.dumps(result, indent=2))
     no_account = "No MoveMint user" in (result.get("error") or "")
     if (result.get("ok") or no_account) and not args.keep_login:
         subprocess.run(["aws", "cognito-idp", "admin-delete-user", "--region", REGION, "--user-pool-id", pool_id,
-                        "--username", found[0]["Username"]], check=True)
+                        "--username", login["Username"]], check=True)
         print(f"Deleted the login for {email}.")
 
 
