@@ -1,26 +1,52 @@
 // Prototype, camera-session-only detector. Image motion is scaled by standing torso
 // length; hip-centred world coordinates cannot measure global vertical travel.
+//
+// Two ways to flag a possible fall, both needing the person to be seen lying after being seen upright:
+// - fast_drop: a fast hip drop with the torso tipped over, held for holdMs.
+// - lying_after_upright: upright within uprightRecentMs, then lying (tilted, hips lower) for lyingHoldMs.
+//   This catches falls whose descent the camera missed and slow, slumping falls.
+// Pose tracking flickers while someone is on the floor (no person, two people), so frames like that
+// are skipped for up to dropoutMs instead of starting over.
 export const FALL_POINTS = { 11: "L shoulder", 12: "R shoulder", 23: "L hip", 24: "R hip" };
-export const FALL_LIMITS = { minVisibility: 0.6, maxUprightTilt: 35, minFallTilt: 65, minDrop: 0.65, minSpeed: 0.8, holdMs: 1000 };
+export const FALL_LIMITS = {
+  minVisibility: 0.6, maxUprightTilt: 35, minFallTilt: 65, keepFallTilt: 60,
+  minDrop: 0.65, minSpeed: 0.8, holdMs: 1000,
+  dropoutMs: 500, staleMs: 500,
+  uprightRecentMs: 5000, lyingDrop: 0.3, lyingHoldMs: 2000,
+};
+const L = FALL_LIMITS;
 
 // inspect() returns what the last update() saw and why it did or did not move toward a fall.
 // It is for the debug overlay only; detection does not depend on it.
 export function createFallDetector() {
   let history = [];
-  let candidate = null;
+  let candidate = null; // fast_drop in progress
+  let lying = null; // lying_after_upright in progress
+  let upright = null; // the last upright frame seen
   let lastTime = null;
+  let lastValidAt = null;
   let triggered = false;
   let info = { reason: "waiting" };
-  const reset = () => { history = []; candidate = null; lastTime = null; triggered = false; info = { reason: "reset" }; };
+  const forgetMotion = () => { history = []; candidate = null; lying = null; };
+  const reset = () => {
+    forgetMotion(); upright = null; lastTime = null; lastValidAt = null; triggered = false; info = { reason: "reset" };
+  };
+  const fire = (trigger, now) => {
+    triggered = true;
+    info.reason = "fall";
+    info.trigger = trigger;
+    return { type: "suspected_fall", trigger, detectedAtMs: now };
+  };
   return {
     reset,
     inspect: () => info,
     update(result, now, aspect = 16 / 9) {
       if (triggered) { info = { ...info, reason: "already_triggered" }; return null; }
       if (!Number.isFinite(now)) { info = { reason: "bad_time" }; return null; }
-      let gap = false;
-      if (lastTime !== null && (now <= lastTime || now - lastTime > 500)) {
-        history = []; candidate = null; gap = true;
+      // A stalled or out-of-order stream: what came before no longer describes this person.
+      let stale = false;
+      if (lastTime !== null && (now <= lastTime || now - lastTime > L.staleMs)) {
+        forgetMotion(); upright = null; lastValidAt = null; stale = true;
       }
       const frameGapMs = lastTime === null ? null : now - lastTime;
       lastTime = now;
@@ -30,53 +56,64 @@ export function createFallDetector() {
         [i, p?.[i] ? Math.min(p[i].visibility ?? 0, p[i].presence ?? 1) : null]));
       const valid = p && [11, 12, 23, 24].every((i) =>
         p[i] && Number.isFinite(p[i].x) && Number.isFinite(p[i].y) &&
-        (p[i].visibility ?? 0) >= 0.6 && (p[i].presence ?? 1) >= 0.6);
-      // Disappearance alone is unknown, never proof of a fall.
-      if (!valid) {
-        candidate = null; history = [];
-        info = { reason: people === 0 ? "no_person" : people > 1 ? "several_people" : "low_visibility",
-                 visibility, frameGapMs, historyCleared: true };
-        return null;
-      }
-      const hip = { x: (p[23].x + p[24].x) / 2, y: (p[23].y + p[24].y) / 2 };
-      const shoulder = { x: (p[11].x + p[12].x) / 2, y: (p[11].y + p[12].y) / 2 };
-      const dx = (shoulder.x - hip.x) * aspect;
-      const dy = shoulder.y - hip.y;
+        (p[i].visibility ?? 0) >= L.minVisibility && (p[i].presence ?? 1) >= L.minVisibility);
+      const hip = valid && { x: (p[23].x + p[24].x) / 2, y: (p[23].y + p[24].y) / 2 };
+      const shoulder = valid && { x: (p[11].x + p[12].x) / 2, y: (p[11].y + p[12].y) / 2 };
+      const dx = valid ? (shoulder.x - hip.x) * aspect : 0;
+      const dy = valid ? shoulder.y - hip.y : 0;
       const torso = Math.hypot(dx, dy);
-      if (torso < 0.025) {
-        history = []; candidate = null;
-        info = { reason: "torso_too_small", visibility, frameGapMs, torso, historyCleared: true };
+
+      // Disappearance alone is unknown, never proof of a fall: a skipped frame never advances a
+      // fall, and only a fallen posture seen again afterwards can trigger one.
+      if (!valid || torso < 0.025) {
+        const reason = !valid ? (people === 0 ? "no_person" : people > 1 ? "several_people" : "low_visibility") : "torso_too_small";
+        const tolerated = !stale && lastValidAt !== null && now - lastValidAt <= L.dropoutMs;
+        if (!tolerated) forgetMotion();
+        info = { reason, visibility, frameGapMs, torso: valid ? torso : undefined, tolerated,
+                 historyCleared: !tolerated, uprightAgoMs: upright ? now - upright.at : null };
         return null;
       }
+      lastValidAt = now;
+
       const tilt = Math.atan2(Math.abs(dx), -dy) * 180 / Math.PI;
       history = history.filter((s) => now - s.at <= 1200);
-      const prior = history.findLast((s) => now - s.at >= 150 && s.tilt < 35);
+      const prior = history.findLast((s) => now - s.at >= 150 && s.tilt < L.maxUprightTilt);
       const drop = prior ? (hip.y - prior.y) / prior.torso : null;
       const speed = prior ? drop / ((now - prior.at) / 1000) : null;
-      info = { reason: gap ? "frame_gap" : "", visibility, frameGapMs, torso, tilt, drop, speed,
-               upright: Boolean(prior), historyFrames: history.length, historyCleared: gap };
-      if (!candidate) {
-        if (!prior) info.reason ||= "no_upright_frame";
-        else if (tilt <= 65) info.reason ||= "tilt_too_low";
-        else if (drop <= 0.65) info.reason ||= "drop_too_small";
-        else if (speed <= 0.8) info.reason ||= "drop_too_slow";
-      }
-      if (!candidate && prior && tilt > 65 && drop > 0.65 && speed > 0.8) {
+      if (tilt < L.maxUprightTilt) upright = { at: now, y: hip.y, torso };
+      const recentUpright = upright && now - upright.at <= L.uprightRecentMs ? upright : null;
+      const lyingDrop = upright ? (hip.y - upright.y) / upright.torso : null;
+      info = { reason: stale ? "frame_gap" : "", visibility, frameGapMs, torso, tilt, drop, speed, lyingDrop,
+               upright: Boolean(prior), uprightAgoMs: upright ? now - upright.at : null,
+               historyFrames: history.length, historyCleared: stale };
+
+      // fast_drop
+      if (!candidate && prior && tilt > L.minFallTilt && drop > L.minDrop && speed > L.minSpeed) {
         candidate = { at: now, baselineY: prior.y, torso: prior.torso };
       }
       if (candidate) {
         const lowered = (hip.y - candidate.baselineY) / candidate.torso > 0.55;
-        if (tilt <= 60 || !lowered) {
-          candidate = null;
-          info.reason = tilt <= 60 ? "candidate_lost_tilt" : "candidate_lost_drop";
-        } else if (now - candidate.at >= 1000) {
-          triggered = true;
-          info.reason = "fall";
-          return { type: "suspected_fall", detectedAtMs: now };
-        } else {
-          info.reason = "holding";
-          info.heldMs = now - candidate.at;
-        }
+        if (tilt <= L.keepFallTilt || !lowered) candidate = null;
+        else if (now - candidate.at >= L.holdMs) return fire("fast_drop", now);
+        else info.heldMs = now - candidate.at;
+      }
+
+      // lying_after_upright
+      if (!lying && recentUpright && tilt > L.minFallTilt && lyingDrop > L.lyingDrop) {
+        lying = { since: now, baselineY: recentUpright.y, torso: recentUpright.torso };
+      }
+      if (lying) {
+        const lowered = (hip.y - lying.baselineY) / lying.torso > L.lyingDrop;
+        if (tilt <= L.keepFallTilt || !lowered) lying = null;
+        else if (now - lying.since >= L.lyingHoldMs) return fire("lying_after_upright", now);
+        else info.lyingMs = now - lying.since;
+      }
+
+      if (candidate) info.reason = "holding";
+      else if (lying) info.reason = "lying_holding";
+      // Tilted but neither started: with an upright reference, the hips are not low enough for either.
+      else if (!info.reason) {
+        info.reason = !recentUpright ? "no_upright_frame" : tilt <= L.minFallTilt ? "tilt_too_low" : "drop_too_small";
       }
       history.push({ at: now, y: hip.y, torso, tilt });
       return null;

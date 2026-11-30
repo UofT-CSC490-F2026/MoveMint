@@ -12,6 +12,16 @@ function fallen() {
   for (const i of [11, 12]) { result.landmarks[0][i].x += 0.2; result.landmarks[0][i].y = 0.78; }
   return result;
 }
+// Hips at hipY, torso 0.25 long (as in pose()), leaning `deg` from upright in the 16:9 picture.
+function tilted(deg, hipY = 0.5) {
+  const result = pose({ hipY });
+  const rad = (deg * Math.PI) / 180;
+  for (const [i, side] of [[11, -0.06], [12, 0.06]]) {
+    result.landmarks[0][i].x = 0.5 + side + (0.25 * Math.sin(rad)) / (16 / 9);
+    result.landmarks[0][i].y = hipY - 0.25 * Math.cos(rad);
+  }
+  return result;
+}
 function feed(detector, start, end, make) {
   const events = [];
   for (let t = start; t <= end; t += 50) {
@@ -40,14 +50,12 @@ describe("camera fall detection", () => {
     expect(feed(d, 2650, 2800, fallen)).toEqual([]);
     expect(feed(d, 2850, 4500, () => pose())).toEqual([]);
   });
-  it("does not infer a fall from missing, multiple, low-confidence or stale poses", () => {
+  it("never infers a fall from missing, multiple, low-confidence or stale poses alone", () => {
     for (const invalid of [nobody, () => ({ landmarks: [pose().landmarks[0], pose().landmarks[0]] }),
       () => { const p = fallen(); p.landmarks[0][11].visibility = 0.2; return p; }]) {
       const d = createFallDetector();
       feed(d, 0, 500, () => pose());
-      feed(d, 550, 950, fallen);
-      d.update(invalid(), 1000);
-      expect(feed(d, 1050, 3000, fallen)).toEqual([]);
+      expect(feed(d, 550, 5000, invalid)).toEqual([]);
     }
     const d = createFallDetector();
     feed(d, 0, 500, () => pose());
@@ -58,17 +66,64 @@ describe("camera fall detection", () => {
   });
 });
 
+describe("fall detection through tracking flicker and slow falls", () => {
+  it("skips a brief dropout during a fall instead of starting over", () => {
+    for (const invalid of [nobody, () => ({ landmarks: [fallen().landmarks[0], fallen().landmarks[0]] })]) {
+      const d = createFallDetector();
+      feed(d, 0, 500, () => pose());
+      feed(d, 550, 950, fallen);
+      d.update(invalid(), 1000);
+      expect(d.inspect()).toMatchObject({ tolerated: true, historyCleared: false });
+      expect(feed(d, 1050, 1600, fallen)).toEqual([{ type: "suspected_fall", trigger: "fast_drop", detectedAtMs: 1550 }]);
+    }
+  });
+  it("still catches a fall while tracking flickers between nobody and two people on the floor", () => {
+    const d = createFallDetector();
+    feed(d, 0, 500, () => pose());
+    const flicker = (t) => [fallen(), fallen(), nobody(), fallen(), { landmarks: [pose().landmarks[0], pose().landmarks[0]] }][(t / 50) % 5];
+    expect(feed(d, 550, 4000, flicker)).toHaveLength(1);
+  });
+  it("forgets the motion after a long dropout, so the fallen posture must be seen again for long enough", () => {
+    const d = createFallDetector();
+    feed(d, 0, 500, () => pose());
+    feed(d, 550, 700, fallen);
+    feed(d, 750, 1500, nobody);
+    expect(feed(d, 1550, 3500, fallen)).toEqual([]);
+    expect(feed(d, 3550, 3600, fallen)).toEqual([{ type: "suspected_fall", trigger: "lying_after_upright", detectedAtMs: 3550 }]);
+  });
+  it("flags a slow, slumping fall whose descent is too gradual for the fast-drop rule", () => {
+    const d = createFallDetector();
+    feed(d, 0, 500, () => pose());
+    // Three seconds to tip over and sink, then lying.
+    expect(feed(d, 550, 3500, (t) => tilted(((t - 500) / 3000) * 85, 0.5 + ((t - 500) / 3000) * 0.3))).toEqual([]);
+    const events = feed(d, 3550, 6000, () => tilted(85, 0.8));
+    expect(events).toHaveLength(1);
+    expect(events[0].trigger).toBe("lying_after_upright");
+  });
+  it("does not flag leaning over without the hips going lower, or lying long after last being upright", () => {
+    const lean = createFallDetector();
+    feed(lean, 0, 500, () => pose());
+    expect(feed(lean, 550, 5000, () => tilted(80, 0.5))).toEqual([]);
+    expect(lean.inspect().reason).toBe("drop_too_small");
+    const late = createFallDetector();
+    feed(late, 0, 500, () => pose());
+    feed(late, 550, 6000, () => tilted(50, 0.7));
+    expect(feed(late, 6050, 10000, () => tilted(85, 0.8))).toEqual([]);
+    expect(late.inspect().reason).toBe("no_upright_frame");
+  });
+});
+
 describe("fall detector diagnostics", () => {
   it("says which check blocked detection on each frame", () => {
     const d = createFallDetector();
-    d.update(pose(), 0);
+    d.update(fallen(), 0);
     expect(d.inspect().reason).toBe("no_upright_frame");
     feed(d, 50, 500, () => pose());
     expect(d.inspect()).toMatchObject({ reason: "tilt_too_low", upright: true });
     const blurred = fallen();
     blurred.landmarks[0][23].visibility = 0.3;
     d.update(blurred, 550);
-    expect(d.inspect()).toMatchObject({ reason: "low_visibility", historyCleared: true });
+    expect(d.inspect()).toMatchObject({ reason: "low_visibility", tolerated: true, historyCleared: false });
     expect(d.inspect().visibility[23]).toBe(0.3);
     d.update(pose(), 2000);
     expect(d.inspect()).toMatchObject({ reason: "frame_gap", frameGapMs: 1450 });
@@ -87,12 +142,12 @@ describe("fall detector diagnostics", () => {
     const log = vi.fn();
     const debug = createFallDebugLog({ log });
     const d = createFallDetector();
-    for (let t = 0; t <= 500; t += 50) { d.update(pose(), t); debug.push(null, d.inspect(), t); }
+    for (let t = 0; t <= 500; t += 50) { d.update(t ? pose() : fallen(), t); debug.push(null, d.inspect(), t); }
     debug.push("calibrating", null, 550);
     const s = debug.summary();
     expect(s.latest.gate).toBe("calibrating");
     expect(s.reasons).toMatchObject({ no_upright_frame: expect.any(Number), tilt_too_low: expect.any(Number), calibrating: 1 });
-    expect(s.peaks.tilt).toBeLessThan(35);
+    expect(s.peaks.tilt).toBeGreaterThan(65);
     expect(log.mock.calls.map((c) => c[1])).toEqual(["no_upright_frame", "tilt_too_low", "calibrating"]);
   });
 });

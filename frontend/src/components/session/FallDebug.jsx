@@ -17,7 +17,8 @@ export function fallDebugEnabled() {
 }
 
 /** Keeps the recent frames of the detector. push() once per pose result; summary() for the overlay. */
-export function createFallDebugLog({ log = console.debug } = {}) {
+// console.log, not console.debug: Chrome hides debug lines unless "Verbose" is ticked.
+export function createFallDebugLog({ log = console.log } = {}) {
   let frames = [];
   let lastReason = null;
   return {
@@ -43,8 +44,8 @@ export function createFallDebugLog({ log = console.debug } = {}) {
       }));
       const reasons = {};
       for (const f of frames) reasons[f.reason] = (reasons[f.reason] ?? 0) + 1;
-      return { latest, frames: frames.length, peaks: { tilt: max("tilt"), drop: max("drop"), speed: max("speed"), heldMs: max("heldMs") },
-               minVis, resets: active.filter((f) => f.historyCleared).length, reasons };
+      return { latest, frames: frames.length, peaks: { tilt: max("tilt"), drop: max("drop"), speed: max("speed"), heldMs: max("heldMs"), lyingMs: max("lyingMs") },
+               minVis, resets: active.filter((f) => f.historyCleared).length, skipped: active.filter((f) => f.tolerated).length, reasons };
     },
     clear() { frames = []; lastReason = null; },
   };
@@ -84,15 +85,18 @@ export default function FallDebug({ log }) {
   return (
     <div data-testid="fall-debug" aria-hidden="true"
       className="absolute left-4 top-1/2 z-10 max-w-[34%] -translate-y-1/2 rounded-control border-2 border-ink bg-ground p-3 font-mono text-sm text-ink">
-      <p className="font-bold">Fall detector · {f.gate ? `off (${f.gate})` : f.reason || "watching"}</p>
+      <p className="font-bold">Fall detector · {f.gate ? `off (${f.gate})` : f.reason || "watching"}{f.tolerated ? " (skipped)" : ""}{f.trigger ? ` · ${f.trigger}` : ""}</p>
       <table className="mt-1">
         <tbody>
           <Row label="tilt °" value={fmt(f.tilt, 0)} limit={`> ${L.minFallTilt} (upright < ${L.maxUprightTilt})`} pass={Number.isFinite(f.tilt) ? f.tilt > L.minFallTilt : undefined} />
           <Row label="hip drop" value={fmt(f.drop)} limit={`> ${L.minDrop} torso`} pass={Number.isFinite(f.drop) ? f.drop > L.minDrop : undefined} />
           <Row label="speed /s" value={fmt(f.speed)} limit={`> ${L.minSpeed}`} pass={Number.isFinite(f.speed) ? f.speed > L.minSpeed : undefined} />
           <Row label="held ms" value={fmt(f.heldMs, 0)} limit={`≥ ${L.holdMs}`} />
-          <Row label="upright ref" value={f.upright === undefined ? "–" : f.upright ? "yes" : "no"} limit="needed" pass={f.upright} />
-          <Row label="frame gap" value={fmt(f.frameGapMs, 0)} limit="≤ 500 ms" pass={Number.isFinite(f.frameGapMs) ? f.frameGapMs <= 500 : undefined} />
+          <Row label="upright ref" value={f.upright === undefined ? "–" : f.upright ? "yes" : "no"} limit="fast drop" pass={f.upright} />
+          <Row label="upright ago" value={fmt(f.uprightAgoMs, 0)} limit={`≤ ${L.uprightRecentMs} ms`} pass={Number.isFinite(f.uprightAgoMs) ? f.uprightAgoMs <= L.uprightRecentMs : undefined} />
+          <Row label="lying drop" value={fmt(f.lyingDrop)} limit={`> ${L.lyingDrop} torso`} pass={Number.isFinite(f.lyingDrop) ? f.lyingDrop > L.lyingDrop : undefined} />
+          <Row label="lying ms" value={fmt(f.lyingMs, 0)} limit={`≥ ${L.lyingHoldMs}`} />
+          <Row label="frame gap" value={fmt(f.frameGapMs, 0)} limit={`≤ ${L.staleMs} ms`} pass={Number.isFinite(f.frameGapMs) ? f.frameGapMs <= L.staleMs : undefined} />
           {Object.entries(FALL_POINTS).map(([i, name]) => (
             <Row key={i} label={name} value={fmt(f.visibility?.[i])} limit={`≥ ${L.minVisibility}`}
               pass={Number.isFinite(f.visibility?.[i]) ? f.visibility[i] >= L.minVisibility : undefined} />
@@ -100,9 +104,9 @@ export default function FallDebug({ log }) {
         </tbody>
       </table>
       <p className="mt-2 font-bold">Last 3 s ({s.frames} frames)</p>
-      <p>peak tilt {fmt(s.peaks.tilt, 0)}° · drop {fmt(s.peaks.drop)} · speed {fmt(s.peaks.speed)} · held {fmt(s.peaks.heldMs, 0)}</p>
+      <p>peak tilt {fmt(s.peaks.tilt, 0)}° · drop {fmt(s.peaks.drop)} · speed {fmt(s.peaks.speed)} · held {fmt(s.peaks.heldMs, 0)} · lying {fmt(s.peaks.lyingMs, 0)}</p>
       <p>lowest vis {Object.entries(FALL_POINTS).map(([i, name]) => `${name.replace(" shoulder", "S").replace(" hip", "H")} ${fmt(s.minVis[i])}`).join(" · ")}</p>
-      <p>history wiped {s.resets}×</p>
+      <p>history wiped {s.resets}× · dropouts skipped {s.skipped}×</p>
       <p className="break-words">{Object.entries(s.reasons).sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r || "ok"} ${n}`).join(" · ")}</p>
     </div>
   );
