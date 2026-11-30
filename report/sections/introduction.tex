@@ -1,0 +1,35 @@
+\section{Introduction and Problem Statement}
+\label{sec:introduction}
+
+\subsection{Motivation}
+
+Canada's aging population increases the need for accessible mobility support. Adults aged 65 and older represented 19.5\% of the population in 2025, a share projected to grow under every national projection scenario~\cite{statcan-aging2026}. Declining strength and balance can make daily activities harder and increase fall risk. Falls can cause injury, reduce confidence, and threaten independence~\cite{who-falls}.
+
+Professional support may not keep pace: federal projections identify a strong risk of physiotherapist shortages over 2026--2035~\cite{esdc-physiotherapists}, while Health Canada reports larger health workforce gaps in rural and remote communities~\cite{healthcanada-workforce2025}. Guided home exercise could broaden access to preventative activity and extend clinicians' reach, particularly when travel makes regular appointments difficult.
+
+Exercise provides an evidence-based foundation. A Cochrane review found that exercise reduced fall rates among community-dwelling older adults by 23\%, with strong evidence for balance and functional exercises~\cite{sherrington2019}. The Otago Exercise Programme offers a model of tailored home strength and balance training with professional follow-up~\cite{otago2003}. These findings inform MoveMint's routines; its clinical benefits remain to be evaluated.
+
+MoveMint addresses two gaps: beginning a preventative routine without clinician setup and following an assigned plan between appointments. Handouts and videos cannot respond to individual movements, leaving users to assess their form and count repetitions. We propose accessible, self-directed exercise with movement feedback and safety features, alongside session summaries for clinicians where involved.
+
+\subsection{Problem Definition and Intended Users}
+
+The central problem is to make home exercise accessible to older adults with different levels of access to professional care. MoveMint's intended design provides two routes through a common camera-guided exercise experience:
+
+\begin{enumerate}
+  \item \textbf{Self-directed preventative routines.} Older adults without a clinician to set up a programme can choose general routines built around evidence-supported strength, balance, and mobility movements. This route is intended for users seeking to maintain mobility and practise fall-prevention exercises independently.
+  \item \textbf{Clinician-supported routines.} Healthcare professionals can assign exercises, specify sets and repetitions, and schedule them on particular days. Users follow the plan at home, while clinicians review session summaries and adjust the routine. This route is particularly relevant when professional support is available but travel makes frequent in-person visits difficult.
+\end{enumerate}
+
+The primary users are older adults who can exercise independently, including with support such as a chair. To accommodate limited digital experience and changes in memory or attention, the interface prioritizes predictable screens, clear next steps, and visual and spoken guidance readable from a distance.
+
+Movement analysis must account for individual differences in pace and range of motion and indicate when tracking is insufficient. Shared session records must distinguish measurements, model predictions, and clinician-verified information.
+
+The intended safety features include accessible pause and stop controls and camera-based fall detection with alerts to a designated emergency contact. Fall-detection reliability and alert delivery require evaluation before deployment.
+
+\subsection{MoveMint's Approach and Scope}
+
+MoveMint combines a React patient and clinician application, a Python backend, and AWS infrastructure for data processing and model development. The exercise workflow guides camera positioning and calibration before exercise, then supports repetition counting, movement feedback, and session review. The clinician workflow connects patients to their care team and supports routine assignment and progress review. The broader product vision also includes access to general routines without clinician onboarding. Browser-based MediaPipe pose estimation supplies body landmarks without uploading the user's webcam video. The transmitted landmarks and exercise records still require access controls because they describe an identifiable user's activity.
+
+We began with sit-to-stand to establish the complete path from data ingestion to exercise analysis before expanding exercise coverage. Our data pipeline maps existing skeletal recordings and poses extracted from videos into a shared, hip-centred world-coordinate representation. Repetition-level measurements capture joint motion, timing, and symmetry, including differences from the person's own reference repetitions. Using the same feature definitions for training and application sessions reduces inconsistencies between model development and use. Versioned data, verification stages, and reproducible cloud workflows support tracing a model back to its inputs.
+
+The project's contribution is the integration of these components around an older adult's home exercise workflow: accessible camera-based interaction, a common data contract for heterogeneous pose sources, and an auditable path from source data to session measurements and candidate models. The current implementation establishes the clinician-connected workflow and exercise-analysis foundation. General routines without clinician onboarding, fall detection, and emergency-contact alerts are part of the intended product direction and remain future work for this report. Clinical outcomes, long-term adherence, and the extent to which either route improves access require evaluation with older adults and healthcare professionals.

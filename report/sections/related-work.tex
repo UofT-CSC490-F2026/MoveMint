@@ -1,0 +1,30 @@
+\section{Related Work}
+\label{sec:related-work}
+
+\subsection{Academic Foundations}
+
+\paragraph{Home exercise and fall prevention.}
+The Otago Exercise Programme combines individually prescribed strength and balance training with a home practice schedule and professional follow-up~\cite{otago2003}. Together with the evidence synthesized by Sherrington et al.~\cite{sherrington2019}, it grounds our focus on functional movement and continued practice. MoveMint draws on this model for its clinician-supported route, with the clinician selecting activities and the application supporting practice between visits. Its proposed self-directed route draws on evidence-supported movements for general preventative routines; it does not reproduce the individual assessment and professional follow-up of the full Otago programme. Digitizing instructions and measuring movement are implementation choices whose value must be assessed through usability, adherence, and clinical studies.
+
+\paragraph{Pose estimation and movement assessment.}
+MediaPipe Pose Landmarker estimates 33 body landmarks and provides both image coordinates and hip-centred three-dimensional world coordinates in metres~\cite{mediapipe-pose}. Its support for browser execution makes it a practical foundation for webcam-based interaction. Landmark estimation, however, does not supply exercise-specific repetition boundaries, form labels, or corrective instructions. MoveMint adds temporal processing and exercise measurements on top of the pose estimator, while retaining tracking-quality information to determine which observations can be used.
+
+Skeleton-based exercise assessment is also an active research problem. Yu et al.'s Ensemble-based Graph Convolutional Network (EGCN) combines skeletal position and orientation features and evaluates rehabilitation exercise assessment on UI-PRMD and KIMORE~\cite{yu2022egcn}. This work demonstrates an approach to learning movement quality from skeletal sequences. Our initial model-development approach compares rules, person-relative measurements, and lightweight classifiers, reflecting the limited labelled data available to the project and the need to inspect why a repetition was flagged. EGCN offers a relevant reference for future sequence-based models, although a direct benchmark would require aligned input representations, labels, and evaluation protocols.
+
+\paragraph{Rehabilitation datasets and transfer to home use.}
+UI-PRMD provides joint positions and angles for ten rehabilitation movements, including sit-to-stand, performed by ten healthy participants and captured with Vicon and Kinect systems~\cite{vakanski2018}. It offers a useful starting point for labelled movement analysis, but its participant population and recording setup differ from our intended use. We therefore combined its skeletal data with reviewed exercise videos featuring older adults and a shared ingestion path for webcam sessions. This addresses compatibility and broadens the recording conditions represented; representative coverage of older adults and clinical validation of labels remain open challenges. We consequently treat participant-separated evaluation and errors on older-adult recordings as essential checks alongside aggregate classification scores.
+
+\subsection{Industry Systems}
+
+\paragraph{Hinge Health.}
+Hinge Health combines digital exercise therapy with professional support. Its user manual describes Motion Insights, a computer-vision feature that provides feedback on exercise form~\cite{hinge-manual}. This is direct evidence that remote exercise guidance and professional care already coexist in commercial products. MoveMint shares that general workflow, while exploring a browser-based implementation organized around older adults, clinician-assigned preventative routines, and person-relative movement measurements.
+
+\paragraph{Exer.}
+Exer describes edge-based movement analysis on common laptops, tablets, and phones, including form-error detection and automatic repetition counting~\cite{exer-tech}. This overlaps with MoveMint's decision to process camera images locally and derive exercise information from tracked motion. It also makes Exer relevant as an industry reference for integrating movement analysis into healthcare workflows. Our emphasis is on documenting a reproducible data and model pipeline alongside the patient experience; the product descriptions alone do not support a direct comparison of accuracy, latency, or clinical outcomes.
+
+\paragraph{Rehabify.}
+Rehabify presents camera-based motion-tracking games for physiotherapy and active ageing, with activities targeting strength, balance, coordination, and cognitive health~\cite{rehabify}. It illustrates an alternative approach to engagement: movement becomes the input to a game. MoveMint emphasizes a structured exercise session with concise instructions, spoken coaching, and repetition summaries. Gamification is a possible future direction, but our current design prioritizes making an assigned routine understandable and easy to follow.
+
+\subsection{Positioning and Design Implications}
+
+These systems establish that pose estimation, home exercise delivery, and remote monitoring are existing capabilities. The opportunity for MoveMint is to combine them into an accessible workflow for older adults, with routes for both general self-directed exercise and clinician-supported practice. In the Canadian context, this design responds to concerns about workforce capacity and geographic access. It leads to priorities that extend beyond model accuracy: instructions that can be followed from across a room, a predictable interface that reduces memory demands, movement assessment that accounts for personal variation, and interpretable records for clinical follow-up. Fall detection with emergency-contact alerts is an additional intended safety feature. Evaluation must consider these capabilities together and distinguish the implemented prototype from the broader product vision.

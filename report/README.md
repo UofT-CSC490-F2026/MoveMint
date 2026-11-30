@@ -1,0 +1,51 @@
+# MoveMint final report
+
+`main.tex` is the entry point. The current draft covers the introduction
+and problem statement, and related work (academic and industry), as requested in
+Part Two of `final-proj-requirements.pdf`. Edit the files in `sections/`; references
+live in `references.bib`.
+
+The abstract is deferred. Its earlier draft remains in `sections/abstract.tex`,
+but is excluded from the compiled report until the rest of the report is complete.
+
+The introduction describes two intended routes: general self-directed preventative
+routines without clinician onboarding, and clinician-supported schedules with
+specified exercises, sets, repetitions, and days. It connects this vision to
+Canadian population aging, physiotherapy workforce pressures, geographic access,
+and an interface accommodating limited digital experience and changes in memory
+or thinking. General routines and fall detection with emergency-contact alerts
+are described as future work, consistent with the current documented prototype.
+
+From this directory, with TeX Live and BibTeX installed:
+
+```powershell
+latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=build main.tex
+Copy-Item build/main.pdf main.pdf
+```
+
+`main.pdf` is the reading copy. Auxiliary files stay in the ignored `build/` folder.
+
+The draft adapts the motivation and landscape analysis from `../a1/a1.pdf`
+(source: `../a1/a1.tex`) and the scope, dataset assessment, shared pipeline,
+person-relative features, and reproducibility work from `../a2/a2.pdf`. Current
+product and component documentation informed the patient/clinician workflow.
+External clinical, technical, and product claims were checked against the sources
+linked in the bibliography on November 30, 2026. EGCN adds an academic method
+comparison to the earlier landscape analysis.
+
+Before completing the report:
+
+- Add technical approach/design, experiments/metrics/results, future work, and a
+  one-page team reflection connecting the project to course material. Commented
+  section headings in `main.tex` mark the remaining structure.
+- Reconcile exercise coverage and deployment claims with the final implementation.
+  Sit-to-stand is described as the starting scope, rather than an exhaustive claim
+  about final exercise coverage.
+- Revise and restore the abstract with final verified results. A2 metrics describe an earlier
+  model and are deliberately not presented as final results.
+- Preserve the distinction between project goals, implemented features, and
+  measured outcomes. A1's press-release testimonials and illustrative outcome
+  claims are not evidence. No clinical or adherence improvement is claimed here.
+- Keep the full report **under 12 pages**, including figures and appendices but
+  excluding references. Keep the literature review brief and reserve most space
+  for technical work, infrastructure, and evaluation.
