@@ -190,14 +190,14 @@ function SignInHelp({ canSignUp }) {
       </h2>
       <ul className="grid gap-4 md:grid-cols-2">
         <Topic question="How do I sign in?" Icon={MailIcon}>
-          Type the email you use for MoveMint. We will email you a code with 6 numbers. Type the code to sign in.
+          Type the email you use for MoveMint. We will email you a code with 8 numbers. Type the code to sign in.
         </Topic>
         <Topic question="The code hasn’t come">
           It can take a minute. Look in your junk or spam mail too. Still nothing? Choose{" "}
           <strong className="text-ink">Send a new code</strong>, and use the newest email.
         </Topic>
         <Topic question="The code doesn’t work">
-          Check that you typed all 6 numbers. If you asked for more than one code, only the newest one works.
+          Check that you typed all the numbers. If you asked for more than one code, only the newest one works.
         </Topic>
         <Topic question="Not sure which email you used?">
           Try any other email you use. If none of them work, call your care team for help.

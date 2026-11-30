@@ -58,7 +58,7 @@ describe("mock mode", () => {
     expect(screen.getByText("nobody@example.com")).toBeInTheDocument();
     const code = screen.getByLabelText("Code from the email");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(code).toHaveAccessibleDescription(/6 numbers/);
+    expect(code).toHaveAccessibleDescription(/8 numbers/);
     await user.type(code, "123456");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText(/didn't match/, {}, { timeout: 5000 })).toBeInTheDocument();

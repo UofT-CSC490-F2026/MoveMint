@@ -66,7 +66,8 @@ infra/
     chain/             # Parent state machine: silver → gold → training in one execution
     alerts/            # Failure emails for a state machine
     backup/            # Daily AWS Backup plan for an environment's buckets
-  containers/          # Dockerfile for the workflow image
+    app/               # Prod demo web app: CloudFront, S3 site, EC2 API host, RDS, Cognito, SES
+  containers/          # Dockerfile for the workflow image; api/ for the web app's API image and host scripts
   worker/              # Code inside the Fargate tasks: one worker per dataset (packaged in the image)
   scripts/             # Operator CLIs: publish an image, prepare/start/inspect runs, repair restored records
   tests/               # Python unit tests for the scripts and worker (no AWS needed)
@@ -110,7 +111,7 @@ python -m infra.scripts.workflow start --request-file infra/.requests/clinical.j
 
 A successful run ends with `SUCCEEDED` and prints the URI of its `SUCCESS.json`.
 Setting up from nothing (foundation, state, first image) is in
-[DEPLOYMENT.md](DEPLOYMENT.md).
+[DEPLOYMENT.md](DEPLOYMENT.md), and so is the prod demo web app (release, redeploy, teardown).
 
 ## Security settings
 

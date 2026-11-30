@@ -139,7 +139,7 @@ export default function ReferralCodes() {
             <li>Open MoveMint on your computer or tablet.</li>
             <li>Choose “I have a code”.</li>
             <li>Type the code above. Capital letters and spaces don’t matter.</li>
-            <li>Type your email. We will email you a code with 6 numbers to type in. A family member can help.</li>
+            <li>Type your email. We will email you a code to type in. A family member can help.</li>
           </ol>
           {handout.invite && (
             <p className="mt-4 text-xl">Use the email address your invitation was sent to.</p>

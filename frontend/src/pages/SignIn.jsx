@@ -98,7 +98,7 @@ export default function SignIn() {
           </h1>
           {!devMode && (
             <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
-              Type the email you use for MoveMint. We will email you a code with 6 numbers. There is no password to
+              Type the email you use for MoveMint. We will email you a code with 8 numbers. There is no password to
               remember.
             </p>
           )}
@@ -150,8 +150,8 @@ function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (!/^\d{6}$/.test(code.trim())) {
-      setError("Type the 6 numbers from the email, with no spaces.");
+    if (!/^\d{6,8}$/.test(code.trim())) {
+      setError("Type the 8 numbers from the email, with no spaces.");
       codeRef.current?.focus();
       return;
     }
@@ -198,7 +198,7 @@ function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
             Check your email
           </h1>
           <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
-            We sent a code with 6 numbers to <strong className="break-all text-ink">{pending.email}</strong>. It can
+            We sent a code with 8 numbers to <strong className="break-all text-ink">{pending.email}</strong>. It can
             take a minute to arrive. Check your junk mail too.
           </p>
         </header>
@@ -209,14 +209,14 @@ function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
           size="code"
           inputMode="numeric"
           autoComplete="one-time-code"
-          maxLength={6}
+          maxLength={8}
           value={code}
           onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
           error={error}
           inputClassName="max-w-xs tabular tracking-widest"
         />
         {sentAgain && <Notice>We sent a new code to {pending.email}. Use the newest email.</Notice>}
-        {auth.providerKind === "mock" && <p className="text-body text-ink-soft">Demo mode: any 6 numbers work.</p>}
+        {auth.providerKind === "mock" && <p className="text-body text-ink-soft">Demo mode: any 6 to 8 numbers work.</p>}
 
         <div className="flex flex-col items-start gap-4">
           <Button type="submit" size="hero" disabled={busy} className="w-full sm:w-auto sm:min-w-[20rem]">

@@ -1,0 +1,7 @@
+# Installed with --no-deps for Lambda (python3.12, arm64); boto3 comes with the runtime.
+aws-encryption-sdk==4.0.7
+cryptography==50.0.2
+cffi==2.1.1
+pycparser==3.12
+attrs==26.1.0
+wrapt==2.5.2

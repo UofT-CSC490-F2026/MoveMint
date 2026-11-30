@@ -90,11 +90,12 @@ class AwsSender(Sender):
 
     mode = "aws"
 
-    def __init__(self, from_email, *, ses=None, sns=None, sms_enabled=False, quick=False):
+    def __init__(self, from_email, *, ses=None, sns=None, sms_enabled=False, quick=False, strip_plus=False):
         super().__init__(sms_enabled=sms_enabled)
         if not from_email:
             raise ValueError("NOTIFY_MODE=aws needs NOTIFY_FROM_EMAIL (a verified SES sender)")
         self.from_email = from_email
+        self.strip_plus = strip_plus
         self._ses, self._sns = ses, sns
         self.client_settings = QUICK if quick else PATIENT
 
@@ -113,8 +114,9 @@ class AwsSender(Sender):
                 html = getattr(alert, "html", None)  # invites have one (a large Start button); alerts don't
                 if html:
                     body["Html"] = {"Data": html, "Charset": "UTF-8"}
+                to = without_plus(alert.destination) if self.strip_plus else alert.destination
                 self._ses.send_email(
-                    Source=self.from_email, Destination={"ToAddresses": [alert.destination]},
+                    Source=self.from_email, Destination={"ToAddresses": [to]},
                     Message={"Subject": {"Data": alert.subject or "MoveMint", "Charset": "UTF-8"}, "Body": body})
             else:
                 self._sns = self._sns or self._client("sns")
@@ -125,10 +127,17 @@ class AwsSender(Sender):
         return "sent"
 
 
+def without_plus(email):
+    """name+demo@x -> name@x. Demo only (EMAIL_STRIP_PLUS): test accounts share one verified inbox."""
+    local, at, domain = email.partition("@")
+    return local.split("+", 1)[0] + at + domain if at else email
+
+
 def make_sender(settings, *, quick=False):
     """quick: for the API, where someone waits on each send. Scheduled jobs (migrate.py) leave it off."""
     if settings.notify_mode == "aws":
-        return AwsSender(settings.notify_from_email, sms_enabled=settings.notify_sms, quick=quick)
+        return AwsSender(settings.notify_from_email, sms_enabled=settings.notify_sms, quick=quick,
+                         strip_plus=settings.email_strip_plus)
     if settings.notify_mode == "log":
         return LogSender(sms_enabled=settings.notify_sms)
     return OffSender(sms_enabled=settings.notify_sms)

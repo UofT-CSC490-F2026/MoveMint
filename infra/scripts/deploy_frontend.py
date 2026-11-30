@@ -1,0 +1,71 @@
+"""Build the frontend for prod and upload it, or put the previous page back.
+
+    python -m infra.scripts.deploy_frontend              # build, check, upload, invalidate
+    python -m infra.scripts.deploy_frontend --rollback   # restore index.rollback.html and invalidate
+
+The build gets its settings from `terraform output app`, not from frontend/.env* files, and any developer
+token those files hold is overridden. The upload stops unless the bundle uses the real API and Cognito with
+no developer token. Assets go first and are kept, index.html last, so open pages keep working; the live
+index.html is saved to index.rollback.html (git-ignored) first.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+
+from data_pipeline.shared.config import PROJECT_ROOT
+from .prod_host import REGION, app_output
+
+DIST = PROJECT_ROOT / "frontend/dist"
+ROLLBACK = PROJECT_ROOT / "index.rollback.html"
+DEV_TOKEN = re.compile(r"VITE_DEV(_ID)?_TOKEN:`[^`]")
+
+
+def build_env(cognito):
+    """The build's settings. Variables set here win over every frontend/.env* file (Vite's rule)."""
+    return {**os.environ, "VITE_USE_MOCKS": "false", "VITE_COGNITO_REGION": cognito["region"],
+            "VITE_COGNITO_CLIENT_ID": cognito["client_id"], "VITE_DEV_TOKEN": "", "VITE_DEV_ID_TOKEN": ""}
+
+
+def check_bundle(dist, client_id):
+    """Raise SystemExit unless the built bundle uses the real API and this Cognito client, with no dev token."""
+    bundle = "".join(path.read_text(encoding="utf-8") for path in (dist / "assets").glob("*.js"))
+    if DEV_TOKEN.search(bundle):
+        raise SystemExit("The bundle holds a VITE_DEV_TOKEN: not uploading.")
+    for setting in ("VITE_USE_MOCKS:`false`", f"VITE_COGNITO_CLIENT_ID:`{client_id}`"):
+        if setting not in bundle:
+            raise SystemExit(f"The bundle lacks {setting}: not uploading.")
+
+
+def run(*args, env=None):
+    subprocess.run([shutil.which(args[0]) or args[0], *args[1:]], check=True, cwd=PROJECT_ROOT, env=env)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--rollback", action="store_true", help="Put index.rollback.html back as the live page")
+    args = parser.parse_args(argv)
+    app = app_output()
+    site = f"s3://{app['site_bucket']}"
+    page = ["--region", REGION, "--cache-control", "no-cache"]
+
+    if args.rollback:
+        if not ROLLBACK.is_file():
+            raise SystemExit(f"No {ROLLBACK.name} to restore.")
+        run("aws", "s3", "cp", str(ROLLBACK), f"{site}/index.html", *page)
+    else:
+        run("npm", "--prefix", "frontend", "ci")
+        run("npm", "--prefix", "frontend", "run", "build", env=build_env(app["cognito"]))
+        check_bundle(DIST, app["cognito"]["client_id"])
+        run("aws", "s3", "cp", f"{site}/index.html", str(ROLLBACK), "--region", REGION)
+        run("aws", "s3", "sync", str(DIST), site, "--exclude", "index.html", "--region", REGION)
+        run("aws", "s3", "cp", str(DIST / "index.html"), f"{site}/index.html", *page)
+    run("aws", "cloudfront", "create-invalidation", "--distribution-id", app["distribution_id"], "--paths", "/*")
+    print(f"{'Restored' if args.rollback else 'Released'} {app['url']}; check the Network tab for the new "
+          "/assets/index-<hash>.js once the invalidation finishes (~1 min).")
+
+
+if __name__ == "__main__":
+    main()

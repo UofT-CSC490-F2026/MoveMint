@@ -111,6 +111,146 @@ terraform -chdir=infra/envs/prod apply prod.tfplan
 (PowerShell: use `Copy-Item` in place of `cp`.) Check that the plan creates prod's
 own resources and changes nothing in dev.
 
+## 5. The demo web app (prod only)
+
+`modules/app`, called from `envs/prod` only while `api_image` is set in `api.auto.tfvars`. It serves the
+whole app from one URL:
+
+```text
+Browser ─ CloudFront ─┬─ /*      → S3 site bucket (the built frontend)
+                      └─ /api/*  → EC2 t4g.small :8000 (X-Origin-Secret header; SG allows CloudFront only)
+EC2 (IMDSv2, SSM, no SSH) ─ Docker: uvicorn backend.app.main:app, 1 worker; /data on its own EBS volume
+RDS PostgreSQL 17 db.t4g.micro (private) · Cognito (email codes) · SES (sandbox)
+```
+
+One uvicorn worker because live coaching keeps its context in memory. Systemd timers on the host run
+`send-alerts` (5 min), `send-reminders` (15 min) and `forget-invites` (daily). About $37/month.
+
+**Before any prod apply, publish or deploy**, check nothing is running: `python -m infra.scripts.deploy_api
+--check`. A prod plan should touch only `module.app`; anything else is someone's unapplied change.
+
+First release:
+
+1. Put the email addresses in git-ignored `envs/prod/app.local.auto.tfvars`:
+   `app_ses_emails = ["<sender>", "<tester>", ...]`. In the SES sandbox only these can receive email.
+2. Publish the API image (arm64 build, smoke test, push, digest pinned in `api.auto.tfvars`):
+   `python -m infra.scripts.publish_api_image --model form-analysis-model/artifacts/<name>/model.joblib`.
+   `--model` is sit-to-stand; the other exercises' models come from `form-analysis-model/exercise_models.json`,
+   and the smoke test fails unless every model loads. Without the foundation's local state, add
+   `--repository <account>.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`.
+3. `python -m infra.scripts.build_cognito_sender` (packages the Lambda that sends Cognito's code emails), then
+   `terraform -chdir=infra/envs/prod plan -out=app.tfplan`, then apply. **Click the SES verification email
+   for the sender before applying**: Cognito won't create the user pool until the sender is verified.
+4. Check `curl -s "$(terraform -chdir=infra/envs/prod output -json app | jq -r .url)/api/health"` → `{"ok": true}`.
+5. Frontend: release it as in [Releasing a change](#releasing-a-change) (B).
+6. On the host (`aws ssm start-session --target <instance_id>`, needs the Session Manager plugin):
+   `sudo docker exec movemint-api python -m backend.app.migrate create-clinic '{"name":"...","headFirstName":"...","headEmail":"<verified>"}'`.
+   The head accepts from the emailed link; then, optionally, fictional patients with two weeks of results:
+   `... migrate seed-demo '{"clinicId":"<id from list-clinics>"}'`. Heads invite clinicians in the app.
+   Test accounts: the app sends mail for `name+tag@x` to `name@x` (`EMAIL_STRIP_PLUS`), so one verified inbox
+   can hold many accounts. This covers Cognito's code emails too (the `cognito_sender` Lambda).
+
+### Releasing a change
+
+Every command is one line, run from the repository root, and the same in PowerShell and zsh.
+
+**Once per machine.** AWS CLI signed in to account 755610386764 (`aws sts get-caller-identity`), Docker running,
+Python with `requirements.txt`, Node 22, Terraform >= 1.10.
+
+1. `terraform -chdir=infra/envs/prod init -backend-config=backend.hcl`
+2. `infra/envs/prod/app.local.auto.tfvars` (git-ignored) with **exactly** the live SES list, sender first; any other
+   list or order makes the plan delete identities or change the sender. The sender is
+   `aws ssm get-parameter --region us-east-2 --name /movemint-prod/api/NOTIFY_FROM_EMAIL --query Parameter.Value --output text`,
+   the rest `aws sesv2 list-email-identities --region us-east-2 --query "EmailIdentities[].IdentityName"`:
+   `app_ses_emails = ["<sender>", "<the others>"]`.
+
+**Before every release**, check nothing is running (`python -m infra.scripts.deploy_api --check` → `Running
+workflows: none`), and that main's "Release check" passed for what you're releasing.
+
+| What changed | Run |
+|---|---|
+| `backend/`, `data_pipeline/`, `form-analysis-heuristic/`, `form-analysis-model/form_analysis/`, a migration | A |
+| `frontend/` | B |
+| `exercises/*.json` (both sides read them) | A, then B |
+| A newly trained model | C, then A |
+| `infra/modules/app/` or `infra/envs/prod/` Terraform | plan and apply as in A (read the whole plan) |
+| `infra/containers/api/host/movemint-api.sh` | copy it to the host, see below (Terraform ignores `user_data` changes) |
+
+**A. API** (code, migrations, models; ~10 min, ~30 s without the API):
+
+1. `python -m infra.scripts.publish_api_image --model form-analysis-model/artifacts/kinecal-v4/model.joblib --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`
+   (the current sit-to-stand model is in `api.auto.tfvars`'s release note). Builds arm64, smoke-tests every model,
+   pushes, pins the digest in `api.auto.tfvars`.
+2. `python -m infra.scripts.build_cognito_sender`, then `terraform -chdir=infra/envs/prod plan -out=app.tfplan`.
+   Expect `1 to change` (`setting["IMAGE"]`). Anything else is an unapplied change of someone's: stop and ask.
+3. `terraform -chdir=infra/envs/prod apply app.tfplan`
+4. `python -m infra.scripts.deploy_api` → `Deployed sha256:…`, then the live checks: health through CloudFront, the
+   database revision and every model loading in the running container, and Cognito's signing keys. Migrations run
+   here, before the new container starts.
+5. Commit `infra/envs/prod/api.auto.tfvars`, so main says what's live.
+
+Roll back: the previous digest back in `api.auto.tfvars` (`git log -p infra/envs/prod/api.auto.tfvars`), steps 2–4.
+
+**B. Frontend** (~2 min, no downtime): `python -m infra.scripts.deploy_frontend`. It builds with the settings from
+`terraform output app` (not `frontend/.env*`, and any `VITE_DEV_TOKEN` there is overridden), refuses a bundle with a
+dev token, mocks or another Cognito client, saves the live page to `index.rollback.html`, uploads assets first and
+`index.html` last, and invalidates CloudFront. Roll back: `python -m infra.scripts.deploy_frontend --rollback`.
+
+**C. A trained model.** `python -m infra.scripts.workflow promote <train-run> --name <name>` copies it to
+`form-analysis-model/artifacts/<name>/`. Sit-to-stand: pass it as A's `--model`. Shoulder abduction or side leg
+raise: point its entry in `form-analysis-model/exercise_models.json` at it. Commit both, then A; the smoke test
+fails the publish if any model doesn't load.
+
+**Host script.** `aws ssm start-session --target <instance_id>`, write the new
+`/opt/movemint/movemint-api.sh`, then `python -m infra.scripts.deploy_api`.
+
+### Who is in the app
+
+`python -m infra.scripts.demo_users list`: every clinic and user, with their sign-in email, role, clinic and how much
+data they hold (counts only).
+
+Demo accounts people can sign in to: copy `infra/envs/prod/demo-users.example.json` to a git-ignored
+`demo-users.local.json`, put real addresses in, then `python -m infra.scripts.demo_users seed --file infra/envs/prod/demo-users.local.json`.
+It makes each Cognito login (no invitation email) and the app account: clinicians in the clinic; patients with a plan,
+baselines and N days of results, under the clinician they name. Only SES-verified inboxes get the sign-in code, so it
+refuses other addresses; `name+tag@x` counts as `x`'s inbox. Running it again skips who is already there.
+
+`python -m infra.scripts.demo_users remove --email <email>`: a patient is deleted with all their data (as when they
+delete their own account); a clinician leaves the clinic and their care teams and can no longer sign in, and their
+notes and approvals stay. A clinic's last head, or someone's main clinician, is refused until that's changed in the app.
+Then the Cognito login is deleted (`--keep-login` keeps it).
+
+### CI
+
+`.github/workflows/`: nothing runs on a push. **App tests**, **Terraform checks** and **Release check** run in the
+merge queue (on the PR merged with the latest main, so only a PR without conflicts gets there) and on "Run workflow"
+for any branch. Release check builds and smoke-tests the API image and builds the frontend, without pushing or
+uploading; its `plan` job (Run workflow only) runs a read-only prod plan and fails on a delete or replace.
+
+One-time setup (an admin):
+
+1. The merge queue, from `.github/rulesets/main.json` (PRs only into main, its six required checks, squash through the
+   queue; admins can bypass): `gh api repos/UofT-CSC490-F2026/MoveMint/rulesets --method POST --input .github/rulesets/main.json`.
+   Members then press "Merge when ready" instead of "Merge". Change it in Settings > Rules > Rulesets.
+2. For the plan: apply prod once (`ci.tf` adds the GitHub OIDC provider and a read-only role), then Settings >
+   Environments > New `prod-plan` with required reviewers and deployment branches limited to `main` (the role can read
+   the state's secrets, so no branch's own workflow code may run with it); repository variable `AWS_PLAN_ROLE_ARN` =
+   `terraform -chdir=infra/envs/prod output -raw ci_plan_role_arn`; environment secret `APP_SES_EMAILS` = the
+   `app_ses_emails` list as JSON (`["<sender>", ...]`). The repository is public, so Actions logs are too: the plan
+   prints only addresses and actions, with every email address replaced by `<email>`.
+
+Things that bit the first release:
+
+- The free plan caps RDS backup retention at 1 day.
+- Cognito email sign-in codes are 8 digits; sign-up and email-change codes are 6.
+- Terraform ignores `user_data` changes, so an edited `containers/api/host/movemint-api.sh` reaches a running
+  host only by copying it there (or replacing the instance).
+- Gmail often files SES mail from a gmail.com sender under Spam.
+
+Teardown: `app_teardown = true` in `app.local.auto.tfvars`, apply (turns off deletion protection); then
+remove `api_image` from `api.auto.tfvars` and apply (destroys `module.app` only). Left behind: `api-*` images
+in ECR, AWS Backup recovery points for `/data`, the final RDS snapshot.
+
 ## Retired: the clinical-only task
 
 A2's first step ran UI-PRMD as a single Fargate task (`modules/clinical_compute`, its own

@@ -31,6 +31,10 @@ dist/
 *.secret.tfvars
 *.secret.tfvars.json
 *.local.auto.tfvars
+# Demo accounts with real addresses (infra/scripts/demo_users.py; the template is demo-users.example.json)
+*.local.json
+# The live index.html saved before a frontend release (infra/DEPLOYMENT.md, B)
+*.rollback.html
 
 # Generated YouTube assets stay local; curated inputs live in data/sample-raw-data/manifests.
 data/sample-raw-data/youtube/*
@@ -79,3 +83,9 @@ Thumbs.db
 data/frontend/gold/LATEST
 # Stray CLI output (backend/app/migrate.py writes it to the repo root)
 /out.json
+
+# Models copied in for an API image build (infra/scripts/publish_api_image.py)
+infra/containers/api/build/
+
+# Cognito email sender build (infra/modules/app/auth.tf)
+infra/modules/app/.build/

@@ -46,7 +46,7 @@ Dev tokens last 12 hours (`--hours` to change). Restart `npm run dev` after chan
 
 ## Sign-in
 
-Cognito handles accounts and sign-in (a 6-digit code emailed each time: no passwords); the API only checks the access token on each request
+Cognito handles accounts and sign-in (a code emailed each time: 6 digits at sign-up, 8 at sign-in; no passwords); the API only checks the access token on each request
 (signature against Cognito's public keys, issuer, app client, `token_use=access`, expiry). It never
 calls Cognito, so Lambda in the VPC needs no internet access for this. The user and their role come
 from our `users` table, looked up by the token's `sub`.
@@ -553,6 +553,15 @@ the "I feel unwell" message never wait for the network.
   "email": ...}` (a new head for a clinic left without one), `"list-clinics"`, and `"seed"` (only with
   `ALLOW_SEED=true`). The same as `python -m backend.app.admin create-clinic | invite-head | list-clinics`.
   `add-clinician` is gone. See `docs/backend-handover.md` for the rest of the deploy.
+
+## Running on the demo host (prod)
+
+The prod demo runs the API as one container on EC2 (`infra/containers/api`, `infra/modules/app`; steps in
+`infra/DEPLOYMENT.md`). There is no admin Lambda there: the same commands run from a shell,
+`python -m backend.app.migrate <command> '<json options>'`, printing JSON and exiting 1 on failure.
+`seed-demo` (`{"clinicId": ...}`) adds fictional patients Margaret, Walter and Ruth with plans and two weeks
+of tap-to-count results under the clinic's head, who must have accepted their invitation first. Their
+Cognito subs are made up (`demo-...`), so nobody can sign in as them; running it again adds nothing.
 
 ## Settings
 

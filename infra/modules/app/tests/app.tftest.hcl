@@ -1,0 +1,162 @@
+# Runs against mocked providers: no credentials or real resources needed.
+mock_provider "aws" {
+  mock_data "aws_availability_zones" {
+    defaults = { names = ["us-east-2a", "us-east-2b", "us-east-2c"] }
+  }
+  mock_data "aws_region" {
+    defaults = { region = "us-east-2" }
+  }
+  mock_data "aws_subnet" {
+    defaults = { availability_zone = "us-east-2a" }
+  }
+  mock_data "aws_ssm_parameter" {
+    defaults = { value = "ami-0123456789abcdef0" }
+  }
+  mock_resource "aws_db_instance" {
+    defaults = {
+      master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:rds-db", kms_key_id = "", secret_status = "active" }]
+      address            = "movemint-prod-app.example.us-east-2.rds.amazonaws.com"
+    }
+  }
+  mock_resource "aws_cloudfront_distribution" {
+    defaults = { domain_name = "d111111abcdef8.cloudfront.net", arn = "arn:aws:cloudfront::123456789012:distribution/E1" }
+  }
+  mock_resource "aws_cloudfront_function" {
+    defaults = { arn = "arn:aws:cloudfront::123456789012:function/movemint-prod-spa" }
+  }
+  mock_resource "aws_eip" {
+    defaults = { public_dns = "ec2-3-14-0-1.us-east-2.compute.amazonaws.com" }
+  }
+  mock_resource "aws_ebs_volume" {
+    defaults = { id = "vol-0123456789abcdef0", arn = "arn:aws:ec2:us-east-2:123456789012:volume/vol-0123456789abcdef0" }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::123456789012:role/movemint" }
+  }
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = { arn = "arn:aws:logs:us-east-2:123456789012:log-group:/movemint-prod/api" }
+  }
+  mock_resource "aws_sesv2_email_identity" {
+    defaults = { arn = "arn:aws:ses:us-east-2:123456789012:identity/sender@example.com" }
+  }
+  mock_resource "aws_lambda_function" {
+    defaults = { arn = "arn:aws:lambda:us-east-2:123456789012:function:movemint-prod-cognito-sender" }
+  }
+  mock_resource "aws_cognito_user_pool" {
+    defaults = { arn = "arn:aws:cognito-idp:us-east-2:123456789012:userpool/us-east-2_abc" }
+  }
+  mock_resource "aws_kms_key" {
+    defaults = { arn = "arn:aws:kms:us-east-2:123456789012:key/00000000-0000-0000-0000-000000000000" }
+  }
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
+  mock_resource "aws_s3_bucket" {
+    defaults = { arn = "arn:aws:s3:::movemint-prod-site-1", bucket = "movemint-prod-site-1" }
+  }
+}
+
+mock_provider "random" {}
+
+override_data {
+  target = data.archive_file.cognito_sender
+  values = { output_path = "cognito_sender.zip", output_base64sha256 = "AAAA" }
+}
+
+variables {
+  environment          = "prod"
+  vpc_id               = "vpc-0123456789abcdef0"
+  cidr_block           = "10.41.0.0/16"
+  public_subnet_id     = "subnet-0123456789abcdef0"
+  image                = "123456789012.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  image_repository_arn = "arn:aws:ecr:us-east-2:123456789012:repository/movemint-pipelines"
+  ses_emails           = ["sender@example.com", "tester@example.com"]
+  backup_vault_name    = "movemint-backups"
+}
+
+run "database_is_private_encrypted_and_protected" {
+  command = apply
+
+  assert {
+    condition     = !aws_db_instance.app.publicly_accessible && aws_db_instance.app.storage_encrypted
+    error_message = "The database must be private and encrypted."
+  }
+  assert {
+    condition     = aws_db_instance.app.deletion_protection && !aws_db_instance.app.skip_final_snapshot
+    error_message = "Deletion protection stays on until teardown."
+  }
+  assert {
+    condition     = one([for p in aws_db_parameter_group.app.parameter : p.value if p.name == "rds.force_ssl"]) == "1"
+    error_message = "Connections to the database must use TLS."
+  }
+  assert {
+    condition     = [for subnet in aws_subnet.database : subnet.cidr_block] == ["10.41.128.0/20", "10.41.144.0/20"]
+    error_message = "Database subnets must not overlap the task subnets."
+  }
+}
+
+run "only_cloudfront_reaches_the_api" {
+  command = apply
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.api_from_cloudfront.from_port == 8000 && aws_vpc_security_group_ingress_rule.api_from_cloudfront.prefix_list_id != null
+    error_message = "The API port must admit only CloudFront's prefix list."
+  }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.database_from_api.referenced_security_group_id == aws_security_group.api.id
+    error_message = "Only the API host may reach the database."
+  }
+  assert {
+    condition     = anytrue([for o in aws_cloudfront_distribution.app.origin : anytrue([for h in o.custom_header : h.name == "X-Origin-Secret" && h.value == random_password.origin_secret.result]) if o.origin_id == "api"])
+    error_message = "CloudFront must send the origin secret the API checks."
+  }
+  assert {
+    condition     = aws_ssm_parameter.origin_secret.type == "SecureString"
+    error_message = "The origin secret must be stored encrypted."
+  }
+}
+
+run "host_is_hardened_and_configured" {
+  command = apply
+
+  assert {
+    condition     = aws_instance.api.metadata_options[0].http_tokens == "required"
+    error_message = "The host must require IMDSv2."
+  }
+  assert {
+    condition     = aws_ebs_volume.data.encrypted && aws_instance.api.root_block_device[0].encrypted
+    error_message = "Both volumes must be encrypted."
+  }
+  assert {
+    condition     = aws_ssm_parameter.setting["APP_URL"].value == "https://d111111abcdef8.cloudfront.net"
+    error_message = "Invite links must point at the CloudFront address."
+  }
+  assert {
+    condition     = aws_ssm_parameter.setting["FRONTEND_GOLD_URI"].value == "/data/frontend/gold"
+    error_message = "Session files must live on the /data volume."
+  }
+  assert {
+    condition     = strcontains(aws_instance.api.user_data, "vol0123456789abcdef0")
+    error_message = "First boot must mount the attached data volume."
+  }
+}
+
+run "teardown_turns_off_every_guard" {
+  command = apply
+  variables {
+    teardown = true
+  }
+
+  assert {
+    condition     = !aws_db_instance.app.deletion_protection && aws_db_instance.app.skip_final_snapshot
+    error_message = "Teardown must allow deleting the database without a snapshot."
+  }
+  assert {
+    condition     = aws_cognito_user_pool.app.deletion_protection == "INACTIVE" && aws_s3_bucket.site.force_destroy
+    error_message = "Teardown must allow deleting the user pool and the site bucket."
+  }
+  assert {
+    condition     = !aws_instance.api.disable_api_termination
+    error_message = "Teardown must allow terminating the host."
+  }
+}
