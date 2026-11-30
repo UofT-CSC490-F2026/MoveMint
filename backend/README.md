@@ -381,7 +381,8 @@ tap-to-count because the current camera calibration requires standing. New
 camera baselines are recorded standing. Clinician approval remains required.
 
 Exercise weights are selected in `form-analysis-model/exercise_models.json`;
-the defaults are the verified REHAB24 cloud s2 artifacts. Set
+the defaults are `shoulder-abduction-cloud-v2` for arms and the REHAB24
+`rehab24-side-leg-abduction-cloud-s2` artifact for legs. Set
 `FORM_EXERCISE_MODEL_REGISTRY` to a mounted registry for a deployment, or override
 individual paths with `SHOULDER_ABDUCTION_MODEL_PATH` and
 `SIDE_LEG_RAISE_MODEL_PATH`. Registry-relative paths resolve against that registry's

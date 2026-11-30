@@ -44,7 +44,7 @@ describe.each(["arm_abduction", "side_leg_raise"])("%s camera integration", (exe
     expect(attempted).toBe(true);
     expect(session.view.reps).toBe(0);
     const payload = session.payload({ videoWidth: 1280, videoHeight: 720 }, "GPU");
-    expect(payload).toMatchObject({ exercise_id: exerciseId, side: "left", camera_view: "oblique" });
+    expect(payload).toMatchObject({ exercise_id: exerciseId, side: "left", camera_view: "front" });
     expect(payload.frames[0].world).toHaveLength(33);
     expect(payload).not.toHaveProperty("video");
     session.assessAttempt({ rep_index: 0, end_ms: 5900, assessment: { status: "assessed", predicted_correct: true } });

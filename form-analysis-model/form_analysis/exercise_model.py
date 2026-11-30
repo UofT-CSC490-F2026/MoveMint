@@ -59,6 +59,10 @@ RECIPES = {
         "C": 1.0,
         # arm columns arrived in v2 and are unchanged since
         "gold_versions": ("exercise_measurements_v2", "exercise_measurements_v3", "exercise_measurements_v4"),
+        # REHAB24 Ex1 "incorrect" reps are too high or too low and its correct reps vary about +-15 deg in
+        # height, so its incorrect label can't teach these inputs: keep only its correct reps (references,
+        # correct training reps) and leave out its incorrect and synthetic reps.
+        "correct_only_sources": ("rehab24",),
     },
 }
 
@@ -109,9 +113,13 @@ def split_references(rows):
 def build_table(rows, exercise_id):
     """Relative inputs for every labelled, non-reference usable rep (real and synthetic) that has references.
 
-    An unlabelled rep is left out: a null label is unknown, not incorrect.
+    An unlabelled rep is left out: a null label is unknown, not incorrect. So are the incorrect and
+    synthetic reps of a recipe's correct_only_sources.
     """
     rows = rows[(rows.exercise_id == exercise_id) & rows.is_usable & rows.label_correct.notna()].copy()
+    correct_only = RECIPES[exercise_id].get("correct_only_sources", ())
+    if correct_only and "source_dataset" in rows:
+        rows = rows[~(rows.source_dataset.isin(correct_only) & (rows.label_correct == False))]  # noqa: E712
     references, others = split_references(rows)
     names = input_names(exercise_id)
     out = []

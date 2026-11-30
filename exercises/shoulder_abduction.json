@@ -10,5 +10,5 @@
   "loads": false,
   "defaultTarget": { "reps": 10 },
   "instructions": "Stand tall with your arms at your sides. Lift one arm out to the side within your comfortable range, then lower it slowly.",
-  "camera": { "counter": "shoulder_abduction", "view": "oblique" }
+  "camera": { "counter": "shoulder_abduction", "view": "front" }
 }

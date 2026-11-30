@@ -12,7 +12,7 @@ from backend.app.deps import get_current_user, get_db
 from backend.app.sessions import SessionProcessor
 
 
-@pytest.mark.parametrize("exercise,view", [("sit_to_stand", "front"), ("arm_abduction", "oblique"), ("side_leg_raise", "oblique")])
+@pytest.mark.parametrize("exercise,view", [("sit_to_stand", "front"), ("arm_abduction", "front"), ("side_leg_raise", "front")])
 def test_preparation_warms_only_approved_references_for_authenticated_patient(monkeypatch, exercise, view):
     processor = Mock(spec=SessionProcessor)
     processor.analysis = Mock(fast_live_enabled=True)

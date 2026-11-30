@@ -99,6 +99,8 @@ incorrect.
 for, and a synthetic file that doesn't name the gold run it was made from
 (`synthetic_arm`/`synthetic_leg` record it). The report holds `gold_run_id`,
 `input_sha256` and the synthetic file's checksum, generator and source roles.
+The app loads `shoulder-abduction-cloud-v2` for shoulder abduction (cloud run train-shoulder-abduction-004 on
+UI-PRMD m07 + REHAB24 Ex1, using only REHAB24's correct reps; see the recipe's `correct_only_sources`).
 `side-leg-abduction-v1` and `shoulder-abduction-v1` predate these checks: their CV
 included test people and their reports name local paths only. The training code lives in
 `form_analysis/exercise_training.py`; shoulder abduction also trains in the cloud with a
