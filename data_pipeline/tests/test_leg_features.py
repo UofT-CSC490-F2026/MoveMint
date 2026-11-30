@@ -90,11 +90,12 @@ class LegFeatureTests(unittest.TestCase):
     def test_gold_keeps_leg_labels_and_arm_fields_separate(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            folder = write_silver(root / "silver", "rehab24", n_participants=1, reps=2)
+            # Two people: a labelled dataset needs one held out as test (exercise_gold.exercise_splits).
+            folder = write_silver(root / "silver", "rehab24", n_participants=2, reps=2)
             (root / "silver/source.json").write_text('{"source":"accepted snapshot"}')
             recordings = pq.read_table(folder / "recordings.parquet")
             recordings = recordings.set_column(recordings.schema.get_field_index("exercise_id"),
-                                                recordings.schema.field("exercise_id"), pa.array(["side_leg_raise"] * 2))
+                                                recordings.schema.field("exercise_id"), pa.array(["side_leg_raise"] * recordings.num_rows))
             pq.write_table(recordings, folder / "recordings.parquet")
             frames = pq.read_table(folder / "pose_frames.parquet")
             rows = frames.to_pylist()
@@ -102,6 +103,6 @@ class LegFeatureTests(unittest.TestCase):
                 row["world_landmarks"] = leg_pose(5 + 35 * math.sin(math.pi * row["frame_index"] / 39))
             pq.write_table(pa.Table.from_pylist(rows, schema=frames.schema), folder / "pose_frames.parquet")
             features = pq.read_table(build_gold(root / "silver", root / "gold", run_id="leg-test")["movement_features"]).to_pylist()
-            self.assertEqual([r["label_correct"] for r in features], [True, False])
+            self.assertEqual([r["label_correct"] for r in features], [True, False] * 2)
             self.assertTrue(all(r["leg_moving_side"] == "right" and r["arm_moving_side"] is None for r in features))
             self.assertTrue(all(r["is_usable"] for r in features))

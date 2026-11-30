@@ -107,8 +107,9 @@ class ArmFeatureTests(unittest.TestCase):
 
 
 class ArmGoldTests(unittest.TestCase):
-    def write(self, root, exercise, raises):
-        folder = write_silver(root / "silver", f"ui_prmd_{exercise}", n_participants=1, reps=len(raises))
+    def write(self, root, exercise, raises, n_participants=2):
+        # Two people: a labelled dataset needs one held out as test (exercise_gold.exercise_splits).
+        folder = write_silver(root / "silver", f"ui_prmd_{exercise}", n_participants=n_participants, reps=len(raises))
         r = pq.read_table(folder / "recordings.parquet")
         r = r.set_column(r.schema.get_field_index("exercise_id"), r.schema.field("exercise_id"),
                          pa.array([exercise] * r.num_rows))
@@ -119,7 +120,7 @@ class ArmGoldTests(unittest.TestCase):
             counts[row["recording_id"]] = counts.get(row["recording_id"], 0) + 1
         ids = sorted(counts)
         for row in f:
-            peak = raises[ids.index(row["recording_id"])]
+            peak = raises[ids.index(row["recording_id"]) % len(raises)]
             n = counts[row["recording_id"]]
             s = math.sin(math.pi * row["frame_index"] / (n - 1))
             row["world_landmarks"] = arm_pose(10 + (peak - 10) * s)
@@ -131,9 +132,9 @@ class ArmGoldTests(unittest.TestCase):
             root = Path(tmp)
             self.write(root, "shoulder_abduction", [150, 105])
             rows = pq.read_table(build_gold(root / "silver", root / "gold", run_id="g")["movement_features"]).to_pylist()
-            self.assertEqual([r["label_correct"] for r in rows], [True, False])
-            self.assertEqual([r["arm_moving_side"] for r in rows], ["right", "right"])
-            self.assertEqual([round(r["arm_peak_elevation_deg"]) for r in rows], [150, 105])
+            self.assertEqual([r["label_correct"] for r in rows], [True, False] * 2)
+            self.assertEqual([r["arm_moving_side"] for r in rows], ["right"] * 4)
+            self.assertEqual([round(r["arm_peak_elevation_deg"]) for r in rows], [150, 105] * 2)
             self.assertTrue(all(r["is_usable"] for r in rows))
 
     def test_other_exercises_leave_arm_columns_null(self):
