@@ -260,6 +260,10 @@ def test_abduction_baseline_approval_and_authenticated_live_stream(clinician_cli
     response = clinician_client.post(f"/api/patients/{ada.id}/baseline-sessions", json=payload)
     assert response.status_code == 200, response.text
     assert response.json()["baselineCheck"]["ok"]
+    # The clinician's review shows each rep's lift and side lean (RecordBaseline.jsx, abductionCounter.js).
+    lift, lean = (("arm_peak_elevation_deg", "arm_trunk_side_lean_deg") if exercise == "arm_abduction"
+                  else ("leg_peak_abduction_deg", "leg_trunk_side_lean_deg"))
+    assert all(rep[lift] > 0 and lean in rep for rep in response.json()["reps"] if rep["is_usable"])
     stored = db.scalar(select(models.Session).where(models.Session.session_id == reference_id))
     assert stored.exercise_id == exercise
     assert approve(clinician_client, ada, exerciseId=exercise, sessionId=reference_id).status_code == 201
