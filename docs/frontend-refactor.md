@@ -9,8 +9,31 @@ Baseline: `npm test` passes, 35 test files, 366 tests (1 skipped). A production 
 What's already good and worth keeping: the comments explain why, the API layer is centralized,
 and accessibility is taken seriously (focus management, live regions, an axe test).
 
-Suggested order: section 1 first (small, and it catches problems), then `useLoad` (3.3), then the
-real/mock split of the API (3.1).
+The frontend is deployed (CloudFront + S3, `infra/modules/app/web.tf`, release step B in
+`infra/DEPLOYMENT.md`), so a mistake here reaches production. See "Deployment" in section 9.
+
+## Order of work
+
+Sections below are grouped by topic; this is the order to do them in. Each phase builds on the one
+before. Items within a phase are independent and can go in parallel PRs.
+
+0. **Before starting:** settle the open decisions in section 9 (React 19, `useLoad` vs. TanStack
+   Query, minimum browsers 9.10) and fill in who's taking what.
+1. **Safety net, no logic changes.** 1.2 (run the skipped test), 1.1 + 9.6 (ESLint, Prettier), 1.3
+   (build check), `localStorage.clear()` in `test/setup.js` (from 8.1), 5.3 (`checkJs`) and the import
+   alias (7.3), 8.3 + 9.12 (`contactChannel` test, coverage), 9.18 (upload contract test), 9.5
+   (end-to-end session tests), 9.14 (bundle baseline).
+2. **Small fixes.** 2.2, 2.3, 2.5, 2.4 together with 9.1, 2.6 together with 9.7.
+3. **Foundations.** 3.9 with 9.2 and 9.9, then 3.8, then 2.7 (needs 3.8). Also 3.2, 3.3 (fixes 2.1),
+   3.4, 7.4.
+4. **API split.** 3.1 with 5.2. Confirm the 1.3 check passes on a build with no mock code.
+5. **File moves, one PR, no logic changes.** 7.3, 7.5. Merge it quickly and tell the team.
+6. **Shared UI and copy.** 7.1, 3.5, 5.1, then 6.1, 6.2, 6.3. The safety wording (6.1) must be in
+   place before 3.6 rewrites `Session`.
+7. **Big files.** 3.7, 7.2, then 3.6 (only once the 9.5 end-to-end tests pass).
+8. **Routing and performance.** 3.10, 4.1 (update the 1.3 check for multiple chunks), 2.8 (then 9.3),
+   9.4.
+9. **The rest.** 8.1 helper, 8.2, 9.8, 9.10, 9.13, 9.15, 9.16, 9.17, and finally 7.6 + 9.11 (docs).
 
 ---
 
@@ -24,10 +47,17 @@ real/mock split of the API (3.1).
 - [ ] **1.2 Run the skipped test file.** `vitest.config.js` only includes `test/**/*.test.jsx`, so
   `test/cameraSetupWording.test.js` never runs, locally or in CI. It passes (5 tests) when included.
   Fix: change the pattern to `test/**/*.test.{js,jsx}`.
-- [ ] **1.3 Build in CI.** The frontend job in `.github/workflows/tests.yml` only runs `npm ci` and
-  `npm test`, so a broken production import (e.g. the `import.meta.glob` path to `exercises/*.json` in
-  `src/data/exercises.js:13`) still passes. Add `npm run build` next to the lint step from 1.1. It can
-  also check that a `VITE_USE_MOCKS=false` build contains no mock code once 3.1 lands.
+- [ ] **1.3 Make the production build check reliable.** The `frontend-build` job in
+  `.github/workflows/release-check.yml` already builds with `VITE_USE_MOCKS=false` in the merge queue,
+  but its check (lines 65-67) has two weak points:
+  - It searches only `dist/assets/index-*.js`. After code splitting (4.1), mock code or a dev token in
+    another chunk passes unnoticed. Search `dist/assets/*.js`.
+  - It looks for the text ``VITE_USE_MOCKS:`false` ``, which only exists because some code reads the
+    whole `import.meta.env` object. After `config.js` (3.9) it may disappear and fail a correct build.
+    Check for absence instead: no `DEMO2026`, no `movemint.mock.`, no `VITE_DEV_TOKEN`, no
+    `VITE_DEV_ID_TOKEN` (9.2), no `debugFall` (9.9).
+
+  The `tests.yml` frontend job runs only `npm ci` and `npm test`; add the lint step from 1.1 there.
 
 ## 2. Small correctness issues
 
@@ -173,7 +203,9 @@ Rule of thumb for splitting: move a sub-component into its own file when it has 
 past about 80 lines, or is used in more than one place. Small display-only helpers used by one file
 stay in that file.
 
-Order: 7.1 first (it shrinks every other file), then 7.2, then 7.3 and 7.4 (mostly import changes).
+Order: the moves (7.3, 7.5) first, as one PR with no logic changes, so the new building blocks in
+7.1 are created in `components/ui/` and not moved a second time. Then 7.1, then 7.2. 7.4 can go any
+time after the moves.
 
 - [ ] **7.1 Shared building blocks in `src/components/ui/`.** The same Tailwind class strings are
   copied between files. With Tailwind, make a small component, not a shared class constant. Shared
@@ -213,6 +245,15 @@ Order: 7.1 first (it shrinks every other file), then 7.2, then 7.3 and 7.4 (most
   - `lib/useCamera.js` is a hook, so it goes to `hooks/`. It's used by both `pages/Session.jsx` and
     `pages/clinician/RecordBaseline.jsx`. Check whether the camera start/stop and error handling around it
     is duplicated between the two, and move any shared part into the hook.
+  - Files the target layout must also place: `AppShell` and `StepLayout` (layouts, to `components/ui/`
+    or `components/layout/`), `Pictogram` and `RouteLine` (patient-side, used by Today, Progress and
+    the session bar), `src/auth/` (stays; `IdleTimeout` uses `<Dialog>` from 3.5), `src/data/exercises.js`
+    (stays), and `lib/prescription.js` / `lib/display.js`.
+  - **Before the move PR, add an `@/` import alias** (`vite.config.js`, `vitest.config.js` and the
+    `jsconfig.json` from 5.3) and switch imports to it. Tests import `src/lib/...` directly about 30
+    times, and `vi.mock("../src/lib/useCamera.js")` (3 files), `speech.js` and `pose.js` mock by path.
+    A stale `vi.mock` path doesn't fail: the mock just stops applying, and the real camera or
+    MediaPipe module loads. After the move, check that every `vi.mock` path still exists.
 - [ ] **7.4 Date and number formatting in `src/lib/format.js`.** `components/clinician/common.jsx` mixes
   components with plain functions. Move `formatDate`, `formatDateTime`, `formatDay`, `ago` and `percent`
   out, and use them in `Today.jsx`, `Progress.jsx` and `MyHistory.jsx`, which each format dates their
@@ -229,6 +270,14 @@ Order: 7.1 first (it shrinks every other file), then 7.2, then 7.3 and 7.4 (most
   `abductionCounter.js` is only the shared base for `counters/shoulder_abduction.js` and
   `counters/side_leg_raise.js`, so move it into `lib/counters/` (as a shared file, not one the
   `import.meta.glob` there picks up as a counter). Its `angle` helper repeats `angle` in `pose.js`.
+  The glob in `counters/index.js` loads every `./*.js` except `index.js` and throws when a file's `id`
+  doesn't match its name, so a plain `counters/abductionCounter.js` crashes the app at load. Put it in
+  `counters/shared/`, or change the filter.
+
+  Paths outside `frontend/src` that this move breaks:
+  - `backend/tests/test_exercises.py:19` hard-codes `frontend/src/lib/counters` (backend tests fail).
+    Move it in the same PR.
+  - `frontend/scripts/fall-replay.js:23` imports `../src/lib/fallDetection.js` (`npm run fall:replay`).
 
 Target layout:
 
@@ -254,8 +303,11 @@ src/
 ```
 
 - [ ] **7.6 Update the docs last.** `frontend/README.md` points at `src/api/index.js` ("All data goes
-  through `src/api/index.js`") and at `lib/...` paths that 3.1 and 7.5 change. Update it, and any paths
-  in `AGENTS.md`, once the moves land.
+  through `src/api/index.js`") and at `lib/...` paths that 3.1 and 7.5 change. Update it once the moves
+  land. Other files that name `frontend/src/...` paths (comments and docs, so nothing fails if they go
+  stale): `backend/app/{exercises,models,patient_api,seed,speech}.py`, `backend/README.md`,
+  `infra/modules/app/auth.tf` and `docs/email-only-alerts.md`. Find them with
+  `git grep -n "frontend/src/" -- ':!frontend'`. (`AGENTS.md` has no frontend paths.)
 
 ## 8. Tests
 
@@ -297,14 +349,17 @@ Additions from a second review, 2026-11-30:
   (`src/lib/liveCoaching.js:26`), so 2.4 has almost nothing to act on. Let API functions take a
   `signal` and pass it to `fetch`; `useLoad` (3.3) aborts the previous request when its deps change.
 - [ ] **9.2 Keep dev-only code out of production builds.** Every `VITE_*` variable is baked into the
-  bundle as plain text. `VITE_DEV_ID_TOKEN` and `devProvider` (`src/auth/providers.js:316`) should be
-  left out of production builds like the mocks in 3.1, and the build check in 1.3 should assert they're
-  absent.
-- [ ] **9.3 Security headers from hosting.** Tokens are in sessionStorage, so any XSS can read them, and a
-  Content-Security-Policy is the main defence. 2.8 only mentions CSP as a reason to self-host MediaPipe.
-  Have the hosting (e.g. CloudFront response headers) send a CSP with `script-src 'self'
-  'wasm-unsafe-eval'` (MediaPipe's WASM needs it), `Permissions-Policy: camera=(self),
-  microphone=(self)`, and a `Referrer-Policy`. Easier after 2.8, since no outside origins are needed.
+  bundle as plain text. `VITE_DEV_TOKEN` (`src/auth/providers.js:380`), `VITE_DEV_ID_TOKEN` (`:316`)
+  and `devProvider` should be left out of production builds like the mocks in 3.1, and the build check
+  in 1.3 should assert they're absent. Today's release check covers only `VITE_DEV_TOKEN`.
+- [ ] **9.3 Add a CSP and Permissions-Policy in CloudFront.** Tokens are in sessionStorage, so any XSS can
+  read them, and a Content-Security-Policy is the main defence. `infra/modules/app/web.tf` already uses
+  AWS's managed SecurityHeadersPolicy (HSTS, `nosniff`, frame options, `Referrer-Policy`), but that has
+  no CSP or Permissions-Policy. Replace it with a custom response headers policy that keeps those and
+  adds a CSP with `script-src 'self' 'wasm-unsafe-eval'` (MediaPipe's WASM needs it) and
+  `Permissions-Policy: camera=(self), microphone=(self)`. Do it after 2.8, since then no outside origins
+  are needed. It's an infra change, so it goes out with an infra release, and a wrong CSP blanks the
+  app: check it on dev first, or ship it as `Content-Security-Policy-Report-Only` first.
 - [ ] **9.4 Measure pose detection on a low-end device.** `detectForVideo` runs synchronously on the main
   thread in every video-frame callback (`src/lib/useCamera.js:128-147`). Older adults often have older
   tablets and laptops, where this can make buttons, speech and the fall-alert UI lag. Measure frame time
@@ -349,27 +404,30 @@ Additions from a second review, 2026-11-30:
 
 Deployment:
 
-Nothing in the repo deploys the frontend today. `infra/` covers the data pipeline only (its
-`movemint-<env>-frontend` workflow processes uploaded session JSON, not the web app), CI builds nothing,
-and the backend doesn't serve `frontend/dist`. So this refactor can't break a deployment, but two things
-still matter:
+The frontend is deployed. `infra/modules/app/web.tf` serves `frontend/dist` from a private S3 bucket
+through CloudFront, with a CloudFront Function that sends paths without a file extension to
+`index.html`. Release step B in `infra/DEPLOYMENT.md` builds the app, syncs assets first (no `--delete`,
+so old chunks stay for open tabs), uploads `index.html` last with `no-cache`, and invalidates the cache.
+The merge queue builds the frontend in `release-check.yml` (see 1.3). So this refactor can break
+production, and these matter:
 
 - [ ] **9.18 Keep the session upload format unchanged.** The uploaded session JSON is a contract with
   `data_pipeline.frontend`, which lands and processes it in the deployed workflow. 3.1 and 7.5 move the
   code that builds and sends it. If its shape changes by accident, uploads still succeed but the pipeline
   rejects or misreads them later. Keep the payload identical, and add a test that checks the app's upload
   against the pipeline's expected schema (`data_pipeline/tests/frontend_fixtures.py` has sample sessions).
-- **Requirements for whoever adds hosting later:**
-  - Code-splitting (4.1) gives built files hashed names. Serve `index.html` with `Cache-Control:
-    no-cache` and `assets/*` as `immutable`. Otherwise a tab left open across a deploy asks for a chunk
-    that no longer exists; the error boundary (2.6) should catch that error and offer a reload.
-  - Self-hosted MediaPipe (2.8) adds several MB to the build. Serve `.wasm` as `application/wasm`, or
-    loading falls back to a slower path or fails.
-  - Build production with `VITE_USE_MOCKS=false`; the build check from 1.3 enforces that mocks, the dev
-    token and debug switches (3.1, 9.2, 9.9) are absent.
-  - The security headers in 9.3 come from the hosting, not the code.
-  - `BrowserRouter` needs the host to return `index.html` for unknown paths, so links like
-    `/clinician/patients/123` work on reload.
+- **What the current hosting already handles, and what to check:**
+  - Already handled: `index.html` is uploaded with `no-cache`, and old chunks stay in the bucket, so a
+    tab left open across a deploy still loads. The error boundary (2.6) should still catch a failed
+    chunk load and offer a reload.
+  - Already handled: unknown paths return `index.html`, so `/clinician/patients/123` works on reload.
+    Don't add a route whose last path segment contains a `.`, because the CloudFront Function treats
+    that as a file.
+  - To check with 2.8: self-hosted MediaPipe adds several MB. Confirm `aws s3 sync` uploads `.wasm` as
+    `application/wasm` (look at the object's metadata after the first deploy), or loading falls back
+    to a slower path or fails.
+  - To do with 4.1: update the release check from 1.3 so it searches every chunk.
+  - The security headers in 9.3 are an infra change to `web.tf`, not a frontend change.
 
 Considered and not planned: Storybook for `components/ui/` (too much for about 8 building blocks), a full
 TypeScript migration (5.3's `checkJs` gives most of the benefit), and a state management library (three
