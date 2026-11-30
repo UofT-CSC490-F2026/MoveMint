@@ -133,3 +133,21 @@ module "chain" {
   log_retention_days = local.log_retention_days
   alert_emails       = var.alert_emails
 }
+
+# The demo web app (API host, database, sign-in, email, CloudFront). Created once an API image is
+# published and pinned in api.auto.tfvars; see notes/demo-deployment.md for release and teardown.
+module "app" {
+  count                 = var.api_image == null ? 0 : 1
+  source                = "../../modules/app"
+  environment           = local.environment
+  vpc_id                = module.network.vpc_id
+  cidr_block            = local.cidr_block
+  public_subnet_id      = module.network.subnet_ids[0]
+  image                 = var.api_image
+  image_repository_arn  = local.image_repository.arn
+  ses_emails            = var.app_ses_emails
+  backup_vault_name     = data.aws_backup_vault.data.name
+  teardown              = var.app_teardown
+  log_retention_days    = local.log_retention_days
+  backup_retention_days = 14
+}

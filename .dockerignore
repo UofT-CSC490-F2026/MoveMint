@@ -10,8 +10,23 @@
 !form-analysis-model/
 !form-analysis-model/form_analysis/
 !form-analysis-model/form_analysis/**
+# The API image (infra/containers/api)
+!backend/
+!backend/**
+!exercises/
+!exercises/**
+!form-analysis-heuristic/
+!form-analysis-heuristic/form_heuristics/
+!form-analysis-heuristic/form_heuristics/**
+!form-analysis-model/requirements-llm.txt
+!infra/containers/api/
+!infra/containers/api/**
+backend/.env
+backend/.dev-keys
+backend/.speech-cache
 data_pipeline/demo
 data_pipeline/diagrams
 data_pipeline/envs
 **/__pycache__
 **/tests
+**/.pytest_cache

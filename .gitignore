@@ -75,3 +75,6 @@ wandb/
 # OS / editor clutter
 .DS_Store
 Thumbs.db
+
+# Model copied in for an API image build (infra/scripts/publish_api_image.py)
+infra/containers/api/build/

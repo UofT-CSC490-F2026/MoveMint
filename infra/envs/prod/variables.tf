@@ -26,3 +26,25 @@ variable "data_bucket_names" {
   default     = null
   nullable    = true
 }
+
+variable "api_image" {
+  description = "API release pinned by SHA-256 digest (api.auto.tfvars); null skips the web app."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.api_image == null ? true : can(regex("@sha256:[a-f0-9]{64}$", var.api_image))
+    error_message = "Pin api_image by SHA-256 digest."
+  }
+}
+
+variable "app_ses_emails" {
+  description = "SES identities for the web app: sender first, then demo recipients. Keep in app.local.auto.tfvars."
+  type        = list(string)
+  default     = []
+}
+
+variable "app_teardown" {
+  description = "true turns off the web app's deletion protection, ready for removal."
+  type        = bool
+  default     = false
+}
