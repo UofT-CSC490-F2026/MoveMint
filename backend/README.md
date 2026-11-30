@@ -115,7 +115,7 @@ ISO 8601 in UTC.
 | `getToday()` | `GET /api/today` | `{date, timezone, patient: {firstName}, plan: [{id, exerciseId, target, sets, side, position, load, restSeconds, daysOfWeek, minutes, status, result?}]}`, the mock's shape plus `id`, `date`, `timezone` and the prescription (see "Prescriptions"). Only the exercises scheduled for that day. `planChange`: the latest plan change that started in the last 7 days, `{id, startDate, changedAt, by: {firstName} or null, first}` (`first`: it was their first plan), else `null` |
 | `saveExerciseResult(result)` | `POST /api/results` → 201 | Same body the mock gets (`exerciseId, kind, mode, target, sides, stoppedEarly, startedAt, endedAt, feeling`) plus `planIndex` (its place in **today's** list) **or** `planItemId`. Instead of `sides`, send `sets: [{set: 1, sides: [...]}, ...]` (numbered 1, 2, 3...); `sides` is then worked out as each side's total. For a plan item, the saved `target` is the prescription as it is now (`{reps or seconds, sets, side?, position?, load?, restSeconds?, daysOfWeek?}`), whatever the app sent. Camera results also send:<br>• `sessionId`: an upload of theirs, once it has gone through<br>• `recordingId`: the recording's own id. If the upload arrives first or later, it is linked to this result by that id<br>• `liveSummary`: `{version: 1, recordingId, calibrationMs, liveReps, reps: [{rep, atMs, durationMs}], feedback: [{atMs, text, tone}]}`, what the browser counted and said<br>Returns today's plan, updated, like the mock |
 | `reportUnwell(report)` | `POST /api/alerts/unwell` → 201 | `{exerciseId?, planIndex?/planItemId?, sides?, note?}`. Always saved, even with a stale plan reference. Then alerts go out (below). Returns `{id, reportedAt, alertSent, alerts: [{to, channel, status, sentAt, error}], careTeam, emergencyContact}` |
-| (new) | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | `{name, phone, relationship?, textWhenUnwell?}` or `null`; phone is 7–15 digits. `textWhenUnwell` is the patient's consent to text the contact when they feel unwell. It's off for a new contact, left unchanged when not sent, and reset when the contact is removed |
+| (new) | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | `{name, phone, relationship?, email?, notifyWhenUnwell?}` or `null`; phone is 7–15 digits. `email` (migration `0022`) is where alerts to the contact go; left out or empty, they have none (422 `invalid_email` if it isn't one). `notifyWhenUnwell` is the patient's consent to tell the contact when they feel unwell. It's off for a new contact, left unchanged when not sent, and reset when the contact is removed. Turning it on needs a contact email while `NOTIFY_SMS=off` (422 `contact_email_needed`). The audit log masks the address |
 | (new) | `GET`/`PUT /api/me/birth-year` | `{birthYear, age}`; `PUT {birthYear}` adds or changes it (for patients who joined before it was asked, or to fix a mistake). Same check as sign-up; audit-logged |
 | (new) | `GET`/`PUT /api/me/timezone` | `{timezone}`: an IANA name such as `America/Toronto`. Changes which calendar day results count for; past results keep their exact times. Clinicians can use it too: theirs (`users.timezone`, migration `0014`; Toronto until chosen) is the zone their alert emails tell the time in |
 | (new) | `PUT /api/me/name` | `{firstName}` (1–100 characters, spaces tidied) → like `GET /api/me`. Patients and clinicians; audit-logged (a patient's on their own record) |
@@ -125,28 +125,50 @@ Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `un
 `invalid_request` (422).
 
 **"I feel unwell" alerts** (`app/notify.py`):
+
+`POST /api/alerts/fall` saves an **unconfirmed possible fall** in the same safety-report
+store and outbox, with `details.kind = suspected_fall`. Body: `{eventId: UUID,
+resolution: "requested_help" | "unanswered", notifyContact?: boolean, exerciseId?,
+planItemId?}`. `notifyContact` defaults false and records the patient's separate
+per-session opt-in; it does not inherit `notifyWhenUnwell`. The contact is reached by the
+same rule as below; one who can't be reached is `skipped`, and the report is still saved. The
+clinician email and the optional contact message identify a possible fall, never a
+patient-reported unwell event or a confirmed injury. Repeated event IDs for the same patient return the existing report
+and notification status without inserting or sending again. Patient-row locking
+serializes concurrent retries in PostgreSQL. The report and outbox are committed
+together; failed/pending sends use the existing `send-alerts` retry command.
+Notification delivery still requires the configured sender; defaults send nothing.
+Clinicians see a “Possible fall” attention flag and the check-in outcome in safety
+reports, acknowledged through the existing report acknowledgement endpoint. No
+schema migration is needed; event type and outcome use the existing JSON details.
 - **Who is told:**
   - The patient's clinician, by email to `users.alert_email`. Clinicians set it themselves in
     Settings (`GET`/`PUT /api/me/alert-email`, `{email}`; patients get 403; a bad address gets 422
     `invalid_email`; each change is audit-logged with the old and new address). An admin can also set
     it with `admin add-clinician ... --email`; running that again updates it.
-  - The emergency contact, by text, only if the patient agreed (`textWhenUnwell`).
+  - The emergency contact, only if the patient agreed (`notifyWhenUnwell`): by email when the contact
+    has an address; else by text when `NOTIFY_SMS=on` and the number can be texted; else `skipped`.
 - **What they're told:** the clinician's email says when it happened, during which exercise, the
-  patient's note, the emergency contact's details, and to acknowledge it in MoveMint. The text only
-  says the patient reported feeling unwell, and when.
+  patient's note, the emergency contact's details, and to acknowledge it in MoveMint. The contact's
+  message only says the patient reported feeling unwell, and when (an email also says why they got it).
 - **How it's sent:** alerts are written to the `alerts` table (an outbox) and sent straight away. A
-  sending failure never fails the report.
+  sending failure never fails the report. The report waits for them, so each gets one quick try (2 s to
+  connect, 3 s to read, no retries) and none starts after 4 seconds (`SEND_BUDGET`); those stay `pending`
+  for `send-alerts`, which retries with longer timeouts. Invites and bulk reminders use the same quick
+  sender; scheduled jobs use the patient one.
 - **`NOTIFY_MODE`:**
   - `off` (default): recorded, nothing sent
   - `log`: written to the log
   - `aws`: SES email from `NOTIFY_FROM_EMAIL`, and SNS texts
+- **`NOTIFY_SMS`:** `off` (default) or `on`. Off, nothing is ever texted: senders refuse texts, text
+  reminders can't be chosen, and `GET /api/me` says `smsEnabled: false` so the app hides them.
 - **Statuses:**
   - `sent`: handed to SES or SNS
   - `logged`: written to the log only
   - `pending`: off mode, or not tried yet
   - `failed`: tried and failed; retried later
-  - `skipped`: no clinician email, or a number that can't be texted. North American 10-digit numbers
-    and `+` international numbers are textable.
+  - `skipped`: no clinician email; a contact with no email (texts off); or a number that can't be
+    texted (texts on). North American 10-digit numbers and `+` international numbers are textable.
 - **`alertSent`** is `true` only if something was really `sent`.
 - **Retries:** failed and pending alerts are retried by the migrate handler's
   `{"command": "send-alerts"}`, up to 5 tries and for 24 hours. Run it every few minutes on a schedule.
@@ -155,13 +177,15 @@ Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `un
 **For the cloud track:**
 - Verify the `NOTIFY_FROM_EMAIL` sender in SES, and request production access, or SES only sends to
   verified addresses.
-- Allow `ses:SendEmail` and `sns:Publish` for the Lambda role.
-- Give the Lambda (in the VPC) a route to SES and SNS: VPC endpoints or a NAT.
+- Allow `ses:SendEmail` for the Lambda role (`sns:Publish` only if `NOTIFY_SMS=on`).
+- Give the Lambda (in the VPC) a route to SES (and SNS, with texts on): VPC endpoints or a NAT.
+- Prod: `NOTIFY_MODE=aws`, `NOTIFY_SMS=off`, `NOTIFY_FROM_EMAIL=<verified SES sender>`. Emergency
+  contacts are unverified addresses, so their emails need SES production access.
 - Schedule `send-alerts` (every 5 minutes), `send-reminders` (every 15 minutes) and `forget-invites`
   (daily), for example with EventBridge rules invoking the migrate function.
 - Set `APP_URL` to the app's public address, for the link in invites. CloudFront must forward the
   `X-Id-Token` header to the API (with `Authorization`).
-- SMS in Canada may need an origination number registered in SNS.
+- With `NOTIFY_SMS=on`, SMS in Canada may need an origination number registered in SNS.
 - boto3 comes with the Lambda Python runtime; add it to the image if yours is custom.
 
 `kind: "walk"` isn't accepted yet (the frontend registry allows it,
@@ -387,6 +411,8 @@ alter infrastructure. Requests still start during the set, so coaching no longer
   exercises, or while paused or discharged.
 - Uses `NOTIFY_MODE` like alerts; with it off, nothing is sent or marked sent. A failed send is tried
   again on the next run.
+- With `NOTIFY_SMS=off`, `PUT` refuses `channel: "sms"` (422 `sms_disabled`), and a text reminder saved
+  earlier is skipped (not deleted, and not marked sent).
 
 **Bulk reminders** (`app/bulk_reminders.py`), from the clinician's patient list:
 - `POST /api/reminders/bulk/preview` `{patientIds}`: who would get one (`willSend`, with channel) and who
@@ -395,7 +421,7 @@ alter infrastructure. Requests still start during the set, so coaching no longer
   (`sent` / `failed` / `not_sent` when `NOTIFY_MODE` is off) plus counts.
 - **The patient's own daily reminder, sent now:** same message, their channel and address. Destinations
   are never returned to the clinician.
-- **Skipped:** `no_reminder` (none set up), `paused`, `discharged`, `nothing_today`, `reminded_today`
+- **Skipped:** `no_reminder` (none set up), `sms_disabled` (a text reminder while `NOTIFY_SMS=off`), `paused`, `discharged`, `nothing_today`, `reminded_today`
   (their daily one or an earlier bulk send already went today), `not_found` (not this clinician's
   patient; no name given). Up to 500 ids per request.
 - A sent one counts as today's, so the scheduled one doesn't follow. Each one tried is audited as
@@ -480,6 +506,7 @@ the "I feel unwell" message never wait for the network.
 | `ORIGIN_SECRET` | unset (off) | When set, every request needs this value in `X-Origin-Secret` (CloudFront adds it), so a public function URL only answers CloudFront |
 | `NOTIFY_MODE` | `off` | Unwell alerts: `off` (recorded only), `log` (written to the log), `aws` (SES + SNS) |
 | `NOTIFY_FROM_EMAIL` | — | The SES-verified sender, for `NOTIFY_MODE=aws` |
+| `NOTIFY_SMS` | `off` | `on` allows texts (SNS) to emergency contacts and for reminders; `off` sends everything by email |
 | `APP_URL` | `http://localhost:5173` | The app's public address (no trailing slash), for the link in emailed invites. Required for invites with `NOTIFY_MODE=aws` |
 | `SPEECH_MODE` | `off` | Coaching voice: `off` (the browser's voice) or `aws` (Polly) |
 | `SPEECH_VOICE` | `Joanna` | A Polly voice for the engine, e.g. `Joanna`, `Matthew`, `Ruth`, `Stephen` |

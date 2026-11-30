@@ -26,7 +26,7 @@ describe("bulk reminders", () => {
     expect(check).toHaveFocus();
     const will = within(check).getByRole("heading", { name: "Will get one (3)" }).nextElementSibling;
     expect(within(will).getAllByRole("listitem").map((li) => li.textContent)).toEqual(
-      ["Margaret, by text", "Harold, by email", "Priya, by text"]);
+      ["Margaret, by email", "Harold, by email", "Priya, by email"]);
     const wont = within(check).getByRole("heading", { name: "Won’t get one (3)" }).nextElementSibling;
     expect(within(wont).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Ruth: hasn’t set up a daily reminder",

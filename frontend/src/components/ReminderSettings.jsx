@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { getReminder, saveReminder } from "../api/index.js";
+import { ApiError, getReminder, saveReminder } from "../api/index.js";
+import { useAuth } from "../auth/AuthContext.jsx";
 import Button from "./Button.jsx";
 import Heading from "./Heading.jsx";
 import TextField, { FormError, Notice } from "./TextField.jsx";
@@ -20,13 +21,15 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const digits = (value) => (value.match(/\d/g) ?? []).length;
 
 /**
- * Settings > Daily reminder: one message a day at the time they choose, by email or text. Only sent when
- * there's something to do that day (never on rest days or once everything is done).
+ * Settings > Daily reminder: one message a day at the time they choose, by email (or text, when texts are on:
+ * GET /api/me smsEnabled). Only sent when there's something to do that day (never on rest days or once
+ * everything is done). A text reminder saved before texts were turned off is shown, and email is offered.
  */
 export default function ReminderSettings() {
+  const smsEnabled = Boolean(useAuth().user?.smsEnabled);
   const [status, setStatus] = useState("loading");
   const [saved, setSaved] = useState(null);
-  const [form, setForm] = useState({ enabled: false, time: "09:00", channel: "sms", destination: "" });
+  const [form, setForm] = useState({ enabled: false, time: "09:00", channel: "email", destination: "" });
   const [error, setError] = useState({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -38,14 +41,16 @@ export default function ReminderSettings() {
       .then((reminder) => {
         if (!current) return;
         setSaved(reminder);
-        if (reminder.enabled) setForm({ ...reminder });
+        if (reminder.enabled) {
+          setForm(reminder.channel === "sms" && !smsEnabled ? { ...reminder, channel: "email", destination: "" } : { ...reminder });
+        }
         setStatus("ready");
       })
       .catch(() => current && setStatus("error"));
     return () => {
       current = false;
     };
-  }, []);
+  }, [smsEnabled]);
 
   const set = (change) => setForm((f) => ({ ...f, ...change }));
 
@@ -67,8 +72,10 @@ export default function ReminderSettings() {
       const result = await saveReminder(form.enabled ? { ...form, destination } : { enabled: false });
       setSaved(result);
       setNotice(result.enabled ? "Saved. Your reminder is on." : "Saved. Reminders are off.");
-    } catch {
-      setError({ form: "We couldn’t save this. Check the details and that your internet is on, then try again." });
+    } catch (failure) {
+      setError({ form: failure instanceof ApiError && failure.code === "sms_disabled"
+        ? "We can’t send reminders by text. Type your email instead."
+        : "We couldn’t save this. Check the details and that your internet is on, then try again." });
     } finally {
       setBusy(false);
     }
@@ -84,9 +91,11 @@ export default function ReminderSettings() {
       {status === "ready" && (
         <form onSubmit={save} noValidate className="flex flex-col gap-5">
           <p className="text-lead [text-wrap:pretty]">
-            {saved?.enabled
-              ? `We remind you at ${spoken(saved.time)} by ${saved.channel === "sms" ? "text" : "email"} to ${saved.destination}.`
-              : "We can send you one message a day when your exercises are ready. Never on rest days."}
+            {!saved?.enabled
+              ? "We can send you one message a day when your exercises are ready. Never on rest days."
+              : saved.channel === "sms" && !smsEnabled
+                ? "Your reminder was set to come by text, but we can’t send texts now. Type your email below to keep getting it."
+                : `We remind you at ${spoken(saved.time)} by ${saved.channel === "sms" ? "text" : "email"} to ${saved.destination}.`}
           </p>
           <label className="flex min-h-16 cursor-pointer items-center gap-4 text-lead font-bold">
             <input
@@ -118,7 +127,7 @@ export default function ReminderSettings() {
                   {!TIMES.some(([value]) => value === form.time) && <option value={form.time}>{spoken(form.time)}</option>}
                 </select>
               </div>
-              <fieldset>
+              {smsEnabled && <fieldset>
                 <legend className="text-lead font-bold">How?</legend>
                 <div className="mt-3 flex flex-wrap gap-4">
                   {[["sms", "By text message"], ["email", "By email"]].map(([value, words]) => (
@@ -140,7 +149,7 @@ export default function ReminderSettings() {
                     </label>
                   ))}
                 </div>
-              </fieldset>
+              </fieldset>}
               <TextField
                 label={form.channel === "sms" ? "Your phone number" : "Your email"}
                 type={form.channel === "sms" ? "tel" : "email"}

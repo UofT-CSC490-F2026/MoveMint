@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "fall:replay": "node scripts/fall-replay.js ../data/frontend/landing/demo-user ../data/frontend/landing/pf66394cc064e1ee3"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.1.1",

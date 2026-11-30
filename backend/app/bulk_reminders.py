@@ -7,6 +7,7 @@ A bulk reminder is the patient's own daily reminder, sent now: the same message,
 the address the patient chose (reminders.py). So a patient is skipped when:
   paused / discharged   nothing is expected of them (lifecycle.py)
   no_reminder           they haven't set up a reminder, so there's nowhere they agreed to be contacted
+  sms_disabled          their reminder is by text, and texts are turned off (NOTIFY_SMS=off)
   nothing_today         a rest day, everything done, or only exercises still waiting for a baseline
   reminded_today        they already had one today (their daily one, or an earlier bulk send)
   not_found             not (or no longer) a patient this clinician has full access to; no name is given
@@ -38,14 +39,14 @@ LOGGER = logging.getLogger("movemint.bulk_reminders")
 router = APIRouter(prefix="/api")
 MAX_PATIENTS = 500
 # The order skipped patients are listed in: the ones a clinician might act on first.
-SKIP_REASONS = ("no_reminder", "paused", "discharged", "nothing_today", "reminded_today", "not_found")
+SKIP_REASONS = ("no_reminder", "sms_disabled", "paused", "discharged", "nothing_today", "reminded_today", "not_found")
 
 
 class BulkIn(CamelModel):
     patient_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=MAX_PATIENTS)
 
 
-def assess(db, clinician, patient_ids, now):
+def assess(db, clinician, patient_ids, now, sms_enabled=True):
     """For each chosen patient, in the order given (duplicates once):
     (id, user or None, patient or None, reason or None, message or None). reason None = will be sent."""
     ids = list(dict.fromkeys(patient_ids))
@@ -63,6 +64,9 @@ def assess(db, clinician, patient_ids, now):
             continue
         if patient.reminder_time is None or not patient.reminder_destination:
             yield patient_id, user, patient, "no_reminder", None
+            continue
+        if patient.reminder_channel == "sms" and not sms_enabled:
+            yield patient_id, user, patient, "sms_disabled", None
             continue
         if patient.reminder_last_sent_on == local_day(patient, now):
             yield patient_id, user, patient, "reminded_today", None
@@ -96,7 +100,7 @@ def by_reason(entries):
 def preview(body: BulkIn, clinician=Depends(require_clinician), db=Depends(get_db), sender=Depends(get_sender)):
     now = patient_api.utcnow()
     will_send, skipped = [], []
-    for patient_id, user, patient, reason, message in assess(db, clinician, body.patient_ids, now):
+    for patient_id, user, patient, reason, message in assess(db, clinician, body.patient_ids, now, sender.sms_enabled):
         if reason:
             skipped.append(skipped_view(patient_id, user, reason))
         else:
@@ -110,7 +114,7 @@ def preview(body: BulkIn, clinician=Depends(require_clinician), db=Depends(get_d
 def send(body: BulkIn, clinician=Depends(require_clinician), db=Depends(get_db), sender=Depends(get_sender)):
     now = patient_api.utcnow()
     results, skipped = [], []
-    for patient_id, user, patient, reason, message in list(assess(db, clinician, body.patient_ids, now)):
+    for patient_id, user, patient, reason, message in list(assess(db, clinician, body.patient_ids, now, sender.sms_enabled)):
         if reason:
             skipped.append(skipped_view(patient_id, user, reason))
             continue

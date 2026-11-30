@@ -89,7 +89,8 @@ def test_expired_session_tells_the_frontend(client, bearer, patient):
 def test_me(patient_client, clinician_client, patient):
     me = patient_client.get("/api/me").json()
     assert me == {"id": str(patient.id), "role": "patient", "first_name": "Ada",
-                  "display": {"textSize": None, "contrast": None, "captions": None}}
+                  "display": {"textSize": None, "contrast": None, "captions": None},
+                  "smsEnabled": False}  # NOTIFY_SMS is off unless turned on
     assert "participant_id" not in me
     assert clinician_client.get("/api/me").json()["role"] == "clinician"
 

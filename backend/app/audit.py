@@ -74,6 +74,7 @@ ACTIONS = {
     "trends.viewed": "Looked at each exercise over time",
     "unwell.acknowledged": "Acknowledged an unwell report",
     "unwell.reported": "Reported feeling unwell",
+    "fall.reported": "Reported a possible fall",
 }
 
 

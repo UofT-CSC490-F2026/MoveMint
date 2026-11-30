@@ -20,6 +20,7 @@ TODAY = date(2026, 11, 23)
 
 class FakeSender:
     mode = "fake"
+    sms_enabled = True  # most of these tests text; texts_off below covers NOTIFY_SMS=off
 
     def __init__(self, fail=False):
         self.sent, self.fail = [], fail
@@ -34,6 +35,12 @@ class FakeSender:
 @pytest.fixture
 def clock(monkeypatch):
     monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+
+
+@pytest.fixture(autouse=True)
+def texts_on(app):
+    """The test app's sender (NOTIFY_MODE=off) as if NOTIFY_SMS=on, so text reminders can be chosen."""
+    app.state.sender.sms_enabled = True
 
 
 @pytest.fixture
@@ -78,7 +85,25 @@ def test_bad_settings_are_refused(patient_client, ada, body):
     assert patient_client.put("/api/me/reminder", json=body).status_code == 422
 
 
+def test_with_texts_off_a_text_reminder_cant_be_chosen(app, patient_client, ada):
+    app.state.sender.sms_enabled = False
+    refused = remind_at(patient_client)
+    assert refused.status_code == 422 and refused.json()["code"] == "sms_disabled"
+    assert remind_at(patient_client, channel="email", destination="ada@example.com").status_code == 200
+
+
 # ----------------------------------------------------------------------------------------------- sending
+
+def test_with_texts_off_a_saved_text_reminder_is_skipped_not_deleted(patient_client, ada, db, clock):
+    remind_at(patient_client)
+    sender = FakeSender()
+    sender.sms_enabled = False
+    assert send_reminders(db, sender, NOW) == {"sent": 0, "skipped": 1, "failed": 0}
+    assert sender.sent == []
+    patient = db.get(models.Patient, ada.id)
+    assert patient.reminder_channel == "sms" and patient.reminder_last_sent_on is None
+
+
 
 def test_sent_once_at_their_time_with_whats_left_today(patient_client, ada, db, clock):
     remind_at(patient_client)

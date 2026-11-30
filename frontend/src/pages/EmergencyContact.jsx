@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { getEmergencyContact, removeEmergencyContact, saveEmergencyContact } from "../api/index.js";
+import { ApiError, getEmergencyContact, removeEmergencyContact, saveEmergencyContact } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import Button from "../components/Button.jsx";
-import { CheckIcon, PhoneIcon } from "../components/Icons.jsx";
+import { CheckIcon, MailIcon, PhoneIcon } from "../components/Icons.jsx";
 import TextField, { FormError } from "../components/TextField.jsx";
 
 /** What Settings and Help say after a save here (passed as location state `saved`). */
@@ -13,13 +13,15 @@ export const CONTACT_SAVED = {
 };
 
 const PHONE = /^[0-9+()\-.\s]{7,32}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const digits = (value) => (value.match(/\d/g) ?? []).length;
 
 /**
  * Who to call when exercise doesn't go well. Shown on the "I feel unwell" screen, in Settings and on Help.
  * Opened from Settings (the default) or Help, and goes back there when done.
- * Matches the backend's rules: a name, and a phone number of 7 to 15 digits. The patient can also agree
- * that this person gets a text when they say they feel unwell (off until they choose it).
+ * Matches the backend's rules: a name, a phone number of 7 to 15 digits, and an optional email. The patient
+ * can also agree that this person is told when they say they feel unwell (off until they choose it): by
+ * email, so that needs their email address (by text instead only when texts are on and there's no email).
  */
 export default function EmergencyContact() {
   const navigate = useNavigate();
@@ -27,12 +29,13 @@ export default function EmergencyContact() {
   const back = fromHelp ? "/help" : "/settings#safety";
   const [status, setStatus] = useState("loading"); // loading | ready | error
   const [hasContact, setHasContact] = useState(false);
-  const [values, setValues] = useState({ name: "", phone: "", relationship: "", textWhenUnwell: false });
+  const [values, setValues] = useState({ name: "", phone: "", relationship: "", email: "", notifyWhenUnwell: false });
   const { user } = useAuth();
+  const smsEnabled = Boolean(user?.smsEnabled);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const refs = { name: useRef(null), phone: useRef(null) };
+  const refs = { name: useRef(null), phone: useRef(null), email: useRef(null) };
   const headingRef = useRef(null);
 
   const load = () => {
@@ -41,7 +44,7 @@ export default function EmergencyContact() {
       .then((contact) => {
         setHasContact(Boolean(contact));
         setValues({ name: contact?.name ?? "", phone: contact?.phone ?? "", relationship: contact?.relationship ?? "",
-          textWhenUnwell: Boolean(contact?.textWhenUnwell) });
+          email: contact?.email ?? "", notifyWhenUnwell: Boolean(contact?.notifyWhenUnwell) });
         setStatus("ready");
       })
       .catch(() => setStatus("error"));
@@ -60,16 +63,29 @@ export default function EmergencyContact() {
     else if (!PHONE.test(phone) || digits(phone) < 7 || digits(phone) > 15) {
       found.phone = "Check the number. It should look like 416-555-0142.";
     }
+    const email = values.email.trim();
+    if (email && !EMAIL.test(email)) found.email = "Check the email address. It should look like name@example.com.";
+    else if (!email && values.notifyWhenUnwell && !smsEnabled) {
+      found.email = "Type their email so we can tell them, or untick “Yes, email” below.";
+    }
     setErrors(found);
     if (found.name) return refs.name.current?.focus();
     if (found.phone) return refs.phone.current?.focus();
+    if (found.email) return refs.email.current?.focus();
     setBusy(true);
     try {
       await saveEmergencyContact({ name: values.name.trim(), phone, relationship: values.relationship.trim() || null,
-        textWhenUnwell: values.textWhenUnwell });
+        email: email || null, notifyWhenUnwell: values.notifyWhenUnwell });
       navigate(back, { state: { saved: "contact" } });
-    } catch {
-      setErrors({ form: "We couldn't save this. Check that your internet is on, then try again." });
+    } catch (error) {
+      if (error instanceof ApiError && (error.code === "invalid_email" || error.code === "contact_email_needed")) {
+        setErrors({ email: error.code === "invalid_email"
+          ? "Check the email address. It should look like name@example.com."
+          : "Type their email so we can tell them, or untick “Yes, email” below." });
+        refs.email.current?.focus();
+      } else {
+        setErrors({ form: "We couldn't save this. Check that your internet is on, then try again." });
+      }
       setBusy(false);
     }
   }
@@ -155,10 +171,24 @@ export default function EmergencyContact() {
         onChange={set("relationship")}
         inputClassName="max-w-md"
       />
+      <TextField
+        ref={refs.email}
+        label="Their email (you can leave this empty)"
+        hint="We use it only to tell them if you feel unwell, when you agree below."
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        maxLength={254}
+        value={values.email}
+        onChange={set("email")}
+        error={errors.email}
+        inputClassName="max-w-xl"
+      />
 
-      <TextConsent
-        on={values.textWhenUnwell}
-        onChange={(on) => setValues((v) => ({ ...v, textWhenUnwell: on }))}
+      <NotifyConsent
+        on={values.notifyWhenUnwell}
+        onChange={(on) => setValues((v) => ({ ...v, notifyWhenUnwell: on }))}
+        by={!values.email.trim() && smsEnabled ? "text" : "email"}
         contactName={values.name.trim() || "them"}
         yourName={user?.firstName ?? "Your name"}
       />
@@ -202,13 +232,14 @@ export default function EmergencyContact() {
 }
 
 /**
- * The patient's choice to text their contact when they say they feel unwell. Shows the exact message,
- * so it's clear nothing else about their health is sent.
+ * The patient's choice to tell their contact (by email, or by text) when they say they feel unwell. Shows
+ * the exact message, so it's clear nothing else about their health is sent.
  */
-function TextConsent({ on, onChange, contactName, yourName }) {
+function NotifyConsent({ on, onChange, by, contactName, yourName }) {
+  const Icon = by === "text" ? PhoneIcon : MailIcon;
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="text-lead font-bold">Text them if you feel unwell?</legend>
+      <legend className="text-lead font-bold">{by === "text" ? "Text" : "Email"} them if you feel unwell?</legend>
       <label
         className={[
           "flex min-h-24 cursor-pointer items-center gap-4 rounded-control border-4 bg-ground px-5 py-3",
@@ -221,11 +252,11 @@ function TextConsent({ on, onChange, contactName, yourName }) {
           className="sr-only"
           checked={on}
           onChange={(event) => onChange(event.target.checked)}
-          aria-describedby="text-consent-detail"
+          aria-describedby="notify-consent-detail"
         />
-        <PhoneIcon className="size-12 shrink-0 text-mint" />
+        <Icon className="size-12 shrink-0 text-mint" />
         <span className="flex-1 text-lead font-bold [text-wrap:pretty]">
-          Yes, text {contactName} when I press “I feel unwell”
+          Yes, {by === "text" ? "text" : "email"} {contactName} when I press “I feel unwell”
         </span>
         <span
           aria-hidden="true"
@@ -237,8 +268,8 @@ function TextConsent({ on, onChange, contactName, yourName }) {
           {on && <CheckIcon className="size-9" />}
         </span>
       </label>
-      <div id="text-consent-detail" className="flex flex-col gap-2 text-body text-ink-soft [text-wrap:pretty]">
-        <p>The text says only this:</p>
+      <div id="notify-consent-detail" className="flex flex-col gap-2 text-body text-ink-soft [text-wrap:pretty]">
+        <p>{by === "text" ? "The text says only this:" : "The email says this, and that you named them as your emergency contact:"}</p>
         <blockquote className="rounded-control border-l-4 border-mint bg-mint-pale px-4 py-3 text-ink">
           MoveMint: {yourName} reported feeling unwell during their exercises at 10:05 a.m. Please check on{" "}
           {yourName}.

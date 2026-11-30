@@ -7,12 +7,14 @@ The migrate handler's {"command": "send-reminders"} sends them. Run it every 15 
 A patient gets at most one a day, between their time and SEND_WINDOW after it (so a job that was down
 doesn't text at midnight), and only when there's something to do today: not on a rest day, not once
 everything is done, not for exercises still waiting to be introduced in clinic. Sent with the same
-NOTIFY_MODE as unwell alerts (notify.py); with it off, nothing is sent or marked sent.
+NOTIFY_MODE as unwell alerts (notify.py); with it off, nothing is sent or marked sent. With NOTIFY_SMS=off,
+a text reminder can't be chosen (422 sms_disabled), and one saved earlier is skipped, not deleted.
 Clinicians can also send this reminder now, to patients they pick (bulk_reminders.py).
 """
 
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from http import HTTPStatus
 import logging
 import re
 from typing import Literal
@@ -26,7 +28,7 @@ from .audit import record
 from .baselines import current_baselines
 from .deps import ApiError, get_db
 from .models import Patient, User
-from .notify import SendError, textable
+from .notify import SendError, get_sender, textable
 from .patient_api import CamelModel, get_patient, today_view
 
 LOGGER = logging.getLogger("movemint.reminders")
@@ -74,8 +76,11 @@ def get_reminder(context=Depends(get_patient)):
 
 
 @router.put("/me/reminder")
-def set_reminder(body: ReminderIn, context=Depends(get_patient), db=Depends(get_db)):
+def set_reminder(body: ReminderIn, context=Depends(get_patient), db=Depends(get_db), sender=Depends(get_sender)):
     user, patient = context
+    if body.enabled and body.channel == "sms" and not sender.sms_enabled:
+        raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Reminders can't be sent by text. Choose email instead.",
+                       "sms_disabled")
     if body.enabled:
         hour, minute = map(int, body.time.split(":"))
         patient.reminder_time = time(hour, minute)
@@ -134,6 +139,9 @@ def send_reminders(db, sender, now):
     if sender.mode == "off":
         return counts
     for user, patient, day in list(due_reminders(db, now)):
+        if patient.reminder_channel == "sms" and not sender.sms_enabled:
+            counts["skipped"] += 1  # not marked as sent: it goes again if texts are turned back on
+            continue
         plan = today_view(db, user, patient, now)["plan"]
         open_items = [item for item in plan if item["status"] in ("next", "later")]
         message = reminder_message(user, open_items, patient.reminder_channel)

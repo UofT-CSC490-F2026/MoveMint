@@ -27,6 +27,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from http import HTTPStatus
 import re
 from typing import Literal
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
@@ -37,14 +38,15 @@ from sqlalchemy import or_, select
 from .audit import record
 from .baselines import current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_current_user, get_db, require_patient
-from .notify import alert_view, deliver, get_sender, queue_unwell_alerts
-from .models import (DAYS, DEFAULT_TIMEZONE, MAX_SETS, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
+from .notify import SEND_BUDGET, alert_view, contact_reachable, deliver, get_sender, queue_unwell_alerts
+from .models import (DAYS, DEFAULT_TIMEZONE, MAX_SETS, Alert, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
                      User, known_timezone)
 
 router = APIRouter(prefix="/api")
 
 EXERCISE_ID = r"^[a-z0-9_]{1,64}$"
 PHONE = re.compile(r"^[0-9+()\-.\s]{7,32}$")
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # as accounts.EMAIL (which imports this module)
 
 
 def utcnow():
@@ -181,17 +183,31 @@ class UnwellIn(PlanRef):
     note: str | None = Field(None, max_length=500)
 
 
+class FallIn(UnwellIn):
+    event_id: UUID
+    resolution: Literal["requested_help", "unanswered"]
+    # Explicit opt-in on this session's safety screen, independent of notifyWhenUnwell.
+    notify_contact: bool = False
+
+
 class EmergencyContactIn(CamelModel):
     name: str = Field(min_length=1, max_length=100)
     phone: str = Field(min_length=1, max_length=32)
     relationship: str | None = Field(None, max_length=50)
-    # Text them when I report feeling unwell. Left out: unchanged (off for a new contact).
-    text_when_unwell: bool | None = None
+    # Where alerts to them are emailed. Left out or empty: they have no email address.
+    email: str | None = Field(None, max_length=254)
+    # Tell them (by email, or text) when I report feeling unwell. Left out: unchanged (off for a new contact).
+    notify_when_unwell: bool | None = None
 
     @field_validator("name", "relationship")
     @classmethod
     def _strip(cls, value):
         return value.strip() if value is not None else value
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, value):
+        return (value or "").strip() or None
 
     @field_validator("name")
     @classmethod
@@ -293,8 +309,8 @@ def contact_view(patient):
     if not patient.emergency_contact_name:
         return None
     return {"name": patient.emergency_contact_name, "phone": patient.emergency_contact_phone,
-            "relationship": patient.emergency_contact_relationship,
-            "textWhenUnwell": bool(patient.text_contact_when_unwell)}
+            "relationship": patient.emergency_contact_relationship, "email": patient.emergency_contact_email,
+            "notifyWhenUnwell": bool(patient.notify_contact_when_unwell)}
 
 
 def today_view(db, user, patient, now):
@@ -432,15 +448,40 @@ def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)
     return today_view(db, user, patient, now)
 
 
+@router.post("/alerts/fall", status_code=HTTPStatus.CREATED)
+def report_fall(body: FallIn, context=Depends(get_patient), db=Depends(get_db), sender=Depends(get_sender)):
+    return report_unwell(body, context, db, sender)
+
+
+def safety_report_response(db, report, user, patient, alerts):
+    clinician = db.get(User, patient.clinician_id) if patient.clinician_id else None
+    return {"id": report.id, "reportedAt": as_utc(report.reported_at),
+            "alertSent": any(a.status == "sent" for a in alerts),
+            "alerts": [alert_view(a) for a in alerts],
+            "careTeam": {"clinicianFirstName": clinician.first_name} if clinician else None,
+            "emergencyContact": contact_view(patient)}
+
+
 @router.post("/alerts/unwell", status_code=HTTPStatus.CREATED)
 def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_db), sender=Depends(get_sender)):
     """Always saved, even if the plan reference is out of date: a safety report must never be lost.
 
-    Then alerts go out (notify.py): an email to their clinician, and a text to their emergency contact
-    if they agreed. alertSent is true only if at least one really went out; alerts says each one's status.
+    Then alerts go out (notify.py): an email to their clinician, and a message (email, or text when texts
+    are on) to their emergency contact if they agreed. A contact who can't be reached is skipped, never refused. alertSent is true only if at least one really went out; alerts says each one's status.
     A failure to send never fails the report.
     """
     user, patient = context
+    fall = isinstance(body, FallIn)
+    if fall:
+        # Serialize this patient's reports so concurrent retries cannot both insert.
+        db.execute(select(Patient).where(Patient.user_id == user.id).with_for_update()).scalar_one()
+        existing = db.scalar(select(UnwellReport).where(
+            UnwellReport.patient_id == user.id,
+            UnwellReport.details["event_id"].as_string() == str(body.event_id),
+            UnwellReport.details["kind"].as_string() == "suspected_fall"))
+        if existing:
+            alerts = list(db.scalars(select(Alert).where(Alert.unwell_report_id == existing.id)))
+            return safety_report_response(db, existing, user, patient, alerts)
     now = utcnow()
     item = resolve_plan_item(db, user, patient, body, now, strict=False)
     details = {key: value for key, value in {
@@ -448,21 +489,19 @@ def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_d
         "note": body.note,
         "planIndex": body.plan_index,
     }.items() if value is not None}
+    if fall:
+        details.update(kind="suspected_fall", event_id=str(body.event_id), resolution=body.resolution,
+                       notify_contact=body.notify_contact)
     report = UnwellReport(patient_id=user.id, plan_item_id=item.id if item else None,
                           exercise_id=body.exercise_id or (item.exercise_id if item else None),
                           details=details or None, reported_at=now)
     db.add(report)
     db.flush()
-    record(db, user, "unwell.reported", user.id, reportId=report.id)
+    record(db, user, "fall.reported" if fall else "unwell.reported", user.id, reportId=report.id)
+    alerts = queue_unwell_alerts(db, report, user, patient, sms_enabled=sender.sms_enabled)
     db.commit()
-    alerts = queue_unwell_alerts(db, report, user, patient)
-    db.commit()
-    deliver(db, alerts, sender, now)
-    clinician = db.get(User, patient.clinician_id) if patient.clinician_id else None
-    return {"id": report.id, "reportedAt": now, "alertSent": any(a.status == "sent" for a in alerts),
-            "alerts": [alert_view(a) for a in alerts],
-            "careTeam": {"clinicianFirstName": clinician.first_name} if clinician else None,
-            "emergencyContact": contact_view(patient)}
+    deliver(db, alerts, sender, now, budget=SEND_BUDGET)
+    return safety_report_response(db, report, user, patient, alerts)
 
 
 @router.get("/me/emergency-contact")
@@ -471,14 +510,26 @@ def get_emergency_contact(context=Depends(get_patient)):
 
 
 @router.put("/me/emergency-contact")
-def set_emergency_contact(body: EmergencyContactIn, context=Depends(get_patient), db=Depends(get_db)):
+def set_emergency_contact(body: EmergencyContactIn, context=Depends(get_patient), db=Depends(get_db),
+                          sender=Depends(get_sender)):
+    from .accounts import mask_email  # here to avoid an import cycle
+
     user, patient = context
+    if body.email is not None and not EMAIL.fullmatch(body.email):
+        raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "That doesn't look like an email address. Check it and "
+                       "try again.", "invalid_email")
     patient.emergency_contact_name = body.name
     patient.emergency_contact_phone = body.phone
     patient.emergency_contact_relationship = body.relationship or None
-    if body.text_when_unwell is not None:
-        patient.text_contact_when_unwell = body.text_when_unwell
-    record(db, user, "contact.changed", user.id, textWhenUnwell=bool(patient.text_contact_when_unwell))
+    patient.emergency_contact_email = body.email
+    if body.notify_when_unwell is not None:
+        patient.notify_contact_when_unwell = body.notify_when_unwell
+    if patient.notify_contact_when_unwell and not contact_reachable(patient, sender.sms_enabled):
+        db.rollback()
+        raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, f"Add an email address for {body.name} so we can tell "
+                       "them, or turn this off.", "contact_email_needed")
+    record(db, user, "contact.changed", user.id, notifyWhenUnwell=bool(patient.notify_contact_when_unwell),
+           email=mask_email(body.email) if body.email else None)
     db.commit()
     return contact_view(patient)
 
@@ -487,8 +538,8 @@ def set_emergency_contact(body: EmergencyContactIn, context=Depends(get_patient)
 def delete_emergency_contact(context=Depends(get_patient), db=Depends(get_db)):
     _, patient = context
     patient.emergency_contact_name = patient.emergency_contact_phone = None
-    patient.emergency_contact_relationship = None
-    patient.text_contact_when_unwell = False  # a new contact must be agreed to again
+    patient.emergency_contact_relationship = patient.emergency_contact_email = None
+    patient.notify_contact_when_unwell = False  # a new contact must be agreed to again
     record(db, context[0], "contact.removed", context[0].id)
     db.commit()
     return None

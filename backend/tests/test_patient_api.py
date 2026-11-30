@@ -209,15 +209,16 @@ def test_emergency_contact(patient_client):
     saved = patient_client.put("/api/me/emergency-contact",
                                json={"name": "  Daniel ", "phone": "+1 (416) 555-0142", "relationship": "Son"})
     assert saved.status_code == 200
-    assert saved.json() == {"name": "Daniel", "phone": "+1 (416) 555-0142", "relationship": "Son",
-                            "textWhenUnwell": False}  # off until the patient agrees
+    assert saved.json() == {"name": "Daniel", "phone": "+1 (416) 555-0142", "relationship": "Son", "email": None,
+                            "notifyWhenUnwell": False}  # off until the patient agrees
     assert patient_client.get("/api/me/emergency-contact").json()["relationship"] == "Son"
     assert patient_client.delete("/api/me/emergency-contact").json() is None
     assert patient_client.get("/api/me/emergency-contact").json() is None
 
 
 @pytest.mark.parametrize("body", [{"name": "", "phone": "4165550142"}, {"name": "D", "phone": "12"},
-                                  {"name": "D", "phone": "call me"}, {"name": "D"}])
+                                  {"name": "D", "phone": "call me"}, {"name": "D"},
+                                  {"name": "D", "phone": "4165550142", "email": "not an email"}])
 def test_emergency_contact_validation(patient_client, body):
     assert patient_client.put("/api/me/emergency-contact", json=body).status_code == 422
 
