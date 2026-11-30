@@ -276,6 +276,15 @@ class SessionAnalysis:
             assessment["llm_feedback"] = {"status": "pending"}
         return assessment
 
+    def _heuristic_override_checks(self, assessment: dict) -> dict | None:
+        """Heuristic checks that may fail a rep the exercise model passed ({name: threshold})."""
+        if assessment.get("heuristic_override_checks"):
+            return assessment["heuristic_override_checks"]  # repeated snapshot of an already checked rep
+        if assessment.get("assessment_basis") != "exercise_classifier" or assessment.get("predicted_correct") is not True:
+            return None
+        recipe = self.exercise_recipes.get(assessment.get("exercise_id"), {})
+        return dict(recipe.get("heuristic_overrides", {})) or None
+
     @staticmethod
     def _arms_checked(row: dict) -> bool:
         """Arm checks run for sit-to-stand reps that carry arm-position data."""
@@ -311,8 +320,16 @@ class SessionAnalysis:
                 if (rep["assessment"].get("heuristic_review_required")
                         and rep["assessment"].get("heuristic_review_status") == "complete"):
                     continue  # Preserve resolved verdicts on repeated snapshots.
-                result = self.heuristics.evaluate(payload, rep, baseline=baseline)
                 assessment = rep["assessment"]
+                checks = self._heuristic_override_checks(assessment)
+                result = (self.heuristics.evaluate(payload, rep, baseline=baseline, checks=checks) if checks
+                          else self.heuristics.evaluate(payload, rep, baseline=baseline))
+                if checks:
+                    assessment["heuristic_override_checks"] = checks
+                    if result.get("selected"):
+                        # a clear fault the exercise model missed (e.g. a high raise with a bent elbow)
+                        assessment.update(predicted_correct=False, form_needs_review=True, needs_review=True,
+                                          cause=result["selected"], heuristic_override=result["selected"])
                 # A novelty referral is not a confirmed form error. Resolve it
                 # before the frontend decides whether to count this attempt.
                 if assessment.get("heuristic_review_required"):
