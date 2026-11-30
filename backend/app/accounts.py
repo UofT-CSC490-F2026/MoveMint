@@ -25,7 +25,7 @@ import secrets
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -212,8 +212,9 @@ class RedeemIn(BaseModel):
 
 
 @router.get("/me")
-def me(user=Depends(get_current_user)):
-    return me_view(user)
+def me(request: Request, user=Depends(get_current_user)):
+    # smsEnabled: whether texts can be chosen anywhere (NOTIFY_SMS), so the app can hide them when they can't.
+    return {**me_view(user), "smsEnabled": request.app.state.sender.sms_enabled}
 
 
 @router.put("/me/name")

@@ -1,5 +1,5 @@
-""""I feel unwell" alerts: an email to the clinician, a text to the emergency contact if the patient
-agreed, recorded in an outbox, sent straight away, retried if sending failed."""
+""""I feel unwell" alerts: an email to the clinician, an email (or a text, when texts are on) to the
+emergency contact if the patient agreed, recorded in an outbox, sent straight away, retried if sending failed."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -18,6 +18,7 @@ NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)  # 10:00 a.m. in Toront
 
 class FakeSender:
     mode = "fake"
+    sms_enabled = False
 
     def __init__(self, fail=False):
         self.sent, self.fail = [], fail
@@ -42,10 +43,11 @@ def sender(app):
 
 @pytest.fixture
 def ada(db, patient, clinician):
-    """Lee's patient, with an emergency contact; Lee has an alert email."""
+    """Lee's patient, with an emergency contact who has an email; Lee has an alert email."""
     clinician.alert_email = "lee@clinic.example"
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id, emergency_contact_name="Daniel",
-                          emergency_contact_phone="416-555-0142", emergency_contact_relationship="Son"))
+                          emergency_contact_phone="416-555-0142", emergency_contact_relationship="Son",
+                          emergency_contact_email="daniel@example.com"))
     db.flush()
     assign(db, patient.id, clinician.id)
     db.commit()
@@ -56,9 +58,16 @@ def unwell(client, **body):
     return client.post("/api/alerts/unwell", json={"exerciseId": "sit_to_stand", **body})
 
 
-def consent(client, yes=True):
-    return client.put("/api/me/emergency-contact", json={"name": "Daniel", "phone": "416-555-0142",
-                                                         "relationship": "Son", "textWhenUnwell": yes})
+def consent(client, yes=True, email="daniel@example.com"):
+    return client.put("/api/me/emergency-contact", json={"name": "Daniel", "phone": "416-555-0142", "relationship": "Son",
+                                                         "email": email, "notifyWhenUnwell": yes})
+
+
+def without_contact_email(db, patient, agreed=True):
+    """A contact saved before contacts had an email, whose patient had agreed to texts."""
+    row = db.get(models.Patient, patient.id)
+    row.emergency_contact_email, row.notify_contact_when_unwell = None, agreed
+    db.commit()
 
 
 def test_possible_fall_is_distinct_and_retries_do_not_duplicate(patient_client, ada, sender, clock, db, clinician_client):
@@ -69,6 +78,7 @@ def test_possible_fall_is_distinct_and_retries_do_not_duplicate(patient_client, 
     assert [a["to"] for a in first.json()["alerts"]] == ["clinician", "emergency_contact"]
     assert "possible fall" in sender.sent[0][2]
     assert "did not answer" in sender.sent[0][3]
+    assert sender.sent[1][:3] == ("email", "daniel@example.com", "MoveMint: possible fall for Ada")
     assert "unconfirmed" in sender.sent[1][3]
     second = patient_client.post("/api/alerts/fall", json=body)
     assert second.json()["id"] == first.json()["id"]
@@ -85,13 +95,23 @@ def test_possible_fall_is_distinct_and_retries_do_not_duplicate(patient_client, 
     assert "possible_fall" not in clinician_client.get(f"/api/patients/{ada.id}").json()["reasons"]
 
 
-def test_fall_text_requires_session_opt_in_even_with_unwell_consent(patient_client, ada, sender):
+def test_fall_message_requires_session_opt_in_even_with_unwell_consent(patient_client, ada, sender):
     consent(patient_client)
     response = patient_client.post("/api/alerts/fall", json={
         "eventId": "e694d9f3-2ab2-4116-86e5-53417d7b542b", "resolution": "requested_help"})
     assert response.status_code == 201
     assert [a["to"] for a in response.json()["alerts"]] == ["clinician"]
     assert "asked for help" in sender.sent[0][3]
+
+
+def test_a_fall_opt_in_with_no_way_to_reach_the_contact_is_saved_and_skipped(patient_client, ada, db, sender):
+    without_contact_email(db, ada, agreed=False)
+    response = patient_client.post("/api/alerts/fall", json={
+        "eventId": "0f8b0c8e-55d4-4c47-9d5b-5f1e7f4d6a11", "resolution": "requested_help", "notifyContact": True})
+    assert response.status_code == 201  # a safety report is never refused
+    assert [(a["to"], a["status"], a["error"]) for a in response.json()["alerts"]][1] == (
+        "emergency_contact", "skipped", "The emergency contact has no email address.")
+    assert [s[0] for s in sender.sent] == ["email"]  # the clinician only
 
 
 def test_fall_report_validates_event_and_resolution(patient_client, ada):
@@ -114,41 +134,76 @@ def test_the_clinician_is_emailed_what_was_reported(patient_client, ada, sender,
     assert text.startswith("Ada reported feeling unwell at 10:00 a.m. on Monday, November 23 (America/Toronto), "
                            "during Sit to stand.")
     assert "Their note: “dizzy when I stood up”" in text
-    assert "Emergency contact: Daniel (Son), 416-555-0142." in text
+    assert "Emergency contact: Daniel (Son), 416-555-0142, daniel@example.com." in text
     assert "acknowledge" in text
 
 
-def test_the_emergency_contact_is_texted_only_if_the_patient_agreed(patient_client, ada, sender, clock):
+def test_the_emergency_contact_is_emailed_only_if_the_patient_agreed(patient_client, ada, sender, clock):
     unwell(patient_client)
     assert [s[0] for s in sender.sent] == ["email"]  # not agreed: the clinician only
-    assert consent(patient_client).json()["textWhenUnwell"] is True
+    assert consent(patient_client).json()["notifyWhenUnwell"] is True
     body = unwell(patient_client, note="chest feels tight").json()
-    assert [a["to"] for a in body["alerts"]] == ["clinician", "emergency_contact"]
-    channel, to, _, text = sender.sent[-1]
-    assert (channel, to) == ("sms", "+14165550142")
-    assert text == "MoveMint: Ada reported feeling unwell during their exercises at 10:00 a.m. Please check on Ada."
+    assert [(a["to"], a["channel"]) for a in body["alerts"]] == [("clinician", "email"), ("emergency_contact", "email")]
+    channel, to, subject, text = sender.sent[-1]
+    assert (channel, to, subject) == ("email", "daniel@example.com", "MoveMint: Ada reported feeling unwell")
+    assert text.startswith("MoveMint: Ada reported feeling unwell during their exercises at 10:00 a.m. "
+                           "Please check on Ada.\n\n")
+    assert "named you as their emergency contact" in text
     assert "chest" not in text  # no health details beyond the report itself
 
 
-def test_saving_the_contact_without_the_setting_keeps_it_and_removing_the_contact_resets_it(patient_client, ada):
+def test_with_texts_on_a_contact_without_email_is_texted(patient_client, ada, db, sender, clock):
+    sender.sms_enabled = True
+    without_contact_email(db, ada)
+    body = unwell(patient_client).json()
+    assert body["alerts"][1]["channel"] == "sms"
+    channel, to, subject, text = sender.sent[-1]
+    assert (channel, to, subject) == ("sms", "+14165550142", None)
+    assert text == "MoveMint: Ada reported feeling unwell during their exercises at 10:00 a.m. Please check on Ada."
+
+
+def test_saving_the_contact_without_the_setting_keeps_it_and_removing_the_contact_resets_it(patient_client, ada, db):
     consent(patient_client)
-    kept = patient_client.put("/api/me/emergency-contact", json={"name": "Daniel", "phone": "416-555-0199"})
-    assert kept.json()["textWhenUnwell"] is True
+    kept = patient_client.put("/api/me/emergency-contact", json={"name": "Daniel", "phone": "416-555-0142",
+                                                                 "email": "daniel@example.com"})
+    assert kept.json()["notifyWhenUnwell"] is True
     patient_client.delete("/api/me/emergency-contact")
+    db.expire_all()
+    assert db.get(models.Patient, ada.id).emergency_contact_email is None
     assert patient_client.put("/api/me/emergency-contact",
-                              json={"name": "Sam", "phone": "416-555-0100"}).json()["textWhenUnwell"] is False
+                              json={"name": "Sam", "phone": "416-555-0100"}).json()["notifyWhenUnwell"] is False
+
+
+def test_agreeing_needs_an_email_while_texts_are_off(patient_client, ada, sender):
+    refused = consent(patient_client, email=None)
+    assert refused.status_code == 422 and refused.json()["code"] == "contact_email_needed"
+    assert patient_client.get("/api/me/emergency-contact").json()["notifyWhenUnwell"] is False  # nothing saved
+    sender.sms_enabled = True  # a number that can be texted is enough when texts are on
+    assert consent(patient_client, email=None).json()["notifyWhenUnwell"] is True
+
+
+def test_a_contact_email_must_look_like_one_and_is_masked_in_the_audit_log(patient_client, ada, db):
+    bad = consent(patient_client, email="daniel at example")
+    assert bad.status_code == 422 and bad.json()["code"] == "invalid_email"
+    assert consent(patient_client, email="  daniel@example.com ").json()["email"] == "daniel@example.com"
+    event = db.scalars(select(models.AuditEvent).where(models.AuditEvent.action == "contact.changed")).one()
+    assert event.detail == {"notifyWhenUnwell": True, "email": "d•••@example.com"}
 
 
 def test_what_cant_be_sent_is_recorded_as_skipped(patient_client, ada, clinician, db, sender, clock):
     clinician.alert_email = None
     db.commit()
-    patient_client.put("/api/me/emergency-contact", json={"name": "Daniel", "phone": "555 0142 99",
-                                                          "textWhenUnwell": True})
+    without_contact_email(db, ada)
     body = unwell(patient_client).json()
     assert body["alertSent"] is False
     assert [(a["to"], a["status"], a["error"]) for a in body["alerts"]] == [
         ("clinician", "skipped", "The clinician has no alert email."),
-        ("emergency_contact", "skipped", "The emergency contact's number can't be texted.")]
+        ("emergency_contact", "skipped", "The emergency contact has no email address.")]
+    sender.sms_enabled = True
+    row = db.get(models.Patient, ada.id)
+    row.emergency_contact_phone = "555 0142 99"
+    db.commit()
+    assert unwell(patient_client).json()["alerts"][1]["error"] == "The emergency contact's number can't be texted."
     assert sender.sent == []
 
 
@@ -213,7 +268,7 @@ def test_aws_sends_email_with_ses_and_texts_with_sns():
         def __getattr__(self, name):
             return lambda **kwargs: calls.append((name, kwargs))
 
-    sender = AwsSender("alerts@movemint.example", ses=Client(), sns=Client())
+    sender = AwsSender("alerts@movemint.example", ses=Client(), sns=Client(), sms_enabled=True)
     email = models.Alert(channel="email", destination="lee@clinic.example", subject="S", body="B")
     text = models.Alert(channel="sms", destination="+14165550142", body="T")
     assert sender.send(email) == "sent" and sender.send(text) == "sent"
@@ -234,12 +289,23 @@ def test_aws_sends_email_with_ses_and_texts_with_sns():
         AwsSender(None)
 
 
+def test_with_texts_off_senders_refuse_them():
+    text = models.Alert(channel="sms", destination="+14165550142", body="T")
+    for sender in (AwsSender("alerts@movemint.example", sns=object()), notify.LogSender()):
+        with pytest.raises(SendError, match="NOTIFY_SMS=off"):
+            sender.send(text)
+
+
 def test_settings():
     assert Settings.from_env({}).notify_mode == "off"
     settings = Settings.from_env({"NOTIFY_MODE": "AWS", "NOTIFY_FROM_EMAIL": "alerts@movemint.example"})
     assert (settings.notify_mode, settings.notify_from_email) == ("aws", "alerts@movemint.example")
     with pytest.raises(ValueError, match="NOTIFY_MODE"):
         Settings.from_env({"NOTIFY_MODE": "email"})
+    assert Settings.from_env({}).notify_sms is False
+    assert Settings.from_env({"NOTIFY_SMS": " On "}).notify_sms is True
+    with pytest.raises(ValueError, match="NOTIFY_SMS"):
+        Settings.from_env({"NOTIFY_SMS": "yes"})
 
 
 @pytest.mark.parametrize("phone, expected", [

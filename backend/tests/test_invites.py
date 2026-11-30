@@ -19,6 +19,7 @@ from .conftest import TEST_DATABASE_URL, assign, make_clinician, clinic_of
 
 class FakeSender:
     mode = "aws"
+    sms_enabled = False
 
     def __init__(self, fail=False):
         self.sent, self.fail = [], fail

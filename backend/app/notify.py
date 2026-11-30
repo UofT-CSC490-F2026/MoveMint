@@ -3,12 +3,15 @@
 When a patient reports feeling unwell (patient_api.report_unwell), alerts are written to the alerts
 table (an outbox) and sent straight away:
   - their clinician, by email (users.alert_email), always if they have one;
-  - their emergency contact, by text, only if the patient agreed (patients.notify_contact_when_unwell).
+  - their emergency contact, only if the patient agreed (patients.notify_contact_when_unwell; for a
+    possible fall, the opt-in on that session's safety screen): by email when the contact has an email
+    address, else by text when NOTIFY_SMS is on and the number can be texted, else skipped.
 
 How they're sent is NOTIFY_MODE (config.py):
   off  record them only; nothing leaves the server (the default, so nothing is sent by accident)
   log  write each message to the log instead of sending it (local development)
   aws  email with Amazon SES (from NOTIFY_FROM_EMAIL) and text with Amazon SNS
+NOTIFY_SMS=off (the default) turns every text off, whatever the mode: senders refuse them.
 
 Failed alerts are retried by the "send-alerts" command (migrate.py), for a schedule to run. Messages
 carry no more health detail than needed: the clinician gets what was reported; the emergency contact
@@ -36,7 +39,20 @@ class SendError(Exception):
     pass
 
 
-class OffSender:
+class Sender:
+    """sms_enabled is NOTIFY_SMS: with it off, a text is refused (SendError) rather than sent or logged."""
+
+    mode = None
+
+    def __init__(self, *, sms_enabled=False):
+        self.sms_enabled = sms_enabled
+
+    def check(self, message):
+        if message.channel == "sms" and not self.sms_enabled:
+            raise SendError("Texts are turned off (NOTIFY_SMS=off).")
+
+
+class OffSender(Sender):
     """NOTIFY_MODE=off: nothing is sent; alerts stay pending (and are honestly reported as not sent)."""
 
     mode = "off"
@@ -45,21 +61,23 @@ class OffSender:
         return None
 
 
-class LogSender:
+class LogSender(Sender):
     mode = "log"
 
     def send(self, alert):
+        self.check(alert)
         LOGGER.info("ALERT (not sent, NOTIFY_MODE=log) %s by %s to %s: %s%s", alert.recipient, alert.channel,
                     alert.destination, f"[{alert.subject}] " if alert.subject else "", alert.body)
         return "logged"
 
 
-class AwsSender:
+class AwsSender(Sender):
     """SES for email, SNS for text. Clients are made on first use (boto3 comes with the Lambda runtime)."""
 
     mode = "aws"
 
-    def __init__(self, from_email, *, ses=None, sns=None):
+    def __init__(self, from_email, *, ses=None, sns=None, sms_enabled=False):
+        super().__init__(sms_enabled=sms_enabled)
         if not from_email:
             raise ValueError("NOTIFY_MODE=aws needs NOTIFY_FROM_EMAIL (a verified SES sender)")
         self.from_email = from_email
@@ -72,6 +90,7 @@ class AwsSender:
         return boto3.client(name, config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 2}))
 
     def send(self, alert):
+        self.check(alert)
         try:
             if alert.channel == "email":
                 self._ses = self._ses or self._client("ses")
@@ -93,10 +112,10 @@ class AwsSender:
 
 def make_sender(settings):
     if settings.notify_mode == "aws":
-        return AwsSender(settings.notify_from_email)
+        return AwsSender(settings.notify_from_email, sms_enabled=settings.notify_sms)
     if settings.notify_mode == "log":
-        return LogSender()
-    return OffSender()
+        return LogSender(sms_enabled=settings.notify_sms)
+    return OffSender(sms_enabled=settings.notify_sms)
 
 
 def get_sender(request: Request):
@@ -152,14 +171,28 @@ def clinician_message(report, user, patient, tz, zone_name=None):
         lines.append(f"Their note: “{note}”")
     if patient.emergency_contact_name:
         relation = f" ({patient.emergency_contact_relationship})" if patient.emergency_contact_relationship else ""
+        email = f", {patient.emergency_contact_email}" if patient.emergency_contact_email else ""
         lines.append(f"Emergency contact: {patient.emergency_contact_name}{relation}, "
-                     f"{patient.emergency_contact_phone}.")
+                     f"{patient.emergency_contact_phone}{email}.")
     lines.append("Open MoveMint to see the report and acknowledge it.")
     return f"MoveMint: {user.first_name} felt unwell", "\n\n".join(lines)
 
 
+def contact_subject(report, user):
+    if (report.details or {}).get("kind") == "suspected_fall":
+        return f"MoveMint: possible fall for {user.first_name}"
+    return f"MoveMint: {user.first_name} reported feeling unwell"
+
+
+def contact_email(report, user, tz):
+    """The email to the emergency contact: the text, and why they're getting it."""
+    return (f"{contact_message(report, user, tz)}\n\n"
+            f"You're getting this because {user.first_name} named you as their emergency contact in MoveMint "
+            f"and agreed that you'd be told. MoveMint does not call emergency services.")
+
+
 def contact_message(report, user, tz):
-    """A short text for the emergency contact: no health details beyond the report itself."""
+    """A short message for the emergency contact: no health details beyond the report itself."""
     local = _local(report.reported_at, tz)
     hour = local.strftime("%I").lstrip("0")
     if (report.details or {}).get("kind") == "suspected_fall":
@@ -173,7 +206,22 @@ def contact_message(report, user, tz):
 
 # --------------------------------------------------------------------------------------- queue and deliver
 
-def queue_unwell_alerts(db, report, user, patient):
+def contact_channel(patient, sms_enabled):
+    """How the emergency contact is told: (channel, destination, why it can't be sent or None).
+    Email if they have an address; else a text when texts are on and the number can be texted."""
+    if patient.emergency_contact_email:
+        return "email", patient.emergency_contact_email, None
+    if not sms_enabled:
+        return "email", None, "The emergency contact has no email address."
+    phone = textable(patient.emergency_contact_phone)
+    return "sms", phone, None if phone else "The emergency contact's number can't be texted."
+
+
+def contact_reachable(patient, sms_enabled):
+    return bool(patient.emergency_contact_name) and contact_channel(patient, sms_enabled)[2] is None
+
+
+def queue_unwell_alerts(db, report, user, patient, sms_enabled=False):
     """Write the alerts for one unwell report (not committed). Returns them."""
     tz = ZoneInfo(patient.timezone)
     alerts = []
@@ -188,13 +236,14 @@ def queue_unwell_alerts(db, report, user, patient):
                             attempts=0))
     details = report.details or {}
     consent = details.get("notify_contact", False) if details.get("kind") == "suspected_fall" else patient.notify_contact_when_unwell
-    if consent and patient.emergency_contact_phone:
-        phone = textable(patient.emergency_contact_phone)
+    if consent and patient.emergency_contact_name:
+        channel, destination, problem = contact_channel(patient, sms_enabled)
+        email = channel == "email"
         alerts.append(Alert(unwell_report_id=report.id, patient_id=user.id, recipient="emergency_contact",
-                            channel="sms", destination=phone, body=contact_message(report, user, tz),
-                            status="pending" if phone else "skipped",
-                            last_error=None if phone else "The emergency contact's number can't be texted.",
-                            attempts=0))
+                            channel=channel, destination=destination,
+                            subject=contact_subject(report, user) if email else None,
+                            body=contact_email(report, user, tz) if email else contact_message(report, user, tz),
+                            status="skipped" if problem else "pending", last_error=problem, attempts=0))
     db.add_all(alerts)
     return alerts
 
