@@ -100,7 +100,7 @@ export default function FallDebug({ log }) {
           <Row label="torso/stand" value={fmt(f.torsoRatio)} limit={`< ${L.shortRatio} counts if tilt > ${L.shortTilt}`}
             pass={Number.isFinite(f.torsoRatio) ? f.torsoRatio < L.shortRatio : undefined} />
           <Row label="below stand" value={fmt(f.lyingDrop)} limit={`> ${L.lyingDrop} torso`} pass={Number.isFinite(f.lyingDrop) ? f.lyingDrop > L.lyingDrop : undefined} />
-          <Row label="lying ms" value={fmt(f.lyingMs, 0)} limit={`≥ ${L.lyingHoldMs}`} />
+          <Row label="lying ms" value={fmt(f.lyingMs, 0)} limit={`≥ ${f.lyingNeedMs ?? L.lyingHoldMs}`} />
           <Row label="went down" value={f.wentDown === undefined ? "–" : f.wentDown ? "yes" : "no"} limit="for unseen" pass={f.wentDown} />
           <Row label="unseen ms" value={fmt(f.unseenMs, 0)} limit={`≥ ${L.lostMs} after down`} />
           <Row label="frame gap" value={fmt(f.frameGapMs, 0)} limit={`≤ ${L.staleMs} ms`} pass={Number.isFinite(f.frameGapMs) ? f.frameGapMs <= L.staleMs : undefined} />

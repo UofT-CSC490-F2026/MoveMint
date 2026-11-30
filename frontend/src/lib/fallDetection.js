@@ -3,7 +3,8 @@
 //
 // Two ways to flag a possible fall, both needing the person to be seen lying after being seen upright:
 // - fast_drop: a fast hip drop with the torso tipped over, held for holdMs.
-// - lying_after_upright: upright within uprightRecentMs, then lying for lyingHoldMs, with the hips lower
+// - lying_after_upright: upright within uprightRecentMs, then lying for lyingHoldMs (shortLyingHoldMs when
+//   mostly the weaker foreshortened posture), with the hips lower
 //   than the standing reference: the highest upright hips in the last standingWindowMs. Not the last upright
 //   frame, which may be kneeling or sitting (already low) just before lying down.
 //   This catches falls whose descent the camera missed and slow, slumping falls.
@@ -25,7 +26,10 @@ export const FALL_LIMITS = {
   minVisibility: 0.5, maxUprightTilt: 35, minFallTilt: 65, keepFallTilt: 60,
   minDrop: 0.65, minSpeed: 0.8, holdMs: 1000,
   dropoutMs: 500, staleMs: 500,
-  uprightRecentMs: 10000, standingWindowMs: 15000, lyingDrop: 0.3, lyingHoldMs: 2000, lyingGapMs: 500,
+  uprightRecentMs: 10000, standingWindowMs: 15000, lyingDrop: 0.3, lyingGapMs: 500,
+  // How long lying must last. In the recorded normal sit-to-stand sessions (scripts/fall-replay.js), the
+  // longest lying-like moment was a 1.1 s foreshortened lean in the chair; that posture gets extra margin.
+  lyingHoldMs: 2000, shortLyingHoldMs: 3000,
   // Lying seen at a lower tilt when the torso looks this much shorter than standing; "keep" values
   // are looser so a posture near the limit doesn't flicker in and out.
   shortTilt: 40, shortRatio: 0.75, keepShortTilt: 35, keepShortRatio: 0.8,
@@ -150,15 +154,21 @@ export function createFallDetector() {
 
       // lying_after_upright
       if (!lying && recentUpright && looksLying(tilt, torsoRatio, false) && lyingDrop > L.lyingDrop) {
-        lying = { since: now, seenAt: now, baselineY: standing.y, torso: standing.torso };
+        lying = { since: now, seenAt: now, baselineY: standing.y, torso: standing.torso, frames: 0, tipped: 0 };
       }
       if (lying) {
         const lowered = (hip.y - lying.baselineY) / lying.torso > L.lyingDrop;
         const still = lowered && looksLying(tilt, torso / lying.torso, true);
-        if (still) lying.seenAt = now;
+        if (still) {
+          lying.seenAt = now;
+          lying.frames += 1;
+          if (tilt > L.keepFallTilt) lying.tipped += 1;
+        }
+        // Clearly tipped over most of the time: lyingHoldMs. Mostly foreshortened: the longer shortLyingHoldMs.
+        const needMs = lying && lying.tipped * 2 >= lying.frames ? L.lyingHoldMs : L.shortLyingHoldMs;
         if (!still && now - lying.seenAt > L.lyingGapMs) lying = null;
-        else if (still && now - lying.since >= L.lyingHoldMs) return fire("lying_after_upright", now);
-        else info.lyingMs = now - lying.since;
+        else if (still && now - lying.since >= needMs) return fire("lying_after_upright", now);
+        else { info.lyingMs = now - lying.since; info.lyingNeedMs = needMs; }
       }
 
       if (candidate) info.reason = "holding";

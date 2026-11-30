@@ -90,7 +90,7 @@ describe("fall detection through tracking flicker and slow falls", () => {
     feed(d, 0, 500, () => pose());
     // Three seconds to tip over and sink, then lying.
     expect(feed(d, 550, 3500, (t) => tilted(((t - 500) / 3000) * 85, 0.5 + ((t - 500) / 3000) * 0.3))).toEqual([]);
-    const events = feed(d, 3550, 6000, () => tilted(85, 0.8));
+    const events = feed(d, 3550, 9000, () => tilted(85, 0.8));
     expect(events).toHaveLength(1);
     expect(events[0].trigger).toBe("lying_after_upright");
   });
@@ -99,7 +99,7 @@ describe("fall detection through tracking flicker and slow falls", () => {
     const d = createFallDetector();
     feed(d, 0, 500, () => pose());
     feed(d, 550, 4500, () => tilted(0, 0.85));
-    const events = feed(d, 4550, 7000, () => tilted(77, 0.8));
+    const events = feed(d, 4550, 9000, () => tilted(77, 0.8));
     expect(events).toHaveLength(1);
     expect(events[0].trigger).toBe("lying_after_upright");
   });
@@ -117,7 +117,7 @@ describe("fall detection through tracking flicker and slow falls", () => {
     feed(d, 0, 500, () => pose());
     feed(d, 550, 7500, (t) => tilted(20 + ((t - 550) / 7000) * 25, 0.5 + ((t - 550) / 7000) * 0.3, 0.2));
     const wobble = (t) => ((t / 50) % 6 === 5 ? nobody() : tilted([44, 52, 58, 62, 50][(t / 50) % 5], 0.8, 0.12));
-    const events = feed(d, 7550, 11000, wobble);
+    const events = feed(d, 7550, 15000, wobble);
     expect(events).toHaveLength(1);
     expect(events[0].trigger).toBe("lying_after_upright");
   });
@@ -135,6 +135,26 @@ describe("fall detection through tracking flicker and slow falls", () => {
     feed(up, 550, 1500, lie);
     feed(up, 1550, 4500, nobody);
     expect(feed(up, 4550, 8000, () => pose())).toEqual([]); // back on their feet: no question
+  });
+  it("needs 2 s clearly tipped over, or 3 s foreshortened, so a quick bend or reach doesn't count", () => {
+    // Kneel first (upright, hips low) so only the lying rule is measured, not a fast drop.
+    const start = () => {
+      const d = createFallDetector();
+      feed(d, 0, 500, () => pose());
+      feed(d, 550, 2500, () => tilted(0, 0.85));
+      return d;
+    };
+    const tipped = start();
+    expect(feed(tipped, 2550, 4500, () => tilted(95, 0.85))).toEqual([]);
+    expect(feed(tipped, 4550, 4600, () => tilted(95, 0.85))).toHaveLength(1);
+
+    const short = start();
+    expect(feed(short, 2550, 5500, () => tilted(45, 0.85, 0.15))).toEqual([]);
+    expect(feed(short, 5550, 5600, () => tilted(45, 0.85, 0.15))).toHaveLength(1);
+
+    const bend = start(); // bent to the floor for under 2 s, then back up
+    expect(feed(bend, 2550, 4450, () => tilted(150, 0.9, 0.1))).toEqual([]);
+    expect(feed(bend, 4550, 10000, () => pose())).toEqual([]);
   });
   it("does not treat a forward lean (short, not tilted) or sideways lean (tilted, full length) in the chair as lying", () => {
     for (const lean of [() => tilted(15, 0.75, 0.15), () => tilted(50, 0.75, 0.25)]) {
