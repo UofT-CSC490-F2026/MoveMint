@@ -82,11 +82,20 @@ class FeedbackEngine:
                 "scores": {name: mean(scores[name] for scores in measured) for name in sorted(common)}}
 
     def evaluate(self, payload, rep, *, baseline=None, checks=None):
+        """Cue for a rep the classifier called incorrect.
+
+        checks limits the review to those check names. As a dict ({name: threshold}) it also runs on a
+        rep the classifier passed, each check at its own (stricter) threshold: a clear fault the
+        classifier missed.
+        """
         assessment = rep.get("assessment", {})
         result = {"status": "local", "source": "heuristic", "summary": "", "scores": {},
                   "selected": None, "accommodated": [], "model": None}
-        if assessment.get("status") != "assessed" or assessment.get("predicted_correct") is not False:
+        if assessment.get("status") != "assessed" or (assessment.get("predicted_correct") is not False and not checks):
             return {**result, "reason": "classifier_not_incorrect"}
+        thresholds = dict(checks) if isinstance(checks, dict) else {}
+        if thresholds:
+            result["override_checks"] = thresholds
         exercise = payload["exercise_id"]
         if exercise not in self.exercises:
             return {**result, "reason": "unsupported_exercise"}
@@ -104,7 +113,7 @@ class FeedbackEngine:
             while len(self.sessions) > self.config.max_sessions:
                 self.sessions.popitem(last=False)
             # Cumulative snapshots and HTTP retries never count as new failed attempts.
-            rep_id = (rep["rep_index"], rep["start_ms"], rep["end_ms"])
+            rep_id = (rep["rep_index"], rep["start_ms"], rep["end_ms"], tuple(sorted(thresholds.items())))
             if rep_id in state["results"]:
                 return state["results"][rep_id]
             _, responses = self.exercises[exercise]
@@ -118,10 +127,11 @@ class FeedbackEngine:
             index = rep["rep_index"]
             accommodated = [name for name, until in state["until"].items() if index <= until
                             and not (exercise == "side_leg_raise" and name == "too_low")]
+            def limit(name):
+                return thresholds.get(name, self.config.thresholds.get(name, self.config.threshold))
             eligible = {name: score for name, score in scores.items()
-                        if score > self.config.thresholds.get(name, self.config.threshold) and name not in accommodated}
-            suppressed = [name for name in accommodated if scores.get(name, 0) >
-                          self.config.thresholds.get(name, self.config.threshold)]
+                        if score > limit(name) and name not in accommodated}
+            suppressed = [name for name in accommodated if scores.get(name, 0) > limit(name)]
             selected = max(eligible, key=eligible.get) if eligible else None
             result.update(scores=scores, raw_scores=raw_scores, baseline_scores=offsets,
                           baseline_reps_used=3 if offsets else 0, selected=selected, accommodated=accommodated,

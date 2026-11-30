@@ -135,6 +135,23 @@ def test_registry_gate_baseline_retry_and_accommodation():
     assert FeedbackEngine(Config(thresholds={"elbow_bent": 1.})).evaluate(p, rep())["selected"] is None
 
 
+def test_override_checks_can_fail_a_rep_the_classifier_passed():
+    engine = FeedbackEngine(choose=lambda options: options[0])
+    bent = payload(cycle(peak=160, elbow_bend=60))
+    result = engine.evaluate(bent, rep(correct=True), checks={"elbow_bent": .5})
+    assert result["selected"] == "elbow_bent" and result["summary"] in RESPONSES["elbow_bent"]
+    assert result["override_checks"] == {"elbow_bent": .5}
+    # only the named checks can be selected, each at its own threshold
+    low, engine = payload(cycle(peak=35)), FeedbackEngine()
+    assert engine.evaluate(low, rep(correct=True), checks={"elbow_bent": .5})["selected"] is None
+    assert FeedbackEngine().evaluate(low, rep())["selected"] == "too_low"
+    slight = payload(cycle(peak=160, elbow_bend=19))
+    assert .35 < FeedbackEngine().measure_rep(slight, rep())["elbow_bent"] <= .5
+    assert FeedbackEngine().evaluate(slight, rep(correct=True), checks={"elbow_bent": .5})["selected"] is None
+    assert FeedbackEngine().evaluate(payload(cycle(peak=160)), rep(correct=True),
+                                     checks={"elbow_bent": .5})["selected"] is None
+
+
 def test_tolerances():
     assert all(len(options) >= 2 for options in RESPONSES.values())
     assert measure(cycle(peak=35), standing(), "front", tolerances=Tolerances(minimum_abduction_deg=20))["too_low"] == 0

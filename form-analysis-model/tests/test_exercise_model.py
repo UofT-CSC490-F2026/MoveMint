@@ -110,6 +110,24 @@ class ExerciseModelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reference_medians(refs[:2], "shoulder_abduction")
 
+    def test_raising_higher_than_the_references_counts_as_zero_height_drop(self):
+        medians = reference_medians([dict(GOOD)] * 3, "shoulder_abduction")
+        high = relative_inputs({**GOOD, "arm_peak_elevation_deg": 175.0}, medians, "shoulder_abduction")
+        self.assertEqual(high["height_drop_deg"], 0)
+        unclipped = relative_inputs({**GOOD, "arm_peak_elevation_deg": 175.0}, medians, "shoulder_abduction", floor_zero=())
+        self.assertAlmostEqual(unclipped["height_drop_deg"], -20)
+
+    def test_a_model_applies_the_clipping_it_was_trained_with(self):
+        data = rows()
+        model = fit(build_table(data, "shoulder_abduction"), "shoulder_abduction", input_version=V4)
+        self.assertEqual(model.recipe["floor_zero_inputs"], ["height_drop_deg"])
+        references = data[data.recording_id.str.endswith(("r00", "r01", "r02")) & (data.participant_id == "d:p0")]
+        references = references.to_dict("records")
+        high = {**references[0], "arm_peak_elevation_deg": references[0]["arm_peak_elevation_deg"] + 25}
+        self.assertEqual(model.predict(high, references)["inputs"]["height_drop_deg"], 0)
+        model.recipe.pop("floor_zero_inputs")  # an artifact saved before clipping existed
+        self.assertLess(model.predict(high, references)["inputs"]["height_drop_deg"], -20)
+
     def test_references_are_left_out_and_synthetic_reps_never_become_references(self):
         table = build_table(rows(), "shoulder_abduction")
         self.assertEqual(len(table), 5 * (10 - REFERENCE_REPS + 2))

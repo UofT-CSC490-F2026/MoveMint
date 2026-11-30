@@ -63,6 +63,13 @@ RECIPES = {
         # height, so its incorrect label can't teach these inputs: keep only its correct reps (references,
         # correct training reps) and leave out its incorrect and synthetic reps.
         "correct_only_sources": ("rehab24",),
+        # Raising higher than the references is fine, not "extra correct": unclipped, a high raise
+        # (negative height_drop, coef ~3.3 per sd) outweighed a bent elbow and passed the rep.
+        "floor_zero_inputs": ("height_drop_deg",),
+        # heuristic checks that can fail a rep the model passed, at a stricter score than the cue
+        # threshold (0.35). Real-only training learns no elbow weight (UI-PRMD faults are mostly height
+        # and lean); 0.5 is ~15 deg more bend than the references and cued 0/70 UI-PRMD correct reps.
+        "heuristic_overrides": {"elbow_bent": 0.5},
     },
 }
 
@@ -89,12 +96,22 @@ def reference_medians(references, exercise_id):
     return {column: float(frame[column].median()) for column in columns}
 
 
-def relative_inputs(rep, medians, exercise_id):
-    """The model's inputs for one rep (dict of gold measurements) against reference medians."""
+def relative_inputs(rep, medians, exercise_id, floor_zero=None):
+    """The model's inputs for one rep (dict of gold measurements) against reference medians.
+
+    Inputs named in floor_zero (default: the recipe's floor_zero_inputs) are clipped at 0, so only
+    the faulty direction counts.
+    """
+    floor_zero = RECIPES[exercise_id].get("floor_zero_inputs", ()) if floor_zero is None else floor_zero
     values = {}
     for name, column, sign in RECIPES[exercise_id]["inputs"]:
         value = rep.get(column)
-        values[name] = None if value is None or not math.isfinite(value) else sign * (value - medians[column])
+        if value is None or not math.isfinite(value):
+            values[name] = None
+            continue
+        values[name] = sign * (value - medians[column])
+        if name in floor_zero:
+            values[name] = max(values[name], 0.0)
     return values
 
 
@@ -170,7 +187,9 @@ class ExerciseFormModel:
 
     def predict(self, rep, references):
         """{'incorrect', 'probability', 'cause', 'inputs'} for one rep given 3+ reference reps."""
-        values = relative_inputs(rep, reference_medians(references, self.exercise_id), self.exercise_id)
+        # an artifact applies the clipping it was trained with (older ones have none)
+        values = relative_inputs(rep, reference_medians(references, self.exercise_id), self.exercise_id,
+                                 floor_zero=tuple(self.recipe.get("floor_zero_inputs", ())))
         if any(values[n] is None for n in self.inputs):
             return {"incorrect": None, "probability": None, "cause": None, "inputs": values}
         x = pd.DataFrame([values])[list(self.inputs)]
@@ -192,7 +211,8 @@ def fit(table, exercise_id, *, input_version, synthetic_weight=None, seed=490):
                          ("logistic", LogisticRegression(C=recipe["C"], max_iter=2000, random_state=seed))])
     pipeline.fit(table[list(names)], ~table.label_correct, logistic__sample_weight=sample_weights(table, weight))
     return ExerciseFormModel(exercise_id, names, pipeline, input_version=input_version,
-                             recipe={"synthetic_weight": weight, "C": recipe["C"], "reference_reps": REFERENCE_REPS})
+                             recipe={"synthetic_weight": weight, "C": recipe["C"], "reference_reps": REFERENCE_REPS,
+                                     "floor_zero_inputs": list(recipe.get("floor_zero_inputs", ()))})
 
 
 def cause_of(model, row):
