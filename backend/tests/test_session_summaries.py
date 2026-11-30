@@ -143,6 +143,7 @@ def test_gzipped_uploads(patient_client, patient, db, monkeypatch):
 
 # --------------------------------------------------------------------------------------------- adherence
 
+@pytest.mark.usefixtures("hold_exercise")  # balance_hold is approved in person; every catalog exercise needs the camera
 def test_locked_exercises_dont_count_against_adherence(patient_client, clinician_client, clinician, patient, plan, db,
                                                        clock):
     progress = patient_client.get("/api/me/progress?days=7").json()
@@ -152,8 +153,9 @@ def test_locked_exercises_dont_count_against_adherence(patient_client, clinician
 
     # Introduced in clinic yesterday: planned from yesterday on, not before.
     clock["now"] = NOW - timedelta(days=1)
-    clinician_client.post(f"/api/patients/{patient.id}/baselines", json={"exerciseId": "arm_abduction"})
-    db.add(models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=1, target_reps=10, minutes=2,
+    response = clinician_client.post(f"/api/patients/{patient.id}/baselines", json={"exerciseId": "balance_hold"})
+    assert response.status_code == 201, response.text
+    db.add(models.PlanItem(patient_id=patient.id, exercise_id="balance_hold", position=1, target_seconds=10, minutes=2,
                            start_date=TODAY - timedelta(days=6)))
     db.commit()
     clock["now"] = NOW

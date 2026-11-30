@@ -244,6 +244,13 @@ def test_the_clinician_sees_each_home_rep_against_the_baseline(clinician_client,
     assert all(rep["usable"] and rep["kneeRomRatio"] is not None for rep in measured["reps"])
 
 
+@pytest.fixture
+def heuristic_feedback(monkeypatch):
+    """Feedback as deployed (FORM_FEEDBACK_MODE=heuristic), not the llm default; set before the app is built."""
+    monkeypatch.setenv("FORM_FEEDBACK_MODE", "heuristic")
+
+
+@pytest.mark.usefixtures("heuristic_feedback")
 @pytest.mark.parametrize("exercise", ["arm_abduction", "side_leg_raise"])
 def test_abduction_baseline_approval_and_authenticated_live_stream(clinician_client, patient_client, ada, db, clock, exercise):
     from data_pipeline.tests.abduction_fixtures import abduction_payload
