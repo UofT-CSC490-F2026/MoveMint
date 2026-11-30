@@ -100,6 +100,22 @@ describe("fall detection through tracking flicker and slow falls", () => {
     expect(events).toHaveLength(1);
     expect(events[0].trigger).toBe("lying_after_upright");
   });
+  it("measures the hips against standing, not a kneel or sit just before lying down", () => {
+    // Your mat test: stand, kneel (upright, hips already low), then lie with the hips a little higher.
+    const d = createFallDetector();
+    feed(d, 0, 500, () => pose());
+    feed(d, 550, 4500, () => tilted(0, 0.85));
+    const events = feed(d, 4550, 7000, () => tilted(77, 0.8));
+    expect(events).toHaveLength(1);
+    expect(events[0].trigger).toBe("lying_after_upright");
+  });
+  it("forgets standing after the standing window, then needs upright again", () => {
+    const d = createFallDetector();
+    feed(d, 0, 500, () => pose());
+    feed(d, 550, 11000, () => tilted(0, 0.85)); // kneeling for ten seconds: standing is forgotten
+    expect(feed(d, 11050, 14000, () => tilted(77, 0.8))).toEqual([]);
+    expect(d.inspect().reason).toBe("drop_too_small");
+  });
   it("does not flag leaning over without the hips going lower, or lying long after last being upright", () => {
     const lean = createFallDetector();
     feed(lean, 0, 500, () => pose());

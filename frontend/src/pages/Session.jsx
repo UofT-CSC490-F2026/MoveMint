@@ -104,7 +104,13 @@ export default function Session() {
   const resumable = step === "camera" && partIndex === 0 && mode === "live";
   useEffect(() => {
     if (resumable === (searchParams.get("step") === "camera")) return;
-    setSearchParams(resumable ? { step: "camera" } : {}, { replace: true });
+    // Only touch "step": other params (such as ?debugFall=1) must survive.
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (resumable) next.set("step", "camera");
+      else next.delete("step");
+      return next;
+    }, { replace: true });
   }, [resumable, searchParams, setSearchParams]);
 
   const parts = useMemo(() => (exercise ? sessionParts(exercise, stop?.item) : []), [exercise, stop]);

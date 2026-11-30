@@ -3,7 +3,9 @@
 //
 // Two ways to flag a possible fall, both needing the person to be seen lying after being seen upright:
 // - fast_drop: a fast hip drop with the torso tipped over, held for holdMs.
-// - lying_after_upright: upright within uprightRecentMs, then lying (tilted, hips lower) for lyingHoldMs.
+// - lying_after_upright: upright within uprightRecentMs, then lying for lyingHoldMs, with the hips lower
+//   than the standing reference: the highest upright hips in the last standingWindowMs. Not the last upright
+//   frame, which may be kneeling or sitting (already low) just before lying down.
 //   This catches falls whose descent the camera missed and slow, slumping falls.
 // Pose tracking flickers while someone is on the floor (no person, two people), so frames like that
 // are skipped for up to dropoutMs instead of starting over.
@@ -12,7 +14,7 @@ export const FALL_LIMITS = {
   minVisibility: 0.6, maxUprightTilt: 35, minFallTilt: 65, keepFallTilt: 60,
   minDrop: 0.65, minSpeed: 0.8, holdMs: 1000,
   dropoutMs: 500, staleMs: 500,
-  uprightRecentMs: 5000, lyingDrop: 0.3, lyingHoldMs: 2000,
+  uprightRecentMs: 5000, standingWindowMs: 10000, lyingDrop: 0.3, lyingHoldMs: 2000,
 };
 const L = FALL_LIMITS;
 
@@ -22,14 +24,14 @@ export function createFallDetector() {
   let history = [];
   let candidate = null; // fast_drop in progress
   let lying = null; // lying_after_upright in progress
-  let upright = null; // the last upright frame seen
+  let uprights = []; // upright frames in the last standingWindowMs
   let lastTime = null;
   let lastValidAt = null;
   let triggered = false;
   let info = { reason: "waiting" };
   const forgetMotion = () => { history = []; candidate = null; lying = null; };
   const reset = () => {
-    forgetMotion(); upright = null; lastTime = null; lastValidAt = null; triggered = false; info = { reason: "reset" };
+    forgetMotion(); uprights = []; lastTime = null; lastValidAt = null; triggered = false; info = { reason: "reset" };
   };
   const fire = (trigger, now) => {
     triggered = true;
@@ -46,7 +48,7 @@ export function createFallDetector() {
       // A stalled or out-of-order stream: what came before no longer describes this person.
       let stale = false;
       if (lastTime !== null && (now <= lastTime || now - lastTime > L.staleMs)) {
-        forgetMotion(); upright = null; lastValidAt = null; stale = true;
+        forgetMotion(); uprights = []; lastValidAt = null; stale = true;
       }
       const frameGapMs = lastTime === null ? null : now - lastTime;
       lastTime = now;
@@ -65,6 +67,7 @@ export function createFallDetector() {
 
       // Disappearance alone is unknown, never proof of a fall: a skipped frame never advances a
       // fall, and only a fallen posture seen again afterwards can trigger one.
+      const upright = uprights.at(-1) ?? null;
       if (!valid || torso < 0.025) {
         const reason = !valid ? (people === 0 ? "no_person" : people > 1 ? "several_people" : "low_visibility") : "torso_too_small";
         const tolerated = !stale && lastValidAt !== null && now - lastValidAt <= L.dropoutMs;
@@ -80,11 +83,15 @@ export function createFallDetector() {
       const prior = history.findLast((s) => now - s.at >= 150 && s.tilt < L.maxUprightTilt);
       const drop = prior ? (hip.y - prior.y) / prior.torso : null;
       const speed = prior ? drop / ((now - prior.at) / 1000) : null;
-      if (tilt < L.maxUprightTilt) upright = { at: now, y: hip.y, torso };
-      const recentUpright = upright && now - upright.at <= L.uprightRecentMs ? upright : null;
-      const lyingDrop = upright ? (hip.y - upright.y) / upright.torso : null;
+      uprights = uprights.filter((s) => now - s.at <= L.standingWindowMs);
+      if (tilt < L.maxUprightTilt) uprights.push({ at: now, y: hip.y, torso });
+      const last = uprights.at(-1) ?? null;
+      const recentUpright = last && now - last.at <= L.uprightRecentMs ? last : null;
+      // Highest hips (smallest image y) while upright: standing, not kneeling or sitting.
+      const standing = uprights.reduce((best, s) => (!best || s.y < best.y ? s : best), null);
+      const lyingDrop = standing ? (hip.y - standing.y) / standing.torso : null;
       info = { reason: stale ? "frame_gap" : "", visibility, frameGapMs, torso, tilt, drop, speed, lyingDrop,
-               upright: Boolean(prior), uprightAgoMs: upright ? now - upright.at : null,
+               upright: Boolean(prior), uprightAgoMs: last ? now - last.at : null,
                historyFrames: history.length, historyCleared: stale };
 
       // fast_drop
@@ -100,7 +107,7 @@ export function createFallDetector() {
 
       // lying_after_upright
       if (!lying && recentUpright && tilt > L.minFallTilt && lyingDrop > L.lyingDrop) {
-        lying = { since: now, baselineY: recentUpright.y, torso: recentUpright.torso };
+        lying = { since: now, baselineY: standing.y, torso: standing.torso };
       }
       if (lying) {
         const lowered = (hip.y - lying.baselineY) / lying.torso > L.lyingDrop;
