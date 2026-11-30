@@ -10,7 +10,9 @@
 //   Lying partly toward or away from the camera looks less tilted but shorter, so a clearly shortened torso
 //   (vs standing) counts as lying at a lower tilt. A forward lean in the chair shortens the torso without
 //   tilting it, and a sideways lean tilts it without shortening it, so neither alone is enough.
-//   Brief moments that don't look like lying (up to lyingGapMs) don't restart the count.
+//   Brief moments that don't look like lying (up to lyingGapMs) don't restart the count, and moments
+//   not seen at all (up to lostMs) don't either: the count carries on, and the first frame seen again
+//   must still look like lying.
 // - lost_after_going_down: seen going down (hips below standing, and tipped over or foreshortened), then
 //   not seen properly for lostMs. On the floor, someone is often too low, too far or behind the chair to
 //   track. This one goes to the same "Are you okay?" check-in, which can be answered by voice from
@@ -96,8 +98,13 @@ export function createFallDetector() {
         const reason = !valid ? (people === 0 ? "no_person" : people > 1 ? "several_people" : "low_visibility")
           : oversized ? "implausible_size" : "torso_too_small";
         const tolerated = !stale && lastValidAt !== null && now - lastValidAt <= L.dropoutMs;
-        if (!tolerated) forgetMotion();
         const unseenMs = lastValidAt === null ? null : now - lastValidAt;
+        // A longer gap ends the fast-drop motion, but lying already seen is kept (up to lostMs): seen
+        // lying again afterwards confirms it, seen any other way ends it.
+        if (!tolerated) {
+          history = []; candidate = null;
+          if (lying && !(unseenMs < L.lostMs)) lying = null;
+        }
         info = { reason, visibility, frameGapMs, torso: valid ? torso : undefined, tolerated, unseenMs,
                  wentDown: Boolean(wentDown), historyCleared: !tolerated, uprightAgoMs: upright ? now - upright.at : null };
         if (wentDown && unseenMs >= L.lostMs && lastValidAt - wentDown.at <= L.downBeforeLostMs) {

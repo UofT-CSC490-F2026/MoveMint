@@ -85,14 +85,6 @@ describe("fall detection through tracking flicker and slow falls", () => {
     const flicker = (t) => [fallen(), fallen(), nobody(), fallen(), { landmarks: [pose().landmarks[0], pose().landmarks[0]] }][(t / 50) % 5];
     expect(feed(d, 550, 4000, flicker)).toHaveLength(1);
   });
-  it("forgets the motion after a long dropout, so the fallen posture must be seen again for long enough", () => {
-    const d = createFallDetector();
-    feed(d, 0, 500, () => pose());
-    feed(d, 550, 700, fallen);
-    feed(d, 750, 1500, nobody);
-    expect(feed(d, 1550, 3500, fallen)).toEqual([]);
-    expect(feed(d, 3550, 3600, fallen)).toEqual([{ type: "suspected_fall", trigger: "lying_after_upright", detectedAtMs: 3550 }]);
-  });
   it("flags a slow, slumping fall whose descent is too gradual for the fast-drop rule", () => {
     const d = createFallDetector();
     feed(d, 0, 500, () => pose());
@@ -128,6 +120,21 @@ describe("fall detection through tracking flicker and slow falls", () => {
     const events = feed(d, 7550, 11000, wobble);
     expect(events).toHaveLength(1);
     expect(events[0].trigger).toBe("lying_after_upright");
+  });
+  it("keeps the lying count through a few seconds unseen, and confirms only if still lying when seen again", () => {
+    // Your fourth mat test: lying, then about 3 s of no person / two people, then lying again.
+    const lie = () => tilted(150, 0.8, 0.1);
+    const d = createFallDetector();
+    feed(d, 0, 500, () => pose());
+    expect(feed(d, 550, 1500, lie)).toEqual([]);
+    expect(feed(d, 1550, 4500, nobody)).toEqual([]);
+    expect(feed(d, 4550, 4600, lie)).toEqual([{ type: "suspected_fall", trigger: "lying_after_upright", detectedAtMs: 4550 }]);
+
+    const up = createFallDetector();
+    feed(up, 0, 500, () => pose());
+    feed(up, 550, 1500, lie);
+    feed(up, 1550, 4500, nobody);
+    expect(feed(up, 4550, 8000, () => pose())).toEqual([]); // back on their feet: no question
   });
   it("does not treat a forward lean (short, not tilted) or sideways lean (tilted, full length) in the chair as lying", () => {
     for (const lean of [() => tilted(15, 0.75, 0.15), () => tilted(50, 0.75, 0.25)]) {
