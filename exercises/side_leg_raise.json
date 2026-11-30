@@ -8,6 +8,6 @@
   "positions": ["standing_with_support", "standing"],
   "loads": true,
   "defaultTarget": { "reps": 10 },
-  "instructions": "Hold the back of a chair. Keep your leg straight and lift it out to the side, then lower it slowly.",
-  "camera": null
+  "instructions": "Hold the back of a sturdy chair for support. Keep your leg straight and lift it out to the side within your comfortable range, then lower it slowly.",
+  "camera": { "counter": "side_leg_raise", "view": "front" }
 }

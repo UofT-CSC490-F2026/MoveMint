@@ -59,7 +59,7 @@ export const BIRTH_YEARS = { Margaret: 1948, Ruth: 1951, Joan: 1944 };
 
 // How each mock patient set up their daily reminder (Ruth and Walter haven't), and who has already done
 // everything today (Joan), for bulk reminders. Shapes match POST /api/reminders/bulk(/preview).
-export const MOCK_REMINDERS = { Margaret: "sms", Harold: "email", Priya: "sms", Joan: "email" };
+export const MOCK_REMINDERS = { Margaret: "email", Harold: "email", Priya: "email", Joan: "email" }; // texts are off
 export const MOCK_ALL_DONE_TODAY = ["Joan"];
 
 export function mockPatientDetail(id, days = 28) {
@@ -73,7 +73,9 @@ export function mockPatientDetail(id, days = 28) {
       age: BIRTH_YEARS[row.firstName] ? new Date().getFullYear() - BIRTH_YEARS[row.firstName] : null },
     reasons: row.reasons,
     unacknowledgedUnwell: row.unacknowledgedUnwell,
-    emergencyContact: row.firstName === "Margaret" ? { name: "Daniel", phone: "416-555-0142", relationship: "Son" } : null,
+    emergencyContact: row.firstName === "Margaret"
+      ? { name: "Daniel", phone: "416-555-0142", relationship: "Son", email: "daniel@example.com", notifyWhenUnwell: true }
+      : null,
     plan: {
       today: today(),
       current: planned.map((item, order) => ({ id: order + 1, ...item, order, startDate: row.joinedAt.slice(0, 10), endDate: null })),
@@ -114,8 +116,7 @@ export function mockPatientDetail(id, days = 28) {
       ? [{ id: 1, reportedAt: row.lastUnwellAt, exerciseId: "side_leg_raise", planItemId: 3,
            details: { sides: [{ side: "left", reps: 4, seconds: 0 }] }, acknowledgedAt: null, acknowledgedBy: null,
            alerts: [{ to: "clinician", channel: "email", status: "sent", sentAt: row.lastUnwellAt, error: null },
-             { to: "emergency_contact", channel: "sms", status: "skipped", sentAt: null,
-               error: "The emergency contact's number can't be texted." }] }]
+             { to: "emergency_contact", channel: "email", status: "sent", sentAt: row.lastUnwellAt, error: null }] }]
       : [],
   };
 }

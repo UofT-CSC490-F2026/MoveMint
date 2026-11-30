@@ -24,11 +24,11 @@ GOOD = {"id": "arm_raise", "name": "Arm raises", "bodyArea": "upper", "kind": "r
 
 
 def test_the_registry_loads_with_each_file_named_by_its_id():
-    assert {"sit_to_stand", "arm_abduction", "side_leg_raise"} <= set(exercises.EXERCISES)
+    assert set(exercises.EXERCISES) == {"sit_to_stand", "arm_abduction", "shoulder_abduction", "side_leg_raise"}
     for path in exercises.REGISTRY_DIR.glob("*.json"):
         if not path.name.endswith(".schema.json"):
             assert path.name == f"{json.loads(path.read_text())['id']}.json"
-    assert "sit_to_stand" in CAMERA_EXERCISES
+    assert CAMERA_EXERCISES == {"sit_to_stand", "arm_abduction", "shoulder_abduction", "side_leg_raise"}
     assert exercises.target_key("arm_abduction") == "reps"
 
 
@@ -36,8 +36,9 @@ def test_every_camera_exercise_has_a_frontend_counter_and_the_pipeline_knows_it(
     for exercise_id in CAMERA_EXERCISES:
         counter = exercises.EXERCISES[exercise_id]["camera"]["counter"]
         assert (COUNTERS / f"{counter}.js").is_file(), f"add frontend/src/lib/counters/{counter}.js"
-        assert exercise_id in EXERCISE_IDS, f"add {exercise_id} to data_pipeline/shared/schema.py EXERCISE_IDS"
-        assert exercise_id in EXERCISE_ALIASES.values(), f"add {exercise_id} to EXERCISE_ALIASES in gold_schema.py"
+        canonical = EXERCISE_ALIASES.get(exercise_id, exercise_id)
+        assert canonical in EXERCISE_IDS, f"add {canonical} to data_pipeline/shared/schema.py EXERCISE_IDS"
+        assert canonical in EXERCISE_ALIASES.values(), f"add {canonical} to EXERCISE_ALIASES in gold_schema.py"
 
 
 def test_every_counter_file_belongs_to_an_exercise():

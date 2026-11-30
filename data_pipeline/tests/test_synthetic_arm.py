@@ -42,6 +42,10 @@ class SyntheticArmTests(unittest.TestCase):
         self.assertEqual([r["recording_id"] for r in select_sources(rows)], ["r4", "r5"])
         splits = [{"participant_id": "p", "split_role": "test"}]
         self.assertEqual(select_sources(rows, splits), [])
+        # Roles are per exercise: train for leg raises doesn't make p train for shoulder abduction.
+        scoped = [{"exercise_id": "shoulder_abduction", "participant_id": "p", "split_role": "test"},
+                  {"exercise_id": "side_leg_raise", "participant_id": "p", "split_role": "train_pool"}]
+        self.assertEqual(select_sources(rows, scoped), [])
 
     def test_synthetic_row_is_labelled_and_traceable(self):
         frames = rep()

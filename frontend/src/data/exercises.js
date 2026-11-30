@@ -33,6 +33,12 @@ export function getExercise(id) {
   return EXERCISES[id] ?? null;
 }
 
+export function cameraInstruction(exercise) {
+  return { front: "Face the camera and keep your whole body in view.",
+    side: "Turn sideways to the camera and keep your whole body in view.",
+    oblique: "Turn slightly so the camera can see your front and side. Keep your whole body and raised limb in view." }[exercise?.camera?.view] ?? "";
+}
+
 /** Plain-language target, e.g. "10 times" or "10 seconds each side". */
 export function describeTarget(exercise, target) {
   if (!exercise || !target) return "";

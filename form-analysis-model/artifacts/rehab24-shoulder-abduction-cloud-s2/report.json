@@ -1,0 +1,142 @@
+{
+  "exercise_id": "shoulder_abduction",
+  "input_version": "exercise_measurements_v4",
+  "recipe": {
+    "synthetic_weight": 0.2,
+    "C": 1.0,
+    "reference_reps": 3
+  },
+  "seed": 490,
+  "gold": "/tmp/movemint-exercise-training-i31tu_wm/gold/exercise-gold-rehab24-s2",
+  "gold_run_id": "exercise-gold-rehab24-s2",
+  "input_sha256": {
+    "movement_features.parquet": "86473f731c816d7f1734457885c2f98d89737521c469ae67497e9f39ea82d9ea",
+    "participant_splits.parquet": "15e6929f9142978f33dd0a98c4a1b256c3da62c2d39006ac434bd6297febd03d"
+  },
+  "synthetic": {
+    "path": "/tmp/movemint-exercise-training-i31tu_wm/model-synthetic.parquet",
+    "sha256": "e32d858a0bf3ee4df54bc4bba028ed03abab02429409ab197947712ec427b779",
+    "synthetic_version": "synth_arm_v1",
+    "seed": 490,
+    "source_roles": [
+      "test",
+      "train_pool"
+    ]
+  },
+  "sklearn": "1.6.1",
+  "people": 8,
+  "test_people": [
+    "rehab24:3",
+    "rehab24:5"
+  ],
+  "split_version": [
+    "exercise_seeded_split_v2"
+  ],
+  "cv_people": [
+    "rehab24:1",
+    "rehab24:2",
+    "rehab24:4",
+    "rehab24:7",
+    "rehab24:8",
+    "rehab24:9"
+  ],
+  "cv_scope": "train_pool_only",
+  "coefficients_per_sd": {
+    "height_drop_deg": 0.174,
+    "elbow_bend_deg": 1.608,
+    "arm_forward_deg": 0.11,
+    "shoulder_hike_shift": 0.921,
+    "side_lean_shift_deg": -0.32
+  },
+  "cv_leave_one_person_out": {
+    "real_correct": 20,
+    "false_alarms": 8,
+    "real_incorrect": 30,
+    "caught": 13,
+    "synthetic": {
+      "arm_forward": {
+        "n": 14,
+        "caught": 6,
+        "right_cause": 4
+      },
+      "elbow_bent": {
+        "n": 14,
+        "caught": 12,
+        "right_cause": 12
+      },
+      "shrug": {
+        "n": 14,
+        "caught": 8,
+        "right_cause": 6
+      },
+      "too_low": {
+        "n": 14,
+        "caught": 6,
+        "right_cause": 4
+      },
+      "trunk_lean": {
+        "n": 14,
+        "caught": 10,
+        "right_cause": 0
+      }
+    }
+  },
+  "test": {
+    "real_correct": 6,
+    "false_alarms": 5,
+    "real_incorrect": 11,
+    "caught": 11,
+    "synthetic": {
+      "arm_forward": {
+        "n": 4,
+        "caught": 2,
+        "right_cause": 0
+      },
+      "elbow_bent": {
+        "n": 4,
+        "caught": 4,
+        "right_cause": 4
+      },
+      "shrug": {
+        "n": 4,
+        "caught": 4,
+        "right_cause": 2
+      },
+      "too_low": {
+        "n": 4,
+        "caught": 2,
+        "right_cause": 0
+      },
+      "trunk_lean": {
+        "n": 4,
+        "caught": 4,
+        "right_cause": 0
+      }
+    }
+  },
+  "test_rates": {
+    "false_alarm_rate": 0.8333333333333334,
+    "incorrect_detection_rate": 1.0
+  },
+  "training_rows": {
+    "real": 50,
+    "synthetic": 70
+  },
+  "test_rows": {
+    "real": 17,
+    "synthetic": 20
+  },
+  "data_selection": {
+    "real_repetitions": 178,
+    "usable_real_repetitions": 91,
+    "unlabelled_real_repetitions_excluded": 0,
+    "reference_reps_per_person": 3,
+    "evaluated_non_reference_real_repetitions": 67,
+    "excluded_people_without_references": [
+      "rehab24:6"
+    ]
+  },
+  "negative_direction_inputs": [
+    "side_lean_shift_deg"
+  ]
+}

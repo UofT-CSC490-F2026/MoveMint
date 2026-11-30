@@ -1,0 +1,29 @@
+{
+  "run_id": "train-rehab24-side-leg-raise-s2-001",
+  "success_record": {
+    "run_id": "train-rehab24-side-leg-raise-s2-001",
+    "uri": "s3://movemint-dev-cleaned-09e1d2919f67d893f0c0b68367/runs/train-rehab24-side-leg-raise-s2-001/SUCCESS.json",
+    "version_id": "p2dOr9_63mfja8mLxETeVh0m8qju1n79",
+    "sha256": "19c6c8978546a621a08726bf7546f218124f4334138ba9cfce7b8e035524b95e",
+    "size": 3774
+  },
+  "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:04cdbbc7319b6532b664f4f5f78bf40eeffc3fa38b24908506a9cca8b3588e7e",
+  "gold_run_id": "exercise-gold-rehab24-s2",
+  "baseline_run": null,
+  "gate": {
+    "checks": [],
+    "passed": true,
+    "reasons": [
+      "no baseline: first model"
+    ]
+  },
+  "selected_model": "logistic",
+  "files": {
+    "cv.csv": "e2b97d7881717d1d08c97642ebdb2f7b7ab2b645e241cc490d13815606fb65ca",
+    "example-input.json": "065d3b00c68f555b051215eedceb8148eba077207fd2aa3a9be51ac9ee1b4aec",
+    "model.joblib": "818190b04da62bae2e9e173abcfbe5a912e77d73920b7cc56f61b125aeba9315",
+    "report.json": "07e993ac443bbd23feeb3862e05cd3e7432e3965c85d5d119778459a83d5454b",
+    "report.md": "ee1a5309479b79d82ddddd1ab2813fb4e39197eecc14a0bee365b46edab1ee85",
+    "test.csv": "63072e6ff83b015811e0dd00c3bb9e7b8f07fed3ca4bcfd8599efba7fc6bda20"
+  }
+}

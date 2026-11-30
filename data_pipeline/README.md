@@ -13,6 +13,7 @@ data_pipeline/
   frontend.py           # app webcam sessions: landing JSON -> silver -> inference gold
   youtube.py            # download YouTube videos and source metadata
   youtube_pose.py       # extract MediaPipe poses from annotated raw videos
+  fall_videos.py        # UR Fall videos -> app-format poses for frontend/scripts/fall-replay.js (not committed)
   adapters/
     ui_prmd.py          # UI-PRMD reading, joint mapping, and labels
     kinecal.py          # KINECAL source clocks, measured Kinect joints and cohort assumptions
@@ -53,6 +54,23 @@ also moved to `shared` and `adapters`; examples below use the new locations.
 For processing and verification on AWS, use the infrastructure's
 [manifest-driven workflow](../infra/WORKFLOW.md). It calls these same pipeline
 modules and records the accepted attempt after verification.
+
+## Getting the data
+
+Datasets are not in git (`data/` is ignored). Download what you need from the source
+into the default paths, or point the commands at another folder:
+
+| Data | Source | Default local path |
+|---|---|---|
+| UI-PRMD Kinect segmented (correct + incorrect) | [UI-PRMD dataset page](https://www.idahofallshighered.org/vakanski/ui-prmd.html) | `data/sample-raw-data/UI-PRMD/Segmented/Kinect/{Positions,Angles}` |
+| KINECAL | `python -m data_pipeline.kinecal download` (PhysioNet) | `data/sample-raw-data/kinecal` |
+| REHAB24-6 | [Zenodo 13305826](https://zenodo.org/records/13305826) | `data/sample-raw-data/REHAB24` |
+| YouTube clips | `python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json` | `data/sample-raw-data/youtube` |
+
+Silver and gold tables (`data/sample-clean-data`, `data/gold`) and app sessions
+(`data/frontend`) are outputs: rebuild them locally with the commands below or use the
+accepted runs in the cleaned bucket ([WORKFLOW.md](../infra/WORKFLOW.md)). App webcam
+sessions are recordings of real people and must not be committed.
 
 ## Clean a clinical dataset at a path
 
@@ -908,15 +926,22 @@ python -m data_pipeline.exercise_gold --silver data/rehab24-silver --output data
 
 Silver contains `rehab24/{recordings,pose_frames,rep_annotations}.parquet` and
 uses the existing version 3 schemas. Gold uses the exercise measurement contract,
-`exercise_v3`, producing `movement_features.parquet`, `participant_splits.parquet`
-and `feature_dictionary.parquet`. Each supplied repetition retains its correctness
+`exercise_v5`, producing `movement_features.parquet` (reps), `balance_trials.parquet`
+(empty here), `participant_splits.parquet` and `feature_dictionary.parquet`. Each supplied repetition retains its correctness
 label. Measurements include shoulder elevation extrema/ROM, hip/knee extrema/ROM,
 trunk lean and segment lengths, with valid-frame coverage and exclusion reasons.
 Shoulder angles measure hip-shoulder-elbow elevation in 3D; they do not isolate a
 clinical anatomical plane. Camera translation/sway stays null because MediaPipe
 does not provide a measured absolute hip trajectory. Low-confidence joints are
 excluded; arm repetitions use upper-body coverage and upper-arm scale checks.
-Participant splits group all camera views and exercises together. This gold is
+Participant splits group all camera views of a person within an exercise. They use
+the same seeded per-dataset draw as sit-to-stand: two held-out test participants by
+default, with a unique LOSO `cv_fold` for each train-pool participant. Single-class
+sources follow the shared splitter's policy. Assignments are keyed by exercise and
+participant and carried forward using `--previous-split <participant_splits.parquet>`
+(cloud: `--previous-run`). Old hash splits need an explicit fresh split under
+`exercise_seeded_split_v2`; mixed-label datasets unable to hold out a person fail.
+This gold is
 separate from the sit-to-stand feature/baseline and training pipeline.
 
 For version-pinned processing, verification and publication through the existing

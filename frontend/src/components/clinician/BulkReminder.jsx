@@ -5,6 +5,7 @@ import { SmallButton } from "./common.jsx";
 const CHANNEL = { sms: "by text", email: "by email" };
 const WHY = {
   no_reminder: "hasn’t set up a daily reminder",
+  sms_disabled: "their reminder is by text, and texts are turned off",
   paused: "programme is paused",
   discharged: "has been discharged",
   nothing_today: "nothing left to do today (a rest day, all done, or waiting for a first session)",

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ASSESSMENT_TIMEOUT_MS, COACHING_TIMEOUT_MS, createLiveCoaching } from "../src/lib/liveCoaching.js";
 import { readFeedbackStream } from "../src/lib/feedbackStream.js";
 import { pose } from "./poses.js";
+import { getExercise } from "../src/data/exercises.js";
 
 const cue = (text = "Lower back toward the chair comfortably.") => ({ type: "rep_feedback", rep_index: 0,
   feedback: { status: "generated", summary: text } });
@@ -183,7 +184,7 @@ describe("live coaching", () => {
       videoRef: { current: { videoWidth: 1280, videoHeight: 720 } },
       subscribe(fn) { listener = fn; return () => {}; } };
     const spoken = vi.spyOn(window.speechSynthesis, "speak");
-    render(<MemoryRouter><LiveSession exercise={{ id: "sit_to_stand", name: "Sit to stand", kind: "reps" }}
+    render(<MemoryRouter><LiveSession exercise={getExercise("sit_to_stand")}
       target={{ reps: 10 }} camera={camera}
       onFinish={() => {}} onUnwell={() => {}} onManual={() => {}} coaching /></MemoryRouter>);
     await act(() => vi.advanceTimersByTimeAsync(5000));

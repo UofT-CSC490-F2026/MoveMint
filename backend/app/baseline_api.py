@@ -83,7 +83,7 @@ def approve_baseline(patient_id: uuid.UUID, body: BaselineIn, clinician=Depends(
         count = approvable_reps(session.summary)
         if count < BASELINE_REPS:
             raise ApiError(HTTPStatus.BAD_REQUEST,
-                           f"That recording has {count} usable reps; {BASELINE_REPS} are needed. Record again.",
+                           f"The camera saw {count} clear reps; {BASELINE_REPS} are needed. Try again.",
                            "not_enough_reps")
     elif body.session_id is not None:
         raise ApiError(HTTPStatus.BAD_REQUEST, "The camera can't record this exercise yet.", "no_camera_counter")

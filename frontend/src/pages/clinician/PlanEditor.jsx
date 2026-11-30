@@ -7,7 +7,7 @@ import { DAYS, DAY_NAMES, DEFAULT_REST_SECONDS, LOAD_SUGGESTIONS, MAX_REST_SECON
   describeDays, describePrescription, withDefaults } from "../../lib/prescription.js";
 
 // Only exercises the backend accepts today (reps or holds). Walking needs a steps target first.
-const CHOICES = Object.values(EXERCISES).filter((e) => e.kind === "reps" || e.kind === "hold");
+const CHOICES = Object.values(EXERCISES).filter((e) => e.catalog !== false && (e.kind === "reps" || e.kind === "hold"));
 const unit = (exercise) => (exercise?.kind === "hold" ? "seconds" : "times");
 const LIMITS = { reps: 1000, hold: 3600 };
 let nextKey = 1;

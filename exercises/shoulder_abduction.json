@@ -1,0 +1,14 @@
+{
+  "$schema": "./exercise.schema.json",
+  "id": "shoulder_abduction",
+  "name": "Side arm raises",
+  "catalog": false,
+  "bodyArea": "upper",
+  "kind": "reps",
+  "sides": "each",
+  "positions": ["standing"],
+  "loads": false,
+  "defaultTarget": { "reps": 10 },
+  "instructions": "Stand tall with your arms at your sides. Lift one arm out to the side within your comfortable range, then lower it slowly.",
+  "camera": { "counter": "shoulder_abduction", "view": "front" }
+}

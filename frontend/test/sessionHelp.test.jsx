@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const T = { timeout: 5000 };
 const PLAN = { date: "2026-11-23", timezone: "America/Toronto", patient: { firstName: "Margaret" }, plan: [
-  { id: 41, exerciseId: "arm_abduction", target: { reps: 10 }, minutes: 2, status: "next" }] };
-const CONTACT = { name: "Daniel", phone: "416-555-0142", relationship: "Son", textWhenUnwell: true };
+  { id: 41, exerciseId: "arm_abduction", position: "seated", target: { reps: 10 }, minutes: 2, status: "next" }] };
+const CONTACT = { name: "Daniel", phone: "416-555-0142", relationship: "Son", email: "daniel@example.com", notifyWhenUnwell: true };
 
 function realBackend() {
   vi.stubEnv("VITE_USE_MOCKS", "false");

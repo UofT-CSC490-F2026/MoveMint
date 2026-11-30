@@ -63,6 +63,159 @@ After three **coaching selections** for an issue, the following five completed r
 
 ## Extend
 
+### Side-leg abduction
+
+`form_heuristics/side_leg_raise.py` is registered as `side_leg_raise`, the same
+exercise ID used by the leg-abduction model and REHAB24 pipeline. It follows the
+existing `measure(rep_frames, calibration_frames, camera_view)` and `RESPONSES`
+interface. It uses ranking, three-reference personalization and retry caching.
+Height is also reviewed when the classifier accepts a side-leg rep, so a model
+pass cannot skip the `too_low` requirement. This extra review checks height alone;
+the other model verdicts keep their existing behavior. Repeated `too_low` failures
+do not receive an automatic temporary accommodation. Other checks retain their
+existing accommodations. No model, NumPy or network import is required by the heuristic.
+
+The payload uses the existing 33-point `world` arrays, `n_poses=1`, `t_ms` timestamps
+and standing calibration window. Calibration needs five usable frames. A rep needs
+eight usable frames and 80% coverage, with finite required joints and supplied
+visibility/presence at least 0.5. Angles are invariant to body scale; the calibrated
+upright and hip line account for camera rotation and neutral standing posture.
+Missing or degenerate geometry returns `None`, without a corrective cue.
+
+The moving leg is selected using its smoothed three-dimensional thigh excursion
+from the calibrated rest pose. Similar movement on both legs is treated as
+ambiguous. Three-frame medians and percentiles reduce tracking spikes. Checks at
+the top use frames within 10 degrees of the 90th-percentile thigh excursion.
+
+| Issue | Nonnegative deviation before clipping | Supported views |
+|---|---|---|
+| `too_low` | `(30° - frontal-plane lift beyond calibrated rest) / 10°` | front, oblique |
+| `knee_bent` | `(calibrated knee target - 5° - top-phase knee angle) / 20°`; target capped at 175° | any supplied view with usable joints |
+| `leg_forward` | `(75th-percentile horizontal thigh deviation from the outside direction - 15°) / 30°` | side, oblique |
+| `hip_hike` | `(90th-percentile rise of moving hip relative to other hip and calibration, in torso lengths - .03) / .10` | front, oblique |
+| `knee_back` | `(-25th-percentile signed horizontal thigh angle - 15 degrees) / 30 degrees`; positive angle is forward | side, oblique |
+| `trunk_lean` | `(90th-percentile sideways torso tilt from calibrated upright - 5°) / 15°` | front, oblique |
+
+View-sensitive scores require the current hip axis to remain aligned with
+calibration (dot product at least .85), including at least 80% of the top phase.
+Unsupported checks are omitted rather than given a passing score. Forward-plane
+checks are also omitted for a nearly vertical thigh. With no identifiable leg
+movement, a reliable frontal view can report only `too_low`; other views return
+insufficient data. Equal saturated scores prioritize direction/alignment before
+asking for a larger lift. The engine still selects at most one cue.
+
+With the default score threshold of 0.35 and no personal range offset, the
+30-degree height target rejects measured lifts below about 26.5 degrees; the old
+20-degree target and 20-degree scale allowed lifts as low as about 13 degrees.
+Approved baseline references continue to personalize the range requirement.
+
+`Tolerances` exposes the numeric defaults as keyword overrides. These are prototype
+tuning settings, not prescribed ranges of motion. The movement cues are consistent
+with [NHS sideways-leg-lift guidance](https://www.nhs.uk/live-well/exercise/strength-exercises/)
+on a comfortable sideways lift and avoiding body tilt; that guidance does not
+validate these numerical detector cutoffs. Knee geometry does not measure pain,
+balance, foot pressure, assistance from a chair or clinical safety.
+
+The engine's leg wrapper requests **unclipped** deviations, so personal reference
+scores are subtracted before clipping just as for sit-to-stand. For example:
+
+```python
+from form_heuristics import FeedbackEngine
+
+engine = FeedbackEngine()
+# payload["exercise_id"] == "side_leg_raise"; rep has completed assessed boundaries.
+profile = engine.baseline_profile(reference_recordings)  # three separate (payload, rep) pairs
+feedback = engine.evaluate(payload, rep, baseline=profile)
+```
+
+`leg_forward` measures forward drift only; `knee_back` separately measures the
+raised knee drifting behind the hip. It does not estimate knee hyperextension.
+Both use the calibrated anatomical forward axis.
+
+Tests cover both legs, six deviations, camera
+rotation/scale/translation, visibility failures, ambiguous motion, view exclusions,
+baseline subtraction, classifier gating, retries and accommodations.
+
+Side-leg capture, rep segmentation and model routing now use the shared coaching
+API and frontend counter registry. Approved references personalize the heuristic
+and classifier through the same live and saved-session paths as sit-to-stand.
+
+**Attempt detection** uses median standing calibration and causal three-frame
+median smoothing in both the browser and backend. Side-leg lifts start with a
+6-degree excursion and 4-degree rest band; arms use 12 and 8 degrees. The return
+band adapts to a quarter of the lift's excursion (capped at 12 degrees for legs,
+25 for arms), with its rest band as the minimum and half the lift as the maximum.
+This allows consecutive raises and modest standing offsets without requiring an
+exact match to the initial pose. After a counted return, both detectors clear
+the old peak and require a fresh lift from the returned excursion (or a lower
+rest observed afterward). Holding still cannot repeatedly re-arm the counter.
+The raised phase and return each require 200 ms.
+
+Detection uses the torso and proximal limb joints; a briefly hidden wrist or
+ankle cannot erase a visible upper-arm/thigh lift. Full form measurements still
+require all assessment joints and 80% coverage, so detecting an attempt does not
+automatically accept it. Missing detection joints interrupt holds; more than
+500 ms without usable tracking discards the attempt. These thresholds allow
+shallow attempts to reach coaching; they do not set the acceptable exercise
+range. A sustained opposite-side lift receives a local reminder of the prescribed
+side instead of leaving the user without an explanation.
+
+Fast live contexts retain compact timestamped angles between requests. Only new
+frames are converted to angles; segmentation reuses the complete signal, so an
+incremental upload cannot reset the rest offset, smoothing or return phase and
+create different reps from a saved recording. Old poses are not retained for this
+history, and previously assessed reps are not classified again.
+
+### Arm abduction
+
+`form_heuristics/shoulder_abduction.py` is registered as `shoulder_abduction`,
+matching the arm model and data schema. It uses the same completed-rep interface,
+incorrect-classifier gate, three-reference baseline subtraction, cue ranking,
+retry cache and temporary accommodations as the other modules. Its runtime uses
+only the Python standard library.
+
+Required joints are shoulders (11, 12), elbows (13, 14), wrists (15, 16), and
+hips (23, 24); leg tracking is not required. Calibration needs five usable frames,
+and the rep needs eight usable frames and 80% coverage. Confidence and finite-value
+checks match the existing modules. The moving arm is identified from smoothed
+three-dimensional excursion relative to standing calibration. Similar motion in
+both arms is ambiguous and returns insufficient data. Top-phase frames lie within
+20 degrees of the 90th-percentile excursion.
+
+| Issue | Nonnegative deviation before clipping | Supported views |
+|---|---|---|
+| `too_low` | `(80 degrees - frontal lift beyond calibrated rest) / 30 degrees` | front, oblique |
+| `elbow_bent` | `(calibrated elbow target - 5 degrees - 25th-percentile top-phase elbow angle) / 20 degrees`; target capped at 175 degrees | any view with usable joints |
+| `arm_plane` | `(75th-percentile horizontal upper-arm deviation from the outside direction - 15 degrees) / 30 degrees` | side, oblique |
+| `shoulder_hike` | `(90th-percentile shoulder rise relative to the other shoulder and calibration, in torso lengths - .03) / .25` | front, oblique |
+| `trunk_lean` | `(90th-percentile sideways torso tilt from calibrated upright - 5 degrees) / 15 degrees` | front, oblique |
+
+In the app the engine measures with `signed=True`: values below zero are kept, and the mean of the
+three reference reps is subtracted before clipping, so every check compares a rep with that
+person's own raise. For example, references reaching 150 degrees and a rep reaching 120 degrees
+give `too_low` about 1.0, although both clear the 80-degree floor. Replayed on 170 UI-PRMD m07
+reps, this cued 91 of 100 incorrect reps (63 of 69 low raises as `too_low`; 2 before) against
+40 before. `measure()` called directly still returns nonnegative scores.
+
+The arm-plane check covers both forward and backward drift. View-sensitive checks
+require hip-axis alignment with calibration (dot product at least .85) for 80% of
+the rep and top phase. Nearly vertical upper arms omit the plane check. A still
+frontal recording can report only low range; other views return insufficient data.
+Alignment issues take precedence over low range when scores tie. Three-frame
+medians and percentiles reduce tracking spikes. Geometry is invariant to scale,
+translation and joint camera/calibration rotation.
+
+`Tolerances` exposes all numeric defaults. These are prototype tuning settings,
+not prescribed ranges of motion or validated clinical thresholds. Personalized
+baseline scores are subtracted before clipping. This module provides registry
+support for completed single-arm repetitions. The app's `arm_abduction` ID now
+resolves to this canonical analysis ID and uses the shared live API, capture and
+classifier routing. Standing calibration is required; seated prescriptions remain
+manual. Tests cover both arms, all five deviations,
+view exclusions, tracking failures, invariance, baselines, retries and accommodation.
+
+### Adding further exercises
+
 Add an exercise module with `measure(rep_frames, calibration_frames, camera_view)` returning `{issue_id: score}` or `None` for insufficient data, plus a response tuple for each issue. Register it through `FeedbackEngine.register(exercise_id, measure, responses)`. The classifier, segmentation, and frontend must also support the new exercise. No changes to ranking or accommodation are needed.
 
 Run tests from the repository root:

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const T = { timeout: 5000 };
 const PLAN = { date: "2026-11-23", timezone: "America/Toronto", patient: { firstName: "Margaret" }, plan: [
-  { id: 41, exerciseId: "arm_abduction", target: { reps: 10 }, minutes: 2, status: "next" },
+  { id: 41, exerciseId: "arm_abduction", target: { reps: 10 }, position: "seated", minutes: 2, status: "next" },
   { id: 42, exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3, status: "later" },
   { id: 43, exerciseId: "side_leg_raise", target: { seconds: 10 }, minutes: 2, status: "later" }] };
 const ANSWER = { id: 7, reportedAt: "2026-11-23T15:00:00+00:00", alertSent: false, careTeam: { clinicianFirstName: "Lee" },
@@ -118,11 +118,11 @@ describe("mock mode still works", () => {
 describe("unwell alerts", () => {
   const ANSWER_SENT = { id: 7, reportedAt: "2026-11-23T15:00:00+00:00", alertSent: true,
     alerts: [{ to: "clinician", channel: "email", status: "sent", sentAt: "2026-11-23T15:00:00+00:00", error: null },
-      { to: "emergency_contact", channel: "sms", status: "sent", sentAt: "2026-11-23T15:00:00+00:00", error: null }],
+      { to: "emergency_contact", channel: "email", status: "sent", sentAt: "2026-11-23T15:00:00+00:00", error: null }],
     careTeam: { clinicianFirstName: "Lee" }, emergencyContact: { name: "Daniel", phone: "416-555-0142", relationship: "Son",
-      textWhenUnwell: true } };
+      email: "daniel@example.com", notifyWhenUnwell: true } };
 
-  it("says who was emailed and texted", async () => {
+  it("says who was emailed", async () => {
     realBackend({ "POST /api/alerts/unwell": [201, ANSWER_SENT] });
     const user = userEvent.setup();
     await start("/session/arm_abduction");
@@ -130,20 +130,49 @@ describe("unwell alerts", () => {
     await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
     expect(await screen.findByText("We emailed Lee, your clinician, to say you stopped because you felt unwell.", {}, T))
       .toBeInTheDocument();
-    expect(screen.getByText("We sent Daniel a text asking them to check on you.")).toBeInTheDocument();
+    expect(screen.getByText("We sent Daniel an email asking them to check on you.")).toBeInTheDocument();
   });
 
-  it("a failed email is 'still trying', and an untexted contact isn't claimed", async () => {
+  it("says the contact was texted when texts are on and they were", async () => {
+    realBackend({ "POST /api/alerts/unwell": [201, { ...ANSWER_SENT, alerts: [ANSWER_SENT.alerts[0],
+      { ...ANSWER_SENT.alerts[1], channel: "sms" }] }] });
+    const user = userEvent.setup();
+    await start("/session/arm_abduction");
+    await passSafetyCheck(user);
+    await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
+    expect(await screen.findByText("We sent Daniel a text asking them to check on you.", {}, T)).toBeInTheDocument();
+  });
+
+  it("a failed email is 'still trying', and a contact who wasn't told isn't claimed", async () => {
     realBackend({ "POST /api/alerts/unwell": [201, { ...ANSWER_SENT, alertSent: false, alerts: [
       { to: "clinician", channel: "email", status: "failed", sentAt: null, error: "Throttling" },
-      { to: "emergency_contact", channel: "sms", status: "skipped", sentAt: null, error: "can't be texted" }] }] });
+      { to: "emergency_contact", channel: "email", status: "skipped", sentAt: null, error: "no email address" }] }] });
     const user = userEvent.setup();
     await start("/session/arm_abduction");
     await passSafetyCheck(user);
     await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
     expect(await screen.findByText("We saved that you stopped. We are still trying to tell Lee, your clinician.", {}, T))
       .toBeInTheDocument();
-    expect(screen.queryByText(/We sent Daniel a text/)).toBeNull();
+    expect(screen.queryByText(/We sent Daniel/)).toBeNull();
     expect(screen.queryByText(/We emailed/)).toBeNull();
+  });
+});
+
+describe("fall opt-in on the safety check", () => {
+  it("offers to email a contact who has an email address", async () => {
+    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
+    await start("/session/sit_to_stand");
+    const box = await screen.findByRole("checkbox", { name: /Also try to email my saved emergency contact/ }, T);
+    expect(box).not.toBeChecked();
+  });
+
+  it("isn't offered when the contact has no email and texts are off", async () => {
+    const calls = realBackend({ "GET /api/me/emergency-contact": [200,
+      { name: "Daniel", phone: "416-555-0142", relationship: null, email: null, notifyWhenUnwell: false }] });
+    await start("/session/sit_to_stand");
+    expect(await screen.findByText(/add their email address in Settings/, {}, T)).toBeInTheDocument();
+    await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/me/emergency-contact")).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole("checkbox", { name: /Also try to/ })).toBeNull();
   });
 });

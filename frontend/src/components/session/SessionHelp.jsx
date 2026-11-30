@@ -89,7 +89,7 @@ function helpFor(step, kind) {
   const kept = kind === "hold" ? "When you carry on, this side starts again." : "Your count is kept.";
   const cameraTips = [
     "Put the laptop on a table.",
-    "Stand 2 to 3 big steps back, with your chair beside you.",
+    "Stand 2 to 3 big steps back, about 2 metres.",
     "Your whole body, from your head to your feet, should be inside the outline.",
     "Turn on a light. Try not to have a bright window behind you.",
   ];
@@ -109,7 +109,7 @@ function helpFor(step, kind) {
       return [
         ["The buttons", [
           `Pause: stop for a moment. ${kept}`,
-          "To stop the exercise early, raise one hand above your head. Or press Pause, then Stop. What you have done so far is saved.",
+          "To stop the exercise early, raise both hands above your head. Or press Pause, then Stop. What you have done so far is saved.",
           "I feel unwell: stops at once and shows you who to call.",
           "Sound, and counting by tapping, are below, under “Change this screen”.",
         ]],

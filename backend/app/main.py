@@ -210,7 +210,8 @@ def create_app(settings=None, processor=None, engine=None):
     app.state.settings = settings
     app.state.auth = Auth(settings)
     app.state.processor = processor
-    app.state.sender = make_sender(settings)  # how "I feel unwell" alerts go out (notify.py)
+    # How "I feel unwell" alerts, invites and bulk reminders go out (notify.py): quick, since someone waits.
+    app.state.sender = make_sender(settings, quick=True)
     app.state.voice = make_voice(settings)  # the coaching voice (speech.py)
     # Built on first use (see deps.get_db), so a Lambda cold start opens no connection.
     app.state.sessionmaker = make_sessionmaker(engine) if engine is not None else None
@@ -329,7 +330,7 @@ def create_app(settings=None, processor=None, engine=None):
         if (error := body_size_error(request)) is not None:
             return error
         payload = read_payload(await read_upload(request))
-        if payload is None or payload.get("exercise_id") != "sit_to_stand" or payload.get("camera_view", "front") not in ("front", "side"):
+        if payload is None or payload.get("exercise_id") not in CAMERA_EXERCISES or payload.get("camera_view", "front") not in ("front", "side", "oblique"):
             raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Choose a supported exercise and camera view.", "invalid_request")
         details = await run_in_threadpool(db.get, models.Patient, patient.id)
         if details is not None:
@@ -343,7 +344,7 @@ def create_app(settings=None, processor=None, engine=None):
             approved, _ = await run_in_threadpool(pipeline_baseline_sessions, db, patient.id, patient.participant_id)
             references = await run_in_threadpool(processor.live_inference.prepare, patient.participant_id,
                                                  payload["exercise_id"], payload.get("camera_view", "front"), approved)
-        return {**processor.analysis.settings(), "reference_reps_used": references}
+        return {**processor.analysis.settings(payload["exercise_id"]), "reference_reps_used": references}
 
     @app.post("/api/coaching")
     async def live_coaching(request: Request, patient=Depends(require_patient), db=Depends(get_db)):
@@ -353,8 +354,8 @@ def create_app(settings=None, processor=None, engine=None):
         body = with_participant(await read_upload(request), patient.participant_id)
         payload = read_payload(body)
         recording_part(payload)
-        if payload is None or payload.get("exercise_id") != "sit_to_stand":
-            raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Coaching is available for sit to stand.", "invalid_request")
+        if payload is None or payload.get("exercise_id") not in CAMERA_EXERCISES:
+            raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Choose an exercise that supports camera coaching.", "invalid_request")
         from data_pipeline.adapters.frontend import validate_payload
         try:
             validate_payload(payload)
@@ -409,7 +410,10 @@ def create_app(settings=None, processor=None, engine=None):
         exercise_id = payload.get("exercise_id") if payload else None
         if isinstance(exercise_id, str) and exercise_id not in CAMERA_EXERCISES:
             raise ApiError(HTTPStatus.BAD_REQUEST, "The camera can't record this exercise yet.", "no_camera_counter")
-        status, response = await process_and_save(db, body, purpose="baseline", recorded_by=clinician.id)
+        # A candidate is checked on its own: it must not rebuild or borrow from
+        # historical recordings, including rejected and unrelated exercises.
+        status, response = await process_and_save(db, body, purpose="baseline", recorded_by=clinician.id,
+                                                 context={"history_sessions": [], "reference_sessions": []})
         if status == HTTPStatus.OK:
             await run_in_threadpool(record, db, clinician, "baseline.recorded", user.id, True,
                                     sessionId=response["session_id"], exerciseId=exercise_id)

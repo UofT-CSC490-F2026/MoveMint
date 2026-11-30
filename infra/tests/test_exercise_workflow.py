@@ -76,6 +76,21 @@ class ExerciseWorkflowTests(unittest.TestCase):
             result = worker.record_success(s3, gold_request, gold_attempt, gold_output)
             self.assertEqual(result["summary"]["exercise_windows"], {exercise: 1})
             self.assertEqual(result["summary"]["labelled_windows"], 0)
+            # The next exercise gold run pins its own previous split, including
+            # timestamps, and independently verifies exactly the same assignments.
+            next_request = prepare_gold(s3, storage, "exercise-gold-next", ["balance-test"],
+                                        previous_run="exercise-gold-test", dataset="exercise_gold")
+            next_manifest = exercise_gold_worker.load_manifest(s3, next_request, "raw", "cleaned")
+            next_attempt = str(uuid4())
+            next_output = worker.attempt_location(next_request, next_attempt, "cleaned")
+            exercise_gold_worker.process(s3, next_request, next_manifest, next_attempt, next_output)
+            exercise_gold_worker.verify(s3, next_request, next_manifest, next_attempt, next_output)
+            next_result = worker.record_success(s3, next_request, next_attempt, next_output)
+            old_entry, new_entry = result["outputs"]["participant_splits"], next_result["outputs"]["participant_splits"]
+            old = worker.download_pinned(s3, *worker.split_uri(old_entry["uri"]), old_entry, root / "old.parquet")
+            new = worker.download_pinned(s3, *worker.split_uri(new_entry["uri"]), new_entry, root / "new.parquet")
+            import pyarrow.parquet as pq
+            self.assertTrue(pq.read_table(old).equals(pq.read_table(new), check_metadata=True))
 
 
 if __name__ == "__main__":

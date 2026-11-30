@@ -60,7 +60,7 @@ Everything is read from the environment; nothing is hard-coded per environment.
 | `FRONTEND_CONFIG` | `none` | Read only the environment, not the local `.env` file |
 | `FRONTEND_LANDING_URI`, `FRONTEND_SILVER_URI`, `FRONTEND_GOLD_URI` | `s3://<bucket>/frontend/landing` etc. | Used only by the session endpoints; see Open questions |
 
-Optional: `SPEECH_MODE=aws` with `SPEECH_CACHE_URI=s3://<bucket>/speech` for the Polly coaching voice (needs the Polly endpoint below; off, the app uses the browser's voice), `ORIGIN_SECRET` (see Frontend and CloudFront), `APP_URL` (the app's public address, for the link in emailed invites; needed for invites once `NOTIFY_MODE=aws`), and `ALLOW_SEED=true` on the migrate function in dev only. Not used on AWS: `DEV_KEYS_DIR`, `TEST_DATABASE_URL`.
+Optional: `SPEECH_MODE=aws` with `SPEECH_CACHE_URI=s3://<bucket>/speech` for the Polly coaching voice (needs the Polly endpoint below; off, the app uses the browser's voice), `ORIGIN_SECRET` (see Frontend and CloudFront), `APP_URL` (the app's public address, for the link in emailed invites; needed for invites once `NOTIFY_MODE=aws`), `NOTIFY_MODE=aws` with `NOTIFY_FROM_EMAIL=<verified SES sender>` and `NOTIFY_SMS=off` (alerts and reminders by email only; nothing is texted), and `ALLOW_SEED=true` on the migrate function in dev only. Not used on AWS: `DEV_KEYS_DIR`, `TEST_DATABASE_URL`.
 
 ## Cognito
 
@@ -199,6 +199,7 @@ Sign-up and sign-in go from the browser straight to Cognito. The API Lambda neve
 | `AWSLambdaVPCAccessExecutionRole` (managed) | Network interfaces in the VPC, and CloudWatch logs |
 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket` on the frontend landing, silver and gold prefixes only | The session endpoints (once they run on Lambda); delete is for account deletion |
 | `polly:SynthesizeSpeech`; `s3:GetObject`, `s3:PutObject` on the `speech/` prefix | Only with `SPEECH_MODE=aws`: the coaching voice and its clip cache |
+| `ses:SendEmail` | Only with `NOTIFY_MODE=aws`: alerts, reminders and invites. No `sns:Publish` while `NOTIFY_SMS=off` |
 | Nothing for Cognito or Step Functions | The API never calls either |
 
 - **Security groups:** the Lambda's group may reach the Aurora group on port 5432; Aurora accepts 5432 only from that group.
@@ -259,6 +260,6 @@ These need a decision between the cloud and backend tracks before or during the 
 3. **Which `/api/*` origin:** API Gateway HTTP API or a function URL with a secret header (see Frontend and CloudFront).
 4. **Camera session uploads.** `POST /api/sessions` runs the pipeline inside the request and writes a debug file to a local folder next to the gold location, which fails on Lambda's read-only disk. Request bodies are also capped at 6 to 10 MB, and recordings can be larger. Build step 5 replaces this with uploads straight to S3 and Step Functions; until then, leave the endpoint unused in dev.
 5. **Clinician MFA: decided.** No MFA and no passwords: everyone signs in with an email code (see Cognito). The authenticator-app steps and the `reset-mfa` admin command were removed.
-6. **Unwell alerts.** Reports are saved, but nobody is notified (`alertSent: false`). Delivery to the clinician or emergency contact (SNS or email) is a later cloud-track item.
+6. **Unwell alerts.** Email only: the clinician, and the emergency contact if the patient agreed and saved their email (`NOTIFY_SMS=off`, so nothing goes through SNS). Needs `NOTIFY_MODE=aws`, a route from the VPC to SES, and SES production access so mail reaches contacts' unverified addresses.
 7. **Patients' time zones** default to `America/Toronto`; nothing sets another zone yet.
 8. **No backup for unacknowledged unwell reports.** Only the main clinician is emailed (see Clinics and care teams). If they never acknowledge, nobody else is told. A possible fix: email the clinic's heads after a set time. Not planned yet.

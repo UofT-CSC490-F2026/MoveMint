@@ -11,6 +11,7 @@ LOCAL_DATABASE_URL = "postgresql+psycopg://movemint:movemint@localhost:5432/move
 DEV_KEYS_DIR = Path(__file__).resolve().parents[1] / ".dev-keys"
 AUTH_MODES = ("cognito", "dev")
 NOTIFY_MODES = ("off", "log", "aws")
+SWITCH = {"on": True, "off": False}
 SPEECH_MODES = ("off", "aws")
 SPEECH_ENGINES = ("neural", "generative", "standard")
 
@@ -38,6 +39,8 @@ class Settings:
     # aws = SES email from notify_from_email and SNS texts. Off by default, so nothing is sent by accident.
     notify_mode: str = "off"
     notify_from_email: str | None = None
+    # Texts (SNS SMS) to emergency contacts and for reminders. Off by default: everything goes by email.
+    notify_sms: bool = False
     # Demo only: send mail for name+tag@x to name@x, so test accounts reuse SES-verified inboxes.
     email_strip_plus: bool = False
     # The app's public address (https://..., no trailing slash), for the link in emailed invites.
@@ -68,6 +71,9 @@ class Settings:
         notify_mode = env.get("NOTIFY_MODE", "off").strip().lower()
         if notify_mode not in NOTIFY_MODES:
             raise ValueError(f"NOTIFY_MODE must be one of {NOTIFY_MODES}, not {notify_mode!r}")
+        notify_sms = env.get("NOTIFY_SMS", "off").strip().lower()
+        if notify_sms not in SWITCH:
+            raise ValueError(f"NOTIFY_SMS must be on or off, not {notify_sms!r}")
         speech_mode = env.get("SPEECH_MODE", "off").strip().lower()
         if speech_mode not in SPEECH_MODES:
             raise ValueError(f"SPEECH_MODE must be one of {SPEECH_MODES}, not {speech_mode!r}")
@@ -87,6 +93,7 @@ class Settings:
             origin_secret=env.get("ORIGIN_SECRET") or None,
             notify_mode=notify_mode,
             notify_from_email=env.get("NOTIFY_FROM_EMAIL") or None,
+            notify_sms=SWITCH[notify_sms],
             email_strip_plus=(env.get("EMAIL_STRIP_PLUS") or "").strip().lower() == "true",
             app_url=(env.get("APP_URL") or "").strip().rstrip("/") or None,
             speech_mode=speech_mode,

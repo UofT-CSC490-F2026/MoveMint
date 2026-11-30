@@ -1,5 +1,6 @@
 """Exercise gold: metric geometry, unlabelled trials, source labels and identity splits."""
 
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,7 +8,8 @@ import unittest
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from data_pipeline.exercise_gold import build_gold, measurements
+from data_pipeline.exercise_gold import FEATURE_SCHEMA, VERSION, build_gold, gold_provenance, measurements
+from data_pipeline.synthetic_arm import provenance_metadata
 from data_pipeline.tests.gold_fixtures import pose, write_silver
 
 
@@ -46,7 +48,7 @@ class ExerciseGoldTests(unittest.TestCase):
             f["world_landmarks"] = []
         self.assertEqual(measurements(frames)[2], "missing_required_joints")
 
-    def test_balance_has_null_labels_rep_index_and_stable_cross_exercise_split(self):
+    def test_balance_trials_have_their_own_table_and_an_exercise_scoped_split(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for exercise in ("single_leg_balance", "tandem_stance"):
@@ -61,23 +63,35 @@ class ExerciseGoldTests(unittest.TestCase):
                 a = pq.read_table(folder / "rep_annotations.parquet")
                 pq.write_table(a.slice(0, 0), folder / "rep_annotations.parquet")
             paths = build_gold(root / "silver", root / "gold", run_id="exercise-gold-test")
-            rows = pq.read_table(paths["movement_features"]).to_pylist()
-            self.assertEqual(len(rows), 2)
-            self.assertTrue(all(r["label_correct"] is None and r["rep_index"] is None for r in rows))
-            self.assertEqual(pq.read_table(paths["participant_splits"]).num_rows, 1)
+            trials = pq.read_table(paths["balance_trials"])
+            self.assertEqual(trials.num_rows, 2)
+            for column in ("rep_index", "label_correct", "label_source", "arm_moving_side", "leg_moving_side"):
+                self.assertNotIn(column, trials.column_names)
+            self.assertEqual(pq.read_table(paths["movement_features"]).num_rows, 0)
+            splits = pq.read_table(paths["participant_splits"]).to_pylist()
+            self.assertEqual(len(splits), 2)
+            self.assertEqual({r["exercise_id"] for r in splits}, {"single_leg_balance", "tandem_stance"})
+
+    def test_reps_require_a_rep_index(self):
+        self.assertFalse(FEATURE_SCHEMA.field("rep_index").nullable)
 
     def test_leg_raise_retains_both_source_labels_and_does_not_use_sts_features(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            folder = write_silver(root / "silver", "ui_prmd_leg", n_participants=1, reps=2)
+            folder = write_silver(root / "silver", "ui_prmd_leg", n_participants=3, reps=2)
             r = pq.read_table(folder / "recordings.parquet")
             r = r.set_column(r.schema.get_field_index("exercise_id"), r.schema.field("exercise_id"),
                              pa.array(["standing_straight_leg_raise"] * r.num_rows))
             pq.write_table(r, folder / "recordings.parquet")
             paths = build_gold(root / "silver", root / "gold", run_id="exercise-gold-test")
             table = pq.read_table(paths["movement_features"])
-            self.assertEqual(table["label_correct"].to_pylist(), [True, False])
+            self.assertEqual(table["label_correct"].to_pylist(), [True, False] * 3)
             self.assertNotIn("rise_duration_ms", table.column_names)
+            provenance = gold_provenance(root / "gold")
+            self.assertEqual((provenance["gold_run_id"], provenance["feature_set_version"]),
+                             ("exercise-gold-test", VERSION))
+            self.assertEqual(json.loads(provenance_metadata(root / "gold", ("train_pool",))[b"gold_provenance"]),
+                             provenance)
 
 
 if __name__ == "__main__":

@@ -103,12 +103,12 @@ def _point(row):
     return row[:3]
 
 
-def points(frame):
+def points(frame, joints=JOINTS):
     world = frame.get("world")
     if frame.get("n_poses") != 1 or not world or len(world) != 33:
         return None
     result = {}
-    for joint in JOINTS:
+    for joint in joints:
         point = _point(world[joint])
         if point is None:
             return None

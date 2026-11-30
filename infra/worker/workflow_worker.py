@@ -44,7 +44,8 @@ OUTPUT_FILES = {
     **{exercise: (f"{spec['source']}_{exercise}", {name: f"{name}.parquet" for name in SILVER_TABLES})
        for exercise, spec in EXERCISE_SOURCES.items()},
     "exercise_gold": ("exercise_gold", {name: f"{name}.parquet" for name in
-                                        ("movement_features", "participant_splits", "feature_dictionary")}),
+                                        ("movement_features", "balance_trials", "participant_splits",
+                                         "feature_dictionary")}),
     "clinical": ("ui_prmd", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     "youtube": ("youtube", {name: f"{name}.parquet" for name in SILVER_TABLES}),
     "rehab24": ("rehab24", {name: f"{name}.parquet" for name in SILVER_TABLES}),
@@ -53,16 +54,19 @@ OUTPUT_FILES = {
                                                            "movement_features", "synthetic_train_pool")}),
     "frontend": ("frontend", {name: f"{name}.parquet" for name in (
         *SILVER_TABLES, "session_calibrations", "session_rep_features", "rep_baselines")}),
-    # form-analysis-model's run directory; one cv-<estimator>.csv per estimator the recipe trains.
+    # form-analysis-model's run directory; one cv-<estimator>.csv per estimator the recipe trains
+    # (sit-to-stand), or one cv.csv (per-exercise models).
     "training": ("training", {"model": "model.joblib", "report": "report.json", "report_md": "report.md",
                               "test": "test.csv", "example_input": "example-input.json",
                               "cohort_checks": "cohort-checks.csv", "cv_logistic": "cv-logistic.csv",
-                              "cv_boosted_trees": "cv-boosted_trees.csv"}),
+                              "cv_boosted_trees": "cv-boosted_trees.csv", "cv": "cv.csv"}),
 }
-# Cohort checks need assumed-normal cohorts; CV tables depend on the recipe's estimators.
+# Cohort checks need assumed-normal cohorts; CV tables depend on the trainer and recipe.
 # Gold runs before the movement sidecar have neither of its extra tables; synthetic faults are on request.
-OPTIONAL_OUTPUTS = {"training": {"cohort_checks", "cv_logistic", "cv_boosted_trees"},
-                    "gold": {"movement_features", "synthetic_train_pool"}}
+# Exercise gold before exercise_v5 kept balance trials inside movement_features.
+OPTIONAL_OUTPUTS = {"training": {"cohort_checks", "cv_logistic", "cv_boosted_trees", "cv"},
+                    "gold": {"movement_features", "synthetic_train_pool"},
+                    "exercise_gold": {"balance_trials"}}
 
 
 def aws_client(service):

@@ -1,8 +1,11 @@
-"""Train form-analysis-model (the app's model) on an accepted gold run and gate it.
+"""Train form-analysis-model on an accepted gold run and gate it.
 
-Verify retrains from the same pinned inputs; outputs must match byte for byte, except the
-report's created_at and staging path. The gate compares held-out test metrics with a frozen
-baseline (an accepted training run); a failed gate still succeeds, recorded as rejected.
+Two trainers: form_analysis (the app's sit-to-stand model, on sit-to-stand gold) and
+exercise_model (per-exercise models such as shoulder abduction, on exercise gold; see
+exercise_training). Verify retrains from the same pinned inputs; outputs must match byte
+for byte, except the report's created_at and staging paths. The gate compares held-out test
+metrics with a frozen baseline (an accepted training run of the same trainer and exercise);
+a failed gate still succeeds, recorded as rejected.
 """
 
 from contextlib import contextmanager
@@ -16,6 +19,7 @@ import sys
 import tempfile
 
 from data_pipeline.shared.config import PROJECT_ROOT
+from . import exercise_training as exercise
 from .workflow_worker import (
     OUTPUT_FILES, check_identity, check_outputs, check_reference, download_pinned, get_json, load_request_manifest,
     object_info, output_uri, put_json, read_success, split_uri, staged_sources, upload,
@@ -37,6 +41,7 @@ SYNTHETIC_FILE = "synthetic_train_pool.parquet"
 # Held-out test metrics, per source, the candidate may not worsen by more than the tolerance.
 GATE_METRICS = {"false_alarm_rate": "lower", "incorrect_detection_rate": "higher", "assumed_normal_flag_rate": "lower"}
 DEFAULT_GATE_TOLERANCE = 0.05
+EXERCISE_OUTPUTS = {"model", "report", "report_md", "test", "example_input", "cv"}
 
 
 def gate(candidate, baseline, tolerance):
@@ -84,10 +89,27 @@ def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def is_exercise(manifest):
+    return manifest.get("trainer") == exercise.TRAINER
+
+
 def validate_training_request(manifest):
     """Check the trainer, exercise, recipe, baseline and gate tolerance of a training manifest."""
+    if is_exercise(manifest):
+        exercise.validate(manifest)
+    else:
+        validate_sit_to_stand(manifest)
+    if "baseline_run" not in manifest:
+        raise ValueError("baseline_run must be an accepted training run or explicitly null (first model)")
+    tolerance = manifest.get("gate_tolerance")
+    if type(tolerance) not in (int, float) or not 0 <= tolerance <= 1:
+        raise ValueError("gate_tolerance must be a number from 0 to 1")
+    return manifest
+
+
+def validate_sit_to_stand(manifest):
     if manifest.get("trainer") != TRAINER:
-        raise ValueError(f"Training requests must name the {TRAINER} trainer")
+        raise ValueError(f"Training requests must name the {TRAINER} trainer (or {exercise.TRAINER})")
     if manifest.get("exercise_id") not in EXERCISES:
         raise ValueError(f"exercise_id must be one of {EXERCISES}")
     recipe = manifest.get("recipe")
@@ -110,12 +132,6 @@ def validate_training_request(manifest):
     weight = recipe["synthetic_weight"]
     if weight is not None and (type(weight) not in (int, float) or not 0 < weight < 1):
         raise ValueError("synthetic_weight must be null (real reps only) or strictly between 0 and 1")
-    if "baseline_run" not in manifest:
-        raise ValueError("baseline_run must be an accepted training run or explicitly null (first model)")
-    tolerance = manifest.get("gate_tolerance")
-    if type(tolerance) not in (int, float) or not 0 <= tolerance <= 1:
-        raise ValueError("gate_tolerance must be a number from 0 to 1")
-    return manifest
 
 
 def load_manifest(s3, request, raw_bucket, cleaned_bucket):
@@ -142,6 +158,10 @@ def gold_tables(recipe):
 @contextmanager
 def staged_inputs(s3, manifest, cleaned_bucket):
     """Work directory holding gold/<gold_run_id>/ and the pinned manifest. Yields (work, gold_run_id)."""
+    if is_exercise(manifest):
+        with exercise.staged_inputs(s3, manifest, cleaned_bucket) as staged:
+            yield staged
+        return
     with staged_sources(s3, manifest, lambda root: SOURCE_FILES) as root, \
             tempfile.TemporaryDirectory(prefix="movemint-training-") as directory:
         work = Path(directory)
@@ -172,7 +192,15 @@ def baseline_report(work):
 
 
 def train(work, gold_run_id, manifest, output):
-    """Run the form-analysis trainer into output; return {output name: path} for every file it wrote."""
+    """Run the trainer into output; return {output name: path} for every file it wrote."""
+    _, names = OUTPUT_FILES["training"]
+    if is_exercise(manifest):
+        exercise.train(work, gold_run_id, manifest, output)
+        files = {name: output / filename for name, filename in names.items() if (output / filename).is_file()}
+        if {path.name for path in output.iterdir()} != {path.name for path in files.values()} \
+                or set(files) != EXERCISE_OUTPUTS:
+            raise ValueError(f"The exercise trainer must write exactly {sorted(EXERCISE_OUTPUTS)}")
+        return files
     recipe = manifest["recipe"]
     form_analysis("training").train(
         work / "gold" / gold_run_id, output, seed=recipe["seed"], train_sources=tuple(recipe["train_sources"]),
@@ -181,7 +209,6 @@ def train(work, gold_run_id, manifest, output):
         model_name=None if recipe["model"] == "auto" else recipe["model"], feature_set=recipe["feature_set"],
         synthetic_path=None if recipe["synthetic_weight"] is None else work / SYNTHETIC_FILE,
         synthetic_weight=recipe["synthetic_weight"])
-    _, names = OUTPUT_FILES["training"]
     files = {name: output / filename for name, filename in names.items() if (output / filename).is_file()}
     unexpected = {path.name for path in output.iterdir()} - {path.name for path in files.values()}
     if unexpected:
@@ -202,7 +229,7 @@ def process(s3, request, manifest, attempt_id, output):
     generated_at = datetime.now(timezone.utc)
     with staged_inputs(s3, manifest, bucket) as (work, gold_run_id):
         paths = train(work, gold_run_id, manifest, work / "model")
-        result = gate(read_json(paths["report"]), baseline_report(work), manifest["gate_tolerance"])
+        result = run_gate(manifest, read_json(paths["report"]), baseline_report(work))
         for name, path in paths.items():
             upload(s3, *split_uri(output_uri(output, "training", name)), path)
     outputs = {name: object_info(s3, output_uri(output, "training", name)) for name in paths}
@@ -210,6 +237,12 @@ def process(s3, request, manifest, attempt_id, output):
                "image": os.environ.get("WORKFLOW_IMAGE", "local"), "inputs": receipt_inputs(manifest),
                "gold_run_id": gold_run_id, "gate": result, "generated_at": generated_at.isoformat()}
     put_json(s3, bucket, prefix + "/processed.json", receipt)
+
+
+def run_gate(manifest, report, baseline):
+    if is_exercise(manifest):
+        report, baseline = exercise.gate_view(report), exercise.gate_view(baseline)
+    return gate(report, baseline, manifest["gate_tolerance"])
 
 
 def stable_report(path):
@@ -228,13 +261,18 @@ def check_training(work, gold_run_id, accepted, recomputed, manifest):
     """The accepted outputs equal a retrain on the same inputs, and the saved model works."""
     if set(accepted) != set(recomputed):
         raise ValueError("A retrain on the pinned inputs writes a different set of outputs")
+    stable = exercise.stable_report if is_exercise(manifest) else lambda report: report
     for name, path in accepted.items():
         if name == "report":
-            if stable_report(path) != stable_report(recomputed[name]):
+            if stable(stable_report(path)) != stable(stable_report(recomputed[name])):
                 raise ValueError("report differs from a retrain on the pinned inputs")
         elif path.read_bytes() != recomputed[name].read_bytes():
             raise ValueError(f"{name} differs from a retrain on the pinned inputs")
     report = read_json(accepted["report"])
+    if is_exercise(manifest):
+        synthetic = recomputed["report"].parent.parent / f"{recomputed['report'].parent.name}-{exercise.SYNTHETIC_FILE}"
+        exercise.check_report(work, gold_run_id, report, synthetic, manifest)
+        return report, exercise.check_model(accepted["model"], accepted["example_input"])
     recipe = manifest["recipe"]
     gold = work / "gold" / gold_run_id
     tables = [name for name in gold_tables(recipe) if name != "synthetic_train_pool"]
@@ -280,17 +318,20 @@ def verify(s3, request, manifest, attempt_id, output):
                     for name, entry in receipt["outputs"].items()}
         recomputed = train(work, gold_run_id, manifest, work / "recheck")
         report, assessment = check_training(work, gold_run_id, accepted, recomputed, manifest)
-        result = gate(report, baseline_report(work), manifest["gate_tolerance"])
+        result = run_gate(manifest, report, baseline_report(work))
         if result != receipt.get("gate"):
             raise ValueError("The recorded gate differs from a recomputation")
     baseline = manifest["baseline_run"]
     summary = {"status": "registered" if result["passed"] else "rejected", "gate": result,
-               "baseline_run": baseline["run_id"] if baseline else None,
-               "gold_run_id": gold_run_id, "exercise_id": manifest["exercise_id"], "trainer": TRAINER,
-               "selected_model": report["selected_model"], "train_sources": report["train_sources"],
-               "feature_set": report["feature_set"], "model_input_version": report["model_input_version"],
-               "counts": report["counts"], "scikit_learn": report["versions"]["scikit-learn"],
-               "example_probability_correct": assessment.get("probability_correct")}
+               "baseline_run": baseline["run_id"] if baseline else None, "gold_run_id": gold_run_id}
+    if is_exercise(manifest):
+        summary.update(exercise.summary(report, assessment))
+    else:
+        summary.update({"exercise_id": manifest["exercise_id"], "trainer": TRAINER,
+                        "selected_model": report["selected_model"], "train_sources": report["train_sources"],
+                        "feature_set": report["feature_set"], "model_input_version": report["model_input_version"],
+                        "counts": report["counts"], "scikit_learn": report["versions"]["scikit-learn"],
+                        "example_probability_correct": assessment.get("probability_correct")})
     report_doc = {**receipt, "verified": True, "summary": summary,
                   "verified_at": datetime.now(timezone.utc).isoformat()}
     put_json(s3, bucket, prefix + "/verified.json", report_doc)

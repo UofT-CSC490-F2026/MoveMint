@@ -16,7 +16,8 @@ _SCHEMA_METADATA = {b"gold_schema_version": GOLD_SCHEMA_VERSION.encode("utf-8")}
 
 # Old silver v2 files used a hyphenated spelling; v3 adapters write sit_to_stand.
 EXERCISE_ALIASES = {"sit-to-stand": "sit_to_stand", "sit_to_stand": "sit_to_stand",
-                    "shoulder_abduction": "shoulder_abduction", "side_leg_raise": "side_leg_raise"}
+                    "shoulder_abduction": "shoulder_abduction", "arm_abduction": "shoulder_abduction",
+                    "side_leg_raise": "side_leg_raise"}
 
 SPLIT_ROLES = frozenset({"train_pool", "test"})
 EVAL_ROLES = frozenset({"cv_validation", "test"})
@@ -119,6 +120,12 @@ SESSION_REP_FEATURES_SCHEMA = pa.schema(
         pa.field("calibration_status", pa.string(), nullable=False),
         _float("camera_tilt_deg"),
         *_session_fields[_before_versions:],
+        # Nullable abduction measurements share the offline exercise-model contract.
+        *[_float(name) for name in (
+            "arm_peak_elevation_deg", "arm_elbow_min_deg", "arm_plane_deg",
+            "arm_shoulder_hike_norm", "arm_trunk_side_lean_deg", "leg_peak_abduction_deg",
+            "leg_knee_min_deg", "leg_forward_deg", "leg_hip_hike_norm", "leg_trunk_side_lean_deg")],
+        pa.field("moving_side", pa.string(), nullable=True),
     ],
     metadata=_SCHEMA_METADATA,
 )

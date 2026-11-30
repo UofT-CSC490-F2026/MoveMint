@@ -28,18 +28,18 @@ The real backend in dev mode, with the seed's demo clinic. You sign in as one pe
 **Once, from the repo root** (first terminal: keep uvicorn running):
 
 ```bash
-docker compose -f backend/docker-compose.yml up -d     
-set -a; source backend/.env; set +a                     
+docker compose -f backend/docker-compose.yml up -d
+set -a; source backend/.env; set +a
 alembic -c backend/alembic.ini upgrade head
-python -m backend.app.seed                              
-NOTIFY_MODE=log uvicorn backend.app.main:app --reload --port 8000   
+python -m backend.app.seed
+NOTIFY_MODE=log uvicorn backend.app.main:app --reload --port 8000
 ```
 
 **Each time you switch person** (second terminal, any folder in the repo):
 
 ```bash
-sh frontend/scripts/dev-as.sh dev-margaret      
-cd frontend && npm run dev                
+sh frontend/scripts/dev-as.sh dev-margaret
+cd frontend && npm run dev
 ```
 
 Then open a **new tab** at http://localhost:5174 (a tab that was already open can keep the last person) and
@@ -288,7 +288,7 @@ same words.
 
 On the patient list (`components/clinician/BulkReminder.jsx`), tick patients (the header box selects
 everyone shown; with a search, only the matches), then **Send reminder…**. The check lists who will get
-one and how ("Margaret, by text") and who won't and why: hasn't set up a daily reminder, paused,
+one and how ("Margaret, by email") and who won't and why: hasn't set up a daily reminder, a text reminder while texts are off, paused,
 discharged, nothing left to do today, already had a reminder today, or no longer your patient. Nothing
 is sent until **Yes, send N reminders**. Each patient gets their own daily reminder, by the channel and
 to the address they chose; it counts as today's, so the scheduled one doesn't follow. The result says
@@ -298,6 +298,62 @@ history ("Sent a reminder"). Mock mode: Margaret, Harold and Priya have reminder
 don't, and Joan has done everything today.
 
 ## Camera exercise
+
+### Possible fall check-in (prototype)
+
+Home camera exercise subscribes to the existing MediaPipe stream using
+`lib/fallDetection.js`; no extra model, camera capture, or video upload is added.
+It looks for rapid downward image-space hip travel (scaled by recent upright torso
+length), a strongly tilted torso, and a lowered posture sustained for one second.
+It runs only during active exercise, after calibration. It is disabled during
+pauses, count-in, setup, rest, manual counting, and clinician baseline capture.
+Missing/multiple/low-confidence poses or frame gaps over 500 ms clear the candidate;
+tracking loss alone never confirms a fall. Being seen going down (hips below standing,
+tipped over or foreshortened) and then not seen for 10 s does open the check-in, which
+can be answered by voice from out of view (`lost_after_going_down` in `lib/fallDetection.js`). World landmarks are hip-centred and
+are not used as a global hip-height trajectory.
+
+A detection stops counting and coaching and shows and speaks an “Are you okay?”
+check-in. “I'm okay” ends the set early with the existing summary/upload flow.
+The question is short and repeated every 30 seconds, held off for 8 seconds after the patient is heard
+talking. The patient can press a button or say “I'm okay” or
+“help” (`lib/voiceAnswer.js`, the browser's speech recognition, listening only during the check-in
+and paused while the app is talking; “not okay”, “hurt”, “no” and the like count as help). With
+`?debugFall=1`, everything recognised is logged to the console as `[voice]` lines. The
+microphone is requested when the patient presses “I'm ready” on the safety screen. Without speech
+recognition (Firefox) or with the microphone blocked, the buttons and timer still work. Chrome and
+Edge send the audio to their own speech service; nothing is recorded or sent to MoveMint.
+“I need help” or no response within 90 seconds calls `POST /api/alerts/fall` and
+stops the camera. Telling the emergency contact requires a separate, unchecked-by-default
+opt-in on that session's safety screen; the "I feel unwell" preference is independent. The opt-in
+says "email" (or "text" when texts are on and the contact has no email), and the check-in says the
+same. It's offered only when the contact can be reached; otherwise the screen says to add their email
+in Settings (`lib/contactChannel.js`).
+Actual notifications use the backend's existing notification mode and outbox.
+Failed report saves offer retry with the same event ID. Mock mode saves a local
+report and explicitly reports that no real alert was sent.
+
+**Evaluation** (`npm run fall:replay`; `scripts/fall-replay.js` replays recordings frame by frame
+as the app would; `test/fallReplay.test.jsx` guards the results):
+
+- Normal exercise: 24 recorded sit-to-stand sessions (20.6 min, `data/frontend/landing`):
+  no fall flagged; the closest was a 1.1 s lean in the chair (lying limit 2 s).
+- UR Fall Detection Dataset, front camera (`python -m data_pipeline.fall_videos --download
+  --download-model`; CC BY-NC-SA 4.0, kept under the git-ignored `data/external/`): clips stop
+  0.1–2 s after the person lands, so as recorded 6 of 30 falls are caught (fast drop). Continued
+  10 s by repeating the last frame (the person stays down): 28 of 30, by fast drop (7, median
+  0.9 s after landing), lying (4, 2.0 s) or out of view (17, 10.3 s). Missed: a fall ending
+  sitting upright on the floor (looks like sitting in a chair), and one barely tracked.
+- UR Fall everyday activities: none of the 24 that never lie down is flagged as recorded (one,
+  bending over in a dark room and then untracked, is flagged when continued). 10 of the 16 that
+  lie down on purpose are flagged: posture can't tell lying down from having fallen; the
+  check-in resolves it.
+
+The detector is a prototype, not a validated safety monitor. It may miss slow,
+front/back, occluded or out-of-frame falls and can confuse other movements with
+falls. Thresholds need evaluation with varied cameras and real exercise recordings,
+including ordinary sitting, bending, incorrect reps and safe recorded fall datasets.
+Do not ask participants to perform falls. MoveMint does not call emergency services.
 
 Sit to stand can be done with the camera (the other exercises are counted by tapping until they
 have a live counter). After the safety check and camera setup, `components/session/LiveSession.jsx`
@@ -322,8 +378,8 @@ runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame 
   otherwise "Go back to your spot, so I can count". The
   pipeline checks each rep the same way (`data_pipeline/shared/rep_screen.py`): walking is kept but
   marked `moved_from_spot` and not usable. Neither tells a squat from a sit-to-stand.
-- **Raised hand:** one hand held above the head for 1.5 s stops the session, as well as the Stop button
-  (never instead of it). Lowering it carries on. The raised hand is left out of the recording.
+- **Raised hands:** both hands held above the head for 1.5 s stop the session, as well as the Stop button
+  (never instead of it). Lowering either hand carries on. The raised hands are left out of the recording.
 - The outline, angle, walking and hand limits are prototype values, not yet tried with different
   people, rooms or laptops.
 - **Finishing:** 4 s after the target it ends by itself. The camera turns off.
@@ -352,7 +408,8 @@ Not built yet: form feedback (step 7).
 ## Privacy and programme screens
 
 **Patients, in Settings:**
-- **Daily reminder:** one message a day at a chosen time (6 a.m. to 9 p.m.), by text or email.
+- **Daily reminder:** one message a day at a chosen time (6 a.m. to 9 p.m.), by email. Text is offered
+  only when `GET /api/me` says `smsEnabled`; a text reminder saved earlier asks for an email instead.
 - **Your information:**
   - **Who has seen your information** (`/settings/history`): every look or change, in plain words, for
     example "Lee, your clinician, looked at your exercises and progress".
@@ -378,17 +435,18 @@ Preview in mock mode with `?state=paused`.
 
 ## "I feel unwell" alerts
 
-- **The emergency contact page** has a switch: "Yes, text Daniel when I press 'I feel unwell'". It's
-  off until the patient chooses it. The page shows the exact text that would be sent, and says nothing
-  else about their health is sent. Help says whether the contact will be texted.
+- **The emergency contact page** has the contact's email (optional) and a switch: "Yes, email Daniel when
+  I press 'I feel unwell'". It's off until the patient chooses it, and needs the email (unless texts are
+  on, when it says "text" for a contact without one). The page shows the exact message that would be
+  sent, and says nothing else about their health is sent. Help says whether the contact will be told.
 - **The "Stop and sit down" screen** says exactly who was told, from each alert's status. For example:
   - "We emailed Lee, your clinician, ..."
-  - "We sent Daniel a text ..."
+  - "We sent Daniel an email ..." (or "a text", when that's how it went)
   - "We are still trying to tell Lee" when the email failed
   - "will see it, but they are not told right away" when nothing was sent
 
   It never claims someone was told when they weren't.
-- **Mock mode** behaves as if sending is on.
+- **Mock mode** behaves as if sending is on and texts are off (`smsEnabled: false`).
 
 ## Clinician screens
 
@@ -402,7 +460,7 @@ own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (
   Referral codes, 14 days), for the first visit, before the patient has a page. **Waiting to join** lists
   invites not used yet, with Resend and Cancel; once someone joins, they move to the table.
 - **Patient detail:** unwell reports, each saying what was sent: the email to the clinician and the
-  text to the emergency contact, each sent, or not sent and why. Each has an Acknowledge button (the "Felt unwell" flag stays
+  email (or text) to the emergency contact, each sent, or not sent and why. The contact card shows their email too. Each has an Acknowledge button (the "Felt unwell" flag stays
   until every report is acknowledged, and shows how many are left), today's and upcoming plan with
   its history (who changed it, when, to what), notes (add-only, with author and time), a 28-day planned-vs-done chart with
   "Show as table", recent exercises, emergency contact.

@@ -75,8 +75,12 @@ wandb/
 # OS / editor clutter
 .DS_Store
 Thumbs.db
+# rewritten on every local app run
+data/frontend/gold/LATEST
+# Stray CLI output (backend/app/migrate.py writes it to the repo root)
+/out.json
 
-# Model copied in for an API image build (infra/scripts/publish_api_image.py)
+# Models copied in for an API image build (infra/scripts/publish_api_image.py)
 infra/containers/api/build/
 
 # Cognito email sender build (infra/modules/app/auth.tf)

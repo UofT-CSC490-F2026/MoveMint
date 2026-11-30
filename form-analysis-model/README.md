@@ -1,5 +1,138 @@
 # Sit-to-stand form analysis
 
+## Arm mirror-invariance diagnostic
+
+`check_arm_mirror.py` compares original and reflected **world skeletons**, then
+recomputes arm features and the trusted local classifier's predictions. Reflection
+negates world X and exchanges every anatomical left/right landmark ID; it preserves
+confidence, timestamps and missing data. Each person's three reference skeletons
+are reflected too. This is a diagnostic, not an inference normalization step or
+training augmentation. No models or split assignments are changed.
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/check_arm_mirror.py `
+    --silver data/training/side-leg-abduction-v1/silver/rehab24 `
+    --gold data/gold/exercise-gold-rehab24-s2 `
+    --model form-analysis-model/artifacts/rehab24-shoulder-abduction-cloud-s2/model.joblib `
+    --output form-analysis-model/artifacts/rehab24-shoulder-abduction-cloud-s2/mirror-invariance.json
+```
+
+The REHAB24 audit covers 178 shoulder repetitions: 176 measurable mirrored pairs
+reverse the detected side, and two remain unmeasurable. All five feature differences
+are zero. All 67 scoreable non-reference pairs (17 held-out) have identical model
+probabilities, verdicts and causes. The JSON records the model, gold and silver
+checksums and is a local diagnostic, separate from the published cloud artifacts.
+
+Regression tests cover both starting sides, each fault and combined faults,
+body-aligned reflection after yaw/translation/scale changes, double reflection,
+joint-ID/confidence preservation, and missing tracking. Calibrated synthetic
+heuristic tests cover all camera-view options, unclipped scores, personal baseline
+subtraction and selected cues. Real source clips do not provide the validated
+standing calibration required by those heuristics, so their real-data audit is
+limited to features and classifier predictions.
+
+This verifies symmetry after pose extraction. It does not establish MediaPipe's
+tracking accuracy or classifier performance on real left-arm recordings.
+
+## Separate side-leg-abduction model
+
+`artifacts/side-leg-abduction-v1/` is a separate `ExerciseFormModel` for the
+canonical exercise `side_leg_raise`. It follows the shoulder-abduction workflow
+from commits `3620096` and `783f109`: compare each repetition with the median of
+the person's first three usable, correct reference repetitions, fit a scaled
+logistic classifier, and report leave-one-person-out and held-out-person results.
+The shoulder model's recipe and saved artifact remain unchanged.
+
+The leg model uses five measurements from `exercise_measurements_v4` gold:
+
+| Model input | Measurement relative to personal references | Synthetic fault |
+|---|---|---|
+| `leg_height_drop_deg` | Lower peak frontal-plane thigh abduction | `too_low` |
+| `knee_bend_deg` | Lower minimum knee angle at the top | `knee_bent` |
+| `leg_forward_shift_deg` | Greater deviation of the raised thigh towards forward/back | `leg_forward` |
+| `hip_hike_shift` | Greater moving-hip rise, in torso lengths | `hip_hike` |
+| `leg_side_lean_shift_deg` | Greater sideways trunk tilt from the rep's start | `trunk_lean` |
+
+`data_pipeline.shared.leg_features` selects the moving leg per repetition and
+derives lateral/forward axes from the hips. It excludes low-confidence joints and
+requires 80% valid frames. Source repetitions and labels remain in gold even when
+quality checks fail. The classifier omits unusable repetitions and the three
+reference repetitions per person.
+
+The input is the version-pinned, accepted REHAB24 silver run
+`rehab24-v1-20261129-r2`, which already excludes transposed videos. No video
+inference is repeated. Gold and synthetic data are rebuilt locally from those
+verified world landmarks. The artifact report records the accepted source
+reference and object versions/checksums.
+
+From the repository root, with the project environment and an active AWS session:
+
+```powershell
+python -m infra.scripts.download_silver --run-id rehab24-v1-20261129-r2 --output data/training/side-leg-abduction-v1/silver
+python -m data_pipeline.exercise_gold --silver data/training/side-leg-abduction-v1/silver --output data/training/side-leg-abduction-v1/gold --run-id side-leg-abduction-v1
+Copy-Item data/training/side-leg-abduction-v1/silver/source.json data/training/side-leg-abduction-v1/gold/source.json
+python -m data_pipeline.synthetic_leg --gold data/training/side-leg-abduction-v1/gold --silver data/training/side-leg-abduction-v1/silver --output data/training/side-leg-abduction-v1/synthetic-checked.parquet --roles train_pool test
+python form-analysis-model/train_exercise.py --exercise side_leg_raise --gold data/training/side-leg-abduction-v1/gold --synthetic data/training/side-leg-abduction-v1/synthetic-checked.parquet --output form-analysis-model/artifacts/side-leg-abduction-v1
+```
+
+Use fresh output paths for a new run. Synthetic repetitions are made only from
+correct, usable non-reference repetitions. Each perturbation moves joints,
+preserves leg/pelvis bone lengths, restores the hip-centred origin, and recomputes
+all measurements; it never edits a feature value directly. A candidate is also
+rejected when its named fault measurement fails to worsen by at least 10% of the
+sampled magnitude, preventing a rotation from accidentally improving an existing pose.
+Magnitudes are fixed
+augmentation ranges, not clinical thresholds or values selected using test labels.
+Synthetic repetitions receive 20% of the incorrect-class weight, matching the arm
+recipe. They retain the source participant and repetition identifiers.
+
+`--roles train_pool test` generates synthetic diagnostics for every person, as in
+the arm model report. Each validation fold excludes that person's real and
+synthetic rows. New training runs require exercise-scoped seeded gold splits with
+CV folds (`exercise_seeded_split_v2`). CV uses train-pool participants only; test
+participants and all synthetic rows derived from them are excluded from every CV
+fit and validation fold. `cv.csv` includes the frozen fold ID. The saved classifier
+also excludes all gold test people. Unlabelled reps are left out, never counted as
+incorrect.
+
+`train_exercise.py` refuses gold whose `feature_set_version` the recipe was not written
+for, and a synthetic file that doesn't name the gold run it was made from
+(`synthetic_arm`/`synthetic_leg` record it). The report holds `gold_run_id`,
+`input_sha256` and the synthetic file's checksum, generator and source roles.
+The app loads `shoulder-abduction-cloud-v3` for shoulder abduction (cloud run train-shoulder-abduction-006 on
+UI-PRMD m07 + REHAB24 Ex1, using only REHAB24's correct reps; see the recipe's `correct_only_sources`).
+Its height input is capped at 0 (`floor_zero_inputs`), so raising higher than the references is not extra
+evidence of a correct rep, and a clear elbow bend from the heuristic (`heuristic_overrides`, score > 0.5) fails
+a rep the model passed.
+`side-leg-abduction-v1` and `shoulder-abduction-v1` predate these checks: their CV
+included test people and their reports name local paths only. The training code lives in
+`form_analysis/exercise_training.py`; shoulder abduction also trains in the cloud with a
+gate and `promote`, as does side leg raise (`infra/WORKFLOW.md`, "Shoulder abduction and side leg raise: cloud training"). Reported real
+results contain only observed repetitions, and synthetic detection/cause counts
+are listed separately. Cause labels are available for synthetic faults; the real
+dataset supplies binary correctness labels only.
+
+Load the separate artifact through the same API as the arm model:
+
+```python
+import joblib
+model = joblib.load("form-analysis-model/artifacts/side-leg-abduction-v1/model.joblib")
+prediction = model.predict(rep_measurements, reference_measurements)  # three usable good refs
+```
+
+This adds an offline model; it does not change the backend's active exercise or
+classifier selection. See the artifact's `report.md` for measured results and
+`report.json` for its recipe, participant split and source provenance.
+
+The first artifact uses 192 usable real repetitions from nine people, reserving
+three references per person. Leave-one-person-out validation catches 67/83 real
+incorrect repetitions and flags 22/82 correct repetitions. The saved model, fitted
+on five train-pool people, catches 31/38 incorrect repetitions and flags 11/33
+correct repetitions from four held-out people. The false-alarm rate and synthetic
+cause results are limitations of this baseline; it has not been activated in the
+app. The arm model's reported results come from UI-PRMD, so those numbers are not
+a direct comparison with this REHAB24 model.
+
 Train a binary **correct / incorrect** classifier using the existing `a2` gold
 features. This directory contains the new model code, tests, commands and local
 artifacts. It reuses the canonical geometry and baseline functions in

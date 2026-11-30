@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Protocol
 
 from data_pipeline.shared.movement_features import FEATURES as MOVEMENT_FEATURES
+from data_pipeline.adapters.frontend import analysis_payload
 
 from .artifacts import load_model
 from .arm_checks import arm_rule_applies, check_arm_position, reference_arm_status
@@ -78,6 +79,24 @@ class SessionAnalysis:
             from form_heuristics import FeedbackEngine, Config
             self.heuristics = FeedbackEngine(Config.from_env(config))
         LOGGER.info("Feedback mode=%s fast_live_enabled=%s heuristic_only=%s", self.feedback_mode, self.fast_live_enabled, self.heuristic_only)
+        self.exercise_models = {}
+        self.exercise_errors = {}
+        from .exercise_model import RECIPES
+        self.exercise_recipes = RECIPES
+        if not self.heuristic_only:
+            import joblib
+            from .exercise_model import ExerciseFormModel
+            from .exercise_registry import model_paths
+            for exercise_id, path in model_paths().items():
+                try:
+                    candidate = joblib.load(path)
+                    if (not isinstance(candidate, ExerciseFormModel) or candidate.exercise_id != exercise_id
+                            or candidate.input_version not in RECIPES[exercise_id]["gold_versions"]):
+                        raise ValueError("Unsupported exercise artifact")
+                    self.exercise_models[exercise_id] = candidate
+                except Exception as error:
+                    LOGGER.warning("%s model unavailable (%s)", exercise_id, type(error).__name__)
+                    self.exercise_errors[exercise_id] = "The model for this exercise is unavailable."
         if self.model is None and not self.heuristic_only:
             try:
                 self.model = load_model(model_path)
@@ -89,8 +108,8 @@ class SessionAnalysis:
                     "Form model unavailable. Configure the backend with a trained model.joblib artifact."
                 )
 
-    def settings(self) -> dict:
-        return {
+    def settings(self, exercise_id=None) -> dict:
+        result = {
             "status": "ready" if self.model is not None or self.heuristic_only else "unavailable",
             "model_input_version": getattr(self.model, "model_input_version", None),
             "untrained_features": list(getattr(self.model, "untrained_features", ())),
@@ -103,7 +122,18 @@ class SessionAnalysis:
             "classifier_enabled": not self.heuristic_only,
             "fast_live_enabled": self.fast_live_enabled,
             "baseline_gate_enabled": self.baseline_gate_enabled and self.feedback_mode == "heuristic" and not self.heuristic_only,
+            "exercise_models": {key: {"status": "ready", "input_version": value.input_version}
+                                for key, value in self.exercise_models.items()},
         }
+        if exercise_id is not None:
+            canonical = analysis_payload({"exercise_id": exercise_id})["exercise_id"]
+            model = self.model if canonical == "sit_to_stand" else self.exercise_models.get(canonical)
+            ready = model is not None or (self.heuristic_only and self.heuristics is not None and canonical in self.heuristics.exercises)
+            result.update(exercise_id=exercise_id, analysis_exercise_id=canonical,
+                          status="ready" if ready else "unavailable",
+                          model_input_version=getattr(model, "input_version", getattr(model, "model_input_version", None)),
+                          error=None if ready else self.exercise_errors.get(canonical, self.error))
+        return result
 
     def assess(
         self,
@@ -125,10 +155,11 @@ class SessionAnalysis:
             row for row in rows if sources[row["recording_id"]]["session_id"] in reference_sessions]
         if self.heuristic_only or (self.feedback_mode == "heuristic" and not reference_sessions):
             reference_rows = []
-        references = select_references(reference_rows, sources, summary["participant_id"], view)
+        exercise_id = current[0].get("exercise_id") if current else None
+        references = select_references(reference_rows, sources, summary["participant_id"], view, exercise_id)
         by_index = {row["rep_index"]: row for row in current}
         summary["form_analysis"] = {
-            **self.settings(),
+            **self.settings(exercise_id),
             "reference_reps_used": len(references),
             "joint_flag_threshold": threshold,
             "llm_enabled": llm and self.feedback_mode == "llm",
@@ -168,16 +199,17 @@ class SessionAnalysis:
                 "status": "insufficient_data",
                 "message": "This rep could not be assessed because camera calibration or movement tracking was unreliable.",
             }
-        if self.heuristic_only and row.get("exercise_id") != "sit_to_stand":
+        supported_heuristic = self.heuristics is not None and row.get("exercise_id") in self.heuristics.exercises
+        if self.heuristic_only and not supported_heuristic:
             return {"status": "unavailable", "message": "Heuristic-only assessment is not supported for this exercise."}
-        if (self.heuristic_only or len(references) < REFERENCE_REPS) and self.feedback_mode == "heuristic" and row.get("exercise_id") == "sit_to_stand":
+        if (self.heuristic_only or len(references) < REFERENCE_REPS) and self.feedback_mode == "heuristic" and supported_heuristic:
             # Finalized from raw poses in attach_heuristic_feedback. The trained
             # classifier requires person-relative features and is skipped here.
             return {"status": "assessed", "predicted_correct": False, "probability_correct": None,
                     "needs_review": True, "exercise_id": row["exercise_id"], "baseline_used": False,
                     "assessment_basis": "heuristic_only" if self.heuristic_only else "heuristic_without_baseline",
                     "classifier_status": "disabled_by_config" if self.heuristic_only else "skipped_missing_baseline"}
-        if self.model is None:
+        if self.model is None and row.get("exercise_id") not in self.exercise_models:
             return {"status": "unavailable", "message": self.error}
         if rep_key(row) in {rep_key(reference) for reference in references}:
             return {
@@ -194,6 +226,22 @@ class SessionAnalysis:
                 "status": "insufficient_data",
                 "message": "This rep preceded completion of the movement reference set.",
             }
+
+        if row.get("exercise_id") in self.exercise_recipes:
+            model = self.exercise_models.get(row["exercise_id"])
+            if model is None:
+                return {"status": "unavailable", "message": "The model for this exercise is unavailable."}
+            try:
+                prediction = model.predict(row, references)
+            except (ValueError, TypeError, KeyError):
+                return {"status": "insufficient_data", "message": "Required exercise measurements were unavailable."}
+            if prediction["incorrect"] is None:
+                return {"status": "insufficient_data", "message": "Required exercise measurements were unavailable."}
+            return {"status": "assessed", "exercise_id": row["exercise_id"],
+                    "predicted_correct": not prediction["incorrect"], "needs_review": prediction["incorrect"],
+                    "probability_correct": 1. - prediction["probability"], "baseline_used": True,
+                    "reference_reps_used": len(references), "assessment_basis": "exercise_classifier",
+                    "model_input_version": model.input_version, "cause": prediction["cause"]}
 
         # The arm rule's findings are kept as observations only: every rep is scored, and
         # the model itself compares wrist position with the reference reps.
@@ -228,6 +276,15 @@ class SessionAnalysis:
             assessment["llm_feedback"] = {"status": "pending"}
         return assessment
 
+    def _heuristic_override_checks(self, assessment: dict) -> dict | None:
+        """Heuristic checks that may fail a rep the exercise model passed ({name: threshold})."""
+        if assessment.get("heuristic_override_checks"):
+            return assessment["heuristic_override_checks"]  # repeated snapshot of an already checked rep
+        if assessment.get("assessment_basis") != "exercise_classifier" or assessment.get("predicted_correct") is not True:
+            return None
+        recipe = self.exercise_recipes.get(assessment.get("exercise_id"), {})
+        return dict(recipe.get("heuristic_overrides", {})) or None
+
     @staticmethod
     def _arms_checked(row: dict) -> bool:
         """Arm checks run for sit-to-stand reps that carry arm-position data."""
@@ -253,17 +310,42 @@ class SessionAnalysis:
     def attach_heuristic_feedback(self, summary: dict, payload: dict, *, baseline=None) -> None:
         """Evaluate completed, segmented reps only; never retain raw poses in the summary."""
         if self.heuristics is not None:
+            payload = analysis_payload(payload)
             if "form_analysis" in summary:
                 summary["form_analysis"].update(heuristic_baseline=baseline,
                     heuristic_baseline_reps=(baseline or {}).get("rep_count", 0))
                 if (baseline or {}).get("rep_count") == 3:
                     summary["form_analysis"]["baseline_used"] = True
             for rep in summary["reps"]:
-                if (rep["assessment"].get("heuristic_review_required")
-                        and rep["assessment"].get("heuristic_review_status") == "complete"):
+                if (rep["assessment"].get("height_review_status") == "failed" or
+                        (rep["assessment"].get("heuristic_review_required")
+                         and rep["assessment"].get("heuristic_review_status") == "complete")):
                     continue  # Preserve resolved verdicts on repeated snapshots.
-                result = self.heuristics.evaluate(payload, rep, baseline=baseline)
                 assessment = rep["assessment"]
+                checks = self._heuristic_override_checks(assessment)
+                if checks:
+                    result = self.heuristics.evaluate(payload, rep, baseline=baseline, checks=checks)
+                    assessment["heuristic_override_checks"] = checks
+                    if result.get("selected"):
+                        # a clear fault the exercise model missed (e.g. a high raise with a bent elbow)
+                        assessment.update(classifier_predicted_correct=True, predicted_correct=False,
+                                          form_needs_review=True, needs_review=True,
+                                          cause=result["selected"], heuristic_override=result["selected"])
+                elif (payload.get("exercise_id") == "side_leg_raise" and assessment.get("status") == "assessed"
+                        and assessment.get("predicted_correct") is True):
+                    # A classifier pass cannot bypass the requested leg-height
+                    # check. Review height alone, preserving the other verdicts.
+                    review = {**rep, "assessment": {**assessment, "predicted_correct": False}}
+                    height = self.heuristics.evaluate(payload, review, baseline=baseline, checks=("too_low",))
+                    if height.get("selected") == "too_low":
+                        assessment.update(classifier_predicted_correct=True, predicted_correct=False, needs_review=True,
+                                          form_needs_review=True,
+                                          height_review_required=True, height_review_status="failed")
+                        result = height
+                    else:
+                        result = self.heuristics.evaluate(payload, rep, baseline=baseline)
+                else:
+                    result = self.heuristics.evaluate(payload, rep, baseline=baseline)
                 # A novelty referral is not a confirmed form error. Resolve it
                 # before the frontend decides whether to count this attempt.
                 if assessment.get("heuristic_review_required"):

@@ -65,5 +65,6 @@ export const TODAY_STATES = {
 export const MOCK_UNWELL_ANSWER = {
   alertSent: false,
   careTeam: { clinicianFirstName: "Lee" },
-  emergencyContact: { name: "Daniel", phone: "416-555-0142", relationship: "Son", textWhenUnwell: false },
+  emergencyContact: { name: "Daniel", phone: "416-555-0142", relationship: "Son", email: "daniel@example.com",
+    notifyWhenUnwell: false },
 };

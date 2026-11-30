@@ -118,6 +118,13 @@ export function pickVoice(voices = window.speechSynthesis?.getVoices?.() ?? []) 
   return best;
 }
 
+// Chrome sometimes never reports a line finished: it can garbage-collect the utterance, cut off a long
+// line after about 15 s, or drop a line spoken straight after cancel(). Callers wait on onEnd (the fall
+// check-in listens only after its question), so the line is kept referenced and also counts as finished
+// once it should surely have ended: a slow 0.6 s a word, plus 2 s.
+let speaking = null;
+export const browserLineMs = (text, rate = 1) => 2000 + (text.trim().split(/\s+/).length * 600) / rate;
+
 function sayWithBrowser(text, done) {
   if (!("speechSynthesis" in window)) {
     done();
@@ -130,8 +137,16 @@ function sayWithBrowser(text, done) {
   if (voice) utterance.voice = voice;
   utterance.lang = voice?.lang ?? "en-CA";
   utterance.rate = 0.9; // a little slower than default
-  utterance.onend = done;
-  utterance.onerror = done;
+  let guard = null;
+  const finish = () => {
+    clearTimeout(guard);
+    if (speaking === utterance) speaking = null;
+    done();
+  };
+  utterance.onend = finish;
+  utterance.onerror = finish;
+  guard = setTimeout(finish, browserLineMs(text, utterance.rate));
+  speaking = utterance;
   synth.speak(utterance);
 }
 
