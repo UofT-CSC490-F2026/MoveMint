@@ -207,7 +207,7 @@ def test_unwell_alerts_and_their_retries_go_to_the_main_clinician_at_the_time(wo
     assert [to for _, to, _, _ in working.sent] == ["sam@clinic.example"]
 
     app.state.sender = FakeSender()
-    ada.post("/api/alerts/unwell", json={"exerciseId": "calf_raise"})
+    ada.post("/api/alerts/unwell", json={"exerciseId": "arm_abduction"})
     assert [to for _, to, _, _ in app.state.sender.sent] == ["sam@clinic.example"]
 
 

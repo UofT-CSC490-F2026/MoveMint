@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/index.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { AuthFailure } from "../auth/providers.js";
 import { AlertEmailSection, NameSection } from "../components/AccountSettings.jsx";
 import Button from "../components/Button.jsx";
 import { HeadingLevel } from "../components/Heading.jsx";
+import { HelpIcon, MailIcon, PeopleIcon, TeamIcon } from "../components/Icons.jsx";
+import StepLayout, { LINK, LinkCards } from "../components/StepLayout.jsx";
 import TextField, { FormError } from "../components/TextField.jsx";
 import { TimeZoneSection } from "./Settings.jsx";
-import { looksLikeEmail } from "./SignIn.jsx";
+import { BUSINESS_EMAIL, looksLikeEmail } from "./SignIn.jsx";
 
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
 // Set when they accept, so the "check your details" step shows once, even across a reload.
@@ -56,14 +58,78 @@ export default function ClinicianInvite() {
   return <Navigate to="/" replace />;
 }
 
-function Page({ title, children, headingRef }) {
+const STEPS = [
+  {
+    title: "Type the email the invitation went to",
+    tip: "New to MoveMint? This makes your account. There is no password.",
+  },
+  { title: "Type the 6-number code we email you", tip: "It can take a minute to arrive. Look in your junk or spam mail too." },
+  { title: "Accept the invitation", tip: "Then check your name, alert email and time zone." },
+];
+
+/** Each step's page: the form in a card, with the joining steps beside it when `step` is set (see StepLayout). */
+function Page({ title, children, headingRef, step = null, below = null }) {
   return (
-    <section aria-labelledby="invite-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
-      <h1 id="invite-heading" ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
-        {title}
-      </h1>
-      {children}
-    </section>
+    <StepLayout steps={STEPS} title={`Joining takes ${STEPS.length} steps`} step={step} below={below}>
+      <section aria-labelledby="invite-heading" className="flex flex-col gap-6 md:gap-8">
+        <h1 id="invite-heading" ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
+          {title}
+        </h1>
+        {children}
+      </section>
+    </StepLayout>
+  );
+}
+
+/** Below step 1: for people who landed here by mistake, or have no invitation yet. */
+function InviteLinks() {
+  return (
+    <LinkCards
+      id="invite-links-heading"
+      heading="Not what you need?"
+      items={[
+        {
+          question: "Not a clinician?",
+          Icon: PeopleIcon,
+          action: (
+            <>
+              Patients sign in on the{" "}
+              <Link to="/sign-in" className={LINK}>
+                Sign in page
+              </Link>
+              .
+            </>
+          ),
+        },
+        {
+          question: "No invitation email?",
+          Icon: MailIcon,
+          action: "Look in your junk or spam mail. Still nothing? Ask the head of your clinic to send you one.",
+        },
+        // Clinics aren't self-service: we set each one up by hand, so a new clinic writes to us first.
+        {
+          question: "Want MoveMint for your clinic?",
+          Icon: TeamIcon,
+          action: (
+            <>
+              Email us and we will set it up for you:
+              <a href={`mailto:${BUSINESS_EMAIL}`} className={`block whitespace-nowrap ${LINK}`}>
+                {BUSINESS_EMAIL}
+              </a>
+            </>
+          ),
+        },
+        {
+          question: "Trouble with the code?",
+          Icon: HelpIcon,
+          action: (
+            <Link to="/help" state={{ from: "/clinician-invite" }} className={LINK}>
+              See help with signing in
+            </Link>
+          ),
+        },
+      ]}
+    />
   );
 }
 
@@ -144,7 +210,7 @@ function SignInStep({ onSignedIn }) {
 
   if (sent) {
     return (
-      <Page title="Check your email">
+      <Page title="Check your email" step={2}>
         <form onSubmit={confirm} noValidate className="flex flex-col gap-6">
           <p className="text-lead text-ink-soft [text-wrap:pretty]">
             We sent a code with 6 numbers to <strong className="text-ink">{email}</strong>. Type it here.
@@ -161,7 +227,7 @@ function SignInStep({ onSignedIn }) {
   }
 
   return (
-    <Page title="Join your clinic on MoveMint">
+    <Page title="Join your clinic on MoveMint" step={devMode ? null : 1} below={<InviteLinks />}>
       <form onSubmit={sendCode} noValidate className="flex flex-col gap-6">
         <p className="text-lead text-ink-soft [text-wrap:pretty]">
           {devMode
@@ -223,7 +289,7 @@ function AcceptStep({ onAccepted }) {
   }
 
   return (
-    <Page title={`Hello, ${invite.firstName}`} headingRef={headingRef}>
+    <Page title={`Hello, ${invite.firstName}`} headingRef={headingRef} step={3}>
       <p className="text-lead [text-wrap:pretty]">
         {who
           ? <>{who} invited you to join <strong>{invite.clinicName}</strong> {as}.</>

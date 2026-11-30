@@ -1,5 +1,39 @@
 # Sit-to-stand form analysis
 
+## Arm mirror-invariance diagnostic
+
+`check_arm_mirror.py` compares original and reflected **world skeletons**, then
+recomputes arm features and the trusted local classifier's predictions. Reflection
+negates world X and exchanges every anatomical left/right landmark ID; it preserves
+confidence, timestamps and missing data. Each person's three reference skeletons
+are reflected too. This is a diagnostic, not an inference normalization step or
+training augmentation. No models or split assignments are changed.
+
+```powershell
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/check_arm_mirror.py `
+    --silver data/training/side-leg-abduction-v1/silver/rehab24 `
+    --gold data/gold/exercise-gold-rehab24-s2 `
+    --model form-analysis-model/artifacts/rehab24-shoulder-abduction-cloud-s2/model.joblib `
+    --output form-analysis-model/artifacts/rehab24-shoulder-abduction-cloud-s2/mirror-invariance.json
+```
+
+The REHAB24 audit covers 178 shoulder repetitions: 176 measurable mirrored pairs
+reverse the detected side, and two remain unmeasurable. All five feature differences
+are zero. All 67 scoreable non-reference pairs (17 held-out) have identical model
+probabilities, verdicts and causes. The JSON records the model, gold and silver
+checksums and is a local diagnostic, separate from the published cloud artifacts.
+
+Regression tests cover both starting sides, each fault and combined faults,
+body-aligned reflection after yaw/translation/scale changes, double reflection,
+joint-ID/confidence preservation, and missing tracking. Calibrated synthetic
+heuristic tests cover all camera-view options, unclipped scores, personal baseline
+subtraction and selected cues. Real source clips do not provide the validated
+standing calibration required by those heuristics, so their real-data audit is
+limited to features and classifier predictions.
+
+This verifies symmetry after pose extraction. It does not establish MediaPipe's
+tracking accuracy or classifier performance on real left-arm recordings.
+
 ## Separate side-leg-abduction model
 
 `artifacts/side-leg-abduction-v1/` is a separate `ExerciseFormModel` for the

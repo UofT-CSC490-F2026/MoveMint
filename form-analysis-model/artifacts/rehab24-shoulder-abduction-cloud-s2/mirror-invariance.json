@@ -1,0 +1,36 @@
+{
+  "created_at": "2026-11-29T23:28:25.231991+00:00",
+  "exercise_id": "shoulder_abduction",
+  "reflection": "world X negation and all anatomical left/right joint IDs exchanged",
+  "model_sha256": "abf15d7b20555d3e83bb34198ecab0ae98620de2468dc4766ef23508772775bb",
+  "gold_sha256": {
+    "movement_features.parquet": "86473f731c816d7f1734457885c2f98d89737521c469ae67497e9f39ea82d9ea",
+    "participant_splits.parquet": "15e6929f9142978f33dd0a98c4a1b256c3da62c2d39006ac434bd6297febd03d"
+  },
+  "silver_sha256": {
+    "recordings.parquet": "e5037d881ccd7ba71edb1c5b8109700fe6ff1cfc644787a003f10548f04bdb3e",
+    "pose_frames.parquet": "0aa55ab42efed05a7e31551c5a2a6783630e0c36281006bfc6d2884d5071eb05"
+  },
+  "rows": 178,
+  "usable_rows": 91,
+  "features_compared": 880,
+  "side_reversals": 176,
+  "unmeasurable_pairs": 2,
+  "predictions_compared": 67,
+  "heldout_predictions_compared": 17,
+  "maximum_feature_delta": {
+    "arm_peak_elevation_deg": 0.0,
+    "arm_elbow_min_deg": 0.0,
+    "arm_plane_deg": 0.0,
+    "arm_shoulder_hike_norm": 0.0,
+    "arm_trunk_side_lean_deg": 0.0
+  },
+  "maximum_probability_delta": 0.0,
+  "verdict_mismatches": 0,
+  "cause_mismatches": 0,
+  "coverage_mismatches": 0,
+  "side_mismatches": 0,
+  "missing_feature_mismatches": 0,
+  "maximum_gold_feature_delta": 7.607339369997135e-06,
+  "passed": true
+}

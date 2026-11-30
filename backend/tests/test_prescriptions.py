@@ -14,10 +14,12 @@ from backend.app import exercises, models, patient_api
 
 from .conftest import introduce, assign
 
+pytestmark = pytest.mark.usefixtures("hold_exercise")  # balance_hold: see conftest
+
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)  # Monday 23 November, 10:00 in Toronto
 TODAY = date(2026, 11, 23)
 
-# An exercise that allows everything, for these tests only (the real registry has none yet).
+# An exercise that allows everything, for these tests only (like arm_abduction, kept apart from the registry).
 ARM_RAISE = {"id": "arm_raise", "name": "Arm raises", "bodyArea": "upper", "kind": "reps", "sides": "each",
              "positions": ["seated", "standing_with_support", "standing"], "loads": True,
              "defaultTarget": {"reps": 10}, "instructions": "Lift your arm.", "camera": None}
@@ -44,7 +46,7 @@ def ada(db, clinician):
     db.flush()
     assign(db, user.id, clinician.id)
     db.commit()
-    introduce(db, user, "arm_raise", "calf_raise", "one_leg_stand", "sit_to_stand")
+    introduce(db, user, "arm_raise", "arm_abduction", "balance_hold", "sit_to_stand")
     return user
 
 
@@ -90,7 +92,7 @@ def test_the_full_prescription_is_saved_shown_and_kept_in_history(clinician_clie
 
 
 def test_defaults_mean_what_plans_meant_before(clinician_client, ada, clock):
-    saved = put_plan(clinician_client, ada, {"exerciseId": "calf_raise", "target": {"reps": 10}, "minutes": 2})
+    saved = put_plan(clinician_client, ada, {"exerciseId": "arm_abduction", "target": {"reps": 10}, "minutes": 2})
     assert {key: saved.json()["items"][0][key] for key in ("sets", "side", "position", "load", "restSeconds",
                                                            "daysOfWeek")} == {
         "sets": 1, "side": None, "position": None, "load": None, "restSeconds": None, "daysOfWeek": None}
@@ -107,12 +109,12 @@ def test_tidied_on_the_way_in(clinician_client, ada, clock):
 
 
 @pytest.mark.parametrize("change", [
-    {"exerciseId": "calf_raise", "side": "left", "load": None, "position": None},  # calf raises have no side
+    {"exerciseId": "sit_to_stand", "side": "left", "load": None, "position": None},  # sit to stand has no side
     {"side": "both"},
     {"position": "lying"},
-    {"exerciseId": "one_leg_stand", "target": {"seconds": 10}, "side": None, "load": None, "position": "seated"},
+    {"exerciseId": "balance_hold", "target": {"seconds": 10}, "side": None, "load": None, "position": "seated"},
     {"exerciseId": "sit_to_stand", "side": None, "load": None, "position": "standing"},  # its own position
-    {"exerciseId": "calf_raise", "side": None, "position": None},  # calf raises take no load
+    {"exerciseId": "sit_to_stand", "side": None, "position": None},  # sit to stand takes no load
     {"sets": 0}, {"sets": 6},
     {"restSeconds": -1}, {"restSeconds": 301},
     {"daysOfWeek": []}, {"daysOfWeek": ["mon", "mon"]}, {"daysOfWeek": ["funday"]},
@@ -152,26 +154,26 @@ def test_the_same_prescription_keeps_its_item_from_a_later_date(clinician_client
 
 def test_today_lists_only_whats_scheduled_and_plan_index_follows_it(clinician_client, ada, ada_client, db, clock):
     put_plan(clinician_client, ada,
-             {"exerciseId": "calf_raise", "target": {"reps": 10}, "minutes": 2, "daysOfWeek": ["tue", "thu"]},
+             {"exerciseId": "arm_abduction", "target": {"reps": 10}, "minutes": 2, "daysOfWeek": ["tue", "thu"]},
              {"exerciseId": "sit_to_stand", "target": {"reps": 10}, "minutes": 3})
-    today = ada_client.get("/api/today").json()["plan"]  # Monday: no calf raises
+    today = ada_client.get("/api/today").json()["plan"]  # Monday: no arm raises
     assert [item["exerciseId"] for item in today] == ["sit_to_stand"]
-    # planIndex 0 is today's first exercise, as Today shows it: sit to stand, not calf raises.
+    # planIndex 0 is today's first exercise, as Today shows it: sit to stand, not arm raises.
     saved = ada_client.post("/api/results", json={"planIndex": 0, "exerciseId": "sit_to_stand", "kind": "reps",
                                                   "mode": "manual", "sides": [{"reps": 10}]})
     assert saved.status_code == 201, saved.text
     clock["now"] = NOW + timedelta(days=1)  # Tuesday
-    assert [item["exerciseId"] for item in ada_client.get("/api/today").json()["plan"]] == ["calf_raise", "sit_to_stand"]
+    assert [item["exerciseId"] for item in ada_client.get("/api/today").json()["plan"]] == ["arm_abduction", "sit_to_stand"]
 
 
 def test_adherence_counts_only_scheduled_days(clinician_client, ada, ada_client, db, clock):
     start = TODAY - timedelta(days=6)  # Tuesday 17th
-    db.add(models.PlanItem(patient_id=ada.id, exercise_id="calf_raise", position=0, target_reps=10, minutes=2,
+    db.add(models.PlanItem(patient_id=ada.id, exercise_id="arm_abduction", position=0, target_reps=10, minutes=2,
                            days_of_week=["mon", "wed", "fri"], start_date=start))
     db.commit()
     item = rows(db, ada)[0]
     for day, hour in ((TODAY - timedelta(days=5), 15), (TODAY - timedelta(days=4), 15)):  # Wed (planned), Thu (not)
-        db.add(models.ExerciseResult(patient_id=ada.id, plan_item_id=item.id, exercise_id="calf_raise", kind="reps",
+        db.add(models.ExerciseResult(patient_id=ada.id, plan_item_id=item.id, exercise_id="arm_abduction", kind="reps",
                                      mode="manual", sides=[{"side": None, "reps": 10, "seconds": 0}],
                                      created_at=datetime(day.year, day.month, day.day, hour, tzinfo=timezone.utc)))
     db.commit()

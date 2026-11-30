@@ -152,8 +152,8 @@ def test_locked_exercises_dont_count_against_adherence(patient_client, clinician
 
     # Introduced in clinic yesterday: planned from yesterday on, not before.
     clock["now"] = NOW - timedelta(days=1)
-    clinician_client.post(f"/api/patients/{patient.id}/baselines", json={"exerciseId": "calf_raise"})
-    db.add(models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=1, target_reps=10, minutes=2,
+    clinician_client.post(f"/api/patients/{patient.id}/baselines", json={"exerciseId": "arm_abduction"})
+    db.add(models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=1, target_reps=10, minutes=2,
                            start_date=TODAY - timedelta(days=6)))
     db.commit()
     clock["now"] = NOW

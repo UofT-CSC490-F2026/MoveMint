@@ -14,7 +14,7 @@ from .conftest import introduce, assign, make_clinician
 
 NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 11, 23)
-RESULT = {"exerciseId": "calf_raise", "kind": "reps", "mode": "manual", "sides": [{"reps": 10}], "planIndex": 0}
+RESULT = {"exerciseId": "arm_abduction", "kind": "reps", "mode": "manual", "sides": [{"reps": 10}], "planIndex": 0}
 
 
 @pytest.fixture
@@ -28,10 +28,10 @@ def ada(db, patient, clinician):
                           emergency_contact_phone="416-555-0142"))
     db.flush()
     assign(db, patient.id, clinician.id)
-    db.add(models.PlanItem(patient_id=patient.id, exercise_id="calf_raise", position=0, target_reps=10, minutes=2,
+    db.add(models.PlanItem(patient_id=patient.id, exercise_id="arm_abduction", position=0, target_reps=10, minutes=2,
                            start_date=TODAY - timedelta(days=3)))
     db.commit()
-    introduce(db, patient, "calf_raise", "sit_to_stand")
+    introduce(db, patient, "arm_abduction", "sit_to_stand")
     return patient
 
 
@@ -117,7 +117,7 @@ def test_a_patient_downloads_everything(clinician_client, patient_client, ada, c
     assert set(data) == {"exportedAt", "account", "emergencyContact", "reminder", "plan", "results", "unwellReports",
                          "baselines", "cameraSessions", "clinicianNotes", "planChanges", "accessHistory"}
     assert data["account"]["clinician"]["firstName"] == "Lee" and data["account"]["status"] == "active"
-    assert data["results"][0]["exerciseId"] == "calf_raise"
+    assert data["results"][0]["exerciseId"] == "arm_abduction"
     assert data["unwellReports"][0]["details"]["note"] == "dizzy"
     assert data["clinicianNotes"] == [{"body": "Good progress", "createdAt": "2026-11-23T15:00:00+00:00"}]
     assert data["accessHistory"][0]["action"] == "data.exported"

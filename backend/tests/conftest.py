@@ -127,6 +127,20 @@ def client(app):
     return TestClient(app)
 
 
+# A timed hold, for tests only: the registry (exercises/*.json) has no hold exercise, but plans, results
+# and trends still support them. Use it with pytestmark = pytest.mark.usefixtures("hold_exercise").
+BALANCE_HOLD = {"id": "balance_hold", "name": "Balance hold", "bodyArea": "lower", "kind": "hold", "sides": "each",
+                "positions": ["standing_with_support", "standing"], "loads": False,
+                "defaultTarget": {"seconds": 10}, "instructions": "Hold the chair and balance.", "camera": None}
+
+
+@pytest.fixture
+def hold_exercise(monkeypatch):
+    from backend.app import exercises
+
+    monkeypatch.setitem(exercises.EXERCISES, "balance_hold", BALANCE_HOLD)
+
+
 @pytest.fixture
 def patient(db):
     user = User(role="patient", first_name="Ada", cognito_sub="sub-ada", participant_id=new_participant_id())

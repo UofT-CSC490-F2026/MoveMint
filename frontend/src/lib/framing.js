@@ -15,6 +15,8 @@ const HEAD_ABOVE_NOSE = 0.25; // top of the head, in torso lengths above the nos
 const MAX_BODY = 0.9; // of the picture height; taller than this needs a step back, not a tilt
 const MIN_BODY = 0.55; // much smaller than the outline
 const MAX_TILT_DEG = 20; // the pipeline rejects more than 30 (data_pipeline/shared/calibration.py)
+// Hips this near the middle, so the corner cards (FullScreen.jsx) never sit over the person.
+const MIDDLE = [0.35, 0.65];
 
 const seen = (point) => Boolean(point) && (point.visibility ?? 1) >= VISIBLE;
 const problem = (code, message) => ({ ok: false, code, message });
@@ -38,7 +40,10 @@ const TILT_FORWARD = problem("tilt_forward", "Tilt the laptop screen forward a l
 const TILT_BACK = problem("tilt_back", "Tilt the laptop screen back a little");
 const LEVEL = problem("level", "Put the laptop on a level table");
 
-/** One instruction at a time, or ok. Anywhere left to right is fine, as long as the whole body is in view. */
+/**
+ * One instruction at a time, or ok. The whole body must be in view, with the hips near the middle of the
+ * picture: the words and buttons sit in the corners, so someone off to one side would be hidden behind them.
+ */
 export function checkFraming(result) {
   const people = result.landmarks.length;
   if (people === 0) return problem("none", "Step in front of the camera");
@@ -55,6 +60,9 @@ export function checkFraming(result) {
   if (Math.min(...xs) < EDGE) return problem("left", "Take a small step to your left");
   if (Math.max(...xs) > 1 - EDGE) return problem("right", "Take a small step to your right");
   if (feet - head < MIN_BODY) return problem("far", "Come one step closer");
+  const hips = (p[HIPS[0]].x + p[HIPS[1]].x) / 2;
+  if (hips < MIDDLE[0]) return problem("left", "Take a small step to your left, to the middle");
+  if (hips > MIDDLE[1]) return problem("right", "Take a small step to your right, to the middle");
   // They would fit, but the camera points too high or too low.
   if (feet > 1 - EDGE) return TILT_FORWARD;
   if (head < EDGE) return TILT_BACK;

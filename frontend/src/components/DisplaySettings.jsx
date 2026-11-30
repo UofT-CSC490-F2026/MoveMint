@@ -45,7 +45,7 @@ export default function DisplaySettings({ camera = false }) {
   };
 
   return (
-    <section aria-labelledby="display-heading" className="flex flex-col gap-6">
+    <section aria-labelledby="display-heading" className="@container flex flex-col gap-6">
       <div>
         <Heading id="display-heading">
           {camera ? "Text size, colours and exercise screen" : "Text size and colours"}
@@ -56,44 +56,49 @@ export default function DisplaySettings({ camera = false }) {
         </p>
       </div>
 
-      <fieldset>
-        <legend className="text-lead font-bold">Text size</legend>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          {TEXT_SIZES.map((size) => (
-            <Choice
-              key={size}
-              name="text-size"
-              checked={settings.textSize === size}
-              onChange={() => choose({ textSize: size }, `Text size: ${SIZE_LABELS[size]}.`)}
-            >
-              <span aria-hidden="true" className={`block font-bold leading-none ${SIZE_SAMPLE[size]}`}>
-                Aa
-              </span>
-              <span className="block text-lead font-bold">{SIZE_LABELS[size]}</span>
-            </Choice>
-          ))}
-        </div>
-      </fieldset>
+      {/* Text size beside colours when there is room; each sizes its cards to its own width. */}
+      <div className="grid gap-6 @4xl:grid-cols-2 @4xl:gap-10">
+        <fieldset className="@container">
+          <legend className="text-lead font-bold">Text size</legend>
+          {/* Three small cards side by side whenever they fit: sample and name on top, tick underneath. */}
+          <div className="mt-3 grid gap-3 @sm:grid-cols-3">
+            {TEXT_SIZES.map((size) => (
+              <Choice
+                key={size}
+                stacked
+                name="text-size"
+                checked={settings.textSize === size}
+                onChange={() => choose({ textSize: size }, `Text size: ${SIZE_LABELS[size]}.`)}
+              >
+                <span aria-hidden="true" className={`block font-bold leading-none ${SIZE_SAMPLE[size]}`}>
+                  Aa
+                </span>
+                <span className="block text-lead font-bold">{SIZE_LABELS[size]}</span>
+              </Choice>
+            ))}
+          </div>
+        </fieldset>
 
-      <fieldset>
-        <legend className="text-lead font-bold">Colours</legend>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {CONTRASTS.map((value) => (
-            <Choice
-              key={value}
-              name="contrast"
-              checked={contrast === value}
-              onChange={() => choose({ contrast: value }, `${CONTRAST_LABELS[value].label}.`)}
-            >
-              <span className="block text-lead font-bold">{CONTRAST_LABELS[value].label}</span>
-              <span className="block text-body text-ink-soft">{CONTRAST_LABELS[value].detail}</span>
-            </Choice>
-          ))}
-        </div>
-        {!settings.contrast && (
-          <p className="mt-2 text-body text-ink-soft">This follows your computer’s contrast setting until you choose.</p>
-        )}
-      </fieldset>
+        <fieldset className="@container">
+          <legend className="text-lead font-bold">Colours</legend>
+          <div className="mt-3 grid gap-3 @xl:grid-cols-2">
+            {CONTRASTS.map((value) => (
+              <Choice
+                key={value}
+                name="contrast"
+                checked={contrast === value}
+                onChange={() => choose({ contrast: value }, `${CONTRAST_LABELS[value].label}.`)}
+              >
+                <span className="block text-lead font-bold">{CONTRAST_LABELS[value].label}</span>
+                <span className="block text-body text-ink-soft">{CONTRAST_LABELS[value].detail}</span>
+              </Choice>
+            ))}
+          </div>
+          {!settings.contrast && (
+            <p className="mt-2 text-body text-ink-soft">This follows your computer’s contrast setting until you choose.</p>
+          )}
+        </fieldset>
+      </div>
 
       {camera && (
         <fieldset>
@@ -102,7 +107,7 @@ export default function DisplaySettings({ camera = false }) {
             During camera exercises your camera fills the screen. Your count and how to stop are always shown.
           </p>
           <p id="captions-label" className="mt-4 text-body font-bold">Words on screen</p>
-          <div role="radiogroup" aria-labelledby="captions-label" className="mt-2 grid gap-3 sm:grid-cols-2">
+          <div role="radiogroup" aria-labelledby="captions-label" className="mt-2 grid gap-3 @xl:grid-cols-2">
             {["show", "hide"].map((value) => (
               <Choice
                 key={value}
@@ -122,7 +127,7 @@ export default function DisplaySettings({ camera = false }) {
           {canSpeak() && (
             <>
               <p id="sound-label" className="mt-4 text-body font-bold">Sound</p>
-              <div role="radiogroup" aria-labelledby="sound-label" className="mt-2 grid gap-3 sm:grid-cols-2">
+              <div role="radiogroup" aria-labelledby="sound-label" className="mt-2 grid gap-3 @xl:grid-cols-2">
                 {["on", "off"].map((value) => (
                   <Choice
                     key={value}
@@ -152,18 +157,20 @@ export default function DisplaySettings({ camera = false }) {
 }
 
 /** One big choice card around a real radio button (the card is its label). */
-function Choice({ name, checked, onChange, disabled = false, children }) {
+function Choice({ name, checked, onChange, disabled = false, stacked = false, children }) {
   return (
     <label
       className={[
-        "flex min-h-20 items-center gap-4 rounded-control border-4 bg-ground px-5 py-3",
+        "flex min-h-20 items-center gap-4 rounded-control border-4 bg-ground",
+        // Stacked (narrow cards): content over the tick, centred. Wide enough again, it sits in a row.
+        stacked ? "px-5 py-3 @sm:flex-col @sm:gap-3 @sm:px-3 @sm:py-4 @sm:text-center" : "px-5 py-3",
         "has-[input:focus-visible]:outline-4 has-[input:focus-visible]:outline-offset-4 has-[input:focus-visible]:outline-ink",
         disabled ? "cursor-not-allowed border-dashed border-ink-soft" : "cursor-pointer",
         checked ? "border-mint" : disabled ? "" : "border-ink hover:bg-ground-deep",
       ].join(" ")}
     >
       <input type="radio" name={name} className="sr-only" checked={checked} onChange={onChange} disabled={disabled} />
-      <span className="flex-1">{children}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{children}</span>
       <span
         aria-hidden="true"
         className={[
