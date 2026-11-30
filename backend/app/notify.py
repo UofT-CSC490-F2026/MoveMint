@@ -13,7 +13,10 @@ How they're sent is NOTIFY_MODE (config.py):
   aws  email with Amazon SES (from NOTIFY_FROM_EMAIL) and text with Amazon SNS
 NOTIFY_SMS=off (the default) turns every text off, whatever the mode: senders refuse them.
 
-Failed alerts are retried by the "send-alerts" command (migrate.py), for a schedule to run. Messages
+A report waits for its alerts, so that path is kept short: one quick try per alert (2 s to connect, 3 s
+to read, no retries) and no new send after SEND_BUDGET seconds. Whatever wasn't tried stays pending.
+Failed and pending alerts are retried by the "send-alerts" command (migrate.py), for a schedule to run,
+with longer timeouts and retries. Messages
 carry no more health detail than needed: the clinician gets what was reported; the emergency contact
 only that the patient said they feel unwell and the time.
 """
@@ -21,6 +24,7 @@ only that the patient said they feel unwell and the time.
 from datetime import timedelta
 import logging
 import re
+import time
 from zoneinfo import ZoneInfo
 
 from fastapi import Request
@@ -31,6 +35,16 @@ from .models import Alert, Patient, User
 LOGGER = logging.getLogger("movemint.notify")
 MAX_ATTEMPTS = 5
 RETRY_WINDOW = timedelta(hours=24)  # older alerts aren't retried: the moment has passed
+# A report's alerts start sending only within this many seconds, so the patient's request stays well under
+# the app's 15 s limit for a fall report (one quick send can still take 5 s after it).
+SEND_BUDGET = 4.0
+# boto3 client settings. QUICK: someone is waiting on the request. PATIENT: scheduled jobs.
+QUICK = {"connect_timeout": 2, "read_timeout": 3, "retries": {"mode": "standard", "total_max_attempts": 1}}
+PATIENT = {"connect_timeout": 3, "read_timeout": 5, "retries": {"mode": "standard", "total_max_attempts": 3}}
+
+
+def _clock():
+    return time.monotonic()
 
 
 # ------------------------------------------------------------------------------------------------ senders
@@ -76,18 +90,19 @@ class AwsSender(Sender):
 
     mode = "aws"
 
-    def __init__(self, from_email, *, ses=None, sns=None, sms_enabled=False):
+    def __init__(self, from_email, *, ses=None, sns=None, sms_enabled=False, quick=False):
         super().__init__(sms_enabled=sms_enabled)
         if not from_email:
             raise ValueError("NOTIFY_MODE=aws needs NOTIFY_FROM_EMAIL (a verified SES sender)")
         self.from_email = from_email
         self._ses, self._sns = ses, sns
+        self.client_settings = QUICK if quick else PATIENT
 
     def _client(self, name):
         import boto3
         from botocore.config import Config
 
-        return boto3.client(name, config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 2}))
+        return boto3.client(name, config=Config(**self.client_settings))
 
     def send(self, alert):
         self.check(alert)
@@ -110,9 +125,10 @@ class AwsSender(Sender):
         return "sent"
 
 
-def make_sender(settings):
+def make_sender(settings, *, quick=False):
+    """quick: for the API, where someone waits on each send. Scheduled jobs (migrate.py) leave it off."""
     if settings.notify_mode == "aws":
-        return AwsSender(settings.notify_from_email, sms_enabled=settings.notify_sms)
+        return AwsSender(settings.notify_from_email, sms_enabled=settings.notify_sms, quick=quick)
     if settings.notify_mode == "log":
         return LogSender(sms_enabled=settings.notify_sms)
     return OffSender(sms_enabled=settings.notify_sms)
@@ -248,10 +264,15 @@ def queue_unwell_alerts(db, report, user, patient, sms_enabled=False):
     return alerts
 
 
-def deliver(db, alerts, sender, now):
-    """Try to send each pending or failed alert once, and commit. A failure never raises: it's recorded."""
+def deliver(db, alerts, sender, now, budget=None):
+    """Try to send each pending or failed alert once, and commit. A failure never raises: it's recorded.
+    budget: seconds after which no new send starts; the rest keep their status, for send-alerts to retry."""
+    started = _clock()
     for alert in alerts:
         if alert.status not in ("pending", "failed"):
+            continue
+        if budget is not None and _clock() - started >= budget:
+            LOGGER.warning("Alert %s to %s left for send-alerts: out of time", alert.id, alert.recipient)
             continue
         try:
             outcome = sender.send(alert)

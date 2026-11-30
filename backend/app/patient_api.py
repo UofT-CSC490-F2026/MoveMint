@@ -38,7 +38,7 @@ from sqlalchemy import or_, select
 from .audit import record
 from .baselines import current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_current_user, get_db, require_patient
-from .notify import alert_view, contact_reachable, deliver, get_sender, queue_unwell_alerts
+from .notify import SEND_BUDGET, alert_view, contact_reachable, deliver, get_sender, queue_unwell_alerts
 from .models import (DAYS, DEFAULT_TIMEZONE, MAX_SETS, Alert, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
                      User, known_timezone)
 
@@ -500,7 +500,7 @@ def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_d
     record(db, user, "fall.reported" if fall else "unwell.reported", user.id, reportId=report.id)
     alerts = queue_unwell_alerts(db, report, user, patient, sms_enabled=sender.sms_enabled)
     db.commit()
-    deliver(db, alerts, sender, now)
+    deliver(db, alerts, sender, now, budget=SEND_BUDGET)
     return safety_report_response(db, report, user, patient, alerts)
 
 

@@ -152,7 +152,10 @@ schema migration is needed; event type and outcome use the existing JSON details
   patient's note, the emergency contact's details, and to acknowledge it in MoveMint. The contact's
   message only says the patient reported feeling unwell, and when (an email also says why they got it).
 - **How it's sent:** alerts are written to the `alerts` table (an outbox) and sent straight away. A
-  sending failure never fails the report.
+  sending failure never fails the report. The report waits for them, so each gets one quick try (2 s to
+  connect, 3 s to read, no retries) and none starts after 4 seconds (`SEND_BUDGET`); those stay `pending`
+  for `send-alerts`, which retries with longer timeouts. Invites and bulk reminders use the same quick
+  sender; scheduled jobs use the patient one.
 - **`NOTIFY_MODE`:**
   - `off` (default): recorded, nothing sent
   - `log`: written to the log

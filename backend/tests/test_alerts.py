@@ -243,6 +243,36 @@ def test_a_failed_send_never_loses_the_report_and_is_retried(app, patient_client
     assert retry_alerts(db, working, NOW + timedelta(minutes=10)) == 0  # sent ones aren't sent again
 
 
+def test_a_slow_send_leaves_the_rest_for_send_alerts_so_the_report_answers_quickly(app, patient_client, ada, db, clock,
+                                                                                  monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(notify, "_clock", lambda: now[0])
+
+    class SlowSender(FakeSender):
+        def send(self, alert):
+            now[0] += notify.SEND_BUDGET + 1  # this one send used up the whole budget
+            return super().send(alert)
+
+    app.state.sender = SlowSender()
+    consent(patient_client)
+    body = unwell(patient_client).json()
+    assert [(a["to"], a["status"]) for a in body["alerts"]] == [("clinician", "sent"), ("emergency_contact", "pending")]
+    assert [s[1] for s in app.state.sender.sent] == ["lee@clinic.example"]  # the clinician goes first
+    working = FakeSender()
+    assert retry_alerts(db, working, NOW + timedelta(minutes=5)) == 1
+    assert [s[1] for s in working.sent] == ["daniel@example.com"]
+
+
+def test_the_api_tries_once_quickly_and_scheduled_jobs_retry_patiently():
+    settings = Settings.from_env({"NOTIFY_MODE": "aws", "NOTIFY_FROM_EMAIL": "alerts@movemint.example"})
+    quick, patient = notify.make_sender(settings, quick=True), notify.make_sender(settings)
+    assert quick.client_settings == {"connect_timeout": 2, "read_timeout": 3,
+                                     "retries": {"mode": "standard", "total_max_attempts": 1}}
+    assert patient.client_settings["retries"]["total_max_attempts"] == 3
+    worst = quick.client_settings["connect_timeout"] + quick.client_settings["read_timeout"]
+    assert notify.SEND_BUDGET + worst < 15  # the app gives up on a fall report after 15 s
+
+
 def test_retries_stop_after_five_tries_or_a_day(app, patient_client, ada, db, clock):
     app.state.sender = FakeSender(fail=True)
     unwell(patient_client)
