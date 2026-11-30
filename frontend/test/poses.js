@@ -3,9 +3,10 @@ const point = (x, y, z = 0) => ({ x, y, z, visibility: 1, presence: 1 });
 
 /**
  * { landmarks, worldLandmarks } with the knee bent to `knee` degrees, hips at image x `hipX`.
- * size: how big they look, around the picture's middle (walking closer). hand: one hand above the head.
+ * size: how big they look, around the picture's middle (walking closer).
+ * hand: one hand above the head; hands: both hands above the head.
  */
-export function pose({ knee = 170, hipX = 0.5, hipY = 0.5, size = 1, hand = false } = {}) {
+export function pose({ knee = 170, hipX = 0.5, hipY = 0.5, size = 1, hand = false, hands = false } = {}) {
   const image = Array.from({ length: 33 }, () => point(hipX, hipY));
   image[0] = point(hipX, 0.15); // nose
   image[11] = point(hipX - 0.06, 0.25);
@@ -17,7 +18,8 @@ export function pose({ knee = 170, hipX = 0.5, hipY = 0.5, size = 1, hand = fals
   image[27] = point(hipX - 0.04, 0.85);
   image[28] = point(hipX + 0.04, 0.85);
 
-  if (hand) image[16] = point(hipX + 0.05, 0.04);
+  if (hands) image[15] = point(hipX - 0.05, 0.04);
+  if (hand || hands) image[16] = point(hipX + 0.05, 0.04);
   for (const p of image) {
     p.x = hipX + (p.x - hipX) * size;
     p.y = 0.5 + (p.y - 0.5) * size;

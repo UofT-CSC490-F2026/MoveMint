@@ -132,6 +132,20 @@ Side-leg capture, rep segmentation and model routing now use the shared coaching
 API and frontend counter registry. Approved references personalize the heuristic
 and classifier through the same live and saved-session paths as sit-to-stand.
 
+Side-leg **attempt detection** uses a 6-degree excursion from the median standing
+calibration pose. The initial rest window is 4 degrees; an active lift returns
+within half its peak excursion, capped at 8 degrees, so normal consecutive raises
+keep their usual return window. After a counted return, the detector clears the
+old peak and measures the next lift from the returned excursion (or a lower rest
+observed afterward). A fresh 6-degree rise is required: a stationary offset in
+the previous return band cannot repeatedly re-arm the counter. Both the raised
+phase and return must last 200 ms.
+These browser/backend thresholds allow shallow raises to reach
+the `too_low` check; they do not set the acceptable exercise range. A single
+tracking spike cannot create an attempt. Brief missing/low-confidence frames
+interrupt holds but preserve an active lift; more than 250 ms without usable
+tracking discards it. Arms retain their separate 12-degree/8-degree thresholds.
+
 ### Arm abduction
 
 `form_heuristics/shoulder_abduction.py` is registered as `shoulder_abduction`,

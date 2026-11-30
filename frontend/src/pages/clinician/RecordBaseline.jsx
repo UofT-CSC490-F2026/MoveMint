@@ -243,6 +243,7 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
   const { summary } = upload;
   const check = summary.baselineCheck;
   const reps = summary.reps ?? [];
+  const calibrationFailed = summary.calibration?.calibration_status && summary.calibration.calibration_status !== "ok";
 
   async function approve() {
     setSaving(true);
@@ -269,7 +270,14 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
           {check.ok ? <CheckIcon className="size-6 shrink-0 text-mint" /> : <AlertIcon className="size-6 shrink-0" />}
           {check.usableReps} usable of {check.needed} needed
         </p>
-        {!check.ok && (
+        {!check.ok && calibrationFailed && (
+          <p className="mt-1" role="alert">
+            The standing camera check failed{summary.calibration.calibration_status === "not_still"
+              ? " because the tracked joint positions were not stable enough" : ""}.
+            These reps cannot be used as a baseline. Record again and hold still during the initial standing check.
+          </p>
+        )}
+        {!check.ok && !calibrationFailed && (
           <p className="mt-1">
             A baseline needs {check.needed} reps the system could measure. Record again, and make sure {firstName}’s whole
             body stays in view.
@@ -297,7 +305,7 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
                 <td className="tabular px-3 py-2">{measure(rep.knee_rom_deg, (v) => `${Math.round(v)}°`)}</td>
                 <td className="tabular px-3 py-2">{measure(rep.trunk_lean_max_deg, (v) => `${Math.round(v)}°`)}</td>
                 <td className="px-3 py-2">
-                  {rep.is_usable ? "Yes" : `No: ${EXCLUSIONS[rep.exclusion_reason] ?? rep.exclusion_reason ?? "not measurable"}`}
+                  {calibrationFailed ? "No: standing camera check failed" : rep.is_usable ? "Yes" : `No: ${EXCLUSIONS[rep.exclusion_reason] ?? rep.exclusion_reason ?? "not measurable"}`}
                 </td>
               </tr>
             ))}

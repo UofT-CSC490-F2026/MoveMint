@@ -28,7 +28,7 @@ export function repCue(count, total) {
 // Camera sessions
 export const GET_READY = `Get ready. Stand tall beside your chair. ${COUNT_IN_S}`;
 export const CALIBRATE = "Stand still for a moment";
-export const BEGIN = "Good. Now begin. To stop, raise one hand above your head.";
+export const BEGIN = "Good. Now begin. To stop, raise both hands above your head.";
 export const LOST = "I can't see you. Step back into view.";
 export const FOUND = "I can see you again.";
 export const liveRepLine = (reps, total) => (reps >= total ? `${reps}. That's all ${total}. Well done!` : String(reps));

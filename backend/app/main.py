@@ -409,7 +409,10 @@ def create_app(settings=None, processor=None, engine=None):
         exercise_id = payload.get("exercise_id") if payload else None
         if isinstance(exercise_id, str) and exercise_id not in CAMERA_EXERCISES:
             raise ApiError(HTTPStatus.BAD_REQUEST, "The camera can't record this exercise yet.", "no_camera_counter")
-        status, response = await process_and_save(db, body, purpose="baseline", recorded_by=clinician.id)
+        # A candidate is checked on its own: it must not rebuild or borrow from
+        # historical recordings, including rejected and unrelated exercises.
+        status, response = await process_and_save(db, body, purpose="baseline", recorded_by=clinician.id,
+                                                 context={"history_sessions": [], "reference_sessions": []})
         if status == HTTPStatus.OK:
             await run_in_threadpool(record, db, clinician, "baseline.recorded", user.id, True,
                                     sessionId=response["session_id"], exerciseId=exercise_id)

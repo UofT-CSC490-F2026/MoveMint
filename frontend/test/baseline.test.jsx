@@ -80,6 +80,24 @@ describe("first session in clinic", () => {
 describe("recording a baseline", () => {
   const path = `/clinician/patients/${RUTH}/baseline/sit_to_stand`;
 
+  it("explains a failed standing check and does not label the rejected baseline reps usable", async () => {
+    const api = await import("../src/api/index.js");
+    vi.spyOn(api, "uploadBaselineSession").mockResolvedValueOnce({
+      session_id: "unstable", calibration: { calibration_status: "not_still" },
+      baselineCheck: { usableReps: 0, needed: 3, ok: false },
+      reps: Array.from({ length: 3 }, (_, rep_index) => ({ rep_index, is_usable: true })),
+    });
+    const user = userEvent.setup();
+    await start(path);
+    await user.click(await screen.findByRole("button", { name: "Start camera" }, T));
+    await user.click(await screen.findByRole("button", { name: "Camera ready" }));
+    await user.click(await screen.findByRole("button", { name: "Finish with 3" }));
+    await h1("Not enough usable reps");
+    expect(screen.getByRole("alert")).toHaveTextContent("tracked joint positions were not stable enough");
+    expect(screen.getAllByText("No: standing camera check failed")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "Use as baseline" })).not.toBeInTheDocument();
+  });
+
   it("records 3 good reps, shows each rep, and approving unlocks the exercise", async () => {
     const user = userEvent.setup();
     await start(path);

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import CameraSetup from "../src/components/session/CameraSetup.jsx";
 import { bodyOutline, outlineCentre } from "../src/lib/bodyOutline.js";
 import { cameraTilt, checkFraming } from "../src/lib/framing.js";
-import { HAND_HOLD_MS, createHandStop, handRaised } from "../src/lib/handStop.js";
+import { HAND_HOLD_MS, createHandStop, handRaised, bothHandsRaised } from "../src/lib/handStop.js";
 import { nobody, pose } from "./poses.js";
 
 /** The test pose moved and scaled in the picture: nose and ankle heights are chosen, hips at image x. */
@@ -94,6 +94,22 @@ describe("raised hand", () => {
     expect(hold(() => true)).toBeGreaterThanOrEqual(HAND_HOLD_MS);
     expect(hold((t) => t < 500 || t > 650)).toBeLessThan(HAND_HOLD_MS + 100);
     expect(hold((t) => t % 1000 < 500)).toBeNull();
+  });
+
+  it("requires both visible wrists above the head to stop", () => {
+    expect(bothHandsRaised(pose({ hands: true }).landmarks[0])).toBe(true);
+    expect(bothHandsRaised(pose().landmarks[0])).toBe(false);
+    expect(bothHandsRaised(null)).toBe(false);
+    for (const wrist of [15, 16]) {
+      const points = pose({ hands: true }).landmarks[0];
+      points[wrist].y = 0.5;
+      expect(bothHandsRaised(points)).toBe(false);
+      points[wrist].y = 0.14; // Near the nose is not above the head.
+      expect(bothHandsRaised(points)).toBe(false);
+      points[wrist].y = 0.04;
+      points[wrist].visibility = 0.1;
+      expect(bothHandsRaised(points)).toBe(false);
+    }
   });
 });
 

@@ -4,19 +4,20 @@ from math import cos, pi, sin
 import numpy as np
 
 
-def abduction_payload(exercise="arm_abduction", *, reps=3, side="right", session="abduction", bad=False):
+def abduction_payload(exercise="arm_abduction", *, reps=3, side="right", session="abduction", bad=False, peak=None, rest_frames=14):
     arm = exercise in ("arm_abduction", "shoulder_abduction")
+    peak = (90 if arm else 35) if peak is None else peak
     frames, t = [], 0
     weights = [0.] * 60
     for _ in range(reps):
-        weights += [0.] * 14 + [sin(pi * i / 40) for i in range(41)] + [0.] * 14
+        weights += [0.] * rest_frames + [sin(pi * i / 40) for i in range(41)] + [0.] * rest_frames
     for w in weights:
         p = np.zeros((33, 3))
         p[0] = (0, -.7, 0)
         p[11], p[12], p[23], p[24] = (-.18, -.5, 0), (.18, -.5, 0), (-.1, 0, 0), (.1, 0, 0)
         for limb, sign, shoulder, elbow, wrist, hip, knee, ankle in (
                 ("left", -1, 11, 13, 15, 23, 25, 27), ("right", 1, 12, 14, 16, 24, 26, 28)):
-            lift = (90 if arm else 35) * pi / 180 * w if limb == side else 0
+            lift = peak * pi / 180 * w if limb == side else 0
             upper = np.array((sign * sin(lift), cos(lift), 0.))
             p[elbow] = p[shoulder] + .3 * (upper if arm else np.array((0., 1., 0.)))
             forearm = upper.copy() if arm else np.array((0., 1., 0.))
@@ -28,7 +29,13 @@ def abduction_payload(exercise="arm_abduction", *, reps=3, side="right", session
             p[wrist] = p[elbow] + .25 * forearm
             leg = upper if not arm else np.array((0., 1., 0.))
             p[knee] = p[hip] + .4 * leg
-            p[ankle] = p[knee] + .4 * leg
+            shank = leg
+            if not arm and bad and limb == side:
+                axis = np.array((leg[1], -leg[0], 0.))
+                axis /= np.linalg.norm(axis)
+                bend = 50 * pi / 180 * w
+                shank = leg * cos(bend) + np.cross(axis, leg) * sin(bend)
+            p[ankle] = p[knee] + .4 * shank
         image = [[.5 + .35 * x, .43 + .5 * y, .1 * z, .99, .99] for x, y, z in p]
         frames.append({"t_ms": t, "n_poses": 1, "world": [list(v) + [.99, .99] for v in p], "image": image})
         t += 50

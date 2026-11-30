@@ -21,7 +21,7 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
 
 /**
  * The camera exercise: a 5 s count-in, a 3 s standing calibration (the start of the recording), then
- * live counting. Hands-free: everything is shown large and spoken, and a hand held above the head stops
+ * live counting. Hands-free: everything is shown large and spoken, and both hands held above the head stop
  * it as well as the Stop button. Pause, Stop and "I feel unwell" are always there. onFinish gets the same result shape as tap-to-count (mode "live"), plus
  * `recording` = { payload, liveReps, summary }: payload is the landmark upload (null if calibration never
  * finished); summary is each rep and message as plain data (see liveSession.js summary()).
@@ -29,7 +29,7 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * onBack (optional): back to the step before; offered only during the count-in, before anything is recorded.
  * The screen is the full-screen camera view (FullScreen.jsx): the count bottom left, the words top left (they
  * can be hidden in Settings, except safety words), Pause, "I feel unwell" and Help top right, and how to stop
- * hands-free bottom right. Stop is on the Pause screen, and raising a hand stops too.
+ * hands-free bottom right. Stop is on the Pause screen, and raising both hands stops too.
  */
 export default function LiveSession({ exercise, target, side = null, stepLabel, camera, onFinish, onUnwell, onManual, onBack, leaveLabel, coaching = false }) {
   const requireAssessment = coaching && Boolean(exercise.camera) && import.meta.env.VITE_USE_MOCKS === "false";
@@ -386,9 +386,9 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
 }
 
 // Words that show even when words on screen are hidden: without them, someone with the sound off
-// wouldn't know why counting stopped, that a raised hand is about to stop the exercise, or that they have
+// wouldn't know why counting stopped, that raised hands are about to stop the exercise, or that they have
 // drifted off to one side (behind the corner cards).
-const SAFETY = ["I can’t see you", "Keep your hand up", "Go back to your spot", "Count paused", "Checking your movement", "Step back to the middle"];
+const SAFETY = ["I can’t see you", "Keep both hands up", "Go back to your spot", "Count paused", "Checking your movement", "Step back to the middle"];
 
 /** After a counted one the message is just the number, which the count already shows: say something kind instead. */
 function captionText(message, total) {

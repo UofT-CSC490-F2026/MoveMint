@@ -70,9 +70,9 @@ export function StopSign({ onCameraOff }) {
   return (
     <Corner at="bottom-right" className="flex flex-col gap-2">
       <p className="flex items-center gap-3 text-[clamp(1.75rem,5.5vh,3.25rem)] font-bold leading-none">
-        <RaiseHandIcon className="size-[clamp(3rem,9vh,5.5rem)] shrink-0" />
-        <span aria-hidden="true">Raise a hand to stop</span>
-        <span className="sr-only">To stop, raise one hand above your head.</span>
+        <RaiseHandIcon both className="size-[clamp(3rem,9vh,5.5rem)] shrink-0" />
+        <span aria-hidden="true">Raise both hands to stop</span>
+        <span className="sr-only">To stop, raise both hands above your head.</span>
       </p>
       <CameraOn />
       {onCameraOff && (

@@ -31,6 +31,22 @@ function rep(session, from, ms = 400) {
 }
 
 describe("calibration", () => {
+  it("retries unstable world-depth tracking before starting, even when the image stays still", () => {
+    const session = createLiveSession({ exerciseId: "side_leg_raise", target: 3 });
+    session.startCalibration();
+    const unstable = run(session, { from: 0, ms: CALIBRATION_MS + 1, make: (t) => {
+      const result = pose({ knee: 180 });
+      for (const j of [11, 12, 27, 28]) result.worldLandmarks[0][j].z = Math.floor(t / FRAME) % 2 ? .08 : -.08;
+      return result;
+    } });
+    expect(unstable.events).toContain("recalibrate");
+    expect(session.view.phase).toBe("calibrating");
+    expect(session.view.message).toBe("Hold still while the camera settles");
+    expect(session.frameCount).toBe(0);
+    const stable = run(session, { from: unstable.t, ms: 3100, make: () => pose({ knee: 180 }) });
+    expect(stable.events).toContain("calibrated");
+    expect(session.view.phase).toBe("exercising");
+  });
   it("completes after 3 s standing still, then counting starts", () => {
     const session = createLiveSession({ exerciseId: "sit_to_stand", target: 3 });
     session.startCalibration();
@@ -288,37 +304,47 @@ describe("walking", () => {
   });
 });
 
-describe("raised hand", () => {
-  it("held above the head, stops the session and leaves the hand out of the recording", () => {
+describe("raised hands", () => {
+  it("both held above the head stop the session and leave the gesture out of the recording", () => {
     const { session, t } = calibrated();
     const one = rep(session, t);
     const before = session.frameCount;
-    const up = run(session, { from: one.t, ms: 2000, make: () => pose({ hand: true }) });
+    const up = run(session, { from: one.t, ms: 2000, make: () => pose({ hands: true }) });
     expect(up.events).toEqual(["hand"]);
     expect(up.view).toMatchObject({ phase: "done", handStopped: true, reps: 1 });
     expect(session.frameCount).toBe(before);
     expect(session.payload({ videoWidth: 1, videoHeight: 1 }, "CPU").client.live_rep_estimate).toBe(1);
   });
 
-  it("lowered again, it carries on; and it does nothing during calibration", () => {
+  it("lowering either hand carries on; and it does nothing during calibration", () => {
     const { session, t } = calibrated();
-    const up = run(session, { from: t, ms: 800, make: () => pose({ hand: true }) });
-    expect(up.view).toMatchObject({ phase: "exercising", message: "Keep your hand up to stop" });
-    const down = run(session, { from: up.t, ms: 600, make: () => pose() });
+    const up = run(session, { from: t, ms: 800, make: () => pose({ hands: true }) });
+    expect(up.view).toMatchObject({ phase: "exercising", message: "Keep both hands up to stop" });
+    const down = run(session, { from: up.t, ms: 600, make: () => pose({ hand: true }) });
     expect(down.events).toEqual(["handdown"]);
     expect(rep(session, down.t).view.reps).toBe(1);
 
     const other = createLiveSession({ exerciseId: "sit_to_stand", target: 3 });
     other.startCalibration();
-    expect(run(other, { from: 0, ms: 2500, make: () => pose({ hand: true }) }).view.phase).toBe("calibrating");
+    expect(run(other, { from: 0, ms: 2500, make: () => pose({ hands: true }) }).view.phase).toBe("calibrating");
   });
 
   it("starts again after a pause", () => {
     const { session, t } = calibrated();
-    const up = run(session, { from: t, ms: 1000, make: () => pose({ hand: true }) });
+    const up = run(session, { from: t, ms: 1000, make: () => pose({ hands: true }) });
     session.pause();
     session.resume();
-    expect(run(session, { from: up.t, ms: 1000, make: () => pose({ hand: true }) }).view.phase).toBe("exercising");
+    expect(run(session, { from: up.t, ms: 1000, make: () => pose({ hands: true }) }).view.phase).toBe("exercising");
+  });
+
+  it("one raised hand does not start the stop timer or interrupt counting", () => {
+    const { session, t } = calibrated();
+    const up = run(session, { from: t, ms: 2500, make: () => pose({ hand: true }) });
+    expect(up.events).not.toContain("hand");
+    expect(up.view).toMatchObject({ phase: "exercising", handStopped: false });
+    expect(rep(session, up.t).view.reps).toBe(1);
+    const both = run(session, { from: up.t + 1000, ms: 800, make: () => pose({ hands: true }) });
+    expect(both.view.phase).toBe("exercising");
   });
 });
 
