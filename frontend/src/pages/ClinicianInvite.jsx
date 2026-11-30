@@ -188,8 +188,8 @@ function SignInStep({ onSignedIn }) {
 
   async function confirm(event) {
     event.preventDefault();
-    if (!/^\d{6}$/.test(code.trim())) {
-      setErrors({ code: "Type the 6 numbers from the email, with no spaces." });
+    if (!/^\d{6,8}$/.test(code.trim())) {
+      setErrors({ code: "Type the numbers from the email, with no spaces." });
       return codeRef.current?.focus();
     }
     setBusy(true);
@@ -213,7 +213,7 @@ function SignInStep({ onSignedIn }) {
       <Page title="Check your email" step={2}>
         <form onSubmit={confirm} noValidate className="flex flex-col gap-6">
           <p className="text-lead text-ink-soft [text-wrap:pretty]">
-            We sent a code with 6 numbers to <strong className="text-ink">{email}</strong>. Type it here.
+            We sent a code to <strong className="text-ink">{email}</strong>. Type it here.
           </p>
           <TextField ref={codeRef} label="Code from the email" inputMode="numeric" autoComplete="one-time-code"
             value={code} onChange={(e) => setCode(e.target.value)} error={errors.code} />
@@ -232,7 +232,7 @@ function SignInStep({ onSignedIn }) {
         <p className="text-lead text-ink-soft [text-wrap:pretty]">
           {devMode
             ? "Continue with the dev sign-in to see the invitation for it."
-            : "Type the email address the invitation was sent to. We will email you a code with 6 numbers. If you don’t have a MoveMint account yet, this makes one. There is no password."}
+            : "Type the email address the invitation was sent to. We will email you a code. If you don’t have a MoveMint account yet, this makes one. There is no password."}
         </p>
         {!devMode && (
           <TextField ref={emailRef} label="Work email" type="email" inputMode="email" autoComplete="username"

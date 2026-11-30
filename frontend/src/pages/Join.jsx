@@ -578,7 +578,7 @@ const STEP_CONTENT = {
   }),
   email: ({ values, set, errors, inputRef }) => ({
     title: "What is your email?",
-    intro: "You will use it to sign in. There is no password: each time, we email you a code with 6 numbers.",
+    intro: "You will use it to sign in. There is no password: each time, we email you a code with 8 numbers.",
     action: "Email me a code",
     field: (
       <TextField

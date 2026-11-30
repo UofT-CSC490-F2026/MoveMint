@@ -75,7 +75,7 @@ const mockProvider = {
   async confirmSignInCode(pending, code) {
     await wait(300);
     const account = loadMockAccounts().accounts[pending.email];
-    if (!pending.session || !account || !/^\d{6}$/.test(code.trim())) throw fail("wrong_code"); // mock: any 6 digits
+    if (!pending.session || !account || !/^\d{6,8}$/.test(code.trim())) throw fail("wrong_code"); // mock: any 6 digits
     saveTokens({ accessToken: mockToken(account.sub), email: pending.email });
   },
   canChangeEmail: true,
