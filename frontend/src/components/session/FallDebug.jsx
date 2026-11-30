@@ -94,6 +94,8 @@ export default function FallDebug({ log }) {
           <Row label="held ms" value={fmt(f.heldMs, 0)} limit={`≥ ${L.holdMs}`} />
           <Row label="upright ref" value={f.upright === undefined ? "–" : f.upright ? "yes" : "no"} limit="fast drop" pass={f.upright} />
           <Row label="upright ago" value={fmt(f.uprightAgoMs, 0)} limit={`≤ ${L.uprightRecentMs} ms`} pass={Number.isFinite(f.uprightAgoMs) ? f.uprightAgoMs <= L.uprightRecentMs : undefined} />
+          <Row label="torso/stand" value={fmt(f.torsoRatio)} limit={`< ${L.shortRatio} counts if tilt > ${L.shortTilt}`}
+            pass={Number.isFinite(f.torsoRatio) ? f.torsoRatio < L.shortRatio : undefined} />
           <Row label="below stand" value={fmt(f.lyingDrop)} limit={`> ${L.lyingDrop} torso`} pass={Number.isFinite(f.lyingDrop) ? f.lyingDrop > L.lyingDrop : undefined} />
           <Row label="lying ms" value={fmt(f.lyingMs, 0)} limit={`≥ ${L.lyingHoldMs}`} />
           <Row label="frame gap" value={fmt(f.frameGapMs, 0)} limit={`≤ ${L.staleMs} ms`} pass={Number.isFinite(f.frameGapMs) ? f.frameGapMs <= L.staleMs : undefined} />

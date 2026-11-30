@@ -12,13 +12,13 @@ function fallen() {
   for (const i of [11, 12]) { result.landmarks[0][i].x += 0.2; result.landmarks[0][i].y = 0.78; }
   return result;
 }
-// Hips at hipY, torso 0.25 long (as in pose()), leaning `deg` from upright in the 16:9 picture.
-function tilted(deg, hipY = 0.5) {
+// Hips at hipY, torso `len` long (0.25 as in pose()), leaning `deg` from upright in the 16:9 picture.
+function tilted(deg, hipY = 0.5, len = 0.25) {
   const result = pose({ hipY });
   const rad = (deg * Math.PI) / 180;
   for (const [i, side] of [[11, -0.06], [12, 0.06]]) {
-    result.landmarks[0][i].x = 0.5 + side + (0.25 * Math.sin(rad)) / (16 / 9);
-    result.landmarks[0][i].y = hipY - 0.25 * Math.cos(rad);
+    result.landmarks[0][i].x = 0.5 + side + (len * Math.sin(rad)) / (16 / 9);
+    result.landmarks[0][i].y = hipY - len * Math.cos(rad);
   }
   return result;
 }
@@ -112,9 +112,27 @@ describe("fall detection through tracking flicker and slow falls", () => {
   it("forgets standing after the standing window, then needs upright again", () => {
     const d = createFallDetector();
     feed(d, 0, 500, () => pose());
-    feed(d, 550, 11000, () => tilted(0, 0.85)); // kneeling for ten seconds: standing is forgotten
-    expect(feed(d, 11050, 14000, () => tilted(77, 0.8))).toEqual([]);
+    feed(d, 550, 16000, () => tilted(0, 0.85)); // kneeling for over 15 s: standing is forgotten
+    expect(feed(d, 16050, 19000, () => tilted(77, 0.8))).toEqual([]);
     expect(d.inspect().reason).toBe("drop_too_small");
+  });
+  it("catches lying partly toward the camera: lower tilt, shorter torso, slow get-down, tracking flicker", () => {
+    // Your second mat test: about 7 s from standing to the floor, then lying at 44-62° with the torso
+    // looking about half its standing length, and nobody seen every few frames.
+    const d = createFallDetector();
+    feed(d, 0, 500, () => pose());
+    feed(d, 550, 7500, (t) => tilted(20 + ((t - 550) / 7000) * 25, 0.5 + ((t - 550) / 7000) * 0.3, 0.2));
+    const wobble = (t) => ((t / 50) % 6 === 5 ? nobody() : tilted([44, 52, 58, 62, 50][(t / 50) % 5], 0.8, 0.12));
+    const events = feed(d, 7550, 11000, wobble);
+    expect(events).toHaveLength(1);
+    expect(events[0].trigger).toBe("lying_after_upright");
+  });
+  it("does not treat a forward lean (short, not tilted) or sideways lean (tilted, full length) in the chair as lying", () => {
+    for (const lean of [() => tilted(15, 0.75, 0.15), () => tilted(50, 0.75, 0.25)]) {
+      const d = createFallDetector();
+      feed(d, 0, 500, () => pose());
+      expect(feed(d, 550, 6000, lean)).toEqual([]);
+    }
   });
   it("does not flag leaning over without the hips going lower, or lying long after last being upright", () => {
     const lean = createFallDetector();
@@ -123,8 +141,8 @@ describe("fall detection through tracking flicker and slow falls", () => {
     expect(lean.inspect().reason).toBe("drop_too_small");
     const late = createFallDetector();
     feed(late, 0, 500, () => pose());
-    feed(late, 550, 6000, () => tilted(50, 0.7));
-    expect(feed(late, 6050, 10000, () => tilted(85, 0.8))).toEqual([]);
+    feed(late, 550, 11000, () => tilted(50, 0.7));
+    expect(feed(late, 11050, 15000, () => tilted(85, 0.8))).toEqual([]);
     expect(late.inspect().reason).toBe("no_upright_frame");
   });
 });
