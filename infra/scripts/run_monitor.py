@@ -51,18 +51,24 @@ def wait_until_accepted(clients, storage, runs, *, on_accepted, on_status=None, 
     """Poll until every run has an accepted SUCCESS.json of its dataset.
 
     runs maps run_id to (dataset, execution ARN or None for a run already accepted).
-    on_accepted(run_id, record) is called once per run, on_status(run_id, execution) on every poll.
+    on_accepted(run_id, record) is called once per run; on_status(run_id, execution) on every poll
+    of a run that is not accepted yet. Accepted runs are never described.
     Raises if an execution stops (or succeeds) without an accepted SUCCESS.json.
     """
     pending, rounds = dict(runs), 0
     while pending:
         for run_id, (dataset, arn) in list(pending.items()):
-            # Describe before checking acceptance: a run accepted just after a SUCCEEDED describe is not
-            # mistaken for one that succeeded without SUCCESS.json.
-            execution = clients.call(lambda s3, sfn: sfn.describe_execution(executionArn=arn)) if arn else None
+            # An accepted run is never described: its saved execution may have left Step Functions'
+            # history, or be an earlier FAILED attempt, and neither should touch an accepted run.
             found = clients.call(lambda s3, sfn: accepted_dataset(s3, storage, run_id))
-            if execution is not None and on_status:
-                on_status(run_id, execution)
+            execution = None
+            if found is None and arn:
+                execution = clients.call(lambda s3, sfn: sfn.describe_execution(executionArn=arn))
+                # Check again after describing: a run accepted just after a SUCCEEDED describe is not
+                # mistaken for one that succeeded without SUCCESS.json.
+                found = clients.call(lambda s3, sfn: accepted_dataset(s3, storage, run_id))
+                if found is None and on_status:
+                    on_status(run_id, execution)
             if found == dataset:
                 record = clients.call(lambda s3, sfn: get_json(s3, storage.cleaned_bucket, f"runs/{run_id}/SUCCESS.json")[0])
                 on_accepted(run_id, record)

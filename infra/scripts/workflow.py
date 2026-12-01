@@ -28,6 +28,7 @@ from data_pipeline.youtube import load_manifest
 from data_pipeline.youtube_pose import DEFAULT_MANIFEST, DEFAULT_MODEL, validate_local_inputs
 from .s3_runtime import command_json, environment_storage
 from data_pipeline.shared.exercise_sources import EXERCISE_SOURCES
+from infra.worker.exercise_routes import ROUTES
 
 
 CLINICAL_DIRECTORY = PROJECT_ROOT / "data/sample-raw-data/UI-PRMD/Segmented"
@@ -234,7 +235,7 @@ def check_baseline_option(parser, args):
 
 def add_recipe_options(parser):
     """Training options; defaults come from form_analysis.training.DEFAULT_RECIPE (the app's model)."""
-    parser.add_argument("--exercise", help="Training: exercise to train (default sit_to_stand; shoulder_abduction "
+    parser.add_argument("--exercise", choices=tuple(ROUTES), help="Training: exercise to train (default sit_to_stand; shoulder_abduction "
                                            "trains the per-exercise model on an exercise_gold --gold-run). "
                                            "The run chain is sit_to_stand only; use infra.scripts.exercise_run --train")
     parser.add_argument("--train-sources", nargs="+", metavar="DATASET",
