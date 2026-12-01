@@ -27,6 +27,9 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import Field, field_validator, model_validator
 from sqlalchemy import func, select
 
+from .core import clock
+from .core.clock import as_utc
+from .core.schemas import CamelModel
 from .access import access_for, main_clinician_id, patient_for, visible_patients
 from .audit import record
 from .baselines import baselines_overview, current_baselines
@@ -36,9 +39,7 @@ from .exercises import EXERCISES, target_key
 from .models import (DAYS, MAX_REST_SECONDS, MAX_SETS, Alert, CareTeamMember, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, Session, UnwellReport,
                      User)
 from .notify import alert_view
-from . import patient_api
-from .patient_api import (EXERCISE_ID, CamelModel, Target, active_items, as_utc, contact_view, prescription_view,
-                          progress_view, result_view, shared_since)
+from .patient_api import (EXERCISE_ID, Target, active_items, contact_view, prescription_view, progress_view, result_view, shared_since)
 
 router = APIRouter(prefix="/api")
 
@@ -210,7 +211,7 @@ def plan_item_view(item):
 
 @router.get("/patients")
 def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
-    now = patient_api.utcnow()
+    now = clock.utcnow()
     visible = visible_patients(db, clinician)
     rows = db.execute(select(User, Patient).join(Patient, Patient.user_id == User.id)
                       .where(User.id.in_(visible))).all() if visible else []
@@ -268,7 +269,7 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
 def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365),
                        clinician=Depends(require_clinician), db=Depends(get_db)):
     user, patient = patient_for(db, clinician, patient_id, "view")
-    now = patient_api.utcnow()
+    now = clock.utcnow()
     today = now.astimezone(ZoneInfo(patient.timezone)).date()
     current = active_items(db, user.id, today)
     upcoming = list(db.scalars(select(PlanItem).where(PlanItem.patient_id == user.id, PlanItem.start_date > today)
@@ -401,7 +402,7 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
     they hadn't started yet.
     """
     user, patient = patient_for(db, clinician, patient_id, "edit")
-    today = patient_api.utcnow().astimezone(ZoneInfo(patient.timezone)).date()
+    today = clock.utcnow().astimezone(ZoneInfo(patient.timezone)).date()
     start = body.start_date or today
     if start < today:
         raise ApiError(HTTPStatus.BAD_REQUEST, "A plan can start today or later, not in the past.", "past_start")
@@ -440,7 +441,7 @@ def set_plan(patient_id: uuid.UUID, body: PlanIn, clinician=Depends(require_clin
         else:
             db.delete(item)  # never started: nothing to keep (results, if any, keep their data)
     # The history entry goes in the same commit as the change, so the two can't disagree.
-    db.add(PlanChange(patient_id=user.id, author_id=clinician.id, start_date=start, created_at=patient_api.utcnow(),
+    db.add(PlanChange(patient_id=user.id, author_id=clinician.id, start_date=start, created_at=clock.utcnow(),
                       items=[item.model_dump(by_alias=True, exclude_none=True) for item in body.items]))
     record(db, clinician, "plan.changed", user.id, startDate=start.isoformat(), exercises=len(body.items))
     db.commit()
@@ -457,7 +458,7 @@ def acknowledge_unwell(patient_id: uuid.UUID, report_id: int, clinician=Depends(
     if report is None or report.patient_id != user.id:
         raise ApiError(HTTPStatus.NOT_FOUND, "No such report.", "not_found")
     if report.acknowledged_at is None:
-        report.acknowledged_at = patient_api.utcnow()
+        report.acknowledged_at = clock.utcnow()
         report.acknowledged_by = clinician.id
         record(db, clinician, "unwell.acknowledged", user.id, reportId=report.id)
         db.commit()
@@ -487,7 +488,7 @@ def list_notes(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=D
 @router.post("/patients/{patient_id}/notes", status_code=HTTPStatus.CREATED)
 def add_note(patient_id: uuid.UUID, body: NoteIn, clinician=Depends(require_clinician), db=Depends(get_db)):
     user, _ = patient_for(db, clinician, patient_id, "note")
-    note = ClinicianNote(patient_id=user.id, author_id=clinician.id, body=body.body, created_at=patient_api.utcnow())
+    note = ClinicianNote(patient_id=user.id, author_id=clinician.id, body=body.body, created_at=clock.utcnow())
     db.add(note)
     db.flush()
     record(db, clinician, "note.added", user.id, noteId=note.id)

@@ -9,7 +9,8 @@ import pytest
 from sqlalchemy import select
 
 from data_pipeline.tests.frontend_fixtures import session_payload
-from backend.app import main, models, patient_api
+from backend.app import models, sessions_api
+from backend.app.core import clock as app_clock
 
 from .conftest import introduce, assign
 
@@ -24,7 +25,7 @@ SUMMARY = {"version": 1, "recordingId": "rec-1", "calibrationMs": 3000, "liveRep
 @pytest.fixture
 def clock(monkeypatch):
     state = {"now": NOW}
-    monkeypatch.setattr(patient_api, "utcnow", lambda: state["now"])
+    monkeypatch.setattr(app_clock, "utcnow", lambda: state["now"])
     return state
 
 
@@ -135,7 +136,7 @@ def test_gzipped_uploads(patient_client, patient, db, monkeypatch):
                               headers={"Content-Type": "application/json", "Content-Encoding": "gzip"})
     assert bad.status_code == 400 and bad.json()["code"] == "bad_gzip"
     # Small when compressed, too big once unpacked.
-    monkeypatch.setattr(main, "MAX_BODY_BYTES", 5000)
+    monkeypatch.setattr(sessions_api, "MAX_BODY_BYTES", 5000)
     bomb = patient_client.post("/api/sessions", content=gzip.compress(b" " * 100_000),
                                headers={"Content-Type": "application/json", "Content-Encoding": "gzip"})
     assert bomb.status_code == 413

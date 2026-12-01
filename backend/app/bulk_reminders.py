@@ -26,13 +26,14 @@ from fastapi import APIRouter, Depends
 from pydantic import Field
 from sqlalchemy import select
 
-from . import patient_api
+from .core import clock
+from .core.schemas import CamelModel
 from .audit import record
 from .access import visible_patients
 from .deps import get_db, require_clinician
 from .models import Patient, User
 from .notify import SendError, get_sender
-from .patient_api import CamelModel, today_view
+from .patient_api import today_view
 from .reminders import Reminder, reminder_message
 
 LOGGER = logging.getLogger("movemint.bulk_reminders")
@@ -98,7 +99,7 @@ def by_reason(entries):
 
 @router.post("/reminders/bulk/preview")
 def preview(body: BulkIn, clinician=Depends(require_clinician), db=Depends(get_db), sender=Depends(get_sender)):
-    now = patient_api.utcnow()
+    now = clock.utcnow()
     will_send, skipped = [], []
     for patient_id, user, patient, reason, message in assess(db, clinician, body.patient_ids, now, sender.sms_enabled):
         if reason:
@@ -112,7 +113,7 @@ def preview(body: BulkIn, clinician=Depends(require_clinician), db=Depends(get_d
 
 @router.post("/reminders/bulk")
 def send(body: BulkIn, clinician=Depends(require_clinician), db=Depends(get_db), sender=Depends(get_sender)):
-    now = patient_api.utcnow()
+    now = clock.utcnow()
     results, skipped = [], []
     for patient_id, user, patient, reason, message in list(assess(db, clinician, body.patient_ids, now, sender.sms_enabled)):
         if reason:

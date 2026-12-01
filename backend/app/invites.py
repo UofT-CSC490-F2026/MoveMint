@@ -30,8 +30,9 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
 
-from .accounts import (DEFAULT_DAYS_VALID, EMAIL, aware, code_status, code_view, forget_expired_invites,
-                       make_code, mask_email, normalize_code, now)
+from .core import clock
+from .core.clock import aware
+from .accounts import (DEFAULT_DAYS_VALID, EMAIL, code_status, code_view, forget_expired_invites, make_code, mask_email, normalize_code)
 from .audit import record
 from .deps import ApiError, get_db, require_clinician
 from .models import DEFAULT_TIMEZONE, ReferralCode, User
@@ -128,7 +129,7 @@ def send_invite(code, clinician, sender, base_url):
         return
     code.invite_delivery = outcome or "not_sent"  # None: NOTIFY_MODE=off
     if outcome:
-        code.invite_sent_at = now()
+        code.invite_sent_at = clock.utcnow()
 
 
 def _base_url(request):

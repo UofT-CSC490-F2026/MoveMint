@@ -25,6 +25,9 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 from sqlalchemy import delete, or_, select, update
 
+from .core import clock
+from .core.clock import as_utc
+from .core.schemas import CamelModel
 from . import patient_api
 from .audit import events_for, record
 from .access import membership, patient_for, set_main_clinician
@@ -32,7 +35,7 @@ from .clinician_api import person
 from .deps import ApiError, get_db, require_clinician
 from .models import (Alert, Baseline, CareTeamMember, ClinicMember, ClinicianNote, ExerciseResult, Patient, PlanChange, PlanItem, ReferralCode,
                      Session, UnwellReport, User)
-from .patient_api import CamelModel, as_utc, contact_view, get_patient, result_view
+from .patient_api import contact_view, get_patient, result_view
 
 router = APIRouter(prefix="/api")
 LOGGER = logging.getLogger("movemint.lifecycle")
@@ -58,7 +61,7 @@ def status_view(patient):
 def _set_status(db, clinician, patient_id, status, action, reason=None):
     user, patient = patient_for(db, clinician, patient_id, "edit")
     patient.status = status
-    patient.status_changed_at = patient_api.utcnow()
+    patient.status_changed_at = clock.utcnow()
     patient.status_reason = (reason or "").strip() or None
     record(db, clinician, action, user.id, reason=patient.status_reason)
     db.commit()
@@ -129,7 +132,7 @@ def export_my_data(context=Depends(get_patient), db=Depends(get_db)):
     reports = _rows(db, UnwellReport, UnwellReport.patient_id == user.id, order=UnwellReport.reported_at)
     alerts = _rows(db, Alert, Alert.patient_id == user.id, order=Alert.id)
     data = {
-        "exportedAt": patient_api.utcnow(),
+        "exportedAt": clock.utcnow(),
         "account": {"id": str(user.id), "firstName": user.first_name, "joinedAt": as_utc(user.created_at),
                     "timezone": patient.timezone, "birthYear": patient.birth_year, **status_view(patient),
                     "clinician": person(clinician) if clinician else None},

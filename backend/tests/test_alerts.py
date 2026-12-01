@@ -6,7 +6,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
-from backend.app import models, notify, patient_api
+from backend.app import models, notify
+from backend.app.core import clock as app_clock
 from backend.app.config import Settings
 from backend.app.migrate import handler
 from backend.app.notify import AwsSender, SendError, retry_alerts, textable, without_plus
@@ -32,7 +33,7 @@ class FakeSender:
 
 @pytest.fixture
 def clock(monkeypatch):
-    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: NOW)
 
 
 @pytest.fixture

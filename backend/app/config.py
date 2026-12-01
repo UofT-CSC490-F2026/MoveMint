@@ -6,9 +6,10 @@ from pathlib import Path
 
 from data_pipeline.shared.config import LOCAL_CONFIG
 
+from .core.paths import DEV_KEYS_DIR
+
 # Matches backend/docker-compose.yml. Lambda gets the real value from its environment.
 LOCAL_DATABASE_URL = "postgresql+psycopg://movemint:movemint@localhost:5432/movemint"
-DEV_KEYS_DIR = Path(__file__).resolve().parents[1] / ".dev-keys"
 AUTH_MODES = ("cognito", "dev")
 NOTIFY_MODES = ("off", "log", "aws")
 SWITCH = {"on": True, "off": False}

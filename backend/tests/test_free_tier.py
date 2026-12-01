@@ -7,7 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from backend.app import baselines, exercises, models, patient_api
+from backend.app import baselines, exercises, models
+from backend.app.core import clock as app_clock
 from backend.app.baselines import coaching_references
 
 from .conftest import clinic_of
@@ -18,7 +19,7 @@ CAN_STAND = {"red_flags": False, "fallen_last_year": False, "uses_walking_aid": 
 
 @pytest.fixture(autouse=True)
 def clock(monkeypatch):
-    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: NOW)
 
 
 def sign_up(client, bearer, sub="sub-free", **answers):
@@ -146,7 +147,7 @@ def test_training_consent_can_be_given_and_taken_back(june, db):
 def test_joining_a_clinician_keeps_the_starter_plan_unlocked(june, db, clinician, bearer):
     client, user = june
     db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
-                               expires_at=datetime.now(timezone.utc) + timedelta(days=7)))  # codes use the real clock
+                               expires_at=NOW + timedelta(days=7)))  # the clock is patched to NOW (fixture above)
     db.commit()
     response = client.post("/api/me/referral-code", json={"referral_code": "ABCD2345"})
     assert response.status_code == 200, response.text
@@ -215,9 +216,9 @@ def test_start_fresh_hides_history_from_before_joining(june, db, clinician, bear
     assert client.post("/api/results", json=result).status_code == 201  # Monday, before joining
     assert client.post("/api/alerts/unwell", json={"exerciseId": "sit_to_stand"}).status_code == 201
     later = NOW + timedelta(days=1)
-    monkeypatch.setattr(patient_api, "utcnow", lambda: later)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: later)
     db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
-                               expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
+                               expires_at=NOW + timedelta(days=7)))
     db.commit()
     joined = client.post("/api/me/referral-code", json={"referral_code": "ABCD2345", "share_history": share})
     assert joined.status_code == 200, joined.text
@@ -247,9 +248,9 @@ def test_start_fresh_hides_earlier_the_same_day_but_counts_it_as_done(june, db, 
     assert client.post("/api/results", json=result).status_code == 201  # 10 a.m.
     assert client.post("/api/alerts/unwell", json={"exerciseId": "sit_to_stand"}).status_code == 201
     later = NOW + timedelta(hours=5)  # 3 p.m. the same day
-    monkeypatch.setattr(patient_api, "utcnow", lambda: later)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: later)
     db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
-                               expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
+                               expires_at=NOW + timedelta(days=7)))
     db.commit()
     joined = client.post("/api/me/referral-code", json={"referral_code": "ABCD2345", "share_history": False})
     assert joined.status_code == 200, joined.text

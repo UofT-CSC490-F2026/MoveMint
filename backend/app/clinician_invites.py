@@ -37,14 +37,16 @@ from pydantic.alias_generators import to_camel
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from .core import clock
+from .core.clock import as_utc, aware
+from .core.schemas import CamelModel
 from .access import require_head
-from .accounts import EMAIL, aware, mask_email, me_view, now
+from .accounts import EMAIL, mask_email, me_view
 from .audit import record
 from .deps import ApiError, get_claims, get_db, get_verified_email
 from .invites import MAX_SENDS, InviteMessage, _base_url, _day
 from .models import DEFAULT_TIMEZONE, Clinic, ClinicMember, ClinicianInvite, ReferralCode, User
 from .notify import SendError, get_sender
-from .patient_api import CamelModel, as_utc
 
 router = APIRouter(prefix="/api")
 INVITE_DAYS = 7
@@ -70,7 +72,7 @@ def invite_status(row):
         return "accepted"
     if row.cancelled_at is not None:
         return "cancelled"
-    if aware(row.expires_at) <= now() or row.email is None:
+    if aware(row.expires_at) <= clock.utcnow() or row.email is None:
         return "expired"
     return "open"
 
@@ -126,7 +128,7 @@ def send_clinician_invite(row, clinic, inviter, sender, base_url):
         return
     row.delivery = outcome or "not_sent"  # None: NOTIFY_MODE=off
     if outcome:
-        row.sent_at = now()
+        row.sent_at = clock.utcnow()
 
 
 # --------------------------------------------------------------------------------------- making invitations
@@ -134,14 +136,14 @@ def send_clinician_invite(row, clinic, inviter, sender, base_url):
 def forget_expired_clinician_invites(db, at=None):
     """Clear the address of clinician invitations that ran out unaccepted (not committed). Returns how many."""
     result = db.execute(update(ClinicianInvite)
-                        .where(ClinicianInvite.email.is_not(None), ClinicianInvite.expires_at <= (at or now()))
+                        .where(ClinicianInvite.email.is_not(None), ClinicianInvite.expires_at <= (at or clock.utcnow()))
                         .values(email=None))
     return result.rowcount or 0
 
 
 def has_open_clinician_invite(db, email):
     return db.scalar(select(ClinicianInvite.id).where(ClinicianInvite.email == email,
-                                                      ClinicianInvite.expires_at > now())) is not None
+                                                      ClinicianInvite.expires_at > clock.utcnow())) is not None
 
 
 def create_clinician_invite(db, clinic, first_name, email, role, inviter, sender, base_url):
@@ -155,14 +157,14 @@ def create_clinician_invite(db, clinic, first_name, email, role, inviter, sender
     if has_open_clinician_invite(db, email):
         raise ApiError(HTTPStatus.CONFLICT, "This address already has an open invitation.", "invite_open")
     if db.scalar(select(ReferralCode.code).where(ReferralCode.invite_email == email, ReferralCode.redeemed_at.is_(None),
-                                                 ReferralCode.expires_at > now())) is not None:
+                                                 ReferralCode.expires_at > clock.utcnow())) is not None:
         raise ApiError(HTTPStatus.CONFLICT, "This address was invited as a patient. Use the clinician's work email.",
                        "patient_invite_open")
     in_a_clinic = db.scalar(select(User.id).join(ClinicMember, ClinicMember.user_id == User.id)
                             .where(User.alert_email == email, ClinicMember.removed_at.is_(None)))
     if in_a_clinic is not None:
         raise ApiError(HTTPStatus.CONFLICT, "A clinician already uses this address.", "already_member")
-    created = now()
+    created = clock.utcnow()
     row = ClinicianInvite(clinic_id=clinic.id, first_name=first_name, email=email, role=role,
                           invited_by=inviter.id if inviter else None, created_at=created,
                           expires_at=created + timedelta(days=INVITE_DAYS))
@@ -239,7 +241,7 @@ def cancel_clinician_invite(invite_id: uuid.UUID, head=Depends(require_head), db
     user, membership = head
     row = _clinic_invite(db, membership, invite_id)
     _closed(row)
-    row.cancelled_at, row.email = now(), None
+    row.cancelled_at, row.email = clock.utcnow(), None
     record(db, user, "clinician.invite_cancelled", inviteId=str(row.id))
     db.commit()
     return invite_view(row)
@@ -290,8 +292,8 @@ def accept_clinician_invite(claims=Depends(get_claims), email=Depends(get_verifi
     db.add(user)
     try:
         db.flush()
-        db.add(ClinicMember(clinic_id=row.clinic_id, user_id=user.id, role=row.role, joined_at=now()))
-        row.accepted_at, row.accepted_user_id, row.email = now(), user.id, None
+        db.add(ClinicMember(clinic_id=row.clinic_id, user_id=user.id, role=row.role, joined_at=clock.utcnow()))
+        row.accepted_at, row.accepted_user_id, row.email = clock.utcnow(), user.id, None
         record(db, user, "clinician.joined", inviteId=str(row.id), clinicId=str(row.clinic_id), role=row.role)
         db.commit()
     except IntegrityError:  # the same sign-in accepted at the same moment

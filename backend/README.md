@@ -1,7 +1,8 @@
 # MoveMint backend
 
-FastAPI app for the patient and clinician web app. It runs locally with `uvicorn` and on AWS Lambda
-through Mangum (`backend.app.main.handler`), so the code only has to be written once. Decisions and
+FastAPI app for the patient and clinician web app. It runs locally with `uvicorn`, and in prod as one
+container on EC2 (see "Running on the demo host (prod)"). How the code is organised: "Layout" and
+"Backend structure: what we changed and what we kept". Decisions and
 build order are in the "MoveMint backend: proposed decisions" doc.
 
 Done so far:
@@ -545,7 +546,10 @@ the "I feel unwell" message never wait for the network.
   (`com.amazonaws.<region>.polly`, roughly US$7 a month per AZ) or a NAT. Until then, leave
   `SPEECH_MODE=off`: everyone gets the browser's voice. The S3 cache goes through the existing gateway endpoint.
 
-## Running on Lambda
+## Running on Lambda (not deployed)
+
+Prod runs on EC2 instead (next section, `infra/DEPLOYMENT.md`). The Mangum handlers are kept so the same app
+could run on Lambda:
 
 - API: `backend.app.main.handler`.
 - Admin tasks: a second function from the same image with `backend.app.migrate.handler`, invoked
@@ -634,32 +638,74 @@ run without Docker: `TEST_DATABASE_URL=sqlite:///test.db pytest backend` (Postgr
 ## Layout
 
 ```
-app/main.py       FastAPI app, session routes, error handling, Mangum handler
-app/accounts.py   /api/me, patient sign-up, referral codes, joining a new clinician with a code
-app/invites.py    emailing a referral code to a patient, and the Join screen's lookup
-app/patient_api.py  today, results, unwell reports, emergency contact, progress
-app/clinician_api.py  patient list, patient detail, plan changes
-app/exercises.py  the exercise registry (../exercises/*.json): checked at start-up; plans only use these
-app/baselines.py  baseline rules (3 usable reps, camera exercises, locking)
-app/baseline_api.py  clinician baseline endpoints (the recording upload is in main.py)
-app/notify.py     unwell alerts: who is told, the messages, senders (off / log / aws), retries
-app/audit.py      the audit log and its endpoints
-app/reminders.py  daily reminders: settings and sending
-app/bulk_reminders.py  reminders a clinician sends now to patients picked on the list
-app/lifecycle.py  pause / resume / discharge, transfer, patient export and deletion
-app/trends.py     each exercise over time, week by week, for the patient page
-app/speech.py     the coaching voice: text to MP3 with Polly, cached
-app/birth_year.py year of birth: the sign-up check, and changing it later (patient or clinician)
-app/migrate.py    Lambda handler for migrations, adding clinicians, dev seed
-app/auth.py       access-token checks (Cognito, or the dev stand-in)
-app/deps.py       database session, signed-in user, role checks
-app/dev_auth.py   local Cognito stand-in: python -m backend.app.dev_auth token <sub>
-app/admin.py      python -m backend.app.admin add-clinician ...
-app/db.py         engine, sessions, declarative base
-app/models.py     the tables
-app/seed.py       dev data (Margaret with clinician Lee and emergency contact Daniel, code DEMO2026)
-migrations/       Alembic migrations
-app/sessions.py   land -> silver -> gold for an upload, and the summary it returns (from data_pipeline/demo/server.py)
-app/config.py     settings from environment variables
+app/main.py              builds the app: settings, app.state, origin check, error handlers, routers; Mangum handler
+app/core/paths.py        every folder the backend finds by location (exercises/, form-analysis-*, alembic.ini, .dev-keys)
+app/core/clock.py        utcnow (tests move it with monkeypatch), as_utc, aware, day_bounds
+app/core/schemas.py      CamelModel: request bodies in camelCase
+app/core/responses.py    DemoJSONResponse: every response's JSON
+app/config.py            settings from environment variables
+app/db.py                engine, sessions, declarative base
+app/models.py            the tables
+app/auth.py              access-token checks (Cognito, or the dev stand-in)
+app/deps.py              database session, signed-in user, role checks, ApiError
+app/access.py            which patients a clinician can reach and what they can do there
+
+Routers (one per area; each module's docstring lists its endpoints)
+app/accounts.py          /api/me, patient and free sign-up, referral codes, display settings
+app/invites.py           emailing a referral code to a patient, and the Join screen's lookup
+app/clinician_invites.py inviting a clinician to a clinic by email
+app/clinic_api.py        the clinic's team and each patient's care team
+app/patient_api.py       today, results, unwell reports, emergency contact, progress
+app/clinician_api.py     patient list, patient detail, plan changes
+app/baseline_api.py      clinician baseline endpoints (the recording upload is in sessions_api.py)
+app/sessions_api.py      session uploads, the session list, live coaching, clinic baseline recordings
+app/trends.py            each exercise over time, week by week, for the patient page
+app/birth_year.py        year of birth: the sign-up check, and changing it later
+app/audit.py             the audit log and its endpoints
+app/reminders.py         daily reminders: settings and sending
+app/bulk_reminders.py    reminders a clinician sends now to patients picked on the list
+app/lifecycle.py         pause / resume / discharge, transfer, patient export and deletion
+app/speech.py            the coaching voice: text to MP3 with Polly, cached
+
+Logic shared by the routers
+app/exercises.py         the exercise registry (../exercises/*.json): checked at start-up; plans only use these
+app/baselines.py         baseline rules (3 usable reps, camera exercises, locking)
+app/sessions.py          land -> silver -> gold for an upload, and the summary it returns
+app/live_inference.py    in-memory live assessment
+app/reference_capture.py the reference check a clinic baseline recording must pass
+app/coaching.py          loads the form-analysis model (load_analysis, used by the image's smoke test)
+app/notify.py            unwell alerts: who is told, the messages, senders (off / log / aws), retries
+app/self_guided.py       free accounts: the sign-up self-check and the starter plan it chooses
+app/ratelimit.py         per-address limit on free sign-ups (in memory: one worker)
+app/users_admin.py       inventory, seed-users, remove-user for the demo host
+
+Command line (python -m backend.app.<name>)
+app/migrate.py           migrations, scheduled jobs (send-alerts, send-reminders, forget-invites) and admin commands
+app/admin.py             create-clinic, invite-head, list-clinics
+app/seed.py              dev data (Margaret with clinician Lee and emergency contact Daniel, code DEMO2026)
+app/dev_auth.py          local Cognito stand-in: python -m backend.app.dev_auth token <sub>
+migrations/              Alembic migrations
 tests/
 ```
+
+## Backend structure: what we changed and what we kept
+
+**Changed**
+
+| Change | Why |
+|---|---|
+| File paths are set once, in `core/paths.py`, instead of each file building its own with `Path(__file__).parents[n]` | A file that moved used to point at the wrong folder without any error. `tests/test_paths.py` checks that each path exists |
+| Shared helpers (`CamelModel`, the clock) moved out of `patient_api` and `accounts` into `core/` | Modules no longer import these from routers, and the API has one `utcnow()` instead of two (the command-line scripts `seed`, `migrate` and `users_admin` still read the system clock). Tests move time with `monkeypatch.setattr(clock, "utcnow", ...)` |
+| The session upload and live-coaching endpoints moved out of `create_app()` into `sessions_api.py` | `main.py` only builds the app and connects the routers |
+
+**Kept on purpose**
+
+| Kept | Why | When we'd change it |
+|---|---|---|
+| Deployment paths: `backend.app.main:app`, `python -m backend.app.migrate <command>`, `coaching.load_analysis` | The Dockerfiles, deploy script, systemd timers and `demo_users.py` call them by name | Only together with an `infra/` change |
+| One module per feature, with the routers still at the top of `backend/app/` | Moving every router means updating the many tests that patch functions by module, in a deployed app, for little gain at this size | When more people work on the backend at once: a `routers/` and `services/` split |
+| `models.py` as one file | 491 lines, readable as is; splitting it risks Alembic losing track of tables | If it keeps growing |
+| Responses built by `*_view()` functions rather than `response_model` | A `response_model` drops any key it doesn't declare, which could silently break the frontend | Add response schemas one endpoint at a time, checked against the frontend's mocks |
+| The API runs as one container on EC2, not on Lambda (the Mangum handler is kept but not deployed) | Live coaching keeps model and reference context in memory between requests, streams cues back as they're made, and uploads run the pose pipeline in the request (about 5 MB of JSON a minute, over Lambda's 6 MB request limit for longer sessions). All of that needs one long-running process | If uploads move to S3 with a background worker and live coaching keeps its context outside the process |
+| Sync endpoints, one uvicorn worker, live coaching state and rate limits in memory | Rewriting this changes behaviour, not just structure | When running more than one worker or server |
+
