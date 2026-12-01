@@ -1,8 +1,9 @@
 # Backend refactor: plan and impact
 
 Status: draft with proposed decisions, 2026-11-30, branch `refactor-backend`. Nothing has been moved
-yet. Checked against `main` (0c583f0) **and the unmerged `origin/demo-deployment` (295de2c)**, which
-holds the real deployment. That branch merges before this refactor starts (decision 7).
+yet. Checked against `main` (1cea283), which now includes `demo-deployment` (#30) and the CloudFront
+VPC origin (#35, #36), and against the frontend refactor (#40, `docs/frontend-refactor.md`). Section 12
+lists what the two refactors share.
 
 The goal is to restructure `backend/app` so it is easier to find things, review and test, **without
 changing behaviour**: same endpoints, same request and response shapes, same database schema, same
@@ -16,8 +17,8 @@ environment variables, same deployment paths. Changes that do alter behaviour (s
 - `backend/app/` is flat: about 30 modules, ~13,000 lines of Python including tests.
 - Routers, business logic and response shaping live in the same files. For example `accounts.py`
   holds `/me`, display settings, alert email, patient sign-up and referral codes.
-- **Routers are used as libraries.** 11 imports in other modules read from `patient_api`
-  (`from .patient_api import …`), so moving routers before untangling these causes import loops.
+- **Routers are used as libraries.** 15 modules import from `patient_api` (19
+  `from .patient_api import …` lines), so moving routers before untangling these causes import loops.
 - Router names are inconsistent: `patient_api`, `clinician_api`, `clinic_api`, `baseline_api` versus
   `accounts`, `invites`, `lifecycle`, `reminders`, `audit`, `birth_year`, `trends`, `speech`.
 - `main.py` (430 lines) builds the app *and* defines the session upload endpoints and their
@@ -32,22 +33,23 @@ environment variables, same deployment paths. Changes that do alter behaviour (s
   | `config.py:11` | `DEV_KEYS_DIR = parents[1] / ".dev-keys"` | points at `backend/app/.dev-keys`: local dev sign-in breaks |
   | `exercises.py:26` | `REGISTRY_DIR = parents[2] / "exercises"` (unless `EXERCISES_DIR` is set) | points at `backend/exercises`: the deployed API fails at start-up (Docker doesn't set `EXERCISES_DIR`) |
   | `coaching.py:9` | `parents[2] / "form-analysis-model"`, added to `sys.path` | form analysis silently becomes "unavailable" |
-  | `migrate.py:40` | `ALEMBIC_INI = parents[1] / "alembic.ini"` | safe, because `migrate.py` stays put |
+  | `migrate.py:49` | `ALEMBIC_INI = parents[1] / "alembic.ini"` | safe, because `migrate.py` stays put |
 
 - `data_pipeline` is imported in four modules (`config.py`, `main.py`, `live_inference.py`,
   `sessions.py`).
-- **How it's deployed** (on `origin/demo-deployment`): CloudFront sends `/api/*` to one EC2 host
-  running the API image (`infra/containers/api/Dockerfile`) with `uvicorn backend.app.main:app` and
+- **How it's deployed:** CloudFront sends `/api/*` through a VPC origin to one EC2 host's private
+  IP (#35), running the API image (`infra/containers/api/Dockerfile`) with `uvicorn backend.app.main:app` and
   **one worker**, because live coaching keeps its context in memory. RDS Postgres, Cognito and SES
   sit behind it, and logs go to CloudWatch through Docker's `awslogs` driver. Each deploy runs
   `python -m backend.app.migrate upgrade` first, and systemd timers run `migrate send-alerts`
   (every 5 min), `send-reminders` (15 min) and `forget-invites` (daily). There is one environment
   (prod, the demo); there is no dev API. The Lambda setup in `docs/backend-handover.md` was never
   built: `main.handler` (Mangum) is still in the code but unused.
-- About 35 test files in `backend/tests`, run against Postgres (`pytest backend`). On
-  `demo-deployment`, the tests run in the merge queue or on "Run workflow", not on every push, and a
-  release check builds the API image and runs `infra/containers/api/smoke.py` inside it. No coverage
-  measurement.
+- About 35 test files in `backend/tests`, run against Postgres (`pytest backend`). The tests run in
+  the merge queue or on "Run workflow", not on every push. The same workflow already runs the
+  form-analysis tests that import the backend (`pytest form-analysis-model/tests
+  form-analysis-heuristic/tests`), and a release check builds the API image and runs
+  `infra/containers/api/smoke.py` inside it. No coverage measurement.
 
 ## 2. Target layout
 
@@ -121,7 +123,7 @@ every import and deletes the shims. Rules for shims:
 | B. Prepare | 0–1 | Measure today; add tooling and safety tests | No |
 | C. Move | 2–7 | Restructure into `core/`, `models/`, `services/`, `routers/` | No |
 | D. Finish | 8–9 | Remove shims, write docs, format | No |
-| E. Improve | 10–15 | Enums, providers, permissions, schemas, pagination, rate limits | Some (⚠ marked) |
+| E. Improve | 10–16 | Enums, providers, permissions, schemas, pagination, rate limits, client error reports | Some (⚠ marked) |
 | F. Later | (none) | Transactions, strict typing everywhere, form-analysis packaging | Yes |
 
 ### Rules for every PR
@@ -146,10 +148,12 @@ every import and deletes the shims. Rules for shims:
 
 **Goal:** everyone knows what's happening and when.
 
-- [ ] **`origin/demo-deployment` is merged into `main`.** It changes `migrate.py`, `seed.py`,
-      `lifecycle.py`, `notify.py`, `config.py`, CI, and adds `users_admin.py` and the API image.
-- [ ] Re-check sections 1, 2, 4 and 5 against the merged `main` (paths, `migrate` commands, CI), and
-      update this doc if anything moved.
+- [x] **`origin/demo-deployment` is merged into `main`** (#30).
+- [x] Re-check sections 1, 2, 4 and 5 against the merged `main` (paths, `migrate` commands, CI), and
+      update this doc if anything moved. Done against 1cea283.
+- [ ] **The frontend refactor (#40) merges before PR 2.** It edits `backend/README.md`,
+      `patient_api.py` and `speech.py` (comments), `tests/test_exercises.py` (the counters path), and
+      adds `tests/test_frontend_upload_contract.py`.
 - [ ] Team agrees the proposed decisions in section 10.
 - [ ] Assign an owner to each PR and set target dates (open question 8).
 - [ ] Decide for each branch in open question 9 whether it lands before PR 2 or waits until after
@@ -197,6 +201,8 @@ Tooling:
 - [ ] `pip-tools` lockfile with hashes: `requirements.in` → `requirements.txt` (same file name, so
       Dockerfiles and CI don't change).
 - [ ] `pytest-cov` in `requirements-dev.txt`.
+- [ ] Add `pip` for `/backend` to `.github/dependabot.yml` (created by #40 for npm), grouped
+      minor/patch like the frontend's, and `pip-audit` in CI to match its `npm audit --audit-level=high`.
 
 Safety tests (section 7 and section 8):
 - [ ] Every route except `/api/health` requires sign-in.
@@ -207,9 +213,10 @@ Safety tests (section 7 and section 8):
       of the JSON it prints.
 
 CI (`.github/workflows/tests.yml`, which runs in the merge queue and on "Run workflow"):
-- [ ] Ruff and coverage.
+- [ ] Ruff and coverage. As in the frontend (9.12), a coverage floor on the safety-critical code:
+      `notify.py` (`send-alerts`), `lifecycle.py` (delete and export) and `access.py`.
 - [ ] Migrations, then `python -m backend.app.seed`, on the test database.
-- [ ] The three form-analysis tests (in their own job if they need ML dependencies).
+- [x] The three form-analysis tests: already run in `tests.yml`.
 
 Release check (`.github/workflows/release-check.yml`, owner: `infra/`):
 - [ ] It already builds the API image and runs `smoke.py`, which imports `backend.app.main` and
@@ -268,6 +275,8 @@ the image runs on the demo host (section 8).
 - [ ] Add `services/pipeline.py` as the only module that imports `data_pipeline`; it passes only
       `participant_id` to the pipeline.
 - [ ] Narrow `except Exception` in `baselines.py:91` to the error it means, and log it.
+- [ ] `tests/test_frontend_upload_contract.py` (from #40) passes unchanged: it checks the app's real
+      upload against `validate_payload`, the contract `save_session` runs.
 
 **Done when:** the import graph shows no module importing from a router, and OpenAPI is identical
 to the baseline.
@@ -307,6 +316,8 @@ In each PR:
 - [ ] Delete all shims.
 - [ ] Add to `backend/README.md`: a "Backend structure" section (layering rules and conventions,
       6.10) and a "where did X go" table (old module → new module).
+- [ ] Split `backend/README.md` (663 lines) the way #40 split the frontend's (its 9.11): keep setup,
+      tests and structure in the README; move the endpoint descriptions to `docs/backend/*.md`.
 - [ ] Update the endpoint list in `main.py`'s docstring and the module names in `backend/README.md`
       and `exercises/README.md`.
 - [ ] Optional: an `import-linter` rule in CI ("services don't import routers or FastAPI").
@@ -321,7 +332,8 @@ In each PR:
 **Goal:** consistent formatting without cluttering earlier reviews.
 
 - [ ] Run `ruff format` on `backend/`, as the only change in the PR.
-- [ ] Add the commit hash to `.git-blame-ignore-revs`.
+- [ ] Add the commit hash to `.git-blame-ignore-revs` (the file #40 adds for its Prettier pass).
+- [ ] Add `ruff format --check` to CI, as the frontend runs `npm run format:check`.
 
 **Done when:** ruff passes in CI and `git blame` still shows the real authors.
 
@@ -337,6 +349,7 @@ In each PR:
 | 13 | Response schemas, patient endpoints first; error codes as named constants | 6.2, 6.7 | ⚠ Can drop keys | Snapshots and `frontend/src/mocks/` match; still uses `DemoJSONResponse` |
 | 14 | Pagination for `GET /api/sessions` and `GET /api/patients` | 11 (3.2) | ⚠ API change | Shape agreed with the frontend (open question 11); frontend updated in the same release |
 | 15 | Rate limiting: an AWS WAF rate rule on CloudFront (owner: `infra/`), or an in-app limiter, which works because there is one uvicorn worker. Stricter on the referral-code endpoints | 11 (4.3) | ⚠ Requests over the limit are refused | Limits set, and tested locally before a release |
+| 16 | Client error reports: one endpoint for the frontend's crash reports (its 9.7) and the CSP's reports (its 9.3) | 12 | ⚠ New route that may not need sign-in | Route sign-in test allowlists it on purpose; rate-limited (PR 15); logs ids and error names only (section 7.6) |
 
 ### Phase F. Later (not this term)
 
@@ -383,7 +396,7 @@ In each PR:
 | `form-analysis-heuristic/tests/test_live_inference.py` | imports `backend.app.sessions.SessionProcessor`, `backend.app.live_inference.ContextExpired`, `backend.app.reference_capture.reference_check`; patches `"backend.app.live_inference.recording_rows"`, `"…calibrate"`, `"backend.app.sessions.land_payload"` | Imports keep working through the shims until PR 8. **String patches break silently** once the code moves: the name still exists at the old path but the code no longer looks it up there | Update the patch targets in the PR that moves the module; update the imports in PR 8 |
 | `form-analysis-heuristic/tests/test_heuristics.py` | imports `backend.app.sessions.SessionProcessor` | Works through the shim | Update the import in PR 8 |
 | `form-analysis-model/tests/test_production_feedback.py` | imports `backend.app.sessions.SessionProcessor` | Works through the shim | Update the import in PR 8 |
-| `.github/workflows/tests.yml` | runs only `pytest backend` (merge queue and "Run workflow") | The three tests above aren't run in CI today | Add them in PR 1 (section 8) |
+| `.github/workflows/tests.yml` | runs `pytest backend`, and the form-analysis tests in a separate job (merge queue and "Run workflow") | The three tests above already run in CI | None |
 | `.github/workflows/release-check.yml`, `infra/containers/api/smoke.py` | builds the API image; `smoke.py` imports `backend.app.main.app` and `backend.app.coaching.load_analysis` | None: both stay | Add a `migrate` check in PR 1 |
 | `infra/containers/api/host/movemint-api.sh`, `user_data.sh.tftpl` | `python -m backend.app.migrate upgrade` on deploy; timers run `send-alerts`, `send-reminders`, `forget-invites` | None while the commands keep their names and output | Contract test (PR 1) |
 | `infra/scripts/demo_users.py` | runs `migrate inventory`, `seed-users`, `remove-user` over SSM and reads the last line of output as JSON | Breaks if the output changes or extra lines are printed after the JSON | Contract test (PR 1) |
@@ -392,7 +405,9 @@ In each PR:
 | `form-analysis-model/`, `form-analysis-heuristic/` | `coaching.py` finds them by path | Breaks if `coaching.py` moves without `core/paths.py` | Handled by PR 2 |
 | `exercises/` | `exercises.py` finds the registry by path | **Deployed API fails at start-up** if the path is wrong | Handled by PR 2, with a test that the folder exists |
 | `exercises/README.md` | names `backend/app/exercises.py`, `backend/tests/conftest.py`, migration `0020` | Docs only | Update paths in PR 8 |
-| `frontend/` | comments only: `vite.config.js`, `src/auth/providers.js`, `src/data/exercises.js`, `src/lib/counters/index.js`. Mocks in `src/mocks/` copy today's response shapes | None for PRs 1–9. Response schemas (6.2) must match the mocks | Check the mocks when doing 6.2 |
+| `frontend/` (after #40) | comments only: `vite.config.js`, `src/auth/providers.js`, `src/data/exercises.js`, `src/lib/pose/counters/index.js`. Real calls in `src/api/http.js`; mocks in `src/mocks/api.js` copy today's response shapes (`test/apiParity.test.js` keeps their exports equal). Error codes matched by string (section 12) | None for PRs 1–9. Response schemas (6.2) and error-code constants (6.7) must match | Check `http.js` and `mocks/api.js` when doing 6.2 and 6.7 |
+| `frontend/test/__contract__/upload-*.json` | written by the frontend's `uploadContract.test.js`, read by `backend/tests/test_frontend_upload_contract.py` | Breaks if `validate_payload` or `save_session`'s contract moves without the test following | Keep the test passing unchanged (PR 4) |
+| `backend/tests/test_exercises.py` | reads `frontend/src/lib/pose/counters` (moved by #40) | None after #40 | None |
 | `docs/backend-handover.md` | describes a Lambda deployment that was never built | Already out of date | Optional: add a note at the top pointing to `infra/DEPLOYMENT.md` |
 | `docs/email-only-alerts.md`, `docs/data-platform-refactor.md` | name `backend/app/*.py` files | Historical docs | Leave as is |
 | `backend/README.md`, `admin.py` docstring | commands `python -m backend.app.admin/seed/dev_auth` | None: the commands stay | Update module names that move, in PR 8 |
@@ -506,7 +521,8 @@ Roles and statuses are bare strings (`role == "head"` 7 times, `role == "patient
 ### 6.7 Errors and logging
 
 - Keep `ApiError` and the `{error, code}` shape. Collect the codes (about 92 raises) into named
-  constants or small factory functions, so there is one list the frontend can rely on.
+  constants or small factory functions, so there is one list the frontend can rely on. The frontend
+  matches some codes by string (section 12), so add a contract test for them like the upload one.
 - **Logging is uneven:** 9 modules use `logging`. `print` is fine for the CLI scripts (`admin`,
   `seed`, `dev_auth`). For the API, log JSON with a request ID, so CloudWatch Logs Insights can
   search it (logs arrive through Docker's `awslogs` driver). `migrate`'s commands must keep their
@@ -540,7 +556,7 @@ Roles and statuses are bare strings (`role == "head"` 7 times, `role == "patient
 
 ### 6.11 Order
 
-These changes are scheduled as PRs 10–15 and phase F in section 3.
+These changes are scheduled as PRs 10–16 and phase F in section 3.
 
 ## 7. Privacy and security
 
@@ -549,7 +565,8 @@ privacy, **proven by tests rather than by careful review alone**.
 
 1. **No route without sign-in.** A test walks `app.routes` and fails if any route except
    `/api/health` lacks a sign-in dependency (`get_current_user`, `get_claims`, `require_*`). Added in
-   PR 1, before any router moves.
+   PR 1, before any router moves. The client error route (PR 16) is added to the test's exceptions by
+   name.
 2. **Access rules can't loosen by accident.** `test_access.py` must pass **without changes**
    through every refactor PR. A PR that needs to change it gets a focused security review. The same
    goes for the audit tests: the same actions must still be recorded. This matters most for
@@ -587,7 +604,8 @@ privacy, **proven by tests rather than by careful review alone**.
 | Check | Catches | Where |
 |---|---|---|
 | `pytest backend` with coverage, not lower than the baseline | broken behaviour; code the moves could break unnoticed | CI on every PR (merge queue; authors use "Run workflow" before asking for review) |
-| The three form-analysis tests that import the backend | breakage outside `backend/` | CI from PR 1 (a separate job if they need ML dependencies; run them locally first to find out) |
+| The three form-analysis tests that import the backend | breakage outside `backend/` | Already in CI |
+| `test_frontend_upload_contract.py` | the app's uploads no longer passing the pipeline's contract | Already in CI (from #40) |
 | Release check: build the API image and run `smoke.py` (imports `main` and `coaching`, loads every model), plus `import backend.app.migrate` and `migrate --help` | wrong paths, imports that only fail in the image | Already exists; `migrate` check added in PR 1 |
 | Run `python -m backend.app.admin`, `seed` and `dev_auth` with `--help` (if they support it) | broken CLI entry points | CI from PR 1 |
 | Route sign-in test; delete and export coverage test; `test_access.py` unchanged | privacy regressions (section 7) | CI from PR 1 |
@@ -640,10 +658,8 @@ Proposed decisions are marked "Proposed" until the team agrees.
 1. **PR strategy. Proposed:** a sequence of small PRs as in section 3, each opened from an
    up-to-date `main` (not stacked), with a short freeze on large backend changes during PRs 2–4.
 2. **Moving the scripts into `scripts/`. Decided: no.** Deployment paths stay fixed (section 2).
-3. **Form-analysis tests in CI. Proposed: yes, in PR 1.** They are the only check that catches the
-   `sessions`, `live_inference` and `reference_capture` moves. Run them locally first; if they need
-   form-analysis dependencies or model files, give them their own CI job instead of adding ML
-   dependencies to the backend job.
+3. **Form-analysis tests in CI. Done:** `tests.yml` already runs them in their own job. They are the
+   only check that catches the `sessions`, `live_inference` and `reference_capture` moves.
 4. **Form-analysis packaging and shared fixtures. Proposed: later,** as separate PRs after the
    refactor. Packaging changes both Dockerfiles and `.dockerignore`, which this refactor avoids.
 5. **Deployment review. Proposed:** the owner of `infra/` (who built `demo-deployment`) confirms the
@@ -752,3 +768,47 @@ no rate limiting, and one `except Exception` that hides errors.
 - **PR 6** fixes the N+1 query in `list_patients`.
 - **New, separate PRs:** pagination (needs frontend agreement); rate limiting in `infra/`.
 - **Decision 6** updated: mypy is in scope this term.
+
+## 12. Consistency with the frontend refactor (#40)
+
+Checked against `refactor-frontend` (6c579e8) and `docs/frontend-refactor.md`.
+
+### Same conventions on both sides
+
+| Topic | Frontend (#40) | Backend (this plan) |
+|---|---|---|
+| Lint, format, types in CI | ESLint, `prettier --check`, `checkJs` opted in per file | ruff (PR 1), `ruff format --check` (PR 9), mypy strict on new packages (PR 2) |
+| Formatting commit | its own commit, in `.git-blame-ignore-revs` | PR 9, same file |
+| Coverage | a floor on fall detection, `contactChannel` and the counters | a floor on `notify`, `lifecycle`, `access` (PR 1) |
+| Dependency updates | Dependabot (npm), `npm audit --audit-level=high` | Dependabot (pip), `pip-audit` (PR 1) |
+| Settings | read once in `src/config.js` | checked once in `create_app()` (PR 11) |
+| Personal data | `lib/storage.js` lists what stays on the device; sign-out clears it | delete and export cover every table (PR 1) |
+| Contract tests | upload contract (`test/__contract__`) | keep it passing (PR 4); add an error-code contract (PR 13) |
+| Docs | behaviour moved to `docs/frontend/*.md` | behaviour moved to `docs/backend/*.md` (PR 8) |
+
+### What the backend must keep for the frontend
+
+- **Error codes the frontend matches by string.** They keep their names through PR 13; its contract
+  test covers this list: `expired` (any 401 with it shows "signed out to keep your information
+  safe"), `not_registered`, `no_clinic`, `already_registered`, `invalid_code`, `code_used`,
+  `code_expired`, `sign_in_to_finish`, `invite_wrong_email`, `birth_year_needed`,
+  `invalid_birth_year`, `invalid_email`, `contact_email_needed`, `sms_disabled`, `speech_off`,
+  `needs_baseline`, `coaching_context_expired`. Find them with
+  `git grep -nE 'code === "' -- frontend/src`.
+- **401 means signed out.** The frontend signs out on any 401, so PRs 11 and 12 (providers,
+  permissions) must not turn a 403 into a 401 or the reverse; `test_access.py` unchanged covers it.
+- **Pagination (PR 14)** changes `src/api/http.js` and `src/mocks/api.js` in the same release;
+  `test/apiParity.test.js` keeps their exports equal.
+
+### What the frontend needs from the backend
+
+- **Client error reports (PR 16).** #40's error boundary logs a `movemint.crash` line with nowhere
+  to send it (its 9.7), and its CSP is report-only with no `report-uri`, so reports only reach the
+  tester's console. One endpoint can take both. Browsers send CSP reports without a token, so the
+  route sign-in test (PR 1) allowlists it by name.
+
+### Process
+
+- #40 landed as one PR (16 commits, 269 files), although its plan asked for the file moves in a
+  separate PR. **Proposed:** the backend keeps the small PRs in section 3, because there is one
+  deployed environment and the moves depend on shims and patch updates reviewed area by area.
