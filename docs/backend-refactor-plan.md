@@ -80,4 +80,4 @@ python -m infra.scripts.publish_api_image --skip-push   # builds the image and r
 - [x] All pass: backend tests, form-analysis tests, image build and `smoke.py` (all three models load).
 - [x] `git grep -nE "parents\[" backend/app` finds only `core/paths.py`.
 - [x] `git grep -nE "from \.(patient_api|accounts) import .*\b(CamelModel|utcnow|as_utc|day_bounds|now|aware)\b" backend/app` is empty.
-- [ ] No deploy while prod testing is under way; nothing in deployment changes, so it ships with the next release.
+- [x] Deployed 2026-12-01 after the frontend release was tested; timers and a patient camera session checked.
