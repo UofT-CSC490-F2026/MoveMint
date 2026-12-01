@@ -14,6 +14,7 @@ from uuid import uuid4
 from botocore.exceptions import ClientError, ConnectionError as NetworkError, HTTPClientError
 
 from infra.worker.chain_worker import chain_key
+from infra.worker.exercise_routes import ROUTES, route
 from infra.worker.run_requests import (
     GOLD_DEFAULTS, accepted_dataset, accepted_inputs, create_once, prepare_training_inputs, upload_file,
 )
@@ -163,10 +164,11 @@ def run_chain(clients, storage, *, name, sources, s3_sources=None, silver_runs=(
     from infra.worker.training_worker import DEFAULT_GATE_TOLERANCE
 
     check_name(name)
-    if exercise_id != "sit_to_stand":
+    if not route(exercise_id).chain:
         # The chain builds sit-to-stand gold (gold-<name>), and its AWS role may only start that gold
         # workflow, so another exercise would fail at training after a wasted gold run.
-        raise ValueError(f"The chain trains sit_to_stand only. For {exercise_id}, run "
+        raise ValueError(f"The chain trains {', '.join(n for n, r in ROUTES.items() if r.chain)} only. "
+                         f"For {exercise_id}, run "
                          f"python -m infra.scripts.exercise_run --batch <batch> --exercise {exercise_id} "
                          "--train train-<name> [--baseline <run>] [--extra-silver-runs ... --gold-run-id ...]")
     unknown = set(sources) - set(SILVER_DATASETS)

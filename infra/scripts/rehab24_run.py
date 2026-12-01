@@ -6,39 +6,13 @@ import json
 from pathlib import Path
 import time
 
-from botocore.exceptions import ClientError
-
 from data_pipeline.shared.config import PROJECT_ROOT
-from infra.scripts.chain import EXPIRED, error_code, running_execution
-from infra.scripts.s3_runtime import environment_storage, refresh_credentials
-from infra.scripts.workflow import prepare_from_s3, start, workflow_settings
+from infra.scripts import run_monitor
+from infra.scripts.run_monitor import RenewingClients
+from infra.scripts.s3_runtime import environment_storage
+from infra.scripts.workflow import prepare_from_s3, workflow_settings
 from infra.worker.run_requests import accepted_dataset, prepare_gold
-from infra.worker.workflow_worker import RUN_ID, aws_client, get_json
-
-
-class RenewingClients:
-    """Refresh before polling and recover an expiry between refresh and an API call."""
-
-    def __init__(self, region):
-        self.region = region
-        self.s3, self.sfn = aws_client("s3"), aws_client("stepfunctions")
-        self.refreshed_at = time.monotonic()
-
-    def renew(self):
-        refresh_credentials(self.region)
-        self.s3, self.sfn = aws_client("s3"), aws_client("stepfunctions")
-        self.refreshed_at = time.monotonic()
-
-    def call(self, operation):
-        if time.monotonic() - self.refreshed_at >= 240:
-            self.renew()
-        for attempt in range(3):
-            try:
-                return operation(self.s3, self.sfn)
-            except ClientError as error:
-                if error_code(error) not in EXPIRED or attempt == 2:
-                    raise
-                self.renew()
+from infra.worker.workflow_worker import RUN_ID
 
 
 def run_batch(storage, run_id, report_path, *, prefix="datasets/REHAB24/v1", clients=None,
@@ -76,32 +50,26 @@ def run_batch(storage, run_id, report_path, *, prefix="datasets/REHAB24/v1", cli
                         prepare_from_s3(s3, storage, dataset, stage_id, prefix) if dataset == "rehab24"
                         else prepare_gold(s3, storage, stage_id, [run_id], dataset="exercise_gold")))
                     request_path.write_text(json.dumps(request, indent=2) + "\n")
-                settings = workflow_settings(dataset, storage.environment)
-                arn = clients.call(lambda s3, sfn: running_execution(sfn, settings["state_machine_arn"], stage_id)
-                                   or start(sfn, settings, request))
+                arn = run_monitor.launch(clients, workflow_settings(dataset, storage.environment), stage_id, request)
                 report["executions"][stage_id] = arn
                 save()
                 print(json.dumps({"run_id": stage_id, "execution": arn}), flush=True)
-            while accepted is None:
-                execution = clients.call(lambda s3, sfn: sfn.describe_execution(executionArn=report["executions"][stage_id]))
-                accepted = clients.call(lambda s3, sfn: accepted_dataset(s3, storage, stage_id))
+
+            def status(run_id, execution):
                 report["execution_status"] = execution["status"]
-                save()
                 if execution["status"] not in ("RUNNING", "SUCCEEDED"):
                     report.update(status=execution["status"], failure={k: execution.get(k) for k in ("error", "cause")})
-                    save()
-                    raise RuntimeError(f"{stage_id}: {execution['status']} {report['failure']}")
-                if accepted is None:
-                    if execution["status"] == "SUCCEEDED":
-                        raise RuntimeError(f"{stage_id} succeeded without an accepted SUCCESS.json")
-                    sleep(poll)
-            if accepted != dataset:
-                raise ValueError(f"{stage_id}: unexpected accepted dataset {accepted}")
-            record = clients.call(lambda s3, sfn: get_json(s3, storage.cleaned_bucket, f"runs/{stage_id}/SUCCESS.json")[0])
-            report["accepted"][stage_id] = record
-            save()
-            print(json.dumps({"run_id": stage_id, "summary": record["summary"],
-                              "output": record["accepted_output_uri"]}), flush=True)
+                save()
+
+            def accepted_run(run_id, record):
+                report["accepted"][run_id] = record
+                save()
+                print(json.dumps({"run_id": run_id, "summary": record["summary"],
+                                  "output": record["accepted_output_uri"]}), flush=True)
+
+            run_monitor.wait_until_accepted(clients, storage, {stage_id: (dataset, report["executions"].get(stage_id))},
+                                            on_accepted=accepted_run, on_status=status, poll=poll, sleep=sleep,
+                                            log=lambda message: None)
         report.update(status="SUCCEEDED", phase="complete")
         save()
         return report

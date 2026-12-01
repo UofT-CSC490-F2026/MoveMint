@@ -169,7 +169,7 @@ class TrainingWorkflowTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
                 workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", {**RECIPE, **change},
                                           baseline_run_id=None, youtube_manifest=self.manifest)
-        with self.assertRaisesRegex(ValueError, "exercise_id"):
+        with self.assertRaisesRegex(ValueError, "Unknown exercise_id 'tandem_stance'"):
             workflow.prepare_training(self.s3, STORAGE, "train-bad", "gold-001", dict(RECIPE), baseline_run_id=None,
                                       exercise_id="tandem_stance", youtube_manifest=self.manifest)
         with self.assertRaisesRegex(ValueError, "exactly these fields"):

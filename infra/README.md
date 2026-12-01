@@ -194,6 +194,7 @@ Python appears only where Terraform does not apply:
 | `scripts/publish_image.py` | Builds the image, smoke-tests real inference, pushes it, and pins the digest in tfvars. Building artifacts is a release step, so Terraform deploys only an immutable image that already passed its checks. |
 | `scripts/restore.py` | After an AWS Backup restore, rewrites run manifests and success records to the restored objects' new version IDs and bucket names, then verifies every accepted run. Rewriting object contents is a one-off data repair, and Terraform has no restore-job resource. |
 | `scripts/s3_runtime.py` | Shared helper for the CLIs: reads Terraform outputs and lends them temporary AWS CLI credentials. |
+| `scripts/run_monitor.py` | Shared by `exercise_run` and `rehab24_run`: starts a run once (or attaches to the running one) and waits for its accepted `SUCCESS.json`, renewing expired credentials. Watching runs is a laptop-side operation, not infrastructure. |
 
 Backups are a Terraform module (`modules/backup`), not a script; `restore.py` only
 repairs records after a restore. State-backend

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from infra.scripts import exercise_run as runner
+from infra.scripts import exercise_run as runner, run_monitor as monitor
 from infra.worker.exercise_training import default_recipe
 
 BATCH, EXERCISE = "mobility-test", "shoulder_abduction"
@@ -63,16 +63,17 @@ class ExerciseRunTests(unittest.TestCase):
         output = io.StringIO()
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(output), \
              patch.object(runner, "environment_storage", side_effect=environment), \
-             patch.object(runner, "aws_client", side_effect=lambda name: sfn if name == "stepfunctions" else Mock()), \
-             patch.object(runner, "refresh_credentials"), \
+             patch.object(monitor, "aws_client", side_effect=lambda name: sfn if name == "stepfunctions" else Mock()), \
+             patch.object(monitor, "refresh_credentials"), \
              patch.object(runner, "accepted_dataset", side_effect=dataset), \
+             patch.object(monitor, "accepted_dataset", side_effect=dataset), \
              patch.object(runner, "accepted_inputs", side_effect=inputs), \
              patch.object(runner, "prepare_from_s3", side_effect=lambda s3, st, ds, run_id, prefix: {"run_id": run_id}), \
              patch.object(runner, "prepare_gold", side_effect=prepare_gold), \
              patch.object(runner, "prepare_training", side_effect=prepare_training), \
              patch.object(runner, "workflow_settings", return_value={"state_machine_arn": "machine"}), \
-             patch.object(runner, "start", side_effect=start), \
-             patch.object(runner, "get_json", side_effect=record), \
+             patch.object(monitor, "start", side_effect=start), \
+             patch.object(monitor, "get_json", side_effect=record), \
              patch.object(runner.time, "sleep"):
             runner.main([*argv, "--report", str(Path(directory) / "report.json")])
         return started, calls, output.getvalue()
