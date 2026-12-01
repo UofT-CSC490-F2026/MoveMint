@@ -1,5 +1,5 @@
-import CameraView from "./CameraView.jsx";
-import { AlertIcon, CameraIcon, CheckIcon, RaiseHandIcon } from "../Icons.jsx";
+import CameraView from "@/components/session/CameraView.jsx";
+import { AlertIcon, CameraIcon, CheckIcon, RaiseHandIcon } from "@/components/ui/Icons.jsx";
 
 /**
  * The camera screens (Find your spot and the camera exercise): the camera fills the window, showing the
@@ -7,7 +7,7 @@ import { AlertIcon, CameraIcon, CheckIcon, RaiseHandIcon } from "../Icons.jsx";
  * the head is at the top middle and the feet at the bottom middle. Corner cards are solid (never
  * see-through) so they keep their contrast over any room, and they are sized by the window's height, so
  * they read from 2 to 3 metres on any laptop whatever the text-size setting. Setup asks for the hips near the
- * middle (lib/framing.js), and captions are kept short (lib/onScreen.js), so the cards stay clear of the body.
+ * middle (lib/pose/framing.js), and captions are kept short (lib/onScreen.js), so the cards stay clear of the body.
  */
 export function FullScreen({ camera, guide = false, good = false, children }) {
   return (
@@ -35,7 +35,8 @@ export function Corner({ at, card = true, className = "", children, ...props }) 
   );
 }
 
-export const CAPTION_TEXT = "text-[clamp(2.25rem,7vh,4.5rem)] font-bold leading-[1.05] tracking-[-0.02em] [text-wrap:balance]";
+export const CAPTION_TEXT =
+  "text-[clamp(2.25rem,7vh,4.5rem)] font-bold leading-[1.05] tracking-[-0.02em] [text-wrap:balance]";
 
 /**
  * The one message (put it in the top-left Corner): Good (tick, mint card) or Adjust (alert, outlined
@@ -76,7 +77,11 @@ export function StopSign({ onCameraOff }) {
       </p>
       <CameraOn />
       {onCameraOff && (
-        <button type="button" onClick={onCameraOff} className="min-h-12 self-start text-body font-bold text-ink underline underline-offset-4">
+        <button
+          type="button"
+          onClick={onCameraOff}
+          className="min-h-12 self-start text-body font-bold text-ink underline underline-offset-4"
+        >
           Turn camera off
         </button>
       )}
@@ -106,7 +111,9 @@ export function RepCount({ reps, total }) {
           <span className="text-[clamp(3rem,10vh,6rem)] font-bold text-mint">{total} to do</span>
         ) : (
           <>
-            <span className="count-pulse text-[clamp(6rem,26vh,14rem)] font-bold tracking-[-0.03em] text-mint">{reps}</span>
+            <span className="count-pulse text-[clamp(6rem,26vh,14rem)] font-bold tracking-[-0.03em] text-mint">
+              {reps}
+            </span>
             <span className="text-[clamp(2rem,7vh,4rem)] font-bold">of {total}</span>
           </>
         )}

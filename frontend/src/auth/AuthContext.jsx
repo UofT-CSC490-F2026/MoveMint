@@ -1,10 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ApiError, acceptClinicianInvite, deleteMyAccount, getMe, getMyClinic, getMyClinicianInvite, setSignedOutHandler,
-  signUpPatient } from "../api/index.js";
-import { provider } from "./providers.js";
-import { adoptAccountDisplay } from "../lib/display.js";
-import { hasTokens } from "./tokens.js";
+import {
+  ApiError,
+  acceptClinicianInvite,
+  deleteMyAccount,
+  getMe,
+  getMyClinic,
+  getMyClinicianInvite,
+  setSignedOutHandler,
+  signUpPatient,
+} from "@/api/index.js";
+import { provider } from "@/auth/providers.js";
+import { adoptAccountDisplay } from "@/lib/display.js";
+import { hasTokens } from "@/auth/tokens.js";
+import { clearSpeechCache } from "@/lib/speech/speech.js";
+import { clearPersonalData, setStorageUser } from "@/lib/storage.js";
 
 /**
  * Who is signed in. status:
@@ -33,6 +43,8 @@ export function AuthProvider({ children }) {
   const [state, setState] = useState({ status: "loading", user: null, notice: null, invite: null });
   const statusRef = useRef("loading");
   statusRef.current = state.status;
+  // While check() runs it handles its own 401s, so the global 401 handler below stays out of the way.
+  const checking = useRef(0);
 
   // useNavigate() changes identity on every route change; keep it in a ref so the startup check
   // below runs once, not on every navigation.
@@ -41,10 +53,19 @@ export function AuthProvider({ children }) {
   navigateRef.current = navigate;
 
   // Wherever they were (Help is open to everyone), signing out lands on Welcome, where the notice shows.
+  // Shared devices: nothing about the last person stays (see lib/storage.js for what's kept and why).
   const signedOut = useCallback((notice = null) => {
     provider.signOut();
+    clearPersonalData();
+    clearSpeechCache();
     setState({ status: "signedOut", user: null, notice });
     navigateRef.current("/welcome", { replace: true });
+  }, []);
+
+  /** Someone is in: their device choices (lib/storage.js perUser keys) are read under their id from now on. */
+  const enter = useCallback((status, user) => {
+    setStorageUser(user.id);
+    setState({ status, user, notice: null, invite: null });
   }, []);
 
   /** Ask the backend who this token belongs to. */
@@ -53,6 +74,7 @@ export function AuthProvider({ children }) {
       setState((s) => ({ status: "signedOut", user: null, notice: s.notice }));
       return "signedOut";
     }
+    checking.current += 1;
     try {
       const me = await getMe();
       adoptAccountDisplay(me.display); // text size and colours follow the person
@@ -62,14 +84,15 @@ export function AuthProvider({ children }) {
           user.clinic = await getMyClinic();
         } catch (error) {
           if (error instanceof ApiError && error.code === "no_clinic") {
-            setState({ status: "noClinic", user, notice: null, invite: null });
+            enter("noClinic", user);
             return "noClinic";
           }
+          if (error instanceof ApiError && error.status === 401) throw error;
           // Only the Team page and its nav need it; every clinician endpoint still checks the clinic itself.
           user.clinic = null;
         }
       }
-      setState({ status: "signedIn", user, notice: null, invite: null });
+      enter("signedIn", user);
       return "signedIn";
     } catch (error) {
       if (error instanceof ApiError && error.code === "not_registered") {
@@ -81,18 +104,23 @@ export function AuthProvider({ children }) {
         return status;
       }
       if (error instanceof ApiError && error.status === 401) {
-        signedOut(error.code === "expired" ? NOTICES.expired : null);
+        // A token the backend rejects: clear it. Reopening the app with one that wasn't expired (revoked)
+        // needs no message; while signing in, or for an expired one, say why they're back on Welcome.
+        const quiet = statusRef.current === "loading" && error.code !== "expired";
+        signedOut(quiet ? null : NOTICES.expired);
         return "signedOut";
       }
       setState({ status: "offline", user: null, notice: null });
       return "offline";
+    } finally {
+      checking.current -= 1;
     }
-  }, [signedOut]);
+  }, [enter, signedOut]);
 
   useEffect(() => {
-    // Any API call that comes back 401 ends the sign-in, wherever it happened.
+    // Any other API call that comes back 401 ends the sign-in, wherever it happened.
     setSignedOutHandler((error) => {
-      if (statusRef.current === "signedOut") return;
+      if (statusRef.current === "signedOut" || checking.current > 0) return;
       signedOut(error.code === "expired" ? NOTICES.expired : NOTICES.signedOut);
     });
     provider.restore();
@@ -144,7 +172,7 @@ export function AuthProvider({ children }) {
       async finishSignUp(details) {
         try {
           const me = await signUpPatient(details);
-          setState({ status: "signedIn", user: toUser(me), notice: null });
+          enter("signedIn", toUser(me));
         } catch (error) {
           if (error instanceof ApiError && error.code === "already_registered") {
             await check();
@@ -170,7 +198,7 @@ export function AuthProvider({ children }) {
       },
       clearNotice: () => setState((s) => ({ ...s, notice: null })),
     }),
-    [state, check, signedOut],
+    [state, check, enter, signedOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

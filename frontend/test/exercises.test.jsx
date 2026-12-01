@@ -2,13 +2,14 @@
 // exercise loads with what screens need, and every exercise the camera counts has a counter.
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import Pictogram from "../src/components/Pictogram.jsx";
-import { EXERCISES, describeTarget, getExercise } from "../src/data/exercises.js";
-import { COUNTERS } from "../src/lib/counters/index.js";
-import { canTrackLive, createLiveSession } from "../src/lib/liveSession.js";
+import Pictogram from "@/components/ui/Pictogram.jsx";
+import { EXERCISES, describeTarget, getExercise } from "@/data/exercises.js";
+import { COUNTERS } from "@/lib/pose/counters/index.js";
+import { canTrackLive, createLiveSession } from "@/lib/session/liveSession.js";
 
-const exerciseFiles = Object.entries(import.meta.glob(["../../exercises/*.json", "!../../exercises/*.schema.json"],
-  { eager: true, import: "default" }));
+const exerciseFiles = Object.entries(
+  import.meta.glob(["../../exercises/*.json", "!../../exercises/*.schema.json"], { eager: true, import: "default" }),
+);
 
 describe("exercise registry", () => {
   it("loads every file, each named by its id", () => {
@@ -17,13 +18,29 @@ describe("exercise registry", () => {
   });
 
   it("gives screens what each exercise file says", () => {
-    expect(getExercise("sit_to_stand")).toMatchObject({ name: "Sit to stand", kind: "reps", perSide: false,
-      tracking: "live", pictogram: "sit_to_stand", defaultTarget: { reps: 10 } });
-    expect(getExercise("arm_abduction")).toMatchObject({ name: "Arm raises to the side", kind: "reps", perSide: true, tracking: "live" });
+    expect(getExercise("sit_to_stand")).toMatchObject({
+      name: "Sit to stand",
+      kind: "reps",
+      perSide: false,
+      tracking: "live",
+      pictogram: "sit_to_stand",
+      defaultTarget: { reps: 10 },
+    });
+    expect(getExercise("arm_abduction")).toMatchObject({
+      name: "Arm raises to the side",
+      kind: "reps",
+      perSide: true,
+      tracking: "live",
+    });
     expect(canTrackLive("arm_abduction", "standing")).toBe(true);
     expect(canTrackLive("arm_abduction", "seated")).toBe(false);
     expect(getExercise("shoulder_abduction").catalog).toBe(false);
-    expect(getExercise("side_leg_raise")).toMatchObject({ name: "Side leg raises", kind: "reps", perSide: true, tracking: "live" });
+    expect(getExercise("side_leg_raise")).toMatchObject({
+      name: "Side leg raises",
+      kind: "reps",
+      perSide: true,
+      tracking: "live",
+    });
     expect(getExercise("shoulder_abduction")).toMatchObject({ kind: "reps", perSide: true, tracking: "live" });
     expect(describeTarget(getExercise("side_leg_raise"), { reps: 10 })).toBe("10 times each side");
     expect(describeTarget({ kind: "hold", perSide: true }, { seconds: 10 })).toBe("10 seconds each side");
@@ -46,7 +63,7 @@ describe("camera counters", () => {
   it("every exercise the camera counts has a counter, and only those can start a live session", () => {
     for (const exercise of Object.values(EXERCISES)) {
       if (exercise.camera) {
-        expect(COUNTERS[exercise.camera.counter], `lib/counters/${exercise.camera.counter}.js`).toBeDefined();
+        expect(COUNTERS[exercise.camera.counter], `lib/pose/counters/${exercise.camera.counter}.js`).toBeDefined();
         expect(canTrackLive(exercise.id)).toBe(true);
         expect(() => createLiveSession({ exerciseId: exercise.id, target: 10 })).not.toThrow();
       } else {

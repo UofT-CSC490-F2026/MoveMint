@@ -93,4 +93,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm test
+      - run: npm audit --audit-level=high  # fails on a known high or critical vulnerability
+      - run: npm run format:check  # formatted with Prettier (npm run format)
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:coverage  # the tests, plus a coverage floor on the safety-critical logic

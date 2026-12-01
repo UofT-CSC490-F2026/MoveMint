@@ -20,7 +20,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createFallDetector, FALL_LIMITS } from "../src/lib/fallDetection.js";
+import { createFallDetector, FALL_LIMITS } from "../src/lib/pose/fallDetection.js";
 
 const point = ([x, y, z, visibility, presence]) => ({ x, y, z, visibility, presence });
 
@@ -45,12 +45,15 @@ function heldFrames(frames, holdMs) {
  */
 export function replay(recording, { holdMs = 0 } = {}) {
   const detector = createFallDetector();
-  const aspect = (recording.client?.video_width / recording.client?.video_height) || 16 / 9;
+  const aspect = recording.client?.video_width / recording.client?.video_height || 16 / 9;
   const start = recording.calibration?.end_ms ?? 0;
   const recorded = recording.frames.filter((f) => f.t_ms >= start);
   const labelled = recorded.filter((f) => f.label === 1);
   const lying = recorded.some((f) => f.label !== undefined && f.label !== null)
-    ? { firstMs: labelled[0]?.t_ms ?? null, seconds: labelled.length ? (recorded.at(-1).t_ms - labelled[0].t_ms) / 1000 : 0 }
+    ? {
+        firstMs: labelled[0]?.t_ms ?? null,
+        seconds: labelled.length ? (recorded.at(-1).t_ms - labelled[0].t_ms) / 1000 : 0,
+      }
     : null;
   const frames = heldFrames(recorded, holdMs);
   const falls = [];
@@ -74,7 +77,13 @@ function recordingFiles(paths) {
   const out = [];
   for (const path of paths) {
     if (statSync(path).isDirectory()) {
-      out.push(...recordingFiles(readdirSync(path).filter((n) => !n.startsWith(".")).map((n) => join(path, n))));
+      out.push(
+        ...recordingFiles(
+          readdirSync(path)
+            .filter((n) => !n.startsWith("."))
+            .map((n) => join(path, n)),
+        ),
+      );
     } else if (path.endsWith(".json")) out.push(path);
   }
   return out.sort();
@@ -91,25 +100,36 @@ function main(args) {
   }
   const results = recordingFiles(paths).map((file) => {
     const recording = JSON.parse(readFileSync(file, "utf8"));
-    return { file: relative(process.cwd(), file), exercise: recording.exercise_id ?? recording.kind, view: recording.camera_view,
-             ...replay(recording, { holdMs }) };
+    return {
+      file: relative(process.cwd(), file),
+      exercise: recording.exercise_id ?? recording.kind,
+      view: recording.camera_view,
+      ...replay(recording, { holdMs }),
+    };
   });
   if (asJson) {
     console.log(JSON.stringify(results, null, 2));
   } else {
     const s = (ms) => (ms / 1000).toFixed(1);
     for (const r of results) {
-      const near = `closest: lying ${s(r.closest.lyingMs)}/${s(FALL_LIMITS.lyingHoldMs)}s, ` +
+      const near =
+        `closest: lying ${s(r.closest.lyingMs)}/${s(FALL_LIMITS.lyingHoldMs)}s, ` +
         `fast drop ${s(r.closest.heldMs)}/${s(FALL_LIMITS.holdMs)}s, unseen after down ${s(r.closest.unseenAfterDownMs)}/${s(FALL_LIMITS.lostMs)}s`;
       const flagged = r.falls.length ? `FLAGGED ${r.falls.map((f) => `${f.trigger}@${s(f.atMs)}s`).join(", ")}` : "ok";
-      const lying = r.lying ? `, lying from ${r.lying.firstMs === null ? "-" : s(r.lying.firstMs)}s for ${r.lying.seconds.toFixed(1)} s in clip` : "";
-      console.log(`${flagged.padEnd(9)} ${r.file} (${r.exercise}, ${r.view}, ${r.seconds.toFixed(0)} s${lying}) ${near}`);
+      const lying = r.lying
+        ? `, lying from ${r.lying.firstMs === null ? "-" : s(r.lying.firstMs)}s for ${r.lying.seconds.toFixed(1)} s in clip`
+        : "";
+      console.log(
+        `${flagged.padEnd(9)} ${r.file} (${r.exercise}, ${r.view}, ${r.seconds.toFixed(0)} s${lying}) ${near}`,
+      );
     }
     const flagged = results.filter((r) => r.falls.length);
     const minutes = results.reduce((sum, r) => sum + r.seconds, 0) / 60;
-    console.log(`\n${results.length} recordings, ${minutes.toFixed(1)} min after calibration` +
-      `${holdMs ? `, each continued ${holdMs / 1000} s` : ""}: ` +
-      `${flagged.length} flagged, ${results.reduce((n, r) => n + r.falls.length, 0)} falls in total`);
+    console.log(
+      `\n${results.length} recordings, ${minutes.toFixed(1)} min after calibration` +
+        `${holdMs ? `, each continued ${holdMs / 1000} s` : ""}: ` +
+        `${flagged.length} flagged, ${results.reduce((n, r) => n + r.falls.length, 0)} falls in total`,
+    );
   }
   process.exitCode = results.some((r) => r.falls.length) ? 1 : 0;
 }

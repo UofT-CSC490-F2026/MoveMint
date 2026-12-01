@@ -1,22 +1,38 @@
+// @ts-check
 // A plan item's prescription (the backend's "Prescriptions": sets, side, position, load, rest, days)
 // in plain words, and the parts a session goes through (each set, each side). Patients and clinicians
 // read the same words, so what the clinician previews is what the patient sees.
-import { describeTarget } from "../data/exercises.js";
+import { describeTarget } from "@/data/exercises.js";
 
 export const MAX_SETS = 5;
 export const MAX_REST_SECONDS = 300;
 export const DEFAULT_REST_SECONDS = 30; // between sets, when the clinician didn't say
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-export const DAY_NAMES = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday",
-  sat: "Saturday", sun: "Sunday" };
+export const DAY_NAMES = {
+  mon: "Monday",
+  tue: "Tuesday",
+  wed: "Wednesday",
+  thu: "Thursday",
+  fri: "Friday",
+  sat: "Saturday",
+  sun: "Sunday",
+};
 export const POSITION_WORDS = {
   seated: "Sitting down",
   standing_with_support: "Standing, holding a support",
   standing: "Standing, no support",
 };
 // Suggestions in the plan editor; anything else can be typed.
-export const LOAD_SUGGESTIONS = ["Light band", "Medium band", "Heavy band", "0.5 kg weight", "1 kg weight",
-  "2 kg weight", "500 ml water bottle", "Ankle weight, 1 kg"];
+export const LOAD_SUGGESTIONS = [
+  "Light band",
+  "Medium band",
+  "Heavy band",
+  "0.5 kg weight",
+  "1 kg weight",
+  "2 kg weight",
+  "500 ml water bottle",
+  "Ankle weight, 1 kg",
+];
 
 /** An item with every field, as plans made before prescriptions (or mocks) may leave some out. */
 export function withDefaults(item) {
@@ -66,8 +82,12 @@ export function describeForClinician(exercise, item) {
     ...describePrescription(exercise, full),
     full.load?.kg ? `${full.load.kg} kg` : null,
     describeDays(full.daysOfWeek, { short: true }),
-    full.sets > 1 ? `${full.restSeconds ?? DEFAULT_REST_SECONDS} s rest${full.restSeconds === null ? " (default)" : ""}` : null,
-  ].filter(Boolean).join(" · ");
+    full.sets > 1
+      ? `${full.restSeconds ?? DEFAULT_REST_SECONDS} s rest${full.restSeconds === null ? " (default)" : ""}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**

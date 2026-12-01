@@ -2,3 +2,6 @@ node_modules
 dist
 .env.local
 .env
+coverage
+# MediaPipe's WebAssembly and model, copied in by scripts/mediapipe-assets.mjs
+public/mediapipe

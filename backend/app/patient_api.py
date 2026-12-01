@@ -126,7 +126,7 @@ class IncompleteEntry(CamelModel):
 
 
 class LiveSummary(CamelModel):
-    """What the browser saw during a camera session (frontend lib/liveSession.js summary())."""
+    """What the browser saw during a camera session (frontend lib/session/liveSession.js summary())."""
 
     version: Literal[1]
     recording_id: str | None = Field(None, max_length=64)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { previewBulkReminders, sendBulkReminders } from "../../api/index.js";
-import { SmallButton } from "./common.jsx";
+import { previewBulkReminders, sendBulkReminders } from "@/api/index.js";
+import { SmallButton } from "@/components/clinician/common.jsx";
 
 const CHANNEL = { sms: "by text", email: "by email" };
 const WHY = {
@@ -69,22 +69,38 @@ export default function BulkReminder({ selected, onClear, onSent }) {
 
   if (step === "done") {
     const failed = result.results.filter((r) => r.outcome === "failed").map((r) => r.id);
-    return <Result result={result} panel={panel} onClose={() => { close(); onClear(failed); }} />;
+    return (
+      <Result
+        result={result}
+        panel={panel}
+        onClose={() => {
+          close();
+          onClear(failed);
+        }}
+      />
+    );
   }
 
   if (step === "confirm" || step === "sending") {
     const count = preview.willSend.length;
     return (
-      <div ref={panel} tabIndex={-1} role="group" aria-labelledby="bulk-question"
-        className="flex max-w-3xl flex-col gap-3 rounded-control border-2 border-ink p-4 focus:outline-none">
+      <div
+        ref={panel}
+        tabIndex={-1}
+        role="group"
+        aria-labelledby="bulk-question"
+        className="flex max-w-3xl flex-col gap-3 rounded-control border-2 border-ink p-4 focus:outline-none"
+      >
         <p id="bulk-question" className="text-lg font-bold">
-          {count ? `Send a reminder to ${plural(count, "patient")} now?` : "None of these patients can get a reminder now."}
+          {count
+            ? `Send a reminder to ${plural(count, "patient")} now?`
+            : "None of these patients can get a reminder now."}
         </p>
         {count > 0 && (
           <>
             <p className="text-ink-soft">
-              Each gets their own daily reminder (what’s left to do today), the way they chose to receive it. It counts as
-              today’s reminder, so they won’t get a second one later.
+              Each gets their own daily reminder (what’s left to do today), the way they chose to receive it. It counts
+              as today’s reminder, so they won’t get a second one later.
             </p>
             <div>
               <h3 className="font-bold">Will get one ({count})</h3>
@@ -104,14 +120,20 @@ export default function BulkReminder({ selected, onClear, onSent }) {
             Sending is turned off on this server, so nothing will actually reach patients.
           </p>
         )}
-        {error && <p role="alert" className="font-bold">{error}</p>}
+        {error && (
+          <p role="alert" className="font-bold">
+            {error}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           {count > 0 && (
             <SmallButton variant="primary" onClick={send} disabled={step === "sending"}>
               {step === "sending" ? "Sending…" : `Yes, send ${plural(count, "reminder")}`}
             </SmallButton>
           )}
-          <SmallButton onClick={close} disabled={step === "sending"}>{count ? "Cancel" : "Close"}</SmallButton>
+          <SmallButton onClick={close} disabled={step === "sending"}>
+            {count ? "Cancel" : "Close"}
+          </SmallButton>
         </div>
       </div>
     );
@@ -125,7 +147,11 @@ export default function BulkReminder({ selected, onClear, onSent }) {
         {step === "checking" ? "Checking…" : "Send reminder…"}
       </SmallButton>
       <SmallButton onClick={() => onClear()}>Clear selection</SmallButton>
-      {error && <p role="alert" className="basis-full font-bold">{error}</p>}
+      {error && (
+        <p role="alert" className="basis-full font-bold">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -149,18 +175,26 @@ function Skipped({ skipped }) {
 function Result({ result, panel, onClose }) {
   const { sent = 0, failed = 0, not_sent: notSent = 0 } = result.counts ?? {};
   const failures = result.results.filter((r) => r.outcome === "failed");
-  const headline = [
-    sent && `Sent ${plural(sent, "reminder")}.`,
-    notSent && `${plural(notSent, "reminder")} not sent: sending is turned off on this server.`,
-    failed && `Couldn’t send ${plural(failed, "reminder")}.`,
-  ].filter(Boolean).join(" ") || "No reminders were sent.";
+  const headline =
+    [
+      sent && `Sent ${plural(sent, "reminder")}.`,
+      notSent && `${plural(notSent, "reminder")} not sent: sending is turned off on this server.`,
+      failed && `Couldn’t send ${plural(failed, "reminder")}.`,
+    ]
+      .filter(Boolean)
+      .join(" ") || "No reminders were sent.";
   return (
-    <div ref={panel} tabIndex={-1} role="status"
-      className="flex max-w-3xl flex-col gap-3 rounded-control border-2 border-mint bg-mint-pale p-4 focus:outline-none">
+    <div
+      ref={panel}
+      tabIndex={-1}
+      role="status"
+      className="flex max-w-3xl flex-col gap-3 rounded-control border-2 border-mint bg-mint-pale p-4 focus:outline-none"
+    >
       <p className="text-lg font-bold">{headline}</p>
       {failures.length > 0 && (
         <p>
-          Not delivered: {failures.map(nameOf).join(", ")}. They stay selected when you close this, so you can try again in a few minutes.
+          Not delivered: {failures.map(nameOf).join(", ")}. They stay selected when you close this, so you can try again
+          in a few minutes.
         </p>
       )}
       <Skipped skipped={result.skipped} />

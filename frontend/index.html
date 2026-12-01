@@ -4,10 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#055443" />
+    <!-- "false" in a real-API build (VITE_USE_MOCKS=false); npm run check:bundle checks it before release -->
+    <meta name="movemint-use-mocks" content="%VITE_USE_MOCKS%" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- "Add to Home Screen" gives an app icon, easier to find than a bookmark. No offline mode: it needs the internet. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- The text font, fetched with the page instead of after the CSS, so text doesn't visibly switch fonts. -->
+    <link rel="preload" href="/fonts/AtkinsonHyperlegibleNext-Variable.woff2" as="font" type="font/woff2" crossorigin />
     <title>MoveMint</title>
   </head>
   <body>
+    <noscript>
+      <h1>MoveMint needs JavaScript</h1>
+      <p>JavaScript is turned off in this browser, so MoveMint can't open.</p>
+      <p>Ask someone you trust to turn it on in the browser's settings, then open this page again.</p>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

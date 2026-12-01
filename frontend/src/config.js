@@ -1,0 +1,29 @@
+// @ts-check
+/**
+ * The app's build settings, read in one place: VITE_* values from frontend/.env.local or the build's
+ * environment (see .env.example).
+ *
+ * Each one is read as `import.meta.env.NAME`, never through the whole `import.meta.env` object: Vite would
+ * then copy every VITE_* value into the bundle, a developer's sign-in token included.
+ */
+
+/** Fake data in the browser (the default), or the real backend when VITE_USE_MOCKS=false. */
+export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
+
+/** Signed out after this many minutes without use (VITE_IDLE_MINUTES, for trying it out quickly). */
+export const IDLE_MINUTES = Number(import.meta.env.VITE_IDLE_MINUTES) || 15;
+
+/** The installed @mediapipe/tasks-vision (vite.config.js reads it from its package.json). */
+export const TASKS_VISION_VERSION = import.meta.env.VITE_TASKS_VISION_VERSION || "unknown";
+
+/** Cognito sign-in. Both are public (they're in every Cognito app's page). */
+export const COGNITO_REGION = import.meta.env.VITE_COGNITO_REGION || null;
+export const COGNITO_CLIENT_ID = import.meta.env.VITE_COGNITO_CLIENT_ID || null;
+
+/**
+ * Developer-only: `npm run dev` and the tests. A production build gets null and false, so the dev token
+ * and the debug switches (?debugFall=1) aren't in it, even when frontend/.env.local sets them.
+ */
+export const DEV_TOKEN = import.meta.env.DEV ? import.meta.env.VITE_DEV_TOKEN || null : null;
+export const DEV_ID_TOKEN = import.meta.env.DEV ? import.meta.env.VITE_DEV_ID_TOKEN || null : null;
+export const DEBUG_SWITCHES = Boolean(import.meta.env.DEV);

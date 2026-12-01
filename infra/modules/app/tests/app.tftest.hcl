@@ -195,3 +195,27 @@ run "teardown_turns_off_every_guard" {
     error_message = "Teardown must allow terminating the host."
   }
 }
+
+run "web_app_sends_a_strict_csp_and_limits_the_camera" {
+  command = apply
+
+  assert {
+    condition = alltrue([for part in ["default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "object-src 'none'", "frame-ancestors 'none'",
+    "connect-src 'self' https://cognito-idp.us-east-2.amazonaws.com"] : strcontains(local.content_security_policy, part)])
+    error_message = "The CSP must allow only this site's scripts (plus WebAssembly), the API and Cognito."
+  }
+  assert {
+    condition     = !strcontains(local.content_security_policy, "unsafe-inline") && !strcontains(local.content_security_policy, "*")
+    error_message = "No inline scripts or styles, and no wildcard sources."
+  }
+  assert {
+    condition = one([for item in aws_cloudfront_response_headers_policy.app.custom_headers_config[0].items : item.value
+    if item.header == "Permissions-Policy"]) == "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
+    error_message = "Only this site may use the camera and microphone."
+  }
+  assert {
+    condition = alltrue([for behavior in concat([aws_cloudfront_distribution.app.default_cache_behavior[0]], aws_cloudfront_distribution.app.ordered_cache_behavior) :
+    behavior.response_headers_policy_id == aws_cloudfront_response_headers_policy.app.id])
+    error_message = "Every page and API answer gets the app's security headers."
+  }
+}

@@ -16,7 +16,7 @@ from backend.app import exercises
 from backend.app.baselines import CAMERA_EXERCISES
 
 ROOT = Path(__file__).resolve().parents[2]
-COUNTERS = ROOT / "frontend" / "src" / "lib" / "counters"
+COUNTERS = ROOT / "frontend" / "src" / "lib" / "pose" / "counters"
 
 GOOD = {"id": "arm_raise", "name": "Arm raises", "bodyArea": "upper", "kind": "reps", "sides": "each",
         "positions": ["seated", "standing"], "loads": True, "defaultTarget": {"reps": 10},
@@ -35,7 +35,7 @@ def test_the_registry_loads_with_each_file_named_by_its_id():
 def test_every_camera_exercise_has_a_frontend_counter_and_the_pipeline_knows_it():
     for exercise_id in CAMERA_EXERCISES:
         counter = exercises.EXERCISES[exercise_id]["camera"]["counter"]
-        assert (COUNTERS / f"{counter}.js").is_file(), f"add frontend/src/lib/counters/{counter}.js"
+        assert (COUNTERS / f"{counter}.js").is_file(), f"add frontend/src/lib/pose/counters/{counter}.js"
         canonical = EXERCISE_ALIASES.get(exercise_id, exercise_id)
         assert canonical in EXERCISE_IDS, f"add {canonical} to data_pipeline/shared/schema.py EXERCISE_IDS"
         assert canonical in EXERCISE_ALIASES.values(), f"add {canonical} to EXERCISE_ALIASES in gold_schema.py"

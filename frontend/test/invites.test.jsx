@@ -1,9 +1,9 @@
 // Emailed invites: the clinician sends one; the patient opens /join#invite=CODE and skips typing the code.
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 const heading = (name) => screen.findByRole("heading", { level: 1, name }, T);
@@ -12,9 +12,7 @@ const heading = (name) => screen.findByRole("heading", { level: 1, name }, T);
 async function openLink(hash, { signedInAs } = {}) {
   window.history.replaceState(null, "", `/join${hash}`);
   if (signedInAs) sessionStorage.setItem("movemint.auth", JSON.stringify(signedInAs));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
-  render(<MemoryRouter initialEntries={["/join"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  await renderApp("/join");
 }
 
 afterEach(() => window.history.replaceState(null, "", "/"));
@@ -72,7 +70,9 @@ describe("patient opens an invite", () => {
     await heading("Check your email");
     await user.type(screen.getByLabelText("Code from the email"), "123456");
     await user.click(screen.getByRole("button", { name: /make my account/i }));
-    expect(await screen.findByText(/This invitation was sent to g•••@example\.com\. Use that email/, {}, T)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/This invitation was sent to g•••@example\.com\. Use that email/, {}, T),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign out and start again" })).toBeInTheDocument();
   });
 
@@ -95,7 +95,9 @@ describe("patient opens an invite", () => {
 
   it("someone with an account joins the new clinician in one step", async () => {
     const user = userEvent.setup();
-    await openLink("#invite=BACK2026", { signedInAs: { accessToken: "mock:mock-margaret", email: "margaret@example.com" } });
+    await openLink("#invite=BACK2026", {
+      signedInAs: { accessToken: "mock:mock-margaret", email: "margaret@example.com" },
+    });
     expect(await heading("Join Lee’s care team")).toBeInTheDocument();
     expect(screen.getByText(/will no longer see your information/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Year you were born")).toBeNull(); // she gave it when she joined
@@ -106,21 +108,21 @@ describe("patient opens an invite", () => {
 
   it("signed in with the wrong email, it says who is signed in", async () => {
     const user = userEvent.setup();
-    await openLink("#invite=JOIN2026", { signedInAs: { accessToken: "mock:mock-margaret", email: "margaret@example.com" } });
+    await openLink("#invite=JOIN2026", {
+      signedInAs: { accessToken: "mock:mock-margaret", email: "margaret@example.com" },
+    });
     await heading("Join Lee’s care team");
     await user.click(await screen.findByRole("button", { name: "Join" }));
-    expect(await screen.findByText(/sent to g•••@example\.com.*You are signed in as margaret@example\.com/, {}, T))
-      .toBeInTheDocument();
+    expect(
+      await screen.findByText(/sent to g•••@example\.com.*You are signed in as margaret@example\.com/, {}, T),
+    ).toBeInTheDocument();
     expect(within(screen.getByRole("main")).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 });
 
 describe("clinician invites by email", () => {
   async function startCodes() {
-    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
-    render(<MemoryRouter initialEntries={["/clinician/codes"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await renderApp("/clinician/codes", { account: "mock-lee" });
     await heading("Referral codes");
     await screen.findByRole("table", {}, T);
   }
@@ -165,10 +167,7 @@ describe("clinician invites by email", () => {
 describe("inviting from the Patients list (the first visit)", () => {
   it("sends an invite and shows who is waiting to join, with resend and cancel", async () => {
     const user = userEvent.setup();
-    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-    const { default: App } = await import("../src/App.jsx");
-    const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
-    render(<MemoryRouter initialEntries={["/clinician/patients"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await renderApp("/clinician/patients", { account: "mock-lee" });
     await heading("Your Patients");
     const waiting = await screen.findByRole("region", { name: /Waiting to join \(1\)/ }, T);
     expect(waiting).toHaveTextContent("Grace");
@@ -182,8 +181,13 @@ describe("inviting from the Patients list (the first visit)", () => {
     await user.type(within(form).getByLabelText("Their email again"), "ruth@example.com");
     expect(await problems()).toEqual([]);
     await user.click(within(form).getByRole("button", { name: "Send invitation" }));
-    expect(await screen.findByText(/Invitation sent to ruth@example\.com\. Ruth will appear in your patients once they join\./, {}, T))
-      .toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        /Invitation sent to ruth@example\.com\. Ruth will appear in your patients once they join\./,
+        {},
+        T,
+      ),
+    ).toBeInTheDocument();
     const list = screen.getByRole("region", { name: /Waiting to join \(2\)/ });
     expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Ruth");
 
@@ -200,14 +204,19 @@ describe("real endpoints", () => {
   it("lookup is a POST with the code in the body; joining sends the ID token", async () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     const calls = [];
-    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
-      calls.push({ url, method: init.method, body: init.body && JSON.parse(init.body), headers: init.headers });
-      const data = url === "/api/invites/lookup" ? { status: "active", first_name: "Grace", clinician: "Lee" }
-        : { id: "u1", role: "patient", first_name: "Grace" };
-      return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init = {}) => {
+        calls.push({ url, method: init.method, body: init.body && JSON.parse(init.body), headers: init.headers });
+        const data =
+          url === "/api/invites/lookup"
+            ? { status: "active", first_name: "Grace", clinician: "Lee" }
+            : { id: "u1", role: "patient", first_name: "Grace" };
+        return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
     sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "acc", idToken: "idt" }));
-    const api = await import("../src/api/index.js");
+    const api = await import("@/api/index.js");
     expect(await api.lookupInvite("JOIN2026")).toEqual({ status: "active", firstName: "Grace", clinician: "Lee" });
     expect(calls[0]).toMatchObject({ url: "/api/invites/lookup", method: "POST", body: { code: "JOIN2026" } });
     await api.signUpPatient({ referralCode: "JOIN2026", firstName: "Grace", birthYear: 1948 });
@@ -217,7 +226,10 @@ describe("real endpoints", () => {
     expect(calls[2]).toMatchObject({ url: "/api/me/referral-code", body: { referral_code: "JOIN2026" } });
     expect(calls[2].headers["X-Id-Token"]).toBe("idt");
     await api.createInvite({ firstName: "Grace", email: "g@example.com", daysValid: 30 });
-    expect(calls[3]).toMatchObject({ url: "/api/invites", method: "POST",
-      body: { first_name: "Grace", email: "g@example.com", days_valid: 30 } });
+    expect(calls[3]).toMatchObject({
+      url: "/api/invites",
+      method: "POST",
+      body: { first_name: "Grace", email: "g@example.com", days_valid: 30 },
+    });
   });
 });

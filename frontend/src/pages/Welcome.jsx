@@ -1,8 +1,11 @@
-import { useAuth } from "../auth/AuthContext.jsx";
-import Button from "../components/Button.jsx";
-import { ArrowIcon, CameraIcon, ProgressIcon, TicketIcon } from "../components/Icons.jsx";
-import { Notice } from "../components/TextField.jsx";
-import { MOCK_HINT } from "../mocks/accounts.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import Button from "@/components/ui/Button.jsx";
+import { ArrowIcon, CameraIcon, ProgressIcon, TicketIcon } from "@/components/ui/Icons.jsx";
+import { Notice } from "@/components/ui/TextField.jsx";
+import { MOCK_HINT } from "@/mocks/accounts.js";
+// Build-time constants: a production build leaves out the demo and developer hints.
+import { DEV_TOKEN, USE_MOCKS } from "@/config.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const STEPS = [
   {
@@ -29,9 +32,9 @@ export default function Welcome() {
     <section aria-labelledby="welcome-heading" className="flex flex-col gap-10 md:gap-14">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
         <header className="mx-auto max-w-2xl text-center">
-          <h1 id="welcome-heading" className="text-display font-bold tracking-[-0.02em] [text-wrap:balance]">
+          <PageTitle id="welcome-heading" className="[text-wrap:balance]">
             Welcome to MoveMint
-          </h1>
+          </PageTitle>
           <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
             Short daily exercises from your care team, to help you stay steady and strong.
           </p>
@@ -66,8 +69,8 @@ export default function Welcome() {
 
       {providerKind !== "cognito" && (
         <div className="border-t-2 border-ink/15 pt-8">
-          {providerKind === "mock" && <DemoHint />}
-          {providerKind === "dev" && (
+          {USE_MOCKS && providerKind === "mock" && <DemoHint />}
+          {DEV_TOKEN && providerKind === "dev" && (
             <p className="text-body text-ink-soft">
               Developer mode: “Sign in” uses the VITE_DEV_TOKEN from frontend/.env.local.
             </p>

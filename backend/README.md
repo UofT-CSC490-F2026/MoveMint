@@ -106,7 +106,7 @@ Uploaded sessions go to the `FRONTEND_*` locations in `data_pipeline/envs/.env.c
 ## Patient endpoints
 
 All need a signed-in patient (clinicians get 403). Bodies and responses use the frontend's camelCase
-names, so each mock in `frontend/src/api/index.js` can switch to `request(...)` without reshaping data.
+names, so each call in `frontend/src/api/http.js` and its mock in `frontend/src/mocks/api.js` answer the same shape.
 "Today" is the patient's calendar day in `patients.timezone` (default `America/Toronto`). Times are
 ISO 8601 in UTC.
 
@@ -525,7 +525,7 @@ chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
 
 `POST /api/speech` (anyone signed in) takes `{text}` (1–1500 characters) and returns `audio/mpeg`: the
 line spoken by an Amazon Polly neural voice, a little slower than normal (SSML `prosody rate="90%"`).
-The frontend (`frontend/src/lib/speech.js`) plays it, and uses the browser's own voice instead when this
+The frontend (`frontend/src/lib/speech/speech.js`) plays it, and uses the browser's own voice instead when this
 is off, slow (over 1.2 s), failing or blocked from playing, so coaching never goes silent. Counts and
 the "I feel unwell" message never wait for the network.
 

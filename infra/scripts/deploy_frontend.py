@@ -4,14 +4,15 @@
     python -m infra.scripts.deploy_frontend --rollback   # restore index.rollback.html and invalidate
 
 The build gets its settings from `terraform output app`, not from frontend/.env* files, and any developer
-token those files hold is overridden. The upload stops unless the bundle uses the real API and Cognito with
-no developer token. Assets go first and are kept, index.html last, so open pages keep working; the live
-index.html is saved to index.rollback.html (git-ignored) first.
+token those files hold is overridden. The upload stops unless `npm run check:bundle` passes (the check CI runs:
+the real API, no mock or developer code, no dev token, the entry bundle's size) and the bundle is built for this
+Cognito client. Assets go first and are kept, index.html last, so open pages keep working; the live
+index.html is saved to index.rollback.html (git-ignored) first. The .wasm files and the web app manifest get
+their own content types, which browsers need and the sync's guess may not give.
 """
 
 import argparse
 import os
-import re
 import shutil
 import subprocess
 
@@ -20,7 +21,6 @@ from .prod_host import REGION, app_output
 
 DIST = PROJECT_ROOT / "frontend/dist"
 ROLLBACK = PROJECT_ROOT / "index.rollback.html"
-DEV_TOKEN = re.compile(r"VITE_DEV(_ID)?_TOKEN:`[^`]")
 
 
 def build_env(cognito):
@@ -30,13 +30,15 @@ def build_env(cognito):
 
 
 def check_bundle(dist, client_id):
-    """Raise SystemExit unless the built bundle uses the real API and this Cognito client, with no dev token."""
+    """Raise SystemExit unless the bundle is built for this Cognito client.
+
+    The rest (the real API, no mock code, no dev token, the size) is `npm run check:bundle`, run first. The
+    frontend reads each setting on its own (src/config.js), so the bundle holds the client id's value, not a
+    VITE_* label beside it.
+    """
     bundle = "".join(path.read_text(encoding="utf-8") for path in (dist / "assets").glob("*.js"))
-    if DEV_TOKEN.search(bundle):
-        raise SystemExit("The bundle holds a VITE_DEV_TOKEN: not uploading.")
-    for setting in ("VITE_USE_MOCKS:`false`", f"VITE_COGNITO_CLIENT_ID:`{client_id}`"):
-        if setting not in bundle:
-            raise SystemExit(f"The bundle lacks {setting}: not uploading.")
+    if client_id not in bundle:
+        raise SystemExit(f"The bundle isn't built for Cognito client {client_id}: not uploading.")
 
 
 def run(*args, env=None):
@@ -58,9 +60,15 @@ def main(argv=None):
     else:
         run("npm", "--prefix", "frontend", "ci")
         run("npm", "--prefix", "frontend", "run", "build", env=build_env(app["cognito"]))
+        run("npm", "--prefix", "frontend", "run", "check:bundle")
         check_bundle(DIST, app["cognito"]["client_id"])
         run("aws", "s3", "cp", f"{site}/index.html", str(ROLLBACK), "--region", REGION)
         run("aws", "s3", "sync", str(DIST), site, "--exclude", "index.html", "--region", REGION)
+        # MediaPipe (served from /mediapipe/) and "Add to Home Screen" need these types, not the sync's guess.
+        run("aws", "s3", "cp", str(DIST / "mediapipe/wasm"), f"{site}/mediapipe/wasm", "--recursive", "--exclude", "*",
+            "--include", "*.wasm", "--content-type", "application/wasm", "--region", REGION)
+        run("aws", "s3", "cp", str(DIST / "manifest.webmanifest"), f"{site}/manifest.webmanifest",
+            "--content-type", "application/manifest+json", "--region", REGION)
         run("aws", "s3", "cp", str(DIST / "index.html"), f"{site}/index.html", *page)
     run("aws", "cloudfront", "create-invalidation", "--distribution-id", app["distribution_id"], "--paths", "/*")
     print(f"{'Restored' if args.rollback else 'Released'} {app['url']}; check the Network tab for the new "

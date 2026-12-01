@@ -1,4 +1,4 @@
-// lib/speech.js: the natural voice from /api/speech, and the browser's voice whenever it can't be used.
+// lib/speech/speech.js: the natural voice from /api/speech, and the browser's voice whenever it can't be used.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const spoken = []; // what the browser voice said
@@ -25,7 +25,6 @@ beforeEach(() => {
   vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => spoken.push(utterance));
   vi.stubGlobal("Audio", FakeAudio);
   URL.createObjectURL = vi.fn((blob) => `blob:${blob.text}`);
-  localStorage.clear();
 });
 
 afterEach(() => {
@@ -35,7 +34,7 @@ afterEach(() => {
 async function load({ mocks = false, fetch } = {}) {
   vi.stubEnv("VITE_USE_MOCKS", mocks ? "true" : "false");
   if (fetch) vi.stubGlobal("fetch", fetch);
-  return import("../src/lib/speech.js");
+  return import("@/lib/speech/speech.js");
 }
 
 const clipResponse = (text) => ({ ok: true, status: 200, blob: async () => ({ text }) });
@@ -44,9 +43,14 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 describe("the browser voice", () => {
   it("prefers natural and enhanced voices, and never the novelty ones", async () => {
     const { pickVoice } = await load({ mocks: true });
-    const voices = [voice("Fred", "en-US"), voice("Zarvox", "en-US"), voice("Alex", "en-US"),
-      voice("Google US English", "en-US"), voice("Microsoft Clara Online (Natural) - English (Canada)", "en-CA"),
-      voice("Amélie", "fr-CA")];
+    const voices = [
+      voice("Fred", "en-US"),
+      voice("Zarvox", "en-US"),
+      voice("Alex", "en-US"),
+      voice("Google US English", "en-US"),
+      voice("Microsoft Clara Online (Natural) - English (Canada)", "en-CA"),
+      voice("Amélie", "fr-CA"),
+    ];
     expect(pickVoice(voices).name).toMatch(/Clara/);
     expect(pickVoice(voices.slice(0, 4)).name).toBe("Google US English");
     expect(pickVoice([voice("Samantha", "en-US"), voice("Alex", "en-US")]).name).toBe("Samantha");
@@ -139,7 +143,10 @@ describe("the natural voice", () => {
     let answer;
     const fetch = vi.fn((path, { body }) => {
       const { text } = JSON.parse(body);
-      return text === "first" ? new Promise((resolve) => { answer = () => resolve(clipResponse(text)); })
+      return text === "first"
+        ? new Promise((resolve) => {
+            answer = () => resolve(clipResponse(text));
+          })
         : Promise.resolve(clipResponse(text));
     });
     const { speak } = await load({ fetch });

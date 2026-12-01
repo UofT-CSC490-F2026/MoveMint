@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ApiError, getEmergencyContact, removeEmergencyContact, saveEmergencyContact } from "../api/index.js";
-import { useAuth } from "../auth/AuthContext.jsx";
-import Button from "../components/Button.jsx";
-import { CheckIcon, MailIcon, PhoneIcon } from "../components/Icons.jsx";
-import TextField, { FormError } from "../components/TextField.jsx";
+import { ApiError, getEmergencyContact, removeEmergencyContact, saveEmergencyContact } from "@/api/index.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import Button from "@/components/ui/Button.jsx";
+import { CheckIcon, MailIcon, PhoneIcon } from "@/components/ui/Icons.jsx";
+import TextField, { FormError } from "@/components/ui/TextField.jsx";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 /** What Settings and Help say after a save here (passed as location state `saved`). */
 export const CONTACT_SAVED = {
@@ -43,8 +44,13 @@ export default function EmergencyContact() {
     getEmergencyContact()
       .then((contact) => {
         setHasContact(Boolean(contact));
-        setValues({ name: contact?.name ?? "", phone: contact?.phone ?? "", relationship: contact?.relationship ?? "",
-          email: contact?.email ?? "", notifyWhenUnwell: Boolean(contact?.notifyWhenUnwell) });
+        setValues({
+          name: contact?.name ?? "",
+          phone: contact?.phone ?? "",
+          relationship: contact?.relationship ?? "",
+          email: contact?.email ?? "",
+          notifyWhenUnwell: Boolean(contact?.notifyWhenUnwell),
+        });
         setStatus("ready");
       })
       .catch(() => setStatus("error"));
@@ -74,14 +80,22 @@ export default function EmergencyContact() {
     if (found.email) return refs.email.current?.focus();
     setBusy(true);
     try {
-      await saveEmergencyContact({ name: values.name.trim(), phone, relationship: values.relationship.trim() || null,
-        email: email || null, notifyWhenUnwell: values.notifyWhenUnwell });
+      await saveEmergencyContact({
+        name: values.name.trim(),
+        phone,
+        relationship: values.relationship.trim() || null,
+        email: email || null,
+        notifyWhenUnwell: values.notifyWhenUnwell,
+      });
       navigate(back, { state: { saved: "contact" } });
     } catch (error) {
       if (error instanceof ApiError && (error.code === "invalid_email" || error.code === "contact_email_needed")) {
-        setErrors({ email: error.code === "invalid_email"
-          ? "Check the email address. It should look like name@example.com."
-          : "Type their email so we can tell them, or untick “Yes, email” below." });
+        setErrors({
+          email:
+            error.code === "invalid_email"
+              ? "Check the email address. It should look like name@example.com."
+              : "Type their email so we can tell them, or untick “Yes, email” below.",
+        });
         refs.email.current?.focus();
       } else {
         setErrors({ form: "We couldn't save this. Check that your internet is on, then try again." });
@@ -112,9 +126,9 @@ export default function EmergencyContact() {
   if (status === "error") {
     return (
       <section role="alert" className="max-w-2xl">
-        <h1 ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
+        <PageTitle ref={headingRef} tabIndex={-1}>
           We could not load your contact
-        </h1>
+        </PageTitle>
         <p className="mt-3 text-lead text-ink-soft">Check that your internet is on, then try again.</p>
         <Button variant="secondary" className="mt-8" onClick={load}>
           Try again
@@ -124,19 +138,19 @@ export default function EmergencyContact() {
   }
 
   return (
-    <form onSubmit={save} noValidate aria-labelledby="contact-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
+    <form
+      onSubmit={save}
+      noValidate
+      aria-labelledby="contact-heading"
+      className="flex max-w-3xl flex-col gap-6 md:gap-8"
+    >
       <header>
-        <h1
-          id="contact-heading"
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-display font-bold tracking-[-0.02em] outline-none [text-wrap:balance]"
-        >
+        <PageTitle id="contact-heading" ref={headingRef} tabIndex={-1} className="[text-wrap:balance]">
           {hasContact ? "Your emergency contact" : "Add someone to call"}
-        </h1>
+        </PageTitle>
         <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
-          A family member, friend or neighbour you would call if you don’t feel well. We show their number when you
-          stop because you feel unwell.
+          A family member, friend or neighbour you would call if you don’t feel well. We show their number when you stop
+          because you feel unwell.
         </p>
       </header>
 
@@ -269,10 +283,13 @@ function NotifyConsent({ on, onChange, by, contactName, yourName }) {
         </span>
       </label>
       <div id="notify-consent-detail" className="flex flex-col gap-2 text-body text-ink-soft [text-wrap:pretty]">
-        <p>{by === "text" ? "The text says only this:" : "The email says this, and that you named them as your emergency contact:"}</p>
+        <p>
+          {by === "text"
+            ? "The text says only this:"
+            : "The email says this, and that you named them as your emergency contact:"}
+        </p>
         <blockquote className="rounded-control border-l-4 border-mint bg-mint-pale px-4 py-3 text-ink">
-          MoveMint: {yourName} reported feeling unwell during their exercises at 10:05 a.m. Please check on{" "}
-          {yourName}.
+          MoveMint: {yourName} reported feeling unwell during their exercises at 10:05 a.m. Please check on {yourName}.
         </blockquote>
         <p>Nothing else about your health is sent. Ask {contactName} first if that is all right with them.</p>
       </div>

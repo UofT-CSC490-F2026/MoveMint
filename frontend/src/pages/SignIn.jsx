@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { AuthFailure } from "../auth/providers.js";
-import Button from "../components/Button.jsx";
-import { HelpIcon, MailIcon, TeamIcon, TicketIcon } from "../components/Icons.jsx";
-import StepLayout, { LINK, LinkCards } from "../components/StepLayout.jsx";
-import TextField, { FormError, Notice } from "../components/TextField.jsx";
-import { hasInvite } from "../lib/invite.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { AuthFailure } from "@/auth/providers.js";
+import Button from "@/components/ui/Button.jsx";
+import { HelpIcon, MailIcon, TeamIcon, TicketIcon } from "@/components/ui/Icons.jsx";
+import StepLayout, { LINK, LinkCards } from "@/components/layout/StepLayout.jsx";
+import TextField, { FormError, Notice } from "@/components/ui/TextField.jsx";
+import { hasInvite } from "@/lib/invite.js";
+import { OFFLINE } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 export const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
 export const BUSINESS_EMAIL = "business@movemint.ca";
-const OFFLINE = "We couldn't reach MoveMint. Check that your internet is on, then try again.";
 
 /**
  * Sign in with no password: the email, then the 6-digit code we email to it. Patients and clinicians
@@ -37,7 +38,8 @@ export default function SignIn() {
     // Came from an emailed invite but already had an account: back to it, to join that clinician.
     else if (status === "signedIn" && hasInvite()) navigate("/join", { replace: true });
     else if (status === "signedIn") navigate("/", { replace: true });
-    else setErrors({ form: OFFLINE });
+    // signedOut: the token was refused, and they're already on Welcome with the reason.
+    else if (status !== "signedOut") setErrors({ form: OFFLINE });
   }
 
   async function submit(event) {
@@ -89,13 +91,16 @@ export default function SignIn() {
   }
 
   return (
-    <StepLayout steps={STEPS} title="Signing in takes 2 steps" step={devMode ? null : 1} below={<OtherWaysIn canSignUp={auth.canSignUp} />}>
+    <StepLayout
+      steps={STEPS}
+      title="Signing in takes 2 steps"
+      step={devMode ? null : 1}
+      below={<OtherWaysIn canSignUp={auth.canSignUp} />}
+    >
       <form onSubmit={submit} noValidate aria-labelledby="sign-in-heading" className="flex flex-col gap-6 md:gap-8">
         <header>
           {/* Not "Sign in": that's the button's job, and the same words on both read as two of one control. */}
-          <h1 id="sign-in-heading" className="text-display font-bold tracking-[-0.02em]">
-            Welcome back
-          </h1>
+          <PageTitle id="sign-in-heading">Welcome back</PageTitle>
           {!devMode && (
             <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
               Type the email you use for MoveMint. We will email you a code with 8 numbers. There is no password to
@@ -189,14 +194,9 @@ function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
     <StepLayout steps={STEPS} title="Signing in takes 2 steps" step={2}>
       <form onSubmit={submit} noValidate aria-labelledby="code-step-heading" className="flex flex-col gap-6 md:gap-8">
         <header>
-          <h1
-            ref={headingRef}
-            tabIndex={-1}
-            id="code-step-heading"
-            className="text-display font-bold tracking-[-0.02em] outline-none"
-          >
+          <PageTitle ref={headingRef} tabIndex={-1} id="code-step-heading">
             Check your email
-          </h1>
+          </PageTitle>
           <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
             We sent a code with 8 numbers to <strong className="break-all text-ink">{pending.email}</strong>. It can
             take a minute to arrive. Check your junk mail too.

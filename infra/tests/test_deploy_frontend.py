@@ -4,7 +4,8 @@ import unittest
 
 from infra.scripts import deploy_frontend
 
-GOOD = "VITE_USE_MOCKS:`false`,VITE_COGNITO_CLIENT_ID:`client`,VITE_DEV_TOKEN:``"
+# What src/config.js leaves in a bundle: each setting's value on its own (here the client id), no env object.
+GOOD = "const r=`us-east-2`,c=`client`,t=null;"
 
 
 def bundle(text):
@@ -19,15 +20,14 @@ class DeployFrontendTest(unittest.TestCase):
         env = deploy_frontend.build_env({"region": "us-east-2", "client_id": "client"})
         self.assertEqual((env["VITE_DEV_TOKEN"], env["VITE_DEV_ID_TOKEN"], env["VITE_USE_MOCKS"]), ("", "", "false"))
 
-    def test_a_bundle_with_the_real_settings_and_an_empty_token_passes(self):
+    def test_a_bundle_for_this_client_passes(self):
         with bundle(GOOD) as dist:
             deploy_frontend.check_bundle(Path(dist), "client")
 
-    def test_a_bundle_is_refused_with_a_dev_token_mocks_or_another_client(self):
-        for text in (GOOD.replace("TOKEN:``", "TOKEN:`abc`"), GOOD + ",VITE_DEV_ID_TOKEN:`abc`",
-                     GOOD.replace("`false`", "`true`"), GOOD.replace("`client`", "`other`")):
-            with self.subTest(text=text), bundle(text) as dist, self.assertRaises(SystemExit):
-                deploy_frontend.check_bundle(Path(dist), "client")
+    def test_a_bundle_for_another_client_is_refused(self):
+        # Dev tokens, mock code and the rest are npm run check:bundle's (frontend/scripts/check-bundle.sh), run first.
+        with bundle(GOOD.replace("`client`", "`other`")) as dist, self.assertRaises(SystemExit):
+            deploy_frontend.check_bundle(Path(dist), "client")
 
 
 if __name__ == "__main__":

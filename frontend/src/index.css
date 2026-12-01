@@ -2,7 +2,8 @@
 
 @font-face {
   font-family: "Atkinson Hyperlegible Next";
-  src: url("./assets/fonts/AtkinsonHyperlegibleNext-Variable.woff") format("woff");
+  /* public/fonts/ (with its licence, OFL.txt): a fixed address, so index.html can preload it. */
+  src: url("/fonts/AtkinsonHyperlegibleNext-Variable.woff2") format("woff2");
   font-weight: 200 800;
   font-style: normal;
   font-display: swap;
@@ -36,6 +37,8 @@
   --text-display--line-height: 1.1;
   --text-signage: 4.5rem;
   --text-signage--line-height: 1;
+  /* Clinician page titles. Fixed: .clinician-compact steps the others down, not this. */
+  --text-heading: 2rem;
 
   --radius-control: 1rem;
   --radius-marker: 0.375rem;
@@ -119,13 +122,26 @@ html[data-text-size="largest"] {
   links (which crowds the space around a field). Still a clear, high-contrast focus indicator.
   Unlayered so it applies over each field's own border colour.
 */
-:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"],
-      [type="button"], [type="submit"], [type="reset"], [type="image"]), textarea, select):focus-visible {
+:is(
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="file"],
+    [type="color"],
+    [type="hidden"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"],
+    [type="image"]
+  ),
+  textarea,
+  select
+):focus-visible {
   border-color: var(--color-mint);
   outline: 2px solid var(--color-mint);
   outline-offset: 0;
 }
-
 
 /*
   Every dropdown, for patients and clinicians alike: the browser's own arrow sits against the right border

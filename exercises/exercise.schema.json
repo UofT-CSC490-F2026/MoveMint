@@ -31,7 +31,7 @@
     },
     "instructions": { "type": "string", "minLength": 1, "maxLength": 300, "description": "One or two short sentences, grade 6 reading level." },
     "camera": {
-      "description": "null: tap-to-count only. Otherwise the camera counts it: frontend/src/lib/counters/<counter>.js and the pipeline (data_pipeline) must both support it.",
+      "description": "null: tap-to-count only. Otherwise the camera counts it: frontend/src/lib/pose/counters/<counter>.js and the pipeline (data_pipeline) must both support it.",
       "oneOf": [
         { "type": "null" },
         {

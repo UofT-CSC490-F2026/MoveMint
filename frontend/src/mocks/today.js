@@ -10,8 +10,18 @@ const localDate = () => {
 };
 
 // Each item has its prescription, like GET /api/today (see lib/prescription.js).
-const item = (exerciseId, target, minutes, prescription = {}) => ({ exerciseId, target, minutes, sets: 1, side: null,
-  position: null, load: null, restSeconds: null, daysOfWeek: null, ...prescription });
+const item = (exerciseId, target, minutes, prescription = {}) => ({
+  exerciseId,
+  target,
+  minutes,
+  sets: 1,
+  side: null,
+  position: null,
+  load: null,
+  restSeconds: null,
+  daysOfWeek: null,
+  ...prescription,
+});
 
 const baseItems = [
   item("arm_abduction", { reps: 10 }, 2, { position: "seated" }),
@@ -45,26 +55,50 @@ export const TODAY_STATES = {
   someLocked: { patient: { firstName: "Margaret" }, plan: withLocked(["sit_to_stand"]) },
   newPatient: { patient: { firstName: "Margaret" }, plan: withLocked(baseItems.map((item) => item.exerciseId)) },
   // Sets: two sets of arm raises with a short rest, and side leg raises on the left only.
-  withSets: { patient: { firstName: "Margaret" }, plan: [
-    { ...baseItems[0], sets: 2, restSeconds: 5, status: "next" },
-    { ...baseItems[2], side: "left", status: "later" },
-  ] },
+  withSets: {
+    patient: { firstName: "Margaret" },
+    plan: [
+      { ...baseItems[0], sets: 2, restSeconds: 5, status: "next" },
+      { ...baseItems[2], side: "left", status: "later" },
+    ],
+  },
   // Days of the week: arm raises only on another day (so not listed today), and a note that the plan
   // changed today (GET /api/today's planChange).
-  planChanged: { patient: { firstName: "Margaret" }, plan: [
-    { ...baseItems[0], daysOfWeek: [otherDay()], status: "later" },
-    { ...baseItems[1], status: "next" },
-    { ...baseItems[2], status: "later" },
-  ], planChange: { id: 7, startDate: localDate(), changedAt: new Date().toISOString(), by: { firstName: "Lee" }, first: false } },
+  planChanged: {
+    patient: { firstName: "Margaret" },
+    plan: [
+      { ...baseItems[0], daysOfWeek: [otherDay()], status: "later" },
+      { ...baseItems[1], status: "next" },
+      { ...baseItems[2], status: "later" },
+    ],
+    planChange: {
+      id: 7,
+      startDate: localDate(),
+      changedAt: new Date().toISOString(),
+      by: { firstName: "Lee" },
+      first: false,
+    },
+  },
   // Paused by the care team (GET /api/today returns no plan and says why).
-  paused: { patient: { firstName: "Margaret" }, plan: [],
-    programme: { status: "paused", message: "Your programme is paused. Your care team will let you know when to start again." } },
+  paused: {
+    patient: { firstName: "Margaret" },
+    plan: [],
+    programme: {
+      status: "paused",
+      message: "Your programme is paused. Your care team will let you know when to start again.",
+    },
+  },
 };
 
 // What POST /api/alerts/unwell answers in mock mode (fictional people; 555-01xx is a reserved fictional number).
 export const MOCK_UNWELL_ANSWER = {
   alertSent: false,
   careTeam: { clinicianFirstName: "Lee" },
-  emergencyContact: { name: "Daniel", phone: "416-555-0142", relationship: "Son", email: "daniel@example.com",
-    notifyWhenUnwell: false },
+  emergencyContact: {
+    name: "Daniel",
+    phone: "416-555-0142",
+    relationship: "Son",
+    email: "daniel@example.com",
+    notifyWhenUnwell: false,
+  },
 };

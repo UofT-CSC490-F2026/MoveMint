@@ -1,10 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import App from "./App.jsx";
-import { AuthProvider } from "./auth/AuthContext.jsx";
-import "./index.css";
-import { applyDisplay, readDisplay } from "./lib/display.js";
+import App from "@/App.jsx";
+import { AuthProvider } from "@/auth/AuthContext.jsx";
+import "@/index.css";
+import { applyDisplay, readDisplay } from "@/lib/display.js";
 
 applyDisplay(readDisplay()); // text size and colours, before the first paint
 

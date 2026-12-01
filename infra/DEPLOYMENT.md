@@ -172,9 +172,16 @@ workflows: none`), and that main's "Release check" passed for what you're releas
 Roll back: the previous digest back in `api.auto.tfvars` (`git log -p infra/envs/prod/api.auto.tfvars`), steps 2–4.
 
 **B. Frontend** (~2 min, no downtime): `python -m infra.scripts.deploy_frontend`. It builds with the settings from
-`terraform output app` (not `frontend/.env*`, and any `VITE_DEV_TOKEN` there is overridden), refuses a bundle with a
-dev token, mocks or another Cognito client, saves the live page to `index.rollback.html`, uploads assets first and
+`terraform output app` (not `frontend/.env*`, and any `VITE_DEV_TOKEN` there is overridden), then runs
+`npm run check:bundle` (the same check as CI: no mock or developer code, no dev token, entry under 400 kB) and
+refuses a bundle built for another Cognito client. It saves the live page to `index.rollback.html`, uploads assets
+first (the `.wasm` files and the web app manifest with their own content types, which browsers need) and
 `index.html` last, and invalidates CloudFront. Roll back: `python -m infra.scripts.deploy_frontend --rollback`.
+
+The security headers (Content-Security-Policy, still report-only, and Permissions-Policy) come from CloudFront
+(`infra/modules/app/web.tf`), so a change to them is a Terraform release, not this one. After one, open a
+camera session and check the console: any "Content-Security-Policy-Report-Only" line is something the CSP would
+block. When a release shows none, rename the header there to `Content-Security-Policy` to enforce it.
 
 **C. A trained model.** `python -m infra.scripts.workflow promote <train-run> --name <name>` copies it to
 `form-analysis-model/artifacts/<name>/`. Sit-to-stand: pass it as A's `--model` (the release note then names
