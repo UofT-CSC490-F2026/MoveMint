@@ -292,11 +292,11 @@ def create_app(settings=None, processor=None, engine=None):
 
     def shared_sessions(db, summaries):
         """Leave out sessions from before a "Start fresh" join (patient_api.shared_since): recorded before
-        that day, or with no recording time."""
+        they joined, or with no recording time."""
         participants = {summary.get("participant_id") for summary in summaries}
         since = {participant: patient_api.shared_since(patient) for participant, patient in db.execute(
             select(models.User.participant_id, models.Patient).join(models.Patient, models.Patient.user_id == models.User.id)
-            .where(models.User.participant_id.in_(participants), models.Patient.history_shared_from.is_not(None)))}
+            .where(models.User.participant_id.in_(participants), models.Patient.history_shared_since.is_not(None)))}
         if not since:
             return summaries
         times = dict(db.execute(select(models.Session.session_id, models.Session.captured_at)

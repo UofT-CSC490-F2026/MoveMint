@@ -14,9 +14,9 @@ const HOUSE_ADS = [
 ];
 
 /**
- * An ad during the rest between sets, for free accounts after their first saved session (KEYS.sessionSaved, on
- * this device). In the page's flow below the countdown, so it never covers "I'm ready", Pause, Stop or "I feel
- * unwell", and it never delays anything: it has no timers, sound, movement or links of its own.
+ * An ad during the rest between sets, for free accounts after their first saved session (KEYS.sessionSaved, per
+ * person on this device). In the page's flow below the countdown, so it never covers "I'm ready", Pause, Stop or
+ * "I feel unwell", and it never delays anything: it has no timers, sound, movement or links of its own.
  */
 export function AdSlot() {
   const free = !useHasCareTeam();

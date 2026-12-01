@@ -155,8 +155,9 @@ class Patient(Base):
     # sign-up. Nothing uses app recordings for training yet (data_pipeline/gold.py skips APP_DATASETS by
     # name); anything that starts to must keep only the participants with this set.
     training_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
-    # Joining a clinician with "Start fresh": the care team sees their history from this day only.
-    history_shared_from: Mapped[date | None] = mapped_column(Date)
+    # Joining a clinician with "Start fresh": the moment they joined. The care team sees their results, unwell
+    # reports and audit log from then on only (planned/done counts from that day: patient_api.progress_view).
+    history_shared_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now())

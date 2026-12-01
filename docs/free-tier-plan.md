@@ -12,7 +12,7 @@ All steps are done (`backend/tests/test_free_tier.py`).
    `Patient` with `tier="free"`, `clinician_id=None` and no care team. A red flag is refused
    (422 `see_doctor_first`) even though the app never sends one.
 2. **Migration `0023_free_tier.py` (done):** `patients.tier`, `self_check`, `training_consent` (default
-   false), `history_shared_from` (for step 9), and the `self_guided` baseline method.
+   false), `history_shared_since` (for step 9), and the `self_guided` baseline method.
 3. **Tier is stored (done).** Changed from "derived from the care team": existing patients with no care-team
    rows (older data, a deleted clinician) would have silently become free and unlocked. Stored, every
    existing patient is `care_team`, and a missing care team fails safe: locked. Only the free sign-up sets
@@ -39,8 +39,10 @@ All steps are done (`backend/tests/test_free_tier.py`).
    first trains on app sessions must leave out free users without consent.
 9. **Joining a clinician (done).** `redeem_code` sets `tier="care_team"`, keeps the starter plan and its
    `self_guided` baselines, and takes `share_history` (audit-logged). "Start fresh" sets
-   `history_shared_from` to their today; `patient_api.shared_since` then starts every clinician view there
-   (recent results, unwell reports and alerts, progress and adherence, trends, `GET /api/sessions`). The
+   `history_shared_since` to the moment they joined; `patient_api.shared_since` then starts every clinician
+   view there (recent results, unwell reports and alerts, progress, trends, `GET /api/sessions`, the audit
+   log). Planned/done counts start at the beginning of that day, so exercise done earlier that day isn't
+   shown as missed. The
    patient's own views keep everything. The app asks on Add my clinician.
 
 ## Phase 2: Infra

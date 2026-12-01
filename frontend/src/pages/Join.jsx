@@ -62,6 +62,8 @@ export default function Join() {
   const [inviteInfo, setInviteInfo] = useState(() => (invite ? { status: "checking" } : null));
   // "code": with the care team's code; "free": a free account. An invite is always a code.
   // A free account needs open sign-up, unless they already signed in (needsCode: their login exists).
+  // Someone already signed in without a MoveMint account (needsCode) may always pick a free one, even with
+  // open sign-up off: they already got a login (e.g. on the SES allowlist). That's intended.
   const freeAllowed = auth.canSignUpFree || auth.status === "needsCode";
   const [flow, setFlow] = useState(() => (!invite && freeAllowed && params.get("flow") === "free" ? "free" : "code"));
   const stepsFor = (which) =>

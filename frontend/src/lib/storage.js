@@ -31,8 +31,9 @@ export const KEYS = {
   sound: { name: "movemint.sound", area: "local", personal: true, perUser: true },
   // The "you can change this screen in Settings" tip, shown once (CameraSetup.jsx).
   screenSettingsTip: { name: "movemint.tip.screenSettings", area: "local", personal: true },
-  // "1" once an exercise has been saved on this device (Session.jsx): rest-screen ads (AdSlot.jsx) skip the first session.
-  sessionSaved: { name: "movemint.sessionSaved", area: "local", personal: true },
+  // "1" once this person has saved an exercise on this device (Session.jsx): rest-screen ads (AdSlot.jsx) skip
+  // their first session.
+  sessionSaved: { name: "movemint.sessionSaved", area: "local", personal: true, perUser: true },
   // The plan change they pressed "Got it" on (Today.jsx).
   planChangeSeen: { name: "movemint.planChangeSeen", area: "local", personal: true, perUser: true },
   // Mock mode's fake accounts (mocks/accountStore.js). Not personal: it's the fake backend.

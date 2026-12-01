@@ -619,6 +619,15 @@ describe("Cognito: email codes, no passwords", () => {
     });
   });
 
+  it("a Lambda trigger failing on sign-in doesn't say sign-up is closed", async () => {
+    // e.g. the custom email sender failing to send an existing patient's code
+    cognito({ InitiateAuth: [400, { __type: "UserLambdaValidationException" }] });
+    const { provider } = await import("@/auth/providers.js");
+    const failure = await provider.sendSignInCode({ email: "grace@example.com" }).catch((error) => error);
+    expect(failure.code).not.toBe("sign_up_closed");
+    expect(failure.message).not.toMatch(/isn't open for new accounts/);
+  });
+
   it("joining: SignUp with no password, then the ConfirmSignUp session signs in without a second code", async () => {
     const calls = cognito(
       {

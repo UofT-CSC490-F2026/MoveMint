@@ -84,7 +84,7 @@ describe("a free account", () => {
     await user.type(screen.getByLabelText("Code from your clinician"), "DEMO2026");
     await press(user, /join/i);
     expect(await screen.findByText("Choose whether to share your exercises so far.")).toBeInTheDocument();
-    await user.click(screen.getByRole("radio", { name: /Start fresh from today/ }));
+    await user.click(screen.getByRole("radio", { name: /Start fresh from now/ }));
     await press(user, /join/i);
     expect(await heading(/June/)).toBeInTheDocument();
   });

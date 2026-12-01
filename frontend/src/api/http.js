@@ -245,7 +245,7 @@ export async function lookupInvite(code) {
  * Resolves like getMe(). Real: POST /api/me/referral-code.
  */
 export async function redeemReferralCode({ referralCode, birthYear, shareHistory = true }) {
-  // shareHistory: free accounts only; false ("Start fresh") shows the care team their history from today.
+  // shareHistory: free accounts only; false ("Start fresh") shows the care team their history from now on.
   const body = {
     referral_code: referralCode,
     share_history: shareHistory,

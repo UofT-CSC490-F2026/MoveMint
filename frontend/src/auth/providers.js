@@ -189,8 +189,6 @@ function cognitoProvider(region, clientId) {
         LimitExceededException: "too_many",
         TooManyRequestsException: "too_many",
         TooManyFailedAttemptsException: "too_many",
-        // The pre sign-up Lambda refused the email: sign-up is invite-only (app_open_sign_up off).
-        UserLambdaValidationException: "sign_up_closed",
       }[type] ?? "network";
     const failure = fail(code);
     failure.type = type; // Cognito's own name for it, for the few calls that need to tell more apart
@@ -254,10 +252,15 @@ function cognitoProvider(region, clientId) {
     async signUp({ email }) {
       const username = normalizeEmail(email);
       // No Password: the pool allows passwordless sign-up, and people only ever sign in with email codes.
-      const data = await call("SignUp", {
-        Username: username,
-        UserAttributes: [{ Name: "email", Value: username }],
-      });
+      let data;
+      try {
+        data = await call("SignUp", { Username: username, UserAttributes: [{ Name: "email", Value: username }] });
+      } catch (failure) {
+        // The pre sign-up Lambda refused the email: sign-up is invite-only (app_open_sign_up off). Only here:
+        // other calls get the same type when a different trigger fails (the custom email sender, say).
+        if (failure.type === "UserLambdaValidationException") throw fail("sign_up_closed");
+        throw failure;
+      }
       return { needsConfirmation: !data.UserConfirmed };
     },
     async confirmSignUp({ email, code }) {

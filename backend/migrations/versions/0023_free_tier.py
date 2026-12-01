@@ -2,8 +2,8 @@
 
 Adds patients.tier (free | care_team; every existing patient is care_team), patients.self_check (the
 sign-up answers that chose a free account's starter plan), patients.training_consent (default false) and
-patients.history_shared_from (joining a clinician with "Start fresh"). Baselines get a "self_guided"
-method: exercises in a free account's starter plan.
+patients.history_shared_since (the moment a free account joined a clinician with "Start fresh"). Baselines
+get a "self_guided" method: exercises in a free account's starter plan.
 
 Revision ID: 0023
 Revises: 0022
@@ -27,7 +27,7 @@ def upgrade():
         batch_op.add_column(sa.Column('tier', sa.String(length=16), server_default='care_team', nullable=False))
         batch_op.add_column(sa.Column('self_check', JSON, nullable=True))
         batch_op.add_column(sa.Column('training_consent', sa.Boolean(), server_default=sa.false(), nullable=False))
-        batch_op.add_column(sa.Column('history_shared_from', sa.Date(), nullable=True))
+        batch_op.add_column(sa.Column('history_shared_since', sa.DateTime(timezone=True), nullable=True))
         batch_op.create_check_constraint(op.f('ck_patients_tier_valid'), "tier IN ('free', 'care_team')")
     with op.batch_alter_table('baselines') as batch_op:
         batch_op.drop_constraint(op.f('ck_baselines_method_valid'), type_='check')
@@ -44,7 +44,7 @@ def downgrade():
                                          "method IN ('camera', 'in_person', 'carried_over')")
     with op.batch_alter_table('patients') as batch_op:
         batch_op.drop_constraint(op.f('ck_patients_tier_valid'), type_='check')
-        batch_op.drop_column('history_shared_from')
+        batch_op.drop_column('history_shared_since')
         batch_op.drop_column('training_consent')
         batch_op.drop_column('self_check')
         batch_op.drop_column('tier')

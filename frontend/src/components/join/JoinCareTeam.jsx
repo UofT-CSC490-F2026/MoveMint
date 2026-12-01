@@ -165,7 +165,7 @@ export function JoinCareTeam({ code = null, info = null, headingRef, cancelTo = 
           <legend className="text-lead font-bold">What you’ve done so far</legend>
           {[
             ["share", "Share my exercise history", "They see everything you’ve done with MoveMint."],
-            ["fresh", "Start fresh from today", "They only see what you do from today. You still see all of it."],
+            ["fresh", "Start fresh from now", "They only see what you do from now on. You still see all of it."],
           ].map(([value, label, hint]) => (
             <label
               key={value}

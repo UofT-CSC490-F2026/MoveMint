@@ -247,7 +247,7 @@ class RedeemIn(BaseModel):
     model_config = {"extra": "forbid"}
     referral_code: str = Field(min_length=1, max_length=32)
     birth_year: int | None = Field(None, ge=1900, le=2100)
-    # Free accounts joining a clinician: false = "Start fresh", the care team sees their history from today only.
+    # Free accounts joining a clinician: false = "Start fresh", the care team sees their history from now on only.
     share_history: bool = True
 
 
@@ -403,6 +403,7 @@ def redeem_code(body: RedeemIn, user=Depends(require_patient), email=Depends(get
     if body.birth_year is not None and patient.birth_year is None:
         check_birth_year(body.birth_year, now())
     code = redeemable_code(db, body.referral_code, email)
+    joined_at = patient_api.utcnow()  # before this request's own events, so the care team sees them
     previous = patient.clinician_id
     if patient.birth_year is None:
         patient.birth_year = body.birth_year
@@ -410,8 +411,7 @@ def redeem_code(body: RedeemIn, user=Depends(require_patient), email=Depends(get
     replace_care_team(db, patient, code.clinician_id)  # the old care team (and clinic) loses access
     was_free = patient.tier == "free"
     if was_free:
-        patient.history_shared_from = (None if body.share_history
-                                       else patient_api.utcnow().astimezone(ZoneInfo(patient.timezone)).date())
+        patient.history_shared_since = None if body.share_history else joined_at
     patient.tier = "care_team"
     if patient.status == "discharged":
         patient.status, patient.status_changed_at, patient.status_reason = "active", now(), None

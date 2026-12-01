@@ -231,3 +231,30 @@ def test_start_fresh_hides_history_from_before_joining(june, db, clinician, bear
     assert before & {event["action"] for event in client.get("/api/me/audit").json()}
     event = db.scalar(select(models.AuditEvent).where(models.AuditEvent.action == "code.redeemed"))
     assert event.detail["shareHistory"] is share
+
+
+def test_start_fresh_hides_earlier_the_same_day_but_counts_it_as_done(june, db, clinician, bearer, monkeypatch):
+    client, user = june
+    result = {"exerciseId": "arm_abduction", "kind": "reps", "mode": "manual", "target": {"reps": 8},
+              "sides": [{"side": "left", "reps": 8, "seconds": 0}, {"side": "right", "reps": 8, "seconds": 0}],
+              "stoppedEarly": False, "startedAt": "2026-11-23T14:55:00Z", "endedAt": "2026-11-23T14:58:00Z",
+              "feeling": "just_right", "planIndex": 0}
+    assert client.post("/api/results", json=result).status_code == 201  # 10 a.m.
+    assert client.post("/api/alerts/unwell", json={"exerciseId": "sit_to_stand"}).status_code == 201
+    later = NOW + timedelta(hours=5)  # 3 p.m. the same day
+    monkeypatch.setattr(patient_api, "utcnow", lambda: later)
+    db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
+                               expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
+    db.commit()
+    joined = client.post("/api/me/referral-code", json={"referral_code": "ABCD2345", "share_history": False})
+    assert joined.status_code == 200, joined.text
+    lee = TestClient(client.app, headers=bearer("sub-lee"))
+    detail = lee.get(f"/api/patients/{user.id}").json()
+    assert (len(detail["recentResults"]), len(detail["unwellReports"])) == (0, 0)
+    assert detail["progress"]["byExercise"] == [] and detail["progress"]["lastActivityAt"] is None
+    assert sum(day["unwell"] for day in detail["progress"]["days"]) == 0
+    # Today's plan counts what she did this morning, so it isn't shown as missed.
+    today = detail["progress"]["days"][-1]
+    assert today["date"] == "2026-11-23" and today["done"] == 1
+    seen = {event["action"] for event in lee.get(f"/api/patients/{user.id}/audit").json()}
+    assert "code.redeemed" in seen and not seen & {"unwell.reported", "plan.starter"}
