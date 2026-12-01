@@ -1,8 +1,8 @@
 // The Help button during a session opens a popup about that step, pauses, and never leaves the session.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 const PLAN = { date: "2026-11-23", timezone: "America/Toronto", patient: { firstName: "Margaret" }, plan: [
@@ -22,9 +22,7 @@ function realBackend() {
 }
 
 async function startTapToCount(user) {
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  render(<MemoryRouter initialEntries={["/session/arm_abduction"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  await renderApp("/session/arm_abduction");
   await screen.findAllByRole("checkbox", {}, T);
   for (const box of screen.getAllByRole("checkbox")) await user.click(box);
   await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
@@ -128,9 +126,7 @@ describe("the Help page from a session", () => {
       return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
     }));
     const user = userEvent.setup();
-    const { default: App } = await import("@/App.jsx");
-    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-    render(<MemoryRouter initialEntries={["/session/sit_to_stand"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await renderApp("/session/sit_to_stand");
     await screen.findAllByRole("checkbox", {}, T);
     for (const box of screen.getAllByRole("checkbox")) await user.click(box);
     await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));

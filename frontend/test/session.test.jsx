@@ -1,8 +1,8 @@
 // Exercise sessions against the real endpoints: Today, saving a result, and "I feel unwell".
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 const PLAN = { date: "2026-11-23", timezone: "America/Toronto", patient: { firstName: "Margaret" }, plan: [
@@ -28,9 +28,7 @@ function realBackend(extra = {}) {
 }
 
 async function start(path) {
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path);
 }
 
 async function passSafetyCheck(user) {

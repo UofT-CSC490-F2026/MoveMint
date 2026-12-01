@@ -21,6 +21,10 @@ export default defineConfig(({ mode }) => {
     // Importing anything in src/mocks/ does nothing by itself (its top-level code only builds fake data), so
     // a real-API build, where api/index.js never uses it, can leave all of it out (see api/index.js).
     build: {
+      // The oldest browsers MoveMint supports (plan 9.10): what Tailwind CSS v4 needs, so iPads on
+      // iPadOS/iOS 16.4 or later (iPad 5th generation, Air 3, mini 5 and newer). Written out so a Vite upgrade
+      // can't raise it quietly. Older browsers can't show the styles, whatever this says.
+      target: ["chrome111", "edge111", "firefox114", "safari16.4"],
       rolldownOptions: { treeshake: { moduleSideEffects: (id) => !/[\\/]src[\\/]mocks[\\/]/.test(id) } },
     },
     // import "@/lib/pose/pose.js" means src/lib/pose/pose.js, from any folder (also in vitest.config.js and jsconfig.json).

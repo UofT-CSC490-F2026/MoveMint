@@ -202,7 +202,9 @@ Roll back: the previous digest back in `api.auto.tfvars` (`git log -p infra/envs
    Stop if the check fails: the build also reads `frontend/.env.local`, so a `VITE_DEV_TOKEN` there would ship.
 3. `aws s3 sync frontend/dist s3://movemint-prod-site-013ab63371e41ca8980b2c70c1 --exclude index.html`, then
    `aws s3 cp frontend/dist/mediapipe/wasm s3://movemint-prod-site-013ab63371e41ca8980b2c70c1/mediapipe/wasm --recursive --exclude "*" --include "*.wasm" --content-type application/wasm`
-   (MediaPipe is served from `/mediapipe/`; browsers load WebAssembly slower, or not at all, without that type).
+   and `aws s3 cp frontend/dist/manifest.webmanifest s3://movemint-prod-site-013ab63371e41ca8980b2c70c1/manifest.webmanifest --content-type application/manifest+json`
+   (MediaPipe is served from `/mediapipe/`; browsers load WebAssembly slower, or not at all, without that type,
+   and the manifest is what "Add to Home Screen" reads).
 4. `aws s3 cp frontend/dist/index.html s3://movemint-prod-site-013ab63371e41ca8980b2c70c1/index.html --cache-control no-cache`
 5. `aws cloudfront create-invalidation --distribution-id E1CQN0ESF3T81L --paths "/*"`
 

@@ -1,8 +1,8 @@
 // routes.jsx: who may see each screen, and each screen's title.
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ROUTES, mayView } from "@/routes.jsx";
+import { renderApp } from "./renderApp.jsx";
 
 const signedOut = { status: "signedOut", patient: false, clinician: false, head: false, invite: false };
 const patient = { status: "signedIn", patient: true, clinician: false, head: false, invite: false };
@@ -45,9 +45,7 @@ describe("who may see what", () => {
 
 describe("page titles", () => {
   async function start(path) {
-    const { default: App } = await import("@/App.jsx");
-    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-    render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await renderApp(path);
   }
 
   it("names the screen in the browser tab", async () => {

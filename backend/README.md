@@ -106,7 +106,7 @@ Uploaded sessions go to the `FRONTEND_*` locations in `data_pipeline/envs/.env.c
 ## Patient endpoints
 
 All need a signed-in patient (clinicians get 403). Bodies and responses use the frontend's camelCase
-names, so each mock in `frontend/src/api/index.js` can switch to `request(...)` without reshaping data.
+names, so each call in `frontend/src/api/http.js` and its mock in `frontend/src/mocks/api.js` answer the same shape.
 "Today" is the patient's calendar day in `patients.timezone` (default `America/Toronto`). Times are
 ISO 8601 in UTC.
 

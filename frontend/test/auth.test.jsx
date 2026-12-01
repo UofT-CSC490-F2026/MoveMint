@@ -1,13 +1,11 @@
 // Sign-in, joining with a referral code, the idle timeout, and the real-API sign-in paths.
-import { act, render, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 async function start(path = "/") {
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path);
 }
 const heading = (name) => screen.findByRole("heading", { level: 1, name }, { timeout: 5000 });
 

@@ -1,9 +1,9 @@
 // Emailed invites: the clinician sends one; the patient opens /join#invite=CODE and skips typing the code.
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 const heading = (name) => screen.findByRole("heading", { level: 1, name }, T);
@@ -12,9 +12,7 @@ const heading = (name) => screen.findByRole("heading", { level: 1, name }, T);
 async function openLink(hash, { signedInAs } = {}) {
   window.history.replaceState(null, "", `/join${hash}`);
   if (signedInAs) sessionStorage.setItem("movemint.auth", JSON.stringify(signedInAs));
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  render(<MemoryRouter initialEntries={["/join"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  await renderApp("/join");
 }
 
 afterEach(() => window.history.replaceState(null, "", "/"));
@@ -117,10 +115,7 @@ describe("patient opens an invite", () => {
 
 describe("clinician invites by email", () => {
   async function startCodes() {
-    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-    const { default: App } = await import("@/App.jsx");
-    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-    render(<MemoryRouter initialEntries={["/clinician/codes"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await renderApp("/clinician/codes", { account: "mock-lee" });
     await heading("Referral codes");
     await screen.findByRole("table", {}, T);
   }
@@ -165,10 +160,7 @@ describe("clinician invites by email", () => {
 describe("inviting from the Patients list (the first visit)", () => {
   it("sends an invite and shows who is waiting to join, with resend and cancel", async () => {
     const user = userEvent.setup();
-    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-    const { default: App } = await import("@/App.jsx");
-    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-    render(<MemoryRouter initialEntries={["/clinician/patients"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await renderApp("/clinician/patients", { account: "mock-lee" });
     await heading("Your Patients");
     const waiting = await screen.findByRole("region", { name: /Waiting to join \(1\)/ }, T);
     expect(waiting).toHaveTextContent("Grace");

@@ -1,16 +1,13 @@
 // Help with the emergency contact, the Progress page, and the time zone.
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { CALL_911_NOW_IF } from "@/copy/safety.js";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 async function start(path, { signedIn = true } = {}) {
-  if (signedIn) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path, { account: signedIn ? "mock-margaret" : undefined });
 }
 const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
 
@@ -205,9 +202,7 @@ describe("time zone", () => {
       return new Response("{}", { status: 404 });
     }));
     const user = userEvent.setup();
-    const { default: App } = await import("@/App.jsx");
-    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-    render(<MemoryRouter initialEntries={["/"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await renderApp("/");
     await user.type(await screen.findByLabelText("Code from your care team", {}, T), "DEMO2026");
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.type(await screen.findByLabelText("Your first name", {}, T), "Vic");
@@ -262,10 +257,7 @@ it("Help survives a malformed contact answer and offers to add one", async () =>
 
 describe("emailing the emergency contact", () => {
   const open = async () => {
-    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
-    const { default: App } = await import("@/App.jsx");
-    const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-    render(<MemoryRouter initialEntries={["/settings/contact"]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+    await renderApp("/settings/contact", { account: "mock-margaret" });
     return screen.findByRole("checkbox", { name: /Yes, email Daniel when I press “I feel unwell”/ }, { timeout: 5000 });
   };
 

@@ -1,16 +1,13 @@
 // Settings: name and email for everyone, time zone for clinicians too. Mock mode, then the real calls
 // (the backend for name and time zone, Cognito for email).
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 async function show(path, account) {
-  if (account) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: `mock:${account}` }));
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path, { account: account });
 }
 const region = (name) => screen.findByRole("region", { name }, T);
 

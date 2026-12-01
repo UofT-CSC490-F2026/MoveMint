@@ -1,13 +1,13 @@
 // Prescriptions (sets, side, position, load, rest, days): the words patients and clinicians read, the
 // plan editor, Today, and sessions that go set by set with a rest between sets.
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { getExercise } from "@/data/exercises.js";
 import { combineParts, describeAmount, describeDays, describeForClinician, describePrescription, restBefore,
   sessionParts } from "@/lib/prescription.js";
+import { renderApp } from "./renderApp.jsx";
 
 // Two kinds of exercise the registry (exercises/*.json) has none of right now, for these tests only, so
 // the screens keep working for any exercise added later: tap-to-count with no sides or load, and a
@@ -106,9 +106,7 @@ function realBackend(role = "patient", detail = DETAIL) {
 }
 
 async function start(path) {
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path);
 }
 
 async function passSafetyCheck(user) {

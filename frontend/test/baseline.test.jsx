@@ -1,10 +1,10 @@
 // Baselines on the clinician side (mock mode): the "First session in clinic" section on a patient's page,
 // and recording a baseline. The camera steps are stand-ins here: CameraSetup and LiveSession have their
 // own tests (session.test.jsx, live.test.jsx).
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const RUTH = "00000000-0000-4000-8000-000000000016";
 const T = { timeout: 5000 };
@@ -41,10 +41,7 @@ vi.mock("@/components/session/LiveSession.jsx", () => ({
 }));
 
 async function start(path) {
-  sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path, { account: "mock-lee" });
 }
 const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
 const section = () => screen.getByRole("region", { name: "First session in clinic" });

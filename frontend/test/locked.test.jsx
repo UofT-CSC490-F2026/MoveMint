@@ -1,8 +1,8 @@
 // Exercises not introduced in clinic yet ("locked" in GET /api/today): shown, but they can't be started.
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 const item = (id, exerciseId, status, target = { reps: 10 }) => ({ id, exerciseId, target, minutes: 2, status,
@@ -23,9 +23,7 @@ function realBackend(plan, extra = {}) {
 }
 
 async function start(path) {
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path);
 }
 const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
 

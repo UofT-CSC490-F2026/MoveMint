@@ -7,7 +7,7 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 
 export default defineConfig([
-  globalIgnores(["dist/", "coverage/"]),
+  globalIgnores(["dist/", "coverage/", "public/mediapipe/"]), // mediapipe: copied in (scripts/mediapipe-assets.mjs)
   {
     files: ["**/*.{js,jsx}"],
     extends: [js.configs.recommended],

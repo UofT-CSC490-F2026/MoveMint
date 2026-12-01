@@ -1,14 +1,14 @@
 // Accessibility checks (the senior-accessible-ui and clinician-dashboard-ux checklists, the parts a test can do):
 // - every text/background colour pair in both themes meets WCAG AAA (7:1);
 // - axe-core finds no violations on each screen (colour contrast is checked above instead: jsdom can't render).
-// Still checked by hand: 200% zoom, real screen readers, touch target sizes on a device (see README).
+// Still checked by hand: 200% zoom, real screen readers, touch target sizes on a device (see docs/frontend/settings-and-accessibility.md).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 
@@ -61,10 +61,7 @@ style.textContent = ".hidden { display: none; }";
 document.head.append(style);
 
 async function show(path, account) {
-  if (account) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: `mock:${account}` }));
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path, { account: account });
 }
 
 async function violations(container) {

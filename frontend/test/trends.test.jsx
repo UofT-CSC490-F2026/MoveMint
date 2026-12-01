@@ -4,16 +4,14 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 const MARGARET = "00000000-0000-4000-8000-000000000011";
 const RUTH = "00000000-0000-4000-8000-000000000016";
 
 async function show(path) {
-  sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-lee" }));
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path, { account: "mock-lee" });
 }
 const region = () => screen.findByRole("region", { name: "Each exercise, last 12 weeks" }, T);
 

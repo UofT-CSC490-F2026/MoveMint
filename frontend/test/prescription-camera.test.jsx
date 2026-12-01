@@ -2,10 +2,10 @@
 // result is saved set by set. Also the plan editor's load, for an exercise that takes one (a test-only one
 // added here). Camera steps are stand-ins (they have their own tests).
 import { gunzipSync } from "node:zlib";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 const camera = { start: vi.fn(), stop: vi.fn(), status: "ready", preload: () => Promise.resolve() };
@@ -70,9 +70,7 @@ function realBackend(role = "patient") {
 }
 
 async function start(path) {
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path);
 }
 
 describe("camera sets", () => {

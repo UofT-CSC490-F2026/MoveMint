@@ -1,10 +1,10 @@
 // Settings: the unwell alert email (clinicians), Help pointing there, and no password or sign-in app
 // sections (everyone signs in with an email code). Mock mode, then the real /api calls.
 import axe from "axe-core";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { renderApp } from "./renderApp.jsx";
 
 const T = { timeout: 5000 };
 
@@ -13,10 +13,7 @@ const style = document.createElement("style");
 style.textContent = ".hidden { display: none; }";
 document.head.append(style);
 async function show(path, account) {
-  if (account) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: `mock:${account}` }));
-  const { default: App } = await import("@/App.jsx");
-  const { AuthProvider } = await import("@/auth/AuthContext.jsx");
-  return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path, { account: account });
 }
 const h1 = (name) => screen.findByRole("heading", { level: 1, name }, T);
 const region = (name) => screen.findByRole("region", { name }, T);

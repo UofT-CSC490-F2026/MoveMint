@@ -53,7 +53,10 @@ before. Items within a phase are independent and can go in parallel PRs.
      violations. Enforce it after a release with no reports (see `infra/DEPLOYMENT.md`).
    - 9.4: `?debugFall=1` now shows pose detection time per frame (average and slowest 5%, GPU or CPU). The
      measurement on an older tablet still needs doing, with someone who has one.
-9. **The rest.** 8.1 helper, 8.2, 9.8, 9.10, 9.13, 9.15, 9.16, 9.17, and finally 7.6 + 9.11 (docs).
+9. **The rest.** 8.1 helper, 8.2, 9.8, 9.10, 9.13, 9.15, 9.16, 9.17, and finally 7.6 + 9.11 (docs). Done
+   2026-11-30, except the Prettier formatting pass (9.6), which goes in a commit of its own.
+   - 9.10, decided: the minimum is what Tailwind CSS v4 needs (Safari 16.4, Chrome 111, Firefox 114), so iPads
+     on iPadOS 16.4 or later. Older iPads can't show the styles whatever the build does. Set as `build.target`.
 
 ---
 
@@ -194,7 +197,7 @@ before. Items within a phase are independent and can go in parallel PRs.
   `getComputedStyle(document.documentElement).getPropertyValue("--color-ink")` when drawing starts.
 - [x] **5.2 Use `patientPath()` everywhere.** It exists in the API module, but about 10 calls still build
   `/api/patients/${encodeURIComponent(id)}` inline.
-- [ ] **5.3 Light type checking.** JSDoc already describes most data shapes. `// @ts-check` or a
+- [x] **5.3 Light type checking.** JSDoc already describes most data shapes. `// @ts-check` or a
   `jsconfig.json` with `checkJs` would catch shape mismatches cheaply. A full TypeScript migration is
   optional.
 
@@ -207,6 +210,11 @@ moves into shared modules. That extends what already exists: `src/lib/spokenLine
 `src/lib/onScreen.js` (short camera messages), and `NOTICES` / `MESSAGES` / `CODE_ERRORS`
 (sign-in and API errors).
 
+
+  How it landed: `jsconfig.json` plus `// @ts-check` per file, checked in CI (`npm run typecheck`). Turning
+  `checkJs` on everywhere gave 476 errors, nearly all from incomplete JSDoc rather than bugs, so files opt in
+  as they're clean: `lib/`, `auth/tokens.js`, `hooks/`, `config.js`, `routes`' helpers. Add `// @ts-check` to
+  a file when you next work on it.
 - [x] **6.1 One source for safety and emergency wording.** This matters most. "Call 911" text appears
   16 times across 7 files with slightly different phrasing: `SessionHelp.jsx` has its own `CALL_911`
   list, `Help.jsx` and `Unwell.jsx` each have their own "Call 911 now if you have:", and `Session.jsx`
@@ -330,7 +338,7 @@ src/
   config.js            environment flags (3.9)
 ```
 
-- [ ] **7.6 Update the docs last.** `frontend/README.md` points at `src/api/index.js` ("All data goes
+- [x] **7.6 Update the docs last.** `frontend/README.md` points at `src/api/index.js` ("All data goes
   through `src/api/index.js`") and at `lib/...` paths that 3.1 and 7.5 change. Update it once the moves
   land. Other files that name `frontend/src/...` paths (comments and docs, so nothing fails if they go
   stale): `backend/app/{exercises,models,patient_api,seed,speech}.py`, `backend/README.md`,
@@ -339,7 +347,7 @@ src/
 
 ## 8. Tests
 
-- [ ] **8.1 Shared render helper.** 23 test files set up `MemoryRouter`, auth and mocks themselves; only
+- [x] **8.1 Shared render helper.** 23 test files set up `MemoryRouter`, auth and mocks themselves; only
   `framing.test.jsx` has a helper. Add `renderWithApp({ route, user })` in `test/` so tests are shorter
   and stay in step when providers change. Good to do alongside 7.3, which touches many imports anyway.
 
@@ -348,7 +356,7 @@ src/
   `today-extras.test.jsx:17` removes one key. A value written by one test (sound, display settings) can
   leak into the next, so results can depend on test order. Add `localStorage.clear()` to the shared
   `afterEach` and remove the manual copies.
-- [ ] **8.2 Name test files after features.** `round2.test.jsx` is named after a milestone and covers six
+- [x] **8.2 Name test files after features.** `round2.test.jsx` is named after a milestone and covers six
   unrelated features (access history, daily reminder, trends, programme, your information, display
   settings). Move each into the matching feature's test file. The split between `live.test.jsx` and
   `liveSession.test.jsx` isn't clear from the names either.
@@ -404,34 +412,34 @@ Additions from a second review, 2026-11-30:
   to us. Send it to the backend, or at least log it in a structured way.
   Done so far: `ErrorBoundary.jsx` logs one structured `movemint.crash` line. Still to do: a backend
   endpoint to send it to.
-- [ ] **9.8 Pin dependency versions consistently.** `react-router-dom` uses `^7.18.5` while React and
+- [x] **9.8 Pin dependency versions consistently.** `react-router-dom` uses `^7.18.5` while React and
   MediaPipe are pinned exactly.
 - [x] **9.9 Debug switches ship to production.** `?debugFall=1` turns on the fall-detector overlay and
   console logging in production builds (`src/components/session/FallDebug.jsx:11-17`), and `?state=` is
   read in `src/api/index.js:119` (goes away with 3.1). Put them behind `import.meta.env.DEV` (or
   `config.js`, 3.9) so the code is left out of the production build. Fits with 9.2.
-- [ ] **9.10 Decide which browsers we support.** `vite.config.js` sets no `build.target`, and Vite's
+- [x] **9.10 Decide which browsers we support.** `vite.config.js` sets no `build.target`, and Vite's
   default only covers fairly recent browsers. Older adults are more likely to be on an old iPad stuck on an
   older iOS. Pick a minimum (e.g. Safari 15), set `build.target`, and test the camera screen there once
   (older Safari has gaps in WASM and video-frame support).
-- [ ] **9.11 Split up `frontend/README.md` (564 lines).** It mixes how to run the app with how features
+- [x] **9.11 Split up `frontend/README.md` (564 lines).** It mixes how to run the app with how features
   behave (the fall check-in alone is about 100 lines, plus sign-in, prescriptions, privacy screens). Keep
   setup, mock vs. backend, tests and structure in the README; move behaviour sections to
   `docs/frontend/*.md`. Do it in the same pass as 7.6.
 - [x] **9.12 Coverage for the safety-critical logic.** Vitest has no coverage set up. Add
   `@vitest/coverage-v8` with a minimum threshold on `lib/fallDetection.js`, `lib/contactChannel.js` and
   the counters, so the restructuring (7.5) can't quietly lose their tests. Builds on 8.3.
-- [ ] **9.13 Automated dependency updates.** `.github/` has workflows but no Dependabot config. Add one
+- [x] **9.13 Automated dependency updates.** `.github/` has workflows but no Dependabot config. Add one
   for `frontend/` (grouped minor/patch updates) and `npm audit --audit-level=high` in CI.
 - [x] **9.14 Check bundle size before and after.** 4.1 states the 750 KB figure but nothing measures it
   again. Add `rollup-plugin-visualizer` (or `vite-bundle-visualizer`) to see what's in the chunk.
   Optionally fail CI if the patient entry chunk grows past a set size.
-- [ ] **9.15 Serve the font as `.woff2`.** `src/index.css:5` loads a `.woff`; `.woff2` is about 20–30%
+- [x] **9.15 Serve the font as `.woff2`.** `src/index.css:5` loads a `.woff`; `.woff2` is about 20–30%
   smaller. Preloading it in `index.html` also avoids the text visibly switching fonts on first load.
-- [ ] **9.16 Web app manifest.** `index.html` has a `theme-color` but no manifest. With one, patients can
+- [x] **9.16 Web app manifest.** `index.html` has a `theme-color` but no manifest. With one, patients can
   "Add to Home Screen" and get an app icon, which is easier than finding a bookmark. Offline support (a
   service worker) isn't needed.
-- [ ] **9.17 `<noscript>` message in `index.html`.** With JavaScript off, the page is blank.
+- [x] **9.17 `<noscript>` message in `index.html`.** With JavaScript off, the page is blank.
 
 Deployment:
 
