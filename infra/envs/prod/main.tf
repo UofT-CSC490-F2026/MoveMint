@@ -147,6 +147,7 @@ module "app" {
   image_repository_arn  = local.image_repository.arn
   ses_emails            = var.app_ses_emails
   open_sign_up          = var.app_open_sign_up
+  offer_free_accounts   = var.app_offer_free_accounts
   backup_vault_name     = data.aws_backup_vault.data.name
   teardown              = var.app_teardown
   log_retention_days    = local.log_retention_days

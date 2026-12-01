@@ -213,8 +213,14 @@ account. Do it only after SES has production access (SES console > Account dashb
 which AWS takes a day or more to answer): in the sandbox, strangers would sign up and never get their code, and
 unwell alerts to their emergency contacts wouldn't arrive either. Check with
 `aws sesv2 get-account --region us-east-2 --query ProductionAccessEnabled` (must be `true`), then apply and
-redeploy the frontend (`deploy_frontend` reads it into `VITE_OPEN_SIGN_UP`, which shows the "Create a free account"
-buttons). Back to invite-only: set it to `false`, apply and redeploy the frontend. The API limits free sign-ups to 10 an hour per address
+redeploy the frontend (`deploy_frontend` reads it into `VITE_OFFER_FREE_ACCOUNTS`, which shows the "Create a free account"
+buttons). Back to invite-only: set it to `false`, apply and redeploy the frontend.
+
+**Free accounts for a demo, still invite-only.** `app_offer_free_accounts = true` (leave `app_open_sign_up`
+`false`) shows the "Create a free account" buttons while the allowlist stays on: `app_ses_emails` inboxes can make
+a free account; anyone else is stopped at the email step with "MoveMint isn't open for new accounts yet". It only
+changes the `app` output, so: `terraform plan` (output only), apply, then `python -m infra.scripts.deploy_frontend`.
+No API redeploy or migration. The API limits free sign-ups to 10 an hour per address
 (`backend/app/ratelimit.py`); Cognito's own sign-up has only its built-in limits.
 
 `python -m infra.scripts.demo_users list`: every clinic and user, with their sign-in email, role, clinic and how much

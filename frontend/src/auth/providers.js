@@ -19,7 +19,7 @@
 // resendEmailCode() sends the code again.
 import { loadMockAccounts, mockToken, saveMockAccounts, subFromMockToken } from "@/mocks/accountStore.js";
 import { clearTokens, getAccessToken, saveTokens, setRefresher, setSignedInEmail } from "@/auth/tokens.js";
-import { COGNITO_CLIENT_ID, COGNITO_REGION, DEV_ID_TOKEN, DEV_TOKEN, OPEN_SIGN_UP, USE_MOCKS } from "@/config.js";
+import { COGNITO_CLIENT_ID, COGNITO_REGION, DEV_ID_TOKEN, DEV_TOKEN, OFFER_FREE_ACCOUNTS, USE_MOCKS } from "@/config.js";
 import { KEYS, getItem, removeItem, setItem } from "@/lib/storage.js";
 import { OFFLINE } from "@/copy/common.js";
 
@@ -214,7 +214,7 @@ function cognitoProvider(region, clientId) {
   return {
     kind: "cognito",
     canSignUp: true,
-    canSignUpFree: OPEN_SIGN_UP, // without it, only the allowlist can sign up: a code from their care team
+    canSignUpFree: OFFER_FREE_ACCOUNTS, // without it, only the allowlist can sign up: a code from their care team
     restore() {},
     async sendSignInCode({ email }) {
       const username = normalizeEmail(email);

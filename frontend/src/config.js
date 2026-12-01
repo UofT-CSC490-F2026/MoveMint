@@ -21,10 +21,12 @@ export const COGNITO_REGION = import.meta.env.VITE_COGNITO_REGION || null;
 export const COGNITO_CLIENT_ID = import.meta.env.VITE_COGNITO_CLIENT_ID || null;
 
 /**
- * Whether anyone may make a free account with Cognito (VITE_OPEN_SIGN_UP=true). Off by default, like the
- * user pool's app_open_sign_up: the deploy fills it from `terraform output app`. Mock sign-in always allows it.
+ * Whether to show "Create a free account" with Cognito (VITE_OFFER_FREE_ACCOUNTS=true). Off by default. The
+ * deploy fills it from `terraform output app` (offer_free_accounts: on when sign-up is open, or for an
+ * invite-only demo where only the allowlist gets past the email step). It doesn't open sign-up: the user pool's
+ * pre sign-up Lambda (app_open_sign_up) decides who gets a login. Mock sign-in always offers it.
  */
-export const OPEN_SIGN_UP = import.meta.env.VITE_OPEN_SIGN_UP === "true";
+export const OFFER_FREE_ACCOUNTS = import.meta.env.VITE_OFFER_FREE_ACCOUNTS === "true";
 
 /**
  * Developer-only: `npm run dev` and the tests. A production build gets null and false, so the dev token

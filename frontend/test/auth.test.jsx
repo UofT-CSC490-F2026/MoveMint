@@ -602,9 +602,9 @@ describe("Cognito: email codes, no passwords", () => {
     expect(screen.getByRole("link", { name: "I have a code from my care team" })).toBeInTheDocument();
   });
 
-  it("free accounts are offered when sign-up is open (VITE_OPEN_SIGN_UP=true)", async () => {
+  it("free accounts are offered when VITE_OFFER_FREE_ACCOUNTS=true", async () => {
     cognito({});
-    vi.stubEnv("VITE_OPEN_SIGN_UP", "true");
+    vi.stubEnv("VITE_OFFER_FREE_ACCOUNTS", "true");
     await start("/welcome");
     await heading("Welcome to MoveMint");
     expect(screen.getByRole("link", { name: /create a free account/i })).toBeInTheDocument();

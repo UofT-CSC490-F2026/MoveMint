@@ -47,6 +47,12 @@ variable "open_sign_up" {
   default     = false
 }
 
+variable "offer_free_accounts" {
+  description = "true shows \"Create a free account\" even while open_sign_up is false, for a demo: only the ses_emails inboxes get past the email step; anyone else is told sign-up isn't open. open_sign_up implies it."
+  type        = bool
+  default     = false
+}
+
 variable "backup_vault_name" {
   description = "Vault for the /data volume's daily backups (the foundation's)."
   type        = string

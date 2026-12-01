@@ -49,6 +49,12 @@ variable "app_open_sign_up" {
   default     = false
 }
 
+variable "app_offer_free_accounts" {
+  description = "true shows \"Create a free account\" while sign-up stays invite-only (app_open_sign_up false): for a demo, only app_ses_emails get past the email step. Frontend only; app_open_sign_up implies it."
+  type        = bool
+  default     = false
+}
+
 variable "app_teardown" {
   description = "true turns off the web app's deletion protection, ready for removal."
   type        = bool
