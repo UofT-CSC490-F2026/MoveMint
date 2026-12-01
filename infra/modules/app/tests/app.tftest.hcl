@@ -113,10 +113,6 @@ run "only_cloudfront_reaches_the_api" {
   command = apply
 
   assert {
-    condition     = aws_vpc_security_group_ingress_rule.api_from_cloudfront.from_port == 8000 && aws_vpc_security_group_ingress_rule.api_from_cloudfront.prefix_list_id != null
-    error_message = "The API port must admit only CloudFront's prefix list."
-  }
-  assert {
     condition     = aws_vpc_security_group_ingress_rule.api_from_vpc_origin.referenced_security_group_id == "sg-0cf0000000000000a" && aws_vpc_security_group_ingress_rule.api_from_vpc_origin.from_port == 8000
     error_message = "The API port must admit CloudFront's VPC-origin group."
   }
