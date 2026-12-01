@@ -13,7 +13,6 @@ their own content types, which browsers need and the sync's guess may not give.
 
 import argparse
 import os
-import re
 import shutil
 import subprocess
 
@@ -22,7 +21,6 @@ from .prod_host import REGION, app_output
 
 DIST = PROJECT_ROOT / "frontend/dist"
 ROLLBACK = PROJECT_ROOT / "index.rollback.html"
-DEV_TOKEN = re.compile(r"VITE_DEV(_ID)?_TOKEN:`[^`]")
 
 
 def build_env(cognito):
@@ -32,14 +30,13 @@ def build_env(cognito):
 
 
 def check_bundle(dist, client_id):
-    """Raise SystemExit unless the bundle is built for this Cognito client and holds no dev token.
+    """Raise SystemExit unless the bundle is built for this Cognito client.
 
-    The rest (the real API, no mock code, the size) is `npm run check:bundle`, run first. The frontend reads each
-    setting on its own (src/config.js), so the bundle holds the client id's value, not a VITE_* label beside it.
+    The rest (the real API, no mock code, no dev token, the size) is `npm run check:bundle`, run first. The
+    frontend reads each setting on its own (src/config.js), so the bundle holds the client id's value, not a
+    VITE_* label beside it.
     """
     bundle = "".join(path.read_text(encoding="utf-8") for path in (dist / "assets").glob("*.js"))
-    if DEV_TOKEN.search(bundle):
-        raise SystemExit("The bundle holds a VITE_DEV_TOKEN: not uploading.")
     if client_id not in bundle:
         raise SystemExit(f"The bundle isn't built for Cognito client {client_id}: not uploading.")
 

@@ -38,7 +38,8 @@ export default function SignIn() {
     // Came from an emailed invite but already had an account: back to it, to join that clinician.
     else if (status === "signedIn" && hasInvite()) navigate("/join", { replace: true });
     else if (status === "signedIn") navigate("/", { replace: true });
-    else setErrors({ form: OFFLINE });
+    // signedOut: the token was refused, and they're already on Welcome with the reason.
+    else if (status !== "signedOut") setErrors({ form: OFFLINE });
   }
 
   async function submit(event) {

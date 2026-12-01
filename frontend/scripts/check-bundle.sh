@@ -24,12 +24,18 @@ grep -q '<meta name="movemint-use-mocks" content="false"' dist/index.html || fai
 
 # No developer sign-in token. config.js leaves them out of production builds; this checks it stayed so,
 # and that nothing copies the whole import.meta.env object (with every VITE_* value) into the bundle.
-grep -Eq 'VITE_DEV_(ID_)?TOKEN:`[^`]' "${chunks[@]}" && fail "contains a VITE_DEV_TOKEN or VITE_DEV_ID_TOKEN value (check frontend/.env.local)"
+# config.js reads each setting by name, so the bundle would hold a token's value with no label beside it:
+# look for the values themselves, from the environment and from every .env file a production build reads.
 grep -q 'VITE_USE_MOCKS:`' "${chunks[@]}" && fail "contains the whole import.meta.env object; read settings through src/config.js"
-if [ -f .env.local ]; then
-  token=$(sed -n 's/^VITE_DEV_TOKEN=//p' .env.local | head -n 1)
-  [ -n "$token" ] && grep -qF -- "$token" "${chunks[@]}" && fail "contains the VITE_DEV_TOKEN from frontend/.env.local"
-fi
+for name in VITE_DEV_TOKEN VITE_DEV_ID_TOKEN; do
+  values=("${!name:-}")
+  for file in .env .env.local .env.production .env.production.local; do
+    [ -f "$file" ] && values+=("$(sed -n "s/^${name}=//p" "$file" | tail -n 1 | sed -e 's/^["'\'']//' -e 's/["'\'']$//')")
+  done
+  for value in "${values[@]}"; do
+    [ -n "$value" ] && grep -qF -- "$value" "${chunks[@]}" && fail "contains the $name value (from the environment or a frontend/.env file)"
+  done
+done
 
 # No mock mode: api/index.js and vite.config.js leave src/mocks/ out of a real-API build. DEMO2026 is the
 # demo referral code, the clinic name is in the fake data, the sentence is the mock API's, and the hint is Welcome's.

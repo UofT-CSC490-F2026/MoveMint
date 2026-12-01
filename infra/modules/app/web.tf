@@ -122,7 +122,7 @@ resource "aws_cloudfront_response_headers_policy" "app" {
       override = true
     }
     frame_options {
-      frame_option = "SAMEORIGIN"
+      frame_option = "DENY" # matches the CSP's frame-ancestors 'none' (which is report-only for now)
       override     = true
     }
     xss_protection {

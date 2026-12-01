@@ -147,7 +147,7 @@ export default function Join() {
       else await finish();
     } else if (status === "signedIn")
       navigate("/", { replace: true }); // they had already joined
-    else setErrors({ form: OFFLINE });
+    else if (status !== "signedOut") setErrors({ form: OFFLINE }); // signedOut: already on Welcome, with the reason
   }
 
   async function submit(event) {

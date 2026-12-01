@@ -206,7 +206,7 @@ describe("mock mode", () => {
 
   it("signing out leaves nothing about the person on a shared device", async () => {
     const user = userEvent.setup();
-    localStorage.setItem("movemint.sound", "off");
+    localStorage.setItem("movemint.sound", "off"); // set with no one signed in
     localStorage.setItem("movemint.planChangeSeen", "7");
     localStorage.setItem("movemint.display", JSON.stringify({ textSize: "large" }));
     await start();
@@ -283,7 +283,7 @@ describe("real API with a dev token", () => {
     expect(screen.getByRole("status")).toHaveTextContent("signed out to keep your information safe");
   });
 
-  it("a 401 at startup signs out once, and the notice stays", async () => {
+  it("a revoked token at startup signs out once, with no message: they didn't sign out", async () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
     api({ "GET /api/me": [401, { error: "Not signed in.", code: "invalid_token" }] });
@@ -291,8 +291,25 @@ describe("real API with a dev token", () => {
     const signOut = vi.spyOn(provider, "signOut");
     await start();
     await heading("Welcome to MoveMint");
-    expect(screen.getByRole("status")).toHaveTextContent("You are signed out.");
+    expect(screen.queryByRole("status")).toBeNull();
     expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("signing in with a token the API rejects clears it and says why, not 'couldn't reach'", async () => {
+    vi.stubEnv("VITE_USE_MOCKS", "false");
+    vi.stubEnv("VITE_DEV_TOKEN", "tok");
+    sessionStorage.setItem("movemint.devSignedOut", "1"); // start signed out, so this is a sign-in
+    api({ "GET /api/me": [401, { error: "Not signed in.", code: "invalid_token" }] });
+    const user = userEvent.setup();
+    await start();
+    await heading("Welcome to MoveMint");
+    await user.click(await screen.findByRole("link", { name: /^sign in/i }));
+    await heading("Welcome back");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await heading("Welcome to MoveMint");
+    expect(screen.getByRole("status")).toHaveTextContent("signed out to keep your information safe");
+    expect(sessionStorage.getItem("movemint.auth")).toBeNull();
+    expect(screen.queryByText(/couldn.t reach MoveMint/)).toBeNull();
   });
 
   it("a cancelled request is passed on as a cancel, not a network error", async () => {

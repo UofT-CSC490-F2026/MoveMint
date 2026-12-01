@@ -1,9 +1,12 @@
 // lib/storage.js: what stays on the device, and that a broken or missing storage never breaks a screen.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KEYS, clearPersonalData, getItem, getJSON, setItem, setJSON } from "@/lib/storage.js";
+import { KEYS, clearPersonalData, getItem, getJSON, setItem, setJSON, setStorageUser } from "@/lib/storage.js";
 
 describe("storage", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setStorageUser(null);
+  });
 
   it("keeps each key in its own area", () => {
     setItem(KEYS.sound, "off");
@@ -37,5 +40,18 @@ describe("storage", () => {
     for (const key of Object.values(KEYS)) {
       expect(getItem(key), key.name).toBe(key.personal ? null : "x");
     }
+  });
+
+  it("perUser keys survive sign-out for the same person, and the next person doesn't see them", () => {
+    setStorageUser("u1");
+    setItem(KEYS.sound, "off");
+    setItem(KEYS.planChangeSeen, "7");
+    clearPersonalData(); // sign-out
+    setStorageUser("u2");
+    expect(getItem(KEYS.sound)).toBeNull();
+    expect(getItem(KEYS.planChangeSeen)).toBeNull();
+    setStorageUser("u1");
+    expect(getItem(KEYS.sound)).toBe("off");
+    expect(getItem(KEYS.planChangeSeen)).toBe("7");
   });
 });
