@@ -129,27 +129,6 @@ One uvicorn worker because live coaching keeps its context in memory. Systemd ti
 **Before any prod apply, publish or deploy**, check nothing is running: `python -m infra.scripts.deploy_api
 --check`. A prod plan should touch only `module.app`; anything else is someone's unapplied change.
 
-First release:
-
-1. Put the email addresses in git-ignored `envs/prod/app.local.auto.tfvars`:
-   `app_ses_emails = ["<sender>", "<tester>", ...]`. In the SES sandbox only these can receive email.
-2. Publish the API image (arm64 build, smoke test, push, digest pinned in `api.auto.tfvars`):
-   `python -m infra.scripts.publish_api_image --model form-analysis-model/artifacts/<name>/model.joblib`.
-   `--model` is sit-to-stand; the other exercises' models come from `form-analysis-model/exercise_models.json`,
-   and the smoke test fails unless every model loads. Without the foundation's local state, add
-   `--repository <account>.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`.
-3. `python -m infra.scripts.build_cognito_sender` (packages the Lambda that sends Cognito's code emails), then
-   `terraform -chdir=infra/envs/prod plan -out=app.tfplan`, then apply. **Click the SES verification email
-   for the sender before applying**: Cognito won't create the user pool until the sender is verified.
-4. Check `curl -s "$(terraform -chdir=infra/envs/prod output -json app | jq -r .url)/api/health"` → `{"ok": true}`.
-5. Frontend: release it as in [Releasing a change](#releasing-a-change) (B).
-6. On the host (`aws ssm start-session --target <instance_id>`, needs the Session Manager plugin):
-   `sudo docker exec movemint-api python -m backend.app.migrate create-clinic '{"name":"...","headFirstName":"...","headEmail":"<verified>"}'`.
-   The head accepts from the emailed link; then, optionally, fictional patients with two weeks of results:
-   `... migrate seed-demo '{"clinicId":"<id from list-clinics>"}'`. Heads invite clinicians in the app.
-   Test accounts: the app sends mail for `name+tag@x` to `name@x` (`EMAIL_STRIP_PLUS`), so one verified inbox
-   can hold many accounts. This covers Cognito's code emails too (the `cognito_sender` Lambda).
-
 ### Releasing a change
 
 Every command is one line, run from the repository root, and the same in PowerShell and zsh.
@@ -162,7 +141,7 @@ Python with `requirements.txt`, Node 22, Terraform >= 1.10.
    list or order makes the plan delete identities or change the sender. The sender is
    `aws ssm get-parameter --region us-east-2 --name /movemint-prod/api/NOTIFY_FROM_EMAIL --query Parameter.Value --output text`,
    the rest `aws sesv2 list-email-identities --region us-east-2 --query "EmailIdentities[].IdentityName"`:
-   `app_ses_emails = ["<sender>", "<the others>"]`.
+   `app_ses_emails = ["<sender>", "<the others>"]`. In the SES sandbox only these can receive email.
 
 **Before every release**, check nothing is running (`python -m infra.scripts.deploy_api --check` → `Running
 workflows: none`), and that main's "Release check" passed for what you're releasing.
@@ -178,9 +157,10 @@ workflows: none`), and that main's "Release check" passed for what you're releas
 
 **A. API** (code, migrations, models; ~10 min, ~30 s without the API):
 
-1. `python -m infra.scripts.publish_api_image --model form-analysis-model/artifacts/kinecal-v4/model.joblib --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`
-   (the current sit-to-stand model is in `api.auto.tfvars`'s release note). Builds arm64, smoke-tests every model,
-   pushes, pins the digest in `api.auto.tfvars`.
+1. `python -m infra.scripts.publish_api_image --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`
+   Serves the sit-to-stand model named in `api.auto.tfvars`'s release note (`--model` for another) and the models
+   `form-analysis-model/exercise_models.json` lists. Builds arm64, smoke-tests every model, pushes, pins the digest in
+   `api.auto.tfvars`. With the foundation's local state, `--repository` can be left out.
 2. `python -m infra.scripts.build_cognito_sender`, then `terraform -chdir=infra/envs/prod plan -out=app.tfplan`.
    Expect `1 to change` (`setting["IMAGE"]`). Anything else is an unapplied change of someone's: stop and ask.
 3. `terraform -chdir=infra/envs/prod apply app.tfplan`
@@ -197,14 +177,29 @@ dev token, mocks or another Cognito client, saves the live page to `index.rollba
 `index.html` last, and invalidates CloudFront. Roll back: `python -m infra.scripts.deploy_frontend --rollback`.
 
 **C. A trained model.** `python -m infra.scripts.workflow promote <train-run> --name <name>` copies it to
-`form-analysis-model/artifacts/<name>/`. Sit-to-stand: pass it as A's `--model`. Shoulder abduction or side leg
-raise: point its entry in `form-analysis-model/exercise_models.json` at it. Commit both, then A; the smoke test
+`form-analysis-model/artifacts/<name>/`. Sit-to-stand: pass it as A's `--model` (the release note then names
+it). Shoulder abduction or side leg raise: point its entry in `form-analysis-model/exercise_models.json` at it. Commit both, then A; the smoke test
 fails the publish if any model doesn't load.
 
 **Host script.** `aws ssm start-session --target <instance_id>`, write the new
 `/opt/movemint/movemint-api.sh`, then `python -m infra.scripts.deploy_api`.
 
+**First release only** (an empty `module.app`): the setup above, with your own SES list. Pass A's `--model`, since
+there is no release note yet. **Click the SES verification email for the sender before applying**: Cognito won't
+create the user pool until the sender is verified. After A and B, make the first clinic on the host
+(`aws ssm start-session --target <instance_id>`, needs the Session Manager plugin):
+`sudo docker exec movemint-api python -m backend.app.migrate create-clinic '{"name":"...","headFirstName":"...","headEmail":"<verified>"}'`.
+The head accepts from the emailed link; heads invite clinicians in the app. Optionally, fictional patients with two
+weeks of results: `... migrate seed-demo '{"clinicId":"<id from list-clinics>"}'`, or demo accounts as in
+[Who is in the app](#who-is-in-the-app).
+Test accounts: mail for `name+tag@x` goes to `name@x` (`EMAIL_STRIP_PLUS`, Cognito's code emails included), so one
+verified inbox can hold many accounts.
+
 ### Who is in the app
+
+Only the SES list can sign up (`name+tag@x` counts as `x`): a pre sign-up Lambda (`modules/app/cognito_allowlist`)
+refuses any other address before Cognito makes a login or sends a code. To let someone in, add their inbox to
+`app_ses_emails`, apply, and have them click the SES verification email.
 
 `python -m infra.scripts.demo_users list`: every clinic and user, with their sign-in email, role, clinic and how much
 data they hold (counts only).

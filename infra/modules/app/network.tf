@@ -9,6 +9,18 @@ data "aws_region" "current" {}
 
 locals {
   name = "movemint-${var.environment}"
+  # The SES sender: the bare address for the API, with a display name for Cognito and its Lambda.
+  sender_email = var.ses_emails[0]
+  sender       = "MoveMint <${local.sender_email}>"
+  # Trust policy of each role an AWS service assumes, by service (ec2, lambda, backup).
+  assume_role = { for service in ["ec2", "lambda", "backup"] : service => jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "${service}.amazonaws.com" }
+    }]
+  }) }
 }
 
 # RDS needs a subnet group spanning two zones even for a single-AZ instance. These subnets have no

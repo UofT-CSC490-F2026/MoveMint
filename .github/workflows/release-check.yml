@@ -34,11 +34,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build and smoke-test (not pushed)
-        run: |
-          # The sit-to-stand model of the pinned release; the others come from exercise_models.json.
-          model=$(grep -o 'sit_to_stand=[^,)]*' infra/envs/prod/api.auto.tfvars | cut -d= -f2)
-          python -m infra.scripts.publish_api_image --model "$model" --skip-push \
-            --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines
+        # The pinned release's sit-to-stand model; the others come from exercise_models.json.
+        run: python -m infra.scripts.publish_api_image --skip-push
 
   frontend-build:
     if: github.event_name != 'pull_request'

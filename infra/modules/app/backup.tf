@@ -1,14 +1,7 @@
 # Daily snapshots of the /data volume (session files) into the foundation's vault.
 resource "aws_iam_role" "backup" {
-  name = "${local.name}-api-data-backup"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Action    = "sts:AssumeRole"
-      Principal = { Service = "backup.amazonaws.com" }
-    }]
-  })
+  name               = "${local.name}-api-data-backup"
+  assume_role_policy = local.assume_role["backup"]
 }
 
 resource "aws_iam_role_policy_attachment" "backup" {

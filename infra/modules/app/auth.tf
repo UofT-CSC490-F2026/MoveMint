@@ -14,7 +14,8 @@ resource "aws_cognito_user_pool" "app" {
   }
 
   lambda_config {
-    kms_key_id = aws_kms_key.cognito_sender.arn
+    pre_sign_up = aws_lambda_function.cognito_allowlist.arn
+    kms_key_id  = aws_kms_key.cognito_sender.arn
     custom_email_sender {
       lambda_arn     = aws_lambda_function.cognito_sender.arn
       lambda_version = "V1_0"
@@ -23,8 +24,8 @@ resource "aws_cognito_user_pool" "app" {
 
   email_configuration {
     email_sending_account = "DEVELOPER"
-    source_arn            = aws_sesv2_email_identity.app[var.ses_emails[0]].arn
-    from_email_address    = "MoveMint <${var.ses_emails[0]}>"
+    source_arn            = aws_sesv2_email_identity.app[local.sender_email].arn
+    from_email_address    = local.sender
   }
 
   account_recovery_setting {
@@ -108,15 +109,8 @@ data "archive_file" "cognito_sender" {
 }
 
 resource "aws_iam_role" "cognito_sender" {
-  name = "${local.name}-cognito-sender"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Action    = "sts:AssumeRole"
-      Principal = { Service = "lambda.amazonaws.com" }
-    }]
-  })
+  name               = "${local.name}-cognito-sender"
+  assume_role_policy = local.assume_role["lambda"]
 }
 
 resource "aws_iam_role_policy_attachment" "cognito_sender_logs" {
@@ -162,7 +156,7 @@ resource "aws_lambda_function" "cognito_sender" {
   environment {
     variables = {
       KEY_ARN    = aws_kms_key.cognito_sender.arn
-      FROM_EMAIL = "MoveMint <${var.ses_emails[0]}>"
+      FROM_EMAIL = local.sender
       STRIP_PLUS = "true" # demo only
     }
   }
@@ -173,6 +167,53 @@ resource "aws_lambda_permission" "cognito_sender" {
   statement_id  = "AllowCognito"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.cognito_sender.function_name
+  principal     = "cognito-idp.amazonaws.com"
+  source_arn    = aws_cognito_user_pool.app.arn
+}
+
+# Pre sign-up: refuses any address outside the SES list (cognito_allowlist/handler.py), so strangers
+# can't make logins or trigger code emails through the public client. No libraries: zipped as is.
+data "archive_file" "cognito_allowlist" {
+  type        = "zip"
+  source_file = "${path.module}/cognito_allowlist/handler.py"
+  output_path = "${path.module}/.build/cognito_allowlist.zip"
+}
+
+resource "aws_iam_role" "cognito_allowlist" {
+  name               = "${local.name}-cognito-allowlist"
+  assume_role_policy = local.assume_role["lambda"]
+}
+
+resource "aws_iam_role_policy_attachment" "cognito_allowlist_logs" {
+  role       = aws_iam_role.cognito_allowlist.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_cloudwatch_log_group" "cognito_allowlist" {
+  name              = "/aws/lambda/${local.name}-cognito-allowlist"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_lambda_function" "cognito_allowlist" {
+  function_name    = "${local.name}-cognito-allowlist"
+  role             = aws_iam_role.cognito_allowlist.arn
+  runtime          = "python3.12"
+  architectures    = ["arm64"]
+  handler          = "handler.handler"
+  filename         = data.archive_file.cognito_allowlist.output_path
+  source_code_hash = data.archive_file.cognito_allowlist.output_base64sha256
+  timeout          = 5
+  memory_size      = 128
+  environment {
+    variables = { ALLOWED = join(",", var.ses_emails) }
+  }
+  depends_on = [aws_cloudwatch_log_group.cognito_allowlist, aws_iam_role_policy_attachment.cognito_allowlist_logs]
+}
+
+resource "aws_lambda_permission" "cognito_allowlist" {
+  statement_id  = "AllowCognito"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.cognito_allowlist.function_name
   principal     = "cognito-idp.amazonaws.com"
   source_arn    = aws_cognito_user_pool.app.arn
 }

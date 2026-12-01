@@ -63,6 +63,11 @@ override_data {
   values = { output_path = "cognito_sender.zip", output_base64sha256 = "AAAA" }
 }
 
+override_data {
+  target = data.archive_file.cognito_allowlist
+  values = { output_path = "cognito_allowlist.zip", output_base64sha256 = "AAAA" }
+}
+
 variables {
   environment          = "prod"
   vpc_id               = "vpc-0123456789abcdef0"
@@ -138,6 +143,19 @@ run "host_is_hardened_and_configured" {
   assert {
     condition     = strcontains(aws_instance.api.user_data, "vol0123456789abcdef0")
     error_message = "First boot must mount the attached data volume."
+  }
+}
+
+run "only_the_ses_list_can_sign_up" {
+  command = apply
+
+  assert {
+    condition     = aws_cognito_user_pool.app.lambda_config[0].pre_sign_up == aws_lambda_function.cognito_allowlist.arn
+    error_message = "Sign-up must go through the allowlist Lambda."
+  }
+  assert {
+    condition     = aws_lambda_function.cognito_allowlist.environment[0].variables.ALLOWED == "sender@example.com,tester@example.com"
+    error_message = "The allowlist must be the SES list."
   }
 }
 
