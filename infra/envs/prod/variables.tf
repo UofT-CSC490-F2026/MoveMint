@@ -50,7 +50,7 @@ variable "app_teardown" {
 }
 
 variable "ci_plan_repository" {
-  description = "GitHub owner/name whose prod-plan environment may use the read-only plan role (ci.tf); null removes it."
+  description = "GitHub owner@id/name@id (the repo uses immutable OIDC subjects) whose prod-plan environment may use the read-only plan role (ci.tf); null removes it."
   type        = string
-  default     = "UofT-CSC490-F2026/MoveMint"
+  default     = "UofT-CSC490-F2026@312194999/MoveMint@1386452503"
 }
