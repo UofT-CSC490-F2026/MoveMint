@@ -14,10 +14,11 @@ from infra.worker.exercise_training import default_recipe
 BATCH, EXERCISE = "mobility-test", "shoulder_abduction"
 SILVER = f"{BATCH}-{EXERCISE}"
 GOLD, TRAIN = "exercise-gold-sa-test", "train-sa-test"
+BASELINE_GOLD = "exercise-gold-sa-old"  # the gold run the --baseline model trained on
 
 
 class ExerciseRunTests(unittest.TestCase):
-    def run_main(self, argv, accepted=(), built_from=None):
+    def run_main(self, argv, accepted=(), built_from=None, built_previous=None):
         """Run main with AWS mocked: every started execution is accepted at once."""
         accepted, started, calls = set(accepted), [], {}
         storage = SimpleNamespace(raw_bucket="raw", cleaned_bucket="clean", region="us-east-2")
@@ -42,9 +43,15 @@ class ExerciseRunTests(unittest.TestCase):
             summary = {"status": "registered", "gate": {"passed": True, "reasons": []}} if run_id.startswith("train-") else {}
             return {"request": {"run_id": run_id}, "summary": summary}, b""
 
-        def prepare_gold(s3, storage, run_id, silver_runs, dataset):
-            calls["gold"] = {"run_id": run_id, "silver_runs": silver_runs, "dataset": dataset}
+        def prepare_gold(s3, storage, run_id, silver_runs, previous_run, dataset):
+            calls["gold"] = {"run_id": run_id, "silver_runs": silver_runs, "previous": previous_run, "dataset": dataset}
             return {"run_id": run_id}
+
+        def inputs(s3, storage, run_id):
+            if run_id.startswith("train-"):
+                return {"gold_run": {"run_id": BASELINE_GOLD}}
+            return {"silver_runs": [{"run_id": r} for r in built_from or []],
+                    "previous_gold": {"run_id": built_previous} if built_previous else None}
 
         def prepare_training(s3, storage, run_id, gold_run_id, recipe, *, baseline_run_id, exercise_id):
             calls["training"] = {"run_id": run_id, "gold": gold_run_id, "recipe": recipe,
@@ -59,7 +66,7 @@ class ExerciseRunTests(unittest.TestCase):
              patch.object(runner, "aws_client", side_effect=lambda name: sfn if name == "stepfunctions" else Mock()), \
              patch.object(runner, "refresh_credentials"), \
              patch.object(runner, "accepted_dataset", side_effect=dataset), \
-             patch.object(runner, "accepted_inputs", return_value={"silver_runs": [{"run_id": r} for r in built_from or []]}), \
+             patch.object(runner, "accepted_inputs", side_effect=inputs), \
              patch.object(runner, "prepare_from_s3", side_effect=lambda s3, st, ds, run_id, prefix: {"run_id": run_id}), \
              patch.object(runner, "prepare_gold", side_effect=prepare_gold), \
              patch.object(runner, "prepare_training", side_effect=prepare_training), \
@@ -75,7 +82,9 @@ class ExerciseRunTests(unittest.TestCase):
             ["--batch", BATCH, "--exercise", EXERCISE, "--extra-silver-runs", "rehab24-r2", "--gold-run-id", GOLD,
              "--train", TRAIN, "--baseline", "train-sa-old"], accepted={"rehab24-r2", "train-sa-old"})
         self.assertEqual(started, [SILVER, GOLD, TRAIN])
-        self.assertEqual(calls["gold"], {"run_id": GOLD, "silver_runs": [SILVER, "rehab24-r2"], "dataset": "exercise_gold"})
+        # The baseline's split carries forward, so its training people never become test people.
+        self.assertEqual(calls["gold"], {"run_id": GOLD, "silver_runs": [SILVER, "rehab24-r2"],
+                                         "previous": BASELINE_GOLD, "dataset": "exercise_gold"})
         self.assertEqual(calls["training"], {"run_id": TRAIN, "gold": GOLD, "recipe": default_recipe(EXERCISE),
                                              "baseline": "train-sa-old", "exercise": EXERCISE})
         self.assertIn(f"{TRAIN}: registered", output)
@@ -83,6 +92,7 @@ class ExerciseRunTests(unittest.TestCase):
     def test_without_train_it_stops_after_gold(self):
         started, calls, _ = self.run_main(["--batch", BATCH, "--exercise", EXERCISE])
         self.assertEqual(started, [SILVER, f"exercise-gold-{BATCH}-{EXERCISE}"])
+        self.assertIsNone(calls["gold"]["previous"])
         self.assertNotIn("training", calls)
 
     def test_no_synthetic_trains_on_real_reps_only(self):
@@ -95,6 +105,13 @@ class ExerciseRunTests(unittest.TestCase):
         self.assertEqual(started, [])
         with self.assertRaisesRegex(ValueError, "was built from"):
             self.run_main(argv, accepted={SILVER, "rehab24-r2", GOLD}, built_from=[SILVER])
+        trained = [*argv, "--train", TRAIN, "--baseline", "train-sa-old"]
+        everything = {SILVER, "rehab24-r2", GOLD, "train-sa-old"}
+        with self.assertRaisesRegex(ValueError, "does not carry forward"):
+            self.run_main(trained, accepted=everything, built_from=[SILVER, "rehab24-r2"])
+        started, _, _ = self.run_main(trained, accepted=everything, built_from=[SILVER, "rehab24-r2"],
+                                      built_previous=BASELINE_GOLD)
+        self.assertEqual(started, [TRAIN])
 
     def test_bad_option_combinations_are_refused_before_anything_starts(self):
         for argv in (["--extra-silver-runs", "rehab24-r2"],

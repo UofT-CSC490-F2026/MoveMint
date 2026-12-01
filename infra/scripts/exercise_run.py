@@ -3,7 +3,8 @@
 This does not use the sit-to-stand training chain. --extra-silver-runs adds other accepted
 silver runs (e.g. REHAB24) to the gold run, under the gold run ID --gold-run-id names. --train
 then trains the one named exercise's model on that gold run (exercise_model trainer, default
-recipe), gated against --baseline. A saved report names every execution and accepted output;
+recipe), gated against --baseline. With --baseline, a new gold run carries the baseline's gold
+split forward (previous run), so people the baseline trained on stay out of the test set. A saved report names every execution and accepted output;
 reruns reuse accepted runs and running executions.
 """
 
@@ -94,10 +95,13 @@ def main(argv=None):
         gold_id = args.gold_run_id or (f"exercise-gold-{args.batch}" if selected == sorted(EXERCISE_SOURCES)
                                        else f"exercise-gold-{args.batch}-" + "-".join(selected))
         silver_runs = [*runs, *args.extra_silver_runs]
+        previous = baseline_gold(s3, storage, args.baseline) if args.baseline else None
+        if previous == gold_id:
+            previous = None  # training on the baseline's own gold run: the same split already
         if accepted_dataset(s3, storage, gold_id) == "exercise_gold":
-            check_reused_gold(s3, storage, gold_id, silver_runs)
+            check_reused_gold(s3, storage, gold_id, silver_runs, previous)
         else:
-            request = prepare_gold(s3, storage, gold_id, silver_runs, dataset="exercise_gold")
+            request = prepare_gold(s3, storage, gold_id, silver_runs, previous, dataset="exercise_gold")
             report["executions"][gold_id] = launch("exercise_gold", gold_id, request)
             save()
         wait_for({gold_id: "exercise_gold"})
@@ -130,12 +134,24 @@ def check_options(parser, args):
             parser.error("--train must be a run ID that starts with train-")
 
 
-def check_reused_gold(s3, storage, gold_id, silver_runs):
-    """An accepted gold run is reused only if it was built from exactly these silver runs."""
-    built = sorted(reference["run_id"] for reference in accepted_inputs(s3, storage, gold_id)["silver_runs"])
+def baseline_gold(s3, storage, baseline):
+    """The gold run an accepted training run was trained on."""
+    return accepted_inputs(s3, storage, baseline)["gold_run"]["run_id"]
+
+
+def check_reused_gold(s3, storage, gold_id, silver_runs, previous):
+    """An accepted gold run is reused only if it was built from exactly these silver runs and,
+    with a baseline, from the baseline's split."""
+    manifest = accepted_inputs(s3, storage, gold_id)
+    built = sorted(reference["run_id"] for reference in manifest["silver_runs"])
     if built != sorted(silver_runs):
         raise ValueError(f"{gold_id} is accepted but was built from {', '.join(built)}, not "
                          f"{', '.join(sorted(silver_runs))}; use another --gold-run-id")
+    built_previous = (manifest.get("previous_gold") or {}).get("run_id")
+    if previous is not None and built_previous != previous:
+        raise ValueError(f"{gold_id} is accepted but its split does not carry forward the baseline's gold run "
+                         f"{previous}, so its test people may include people the baseline trained on; "
+                         "use another --gold-run-id")
 
 
 def training_outcome(record):

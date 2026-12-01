@@ -147,18 +147,24 @@ def gate_view(report):
     return None if report is None else {"test": {report["exercise_id"]: report.get("test_rates") or {}}}
 
 
-def baseline_gate_view(work, gold_run_id, manifest):
-    """The baseline model re-scored on this gold run's test people, in gate_view's shape.
+def same_people_views(work, gold_run_id, manifest, candidate_model):
+    """(candidate view, baseline view, people): both models scored on the same reps, in gate_view's shape.
 
     Each report's own test rates come from its own gold run's test people, which a fresh split
-    redraws; comparing those would judge the two models on different people.
+    redraws; comparing those would judge the two models on different people. So both are scored on
+    this gold run's test people, leaving out anyone in the baseline's training group (its cv_people),
+    whose reps the baseline has already seen.
     """
     import joblib
 
-    form_analysis("exercise_model")  # the pickled model's module must be importable
-    model = joblib.load(work / BASELINE_MODEL)
-    scored = form_analysis("exercise_training").rescore_test(model, work / "gold" / gold_run_id, manifest["exercise_id"])
-    return {"test": {manifest["exercise_id"]: scored["test_rates"]}}
+    form_analysis("exercise_model")  # the pickled models' module must be importable
+    score = form_analysis("exercise_training").rescore_test
+    seen = json.loads((work / "baseline_report.json").read_text(encoding="utf-8"))["cv_people"]
+    gold, exercise_id = work / "gold" / gold_run_id, manifest["exercise_id"]
+    baseline = score(joblib.load(work / BASELINE_MODEL), gold, exercise_id, exclude=seen)
+    candidate = score(joblib.load(candidate_model), gold, exercise_id, exclude=seen)
+    return ({"test": {exercise_id: candidate["test_rates"]}}, {"test": {exercise_id: baseline["test_rates"]}},
+            baseline["test_people"])
 
 
 def check_report(work, gold_run_id, report, synthetic, manifest):

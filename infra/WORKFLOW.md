@@ -438,11 +438,14 @@ python -m infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise sho
 python -m infra.scripts.workflow promote train-shoulder-abduction-006 --name shoulder-abduction-cloud-v4
 ```
 
-The exercise gate re-scores the baseline model on the new gold run's test people and compares that
-with the candidate on the same people (`baseline_scored_on: candidate_test_people` in the summary).
-Each report's own test rates come from its own gold split, which a fresh split redraws, so comparing
-the two reports directly would judge the models on different people. If the baseline can't be scored
-on the new gold run (for example, it needs inputs the gold doesn't have), the gate rejects and says why.
+The exercise gate scores the baseline model and the candidate on the same reps: the new gold run's
+test people, minus anyone in the baseline's training group (`cv_people` in its report), whose reps
+the baseline has already seen. The summary's gate names them (`scored_people`). Each report's own test
+rates come from its own gold split, so comparing the two reports directly would judge the models on
+different people. With `--baseline`, `exercise_run` builds the gold with the baseline's gold run as its
+previous run, so the split carries forward and the baseline's training people stay out of the test
+set. The gate rejects and says why if no test person is left, or if the baseline was trained on
+another gold feature set (`input_version`), since a column can keep its name but change meaning.
 
 The recipe defaults to synthetic weight 0.2, two faults per source rep, from
 train_pool and test people (test people's are diagnostics only, never trained on or used in CV); `--seed`,
