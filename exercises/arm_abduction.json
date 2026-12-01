@@ -9,5 +9,26 @@
   "loads": true,
   "defaultTarget": { "reps": 10 },
   "instructions": "Stand or sit tall with your arms down. Lift one arm out to the side to shoulder height, then lower it slowly.",
-  "camera": { "counter": "shoulder_abduction", "view": "front", "positions": ["standing", "standing_with_support"] }
+  "instructionsByPosition": {
+    "seated": "Sit tall with your arms down. Lift one arm out to the side to shoulder height, then lower it slowly.",
+    "standing_with_support": "Stand tall, holding a sturdy support with one hand. Lift your other arm out to the side to shoulder height, then lower it slowly.",
+    "standing": "Stand tall with your arms down. Lift one arm out to the side to shoulder height, then lower it slowly."
+  },
+  "demo": {
+    "default": {
+      "left": {
+        "src": "arm_abduction-left.gif",
+        "alt": "A person facing you, like a mirror, lifts the arm on the left of the picture out to shoulder height, then lowers it. Copy it with your left arm."
+      },
+      "right": {
+        "src": "arm_abduction-right.gif",
+        "alt": "A person facing you, like a mirror, lifts the arm on the right of the picture out to shoulder height, then lowers it. Copy it with your right arm."
+      }
+    }
+  },
+  "camera": {
+    "counter": "shoulder_abduction",
+    "view": "front",
+    "positions": ["standing", "standing_with_support"]
+  }
 }

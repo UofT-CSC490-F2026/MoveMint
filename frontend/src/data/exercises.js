@@ -6,7 +6,8 @@
 //
 // Each exercise, as screens use it:
 //   id, name, bodyArea ("upper" | "lower"), kind ("reps" | "hold" | "walk"), instructions,
-//   sides ("none" | "each"), positions, loads, defaultTarget, camera ({ counter, view } or null)
+//   sides ("none" | "each"), positions, loads, defaultTarget, camera ({ counter, view } or null),
+//   instructionsByPosition (optional), demo (optional: the "How to do it" pictures, read with demoFor)
 // and, worked out from those:
 //   perSide:   done on the left and right separately (sides === "each")
 //   tracking:  "live" = the camera counts it (camera is set); "manual" = tap to count or follow a timer
@@ -35,6 +36,30 @@ export const EXERCISES = Object.fromEntries(
 
 export function getExercise(id) {
   return EXERCISES[id] ?? null;
+}
+
+/**
+ * The exercise as it is done in one position: its instructions worded for that position when the file
+ * has them (instructionsByPosition), so every screen and spoken line matches the plan. Same object when
+ * nothing changes.
+ */
+export function inPosition(exercise, position) {
+  const worded = position ? exercise?.instructionsByPosition?.[position] : null;
+  return worded ? { ...exercise, instructions: worded } : exercise;
+}
+
+/**
+ * The "How to do it" picture for a position and side: { src, still, alt }, or null when it has none.
+ * The position's own picture, else "default". Pictures are mirror images, so "left" moves on the left of
+ * the picture, as the patient's left does in the mirrored camera view. still: the frame shown for reduced
+ * motion and when paused (the same name, .png, in public/exercises/).
+ */
+export function demoFor(exercise, position, side) {
+  const entry = (position && exercise?.demo?.[position]) || exercise?.demo?.default;
+  const picture = entry && ("left" in entry ? entry[side ?? "left"] : entry);
+  if (!picture) return null;
+  const src = `/exercises/${picture.src}`;
+  return { src, still: src.replace(/\.gif$/, ".png"), alt: picture.alt };
 }
 
 export function cameraInstruction(exercise) {

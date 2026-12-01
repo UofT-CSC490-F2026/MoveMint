@@ -208,6 +208,15 @@ Only the SES list can sign up (`name+tag@x` counts as `x`): a pre sign-up Lambda
 refuses any other address before Cognito makes a login or sends a code. To let someone in, add their inbox to
 `app_ses_emails`, apply, and have them click the SES verification email.
 
+**Opening sign-up (free accounts).** `app_open_sign_up = true` in `app.local.auto.tfvars` lets anyone make a free
+account. Do it only after SES has production access (SES console > Account dashboard > Request production access,
+which AWS takes a day or more to answer): in the sandbox, strangers would sign up and never get their code, and
+unwell alerts to their emergency contacts wouldn't arrive either. Check with
+`aws sesv2 get-account --region us-east-2 --query ProductionAccessEnabled` (must be `true`), then apply and
+redeploy the frontend (`deploy_frontend` reads it into `VITE_OPEN_SIGN_UP`, which shows the "Create a free account"
+buttons). Back to invite-only: set it to `false`, apply and redeploy the frontend. The API limits free sign-ups to 10 an hour per address
+(`backend/app/ratelimit.py`); Cognito's own sign-up has only its built-in limits.
+
 `python -m infra.scripts.demo_users list`: every clinic and user, with their sign-in email, role, clinic and how much
 data they hold (counts only).
 

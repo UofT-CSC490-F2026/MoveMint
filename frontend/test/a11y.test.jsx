@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "./renderApp.jsx";
+import { passSafetyCheck, startExercise } from "./sessionSteps.js";
 
 const T = { timeout: 5000 };
 
@@ -94,6 +95,9 @@ const SCREENS = [
   ["Welcome", "/welcome", null, /Welcome/],
   ["Sign in", "/sign-in", null, /Welcome back/],
   ["Join with a code", "/join", null, /code/i],
+  ["Free account self-check", "/join?flow=free", null, /Before you start/],
+  ["Settings, free account", "/settings", "mock-june", "Settings"],
+  ["Add your clinician", "/settings/add-clinician", "mock-june", "Add your clinician"],
   ["Help, signed out", "/help", null, "Help"],
   ["Today", "/", "mock-margaret", /Margaret/],
   ["Progress", "/progress", "mock-margaret", /progress/i],
@@ -130,9 +134,7 @@ describe("axe finds no problems", () => {
   it("a session: tap-to-count, the summary, and 'I feel unwell'", async () => {
     const user = userEvent.setup();
     const { container } = await show("/session/arm_abduction", "mock-margaret");
-    await screen.findAllByRole("checkbox", {}, T);
-    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-    await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I did one" }, T));
     expect(await violations(container)).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Stop" }));
@@ -141,12 +143,25 @@ describe("axe finds no problems", () => {
     expect(await violations(container)).toEqual([]);
   });
 
+  it("How to do it: the picture has alt text and can be paused, showing a still frame", async () => {
+    const user = userEvent.setup();
+    const { container } = await show("/session/side_leg_raise", "mock-margaret");
+    await passSafetyCheck(user);
+    await h1("How to do it");
+    const picture = screen.getByRole("img", { name: /lifts the leg on the left of the picture.*your left leg/ });
+    expect(picture).toHaveAttribute("src", "/exercises/side_leg_raise-left.gif");
+    expect(container.querySelector("source")).toHaveAttribute("media", "(prefers-reduced-motion: reduce)");
+    expect(await violations(container)).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Pause the picture" }));
+    expect(picture).toHaveAttribute("src", "/exercises/side_leg_raise-left.png");
+    await user.click(screen.getByRole("button", { name: "Play the picture" }));
+    expect(picture).toHaveAttribute("src", "/exercises/side_leg_raise-left.gif");
+  });
+
   it("the unwell screen", async () => {
     const user = userEvent.setup();
     const { container } = await show("/session/arm_abduction", "mock-margaret");
-    await screen.findAllByRole("checkbox", {}, T);
-    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-    await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
     await h1("Stop and sit down");
     await screen.findByText(/We emailed/, {}, T);
@@ -179,6 +194,8 @@ describe("text size and colours", () => {
       textSize: "largest",
       contrast: "standard",
       captions: null,
+      skeleton: null,
+      outline: null,
     });
     await user.click(screen.getByRole("radio", { name: /^Standard$/ }));
     expect(document.documentElement.dataset.textSize).toBeUndefined();

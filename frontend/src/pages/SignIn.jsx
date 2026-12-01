@@ -95,7 +95,7 @@ export default function SignIn() {
       steps={STEPS}
       title="Signing in takes 2 steps"
       step={devMode ? null : 1}
-      below={<OtherWaysIn canSignUp={auth.canSignUp} />}
+      below={<OtherWaysIn canSignUp={auth.canSignUp} canSignUpFree={auth.canSignUpFree} />}
     >
       <form onSubmit={submit} noValidate aria-labelledby="sign-in-heading" className="flex flex-col gap-6 md:gap-8">
         <header>
@@ -245,13 +245,23 @@ const STEPS = [
 ];
 
 /** Below step 1: the other ways into MoveMint, each a small card. */
-function OtherWaysIn({ canSignUp }) {
+function OtherWaysIn({ canSignUp, canSignUpFree }) {
   const link = LINK;
   const ways = [
     canSignUp && {
       question: "New to MoveMint?",
       Icon: TicketIcon,
-      action: (
+      action: canSignUpFree ? (
+        <>
+          <Link to="/join?flow=free" className={link}>
+            Create a free account
+          </Link>{" "}
+          or{" "}
+          <Link to="/join" className={link}>
+            start with the code from your care team
+          </Link>
+        </>
+      ) : (
         <Link to="/join" className={link}>
           Start with the code from your care team
         </Link>

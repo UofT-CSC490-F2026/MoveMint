@@ -110,9 +110,9 @@ export function HoldPanel({ exercise, target, side, result, onChange, isLast, ne
         <div className="flex flex-col gap-4">
           <p className="text-lead [text-wrap:pretty]">{exercise.instructions}</p>
           <p className="text-body text-ink-soft [text-wrap:pretty]">
-            {phase === "ready" && "Hold the chair. Press Start, and we count you in."}
+            {phase === "ready" && "Hold your support. Press Start, and we count you in."}
             {phase === "countIn" && "Get into position."}
-            {phase === "holding" && "Keep holding the chair. If you need to, put your foot down."}
+            {phase === "holding" && "Keep holding your support. If you need to, put your foot down."}
             {phase === "done" && (isLast ? "That’s the last one." : `Rest for a moment, then press “${nextLabel}”.`)}
           </p>
         </div>

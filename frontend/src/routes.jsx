@@ -1,4 +1,5 @@
 import { lazy } from "react";
+import AddClinician from "@/pages/AddClinician.jsx";
 import ClinicianInvite from "@/pages/ClinicianInvite.jsx";
 import DeleteAccount from "@/pages/DeleteAccount.jsx";
 import EmergencyContact from "@/pages/EmergencyContact.jsx";
@@ -47,6 +48,7 @@ export const ROUTES = [
   { path: "/settings/contact", page: EmergencyContact, title: "Emergency contact", access: "patient" },
   { path: "/settings/history", page: MyHistory, title: "Who has seen your information", access: "patient" },
   { path: "/settings/delete", page: DeleteAccount, title: "Delete your account", access: "patient" },
+  { path: "/settings/add-clinician", page: AddClinician, title: "Add your clinician", access: "patient" },
   // These lived under Help before Settings existed; keep old links working.
   { path: "/help/contact", redirect: "/settings/contact" },
   { path: "/help/history", redirect: "/settings/history" },

@@ -6,6 +6,7 @@ import { useFullScreenLayout } from "@/components/layout/AppShell.jsx";
 import { ArrowIcon, RaiseHandIcon } from "@/components/ui/Icons.jsx";
 import CameraView from "@/components/session/CameraView.jsx";
 import { ConfirmStop } from "@/components/session/ConfirmStop.jsx";
+import { AdSlot } from "@/components/session/AdSlot.jsx";
 import { createHandStop, handRaised } from "@/lib/pose/handStop.js";
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
 import BigNumber from "@/components/ui/BigNumber.jsx";
@@ -115,6 +116,7 @@ export default function RestBetweenSets({ exercise, seconds, nextLabel, subtitle
               )}
             </div>
           </div>
+          <AdSlot />
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <Button ref={readyRef} size="hero" onClick={onReady} className="justify-between! sm:min-w-[24rem]">
               <span>I’m ready</span>

@@ -8,6 +8,7 @@ import {
   getMyClinic,
   getMyClinicianInvite,
   setSignedOutHandler,
+  signUpFree,
   signUpPatient,
 } from "@/api/index.js";
 import { provider } from "@/auth/providers.js";
@@ -23,7 +24,8 @@ import { clearPersonalData, setStorageUser } from "@/lib/storage.js";
  *   needsCode  has an account but hasn't entered their care team's code yet (backend: not_registered)
  *   needsInviteAccept  has a sign-in but no account, and a clinic invited their email: invite = what it says
  *   noClinic   a clinician no longer in any clinic (removed): user is set, but they can reach nothing
- *   signedIn   user = { id, role, firstName, clinic } (clinic: { id, name, myRole }, clinicians only)
+ *   signedIn   user = { id, role, firstName, clinic } (clinic: { id, name, myRole }, clinicians only);
+ *              patients also have tier ("free": no care team, "care_team") and trainingConsent
  *   offline    couldn't reach MoveMint to check; offer "Try again"
  * notice: a plain message for the Welcome screen after being signed out ("Your session ended...").
  */
@@ -37,7 +39,15 @@ export const NOTICES = {
 };
 
 // smsEnabled: whether texts can be chosen anywhere (NOTIFY_SMS); off when the answer doesn't say.
-const toUser = (me) => ({ id: me.id, role: me.role, firstName: me.first_name, smsEnabled: Boolean(me.smsEnabled) });
+// tier: patients only. A patient whose answer doesn't say has a care team (the safe wording: never claims
+// nobody is told when someone is).
+const toUser = (me) => ({
+  id: me.id,
+  role: me.role,
+  firstName: me.first_name,
+  smsEnabled: Boolean(me.smsEnabled),
+  ...(me.role === "patient" ? { tier: me.tier ?? "care_team", trainingConsent: Boolean(me.trainingConsent) } : {}),
+});
 
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ status: "loading", user: null, notice: null, invite: null });
@@ -131,6 +141,7 @@ export function AuthProvider({ children }) {
     () => ({
       ...state,
       canSignUp: provider.canSignUp,
+      canSignUpFree: Boolean(provider.canSignUpFree),
       canChangeEmail: Boolean(provider.canChangeEmail),
       providerKind: provider.kind,
       retry: check,
@@ -181,6 +192,27 @@ export function AuthProvider({ children }) {
           throw error;
         }
       },
+      /**
+       * A free account, no code: { firstName, birthYear, selfCheck, trainingConsent }. Throws ApiError
+       * (see_doctor_first, too_many_signups...).
+       */
+      async finishFreeSignUp(details) {
+        try {
+          const me = await signUpFree(details);
+          setState({ status: "signedIn", user: toUser(me), notice: null });
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "already_registered") {
+            await check();
+            return;
+          }
+          throw error;
+        }
+      },
+      /** After the account changed on the server (consent, joining a clinician): the same answer as getMe(). */
+      updateUser: (me) =>
+        setState((s) =>
+          s.user ? { ...s, user: { ...s.user, ...toUser({ ...me, smsEnabled: s.user.smsEnabled }) } } : s,
+        ),
       signOut: (notice = NOTICES.signedOut) => signedOut(notice),
       /**
        * Delete the patient's account: their MoveMint data first (throws ApiError if that fails, so nothing
@@ -207,6 +239,15 @@ export function AuthProvider({ children }) {
 /** Whether someone is signed in; false outside <AuthProvider> (screens that also work signed out). */
 export function useSignedIn() {
   return useContext(AuthContext)?.status === "signedIn";
+}
+
+/**
+ * Whether the signed-in patient has a care team: false only for a free account. Screens word what happens
+ * (who is told, who sees it) by this, so nothing says "your care team will be told" when nobody will be.
+ * True outside <AuthProvider> and while signed out.
+ */
+export function useHasCareTeam() {
+  return useContext(AuthContext)?.user?.tier !== "free";
 }
 
 /** The auth state, or null outside <AuthProvider> (session screens are also rendered on their own). */

@@ -55,7 +55,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from data_pipeline.shared.config import FrontendConfig
 
-from . import models
+from . import models, patient_api
 from .accounts import router as accounts_router
 from .invites import router as invites_router
 from .clinician_invites import router as clinician_invites_router
@@ -65,7 +65,7 @@ from .audit import record, router as audit_router
 from .lifecycle import router as lifecycle_router
 from .reminders import router as reminders_router
 from .bulk_reminders import router as bulk_reminders_router
-from .baselines import (CAMERA_EXERCISES, baseline_check, require_baseline, pipeline_baseline_sessions,
+from .baselines import (CAMERA_EXERCISES, baseline_check, coaching_references, require_baseline, pipeline_baseline_sessions,
                         store_baseline_check)
 from .access import patient_for, visible_patients
 from .clinician_api import router as clinician_router
@@ -77,6 +77,7 @@ from .config import Settings
 from .db import make_sessionmaker
 from .deps import ApiError, get_current_user, get_db, require_clinician, require_patient
 from .notify import make_sender
+from .ratelimit import SIGNUPS_PER_HOUR, SlidingWindow
 from .speech import make_voice, router as speech_router
 from .patient_api import require_active
 from .sessions import MAX_BODY_BYTES, SessionProcessor
@@ -213,6 +214,7 @@ def create_app(settings=None, processor=None, engine=None):
     # How "I feel unwell" alerts, invites and bulk reminders go out (notify.py): quick, since someone waits.
     app.state.sender = make_sender(settings, quick=True)
     app.state.voice = make_voice(settings)  # the coaching voice (speech.py)
+    app.state.signup_limit = SlidingWindow(SIGNUPS_PER_HOUR, 3600)  # free sign-ups per address (ratelimit.py)
     # Built on first use (see deps.get_db), so a Lambda cold start opens no connection.
     app.state.sessionmaker = make_sessionmaker(engine) if engine is not None else None
     processor_lock = threading.Lock()
@@ -283,15 +285,34 @@ def create_app(settings=None, processor=None, engine=None):
             query = query.where(models.Session.participant_id.in_(visible))
         sessions = list(db.scalars(query))
         if user.role != "patient":
+            sessions = shared_sessions(db, sessions)
+        if user.role != "patient":
             record(db, user, "sessions.listed", commit=True, count=len(sessions))
         return sessions
 
+    def shared_sessions(db, summaries):
+        """Leave out sessions from before a "Start fresh" join (patient_api.shared_since): recorded before
+        they joined, or with no recording time."""
+        participants = {summary.get("participant_id") for summary in summaries}
+        since = {participant: patient_api.shared_since(patient) for participant, patient in db.execute(
+            select(models.User.participant_id, models.Patient).join(models.Patient, models.Patient.user_id == models.User.id)
+            .where(models.User.participant_id.in_(participants), models.Patient.history_shared_since.is_not(None)))}
+        if not since:
+            return summaries
+        times = dict(db.execute(select(models.Session.session_id, models.Session.captured_at)
+                                .where(models.Session.participant_id.in_(since))).all())
+        def shared(summary):
+            start = since.get(summary.get("participant_id"))
+            captured = times.get(summary.get("session_id"))
+            return start is None or (captured is not None and patient_api.as_utc(captured) >= start)
+        return [summary for summary in summaries if shared(summary)]
+
     def processing_context(db, user):
-        approved, excluded = pipeline_baseline_sessions(db, user.id, user.participant_id)
+        _, excluded = pipeline_baseline_sessions(db, user.id, user.participant_id)
         history = list(db.scalars(select(models.Session.session_id).where(
             models.Session.participant_id == user.participant_id,
             models.Session.session_id.not_in(excluded))))
-        return {"history_sessions": history, "reference_sessions": approved or None}
+        return {"history_sessions": history, "reference_sessions": coaching_references(db, user)}
 
     async def process_and_save(db, body, *, context=None, **saved_as):
         """(status, response) for one upload: run the pipeline, then index the session."""
@@ -341,9 +362,9 @@ def create_app(settings=None, processor=None, engine=None):
             return {"status": "unavailable"}
         references = None
         if processor.analysis.fast_live_enabled:
-            approved, _ = await run_in_threadpool(pipeline_baseline_sessions, db, patient.id, patient.participant_id)
+            sessions = await run_in_threadpool(coaching_references, db, patient)
             references = await run_in_threadpool(processor.live_inference.prepare, patient.participant_id,
-                                                 payload["exercise_id"], payload.get("camera_view", "front"), approved)
+                                                 payload["exercise_id"], payload.get("camera_view", "front"), sessions)
         return {**processor.analysis.settings(payload["exercise_id"]), "reference_reps_used": references}
 
     @app.post("/api/coaching")
@@ -367,8 +388,8 @@ def create_app(settings=None, processor=None, engine=None):
         await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
         processor = await run_in_threadpool(get_processor)
         if isinstance(processor, SessionProcessor) and processor.analysis is not None and processor.analysis.fast_live_enabled:
-            approved, _ = await run_in_threadpool(pipeline_baseline_sessions, db, patient.id, patient.participant_id)
-            context = {"history_sessions": [], "reference_sessions": approved or None}
+            references = await run_in_threadpool(coaching_references, db, patient)
+            context = {"history_sessions": [], "reference_sessions": references}
         else:
             context = await run_in_threadpool(processing_context, db, patient)
 

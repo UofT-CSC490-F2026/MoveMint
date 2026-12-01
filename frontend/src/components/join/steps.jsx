@@ -1,7 +1,53 @@
-// What each step of joining asks: its title, words, field and button.
+// What each step of joining asks: its title, words, field and button. Yes/No questions (the free account's
+// self-check, lib/joinFlow.js QUESTION_STEPS) have `choices` instead of a field and a Continue button.
 import TextField from "@/components/ui/TextField.jsx";
 
+const YES_NO = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+];
+
+/** A question answered by pressing Yes or No. */
+const question = (title, intro, choices = YES_NO, field = null) => ({ title, intro, choices, field });
+
+const RED_FLAGS = [
+  "Chest pain or pressure, or getting very short of breath, when you are active",
+  "Fainting, or feeling dizzy often",
+  "A doctor told you not to exercise, or only with someone watching",
+  "Surgery, a broken bone, or a fall that hurt you, in the last 3 months",
+];
+
 export const STEP_CONTENT = {
+  redFlags: () =>
+    question(
+      "Before you start: do any of these apply to you?",
+      "We ask so the exercises are safe for you.",
+      [
+        { value: "yes", label: "Yes, one or more" },
+        { value: "no", label: "No, none of these" },
+      ],
+      <ul className="flex list-disc flex-col gap-2 pl-8 text-lead [text-wrap:pretty]">
+        {RED_FLAGS.map((flag) => (
+          <li key={flag}>{flag}</li>
+        ))}
+      </ul>,
+    ),
+  fallen: () => question("Have you fallen in the last year?", "Count any fall, even if you weren’t hurt."),
+  aid: () => question("Do you use a walker or a cane?", "Even only sometimes, or only outside."),
+  chairStand: () =>
+    question(
+      "Can you stand up from a chair without using your hands?",
+      "Think of a normal dining chair. Don’t try it now: answer from what you know.",
+    ),
+  trainingConsent: () =>
+    question(
+      "Can MoveMint use your exercise recordings to get better?",
+      "Only the positions of your joints are kept, never video. They help us improve how MoveMint counts and coaches. Your answer changes nothing else, and you can change it any time in Settings.",
+      [
+        { value: "yes", label: "Yes, you can use them" },
+        { value: "no", label: "No, thank you" },
+      ],
+    ),
   code: ({ values, set, errors, inputRef }) => ({
     title: "Enter your code",
     intro: "Your care team gave you a code with 8 letters and numbers. It may be on a letter or in an email.",
@@ -36,9 +82,11 @@ export const STEP_CONTENT = {
       />
     ),
   }),
-  born: ({ values, set, errors, inputRef }) => ({
+  born: ({ values, set, errors, inputRef, free }) => ({
     title: "What year were you born?",
-    intro: "Your care team uses your age to choose exercises that suit you. We only keep the year.",
+    intro: free
+      ? "MoveMint is for adults. We only keep the year."
+      : "Your care team uses your age to choose exercises that suit you. We only keep the year.",
     field: (
       <TextField
         ref={inputRef}

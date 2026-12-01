@@ -53,15 +53,17 @@ from our `users` table, looked up by the token's `sub`.
 
 | Endpoint | Who | What |
 |---|---|---|
-| `GET /api/me` | anyone signed in | `{id, role, first_name}`; 403 `not_registered` if they haven't signed up |
+| `GET /api/me` | anyone signed in | `{id, role, first_name}`, and for patients `tier` (`free` or `care_team`) and `trainingConsent`; 403 `not_registered` if they haven't signed up |
 | `POST /api/patients` | new Cognito account | `{referral_code, first_name, birth_year, timezone?}`: redeems the code, creates the patient with a random `participant_id`; `birth_year` is required (only the year, less identifying than a date of birth); an age under 18 or over 120 is 400 `invalid_birth_year` with a plain message, and nothing is created; `timezone` (the browser's IANA zone) defaults to `America/Toronto` |
+| `POST /api/patients/self` | new Cognito account | a free account, no code: `{first_name, birth_year, timezone?, self_check: {red_flags, fallen_last_year, uses_walking_aid, stands_without_hands}, training_consent?}`. No care team; a starter plan chosen by the answers (`app/self_guided.py`), its exercises unlocked with `self_guided` baselines; coaching is heuristic only. A red flag is 422 `see_doctor_first` and nothing is created. At most 10 an hour from one address (429 `too_many_signups`, `app/ratelimit.py`) |
+| `PUT /api/me/training-consent` | patient | `{trainingConsent}`: whether their recordings may be used to improve MoveMint (audit-logged) |
 | `POST /api/referral-codes` | clinician | new 8-character code, `{days_valid}` 1–90, default 14 |
 | `GET /api/referral-codes` | clinician | their codes with status (`active` / `redeemed` / `expired`) and patient |
 | `POST /api/referral-codes/{code}/expire` | clinician | stop an unused code from working; for an invite, this is Cancel, and it forgets the address |
 | `POST /api/invites` | clinician | `{first_name, email, days_valid?}`: a new code, emailed to that address with a link to `APP_URL/join#invite=<code>`. Returns the code like the list, with `invite {first_name, email, delivery, sent_at, sends}`. `delivery`: `sent`, `logged`, `not_sent` (`NOTIFY_MODE=off`) or `failed`; the code is made even if sending fails. 422 `invalid_email`; 503 `invites_not_configured` when `NOTIFY_MODE=aws` has no `APP_URL` |
 | `POST /api/invites/{code}/resend` | clinician | the same code, emailed again; at most 5 sends (429 `too_many_sends`); 409 once used or expired |
 | `POST /api/invites/lookup` | anyone (no sign-in) | `{code}` → `{status: active / used / expired, first_name, clinician}` (names only while active). For the Join screen; never redeems. A POST so the code stays out of addresses and logs |
-| `POST /api/me/referral-code` | patient with an account | `{referral_code, birth_year?}`: join the code's clinician (discharged and coming back, or moving). The old clinician loses access; a discharged patient becomes active (a paused one stays paused). `birth_year` only if they never gave it (400 `birth_year_needed`) |
+| `POST /api/me/referral-code` | patient with an account | `{referral_code, birth_year?}`: join the code's clinician (discharged and coming back, or moving). The old clinician loses access; a discharged patient becomes active (a paused one stays paused). `birth_year` only if they never gave it (400 `birth_year_needed`). A free account becomes `care_team`; its starter plan and its exercises stay unlocked |
 | `POST /api/sessions` | patient | upload; `participant_id` in the payload is replaced by theirs. Optional `set_index` (1–5) and `side` (`left` / `right` / `null`) say which set and side the recording is; anything else is a 422 before processing. May be gzipped (`Content-Encoding: gzip`): a minute of recording is about 5 MB of JSON, and Lambda takes at most 6 MB per request. Unpacked, it must still be under 100 MB |
 | `GET /api/sessions` | signed in | patients see their own; clinicians see their own patients' |
 

@@ -10,7 +10,8 @@
 //                              clinicSpace  what the camera faces, to the clinician ("a clear space and a sturdy chair")
 //                              clinicPlace  how the patient stands, to the clinician ("in front of the chair")
 //                              repsName     the reps, plural ("sit-to-stands")
-//                              chair        where the chair is: "behind" or "beside" them, or null for no chair
+//                              chair        where their chair or support is: "behind" or "beside" them, or null for none
+//                              supportName  what it is, in words ("chair", "sturdy support"), or null for none
 //                              measures     [[rep field, label], ...] shown when a clinician reviews a baseline
 //   create()                 a fresh counter: { update(world, tMs) → reps so far, atStart }
 //                            atStart: back in the start position, so the next rep must end here
@@ -38,6 +39,7 @@ const GENERIC_SETUP = {
   clinicPlace: "in the middle of the space",
   repsName: "reps",
   chair: null,
+  supportName: null,
   measures: [],
 };
 

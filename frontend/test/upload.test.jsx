@@ -5,6 +5,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "./renderApp.jsx";
+import { startExercise } from "./sessionSteps.js";
 
 const T = { timeout: 5000 };
 const camera = { start: vi.fn(), stop: vi.fn(), status: "ready", preload: () => Promise.resolve() };
@@ -88,9 +89,7 @@ function realBackend(sessions) {
 
 async function doSession(user) {
   await renderApp("/session/sit_to_stand");
-  await screen.findAllByRole("checkbox", {}, T);
-  for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-  await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
+  await startExercise(user);
   await user.click(await screen.findByRole("button", { name: "Camera ready" }, T));
   await user.click(await screen.findByRole("button", { name: "Finish exercise" }, T));
   await user.click(await screen.findByRole("button", { name: "Save and go to Today" }, T));

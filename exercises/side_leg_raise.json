@@ -8,6 +8,21 @@
   "positions": ["standing_with_support", "standing"],
   "loads": true,
   "defaultTarget": { "reps": 10 },
-  "instructions": "Hold the back of a sturdy chair for support. Keep your leg straight and lift it out to the side within your comfortable range, then lower it slowly.",
+  "instructions": "Hold a sturdy support, like a chair or a walker with the brakes on. Keep your leg straight and lift it out to the side within your comfortable range, then lower it slowly.",
+  "instructionsByPosition": {
+    "standing": "Stand tall with a sturdy support close by, in case you need it. Keep your leg straight and lift it out to the side within your comfortable range, then lower it slowly."
+  },
+  "demo": {
+    "default": {
+      "left": {
+        "src": "side_leg_raise-left.gif",
+        "alt": "A person facing you, like a mirror, holds a walker on the right of the picture and lifts the leg on the left of the picture out to the side, then lowers it. Copy it with your left leg."
+      },
+      "right": {
+        "src": "side_leg_raise-right.gif",
+        "alt": "A person facing you, like a mirror, holds a walker on the left of the picture and lifts the leg on the right of the picture out to the side, then lowers it. Copy it with your right leg."
+      }
+    }
+  },
   "camera": { "counter": "side_leg_raise", "view": "front" }
 }

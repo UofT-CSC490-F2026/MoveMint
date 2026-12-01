@@ -6,6 +6,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "./renderApp.jsx";
+import { startExercise } from "./sessionSteps.js";
 
 const T = { timeout: 5000 };
 const camera = { start: vi.fn(), stop: vi.fn(), status: "ready", preload: () => Promise.resolve() };
@@ -142,9 +143,7 @@ describe("camera sets", () => {
     const calls = realBackend();
     const user = userEvent.setup();
     await start("/session/sit_to_stand");
-    await screen.findAllByRole("checkbox", {}, T);
-    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-    await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "Camera ready" }, T));
     await user.click(await screen.findByRole("button", { name: /Finish set \(Set 1 of 2/ }, T));
     // No rest set (0 s): straight into set 2's count-in.

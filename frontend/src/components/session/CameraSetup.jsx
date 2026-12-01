@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useHasCareTeam } from "@/auth/AuthContext.jsx";
 import { cameraInstruction } from "@/data/exercises.js";
 import { cameraSetup } from "@/lib/pose/counters/index.js";
 import Button from "@/components/ui/Button.jsx";
@@ -61,12 +62,18 @@ export default function CameraSetup({ exercise, stepLabel, camera, onReady, onMa
 const SETTINGS_LINE =
   "During the exercise your camera fills the screen. To turn the words on screen or the sound on or off, go to Settings, then How MoveMint looks.";
 
-const explainText = (exercise) =>
+/** Where the joint positions go: to the care team, or (a free account) only to MoveMint, to count and coach. */
+const jointsLine = (hasCareTeam) =>
+  hasCareTeam
+    ? "Only the positions of your joints are sent to your care team."
+    : "Only the positions of your joints are sent to MoveMint, to count and coach you.";
+
+const explainText = (exercise, hasCareTeam) =>
   [
     "Next, your camera.",
     "The camera lets MoveMint count your movements and tell you how you are doing.",
     "The video stays on this computer. It is never saved or sent.",
-    "Only the positions of your joints are sent to your care team.",
+    jointsLine(hasCareTeam),
     `Put the laptop on a table. Stand 2 to 3 big steps back, about 2 metres, ${cameraSetup(exercise).place}.`,
     cameraInstruction(exercise),
     "When you press Turn on camera, your browser will ask to use it. Choose Allow.",
@@ -76,6 +83,7 @@ const explainText = (exercise) =>
     .join(" ");
 
 function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, leaveLabel }) {
+  const hasCareTeam = useHasCareTeam();
   const setup = cameraSetup(exercise);
   return (
     <section aria-labelledby="camera-heading" className="flex flex-col gap-6 md:gap-8">
@@ -86,7 +94,7 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
             {exercise.name} · {stepLabel}
           </p>
         </header>
-        <ReadAloudButton text={explainText(exercise)} />
+        <ReadAloudButton text={explainText(exercise, hasCareTeam)} />
       </div>
 
       <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
@@ -101,13 +109,13 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
             </li>
             <li className="flex items-start gap-3">
               <LockIcon className="size-8 shrink-0 text-mint" />
-              <span className="[text-wrap:pretty]">Only the positions of your joints are sent to your care team.</span>
+              <span className="[text-wrap:pretty]">{jointsLine(hasCareTeam)}</span>
             </li>
           </ul>
           <p className="font-bold [text-wrap:pretty]">Your browser will ask to use the camera. Choose “Allow”.</p>
         </div>
         <figure className="m-0">
-          <SetupPicture chair={setup.chair} className="mx-auto max-h-56 w-full" />
+          <SetupPicture chair={setup.chair} supportName={setup.supportName} className="mx-auto max-h-56 w-full" />
           <figcaption className="mt-3 text-body text-ink-soft [text-wrap:pretty]">
             Put the laptop on a table. Stand 2 to 3 big steps back (about 2 metres), {setup.place}.{" "}
             {cameraInstruction(exercise)}
@@ -135,14 +143,17 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
   );
 }
 
-/** Side view: laptop on a table, the patient a few steps back, and their chair ("behind" or "beside" them) if the exercise uses one. */
-function SetupPicture({ chair = null, className = "" }) {
+/**
+ * Side view: laptop on a table, the patient a few steps back, and their chair or support ("behind" or "beside"
+ * them) if the exercise uses one. It is drawn as a chair; the words say what it is (supportName).
+ */
+function SetupPicture({ chair = null, supportName = null, className = "" }) {
   return (
     <svg
       viewBox="0 0 400 214"
       className={className}
       role="img"
-      aria-label={`A laptop on a table, and a person standing a few steps back${chair ? ` with a chair ${chair} them` : ""}`}
+      aria-label={`A laptop on a table, and a person standing a few steps back${chair ? ` with a ${supportName ?? "chair"} ${chair} them` : ""}`}
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"

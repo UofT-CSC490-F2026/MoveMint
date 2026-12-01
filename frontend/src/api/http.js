@@ -215,7 +215,10 @@ export async function setMyName(firstName) {
   return request("/api/me/name", { method: "PUT", body: { firstName } });
 }
 
-/** The signed-in person: { id, role: "patient" | "clinician", first_name, smsEnabled }. Real: GET /api/me. */
+/**
+ * The signed-in person: { id, role: "patient" | "clinician", first_name, smsEnabled }, and for patients
+ * tier ("free" | "care_team") and trainingConsent. Real: GET /api/me.
+ */
 export async function getMe() {
   return request("/api/me");
 }
@@ -241,8 +244,13 @@ export async function lookupInvite(code) {
  * or moving to another clinician). birthYear only if they never gave it (ApiError birth_year_needed).
  * Resolves like getMe(). Real: POST /api/me/referral-code.
  */
-export async function redeemReferralCode({ referralCode, birthYear }) {
-  const body = { referral_code: referralCode, ...(birthYear ? { birth_year: birthYear } : {}) };
+export async function redeemReferralCode({ referralCode, birthYear, shareHistory = true }) {
+  // shareHistory: free accounts only; false ("Start fresh") shows the care team their history from now on.
+  const body = {
+    referral_code: referralCode,
+    share_history: shareHistory,
+    ...(birthYear ? { birth_year: birthYear } : {}),
+  };
   return request("/api/me/referral-code", { method: "POST", body, headers: await idTokenHeader() });
 }
 
@@ -254,14 +262,47 @@ export async function redeemReferralCode({ referralCode, birthYear }) {
  */
 export async function signUpPatient({ referralCode, firstName, birthYear }) {
   const body = { referral_code: referralCode, first_name: firstName, birth_year: birthYear };
-  const headers = await idTokenHeader();
+  return postWithTimeZone("/api/patients", body, await idTokenHeader());
+}
+
+/**
+ * A free account: no code and no care team. selfCheck: { redFlags, fallenLastYear, usesWalkingAid,
+ * standsWithoutHands } (booleans), which choose their starter plan; trainingConsent: whether their recordings
+ * may improve MoveMint. Resolves like getMe(). ApiError see_doctor_first for a red flag (the app never
+ * sends one), too_many_signups. Real: POST /api/patients/self.
+ */
+export async function signUpFree({ firstName, birthYear, selfCheck, trainingConsent }) {
+  const body = {
+    first_name: firstName,
+    birth_year: birthYear,
+    self_check: {
+      red_flags: selfCheck.redFlags,
+      fallen_last_year: selfCheck.fallenLastYear,
+      uses_walking_aid: selfCheck.usesWalkingAid,
+      stands_without_hands: selfCheck.standsWithoutHands,
+    },
+    training_consent: trainingConsent,
+  };
+  return postWithTimeZone("/api/patients/self", body);
+}
+
+/** Free accounts: whether their recordings may improve MoveMint. Resolves like getMe(). Real: PUT /api/me/training-consent. */
+export async function setTrainingConsent(trainingConsent) {
+  return request("/api/me/training-consent", { method: "PUT", body: { trainingConsent } });
+}
+
+/**
+ * A sign-up POST with this browser's time zone, so "today" is their day; if the server doesn't know that zone
+ * (422), it signs up without it (Toronto) rather than fail.
+ */
+async function postWithTimeZone(path, body, headers = {}) {
   const timezone = browserTimeZone();
-  if (!timezone) return request("/api/patients", { method: "POST", body, headers });
+  if (!timezone) return request(path, { method: "POST", body, headers });
   try {
-    return await request("/api/patients", { method: "POST", body: { ...body, timezone }, headers });
+    return await request(path, { method: "POST", body: { ...body, timezone }, headers });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 422)
-      return request("/api/patients", { method: "POST", body, headers });
+    if (error instanceof ApiError && error.status === 422 && error.code !== "see_doctor_first")
+      return request(path, { method: "POST", body, headers });
     throw error;
   }
 }

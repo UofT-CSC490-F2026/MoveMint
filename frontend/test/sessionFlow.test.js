@@ -1,6 +1,14 @@
 // lib/session/sessionFlow.js: an exercise session's steps, without rendering anything.
 import { describe, expect, it } from "vitest";
-import { findStop, initialSession, nextLabel, partLabel, resultOf, sessionReducer } from "@/lib/session/sessionFlow.js";
+import {
+  findStop,
+  initialSession,
+  nextLabel,
+  partLabel,
+  resultOf,
+  sessionReducer,
+  startsNewSide,
+} from "@/lib/session/sessionFlow.js";
 
 const exercise = { id: "sit_to_stand", kind: "reps" };
 const twoSets = [
@@ -31,12 +39,20 @@ describe("starting", () => {
     });
   });
 
-  it("goes from the safety check to camera setup, or straight to tap-to-count", () => {
-    expect(run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" })).toMatchObject({
-      step: "camera",
-      safetyPassed: true,
-    });
-    expect(run(initialSession({ tracking: "manual" }), { type: "SAFETY_PASSED" }).step).toBe("exercise");
+  it("goes from the safety check to How to do it, then camera setup or straight to tap-to-count", () => {
+    const live = run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" });
+    expect(live).toMatchObject({ step: "howto", safetyPassed: true });
+    expect(run(live, { type: "HOWTO_DONE" }).step).toBe("camera");
+    const manual = run(initialSession({ tracking: "manual" }), { type: "SAFETY_PASSED" });
+    expect(manual.step).toBe("howto");
+    expect(run(manual, { type: "HOWTO_DONE" }).step).toBe("exercise");
+  });
+
+  it("Back from camera setup goes to How to do it, and from there to the safety check", () => {
+    const camera = run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" }, { type: "HOWTO_DONE" });
+    const howto = run(camera, { type: "BACK_TO_HOWTO" });
+    expect(howto.step).toBe("howto");
+    expect(run(howto, { type: "BACK_TO_SAFETY" }).step).toBe("safety");
   });
 });
 
@@ -47,24 +63,33 @@ describe("today's plan arriving", () => {
       mode: "manual",
       step: "safety",
     });
-    const passed = run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" });
-    expect(run(passed, { type: "PLAN_LOADED", canTrackLive: false })).toMatchObject({
+    const shown = run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" }, { type: "HOWTO_DONE" });
+    expect(run(shown, { type: "PLAN_LOADED", canTrackLive: false })).toMatchObject({
       mode: "manual",
       step: "exercise",
     });
+    const reading = run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" });
+    expect(run(reading, { type: "PLAN_LOADED", canTrackLive: false }).step).toBe("howto");
   });
 
   it("not introduced in clinic yet: locked, before anything starts", () => {
     expect(
       run(initialSession({ tracking: "live" }), { type: "PLAN_LOADED", canTrackLive: true, locked: true }).step,
     ).toBe("locked");
+    const reading = run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" });
+    expect(run(reading, { type: "PLAN_LOADED", canTrackLive: true, locked: true }).step).toBe("locked");
     const counting = { ...initialSession({ tracking: "live" }), step: "countin" };
     expect(run(counting, { type: "PLAN_LOADED", canTrackLive: true, locked: true }).step).toBe("countin");
   });
 });
 
 describe("sets, rests and the summary", () => {
-  const counting = run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" }, { type: "CAMERA_READY" });
+  const counting = run(
+    initialSession({ tracking: "live" }),
+    { type: "SAFETY_PASSED" },
+    { type: "HOWTO_DONE" },
+    { type: "CAMERA_READY" },
+  );
 
   it("goes set by set, resting between them and finding their spot again on camera", () => {
     let state = run(counting, finished(1, 8, { restNext: true }));
@@ -141,6 +166,20 @@ describe("labels and helpers", () => {
     expect(nextLabel(sided, 1)).toBe("Next: set 2");
     expect(nextLabel(sided, 3)).toBe("Finish");
     expect(partLabel([{ set: 1, side: null }], 0)).toBe("");
+  });
+
+  it("shows How to do it again only before the second side's first set", () => {
+    expect(sided.map((_, i) => startsNewSide(sided, i))).toEqual([false, true, false, false]);
+    expect(startsNewSide(twoSets, 1)).toBe(false);
+    const sidedContext = { ...context(sided), exercise: { id: "side_leg_raise", kind: "reps" } };
+    const leftDone = run(
+      { ...initialSession({ tracking: "manual" }), step: "exercise" },
+      finished(1, 10, { mode: "manual", context: sidedContext }),
+    );
+    expect(leftDone).toMatchObject({ step: "howto", partIndex: 1 });
+    expect(run(leftDone, { type: "HOWTO_DONE" }).step).toBe("exercise");
+    const rightDone = run(leftDone, { type: "HOWTO_DONE" }, finished(1, 10, { mode: "manual", context: sidedContext }));
+    expect(rightDone.step).toBe("exercise"); // set 2, left: already shown
   });
 
   it("finds the first stop for this exercise that isn't done", () => {

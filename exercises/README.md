@@ -46,6 +46,16 @@ once used: plans and results keep it.
 | `camera` | `null` for tap-to-count, or `{ "counter": "<name>", "view": "front" \| "side" \| "oblique" }` |
 | `camera.positions` | Optional supported camera positions. Other prescribed positions use tap-to-count. |
 | `catalog` | Optional boolean, default true. False preserves a compatibility ID without offering it for new plans. |
+| `instructionsByPosition` | Optional. `{ "<position>": "..." }`: the instructions worded for one of its positions (e.g. seated). Positions not listed use `instructions`. |
+| `demo` | Optional. The "How to do it" picture: `{ "<position>" or "default": picture }`. A picture is `{ "src": "<name>.gif", "alt": "..." }`, or `{ "left": picture, "right": picture }` for exercises done on each side. |
+
+### Demo pictures
+
+Put the looping GIF in `frontend/public/exercises/` and a still frame next to it with the same name as a
+`.png` (shown for reduced motion and when paused). Name them `<id>-<side>.gif`, or `<id>.gif` with no side.
+Pictures are **mirror images** of the patient, like the mirrored camera view: the `left` picture moves the
+limb on the left of the picture. Say so in the alt text ("Copy it with your left arm").
+`backend/tests/test_exercises.py` checks every picture and still frame exists.
 
 That's enough for the plan editor, Today, tap-to-count, progress and the backend's plan checks.
 

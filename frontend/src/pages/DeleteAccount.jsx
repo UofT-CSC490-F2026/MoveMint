@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useAuth } from "@/auth/AuthContext.jsx";
+import { useAuth, useHasCareTeam } from "@/auth/AuthContext.jsx";
 import Button from "@/components/ui/Button.jsx";
 import { CheckIcon } from "@/components/ui/Icons.jsx";
 import { FormError } from "@/components/ui/TextField.jsx";
@@ -11,6 +11,7 @@ import PageTitle from "@/components/ui/PageTitle.jsx";
  */
 export default function DeleteAccount() {
   const { deleteAccount } = useAuth();
+  const hasCareTeam = useHasCareTeam();
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -38,16 +39,18 @@ export default function DeleteAccount() {
         <PageTitle ref={headingRef} tabIndex={-1} id="delete-heading">
           Delete your account
         </PageTitle>
-        <p className="mt-3 text-lead [text-wrap:pretty]">
-          Think about talking to your care team first. They may want to pause your programme instead.
-        </p>
+        {hasCareTeam && (
+          <p className="mt-3 text-lead [text-wrap:pretty]">
+            Think about talking to your care team first. They may want to pause your programme instead.
+          </p>
+        )}
       </header>
       <div className="flex flex-col gap-2 text-lead">
         <p className="font-bold">This deletes, and can’t be undone:</p>
         <ul className="flex list-disc flex-col gap-1 pl-7">
           <li>your sign-in, exercises, results and progress</li>
           <li>your emergency contact and reminders</li>
-          <li>your care team’s notes about you in MoveMint</li>
+          {hasCareTeam && <li>your care team’s notes about you in MoveMint</li>}
         </ul>
         <p className="mt-2 text-ink-soft [text-wrap:pretty]">
           A record of who looked at your information is kept, as privacy law asks. You can download your information

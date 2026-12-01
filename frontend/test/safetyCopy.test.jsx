@@ -16,7 +16,7 @@ describe("safety wording", () => {
       "a sudden bad headache, or you feel faint",
       "a fall where you are hurt",
     ]);
-    expect(safety.UNWELL_ADVICE).toBe("Stop exercising and sit down on your chair. Rest until you feel better.");
+    expect(safety.UNWELL_ADVICE).toBe("Stop exercising and sit down on a nearby seat. Rest until you feel better.");
     expect(safety.URGENT_HELP).toBe("If you are hurt or need urgent help, call 911.");
     expect(safety.NO_EMERGENCY_SERVICES).toBe("MoveMint does not call emergency services.");
   });

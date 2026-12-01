@@ -6,6 +6,23 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "name", "bodyArea", "kind", "sides", "positions", "loads", "defaultTarget", "instructions", "camera"],
+  "$defs": {
+    "picture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["src", "alt"],
+      "properties": {
+        "src": { "type": "string", "pattern": "^[a-z0-9_-]{1,80}\\.gif$" },
+        "alt": { "type": "string", "minLength": 1, "maxLength": 300, "description": "What the picture shows, for someone who can't see it." }
+      }
+    },
+    "sidedPicture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["left", "right"],
+      "properties": { "left": { "$ref": "#/$defs/picture" }, "right": { "$ref": "#/$defs/picture" } }
+    }
+  },
   "properties": {
     "$schema": { "type": "string" },
     "catalog": { "type": "boolean", "description": "False hides a compatibility ID from new plan choices; existing plans still work." },
@@ -30,6 +47,19 @@
       ]
     },
     "instructions": { "type": "string", "minLength": 1, "maxLength": 300, "description": "One or two short sentences, grade 6 reading level." },
+    "instructionsByPosition": {
+      "type": "object",
+      "propertyNames": { "enum": ["seated", "standing_with_support", "standing"] },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 300 },
+      "description": "Optional. The instructions for one of its positions, worded for it; positions not listed use instructions. Each must be one of the exercise's positions."
+    },
+    "demo": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "enum": ["default", "seated", "standing_with_support", "standing"] },
+      "additionalProperties": { "oneOf": [{ "$ref": "#/$defs/picture" }, { "$ref": "#/$defs/sidedPicture" }] },
+      "description": "Optional. The \"How to do it\" picture for each position, or \"default\" for any position not listed. Exercises done on each side give {left, right}; others give one picture. Each src is a looping GIF in frontend/public/exercises/, with a still frame next to it (the same name, .png) for reduced motion and Pause. Pictures are mirror images: \"left\" moves on the left of the picture, like the patient's own left in the mirrored camera view."
+    },
     "camera": {
       "description": "null: tap-to-count only. Otherwise the camera counts it: frontend/src/lib/pose/counters/<counter>.js and the pipeline (data_pipeline) must both support it.",
       "oneOf": [

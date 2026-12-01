@@ -115,8 +115,15 @@ export async function saveExerciseResult(result) {
   return todayView(data);
 }
 
+/** Mock: whether the signed-in patient has a free account (no care team, so no clinician is told). */
+async function mockIsFree() {
+  const sub = subFromMockToken(await getAccessToken());
+  return loadMockAccounts().profiles[sub]?.tier === "free";
+}
+
 export async function reportFall(report) {
   await wait(MOCK_DELAY_MS);
+  const free = await mockIsFree();
   const data = structuredClone(readStore());
   data.unwellReports = data.unwellReports ?? [];
   if (!data.unwellReports.some((r) => r.eventId === report.eventId)) {
@@ -124,11 +131,13 @@ export async function reportFall(report) {
     writeStore(data);
   }
   // Demo mode never claims a real notification was delivered.
-  return { alerts: [{ to: "clinician", status: "not_sent" }], emergencyContact: readMockContact(), alertSent: false };
+  const alerts = free ? [] : [{ to: "clinician", status: "not_sent" }];
+  return { alerts, emergencyContact: readMockContact(), alertSent: false };
 }
 
 export async function reportUnwell(report) {
   await wait(MOCK_DELAY_MS);
+  const free = await mockIsFree();
   const data = structuredClone(readStore());
   data.unwellReports = [...(data.unwellReports ?? []), { ...report, reportedAt: new Date().toISOString() }];
   writeStore(data);
@@ -136,7 +145,8 @@ export async function reportUnwell(report) {
   // if agreed to.
   const emergencyContact = readMockContact();
   const sentAt = new Date().toISOString();
-  const alerts = [{ to: "clinician", channel: "email", status: "sent", sentAt, error: null }];
+  // A free account has no care team: only the emergency contact can be told.
+  const alerts = free ? [] : [{ to: "clinician", channel: "email", status: "sent", sentAt, error: null }];
   if (emergencyContact?.notifyWhenUnwell) {
     alerts.push(
       emergencyContact.email
@@ -150,7 +160,9 @@ export async function reportUnwell(report) {
           },
     );
   }
-  return { ...structuredClone(MOCK_UNWELL_ANSWER), alertSent: true, alerts, emergencyContact };
+  const answer = structuredClone(MOCK_UNWELL_ANSWER);
+  if (free) answer.careTeam = null;
+  return { ...answer, alertSent: alerts.length > 0, alerts, emergencyContact };
 }
 
 export async function uploadSession(payload) {
@@ -304,7 +316,8 @@ export async function lookupInvite(code) {
   return { status, firstName: null, clinician: null };
 }
 
-export async function redeemReferralCode({ referralCode, birthYear }) {
+// eslint-disable-next-line no-unused-vars -- shareHistory only changes what the (mock) clinician sees
+export async function redeemReferralCode({ referralCode, birthYear, shareHistory }) {
   const { sub, data } = await mockSignedInProfile();
   if (!mockInvite(referralCode) && MOCK_CODES[referralCode] !== "ok") {
     throw new ApiError(
@@ -317,6 +330,8 @@ export async function redeemReferralCode({ referralCode, birthYear }) {
   if (!birthYear && readMockBirthYear() === null)
     throw new ApiError(400, "birth_year_needed", "Type the year you were born.");
   if (birthYear && readMockBirthYear() === null) writeMockBirthYear(birthYear);
+  data.profiles[sub] = { ...data.profiles[sub], tier: "care_team" }; // a free account joins a care team
+  saveMockAccounts(data);
   return data.profiles[sub];
 }
 
@@ -338,10 +353,54 @@ export async function signUpPatient({ referralCode, firstName, birthYear }) {
         : "Check the year you were born. It looks like 1948.",
     );
   }
-  const profile = { id: crypto.randomUUID(), role: "patient", first_name: firstName.trim() };
+  const profile = {
+    id: crypto.randomUUID(),
+    role: "patient",
+    first_name: firstName.trim(),
+    tier: "care_team",
+    trainingConsent: false,
+  };
   data.profiles[sub] = profile;
   saveMockAccounts(data);
   return profile;
+}
+
+/** Mock: like the backend's self_guided.py, a cautious starter plan from the self-check. */
+function mockStarterPlan(selfCheck) {
+  const supported = selfCheck.fallenLastYear || selfCheck.usesWalkingAid || !selfCheck.standsWithoutHands;
+  const reps = supported ? 5 : 8;
+  return [
+    { exerciseId: "arm_abduction", position: supported ? "seated" : "standing" },
+    { exerciseId: "side_leg_raise", position: "standing_with_support" },
+    ...(supported ? [] : [{ exerciseId: "sit_to_stand", position: null }]), // unaided only, like the backend
+  ].map((item) => ({ ...withDefaults({ ...item, target: { reps }, minutes: 2 }), status: "later" }));
+}
+
+export async function signUpFree({ firstName, birthYear, selfCheck, trainingConsent }) {
+  const { sub, data } = await mockSignedInProfile();
+  if (data.profiles[sub]) throw new ApiError(409, "already_registered", "This account is already set up.");
+  if (selfCheck.redFlags)
+    throw new ApiError(422, "see_doctor_first", "Please check with your doctor before exercising with MoveMint.");
+  const profile = {
+    id: crypto.randomUUID(),
+    role: "patient",
+    first_name: firstName.trim(),
+    tier: "free",
+    trainingConsent: Boolean(trainingConsent),
+  };
+  data.profiles[sub] = profile;
+  saveMockAccounts(data);
+  writeMockBirthYear(birthYear);
+  // This tab now belongs to the new person: their starter plan replaces the demo one.
+  writeStore({ patient: { firstName: profile.first_name }, plan: mockStarterPlan(selfCheck), unwellReports: [] });
+  return profile;
+}
+
+export async function setTrainingConsent(trainingConsent) {
+  const { sub, data } = await mockSignedInProfile();
+  data.profiles[sub] = { ...data.profiles[sub], trainingConsent };
+  saveMockAccounts(data);
+  return data.profiles[sub];
 }
 
 // ----------------------------------------------------------------------------------------- clinician
@@ -1220,6 +1279,7 @@ export async function joinCareTeam(patientId) {
 }
 
 export async function getMyCareTeam() {
-  await mockSignedInProfile();
+  const { sub, data } = await mockSignedInProfile();
+  if (data.profiles[sub]?.tier === "free") return [];
   return [{ firstName: "Lee", isMain: true }];
 }

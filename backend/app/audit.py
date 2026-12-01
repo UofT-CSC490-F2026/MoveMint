@@ -66,11 +66,13 @@ ACTIONS = {
     "patient.viewed": "Opened the patient's page",
     "patients.listed": "Looked at the patient list",
     "plan.changed": "Changed the plan",
+    "plan.starter": "Got a starter plan from the sign-up self-check",
     "plan_history.viewed": "Looked at the plan history",
     "reminder.changed": "Changed the daily reminder",
     "reminder.sent": "Sent a reminder",
     "sessions.listed": "Looked at camera sessions",
     "timezone.changed": "Changed the time zone",
+    "training_consent.changed": "Changed whether their recordings can improve MoveMint",
     "trends.viewed": "Looked at each exercise over time",
     "unwell.acknowledged": "Acknowledged an unwell report",
     "unwell.reported": "Reported feeling unwell",
@@ -103,8 +105,11 @@ def event_view(event, actors):
             "detail": event.detail}
 
 
-def events_for(db, patient_id, limit):
-    rows = list(db.scalars(select(AuditEvent).where(AuditEvent.patient_id == patient_id)
+def events_for(db, patient_id, limit, since=None):
+    """The patient's events, newest first; only from `since` on when given (the care team's view after
+    "Start fresh", patient_api.shared_since)."""
+    rows = list(db.scalars(select(AuditEvent).where(AuditEvent.patient_id == patient_id,
+                                                    *([AuditEvent.at >= since] if since is not None else []))
                            .order_by(AuditEvent.at.desc(), AuditEvent.id.desc()).limit(limit)))
     ids = {row.actor_id for row in rows if row.actor_id}
     actors = {u.id: u for u in db.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
@@ -115,10 +120,11 @@ def events_for(db, patient_id, limit):
 def patient_audit(patient_id: uuid.UUID, limit: int = Query(200, ge=1, le=1000),
                   clinician=Depends(require_clinician), db=Depends(get_db)):
     from .access import patient_for  # here to avoid an import cycle
+    from .patient_api import shared_since
 
-    user, _ = patient_for(db, clinician, patient_id, "view")
+    user, patient = patient_for(db, clinician, patient_id, "view")
     record(db, clinician, "audit.viewed", user.id, commit=True)
-    return events_for(db, user.id, limit)
+    return events_for(db, user.id, limit, shared_since(patient))
 
 
 @router.get("/me/audit")

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useHasCareTeam } from "@/auth/AuthContext.jsx";
 import Button from "@/components/ui/Button.jsx";
 import Pictogram from "@/components/ui/Pictogram.jsx";
 import {
@@ -167,6 +168,7 @@ function NothingDone({ exercise, message, headingRef, details, onLeave, onTryAga
 export default function Summary({ exercise, result: counted, stepLabel, onSave, onLeave, onTryAgain, onUnwell }) {
   // What they did, with any correction they make here (− and +). Saved as corrected.
   const [result, setResult] = useState(counted);
+  const hasCareTeam = useHasCareTeam();
   const [fixed, setFixed] = useState(false);
   const did = didAny(counted);
   const complete = did && !result.stoppedEarly;
@@ -251,7 +253,9 @@ export default function Summary({ exercise, result: counted, stepLabel, onSave, 
 
       <fieldset>
         <legend className="text-title font-bold">How did that feel?</legend>
-        <p className="mt-1 text-body text-ink-soft">Your clinician uses this to adjust your plan.</p>
+        <p className="mt-1 text-body text-ink-soft">
+          {hasCareTeam ? "Your clinician uses this to adjust your plan." : "Your answer is saved with this exercise."}
+        </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           {FEELINGS.map(({ id, label, Icon }) => {
             const chosen = feeling === id;

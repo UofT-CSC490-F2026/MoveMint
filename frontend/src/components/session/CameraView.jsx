@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PoseLandmarker } from "@mediapipe/tasks-vision";
 import { CameraIcon } from "@/components/ui/Icons.jsx";
 import { bodyOutline, outlineCentre } from "@/lib/pose/bodyOutline.js";
+import { readDisplay, showOutline, showSkeleton } from "@/lib/display.js";
 
 // Body joints only: shoulders, elbows, wrists, hips, knees, ankles (no face, hand or foot detail).
 const BODY_POINTS = new Set([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]);
@@ -56,7 +57,7 @@ function drawOutline(context, centre, good, { ground, mint }) {
 
 /** The outline (when there is a guide), then a ground-coloured skeleton with an ink edge, so it reads on
  * light and dark rooms alike. */
-function draw(canvas, video, result, guide) {
+function draw(canvas, video, result, guide, skeleton) {
   if (!canvas || !video?.videoWidth) return;
   if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
     canvas.width = video.videoWidth;
@@ -68,7 +69,7 @@ function draw(canvas, video, result, guide) {
   context.clearRect(0, 0, width, height);
   const colours = themeColours();
   if (guide) drawOutline(context, guide.centre, guide.good, colours);
-  if (result.landmarks.length !== 1) return;
+  if (!skeleton || result.landmarks.length !== 1) return;
 
   const points = result.landmarks[0];
   const line = Math.max(4, width / 160);
@@ -107,6 +108,7 @@ function draw(canvas, video, result, guide) {
 
 /**
  * The live camera, mirrored like a mirror, with the skeleton (and, with guide, the outline) drawn over it.
+ * Either can be hidden in Settings (lib/display.js showSkeleton, showOutline); both show by default.
  * The "Camera on" badge is shown on the picture unless badge is false (the full-screen view shows it in a
  * corner card instead, so something always says the camera is on).
  * fill: fill the box it is given (any shape) and show the whole picture, with dark bars where the shapes
@@ -122,7 +124,8 @@ export default function CameraView({
 }) {
   const canvasRef = useRef(null);
   const guideRef = useRef({ centre: 0.5 });
-  Object.assign(guideRef.current, { on: guide, good }); // read on every frame
+  const [shown] = useState(readDisplay); // Settings can't change during a session
+  Object.assign(guideRef.current, { on: guide && showOutline(shown), good }); // read on every frame
   const { attach, subscribe, videoRef } = camera;
   const fit = fill ? "object-contain" : "object-cover"; // the skeleton is fitted the same way as the video
 
@@ -131,9 +134,9 @@ export default function CameraView({
       subscribe((result) => {
         const outline = guideRef.current;
         outline.centre += (outlineCentre(result) - outline.centre) * FOLLOW;
-        draw(canvasRef.current, videoRef.current, result, outline.on ? outline : null);
+        draw(canvasRef.current, videoRef.current, result, outline.on ? outline : null, showSkeleton(shown));
       }),
-    [subscribe, videoRef],
+    [subscribe, videoRef, shown],
   );
 
   return (

@@ -3,6 +3,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "./renderApp.jsx";
+import { startExercise } from "./sessionSteps.js";
 
 const T = { timeout: 5000 };
 const PLAN = {
@@ -54,13 +55,6 @@ async function start(path) {
   return renderApp(path);
 }
 
-async function passSafetyCheck(user) {
-  await screen.findAllByRole("checkbox", {}, T);
-  for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-  const ready = screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent));
-  await user.click(ready);
-}
-
 describe("real endpoints", () => {
   it("prepares sit-to-stand coaching while the safety check is still open", async () => {
     const calls = realBackend({ "POST /api/coaching/prepare": [200, { status: "ready" }] });
@@ -90,7 +84,7 @@ describe("real endpoints", () => {
     const calls = realBackend();
     const user = userEvent.setup();
     await start("/session/arm_abduction");
-    await passSafetyCheck(user);
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I did one" }, T));
     await user.click(screen.getByRole("button", { name: "Stop" }));
     await user.click(await screen.findByRole("button", { name: "Yes, stop" }, T));
@@ -113,7 +107,7 @@ describe("real endpoints", () => {
     const calls = realBackend();
     const user = userEvent.setup();
     await start("/session/arm_abduction");
-    await passSafetyCheck(user);
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
     expect(await screen.findByRole("heading", { level: 1, name: "Stop and sit down" }, T)).toBeInTheDocument();
     expect(
@@ -131,7 +125,7 @@ describe("real endpoints", () => {
     realBackend({ "POST /api/alerts/unwell": [500, { error: "boom" }] });
     const user = userEvent.setup();
     await start("/session/arm_abduction");
-    await passSafetyCheck(user);
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
     expect(await screen.findByText(/could not save this. Please tell your care team/, {}, T)).toBeInTheDocument();
   });
@@ -142,7 +136,7 @@ describe("mock mode still works", () => {
     const user = userEvent.setup();
     sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "mock:mock-margaret" }));
     await start("/session/arm_abduction");
-    await passSafetyCheck(user);
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
     expect(await screen.findByRole("link", { name: "416-555-0142" }, T)).toBeInTheDocument();
   });
@@ -171,7 +165,7 @@ describe("unwell alerts", () => {
     realBackend({ "POST /api/alerts/unwell": [201, ANSWER_SENT] });
     const user = userEvent.setup();
     await start("/session/arm_abduction");
-    await passSafetyCheck(user);
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
     expect(
       await screen.findByText("We emailed Lee, your clinician, to say you stopped because you felt unwell.", {}, T),
@@ -188,7 +182,7 @@ describe("unwell alerts", () => {
     });
     const user = userEvent.setup();
     await start("/session/arm_abduction");
-    await passSafetyCheck(user);
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
     expect(await screen.findByText("We sent Daniel a text asking them to check on you.", {}, T)).toBeInTheDocument();
   });
@@ -209,7 +203,7 @@ describe("unwell alerts", () => {
     });
     const user = userEvent.setup();
     await start("/session/arm_abduction");
-    await passSafetyCheck(user);
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
     expect(
       await screen.findByText("We saved that you stopped. We are still trying to tell Lee, your clinician.", {}, T),

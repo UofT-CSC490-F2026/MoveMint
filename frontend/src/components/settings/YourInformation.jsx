@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { exportMyData } from "@/api/index.js";
+import { useHasCareTeam } from "@/auth/AuthContext.jsx";
 import Button from "@/components/ui/Button.jsx";
 import Heading from "@/components/ui/Heading.jsx";
 
 /** What MoveMint holds about them: who has seen it, download it, delete it. */
 export function YourInformation() {
   const [download, setDownload] = useState("");
+  const hasCareTeam = useHasCareTeam();
 
   async function save() {
     setDownload("Getting your information…");
@@ -29,7 +31,8 @@ export function YourInformation() {
     <section aria-labelledby="information-heading" className="flex flex-col gap-4">
       <Heading id="information-heading">Your information</Heading>
       <p className="text-lead text-ink-soft [text-wrap:pretty]">
-        Only you and your care team can see your information. Every look or change is written down.
+        Only you{hasCareTeam ? " and your care team" : ""} can see your information. Every look or change is written
+        down.
       </p>
       <div className="flex flex-wrap gap-4">
         <Button to="/settings/history" variant="secondary">

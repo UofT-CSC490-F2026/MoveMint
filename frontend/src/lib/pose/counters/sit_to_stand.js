@@ -18,6 +18,7 @@ export default {
     clinicPlace: "in front of the chair",
     repsName: "sit-to-stands",
     chair: "behind",
+    supportName: "chair",
     measures: [
       ["knee_rom_deg", "Knee bend"],
       ["trunk_lean_max_deg", "Forward lean"],

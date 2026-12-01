@@ -11,14 +11,19 @@ import { OFFLINE } from "@/copy/common.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
 import {
   CODE_ONLY_STEPS,
+  FREE_ACCOUNT_STEPS,
   NEW_ACCOUNT_STEPS,
   currentStep,
   finishProblem,
+  firstUnanswered,
   nextStep,
   normalizeCode,
+  seeDoctorFirst,
+  selfCheckOf,
   signInProblem,
   stepProblem,
 } from "@/lib/joinFlow.js";
+import { SeeDoctorFirst } from "@/components/join/SeeDoctorFirst.jsx";
 import { InviteProblem } from "@/components/join/InviteProblem.jsx";
 import { JoinCareTeam } from "@/components/join/JoinCareTeam.jsx";
 import { STEP_CONTENT } from "@/components/join/steps.jsx";
@@ -36,6 +41,11 @@ import { STEP_CONTENT } from "@/components/join/steps.jsx";
  * first name is filled in from the invite. If the invite ran out or was used, that's said straight away.
  * Someone already signed in as a patient (they had an account: discharged, or moving clinicians) gets one
  * screen instead: join this clinician's care team, with their year of birth only if it's missing.
+ *
+ * Without a code (/join?flow=free, or "I don't have a code"): a free account. The self-check comes first,
+ * one Yes/No per screen; a Yes to the red flags stops there ("check with your doctor first", no account).
+ * Then name, year of birth, training consent and the email, and the account is made (POST /api/patients/self)
+ * with a starter plan from the answers.
  */
 // The rules (steps, checks, where errors go) are plain functions in lib/joinFlow.js.
 
@@ -50,9 +60,17 @@ export default function Join() {
   const [invite, setInvite] = useState(() => takeInvite());
   // What the invite says: { status: "checking" | "active" | "used" | "expired" | "invalid" | "offline", ... }
   const [inviteInfo, setInviteInfo] = useState(() => (invite ? { status: "checking" } : null));
-  const baseSteps = auth.status === "needsCode" ? CODE_ONLY_STEPS : NEW_ACCOUNT_STEPS;
-  // Decided once, so the steps don't change under the person when their account gets made.
-  const [steps, setSteps] = useState(() => (invite ? baseSteps.filter((s) => s !== "code") : baseSteps));
+  // "code": with the care team's code; "free": a free account. An invite is always a code.
+  // A free account needs open sign-up, unless they already signed in (needsCode: their login exists).
+  // Someone already signed in without a MoveMint account (needsCode) may always pick a free one, even with
+  // open sign-up off: they already got a login (e.g. on the SES allowlist). That's intended.
+  const freeAllowed = auth.canSignUpFree || auth.status === "needsCode";
+  const [flow, setFlow] = useState(() => (!invite && freeAllowed && params.get("flow") === "free" ? "free" : "code"));
+  const stepsFor = (which) =>
+    which === "free" ? FREE_ACCOUNT_STEPS : auth.status === "needsCode" ? CODE_ONLY_STEPS : NEW_ACCOUNT_STEPS;
+  // Decided once (or when they switch between a code and a free account), so the steps don't change under the
+  // person when their account gets made.
+  const [steps, setSteps] = useState(() => (invite ? stepsFor("code").filter((s) => s !== "code") : stepsFor(flow)));
   const [accountReady, setAccountReady] = useState(auth.status === "needsCode");
   const [values, setValues] = useState({
     code: invite ?? "",
@@ -60,7 +78,13 @@ export default function Join() {
     born: "",
     email: resume?.email ?? "",
     verify: "",
+    redFlags: "",
+    fallen: "",
+    aid: "",
+    chairStand: "",
+    trainingConsent: "",
   });
+  const [doctor, setDoctor] = useState(false); // a red flag: check with a doctor first
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [finishing, setFinishing] = useState(false);
@@ -92,9 +116,18 @@ export default function Join() {
     forgetInvite();
     setInvite(null);
     setInviteInfo(null);
-    setSteps(baseSteps);
+    setSteps(stepsFor("code"));
     setValues((v) => ({ ...v, code: "" }));
-    go(baseSteps[0], { replace: true });
+    go(stepsFor("code")[0], { replace: true });
+  }
+
+  /** "I don't have a code" / "I have a code": the other way to join, keeping what they've typed. */
+  function switchFlow(which) {
+    const next = stepsFor(which);
+    setFlow(which);
+    setSteps(next);
+    setDoctor(false);
+    go(next.find((s) => !(accountReady && ["email", "verify"].includes(s))) ?? next[0], { flow: which });
   }
 
   const headingRef = useRef(null);
@@ -103,27 +136,32 @@ export default function Join() {
     setErrors((current) => (current.keep ? { ...current, keep: false } : {}));
     setSentAgain(false);
     headingRef.current?.focus();
-  }, [step, inviteInfo?.status]);
+  }, [step, inviteInfo?.status, doctor]);
 
   const set = (name) => (event) => setValues((v) => ({ ...v, [name]: event.target.value }));
-  const go = (name, { replace = false, error } = {}) => {
+  const go = (name, { replace = false, error, flow: which = flow } = {}) => {
     if (error) setErrors({ [name]: error, keep: true });
-    setParams({ step: name }, { replace, state: location.state });
+    // The flow stays in the address too, so a reload stays on a free account.
+    setParams(which === "free" ? { flow: "free", step: name } : { step: name }, { replace, state: location.state });
   };
   const showError = (field, message) => {
     setErrors({ [field]: message });
     if (field !== "form") inputRef.current?.focus();
   };
 
-  async function finish() {
+  /** Make the account: with the care team's code, or a free one with the self-check. v: the answers so far. */
+  async function finish(v = values) {
     setFinishing(true);
     setErrors({});
     try {
-      await auth.finishSignUp({
-        referralCode: normalizeCode(values.code),
-        firstName: values.name.trim(),
-        birthYear: Number(values.born.trim()),
-      });
+      const person = { firstName: v.name.trim(), birthYear: Number(v.born.trim()) };
+      if (flow === "free") {
+        await auth.finishFreeSignUp({
+          ...person,
+          selfCheck: selfCheckOf(v),
+          trainingConsent: v.trainingConsent === "yes",
+        });
+      } else await auth.finishSignUp({ ...person, referralCode: normalizeCode(v.code) });
       forgetInvite();
       // Signed in: the app switches to Today.
     } catch (error) {
@@ -132,18 +170,20 @@ export default function Join() {
       if (problem.invite) {
         forgetInvite();
         setInviteInfo({ status: problem.invite });
-      } else if (problem.step) go(problem.step, { error: problem.message });
+      } else if (problem.doctor) setDoctor(true);
+      else if (problem.step) go(problem.step, { error: problem.message });
       else setErrors({ form: problem.form, wrongEmail: problem.wrongEmail });
     }
   }
 
-  /** Right after the email code: signed in without a second code, then on to the care team's code. */
+  /** Right after the email code: signed in without a second code, then whatever is still to answer. */
   async function signInNewAccount() {
     const status = await auth.signInAfterSignUp({ email: values.email });
     setAccountReady(true);
     if (status === "needsCode") {
-      // Came from Sign in to confirm their email: they haven't typed their code or name yet.
-      if (!normalizeCode(values.code) || !values.name.trim() || !values.born.trim()) go("code", { replace: true });
+      // Came from Sign in to confirm their email: they haven't answered the rest yet.
+      const missing = firstUnanswered(steps, values);
+      if (missing) go(missing, { replace: true });
       else await finish();
     } else if (status === "signedIn")
       navigate("/", { replace: true }); // they had already joined
@@ -181,6 +221,17 @@ export default function Join() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** A Yes/No question: answered by pressing one, then on to the next step (or the doctor screen). */
+  async function answer(choice) {
+    if (busy || finishing) return;
+    const answered = { ...values, [step]: choice };
+    setValues(answered);
+    if (seeDoctorFirst(step, choice)) return setDoctor(true);
+    const next = nextStep(steps, step, accountReady);
+    if (next) go(next);
+    else await finish(answered);
   }
 
   async function sendAgain() {
@@ -223,6 +274,16 @@ export default function Join() {
     return <JoinCareTeam code={invite} info={inviteInfo} headingRef={headingRef} />;
   }
 
+  if (doctor) {
+    return (
+      <SeeDoctorFirst
+        headingRef={headingRef}
+        onChangeAnswer={() => setDoctor(false)}
+        onHaveCode={() => switchFlow("code")}
+      />
+    );
+  }
+
   if (finishing) {
     return (
       <section aria-busy="true" className="max-w-3xl">
@@ -237,7 +298,7 @@ export default function Join() {
   }
 
   const isFirst = steps.indexOf(step) === 0;
-  const content = STEP_CONTENT[step]({ values, set, errors, inputRef });
+  const content = STEP_CONTENT[step]({ values, set, errors, inputRef, free: flow === "free" });
   if (inviteInfo && step === steps[0] && inviteInfo.clinician) {
     content.intro = `${inviteInfo.clinician}, your clinician, invited you to MoveMint. ${content.intro ?? "Check your first name, or change it."}`;
   }
@@ -283,12 +344,36 @@ export default function Join() {
         </Button>
       )}
 
+      {content.choices && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {content.choices.map((choice) => (
+            <Button
+              key={choice.value}
+              size="hero"
+              variant={values[step] === choice.value ? "primary" : "secondary"}
+              aria-pressed={values[step] === choice.value}
+              disabled={busy}
+              onClick={() => answer(choice.value)}
+            >
+              {choice.label}
+            </Button>
+          ))}
+        </div>
+      )}
+
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="submit" size="hero" disabled={busy} className="justify-between! sm:min-w-[20rem]">
-          <span>{busy ? "Please wait…" : (content.action ?? "Continue")}</span>
-          {!busy && <ArrowIcon className="size-10 shrink-0" />}
-        </Button>
+        {!content.choices && (
+          <Button type="submit" size="hero" disabled={busy} className="justify-between! sm:min-w-[20rem]">
+            <span>{busy ? "Please wait…" : (content.action ?? "Continue")}</span>
+            {!busy && <ArrowIcon className="size-10 shrink-0" />}
+          </Button>
+        )}
         <div className="flex flex-wrap gap-4">
+          {step === "code" && !invite && freeAllowed && (
+            <Button variant="secondary" onClick={() => switchFlow("free")}>
+              I don’t have a code
+            </Button>
+          )}
           {step === "verify" && (
             <Button variant="secondary" onClick={sendAgain}>
               Send a new code

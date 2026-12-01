@@ -31,6 +31,7 @@ def coaching_api(monkeypatch):
     monkeypatch.setattr(main, "require_active", Mock())
     monkeypatch.setattr(main, "require_baseline", Mock())
     monkeypatch.setattr(main, "pipeline_baseline_sessions", lambda *args: (["approved"], ["rejected"]))
+    monkeypatch.setattr(main, "coaching_references", lambda *args: ["approved"])
     return app, TestClient(app), processor, fake_db, user
 
 

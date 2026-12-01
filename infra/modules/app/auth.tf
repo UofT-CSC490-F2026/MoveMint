@@ -173,7 +173,8 @@ resource "aws_lambda_permission" "cognito_sender" {
 }
 
 # Pre sign-up: refuses any address outside the SES list (cognito_allowlist/handler.py), so strangers
-# can't make logins or trigger code emails through the public client. No libraries: zipped as is.
+# can't make logins or trigger code emails through the public client; with var.open_sign_up, lets anyone
+# sign up (free accounts). No libraries: zipped as is.
 data "archive_file" "cognito_allowlist" {
   type             = "zip"
   source_file      = "${path.module}/cognito_allowlist/handler.py"
@@ -207,7 +208,7 @@ resource "aws_lambda_function" "cognito_allowlist" {
   timeout          = 5
   memory_size      = 128
   environment {
-    variables = { ALLOWED = join(",", var.ses_emails) }
+    variables = { ALLOWED = join(",", var.ses_emails), OPEN = tostring(var.open_sign_up) }
   }
   depends_on = [aws_cloudwatch_log_group.cognito_allowlist, aws_iam_role_policy_attachment.cognito_allowlist_logs]
 }

@@ -38,7 +38,7 @@ from .models import (DAYS, MAX_REST_SECONDS, MAX_SETS, Alert, CareTeamMember, Cl
 from .notify import alert_view
 from . import patient_api
 from .patient_api import (EXERCISE_ID, CamelModel, Target, active_items, as_utc, contact_view, prescription_view,
-                          progress_view, result_view)
+                          progress_view, result_view, shared_since)
 
 router = APIRouter(prefix="/api")
 
@@ -58,7 +58,8 @@ TREND_STEP = 0.1
 
 def week_before(db, user, patient, now):
     """{planned, done, adherence} for the 7 days before the last 7."""
-    days = progress_view(db, user, patient, 2 * ATTENTION_WINDOW_DAYS, now)["days"][:ATTENTION_WINDOW_DAYS]
+    days = progress_view(db, user, patient, 2 * ATTENTION_WINDOW_DAYS, now,
+                         shared_since(patient))["days"][:ATTENTION_WINDOW_DAYS]
     planned = sum(day["planned"] for day in days)
     done = sum(day["done"] for day in days)
     return {"planned": planned, "done": done, "adherence": round(done / planned, 3) if planned else None}
@@ -100,14 +101,20 @@ def attention(progress, has_plan, unacknowledged, locked=0, new=False):
     return reasons
 
 
-def unacknowledged_count(db, patient_id):
+def shared_reports(patient_id, since):
+    """The patient's unwell reports the care team may see (shared_since)."""
+    return (UnwellReport.patient_id == patient_id,
+            *([UnwellReport.reported_at >= since] if since is not None else []))
+
+
+def unacknowledged_count(db, patient_id, since=None):
     return db.scalar(select(func.count()).select_from(UnwellReport)
-                     .where(UnwellReport.patient_id == patient_id, UnwellReport.acknowledged_at.is_(None)))
+                     .where(*shared_reports(patient_id, since), UnwellReport.acknowledged_at.is_(None)))
 
 
-def safety_reasons(db, patient_id, reasons):
+def safety_reasons(db, patient_id, reasons, since=None):
     if "unwell" in reasons and db.scalar(select(UnwellReport.id).where(
-            UnwellReport.patient_id == patient_id, UnwellReport.acknowledged_at.is_(None),
+            *shared_reports(patient_id, since), UnwellReport.acknowledged_at.is_(None),
             UnwellReport.details["kind"].as_string() == "suspected_fall").limit(1)):
         return ["possible_fall" if reason == "unwell" else reason for reason in reasons]
     return reasons
@@ -143,9 +150,10 @@ def note_view(note, author):
     return {"id": note.id, "body": note.body, "createdAt": as_utc(note.created_at), "author": person(author)}
 
 
-def change_view(change, author):
+def change_view(change, author, starter=False):
+    """starter: the free account's starter plan (self_guided.py), not a clinician's; author is null then."""
     return {"id": change.id, "startDate": change.start_date.isoformat(), "items": change.items,
-            "createdAt": as_utc(change.created_at), "author": person(author)}
+            "createdAt": as_utc(change.created_at), "author": person(author), "starter": starter}
 
 
 def recent_notes(db, patient_id, limit):
@@ -159,7 +167,12 @@ def recent_changes(db, patient_id, limit):
     rows = list(db.scalars(select(PlanChange).where(PlanChange.patient_id == patient_id)
                            .order_by(PlanChange.created_at.desc(), PlanChange.id.desc()).limit(limit)))
     names = authors(db, rows)
-    return [change_view(row, names.get(row.author_id)) for row in rows]
+    # A free account's first plan is its starter plan, made with no author (self_guided.py).
+    patient = db.get(Patient, patient_id)
+    first = db.scalar(select(func.min(PlanChange.id)).where(PlanChange.patient_id == patient_id))
+    started_free = patient is not None and patient.self_check is not None
+    return [change_view(row, names.get(row.author_id),
+                        starter=started_free and row.id == first and row.author_id is None) for row in rows]
 
 
 def locked_count(db, patient_id, items):
@@ -206,13 +219,14 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
     patients = []
     for user, patient in rows:
         today = now.astimezone(ZoneInfo(patient.timezone)).date()
-        progress = progress_view(db, user, patient, ATTENTION_WINDOW_DAYS, now)
+        since = shared_since(patient)
+        progress = progress_view(db, user, patient, ATTENTION_WINDOW_DAYS, now, since)
         current = active_items(db, user.id, today)
         has_plan = bool(current)
         locked = locked_count(db, user.id, current)
-        last_unwell = db.scalar(select(UnwellReport.reported_at).where(UnwellReport.patient_id == user.id)
+        last_unwell = db.scalar(select(UnwellReport.reported_at).where(*shared_reports(user.id, since))
                                 .order_by(UnwellReport.reported_at.desc()).limit(1))
-        unacknowledged = unacknowledged_count(db, user.id)
+        unacknowledged = unacknowledged_count(db, user.id, since)
         totals = progress["totals"]
         before = week_before(db, user, patient, now)
         patients.append({
@@ -220,8 +234,8 @@ def list_patients(clinician=Depends(require_clinician), db=Depends(get_db)):
             "birthYear": patient.birth_year, "age": age(patient, now),
             # Paused or discharged: no attention reasons (nothing is expected of them), but an unwell report
             # still counts, since they can still report one.
-            "reasons": safety_reasons(db, user.id, attention(progress, has_plan, unacknowledged, locked, is_new(user, now)) if patient.status == "active"
-            else (["unwell"] if unacknowledged else [])),
+            "reasons": safety_reasons(db, user.id, attention(progress, has_plan, unacknowledged, locked, is_new(user, now))
+                                      if patient.status == "active" else (["unwell"] if unacknowledged else []), since),
             "status": patient.status,
             "unacknowledgedUnwell": unacknowledged,
             "exercisesNeedingBaseline": locked,
@@ -259,19 +273,21 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
     current = active_items(db, user.id, today)
     upcoming = list(db.scalars(select(PlanItem).where(PlanItem.patient_id == user.id, PlanItem.start_date > today)
                               .order_by(PlanItem.start_date, PlanItem.position, PlanItem.id)))
-    results = list(db.scalars(select(ExerciseResult).where(ExerciseResult.patient_id == user.id)
-                              .order_by(ExerciseResult.created_at.desc(), ExerciseResult.id.desc()).limit(20)))
+    since = shared_since(patient)
+    results = list(db.scalars(select(ExerciseResult).where(
+        ExerciseResult.patient_id == user.id, *([ExerciseResult.created_at >= since] if since is not None else []))
+        .order_by(ExerciseResult.created_at.desc(), ExerciseResult.id.desc()).limit(20)))
     linked = {r.session_id for r in results if r.session_id}
     summaries = dict(db.execute(select(Session.session_id, Session.summary)
                                 .where(Session.session_id.in_(linked))).all()) if linked else {}
-    reports = db.scalars(select(UnwellReport).where(UnwellReport.patient_id == user.id)
+    reports = db.scalars(select(UnwellReport).where(*shared_reports(user.id, since))
                          .order_by(UnwellReport.reported_at.desc(), UnwellReport.id.desc()).limit(20))
-    progress = progress_view(db, user, patient, days, now)
-    week = progress_view(db, user, patient, ATTENTION_WINDOW_DAYS, now)
+    progress = progress_view(db, user, patient, days, now, since)
+    week = progress_view(db, user, patient, ATTENTION_WINDOW_DAYS, now, since)
     report_rows = list(reports)
     acknowledgers = {u.id: u for u in db.scalars(select(User).where(
         User.id.in_({r.acknowledged_by for r in report_rows if r.acknowledged_by})))}
-    unacknowledged = unacknowledged_count(db, user.id)
+    unacknowledged = unacknowledged_count(db, user.id, since)
     alerts = alerts_by_report(db, [r.id for r in report_rows])
     record(db, clinician, "patient.viewed", user.id, commit=True, days=days)
     return {
@@ -281,7 +297,7 @@ def get_patient_detail(patient_id: uuid.UUID, days: int = Query(28, ge=1, le=365
                     "joinedAt": as_utc(user.created_at), "status": patient.status,
                     "statusChangedAt": as_utc(patient.status_changed_at), "statusReason": patient.status_reason},
         "reasons": safety_reasons(db, user.id, attention(week, bool(current), unacknowledged, locked_count(db, user.id, current), is_new(user, now))
-        if patient.status == "active" else (["unwell"] if unacknowledged else [])),
+                                  if patient.status == "active" else (["unwell"] if unacknowledged else []), since),
         "unacknowledgedUnwell": unacknowledged,
         "emergencyContact": contact_view(patient),
         "plan": {"today": today.isoformat(), "current": [plan_item_view(i) for i in current],

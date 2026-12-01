@@ -86,7 +86,7 @@ describe("mock mode", () => {
   it("new patient joins in 5 steps, with no password, and lands on Today", async () => {
     const user = userEvent.setup();
     await start();
-    await user.click(await screen.findByRole("link", { name: "I have a code" }));
+    await user.click(await screen.findByRole("link", { name: "I have a code from my care team" }));
     expect(await heading("Enter your code")).toHaveFocus();
     expect(screen.getByText(/Step 1 of 5/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Code from your care team"), "abc");
@@ -592,6 +592,40 @@ describe("Cognito: email codes, no passwords", () => {
     expect(
       await screen.findByText(/needs a sign-in step this app doesn't have/, {}, { timeout: 5000 }),
     ).toBeInTheDocument();
+  });
+
+  it("free accounts aren't offered while sign-up is invite-only", async () => {
+    cognito({});
+    await start("/welcome");
+    await heading("Welcome to MoveMint");
+    expect(screen.queryByRole("link", { name: /create a free account/i })).toBeNull();
+    expect(screen.getByRole("link", { name: "I have a code from my care team" })).toBeInTheDocument();
+  });
+
+  it("free accounts are offered when sign-up is open (VITE_OPEN_SIGN_UP=true)", async () => {
+    cognito({});
+    vi.stubEnv("VITE_OPEN_SIGN_UP", "true");
+    await start("/welcome");
+    await heading("Welcome to MoveMint");
+    expect(screen.getByRole("link", { name: /create a free account/i })).toBeInTheDocument();
+  });
+
+  it("a sign-up the invite-only allowlist refuses says so plainly", async () => {
+    cognito({ SignUp: [400, { __type: "UserLambdaValidationException" }] });
+    const { provider } = await import("@/auth/providers.js");
+    await expect(provider.signUp({ email: "new@example.com" })).rejects.toMatchObject({
+      code: "sign_up_closed",
+      message: "MoveMint isn't open for new accounts yet. Ask your care team for a code.",
+    });
+  });
+
+  it("a Lambda trigger failing on sign-in doesn't say sign-up is closed", async () => {
+    // e.g. the custom email sender failing to send an existing patient's code
+    cognito({ InitiateAuth: [400, { __type: "UserLambdaValidationException" }] });
+    const { provider } = await import("@/auth/providers.js");
+    const failure = await provider.sendSignInCode({ email: "grace@example.com" }).catch((error) => error);
+    expect(failure.code).not.toBe("sign_up_closed");
+    expect(failure.message).not.toMatch(/isn't open for new accounts/);
   });
 
   it("joining: SignUp with no password, then the ConfirmSignUp session signs in without a second code", async () => {

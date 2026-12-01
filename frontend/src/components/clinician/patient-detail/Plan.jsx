@@ -45,7 +45,9 @@ export function PlanHistory({ changes }) {
           <li key={change.id} className="py-2 text-sm">
             <p>
               <span className="font-bold">{formatDateTime(change.createdAt)}</span> ·{" "}
-              {change.author?.firstName ?? "A former clinician"} · from {formatDay(change.startDate)}
+              {change.author?.firstName ??
+                (change.starter ? "Starter plan from their sign-up answers" : "A former clinician")}{" "}
+              · from {formatDay(change.startDate)}
             </p>
             <p className="text-ink-soft">
               {change.items.length === 0
