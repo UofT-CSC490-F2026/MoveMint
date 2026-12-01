@@ -38,8 +38,9 @@ registry=${IMAGE%%/*}
 aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$registry" >/dev/null
 docker pull --quiet "$IMAGE" >/dev/null
 
-# Sessions live on the /data volume; the container runs as uid 10001.
-install -d -o 10001 -g 10001 /data/frontend /data/frontend/landing /data/frontend/silver /data/frontend/gold
+# Sessions and coaching-voice clips live on the /data volume; the container runs as uid 10001.
+install -d -o 10001 -g 10001 /data/frontend /data/frontend/landing /data/frontend/silver /data/frontend/gold \
+  /data/speech
 
 # Migrations first, with the new image: a failed upgrade leaves the running container alone.
 docker run --rm --env-file "$ENV_FILE" --read-only --tmpfs /tmp "$IMAGE" python -m backend.app.migrate upgrade
