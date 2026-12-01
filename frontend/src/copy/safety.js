@@ -20,7 +20,7 @@ export const CALL_911_SIGNS = Object.freeze([
 ]);
 
 /** What to do when feeling unwell during exercise. */
-export const UNWELL_ADVICE = "Stop exercising and sit down on your chair. Rest until you feel better.";
+export const UNWELL_ADVICE = "Stop exercising and sit down on a nearby seat. Rest until you feel better.";
 
 /** After a possible fall, or anywhere something has gone wrong. */
 export const URGENT_HELP = "If you are hurt or need urgent help, call 911.";

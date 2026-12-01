@@ -107,7 +107,7 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
           <p className="font-bold [text-wrap:pretty]">Your browser will ask to use the camera. Choose “Allow”.</p>
         </div>
         <figure className="m-0">
-          <SetupPicture chair={setup.chair} className="mx-auto max-h-56 w-full" />
+          <SetupPicture chair={setup.chair} supportName={setup.supportName} className="mx-auto max-h-56 w-full" />
           <figcaption className="mt-3 text-body text-ink-soft [text-wrap:pretty]">
             Put the laptop on a table. Stand 2 to 3 big steps back (about 2 metres), {setup.place}.{" "}
             {cameraInstruction(exercise)}
@@ -135,14 +135,17 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
   );
 }
 
-/** Side view: laptop on a table, the patient a few steps back, and their chair ("behind" or "beside" them) if the exercise uses one. */
-function SetupPicture({ chair = null, className = "" }) {
+/**
+ * Side view: laptop on a table, the patient a few steps back, and their chair or support ("behind" or "beside"
+ * them) if the exercise uses one. It is drawn as a chair; the words say what it is (supportName).
+ */
+function SetupPicture({ chair = null, supportName = null, className = "" }) {
   return (
     <svg
       viewBox="0 0 400 214"
       className={className}
       role="img"
-      aria-label={`A laptop on a table, and a person standing a few steps back${chair ? ` with a chair ${chair} them` : ""}`}
+      aria-label={`A laptop on a table, and a person standing a few steps back${chair ? ` with a ${supportName ?? "chair"} ${chair} them` : ""}`}
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"

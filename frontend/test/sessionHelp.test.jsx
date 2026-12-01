@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "./renderApp.jsx";
+import { startExercise } from "./sessionSteps.js";
 
 const T = { timeout: 5000 };
 const PLAN = {
@@ -39,9 +40,7 @@ function realBackend() {
 
 async function startTapToCount(user) {
   await renderApp("/session/arm_abduction");
-  await screen.findAllByRole("checkbox", {}, T);
-  for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-  await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
+  await startExercise(user);
   await user.click(await screen.findByRole("button", { name: "I did one" }, T));
 }
 
@@ -152,9 +151,7 @@ describe("the Help page from a session", () => {
     );
     const user = userEvent.setup();
     await renderApp("/session/sit_to_stand");
-    await screen.findAllByRole("checkbox", {}, T);
-    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-    await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
+    await startExercise(user);
     expect(await screen.findByRole("heading", { name: "Next, your camera" }, T)).toBeInTheDocument();
 
     await user.click(screen.getAllByRole("link", { name: "Help" })[0]);

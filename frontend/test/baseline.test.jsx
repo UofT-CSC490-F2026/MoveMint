@@ -210,8 +210,8 @@ describe("recording a baseline", () => {
     ],
     [
       "side_leg_raise",
-      "a sturdy chair to hold",
-      "holding the back of the chair",
+      "a sturdy support to hold, like a chair or a walker",
+      "holding the support",
       "3 careful side leg raises",
       ["Leg lift", "Side lean"],
     ],

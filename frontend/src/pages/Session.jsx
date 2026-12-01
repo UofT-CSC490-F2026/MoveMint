@@ -13,7 +13,7 @@ import {
 import { useAuth } from "@/auth/AuthContext.jsx";
 import { contactChannel } from "@/lib/contactChannel.js";
 import { queueUpload, shouldRetry } from "@/lib/session/pendingUploads.js";
-import { getExercise } from "@/data/exercises.js";
+import { getExercise, inPosition } from "@/data/exercises.js";
 import { canTrackLive } from "@/lib/session/liveSession.js";
 import { findStop, initialSession, nextLabel, partLabel, sessionReducer } from "@/lib/session/sessionFlow.js";
 import { combineParts, restBefore, sessionParts } from "@/lib/prescription.js";
@@ -21,6 +21,7 @@ import { LockIcon } from "@/components/ui/Icons.jsx";
 import { useCamera } from "@/hooks/useCamera.js";
 import Button from "@/components/ui/Button.jsx";
 import CameraSetup from "@/components/session/CameraSetup.jsx";
+import HowToDoIt from "@/components/session/HowToDoIt.jsx";
 import LiveSession from "@/components/session/LiveSession.jsx";
 import RestBetweenSets from "@/components/session/RestBetweenSets.jsx";
 import SafetyCheck from "@/components/session/SafetyCheck.jsx";
@@ -34,7 +35,8 @@ import { NO_EMERGENCY_SERVICES, SPOKEN_FALL_STOPPED, URGENT_HELP } from "@/copy/
 import { BACK_TO_TODAY } from "@/copy/common.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
 
-// A session is a fixed sequence of steps. Each step is its own component; this page decides
+// A session is a fixed sequence of steps: safety check, How to do it, camera setup (camera sessions), the
+// exercise and the summary. Each step is its own component; this page decides
 // which one is showing, owns the camera (so it stays on from setup to the end), and saves the result.
 // Camera sessions: camera setup, then LiveSession (count-in, calibration, live count). When it ends, the
 // joint positions upload in the background while the patient answers "How did that feel?"; the result is
@@ -47,25 +49,28 @@ import PageTitle from "@/components/ui/PageTitle.jsx";
 const UPLOAD_WAIT_MS = 15000; // how long Save waits for the upload before saving without it
 
 const STEPS = {
-  live: ["Safety check", "Camera setup", "Exercise", "Summary"],
-  manual: ["Safety check", "Exercise", "Summary"],
+  live: ["Safety check", "How to do it", "Camera setup", "Exercise", "Summary"],
+  manual: ["Safety check", "How to do it", "Exercise", "Summary"],
 };
 
 export default function Session() {
   const { exerciseId } = useParams();
   const navigate = useNavigate();
-  const exercise = getExercise(exerciseId);
+  const registered = getExercise(exerciseId);
   // Camera setup is kept in the address (?step=camera), so leaving for the Help page and pressing Back there
   // returns to "Next, your camera" instead of the safety check. Later steps aren't: they can't be picked up again.
   const [searchParams, setSearchParams] = useSearchParams();
   // The flow (which step, what's done) is a reducer: lib/session/sessionFlow.js. This page does the side effects.
   const [flow, dispatch] = useReducer(
     sessionReducer,
-    { tracking: exercise?.tracking, resumeCamera: searchParams.get("step") === "camera" },
+    { tracking: registered?.tracking, resumeCamera: searchParams.get("step") === "camera" },
     initialSession,
   );
   const { step, mode, partIndex, result } = flow;
   const [stop, setStop] = useState(null); // { index, id, item } in today's plan
+  const position = stop?.item?.position ?? null;
+  // Worded for their position (e.g. seated), so the instructions on every step match their plan.
+  const exercise = useMemo(() => registered && inPosition(registered, position), [registered, position]);
   const [notifyFallContact, setNotifyFallContact] = useState(false);
   // How the emergency contact would be told of a possible fall ("email" or "text"), or null: not offered.
   const [fallContactBy, setFallContactBy] = useState(null);
@@ -203,6 +208,10 @@ export default function Session() {
     camera.stop();
     dispatch({ type: "BACK_TO_SAFETY" });
   };
+  const backToHowTo = () => {
+    camera.stop();
+    dispatch({ type: "BACK_TO_HOWTO" });
+  };
   const backToCamera = () => {
     camera.stop();
     dispatch({ type: "BACK_TO_CAMERA" });
@@ -228,6 +237,18 @@ export default function Session() {
           }}
         />
       );
+    case "howto":
+      return (
+        <HowToDoIt
+          key={part.side ?? "both"}
+          exercise={exercise}
+          position={position}
+          side={part.side}
+          stepLabel={stepLabel("How to do it")}
+          onReady={() => dispatch({ type: "HOWTO_DONE" })}
+          onBack={firstPart ? backToSafety : undefined}
+        />
+      );
     case "camera":
       return (
         <CameraSetup
@@ -236,7 +257,7 @@ export default function Session() {
           camera={camera}
           onReady={() => dispatch({ type: "CAMERA_READY" })}
           onManual={switchToManual}
-          onBack={firstPart ? backToSafety : undefined}
+          onBack={firstPart ? backToHowTo : undefined}
         />
       );
     case "countin":
@@ -296,7 +317,7 @@ export default function Session() {
           stepLabel={stepLabel("Exercise")}
           onFinish={(finished, stoppedEarly) => partFinished(finished, stoppedEarly, "manual")}
           onUnwell={unwellDuring}
-          onBack={firstPart ? backToSafety : undefined}
+          onBack={firstPart ? backToHowTo : undefined}
         />
       );
     case "rest":

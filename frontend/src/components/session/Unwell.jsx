@@ -25,7 +25,9 @@ export default function Unwell({ answer = null }) {
         <PageTitle id="unwell-heading" ref={headingRef} tabIndex={-1}>
           Stop and sit down
         </PageTitle>
-        <p className="mt-3 text-lead [text-wrap:pretty]">Your exercise has stopped. Sit on your chair and rest.</p>
+        <p className="mt-3 text-lead [text-wrap:pretty]">
+          Your exercise has stopped. Sit down on a nearby seat and rest.
+        </p>
       </header>
 
       <Call911 alert />

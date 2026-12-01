@@ -3,6 +3,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "./renderApp.jsx";
+import { startExercise } from "./sessionSteps.js";
 
 const T = { timeout: 5000 };
 const item = (id, exerciseId, status, target = { reps: 10 }) => ({
@@ -94,9 +95,7 @@ describe("starting a locked exercise anyway", () => {
     });
     const user = userEvent.setup();
     await start("/session/arm_abduction");
-    await screen.findAllByRole("checkbox", {}, T);
-    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-    await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I did one" }, T));
     await user.click(screen.getByRole("button", { name: "Stop" }));
     await user.click(await screen.findByRole("button", { name: "Yes, stop" }, T));

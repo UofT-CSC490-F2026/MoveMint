@@ -5,21 +5,44 @@ import { ArrowIcon, ChairIcon, CheckIcon, ClearSpaceIcon, PhoneIcon, ShoeIcon } 
 import { stopSpeaking } from "@/lib/speech/speech.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
 
-const ITEMS = [
-  { id: "space", label: "Clear space", detail: "Move rugs, cords and furniture out of the way.", Icon: ClearSpaceIcon },
-  { id: "chair", label: "Sturdy chair", detail: "A solid chair with no wheels, close by.", Icon: ChairIcon },
-  { id: "shoes", label: "Proper shoes", detail: "Flat shoes that fit well. Not socks or slippers.", Icon: ShoeIcon },
-  { id: "phone", label: "Phone nearby", detail: "Keep your phone where you can reach it.", Icon: PhoneIcon },
-];
+const CHAIR = {
+  id: "chair",
+  label: "Sturdy chair",
+  detail: "A solid chair with no wheels, close by.",
+  Icon: ChairIcon,
+};
+// Something to hold. A walker counts: not everyone who uses one has a chair they can hold.
+const SUPPORT = {
+  id: "support",
+  label: "Sturdy support",
+  detail: "A solid chair, or a walker with the brakes on, close by.",
+  Icon: ChairIcon,
+};
+
+/** The four things to check. Sit to stand needs a real chair to sit on; the others need something sturdy to hold. */
+function itemsFor(exercise) {
+  return [
+    {
+      id: "space",
+      label: "Clear space",
+      detail: "Move rugs, cords and furniture out of the way.",
+      Icon: ClearSpaceIcon,
+    },
+    exercise.id === "sit_to_stand" ? CHAIR : SUPPORT,
+    { id: "shoes", label: "Proper shoes", detail: "Flat shoes that fit well. Not socks or slippers.", Icon: ShoeIcon },
+    { id: "phone", label: "Phone nearby", detail: "Keep your phone where you can reach it.", Icon: PhoneIcon },
+  ];
+}
 
 const STOP_NOTE = "Stop if you feel pain, dizzy or short of breath. “I feel unwell” is always on screen.";
 
-const READ_ALOUD = [
-  "Before you start, check these four things.",
-  ...ITEMS.map((item) => `${item.label}. ${item.detail}`),
-  STOP_NOTE,
-  "Tick each one, then press I’m ready.",
-].join(" ");
+const readAloud = (items) =>
+  [
+    "Before you start, check these four things.",
+    ...items.map((item) => `${item.label}. ${item.detail}`),
+    STOP_NOTE,
+    "Tick each one, then press I’m ready.",
+  ].join(" ");
 
 /** "a", "a and b", "a, b and c" */
 function listNames(names) {
@@ -41,6 +64,7 @@ export default function SafetyCheck({
   onNotifyFallContact,
   fallContactBy = null,
 }) {
+  const items = itemsFor(exercise);
   const [checked, setChecked] = useState({});
   const [missing, setMissing] = useState([]);
   const inputs = useRef({});
@@ -54,7 +78,7 @@ export default function SafetyCheck({
   };
 
   const handleReady = () => {
-    const left = ITEMS.filter((item) => !checked[item.id]).map((item) => item.id);
+    const left = items.filter((item) => !checked[item.id]).map((item) => item.id);
     if (left.length) {
       setMissing(left);
       inputs.current[left[0]]?.focus();
@@ -64,7 +88,7 @@ export default function SafetyCheck({
     onReady();
   };
 
-  const missingNames = ITEMS.filter((item) => missing.includes(item.id)).map((item) => item.label.toLowerCase());
+  const missingNames = items.filter((item) => missing.includes(item.id)).map((item) => item.label.toLowerCase());
 
   return (
     // Fits a 1280×720 laptop with "I'm ready" in view: compact cards, one short safety line.
@@ -76,13 +100,13 @@ export default function SafetyCheck({
             {exercise.name} · {stepLabel}
           </p>
         </header>
-        <ReadAloudButton text={READ_ALOUD} />
+        <ReadAloudButton text={readAloud(items)} />
       </div>
 
       <fieldset>
         <legend className="text-lead font-bold">Tick each one when it is true</legend>
         <ul className="mt-3 grid gap-3 md:grid-cols-2">
-          {ITEMS.map(({ id, label, detail, Icon }) => {
+          {items.map(({ id, label, detail, Icon }) => {
             const on = Boolean(checked[id]);
             return (
               <li key={id}>

@@ -3,7 +3,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import Pictogram from "@/components/ui/Pictogram.jsx";
-import { EXERCISES, describeTarget, getExercise } from "@/data/exercises.js";
+import { EXERCISES, demoFor, describeTarget, getExercise, inPosition } from "@/data/exercises.js";
 import { COUNTERS } from "@/lib/pose/counters/index.js";
 import { canTrackLive, createLiveSession } from "@/lib/session/liveSession.js";
 
@@ -55,6 +55,41 @@ describe("exercise registry", () => {
       expect(["upper", "lower"]).toContain(exercise.bodyArea);
       const { container } = render(<Pictogram name={exercise.pictogram} />);
       expect(container.querySelector("svg")).not.toBeNull(); // its own drawing, or the plain figure
+    }
+  });
+});
+
+describe("how to do it", () => {
+  it("words the instructions for the plan's position, or keeps the general ones", () => {
+    const arms = getExercise("arm_abduction");
+    expect(inPosition(arms, "seated").instructions).toMatch(/^Sit tall/);
+    expect(inPosition(arms, "standing_with_support").instructions).toMatch(/holding a sturdy support/);
+    expect(inPosition(arms, null)).toBe(arms);
+    const legs = getExercise("side_leg_raise");
+    expect(inPosition(legs, "standing_with_support")).toBe(legs); // the general wording is for this one
+    expect(legs.instructions).toMatch(/walker with the brakes on/);
+    expect(legs.instructions).not.toMatch(/back of a sturdy chair/);
+  });
+
+  it("picks the picture for the side, from the position or the default, with a still frame", () => {
+    const legs = getExercise("side_leg_raise");
+    expect(demoFor(legs, "standing", "left")).toEqual({
+      src: "/exercises/side_leg_raise-left.gif",
+      still: "/exercises/side_leg_raise-left.png",
+      alt: expect.stringMatching(/your left leg/),
+    });
+    expect(demoFor(legs, "standing_with_support", "right").src).toBe("/exercises/side_leg_raise-right.gif");
+    expect(demoFor(getExercise("sit_to_stand"), null, null).src).toBe("/exercises/sit_to_stand.gif");
+    expect(demoFor(getExercise("shoulder_abduction"), "standing", "left")).toBeNull();
+  });
+
+  it("every picture describes itself, and sided pictures name their side", () => {
+    for (const exercise of Object.values(EXERCISES).filter((e) => e.demo)) {
+      for (const side of exercise.perSide ? ["left", "right"] : [null]) {
+        const demo = demoFor(exercise, null, side);
+        expect(demo.alt.length, exercise.id).toBeGreaterThan(20);
+        if (side) expect(demo.alt, `${exercise.id} ${side}`).toContain(`your ${side}`);
+      }
     }
   });
 });

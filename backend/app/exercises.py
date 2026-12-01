@@ -21,6 +21,8 @@ POSITIONS = frozenset({"seated", "standing_with_support", "standing"})
 CAMERA_VIEWS = frozenset({"front", "side", "oblique"})
 TARGET_MAX = {"reps": 100, "seconds": 600, "steps": 10000}
 FIELDS = {"id", "name", "bodyArea", "kind", "sides", "positions", "loads", "defaultTarget", "instructions", "camera"}
+OPTIONAL = {"$schema", "catalog", "instructionsByPosition", "demo"}
+DEMO_SRC = re.compile(r"^[a-z0-9_-]{1,80}\.gif$")
 
 # backend/app/exercises.py -> the repo root. In the API image, exercises/ is copied next to backend/.
 REGISTRY_DIR = Path(os.environ.get("EXERCISES_DIR") or Path(__file__).resolve().parents[2] / "exercises")
@@ -40,7 +42,7 @@ def check(data, filename=None):
         return ["must be a JSON object"]
     problems = []
     missing = FIELDS - data.keys()
-    extra = data.keys() - FIELDS - {"$schema", "catalog"}
+    extra = data.keys() - FIELDS - OPTIONAL
     if missing:
         problems.append(f"missing {sorted(missing)}")
     if extra:
@@ -86,7 +88,38 @@ def check(data, filename=None):
                                              and all(p in POSITIONS for p in camera["positions"])
                                              and len(set(camera["positions"])) == len(camera["positions"])):
             problems.append("camera positions must be distinct supported positions")
+    problems += _check_position_text(data.get("instructionsByPosition"), positions)
+    problems += _check_demo(data.get("demo"), data.get("sides"))
     return problems
+
+
+def _check_position_text(by_position, positions):
+    if by_position is None:
+        return []
+    allowed = set(positions) if isinstance(positions, list) else set()
+    if not (isinstance(by_position, dict) and set(by_position) <= allowed
+            and all(_text(text, 300) for text in by_position.values())):
+        return ["instructionsByPosition must map the exercise's own positions to 1-300 characters"]
+    return []
+
+
+def _picture(value):
+    return (isinstance(value, dict) and set(value) == {"src", "alt"} and isinstance(value["src"], str)
+            and DEMO_SRC.fullmatch(value["src"]) is not None and _text(value["alt"], 300))
+
+
+def _check_demo(demo, sides):
+    """The "How to do it" pictures: {position or "default": picture}, a picture per side for sides "each"."""
+    if demo is None:
+        return []
+    if not (isinstance(demo, dict) and demo and set(demo) <= POSITIONS | {"default"}):
+        return [f"demo must map positions or \"default\" to pictures, keys from {sorted(POSITIONS | {'default'})}"]
+    for key, value in demo.items():
+        sided = isinstance(value, dict) and set(value) == {"left", "right"} and all(map(_picture, value.values()))
+        if not (sided if sides == "each" else _picture(value)):
+            shape = "{left, right} of {src, alt}" if sides == "each" else "{src, alt}"
+            return [f"demo {key} must be {shape}, src a .gif file name"]
+    return []
 
 
 def load(directory=REGISTRY_DIR):

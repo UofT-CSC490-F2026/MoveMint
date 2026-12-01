@@ -21,18 +21,20 @@ const SETUP = {
     clinicPlace: "with their arms by their sides",
     repsName: "arm raises",
     chair: null,
+    supportName: null,
     measures: [
       ["arm_peak_elevation_deg", "Arm lift"],
       ["arm_trunk_side_lean_deg", "Side lean"],
     ],
   },
   side_leg_raise: {
-    getReady: "Stand tall, holding your chair",
-    place: "with a sturdy chair beside you to hold",
-    clinicSpace: "a clear space and a sturdy chair to hold",
-    clinicPlace: "holding the back of the chair",
+    getReady: "Stand tall, holding your support",
+    place: "with a sturdy support beside you, like a chair or a walker with the brakes on",
+    clinicSpace: "a clear space and a sturdy support to hold, like a chair or a walker",
+    clinicPlace: "holding the support",
     repsName: "side leg raises",
-    chair: "beside",
+    chair: "beside", // drawn as a chair, but any sturdy support will do
+    supportName: "sturdy support",
     measures: [
       ["leg_peak_abduction_deg", "Leg lift"],
       ["leg_trunk_side_lean_deg", "Side lean"],

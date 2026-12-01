@@ -9,5 +9,11 @@
   "loads": false,
   "defaultTarget": { "reps": 10 },
   "instructions": "Sit near the front of a sturdy chair. Stand up tall, then sit down slowly.",
+  "demo": {
+    "default": {
+      "src": "sit_to_stand.gif",
+      "alt": "A person sitting near the front of a chair stands up tall, then sits back down slowly."
+    }
+  },
   "camera": { "counter": "sit_to_stand", "view": "front" }
 }

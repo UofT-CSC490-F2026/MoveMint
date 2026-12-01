@@ -15,6 +15,7 @@ import {
   sessionParts,
 } from "@/lib/prescription.js";
 import { renderApp } from "./renderApp.jsx";
+import { startExercise } from "./sessionSteps.js";
 
 // Two kinds of exercise the registry (exercises/*.json) has none of right now, for these tests only, so
 // the screens keep working for any exercise added later: tap-to-count with no sides or load, and a
@@ -232,12 +233,6 @@ async function start(path) {
   return renderApp(path);
 }
 
-async function passSafetyCheck(user) {
-  await screen.findAllByRole("checkbox", {}, T);
-  for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-  await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
-}
-
 describe("Today", () => {
   it("says each exercise's prescription in plain words", async () => {
     realBackend();
@@ -253,7 +248,7 @@ describe("a session, set by set", () => {
     const calls = realBackend();
     const user = userEvent.setup();
     await start("/session/marching");
-    await passSafetyCheck(user);
+    await startExercise(user);
     expect(await screen.findByText(/Set 1 of 2/, {}, T)).toBeInTheDocument();
     for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole("button", { name: "I did one" }));
     await user.click(screen.getByRole("button", { name: /Next: set 2/ }));
@@ -292,7 +287,7 @@ describe("a session, set by set", () => {
     const calls = realBackend();
     const user = userEvent.setup();
     await start("/session/marching");
-    await passSafetyCheck(user);
+    await startExercise(user);
     for (let i = 0; i < 3; i += 1) await user.click(await screen.findByRole("button", { name: "I did one" }, T));
     await user.click(screen.getByRole("button", { name: /Next: set 2/ }));
     await screen.findByText(/seconds of rest|Ready when you are/, {}, T);
@@ -310,7 +305,7 @@ describe("a session, set by set", () => {
     realBackend();
     const user = userEvent.setup();
     await start("/session/balance_hold");
-    await passSafetyCheck(user);
+    await startExercise(user);
     const bar = await screen.findByText(/Left side/, {}, T);
     expect(bar).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start" }));
@@ -436,7 +431,7 @@ describe("accessibility", () => {
     realBackend();
     const user = userEvent.setup();
     await start("/session/marching");
-    await passSafetyCheck(user);
+    await startExercise(user);
     for (let i = 0; i < 3; i += 1) await user.click(await screen.findByRole("button", { name: "I did one" }, T));
     await user.click(screen.getByRole("button", { name: /Next: set 2/ }));
     await screen.findByText(/seconds of rest|Ready when you are/, {}, T);

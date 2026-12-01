@@ -139,7 +139,7 @@ function helpFor(step, kind) {
           ? [
               "How to count",
               [
-                "Hold the chair and press Start. We count you in, then time your hold.",
+                "Hold your support and press Start. We count you in, then time your hold.",
                 "If you need to, put your foot down. That’s OK.",
               ],
             ]
