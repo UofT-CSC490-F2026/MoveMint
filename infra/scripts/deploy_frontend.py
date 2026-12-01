@@ -25,11 +25,11 @@ ROLLBACK = PROJECT_ROOT / "index.rollback.html"
 
 def build_env(cognito):
     """The build's settings. Variables set here win over every frontend/.env* file (Vite's rule).
-    VITE_OPEN_SIGN_UP follows offer_free_accounts: on when the user pool lets anyone sign up (app_open_sign_up),
+    VITE_OFFER_FREE_ACCOUNTS follows offer_free_accounts: on when the user pool lets anyone sign up (app_open_sign_up),
     or for a demo (app_offer_free_accounts), where only the allowlist gets past the email step."""
     return {**os.environ, "VITE_USE_MOCKS": "false", "VITE_COGNITO_REGION": cognito["region"],
             "VITE_COGNITO_CLIENT_ID": cognito["client_id"], "VITE_DEV_TOKEN": "", "VITE_DEV_ID_TOKEN": "",
-            "VITE_OPEN_SIGN_UP": "true" if cognito.get("offer_free_accounts") else "false"}
+            "VITE_OFFER_FREE_ACCOUNTS": "true" if cognito.get("offer_free_accounts") else "false"}
 
 
 def check_bundle(dist, client_id):

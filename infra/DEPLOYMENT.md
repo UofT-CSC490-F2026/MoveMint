@@ -213,7 +213,7 @@ account. Do it only after SES has production access (SES console > Account dashb
 which AWS takes a day or more to answer): in the sandbox, strangers would sign up and never get their code, and
 unwell alerts to their emergency contacts wouldn't arrive either. Check with
 `aws sesv2 get-account --region us-east-2 --query ProductionAccessEnabled` (must be `true`), then apply and
-redeploy the frontend (`deploy_frontend` reads it into `VITE_OPEN_SIGN_UP`, which shows the "Create a free account"
+redeploy the frontend (`deploy_frontend` reads it into `VITE_OFFER_FREE_ACCOUNTS`, which shows the "Create a free account"
 buttons). Back to invite-only: set it to `false`, apply and redeploy the frontend.
 
 **Free accounts for a demo, still invite-only.** `app_offer_free_accounts = true` (leave `app_open_sign_up`

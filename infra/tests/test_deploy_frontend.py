@@ -22,16 +22,16 @@ class DeployFrontendTest(unittest.TestCase):
 
     def test_free_accounts_follow_offer_free_accounts(self):
         cognito = {"region": "us-east-2", "client_id": "client"}
-        self.assertEqual(deploy_frontend.build_env(cognito)["VITE_OPEN_SIGN_UP"], "false")
+        self.assertEqual(deploy_frontend.build_env(cognito)["VITE_OFFER_FREE_ACCOUNTS"], "false")
         offered = {**cognito, "open_sign_up": False, "offer_free_accounts": True}
-        self.assertEqual(deploy_frontend.build_env(offered)["VITE_OPEN_SIGN_UP"], "true")
+        self.assertEqual(deploy_frontend.build_env(offered)["VITE_OFFER_FREE_ACCOUNTS"], "true")
         hidden = {**cognito, "open_sign_up": False, "offer_free_accounts": False}
-        self.assertEqual(deploy_frontend.build_env(hidden)["VITE_OPEN_SIGN_UP"], "false")
+        self.assertEqual(deploy_frontend.build_env(hidden)["VITE_OFFER_FREE_ACCOUNTS"], "false")
 
     def test_an_open_user_pool_alone_does_not_show_free_accounts(self):
         # Terraform's output sets offer_free_accounts whenever open_sign_up is on; the build reads only that.
         cognito = {"region": "us-east-2", "client_id": "client", "open_sign_up": True}
-        self.assertEqual(deploy_frontend.build_env(cognito)["VITE_OPEN_SIGN_UP"], "false")
+        self.assertEqual(deploy_frontend.build_env(cognito)["VITE_OFFER_FREE_ACCOUNTS"], "false")
 
     def test_a_bundle_for_this_client_passes(self):
         with bundle(GOOD) as dist:

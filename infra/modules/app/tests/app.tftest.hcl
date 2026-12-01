@@ -174,6 +174,38 @@ run "only_the_ses_list_can_sign_up" {
     condition     = aws_lambda_function.cognito_allowlist.environment[0].variables.ALLOWED == "sender@example.com,tester@example.com"
     error_message = "The allowlist must be the SES list."
   }
+  assert {
+    condition     = !output.cognito.offer_free_accounts && aws_lambda_function.cognito_allowlist.environment[0].variables.OPEN == "false"
+    error_message = "By default, sign-up is invite-only and free accounts aren't offered."
+  }
+}
+
+run "a_demo_offers_free_accounts_but_stays_invite_only" {
+  command = apply
+  variables {
+    offer_free_accounts = true
+  }
+
+  assert {
+    condition     = output.cognito.offer_free_accounts
+    error_message = "offer_free_accounts must show free accounts."
+  }
+  assert {
+    condition     = aws_lambda_function.cognito_allowlist.environment[0].variables.OPEN == "false"
+    error_message = "Offering free accounts must not open Cognito sign-up: only the SES list gets a login."
+  }
+}
+
+run "open_sign_up_offers_free_accounts_by_itself" {
+  command = apply
+  variables {
+    open_sign_up = true
+  }
+
+  assert {
+    condition     = output.cognito.offer_free_accounts
+    error_message = "Opening sign-up must also show free accounts."
+  }
 }
 
 run "teardown_turns_off_every_guard" {
