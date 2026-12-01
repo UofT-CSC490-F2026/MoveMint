@@ -695,7 +695,7 @@ tests/
 | Change | Why |
 |---|---|
 | File paths are set once, in `core/paths.py`, instead of each file building its own with `Path(__file__).parents[n]` | A file that moved used to point at the wrong folder without any error. `tests/test_paths.py` checks that each path exists |
-| Shared helpers (`CamelModel`, the clock) moved out of `patient_api` and `accounts` into `core/` | Modules no longer import these from routers, and there is one `utcnow()` instead of two. Tests move time with `monkeypatch.setattr(clock, "utcnow", ...)` |
+| Shared helpers (`CamelModel`, the clock) moved out of `patient_api` and `accounts` into `core/` | Modules no longer import these from routers, and the API has one `utcnow()` instead of two (the command-line scripts `seed`, `migrate` and `users_admin` still read the system clock). Tests move time with `monkeypatch.setattr(clock, "utcnow", ...)` |
 | The session upload and live-coaching endpoints moved out of `create_app()` into `sessions_api.py` | `main.py` only builds the app and connects the routers |
 
 **Kept on purpose**

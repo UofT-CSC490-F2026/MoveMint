@@ -48,7 +48,7 @@ router = APIRouter(prefix="/api")
 
 EXERCISE_ID = r"^[a-z0-9_]{1,64}$"
 PHONE = re.compile(r"^[0-9+()\-.\s]{7,32}$")
-EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # as accounts.EMAIL (which imports this module)
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # as accounts.EMAIL (accounts -> birth_year imports this module)
 
 
 def shared_since(patient):

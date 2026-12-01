@@ -69,6 +69,7 @@ from .sessions_api import router as sessions_router
 from .speech import make_voice, router as speech_router
 from .trends import router as trends_router
 
+
 def create_app(settings=None, processor=None, engine=None):
     settings = settings or Settings.from_env()
 

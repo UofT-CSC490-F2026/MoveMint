@@ -97,7 +97,6 @@ def record(db, actor, action, patient_id=None, commit=False, **detail):
 
 
 def event_view(event, actors):
-
     actor = actors.get(event.actor_id)
     return {"id": event.id, "at": as_utc(event.at), "action": event.action, "what": ACTIONS.get(event.action, event.action),
             "actor": {"id": str(event.actor_id) if event.actor_id else None, "role": event.actor_role,

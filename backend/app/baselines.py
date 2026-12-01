@@ -34,7 +34,6 @@ def current_baselines(db, patient_id):
 def introduced_since(db, patient_id, tz):
     """{exercise_id: the patient's first calendar day it was introduced}. Exercises carried over from
     before baselines count as always introduced. Used so adherence only counts what could be done."""
-
     days = {}
     for row in db.scalars(select(Baseline).where(Baseline.patient_id == patient_id)):
         day = date.min if row.method == "carried_over" else as_utc(row.approved_at).astimezone(tz).date()
@@ -113,7 +112,6 @@ def approvable_reps(summary):
 
 
 def baseline_view(baseline, approver=None):
-
     return {"id": baseline.id, "exerciseId": baseline.exercise_id, "method": baseline.method,
             "sessionId": baseline.session_id, "usableReps": baseline.usable_reps, "note": baseline.note,
             "approvedAt": as_utc(baseline.approved_at),

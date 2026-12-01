@@ -147,7 +147,7 @@ def test_training_consent_can_be_given_and_taken_back(june, db):
 def test_joining_a_clinician_keeps_the_starter_plan_unlocked(june, db, clinician, bearer):
     client, user = june
     db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
-                               expires_at=datetime.now(timezone.utc) + timedelta(days=7)))  # codes use the real clock
+                               expires_at=NOW + timedelta(days=7)))  # the clock is patched to NOW (fixture above)
     db.commit()
     response = client.post("/api/me/referral-code", json={"referral_code": "ABCD2345"})
     assert response.status_code == 200, response.text
@@ -218,7 +218,7 @@ def test_start_fresh_hides_history_from_before_joining(june, db, clinician, bear
     later = NOW + timedelta(days=1)
     monkeypatch.setattr(app_clock, "utcnow", lambda: later)
     db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
-                               expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
+                               expires_at=NOW + timedelta(days=7)))
     db.commit()
     joined = client.post("/api/me/referral-code", json={"referral_code": "ABCD2345", "share_history": share})
     assert joined.status_code == 200, joined.text
@@ -250,7 +250,7 @@ def test_start_fresh_hides_earlier_the_same_day_but_counts_it_as_done(june, db, 
     later = NOW + timedelta(hours=5)  # 3 p.m. the same day
     monkeypatch.setattr(app_clock, "utcnow", lambda: later)
     db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
-                               expires_at=datetime.now(timezone.utc) + timedelta(days=7)))
+                               expires_at=NOW + timedelta(days=7)))
     db.commit()
     joined = client.post("/api/me/referral-code", json={"referral_code": "ABCD2345", "share_history": False})
     assert joined.status_code == 200, joined.text

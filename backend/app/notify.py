@@ -169,7 +169,6 @@ def exercise_name(exercise_id):
 
 
 def _local(moment, tz):
-
     return as_utc(moment).astimezone(tz)
 
 
@@ -315,6 +314,5 @@ def retry_alerts(db, sender, now):
 
 
 def alert_view(alert):
-
     return {"to": alert.recipient, "channel": alert.channel, "status": alert.status,
             "sentAt": as_utc(alert.sent_at), "error": alert.last_error}
