@@ -23,8 +23,8 @@ resource "aws_cognito_user_pool" "app" {
 
   email_configuration {
     email_sending_account = "DEVELOPER"
-    source_arn            = aws_sesv2_email_identity.app[var.ses_emails[0]].arn
-    from_email_address    = "MoveMint <${var.ses_emails[0]}>"
+    source_arn            = aws_sesv2_email_identity.app[local.sender_email].arn
+    from_email_address    = local.sender
   }
 
   account_recovery_setting {
@@ -108,15 +108,8 @@ data "archive_file" "cognito_sender" {
 }
 
 resource "aws_iam_role" "cognito_sender" {
-  name = "${local.name}-cognito-sender"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Action    = "sts:AssumeRole"
-      Principal = { Service = "lambda.amazonaws.com" }
-    }]
-  })
+  name               = "${local.name}-cognito-sender"
+  assume_role_policy = local.assume_role["lambda"]
 }
 
 resource "aws_iam_role_policy_attachment" "cognito_sender_logs" {
@@ -162,7 +155,7 @@ resource "aws_lambda_function" "cognito_sender" {
   environment {
     variables = {
       KEY_ARN    = aws_kms_key.cognito_sender.arn
-      FROM_EMAIL = "MoveMint <${var.ses_emails[0]}>"
+      FROM_EMAIL = local.sender
       STRIP_PLUS = "true" # demo only
     }
   }
