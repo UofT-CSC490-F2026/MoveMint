@@ -20,14 +20,15 @@ from fastapi import APIRouter, Depends
 from pydantic import Field
 from sqlalchemy import select
 
-from . import patient_api
+from .core import clock
+from .core.schemas import CamelModel
 from .baselines import (BASELINE_REPS, CAMERA_EXERCISES, baseline_view, baselines_overview, current_baselines,
                         approvable_reps)
 from .audit import record
 from .access import patient_for
 from .deps import ApiError, get_db, require_clinician
 from .models import Baseline, PlanItem, Session, User
-from .patient_api import EXERCISE_ID, CamelModel, active_items
+from .patient_api import EXERCISE_ID, active_items
 
 router = APIRouter(prefix="/api")
 
@@ -49,7 +50,7 @@ def plan_exercises(db, patient_id, today):
 @router.get("/patients/{patient_id}/baselines")
 def list_baselines(patient_id: uuid.UUID, clinician=Depends(require_clinician), db=Depends(get_db)):
     user, patient = patient_for(db, clinician, patient_id, "view")
-    today = patient_api.utcnow().astimezone(ZoneInfo(patient.timezone)).date()
+    today = clock.utcnow().astimezone(ZoneInfo(patient.timezone)).date()
     record(db, clinician, "baselines.viewed", user.id, commit=True)
     return {"neededReps": BASELINE_REPS, "cameraExercises": sorted(CAMERA_EXERCISES),
             "exercises": baselines_overview(db, user.id, plan_exercises(db, user.id, today))}
@@ -88,7 +89,7 @@ def approve_baseline(patient_id: uuid.UUID, body: BaselineIn, clinician=Depends(
     elif body.session_id is not None:
         raise ApiError(HTTPStatus.BAD_REQUEST, "The camera can't record this exercise yet.", "no_camera_counter")
 
-    now = patient_api.utcnow()
+    now = clock.utcnow()
     for old in current_baselines(db, user.id).values():
         if old.exercise_id == body.exercise_id:
             old.replaced_at = now

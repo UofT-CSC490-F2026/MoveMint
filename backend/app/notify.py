@@ -30,6 +30,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Request
 from sqlalchemy import select
 
+from .core.clock import as_utc
 from .models import Alert, Patient, User
 
 LOGGER = logging.getLogger("movemint.notify")
@@ -168,7 +169,6 @@ def exercise_name(exercise_id):
 
 
 def _local(moment, tz):
-    from .patient_api import as_utc  # here to avoid an import cycle
 
     return as_utc(moment).astimezone(tz)
 
@@ -315,7 +315,6 @@ def retry_alerts(db, sender, now):
 
 
 def alert_view(alert):
-    from .patient_api import as_utc  # here to avoid an import cycle
 
     return {"to": alert.recipient, "channel": alert.channel, "status": alert.status,
             "sentAt": as_utc(alert.sent_at), "error": alert.last_error}

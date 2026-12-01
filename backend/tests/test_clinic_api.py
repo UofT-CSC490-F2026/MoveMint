@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
 
-from backend.app import models, patient_api
+from backend.app import models
+from backend.app.core import clock as app_clock
 from backend.app.notify import retry_alerts
 
 from .conftest import make_clinician
@@ -193,7 +194,7 @@ def test_care_team_changes_show_in_the_patients_own_history(world, as_, app, bea
 
 def test_unwell_alerts_and_their_retries_go_to_the_main_clinician_at_the_time(world, as_, app, bearer, db,
                                                                                monkeypatch):
-    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: NOW)
     world["lee"].alert_email, world["sam"].alert_email = "lee@clinic.example", "sam@clinic.example"
     db.commit()
     app.state.sender = FakeSender(fail=True)

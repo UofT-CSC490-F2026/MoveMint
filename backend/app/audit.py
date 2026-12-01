@@ -17,6 +17,8 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
+from .core import clock
+from .core.clock import as_utc
 from .deps import get_db, require_clinician, require_patient
 from .models import AuditEvent, User
 
@@ -87,16 +89,14 @@ def record(db, actor, action, patient_id=None, commit=False, **detail):
     """
     if action not in ACTIONS:
         raise ValueError(f"Unknown audit action {action!r}")
-    from .patient_api import utcnow  # here to avoid an import cycle; the same clock as everything else
 
-    db.add(AuditEvent(at=utcnow(), actor_id=actor.id if actor else None, actor_role=actor.role if actor else "system",
+    db.add(AuditEvent(at=clock.utcnow(), actor_id=actor.id if actor else None, actor_role=actor.role if actor else "system",
                       patient_id=patient_id, action=action, detail=detail or None))
     if commit:
         db.commit()
 
 
 def event_view(event, actors):
-    from .patient_api import as_utc
 
     actor = actors.get(event.actor_id)
     return {"id": event.id, "at": as_utc(event.at), "action": event.action, "what": ACTIONS.get(event.action, event.action),

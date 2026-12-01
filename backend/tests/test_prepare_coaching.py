@@ -6,7 +6,7 @@ import pytest
 
 from fastapi.testclient import TestClient
 
-from backend.app import main
+from backend.app import main, sessions_api
 from backend.app.config import Settings
 from backend.app.deps import get_current_user, get_db
 from backend.app.sessions import SessionProcessor
@@ -21,10 +21,10 @@ def test_preparation_warms_only_approved_references_for_authenticated_patient(mo
     processor.live_inference.prepare.return_value = 3
     user = SimpleNamespace(id="patient", participant_id="own", role="patient")
     db = Mock()
-    monkeypatch.setattr(main, "require_active", Mock())
-    monkeypatch.setattr(main, "require_baseline", Mock())
-    monkeypatch.setattr(main, "pipeline_baseline_sessions", lambda *args: (["approved"], ["excluded"]))
-    monkeypatch.setattr(main, "coaching_references", lambda *args: ["approved"])
+    monkeypatch.setattr(sessions_api, "require_active", Mock())
+    monkeypatch.setattr(sessions_api, "require_baseline", Mock())
+    monkeypatch.setattr(sessions_api, "pipeline_baseline_sessions", lambda *args: (["approved"], ["excluded"]))
+    monkeypatch.setattr(sessions_api, "coaching_references", lambda *args: ["approved"])
     app = main.create_app(Settings(database_url="unused", frontend_config=None), processor=processor)
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_db] = lambda: db

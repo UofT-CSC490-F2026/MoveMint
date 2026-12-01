@@ -14,6 +14,7 @@ from http import HTTPStatus
 
 from sqlalchemy import select
 
+from .core.clock import as_utc
 from .deps import ApiError
 # Exercises the camera can count: camera is set in exercises/<id>.json (the frontend has a counter for
 # each, and the pipeline processes it; tests/test_exercises.py checks both).
@@ -33,7 +34,6 @@ def current_baselines(db, patient_id):
 def introduced_since(db, patient_id, tz):
     """{exercise_id: the patient's first calendar day it was introduced}. Exercises carried over from
     before baselines count as always introduced. Used so adherence only counts what could be done."""
-    from .patient_api import as_utc  # here to avoid an import cycle
 
     days = {}
     for row in db.scalars(select(Baseline).where(Baseline.patient_id == patient_id)):
@@ -113,7 +113,6 @@ def approvable_reps(summary):
 
 
 def baseline_view(baseline, approver=None):
-    from .patient_api import as_utc  # here to avoid an import cycle
 
     return {"id": baseline.id, "exerciseId": baseline.exercise_id, "method": baseline.method,
             "sessionId": baseline.session_id, "usableReps": baseline.usable_reps, "note": baseline.note,

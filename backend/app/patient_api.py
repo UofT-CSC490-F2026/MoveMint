@@ -23,7 +23,7 @@ progress counts an exercise as planned only on its days.
 """
 
 from collections import Counter, defaultdict
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta
 from http import HTTPStatus
 import re
 from typing import Literal
@@ -31,10 +31,12 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from pydantic.alias_generators import to_camel
+from pydantic import Field, field_validator, model_validator
 from sqlalchemy import or_, select
 
+from .core import clock
+from .core.clock import as_utc, day_bounds
+from .core.schemas import CamelModel
 from .audit import record
 from .baselines import current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_current_user, get_db, require_patient
@@ -49,24 +51,6 @@ PHONE = re.compile(r"^[0-9+()\-.\s]{7,32}$")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # as accounts.EMAIL (which imports this module)
 
 
-def utcnow():
-    """The clock, in one place so tests can move it."""
-    return datetime.now(timezone.utc)
-
-
-def as_utc(value):
-    """Postgres returns aware datetimes; SQLite returns naive ones in UTC."""
-    if value is None:
-        return None
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
-
-
-def day_bounds(day, tz):
-    """[start, end) of a calendar day in the patient's zone, in UTC."""
-    start = datetime.combine(day, time.min, tzinfo=tz)
-    return start.astimezone(timezone.utc), (start + timedelta(days=1)).astimezone(timezone.utc)
-
-
 def shared_since(patient):
     """When the care team's view of this patient's history begins (UTC), or None for all of it: a free account
     that joined a clinician with "Start fresh" shares only from the moment they joined (accounts.py redeem_code).
@@ -78,10 +62,6 @@ def shared_since(patient):
 
 
 # ---------------------------------------------------------------------------------------- request bodies
-
-class CamelModel(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
-
 
 class Side(CamelModel):
     side: Literal["left", "right"] | None = None
@@ -420,7 +400,7 @@ def resolve_plan_item(db, user, patient, ref, now, *, strict):
 @router.get("/today")
 def get_today(context=Depends(get_patient), db=Depends(get_db)):
     user, patient = context
-    return today_view(db, user, patient, utcnow())
+    return today_view(db, user, patient, clock.utcnow())
 
 
 @router.post("/results", status_code=HTTPStatus.CREATED)
@@ -428,7 +408,7 @@ def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)
     """Saves one finished exercise and returns today's plan, updated (like the mock)."""
     user, patient = context
     require_active(patient)
-    now = utcnow()
+    now = clock.utcnow()
     item = resolve_plan_item(db, user, patient, body, now, strict=True)
     if item is not None and item.exercise_id != body.exercise_id:
         raise ApiError(HTTPStatus.BAD_REQUEST, "That result is for a different exercise.", "wrong_exercise")
@@ -492,7 +472,7 @@ def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_d
         if existing:
             alerts = list(db.scalars(select(Alert).where(Alert.unwell_report_id == existing.id)))
             return safety_report_response(db, existing, user, patient, alerts)
-    now = utcnow()
+    now = clock.utcnow()
     item = resolve_plan_item(db, user, patient, body, now, strict=False)
     details = {key: value for key, value in {
         "sides": [side.model_dump() for side in body.sides] if body.sides else None,
@@ -585,7 +565,7 @@ def get_progress(days: int = Query(28, ge=1, le=365), context=Depends(get_patien
     week, and only from the day it was introduced in clinic: before that it was locked, so it couldn't
     be done. One done on another day counts as extra."""
     user, patient = context
-    return progress_view(db, user, patient, days, utcnow())
+    return progress_view(db, user, patient, days, clock.utcnow())
 
 
 def best_set_view(result):

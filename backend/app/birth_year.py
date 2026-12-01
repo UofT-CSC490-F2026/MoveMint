@@ -16,10 +16,11 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends
 from pydantic import Field
 
-from . import patient_api
+from .core import clock
+from .core.schemas import CamelModel
 from .audit import record
 from .deps import ApiError, get_db, require_clinician
-from .patient_api import CamelModel, get_patient
+from .patient_api import get_patient
 
 router = APIRouter(prefix="/api")
 
@@ -53,7 +54,7 @@ class BirthYearIn(CamelModel):
 
 
 def change(db, actor, user, patient, birth_year):
-    now = patient_api.utcnow()
+    now = clock.utcnow()
     check_birth_year(birth_year, now)
     if birth_year != patient.birth_year:
         record(db, actor, "birth_year.changed", user.id, previous=patient.birth_year, birthYear=birth_year)
@@ -64,7 +65,7 @@ def change(db, actor, user, patient, birth_year):
 
 @router.get("/me/birth-year")
 def get_my_birth_year(context=Depends(get_patient)):
-    return birth_year_view(context[1], patient_api.utcnow())
+    return birth_year_view(context[1], clock.utcnow())
 
 
 @router.put("/me/birth-year")

@@ -25,12 +25,14 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
+from .core import clock
+from .core.clock import as_utc, day_bounds
 from . import patient_api
 from .audit import record
 from .deps import get_db, require_clinician
 from .exercises import EXERCISES, target_key
 from .models import ExerciseResult
-from .patient_api import active_items, as_utc, day_bounds
+from .patient_api import active_items
 
 router = APIRouter(prefix="/api")
 
@@ -113,4 +115,4 @@ def get_exercise_trends(patient_id: uuid.UUID, weeks: int = Query(12, ge=1, le=5
 
     user, patient = patient_for(db, clinician, patient_id, "view")
     record(db, clinician, "trends.viewed", user.id, commit=True, weeks=weeks)
-    return exercise_trends(db, user, patient, weeks, patient_api.utcnow())
+    return exercise_trends(db, user, patient, weeks, clock.utcnow())
