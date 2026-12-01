@@ -64,9 +64,17 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - run: pip install -r requirements.txt python-dotenv==1.2.4 pytest==9.2.0
+      # The pose model some pipeline tests read; git-ignored, so fetched here. Same file, URL and checksum as
+      # infra/containers/workflow/Dockerfile.
+      - run: |
+          mkdir -p data/models
+          curl -fsSL -o data/models/pose_landmarker_full.task \
+            https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+          echo "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1  data/models/pose_landmarker_full.task" | sha256sum -c -
+      # python -m puts the repo root on the import path, so `import infra` and `import data_pipeline` work.
       # Two runs: both groups have a test_synthetic.py, which can't share one pytest session.
-      - run: pytest infra/tests data_pipeline/tests -q
-      - run: pytest form-analysis-model/tests form-analysis-heuristic/tests -q
+      - run: python -m pytest infra/tests data_pipeline/tests -q
+      - run: python -m pytest form-analysis-model/tests form-analysis-heuristic/tests -q
 
   frontend:
     if: github.event_name != 'pull_request'
