@@ -1,11 +1,13 @@
 // MediaPipe pose capture and the payload_version "1" contract (data_pipeline/README.md, "Frontend sessions").
 import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision";
 
-export const TASKS_VISION_VERSION = "1.1.1"; // keep in sync with package.json
+import { TASKS_VISION_VERSION } from "@/config.js";
+
+export { TASKS_VISION_VERSION };
 export const MODEL_NAME = "pose_landmarker_full";
-const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${TASKS_VISION_VERSION}/wasm`;
-const MODEL_URL =
-  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
+// Served by the app itself (scripts/mediapipe-assets.mjs puts them in public/mediapipe/): no CDN is contacted.
+const WASM_URL = `${import.meta.env.BASE_URL}mediapipe/wasm`;
+const MODEL_URL = `${import.meta.env.BASE_URL}mediapipe/${MODEL_NAME}.task`;
 export const NUM_POSES = 2; // a frame counts only when exactly one pose is found
 
 // Same thresholds as data_pipeline/shared/segmentation.py, for a rough live count only

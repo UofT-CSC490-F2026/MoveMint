@@ -38,6 +38,16 @@ describe("ErrorBoundary", () => {
     expect(screen.getByRole("heading", { name: "Today" })).toBeInTheDocument();
   });
 
+  it("after a deploy, a screen that can't be fetched says to load the page again", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    function Stale() {
+      throw new TypeError("Failed to fetch dynamically imported module: /assets/Session-abc.js");
+    }
+    render(<MemoryRouter><ErrorBoundary resetKey="/" home="/"><Stale /></ErrorBoundary></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "MoveMint has been updated" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load the page again" })).toBeInTheDocument();
+  });
+
   it("shows the page as usual when nothing breaks", () => {
     render(<MemoryRouter><ErrorBoundary resetKey="/" home="/"><Button>Fine</Button></ErrorBoundary></MemoryRouter>);
     expect(screen.getByRole("button", { name: "Fine" })).toBeInTheDocument();

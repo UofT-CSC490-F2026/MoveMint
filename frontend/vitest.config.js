@@ -1,5 +1,6 @@
 // Tests: npm test. They render the whole app in jsdom and click through it like a person would,
 // in mock mode by default; tests of the real API stub fetch and set VITE_USE_MOCKS=false.
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
@@ -7,6 +8,12 @@ import react from "@vitejs/plugin-react";
 // Every machine runs the tests in the same time zone, so dates and the browser's zone (sent at
 // sign-up) don't depend on whose laptop it is. Set before the test workers start, which inherit it.
 process.env.TZ = "America/Toronto";
+
+
+// The installed @mediapipe/tasks-vision version, for config.js (each upload says which version made it).
+process.env.VITE_TASKS_VISION_VERSION = JSON.parse(
+  readFileSync(fileURLToPath(new URL("./node_modules/@mediapipe/tasks-vision/package.json", import.meta.url)), "utf8"),
+).version;
 
 export default defineConfig({
   plugins: [react()],

@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/mediapipe-assets.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/mediapipe-assets.mjs",
     "build": "vite build",
     "check:bundle": "bash scripts/check-bundle.sh",
     "analyze": "ANALYZE=1 vite build",

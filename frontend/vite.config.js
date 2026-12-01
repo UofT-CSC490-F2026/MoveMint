@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv, searchForWorkspaceRoot } from "vite";
 import react from "@vitejs/plugin-react";
@@ -6,6 +7,12 @@ import { visualizer } from "rollup-plugin-visualizer";
 
 // /api goes to the FastAPI backend (uvicorn backend.app.main:app --port 8000) when VITE_USE_MOCKS=false.
 // Set API_PROXY_TARGET in .env.local to use another server, e.g. http://127.0.0.1:8490 for data_pipeline/demo/server.py.
+
+// The installed @mediapipe/tasks-vision version, for config.js (each upload says which version made it).
+process.env.VITE_TASKS_VISION_VERSION = JSON.parse(
+  readFileSync(fileURLToPath(new URL("./node_modules/@mediapipe/tasks-vision/package.json", import.meta.url)), "utf8"),
+).version;
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   return {

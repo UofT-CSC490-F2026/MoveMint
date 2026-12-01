@@ -80,17 +80,27 @@ function Row({ label, value, limit, pass }) {
 }
 
 /** The overlay itself: reads the log a few times a second instead of re-rendering on every frame. */
-export default function FallDebug({ log }) {
+export default function FallDebug({ log, timing = () => null, delegate = () => null }) {
   const [s, setS] = useState(() => log.summary());
+  const [t, setT] = useState(null);
   useEffect(() => {
-    const timer = setInterval(() => setS(log.summary()), 150);
+    const timer = setInterval(() => {
+      setS(log.summary());
+      setT(timing());
+    }, 150);
     return () => clearInterval(timer);
-  }, [log]);
+  }, [log, timing]);
   const f = s.latest ?? {};
   const L = FALL_LIMITS;
   return (
     <div data-testid="fall-debug" aria-hidden="true"
       className="absolute left-4 top-1/2 z-10 max-w-[34%] -translate-y-1/2 rounded-control border-2 border-ink bg-ground p-3 font-mono text-sm text-ink">
+      {t && (
+        <p>
+          Pose detection ({delegate() ?? "?"}): {fmt(t.averageMs, 0)} ms average, {fmt(t.slowMs, 0)} ms slowest 5%
+          {t.slowMs > 33 ? " · slower than the camera (30/s)" : ""}
+        </p>
+      )}
       <p className="font-bold">Fall detector · {f.gate ? `off (${f.gate})` : f.reason || "watching"}{f.tolerated ? " (skipped)" : ""}{f.trigger ? ` · ${f.trigger}` : ""}</p>
       <table className="mt-1">
         <tbody>

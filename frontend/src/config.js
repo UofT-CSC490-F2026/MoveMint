@@ -13,6 +13,9 @@ export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 /** Signed out after this many minutes without use (VITE_IDLE_MINUTES, for trying it out quickly). */
 export const IDLE_MINUTES = Number(import.meta.env.VITE_IDLE_MINUTES) || 15;
 
+/** The installed @mediapipe/tasks-vision (vite.config.js reads it from its package.json). */
+export const TASKS_VISION_VERSION = import.meta.env.VITE_TASKS_VISION_VERSION || "unknown";
+
 /** Cognito sign-in. Both are public (they're in every Cognito app's page). */
 export const COGNITO_REGION = import.meta.env.VITE_COGNITO_REGION || null;
 export const COGNITO_CLIENT_ID = import.meta.env.VITE_COGNITO_CLIENT_ID || null;

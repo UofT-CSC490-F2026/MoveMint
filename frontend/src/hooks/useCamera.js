@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createLandmarker } from "@/lib/pose/pose.js";
 
+const TIMING_FRAMES = 120; // about 4 s at 30 frames a second
+
 /** Plain categories for the problem screens. */
 function classify(error) {
   switch (error?.name) {
@@ -35,6 +37,9 @@ export function useCamera() {
   const model = useRef(null); // the resolved value, read on every frame
   const listeners = useRef(new Set());
   const lastTimestamp = useRef(-1);
+  // How long pose detection takes per frame (the last TIMING_FRAMES), for the ?debugFall=1 overlay: it runs on
+  // the main thread, so on an older tablet a slow frame delays buttons and speech too (plan 9.4).
+  const detectMs = useRef([]);
 
   const stopTracks = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => {
@@ -134,7 +139,10 @@ export function useCamera() {
         lastTimestamp.current = now; // MediaPipe needs strictly increasing timestamps
         let result;
         try {
+          const started = performance.now();
           result = landmarker.detectForVideo(video, now);
+          detectMs.current.push(performance.now() - started);
+          if (detectMs.current.length > TIMING_FRAMES) detectMs.current.shift();
         } catch (error) {
           console.warn("Pose detection failed on a frame", error);
           // A failed graph can keep allocating work on every frame until WASM
@@ -171,6 +179,17 @@ export function useCamera() {
 
   // Reads a ref, so it never changes; effects can depend on it without restarting.
   const delegate = useCallback(() => model.current?.delegate ?? null, []);
+  /** Pose detection time over the last frames: { frames, averageMs, slowMs (the slowest 5%) }, or null. */
+  const detectTiming = useCallback(() => {
+    const times = detectMs.current;
+    if (!times.length) return null;
+    const sorted = [...times].sort((a, b) => a - b);
+    return {
+      frames: times.length,
+      averageMs: times.reduce((sum, ms) => sum + ms, 0) / times.length,
+      slowMs: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))],
+    };
+  }, []);
 
   return useMemo(
     () => ({
@@ -183,7 +202,8 @@ export function useCamera() {
       subscribe,
       videoRef,
       delegate,
+      detectTiming,
     }),
-    [status, problem, start, stop, preload, attach, subscribe, delegate],
+    [status, problem, start, stop, preload, attach, subscribe, delegate, detectTiming],
   );
 }

@@ -81,7 +81,74 @@ locals {
   caching_optimized             = "658327ea-f89d-4fab-a63d-7e88639e58f6"
   caching_disabled              = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
   all_viewer_except_host_header = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
-  security_headers              = "67f7725c-6f97-4210-82d7-5512b31e9d03"
+}
+
+# The app's security headers: what AWS's managed SecurityHeadersPolicy sent (HSTS, nosniff, frame options,
+# XSS protection, referrer policy), plus a Content-Security-Policy and a Permissions-Policy. Sign-in tokens
+# live in sessionStorage, so the CSP is the main defence against injected scripts. The app loads nothing
+# from other sites (MediaPipe is served from /mediapipe/), so it can be strict:
+#   - script-src: our own files, and WebAssembly ('wasm-unsafe-eval', which MediaPipe needs);
+#   - connect-src: our API, and Cognito for sign-in;
+#   - blob: for the spoken coaching clips and MediaPipe's worker.
+# It starts as Content-Security-Policy-Report-Only: browsers report what it would block (in the console)
+# without blocking anything. Once a release shows no reports, rename the header to Content-Security-Policy.
+locals {
+  content_security_policy = join("; ", [
+    "default-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "connect-src 'self' https://cognito-idp.${data.aws_region.current.region}.amazonaws.com",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "worker-src 'self' blob:",
+    "style-src 'self'",
+    "font-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ])
+}
+
+resource "aws_cloudfront_response_headers_policy" "app" {
+  name    = "${local.name}-security-headers"
+  comment = "Managed security headers plus a CSP (report-only for now) and a Permissions-Policy"
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      override                   = true
+    }
+    content_type_options {
+      override = true
+    }
+    frame_options {
+      frame_option = "SAMEORIGIN"
+      override     = true
+    }
+    xss_protection {
+      protection = true
+      mode_block = true
+      override   = true
+    }
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
+
+  custom_headers_config {
+    items {
+      header   = "Content-Security-Policy-Report-Only"
+      value    = local.content_security_policy
+      override = true
+    }
+    # The camera and microphone (the fall check-in's spoken answer) for this site only; nothing else.
+    items {
+      header   = "Permissions-Policy"
+      value    = "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
+      override = true
+    }
+  }
 }
 
 resource "aws_cloudfront_distribution" "app" {
@@ -123,7 +190,7 @@ resource "aws_cloudfront_distribution" "app" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = local.caching_optimized
-    response_headers_policy_id = local.security_headers
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.app.id
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.spa.arn
@@ -139,7 +206,7 @@ resource "aws_cloudfront_distribution" "app" {
     compress                   = false
     cache_policy_id            = local.caching_disabled
     origin_request_policy_id   = local.all_viewer_except_host_header
-    response_headers_policy_id = local.security_headers
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.app.id
   }
 
   restrictions {

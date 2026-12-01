@@ -200,12 +200,19 @@ Roll back: the previous digest back in `api.auto.tfvars` (`git log -p infra/envs
 1. `aws s3 cp s3://movemint-prod-site-013ab63371e41ca8980b2c70c1/index.html index.rollback.html` (the live page, git-ignored, for rollback)
 2. `npm --prefix frontend ci`, then `npm --prefix frontend run build`, then `npm --prefix frontend run check:bundle`.
    Stop if the check fails: the build also reads `frontend/.env.local`, so a `VITE_DEV_TOKEN` there would ship.
-3. `aws s3 sync frontend/dist s3://movemint-prod-site-013ab63371e41ca8980b2c70c1 --exclude index.html`
+3. `aws s3 sync frontend/dist s3://movemint-prod-site-013ab63371e41ca8980b2c70c1 --exclude index.html`, then
+   `aws s3 cp frontend/dist/mediapipe/wasm s3://movemint-prod-site-013ab63371e41ca8980b2c70c1/mediapipe/wasm --recursive --exclude "*" --include "*.wasm" --content-type application/wasm`
+   (MediaPipe is served from `/mediapipe/`; browsers load WebAssembly slower, or not at all, without that type).
 4. `aws s3 cp frontend/dist/index.html s3://movemint-prod-site-013ab63371e41ca8980b2c70c1/index.html --cache-control no-cache`
 5. `aws cloudfront create-invalidation --distribution-id E1CQN0ESF3T81L --paths "/*"`
 
 Roll back: copy the saved `index.html` back (step 4 with its path) and invalidate. Check in the browser's Network tab
 that `/assets/index-<hash>.js` is the new one.
+
+The security headers (Content-Security-Policy, still report-only, and Permissions-Policy) come from CloudFront
+(`infra/modules/app/web.tf`), so a change to them is a Terraform release, not this one. After one, open a
+camera session and check the console: any "Content-Security-Policy-Report-Only" line is something the CSP would
+block. When a release shows none, rename the header there to `Content-Security-Policy` to enforce it.
 
 **C. A trained model.** `python -m infra.scripts.workflow promote <train-run> --name <name>` copies it to
 `form-analysis-model/artifacts/<name>/`. Sit-to-stand: pass it as A's `--model`. Shoulder abduction or side leg

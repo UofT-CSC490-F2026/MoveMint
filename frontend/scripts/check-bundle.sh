@@ -37,5 +37,16 @@ for marker in DEMO2026 "Maple Street Physio" "No coaching voice in mock mode" "D
   grep -qF -- "$marker" "${chunks[@]}" && fail "contains mock or developer code (\"$marker\"): see src/api/index.js"
 done
 
-[ "$failed" -eq 0 ] && echo "check-bundle: ok (${#chunks[@]} chunk(s))"
+# What every visitor downloads first (the script index.html loads) stays small: clinician screens and the
+# camera session are loaded only when opened (routes.jsx). 336 kB at 2026-11-30; this leaves room to grow.
+ENTRY_BUDGET_KB=400
+entry=$(sed -n 's|.*<script type="module" crossorigin src="/\(assets/[^"]*\.js\)".*|\1|p' dist/index.html | head -n 1)
+if [ -z "$entry" ]; then
+  fail "can't find the entry script in dist/index.html"
+else
+  entry_kb=$(( $(wc -c < "dist/$entry") / 1000 ))
+  [ "$entry_kb" -gt "$ENTRY_BUDGET_KB" ] && fail "the entry bundle is ${entry_kb} kB, over ${ENTRY_BUDGET_KB} kB: load the new code with React.lazy, or raise the budget on purpose"
+fi
+
+[ "$failed" -eq 0 ] && echo "check-bundle: ok (${#chunks[@]} chunk(s), entry ${entry_kb:-?} kB)"
 exit "$failed"

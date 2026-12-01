@@ -4,3 +4,4 @@ package-lock.json
 src/assets/
 public/
 test/__contract__/
+public/mediapipe/

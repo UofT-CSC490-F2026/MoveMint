@@ -28,13 +28,16 @@ export default class ErrorBoundary extends Component {
   render() {
     if (!this.state.error) return this.props.children;
     const { home } = this.props;
+    const updated = isStaleCode(this.state.error);
     return (
       <section role="alert" aria-labelledby="crash-heading" className="flex max-w-3xl flex-col gap-6">
         <PageTitle id="crash-heading">
-          Something went wrong
+          {updated ? "MoveMint has been updated" : "Something went wrong"}
         </PageTitle>
         <p className="text-lead [text-wrap:pretty]">
-          This page stopped working. Nothing you did caused it. Try loading it again.
+          {updated
+            ? "Load the page again to get the new version."
+            : "This page stopped working. Nothing you did caused it. Try loading it again."}
         </p>
         <p className="text-lead font-bold [text-wrap:pretty]">
           {URGENT_HELP} {NO_EMERGENCY_SERVICES}
@@ -50,6 +53,16 @@ export default class ErrorBoundary extends Component {
       </section>
     );
   }
+}
+
+/**
+ * A screen's code couldn't be fetched: usually a tab left open across a deploy, asking for a file the new
+ * version replaced (screens load when first opened, routes.jsx). Loading the page again fixes it.
+ */
+function isStaleCode(error) {
+  return /dynamically imported module|Importing a module script failed|error loading dynamically imported/i.test(
+    error?.message ?? "",
+  );
 }
 
 /**

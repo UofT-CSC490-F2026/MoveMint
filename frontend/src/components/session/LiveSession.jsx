@@ -420,7 +420,7 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
         )}
 
         <StopSign onCameraOff={onManual} />
-        {fallDebug && <FallDebug log={fallDebug} />}
+        {fallDebug && <FallDebug log={fallDebug} timing={camera.detectTiming} delegate={camera.delegate} />}
       </FullScreen>
     </section>
   );

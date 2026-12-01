@@ -46,7 +46,13 @@ before. Items within a phase are independent and can go in parallel PRs.
    - The follow-ups from phase 5: `useCamera` already turns the camera off when a page closes, so
      `RecordBaseline`'s own cleanup was removed; `pose.js` exports `vectorAngle`, used by the counters.
 8. **Routing and performance.** 3.10, 4.1 (update the 1.3 check for multiple chunks), 2.8 (then 9.3),
-   9.4.
+   9.4. Done 2026-11-30:
+   - The entry bundle went from 770 kB to 336 kB; `check:bundle` searches every chunk and fails above 400 kB.
+   - A session loads MediaPipe from `/mediapipe/` and contacts no other site (checked in Chrome).
+   - The CSP ships report-only. Checked in Chrome with it enforced (patient pages and a camera session): no
+     violations. Enforce it after a release with no reports (see `infra/DEPLOYMENT.md`).
+   - 9.4: `?debugFall=1` now shows pose detection time per frame (average and slowest 5%, GPU or CPU). The
+     measurement on an older tablet still needs doing, with someone who has one.
 9. **The rest.** 8.1 helper, 8.2, 9.8, 9.10, 9.13, 9.15, 9.16, 9.17, and finally 7.6 + 9.11 (docs).
 
 ---
@@ -103,7 +109,7 @@ before. Items within a phase are independent and can go in parallel PRs.
   spoken lines include changing content (rep counts, names), and the next person on the device reuses the
   previous person's clips. Limit it to the most recent clips, call `URL.revokeObjectURL` on the ones
   dropped, and clear it on sign-out.
-- [ ] **2.8 MediaPipe is loaded from third-party servers at runtime.** `src/lib/pose.js:6-8` fetches the
+- [x] **2.8 MediaPipe is loaded from third-party servers at runtime.** `src/lib/pose.js:6-8` fetches the
   WASM from cdn.jsdelivr.net and the model from storage.googleapis.com when a session starts. Every
   patient session contacts two outside services (privacy, CSP), sessions can't start if a CDN is
   blocked, and `TASKS_VISION_VERSION` is a hand-copied string ("keep in sync with package.json"). Serve
@@ -163,7 +169,7 @@ before. Items within a phase are independent and can go in parallel PRs.
   two different checks: `src/api/index.js`, `src/auth/providers.js:24` (`!== "false"`) and inside a
   component at `src/components/session/LiveSession.jsx:43` (`=== "false"`). Read it once and export
   `USE_MOCKS`, `IDLE_MINUTES` (from `IdleTimeout.jsx`) and the Cognito settings.
-- [ ] **3.10 Route table in `App.jsx`.** Access is decided by inline `only()`, `patientOnly()` and
+- [x] **3.10 Route table in `App.jsx`.** Access is decided by inline `only()`, `patientOnly()` and
   `clinicianOnly()` calls, plus special cases for `/join` and `/clinician/team`. A small table
   (`{ path, element, access }`) puts every access rule in one reviewable list, and pairs well with the
   `React.lazy` work in 4.1. Give each entry a `title` too, and set `document.title` on navigation (e.g.
@@ -172,7 +178,7 @@ before. Items within a phase are independent and can go in parallel PRs.
 
 ## 4. Performance
 
-- [ ] **4.1 Code-split by route.** Everything ships in one 750 KB chunk, so patients download the
+- [x] **4.1 Code-split by route.** Everything ships in one 750 KB chunk, so patients download the
   clinician pages and vice versa. `React.lazy` on the `clinician/*` pages and on `Session` (MediaPipe)
   in `src/App.jsx`.
 
@@ -378,7 +384,7 @@ Additions from a second review, 2026-11-30:
   bundle as plain text. `VITE_DEV_TOKEN` (`src/auth/providers.js:380`), `VITE_DEV_ID_TOKEN` (`:316`)
   and `devProvider` should be left out of production builds like the mocks in 3.1, and the build check
   in 1.3 should assert they're absent. Today's release check covers only `VITE_DEV_TOKEN`.
-- [ ] **9.3 Add a CSP and Permissions-Policy in CloudFront.** Tokens are in sessionStorage, so any XSS can
+- [x] **9.3 Add a CSP and Permissions-Policy in CloudFront.** Tokens are in sessionStorage, so any XSS can
   read them, and a Content-Security-Policy is the main defence. `infra/modules/app/web.tf` already uses
   AWS's managed SecurityHeadersPolicy (HSTS, `nosniff`, frame options, `Referrer-Policy`), but that has
   no CSP or Permissions-Policy. Replace it with a custom response headers policy that keeps those and
