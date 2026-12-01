@@ -41,7 +41,8 @@ locals {
     NOTIFY_SMS            = "off"  # email only: the host may not use SNS, and the free plan has no SMS
     EMAIL_STRIP_PLUS      = "true" # demo: name+tag@x is delivered to verified name@x
     APP_URL               = local.app_url
-    SPEECH_MODE           = "off"
+    SPEECH_MODE           = "aws" # Polly's neural Joanna (backend/app/speech.py)
+    SPEECH_CACHE_URI      = "/data/speech"
     FRONTEND_CONFIG       = "none"
     FRONTEND_LANDING_URI  = "/data/frontend/landing"
     FRONTEND_SILVER_URI   = "/data/frontend/silver"
@@ -110,6 +111,8 @@ resource "aws_iam_role_policy" "api" {
         Action   = ["ses:SendEmail", "ses:SendRawEmail"]
         Resource = [for identity in aws_sesv2_email_identity.app : identity.arn]
       },
+      # The coaching voice. Clips are cached on /data, so only new lines reach Polly.
+      { Sid = "Voice", Effect = "Allow", Action = "polly:SynthesizeSpeech", Resource = "*" },
     ]
   })
 }
