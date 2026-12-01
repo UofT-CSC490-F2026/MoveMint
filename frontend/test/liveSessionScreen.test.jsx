@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import LiveSession from "@/components/session/LiveSession.jsx";
 import { pose } from "./poses.js";
 import { getExercise } from "@/data/exercises.js";
+import { beginLine, CALIBRATE, getReadyLine } from "@/lib/speech/spokenLines.js";
 
 const EXERCISE = {
   id: "sit_to_stand",
@@ -39,6 +40,8 @@ function fakeCamera(status = "ready") {
 }
 
 function show(camera, props = {}) {
+  // Most screen tests run silently; voice sequencing is covered separately below.
+  if (localStorage.getItem("movemint.sound") === null) localStorage.setItem("movemint.sound", "off");
   const calls = { onFinish: vi.fn(), onUnwell: vi.fn(), onManual: vi.fn() };
   render(
     <MemoryRouter>
@@ -62,6 +65,28 @@ const sitThenStand = (camera) => {
 };
 
 describe("live camera session", () => {
+  it("finishes the stillness instructions before counting and only announces begin after calibration", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.sound", "on");
+    const spoken = [];
+    vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => spoken.push(utterance));
+    const camera = fakeCamera();
+    show(camera);
+
+    expect(spoken.map((line) => line.text)).toEqual([getReadyLine(EXERCISE)]);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(spoken).toHaveLength(1); // the setup sentence is still playing
+    expect(screen.getByText(/Stay standing still while we check/)).toBeInTheDocument();
+    act(() => spoken[0].onend());
+    countIn();
+    expect(spoken.map((line) => line.text)).toEqual([getReadyLine(EXERCISE), "5", "4", "3", "2", "1", CALIBRATE]);
+    camera.feed(2000, () => pose());
+    expect(spoken.some((line) => /\bbegin\b/i.test(line.text))).toBe(false);
+    camera.feed(1100, () => pose());
+    expect(spoken.at(-1).text).toBe(beginLine(EXERCISE));
+    expect(screen.getByText("Now begin")).toBeInTheDocument();
+  });
+
   it.each([
     ["arm_abduction", "left", "Left arm"],
     ["arm_abduction", "right", "Right arm"],
@@ -71,7 +96,10 @@ describe("live camera session", () => {
     vi.useFakeTimers();
     localStorage.setItem("movemint.sound", "on");
     const spoken = [];
-    vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => spoken.push(utterance.text));
+    vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => {
+      spoken.push(utterance.text);
+      utterance.onend();
+    });
     const camera = fakeCamera();
     show(camera, { exercise: getExercise(id), side });
     expect(spoken[0]).toMatch(new RegExp(`^${name}\\.`));
@@ -296,10 +324,12 @@ describe("the full-screen camera view", () => {
 
   it("words on screen can be hidden, but safety words still show", () => {
     vi.useFakeTimers();
+    localStorage.setItem("movemint.sound", "on");
+    vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => utterance.onend());
     localStorage.setItem("movemint.display", JSON.stringify({ captions: false }));
     const camera = fakeCamera();
     show(camera);
-    expect(screen.queryByText("Stand tall in front of your chair")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Stand tall in front of your chair/)).not.toBeInTheDocument();
     countIn();
     camera.feed(3100, () => pose());
     expect(screen.queryByText("Now begin")).not.toBeInTheDocument();
@@ -312,7 +342,7 @@ describe("the full-screen camera view", () => {
     localStorage.setItem("movemint.display", JSON.stringify({ captions: false }));
     localStorage.setItem("movemint.sound", "off");
     show(fakeCamera());
-    expect(screen.getByText("Stand tall in front of your chair")).toBeInTheDocument();
+    expect(screen.getByText(/Stand tall in front of your chair/)).toBeInTheDocument();
   });
 
   it("Help keeps its popup open over the paused exercise, with sound and tapping inside", () => {

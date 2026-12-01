@@ -29,9 +29,10 @@ export function repCue(count, total) {
 }
 
 // Camera sessions
-export const getReadyText = (exercise) => `Get ready. ${cameraSetup(exercise).getReady}. ${COUNT_IN_S}`;
-export const CALIBRATE = "Stand still for a moment";
-export const BEGIN = "Good. Now begin. To stop, raise both hands above your head.";
+export const getReadyText = (exercise) =>
+  `Get ready. ${cameraSetup(exercise).getReady}. First, we'll check your position. Stay standing still while we check.`;
+export const CALIBRATE = "Stand still. Checking your position.";
+export const BEGIN = "You're ready. Now begin your exercise. To stop, raise both hands above your head.";
 const movementSideName = (exercise, side) =>
   side && ["arm_abduction", "shoulder_abduction", "side_leg_raise"].includes(exercise.id)
     ? `${side === "left" ? "Left" : "Right"} ${exercise.id === "side_leg_raise" ? "leg" : "arm"}`
@@ -60,7 +61,7 @@ export function sessionLines(exercise, target, { sides = [null], live = false } 
   if (live) {
     lines.push(CALIBRATE, LOST, FOUND);
     for (const side of sides) lines.push(getReadyLine(exercise, side), beginLine(exercise, side));
-    for (let n = 1; n < COUNT_IN_S; n += 1) lines.push(String(n));
+    for (let n = 1; n <= COUNT_IN_S; n += 1) lines.push(String(n));
     for (let reps = 1; reps <= total; reps += 1) lines.push(liveRepLine(reps, total));
   }
   lines.push(...sides.map((side) => instructionsLine(exercise, side)), CARRY_ON, PAUSED);

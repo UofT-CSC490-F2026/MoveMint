@@ -94,11 +94,11 @@ export default function LiveSession({
   useEffect(() => stopSpeaking, []);
 
   // urgent: counts and "can't see you" are said on time, in the browser's voice if the clip isn't here yet.
-  const say = useCallback((text, { always = false, urgent = false } = {}) => {
+  const say = useCallback((text, { always = false, urgent = false, onEnd } = {}) => {
     const now = performance.now();
     if (!always && text === lastSpoken.current.text && now - lastSpoken.current.at < REPEAT_SPOKEN_MS) return;
     lastSpoken.current = { text, at: now };
-    speak(text, { urgent });
+    speak(text, { urgent, onEnd });
   }, []);
 
   // Show a message for at least HOLD_MESSAGE_MS; "can't see you" and the count replace it at once.
@@ -200,28 +200,38 @@ export default function LiveSession({
     [camera, exercise, onFinish, total],
   );
 
+  // Finish the setup instructions before counting, so the first number cannot cut them off.
   // Count-in: 5, 4, 3, 2, 1, shown and spoken; Pause holds it, Carry on starts it again.
   useEffect(() => {
     if (stage !== "countin" || paused || confirming) return undefined;
     setCount(COUNT_IN_S);
-    say(getReadyLine(exercise, side), { always: true, urgent: true });
+    let cancelled = false;
+    let timer;
     let left = COUNT_IN_S;
-    const timer = setInterval(() => {
-      left -= 1;
-      if (left > 0) {
-        setCount(left);
-        say(String(left), { always: true, urgent: true });
-        return;
-      }
+    const startCount = () => {
+      if (cancelled) return;
+      say(String(left), { always: true, urgent: true });
+      timer = setInterval(() => {
+        left -= 1;
+        if (left > 0) {
+          setCount(left);
+          say(String(left), { always: true, urgent: true });
+          return;
+        }
+        clearInterval(timer);
+        sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, side, requireAssessment });
+        const first = sessionRef.current.startCalibration();
+        setView(first);
+        show(first.message, first.tone, true);
+        say(CALIBRATE, { always: true, urgent: true });
+        setStage("live");
+      }, 1000);
+    };
+    say(getReadyLine(exercise, side), { always: true, urgent: true, onEnd: startCount });
+    return () => {
+      cancelled = true;
       clearInterval(timer);
-      sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, side, requireAssessment });
-      const first = sessionRef.current.startCalibration();
-      setView(first);
-      show(first.message, first.tone, true);
-      say(CALIBRATE, { always: true });
-      setStage("live");
-    }, 1000);
-    return () => clearInterval(timer);
+    };
   }, [stage, paused, confirming, exercise, total, side, requireAssessment, say, show]);
 
   // Every pose result goes to the session; the screen updates only when what it shows changes.
@@ -420,7 +430,9 @@ export default function LiveSession({
       >
         <Corner at="top-left" card={false} className="flex flex-col items-start gap-3">
           {stage === "countin"
-            ? captions && <Caption tone="none">{cameraSetup(exercise).getReady}</Caption>
+            ? captions && (
+                <Caption tone="none">{cameraSetup(exercise).getReady}. Stay standing still while we check.</Caption>
+              )
             : (captions || safety) && (
                 <Caption tone={shown.tone} live={view.lost ? "assertive" : "polite"}>
                   {captionText(shown.message, total)}
