@@ -48,6 +48,15 @@ mock_provider "aws" {
   mock_resource "aws_kms_key" {
     defaults = { arn = "arn:aws:kms:us-east-2:123456789012:key/00000000-0000-0000-0000-000000000000" }
   }
+  mock_resource "aws_instance" {
+    defaults = { arn = "arn:aws:ec2:us-east-2:123456789012:instance/i-0123456789abcdef0", private_dns = "ip-10-41-0-10.us-east-2.compute.internal" }
+  }
+  mock_resource "aws_cloudfront_vpc_origin" {
+    defaults = { id = "vo_0123456789abcdef" }
+  }
+  mock_data "aws_security_group" {
+    defaults = { id = "sg-0cf0000000000000a" }
+  }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012" }
   }
@@ -106,6 +115,18 @@ run "only_cloudfront_reaches_the_api" {
   assert {
     condition     = aws_vpc_security_group_ingress_rule.api_from_cloudfront.from_port == 8000 && aws_vpc_security_group_ingress_rule.api_from_cloudfront.prefix_list_id != null
     error_message = "The API port must admit only CloudFront's prefix list."
+  }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.api_from_vpc_origin.referenced_security_group_id == "sg-0cf0000000000000a" && aws_vpc_security_group_ingress_rule.api_from_vpc_origin.from_port == 8000
+    error_message = "The API port must admit CloudFront's VPC-origin group."
+  }
+  assert {
+    condition     = alltrue([for o in aws_cloudfront_distribution.app.origin : length(o.vpc_origin_config) == 1 && length(o.custom_origin_config) == 0 if o.origin_id == "api"])
+    error_message = "CloudFront must reach the API through the VPC origin, not the public address."
+  }
+  assert {
+    condition     = aws_cloudfront_vpc_origin.api.vpc_origin_endpoint_config[0].arn == aws_instance.api.arn && aws_cloudfront_vpc_origin.api.vpc_origin_endpoint_config[0].http_port == 8000
+    error_message = "The VPC origin must point at the API host's port."
   }
   assert {
     condition     = aws_vpc_security_group_ingress_rule.database_from_api.referenced_security_group_id == aws_security_group.api.id

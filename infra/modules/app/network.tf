@@ -59,6 +59,25 @@ resource "aws_security_group" "api" {
   vpc_id      = var.vpc_id
 }
 
+# The security group CloudFront makes for its VPC-origin ENIs in this VPC, once the VPC origin exists.
+data "aws_security_group" "cloudfront_vpc_origins" {
+  vpc_id = var.vpc_id
+  filter {
+    name   = "group-name"
+    values = ["CloudFront-VPCOrigins-Service-SG"]
+  }
+  depends_on = [aws_cloudfront_vpc_origin.api]
+}
+
+resource "aws_vpc_security_group_ingress_rule" "api_from_vpc_origin" {
+  security_group_id            = aws_security_group.api.id
+  referenced_security_group_id = data.aws_security_group.cloudfront_vpc_origins.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8000
+  to_port                      = 8000
+}
+
+# The public path from CloudFront's edge addresses, kept so /api works while the distribution switches over.
 resource "aws_vpc_security_group_ingress_rule" "api_from_cloudfront" {
   security_group_id = aws_security_group.api.id
   prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront.id
