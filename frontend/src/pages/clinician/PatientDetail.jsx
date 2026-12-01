@@ -43,8 +43,21 @@ export default function PatientDetail() {
   }
   if (state.status !== "ready") return <LoadState status={state.status} what="this patient" onRetry={state.reload} />;
 
-  const { patient, reasons, unacknowledgedUnwell, emergencyContact, plan, progress, recentResults, unwellReports, notes = [],
-    planHistory = [], baselines = [], myAccess = "full", mainClinician = null } = state.data;
+  const {
+    patient,
+    reasons,
+    unacknowledgedUnwell,
+    emergencyContact,
+    plan,
+    progress,
+    recentResults,
+    unwellReports,
+    notes = [],
+    planHistory = [],
+    baselines = [],
+    myAccess = "full",
+    mainClinician = null,
+  } = state.data;
   // What the viewer may do (the server checks it too): full, view (read and add notes), or a head of the
   // clinic not on the care team (read only, until they join it).
   const can = { edit: myAccess === "full", note: myAccess !== "head", hand: mainClinician?.id === auth.user.id };
@@ -72,15 +85,26 @@ export default function PatientDetail() {
     setData((data) => {
       const reports = data.unwellReports.map((r) => (r.id === report.id ? report : r));
       const otherReasons = data.reasons.filter((r) => !["unwell", "possible_fall"].includes(r));
-      const reason = reports.some((r) => !r.acknowledgedAt && r.details?.kind === "suspected_fall") ? "possible_fall" : "unwell";
-      return { ...data, unwellReports: reports, unacknowledgedUnwell: left,
-        reasons: left ? [reason, ...otherReasons] : otherReasons };
+      const reason = reports.some((r) => !r.acknowledgedAt && r.details?.kind === "suspected_fall")
+        ? "possible_fall"
+        : "unwell";
+      return {
+        ...data,
+        unwellReports: reports,
+        unacknowledgedUnwell: left,
+        reasons: left ? [reason, ...otherReasons] : otherReasons,
+      };
     });
   // Introducing an exercise in clinic is something to do now when it blocks today's plan; otherwise it is a record.
   const baselineNeeded = baselines.some((b) => b.status === "needed");
   const baselineSection = baselines.length > 0 && (
-    <Baselines patientId={patient.id} firstName={patient.firstName} baselines={baselines} onApproved={introduced}
-      canEdit={can.edit} />
+    <Baselines
+      patientId={patient.id}
+      firstName={patient.firstName}
+      baselines={baselines}
+      onApproved={introduced}
+      canEdit={can.edit}
+    />
   );
 
   // Laid out for triage: who they are and how to reach them, what needs acting on, the numbers at a glance,
@@ -94,7 +118,9 @@ export default function PatientDetail() {
         <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4 border-b border-ink/15 pb-5">
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <PageTitle audience="clinician" className="leading-tight">{patient.firstName}</PageTitle>
+              <PageTitle audience="clinician" className="leading-tight">
+                {patient.firstName}
+              </PageTitle>
               <Flags reasons={reasons} unacknowledged={unacknowledgedUnwell} />
             </div>
             <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-soft">
@@ -122,7 +148,12 @@ export default function PatientDetail() {
       </div>
 
       {unwellReports.length > 0 && (
-        <UnwellReports patientId={patient.id} reports={unwellReports} onAcknowledged={acknowledged} canAcknowledge={can.edit} />
+        <UnwellReports
+          patientId={patient.id}
+          reports={unwellReports}
+          onAcknowledged={acknowledged}
+          canAcknowledge={can.edit}
+        />
       )}
 
       {baselineNeeded && <Card>{baselineSection}</Card>}
@@ -153,8 +184,11 @@ export default function PatientDetail() {
             {recentResults.length === 0 ? (
               <p className="text-ink-soft">Nothing saved yet.</p>
             ) : (
-              <div tabIndex={0} aria-label="Recent exercises, scrollable"
-                className={`-mx-5 max-h-[28rem] min-h-0 flex-1 overflow-auto px-5 xl:max-h-none ${SCROLL_FOCUS}`}>
+              <div
+                tabIndex={0}
+                aria-label="Recent exercises, scrollable"
+                className={`-mx-5 max-h-[28rem] min-h-0 flex-1 overflow-auto px-5 xl:max-h-none ${SCROLL_FOCUS}`}
+              >
                 <table className="w-full min-w-[40rem] border-collapse text-left">
                   <thead className="sticky top-0 z-10 bg-white">
                     <tr className={HEAD_ROW}>
@@ -177,10 +211,12 @@ export default function PatientDetail() {
               </div>
             )}
           </Panel>
-
         </div>
 
-        <aside aria-label="Plan and notes" className="flex min-w-0 flex-col gap-6 xl:row-span-2 xl:grid xl:grid-rows-subgrid">
+        <aside
+          aria-label="Plan and notes"
+          className="flex min-w-0 flex-col gap-6 xl:row-span-2 xl:grid xl:grid-rows-subgrid"
+        >
           <Panel
             id="plan-heading"
             title={`Plan for today (${formatDay(plan.today)})`}
@@ -193,7 +229,9 @@ export default function PatientDetail() {
                   Change plan
                 </Link>
               ) : (
-                <SmallButton variant="primary" disabled>Change plan</SmallButton>
+                <SmallButton variant="primary" disabled>
+                  Change plan
+                </SmallButton>
               )
             }
           >
@@ -207,7 +245,13 @@ export default function PatientDetail() {
             <PlanHistory changes={planHistory} />
           </Panel>
 
-          <Notes patientId={patient.id} firstName={patient.firstName} notes={notes} onAdded={noteAdded} canAdd={can.note} />
+          <Notes
+            patientId={patient.id}
+            firstName={patient.firstName}
+            notes={notes}
+            onAdded={noteAdded}
+            canAdd={can.note}
+          />
         </aside>
       </div>
 
@@ -218,7 +262,9 @@ export default function PatientDetail() {
 
       <Card as="details" className="group p-0">
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 py-3 text-lg font-bold [&::-webkit-details-marker]:hidden">
-          <span aria-hidden="true" className="inline-block text-ink-soft transition-transform group-open:rotate-90">▸</span>
+          <span aria-hidden="true" className="inline-block text-ink-soft transition-transform group-open:rotate-90">
+            ▸
+          </span>
           Records: first session in clinic, programme and access history
         </summary>
         <div className="flex flex-col gap-8 border-t border-ink/15 p-5">
@@ -245,7 +291,10 @@ export default function PatientDetail() {
 /** Who to call, at the top of the page (most needed when an unwell report is open). */
 function EmergencyContact({ contact }) {
   return (
-    <section aria-labelledby="contact-heading" className="flex flex-col gap-0.5 rounded-lg border border-ink/15 bg-white/70 px-4 py-3">
+    <section
+      aria-labelledby="contact-heading"
+      className="flex flex-col gap-0.5 rounded-lg border border-ink/15 bg-white/70 px-4 py-3"
+    >
       <h2 id="contact-heading" className="text-sm font-bold text-ink-soft">
         Emergency contact
       </h2>
@@ -253,7 +302,10 @@ function EmergencyContact({ contact }) {
         <p>
           {contact.name}
           {contact.relationship && ` (${contact.relationship})`} ·{" "}
-          <a href={`tel:${contact.phone.replace(/[^\d+]/g, "")}`} className="tabular whitespace-nowrap font-bold text-mint">
+          <a
+            href={`tel:${contact.phone.replace(/[^\d+]/g, "")}`}
+            className="tabular whitespace-nowrap font-bold text-mint"
+          >
             {contact.phone}
           </a>
           {contact.email && (
@@ -280,20 +332,43 @@ function AtAGlance({ progress, recentResults }) {
   const week = progress.days.slice(-7);
   const planned = week.reduce((sum, d) => sum + d.planned, 0);
   const done = week.reduce((sum, d) => sum + d.done, 0);
-  const felt = recentResults.slice(0, 5).map((r) => r.feeling).filter(Boolean);
+  const felt = recentResults
+    .slice(0, 5)
+    .map((r) => r.feeling)
+    .filter(Boolean);
   const count = (f) => felt.filter((x) => x === f).length;
   const tiles = [
-    ["This week", planned ? `${done} of ${planned}` : "Nothing planned", planned ? `${percent(done / planned)} done, last 7 days` : "last 7 days"],
-    [`Last ${DAYS} days`, percent(progress.totals.adherence), `${progress.totals.done} of ${progress.totals.planned} done`],
-    ["Last exercise", ago(progress.lastActivityAt), progress.lastActivityAt ? formatDateTime(progress.lastActivityAt) : "Nothing saved yet"],
-    ["How it felt", felt.length ? `${count("hard")} hard` : "—",
-      felt.length ? `of the last ${felt.length}: ${count("easy")} easy, ${count("just_right")} just right` : "No answers yet"],
+    [
+      "This week",
+      planned ? `${done} of ${planned}` : "Nothing planned",
+      planned ? `${percent(done / planned)} done, last 7 days` : "last 7 days",
+    ],
+    [
+      `Last ${DAYS} days`,
+      percent(progress.totals.adherence),
+      `${progress.totals.done} of ${progress.totals.planned} done`,
+    ],
+    [
+      "Last exercise",
+      ago(progress.lastActivityAt),
+      progress.lastActivityAt ? formatDateTime(progress.lastActivityAt) : "Nothing saved yet",
+    ],
+    [
+      "How it felt",
+      felt.length ? `${count("hard")} hard` : "—",
+      felt.length
+        ? `of the last ${felt.length}: ${count("easy")} easy, ${count("just_right")} just right`
+        : "No answers yet",
+    ],
   ];
   return (
     <section aria-label="At a glance">
       <dl className="grid overflow-hidden rounded-xl border border-ink/15 bg-white/70 sm:grid-cols-2 xl:grid-cols-4">
         {tiles.map(([label, value, detail]) => (
-          <div key={label} className="flex flex-col gap-0.5 border-ink/15 px-5 py-4 [&:not(:first-child)]:border-t sm:[&:nth-child(2)]:border-t-0 sm:[&:nth-child(even)]:border-l xl:[&:not(:first-child)]:border-t-0 xl:[&:not(:first-child)]:border-l">
+          <div
+            key={label}
+            className="flex flex-col gap-0.5 border-ink/15 px-5 py-4 [&:not(:first-child)]:border-t sm:[&:nth-child(2)]:border-t-0 sm:[&:nth-child(even)]:border-l xl:[&:not(:first-child)]:border-t-0 xl:[&:not(:first-child)]:border-l"
+          >
             <dt className="text-sm font-bold text-ink-soft">{label}</dt>
             <dd className="tabular text-2xl font-bold leading-tight">{value}</dd>
             <dd className="text-sm text-ink-soft">{detail}</dd>

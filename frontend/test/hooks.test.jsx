@@ -25,10 +25,17 @@ describe("useLoad", () => {
   it("never shows the earlier patient when the answers arrive out of order", async () => {
     const answers = { a: deferred(), b: deferred() };
     const signals = {};
-    const { result, rerender } = renderHook(({ id }) => useLoad((signal) => {
-      signals[id] = signal;
-      return answers[id].promise;
-    }, [id]), { initialProps: { id: "a" } });
+    const { result, rerender } = renderHook(
+      ({ id }) =>
+        useLoad(
+          (signal) => {
+            signals[id] = signal;
+            return answers[id].promise;
+          },
+          [id],
+        ),
+      { initialProps: { id: "a" } },
+    );
 
     rerender({ id: "b" }); // switched patients before a's answer came back
     expect(signals.a.aborted).toBe(true);
@@ -38,7 +45,10 @@ describe("useLoad", () => {
   });
 
   it("reports the error, and reload tries again", async () => {
-    const load = vi.fn().mockRejectedValueOnce(Object.assign(new Error("gone"), { status: 404 })).mockResolvedValue([1]);
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error("gone"), { status: 404 }))
+      .mockResolvedValue([1]);
     const { result } = renderHook(() => useLoad(load, []));
     await waitFor(() => expect(result.current.status).toBe("error"));
     expect(result.current.error.status).toBe(404);
@@ -82,9 +92,11 @@ describe("useAction", () => {
   });
 
   it("keeps the error instead of throwing, and reset clears it", async () => {
-    const { result } = renderHook(() => useAction(async () => {
-      throw new Error("That didn't work");
-    }));
+    const { result } = renderHook(() =>
+      useAction(async () => {
+        throw new Error("That didn't work");
+      }),
+    );
     let outcome;
     await act(async () => {
       outcome = await result.current.run();

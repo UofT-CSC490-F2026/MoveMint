@@ -10,16 +10,16 @@ import { BackButton } from "@/components/session/BackButton.jsx";
 
 const SEEN_HOLD_MS = 1500;
 
- // the body must be in place and still this long before we confirm
+// the body must be in place and still this long before we confirm
 const SETTLE_MS = 800;
 
- // a new instruction must hold this long before it replaces the one on screen
+// a new instruction must hold this long before it replaces the one on screen
 const REPEAT_MS = 8000;
 
- // repeat an unchanged instruction aloud this often (the patient is across the room)
+// repeat an unchanged instruction aloud this often (the patient is across the room)
 const START_IN_S = 3;
 
- // after "I can see you", count 3, 2, 1 on screen, then move on to the count-in
+// after "I can see you", count 3, 2, 1 on screen, then move on to the count-in
 const LIGHT_CHECK_MS = 1000;
 
 const INITIAL = { ok: false, code: "start", message: "Step back and stand in the outline" };
@@ -160,10 +160,18 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
 
         <Corner at="bottom-right" className="flex flex-col items-start gap-1">
           <CameraOn />
-          <button type="button" onClick={stop} className="min-h-12 text-body font-bold text-ink underline underline-offset-4">
+          <button
+            type="button"
+            onClick={stop}
+            className="min-h-12 text-body font-bold text-ink underline underline-offset-4"
+          >
             Turn camera off
           </button>
-          <button type="button" onClick={onManual} className="min-h-12 text-body font-bold text-ink underline underline-offset-4">
+          <button
+            type="button"
+            onClick={onManual}
+            className="min-h-12 text-body font-bold text-ink underline underline-offset-4"
+          >
             {leaveLabel ?? "Use tap-to-count instead"}
           </button>
         </Corner>
@@ -194,7 +202,11 @@ function DistanceMeter({ code }) {
             className={[
               "flex min-w-[clamp(4.5rem,8vw,7.5rem)] flex-col items-center justify-center rounded-marker border-4 px-3 py-2 text-center",
               "text-[clamp(1.25rem,3.6vh,2rem)] font-bold leading-tight",
-              on ? (id === "ok" ? "border-mint bg-mint text-ground" : "border-ink bg-ink text-ground") : "border-ink-soft border-dashed text-ink-soft",
+              on
+                ? id === "ok"
+                  ? "border-mint bg-mint text-ground"
+                  : "border-ink bg-ink text-ground"
+                : "border-ink-soft border-dashed text-ink-soft",
             ].join(" ")}
           >
             {label}

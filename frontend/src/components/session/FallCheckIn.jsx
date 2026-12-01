@@ -18,9 +18,13 @@ export const FALL_HOLD_OFF_MS = 8000;
 // answer comes when the question ends. The rest is on screen and in the reprompts.
 const FIRST_PROMPT = "You may have fallen. Are you okay? Say I'm okay, or say help.";
 // The last one says what happens next; the others only the question.
-const alsoContact = (notifyContact, contactBy) => notifyContact ? ` and ${contactBy === "text" ? "text" : "email"} your emergency contact` : "";
-const reprompt = (seconds, notifyContact, contactBy) => `Are you okay? Say I'm okay, or say help.` + (seconds > 35 ? "" :
-  ` If you do not answer, we will try to tell your care team${alsoContact(notifyContact, contactBy)}.`);
+const alsoContact = (notifyContact, contactBy) =>
+  notifyContact ? ` and ${contactBy === "text" ? "text" : "email"} your emergency contact` : "";
+const reprompt = (seconds, notifyContact, contactBy) =>
+  `Are you okay? Say I'm okay, or say help.` +
+  (seconds > 35
+    ? ""
+    : ` If you do not answer, we will try to tell your care team${alsoContact(notifyContact, contactBy)}.`);
 
 // Absolute deadline: delayed timer callbacks must not extend the response window.
 // Spoken even with sound turned off (force): this is a safety question, not coaching.
@@ -50,7 +54,9 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
     let nextPrompt = Date.now() + FALL_REPROMPT_MS;
     const listen = listenForAnswer({
       onState: setVoice,
-      onHeard: () => { nextPrompt = Math.max(nextPrompt, Date.now() + FALL_HOLD_OFF_MS); },
+      onHeard: () => {
+        nextPrompt = Math.max(nextPrompt, Date.now() + FALL_HOLD_OFF_MS);
+      },
       log: fallDebugEnabled() ? console.log : null,
       onAnswer: (answer) => {
         setHeard(answer);
@@ -90,7 +96,10 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
   const careTeam = `we will try to tell your care team${alsoContact(notifyContact, contactBy)}`;
 
   return (
-    <section aria-labelledby="fall-heading" className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-8 py-4">
+    <section
+      aria-labelledby="fall-heading"
+      className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-8 py-4"
+    >
       <header className="flex items-start gap-5">
         <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-vermilion text-white md:size-20">
           <AlertIcon className="size-10 md:size-12" />
@@ -99,7 +108,9 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
           <PageTitle id="fall-heading" ref={heading} tabIndex={-1} className="md:text-signage">
             Are you okay?
           </PageTitle>
-          <p className="mt-3 text-lead [text-wrap:pretty]">Your exercise has stopped. It looks like you may have fallen.</p>
+          <p className="mt-3 text-lead [text-wrap:pretty]">
+            Your exercise has stopped. It looks like you may have fallen.
+          </p>
         </div>
       </header>
 
@@ -109,9 +120,13 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
             <CheckIcon className="size-12 shrink-0" />
             I'm okay — stop this exercise
           </Button>
-          <Button size="hero" variant="secondary" onClick={() => respond("requested_help")} className="w-full justify-start text-left">
-            <RaiseHandIcon className="size-12 shrink-0" />
-            I need help
+          <Button
+            size="hero"
+            variant="secondary"
+            onClick={() => respond("requested_help")}
+            className="w-full justify-start text-left"
+          >
+            <RaiseHandIcon className="size-12 shrink-0" />I need help
           </Button>
         </div>
 
@@ -121,8 +136,10 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
             <span className="text-lead font-bold">seconds to answer</span>
           </p>
           <div aria-hidden="true" className="h-4 overflow-hidden rounded-full bg-ground">
-            <div className="h-full rounded-full bg-mint motion-safe:transition-[width] motion-safe:duration-300"
-              style={{ width: `${(seconds / total) * 100}%` }} />
+            <div
+              className="h-full rounded-full bg-mint motion-safe:transition-[width] motion-safe:duration-300"
+              style={{ width: `${(seconds / total) * 100}%` }}
+            />
           </div>
           <p className="text-body [text-wrap:pretty]">If you do not answer, {careTeam}.</p>
         </div>
@@ -132,11 +149,21 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
         <SpeakerIcon className="size-10 shrink-0 text-mint" />
         <div>
           {voice === "listening" ? (
-            <p role="status" className="text-lead font-bold">Listening. Say “I’m okay” or “help”.</p>
+            <p role="status" className="text-lead font-bold">
+              Listening. Say “I’m okay” or “help”.
+            </p>
           ) : (
-            <p className="text-lead">{voice === "unavailable" ? "Press a button to answer." : "You can say “I’m okay” or “help”, or press a button."}</p>
+            <p className="text-lead">
+              {voice === "unavailable"
+                ? "Press a button to answer."
+                : "You can say “I’m okay” or “help”, or press a button."}
+            </p>
           )}
-          {heard && <p role="status" className="text-lead">Heard: {heard === "okay" ? "I’m okay" : "help"}</p>}
+          {heard && (
+            <p role="status" className="text-lead">
+              Heard: {heard === "okay" ? "I’m okay" : "help"}
+            </p>
+          )}
         </div>
       </div>
 

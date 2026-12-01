@@ -59,12 +59,25 @@ describe("programme", () => {
   it("a paused patient's Today says why and offers nothing to start", async () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
-    vi.stubGlobal("fetch", vi.fn(async (url) => {
-      const body = url === "/api/me" ? { id: "u1", role: "patient", first_name: "Ada", display: { textSize: null, contrast: null } }
-        : { date: "2026-11-25", timezone: "America/Toronto", patient: { firstName: "Ada" }, plan: [],
-          programme: { status: "paused", message: "Your programme is paused. Your care team will let you know when to start again." } };
-      return new Response(JSON.stringify(body), { status: 200 });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        const body =
+          url === "/api/me"
+            ? { id: "u1", role: "patient", first_name: "Ada", display: { textSize: null, contrast: null } }
+            : {
+                date: "2026-11-25",
+                timezone: "America/Toronto",
+                patient: { firstName: "Ada" },
+                plan: [],
+                programme: {
+                  status: "paused",
+                  message: "Your programme is paused. Your care team will let you know when to start again.",
+                },
+              };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
     await show("/");
     expect(await screen.findByRole("heading", { name: "Your programme is paused" }, T)).toBeInTheDocument();
     expect(screen.getByText(/Your care team will let you know when to start again/)).toBeInTheDocument();

@@ -9,7 +9,6 @@ import react from "@vitejs/plugin-react";
 // sign-up) don't depend on whose laptop it is. Set before the test workers start, which inherit it.
 process.env.TZ = "America/Toronto";
 
-
 // The installed @mediapipe/tasks-vision version, for config.js (each upload says which version made it).
 process.env.VITE_TASKS_VISION_VERSION = JSON.parse(
   readFileSync(fileURLToPath(new URL("./node_modules/@mediapipe/tasks-vision/package.json", import.meta.url)), "utf8"),
@@ -30,9 +29,17 @@ export default defineConfig({
     // quietly lose its tests: fall detection, how the emergency contact is reached, and rep counting.
     coverage: {
       provider: "v8",
-      include: ["src/lib/pose/fallDetection.js", "src/lib/contactChannel.js", "src/lib/pose/counters/shared/abductionCounter.js", "src/lib/pose/counters/*.js"],
+      include: [
+        "src/lib/pose/fallDetection.js",
+        "src/lib/contactChannel.js",
+        "src/lib/pose/counters/shared/abductionCounter.js",
+        "src/lib/pose/counters/*.js",
+      ],
       thresholds: {
-        statements: 95, branches: 90, functions: 100, lines: 95,
+        statements: 95,
+        branches: 90,
+        functions: 100,
+        lines: 95,
         // Per file too, so a drop in one isn't hidden by the others.
         "src/lib/pose/fallDetection.js": { statements: 95, branches: 90, functions: 100, lines: 95 },
         "src/lib/contactChannel.js": { statements: 100, branches: 100, functions: 100, lines: 100 },

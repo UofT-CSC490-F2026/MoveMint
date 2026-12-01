@@ -22,9 +22,19 @@ export function mockTeam() {
       { id: SAM_ID, firstName: "Sam", role: "clinician", joinedAt: daysAgo(90) },
     ],
     invites: [
-      { id: "00000000-0000-4000-8000-0000000000e1", firstName: "Jordan", role: "clinician", status: "open",
-        email: "jordan@example.com", invitedBy: { id: LEE_ID, firstName: "Lee" }, createdAt: daysAgo(2),
-        expiresAt: daysAhead(5), sentAt: daysAgo(2), sends: 1, delivery: "sent" },
+      {
+        id: "00000000-0000-4000-8000-0000000000e1",
+        firstName: "Jordan",
+        role: "clinician",
+        status: "open",
+        email: "jordan@example.com",
+        invitedBy: { id: LEE_ID, firstName: "Lee" },
+        createdAt: daysAgo(2),
+        expiresAt: daysAhead(5),
+        sentAt: daysAgo(2),
+        sends: 1,
+        delivery: "sent",
+      },
     ],
   };
 }

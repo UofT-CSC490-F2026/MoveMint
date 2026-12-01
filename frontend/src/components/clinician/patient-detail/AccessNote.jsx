@@ -16,14 +16,19 @@ export function AccessNote({ access, patient, onJoined }) {
     onJoined();
   }
   return (
-    <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink/25 bg-ground-deep px-4 py-3">
+    <div
+      role="note"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink/25 bg-ground-deep px-4 py-3"
+    >
       <p>
         {access === "view"
           ? `You have view-only access to ${patient.firstName}: you can read their record and add notes. A head of the clinic can give you full access.`
           : `You can see ${patient.firstName} as a head of the clinic. To change anything, add yourself to their care team first.`}
       </p>
       {access === "head" && (
-        <SmallButton variant="primary" onClick={join} disabled={busy}>{busy ? "Adding…" : "Add me to the care team"}</SmallButton>
+        <SmallButton variant="primary" onClick={join} disabled={busy}>
+          {busy ? "Adding…" : "Add me to the care team"}
+        </SmallButton>
       )}
       {error && <ErrorText className="w-full">{error}</ErrorText>}
     </div>

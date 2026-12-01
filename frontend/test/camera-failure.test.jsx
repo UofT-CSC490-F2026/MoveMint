@@ -25,9 +25,15 @@ describe("camera tracking failures", () => {
 
   it("stops a broken graph after its first frame and recreates it on retry", async () => {
     const track = cameraStream();
-    const failed = { detectForVideo: vi.fn(() => { throw new TypeError("activeTexture"); }), close: vi.fn() };
+    const failed = {
+      detectForVideo: vi.fn(() => {
+        throw new TypeError("activeTexture");
+      }),
+      close: vi.fn(),
+    };
     const replacement = { detectForVideo: vi.fn(), close: vi.fn() };
-    createLandmarker.mockResolvedValueOnce({ landmarker: failed, delegate: "GPU" })
+    createLandmarker
+      .mockResolvedValueOnce({ landmarker: failed, delegate: "GPU" })
       .mockResolvedValueOnce({ landmarker: replacement, delegate: "CPU" });
     const { result } = renderHook(useCamera);
     await act(async () => result.current.start());

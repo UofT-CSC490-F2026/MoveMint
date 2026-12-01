@@ -4,7 +4,18 @@
 import { ApiError, reportSignedOut } from "@/api/core.js";
 import { MOCK_CODES, MOCK_INVITES } from "@/mocks/accounts.js";
 import { loadMockAccounts, saveMockAccounts, subFromMockToken } from "@/mocks/accountStore.js";
-import { BASELINE_REPS, BIRTH_YEARS, CAMERA_EXERCISES, MOCK_ALL_DONE_TODAY, MOCK_CODES_FOR_CLINICIAN, MOCK_PATIENTS, MOCK_REMINDERS, mockExerciseTrends, mockPatientDetail, mockStartingBaselines } from "@/mocks/clinician.js";
+import {
+  BASELINE_REPS,
+  BIRTH_YEARS,
+  CAMERA_EXERCISES,
+  MOCK_ALL_DONE_TODAY,
+  MOCK_CODES_FOR_CLINICIAN,
+  MOCK_PATIENTS,
+  MOCK_REMINDERS,
+  mockExerciseTrends,
+  mockPatientDetail,
+  mockStartingBaselines,
+} from "@/mocks/clinician.js";
 import { LEE_ID, MOCK_CLINIC, mockTeam } from "@/mocks/clinic.js";
 import { mockProgress } from "@/mocks/progress.js";
 import { MOCK_UNWELL_ANSWER, TODAY_STATES } from "@/mocks/today.js";
@@ -77,7 +88,8 @@ const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 /** Indexes (in the stored plan) of the items scheduled today: no days chosen, or today among them. */
 function scheduledToday(plan) {
   const today = WEEKDAYS[(new Date().getDay() + 6) % 7];
-  return plan.map((item, index) => (!item.daysOfWeek?.length || item.daysOfWeek.includes(today) ? index : -1))
+  return plan
+    .map((item, index) => (!item.daysOfWeek?.length || item.daysOfWeek.includes(today) ? index : -1))
     .filter((index) => index >= 0);
 }
 
@@ -126,10 +138,17 @@ export async function reportUnwell(report) {
   const sentAt = new Date().toISOString();
   const alerts = [{ to: "clinician", channel: "email", status: "sent", sentAt, error: null }];
   if (emergencyContact?.notifyWhenUnwell) {
-    alerts.push(emergencyContact.email
-      ? { to: "emergency_contact", channel: "email", status: "sent", sentAt, error: null }
-      : { to: "emergency_contact", channel: "email", status: "skipped", sentAt: null,
-        error: "The emergency contact has no email address." });
+    alerts.push(
+      emergencyContact.email
+        ? { to: "emergency_contact", channel: "email", status: "sent", sentAt, error: null }
+        : {
+            to: "emergency_contact",
+            channel: "email",
+            status: "skipped",
+            sentAt: null,
+            error: "The emergency contact has no email address.",
+          },
+    );
   }
   return { ...structuredClone(MOCK_UNWELL_ANSWER), alertSent: true, alerts, emergencyContact };
 }
@@ -145,7 +164,6 @@ export async function prepareCoaching() {}
 export async function streamCoaching() {}
 
 const timeZoneStore = mockStore("timezone", () => "America/Toronto");
-
 
 export async function getTimeZone() {
   await wait(MOCK_DELAY_MS);
@@ -173,11 +191,19 @@ export async function getEmergencyContact() {
 
 export async function saveEmergencyContact(contact) {
   await wait(MOCK_DELAY_MS);
-  const saved = { name: contact.name.trim(), phone: contact.phone.trim(), relationship: contact.relationship?.trim() || null,
+  const saved = {
+    name: contact.name.trim(),
+    phone: contact.phone.trim(),
+    relationship: contact.relationship?.trim() || null,
     email: contact.email?.trim() || null,
-    notifyWhenUnwell: contact.notifyWhenUnwell ?? readMockContact()?.notifyWhenUnwell ?? false };
+    notifyWhenUnwell: contact.notifyWhenUnwell ?? readMockContact()?.notifyWhenUnwell ?? false,
+  };
   if (saved.notifyWhenUnwell && !saved.email) {
-    throw new ApiError(422, "contact_email_needed", `Add an email address for ${saved.name} so we can tell them, or turn this off.`);
+    throw new ApiError(
+      422,
+      "contact_email_needed",
+      `Add an email address for ${saved.name} so we can tell them, or turn this off.`,
+    );
   }
   writeMockContact(saved);
   return saved;
@@ -239,8 +265,12 @@ function mockInvite(code) {
   if (MOCK_INVITES[key]) return { status: "active", ...MOCK_INVITES[key] };
   const made = readClinic().codes.find((c) => c.code === key && c.invite);
   if (!made) return null;
-  return { status: made.status === "redeemed" ? "used" : made.status, firstName: made.invite.first_name,
-    email: made.invite.email, clinician: "Lee" };
+  return {
+    status: made.status === "redeemed" ? "used" : made.status,
+    firstName: made.invite.first_name,
+    email: made.invite.email,
+    clinician: "Lee",
+  };
 }
 
 /** Mock: the same checks as the backend's redeemable_code, for an invite. */
@@ -250,8 +280,11 @@ function mockCheckInvite(code) {
   if (invite.status === "used") throw new ApiError(400, "code_used", CODE_ERRORS.code_used);
   if (invite.status === "expired") throw new ApiError(400, "code_expired", CODE_ERRORS.code_expired);
   if (invite.email && invite.email !== signedInEmail()) {
-    throw new ApiError(403, "invite_wrong_email",
-      `This invitation was sent to ${maskEmail(invite.email)}. Use that email, or ask your care team for a new one.`);
+    throw new ApiError(
+      403,
+      "invite_wrong_email",
+      `This invitation was sent to ${maskEmail(invite.email)}. Use that email, or ask your care team for a new one.`,
+    );
   }
 }
 
@@ -260,7 +293,11 @@ export async function lookupInvite(code) {
   const invite = mockInvite(code);
   if (invite) {
     const active = invite.status === "active";
-    return { status: invite.status, firstName: active ? invite.firstName : null, clinician: active ? invite.clinician : null };
+    return {
+      status: invite.status,
+      firstName: active ? invite.firstName : null,
+      clinician: active ? invite.clinician : null,
+    };
   }
   const status = { ok: "active", code_used: "used", code_expired: "expired" }[MOCK_CODES[code.toUpperCase()]];
   if (!status) throw new ApiError(404, "invalid_code", CODE_ERRORS.invalid_code);
@@ -270,10 +307,15 @@ export async function lookupInvite(code) {
 export async function redeemReferralCode({ referralCode, birthYear }) {
   const { sub, data } = await mockSignedInProfile();
   if (!mockInvite(referralCode) && MOCK_CODES[referralCode] !== "ok") {
-    throw new ApiError(400, MOCK_CODES[referralCode] ?? "invalid_code", CODE_ERRORS[MOCK_CODES[referralCode] ?? "invalid_code"]);
+    throw new ApiError(
+      400,
+      MOCK_CODES[referralCode] ?? "invalid_code",
+      CODE_ERRORS[MOCK_CODES[referralCode] ?? "invalid_code"],
+    );
   }
   mockCheckInvite(referralCode);
-  if (!birthYear && readMockBirthYear() === null) throw new ApiError(400, "birth_year_needed", "Type the year you were born.");
+  if (!birthYear && readMockBirthYear() === null)
+    throw new ApiError(400, "birth_year_needed", "Type the year you were born.");
   if (birthYear && readMockBirthYear() === null) writeMockBirthYear(birthYear);
   return data.profiles[sub];
 }
@@ -288,8 +330,13 @@ export async function signUpPatient({ referralCode, firstName, birthYear }) {
   }
   const age = new Date().getFullYear() - birthYear;
   if (!(age >= 18 && age <= 120)) {
-    throw new ApiError(400, "invalid_birth_year", age < 18 ? "MoveMint is for adults. Check the year, or ask your care team."
-      : "Check the year you were born. It looks like 1948.");
+    throw new ApiError(
+      400,
+      "invalid_birth_year",
+      age < 18
+        ? "MoveMint is for adults. Check the year, or ask your care team."
+        : "Check the year you were born. It looks like 1948.",
+    );
   }
   const profile = { id: crypto.randomUUID(), role: "patient", first_name: firstName.trim() };
   data.profiles[sub] = profile;
@@ -301,8 +348,15 @@ export async function signUpPatient({ referralCode, firstName, birthYear }) {
 
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-const clinicStore = mockStore("clinic", () => ({ codes: structuredClone(MOCK_CODES_FOR_CLINICIAN), plans: {}, acks: {}, notes: {},
-  history: {}, baselines: {}, baselineSessions: {} }));
+const clinicStore = mockStore("clinic", () => ({
+  codes: structuredClone(MOCK_CODES_FOR_CLINICIAN),
+  plans: {},
+  acks: {},
+  notes: {},
+  history: {},
+  baselines: {},
+  baselineSessions: {},
+}));
 
 const readClinic = () => clinicStore.read();
 
@@ -326,9 +380,18 @@ function mockCurrentBaselines(clinic, patientId) {
 function mockOverview(clinic, detail) {
   const current = mockCurrentBaselines(clinic, detail.patient.id);
   const ids = [...new Set([...detail.plan.current, ...detail.plan.upcoming].map((i) => i.exerciseId))];
-  const all = [...ids, ...Object.keys(current).filter((id) => !ids.includes(id)).sort()];
-  return all.map((exerciseId) => ({ exerciseId, camera: CAMERA_EXERCISES.includes(exerciseId),
-    status: current[exerciseId] ? "approved" : "needed", baseline: current[exerciseId] ?? null }));
+  const all = [
+    ...ids,
+    ...Object.keys(current)
+      .filter((id) => !ids.includes(id))
+      .sort(),
+  ];
+  return all.map((exerciseId) => ({
+    exerciseId,
+    camera: CAMERA_EXERCISES.includes(exerciseId),
+    status: current[exerciseId] ? "approved" : "needed",
+    baseline: current[exerciseId] ?? null,
+  }));
 }
 
 /** Same as the backend: "needs_baseline" right after "unwell" when today's plan has an exercise not introduced. */
@@ -361,13 +424,22 @@ export async function listPatients() {
       const status = clinic.statuses?.[p.id]?.status ?? "active";
       const previous = MOCK_LAST_WEEK[p.firstName] ?? null;
       const birthYear = clinic.birthYears?.[p.id] ?? BIRTH_YEARS[p.firstName] ?? null;
-      return { ...p, birthYear, age: birthYear ? new Date().getFullYear() - birthYear : null,
-        unacknowledgedUnwell: detail.unacknowledgedUnwell, status,
+      return {
+        ...p,
+        birthYear,
+        age: birthYear ? new Date().getFullYear() - birthYear : null,
+        unacknowledgedUnwell: detail.unacknowledgedUnwell,
+        status,
         reasons: status === "active" ? detail.reasons : detail.unacknowledgedUnwell ? ["unwell"] : [],
         exercisesNeedingBaseline: detail.exercisesNeedingBaseline,
-        previous7Days: previous === null ? { planned: 0, done: 0, adherence: null } : { planned: 21, done: Math.round(previous * 21), adherence: previous },
+        previous7Days:
+          previous === null
+            ? { planned: 0, done: 0, adherence: null }
+            : { planned: 21, done: Math.round(previous * 21), adherence: previous },
         trend: mockTrend(p.last7Days.adherence, previous),
-        myAccess: mockMyAccess(clinic, p.id), mainClinicianId: mockCareTeam(clinic, p.id).find((m) => m.isMain)?.clinicianId ?? null };
+        myAccess: mockMyAccess(clinic, p.id),
+        mainClinicianId: mockCareTeam(clinic, p.id).find((m) => m.isMain)?.clinicianId ?? null,
+      };
     });
   return { asOf: new Date().toISOString(), windowDays: 7, patients };
 }
@@ -393,25 +465,43 @@ function mockAssess(clinic, patientIds) {
   });
 }
 
-const skippedOnly = (entries) => entries.filter((e) => e.reason)
-  .sort((a, b) => SKIP_ORDER.indexOf(a.reason) - SKIP_ORDER.indexOf(b.reason) || (a.firstName ?? "").localeCompare(b.firstName ?? ""));
+const skippedOnly = (entries) =>
+  entries
+    .filter((e) => e.reason)
+    .sort(
+      (a, b) =>
+        SKIP_ORDER.indexOf(a.reason) - SKIP_ORDER.indexOf(b.reason) ||
+        (a.firstName ?? "").localeCompare(b.firstName ?? ""),
+    );
 
 export async function previewBulkReminders(patientIds) {
   await wait(MOCK_DELAY_MS);
   const entries = mockAssess(readClinic(), patientIds);
-  return { asOf: new Date().toISOString(), notifyMode: "mock", willSend: entries.filter((e) => !e.reason), skipped: skippedOnly(entries) };
+  return {
+    asOf: new Date().toISOString(),
+    notifyMode: "mock",
+    willSend: entries.filter((e) => !e.reason),
+    skipped: skippedOnly(entries),
+  };
 }
 
 export async function sendBulkReminders(patientIds) {
   await wait(MOCK_DELAY_MS);
   const clinic = readClinic();
   const entries = mockAssess(clinic, patientIds);
-  const results = entries.filter((e) => !e.reason).map(({ id, firstName, channel }) => ({ id, firstName, channel, outcome: "sent" }));
+  const results = entries
+    .filter((e) => !e.reason)
+    .map(({ id, firstName, channel }) => ({ id, firstName, channel, outcome: "sent" }));
   clinic.reminded = { ...(clinic.reminded ?? {}), ...Object.fromEntries(results.map((r) => [r.id, localDay()])) };
   writeClinic(clinic);
   const skipped = skippedOnly(entries);
-  return { asOf: new Date().toISOString(), notifyMode: "mock", results, skipped,
-    counts: { sent: results.length, failed: 0, not_sent: 0, skipped: skipped.length } };
+  return {
+    asOf: new Date().toISOString(),
+    notifyMode: "mock",
+    results,
+    skipped,
+    counts: { sent: results.length, failed: 0, not_sent: 0, skipped: skipped.length },
+  };
 }
 
 export async function acknowledgeUnwellReport(patientId, reportId) {
@@ -467,14 +557,24 @@ export async function uploadBaselineSession(patientId, payload) {
   if (!MOCK_PATIENTS.some((p) => p.id === patientId)) throw new ApiError(404, "not_found", "No such patient.");
   // The mock trusts the live count; the real pipeline judges each rep itself.
   const usable = payload.client?.live_rep_estimate ?? 0;
-  const reps = Array.from({ length: usable }, (_, i) => ({ rep_index: i, rep_duration_ms: 2600 + 150 * i,
-    knee_rom_deg: 84 - 2 * i, trunk_lean_max_deg: 28 + i, is_usable: true, exclusion_reason: null }));
+  const reps = Array.from({ length: usable }, (_, i) => ({
+    rep_index: i,
+    rep_duration_ms: 2600 + 150 * i,
+    knee_rom_deg: 84 - 2 * i,
+    trunk_lean_max_deg: 28 + i,
+    is_usable: true,
+    exclusion_reason: null,
+  }));
   const clinic = readClinic();
   clinic.baselineSessions ??= {};
   clinic.baselineSessions[payload.session_id] = { patientId, exerciseId: payload.exercise_id, usableReps: usable };
   writeClinic(clinic);
-  return { session_id: payload.session_id, calibration: { calibration_status: "ok" }, reps,
-    baselineCheck: { usableReps: usable, needed: BASELINE_REPS, ok: usable >= BASELINE_REPS } };
+  return {
+    session_id: payload.session_id,
+    calibration: { calibration_status: "ok" },
+    reps,
+    baselineCheck: { usableReps: usable, needed: BASELINE_REPS, ok: usable >= BASELINE_REPS },
+  };
 }
 
 export async function approveBaseline(patientId, body) {
@@ -489,14 +589,25 @@ export async function approveBaseline(patientId, body) {
       throw new ApiError(400, "unknown_session", "That recording wasn't found for this patient and exercise.");
     }
     if (session.usableReps < BASELINE_REPS) {
-      throw new ApiError(400, "not_enough_reps",
-        `The camera saw ${session.usableReps} clear reps; ${BASELINE_REPS} are needed. Try again.`);
+      throw new ApiError(
+        400,
+        "not_enough_reps",
+        `The camera saw ${session.usableReps} clear reps; ${BASELINE_REPS} are needed. Try again.`,
+      );
     }
     usableReps = session.usableReps;
   }
-  const baseline = { id: Date.now(), exerciseId: body.exerciseId, method: camera ? "camera" : "in_person",
-    sessionId: camera ? body.sessionId : null, usableReps, note: body.note?.trim() || null,
-    approvedAt: new Date().toISOString(), approvedBy: MOCK_CLINICIAN, replacedAt: null };
+  const baseline = {
+    id: Date.now(),
+    exerciseId: body.exerciseId,
+    method: camera ? "camera" : "in_person",
+    sessionId: camera ? body.sessionId : null,
+    usableReps,
+    note: body.note?.trim() || null,
+    approvedAt: new Date().toISOString(),
+    approvedBy: MOCK_CLINICIAN,
+    replacedAt: null,
+  };
   clinic.baselines ??= {};
   clinic.baselines[patientId] = { ...(clinic.baselines[patientId] ?? {}), [body.exerciseId]: baseline };
   writeClinic(clinic);
@@ -507,13 +618,21 @@ export async function savePlan(id, plan) {
   await wait(MOCK_DELAY_MS);
   const startDate = plan.startDate ?? new Date().toISOString().slice(0, 10);
   // Like the backend: every prescription field (defaults filled in), "order" = its place in the plan.
-  const items = plan.items.map((item, order) => ({ id: order + 100, ...withDefaults(item),
-    daysOfWeek: item.daysOfWeek?.length === 7 ? null : item.daysOfWeek ?? null, order, startDate, endDate: null }));
+  const items = plan.items.map((item, order) => ({
+    id: order + 100,
+    ...withDefaults(item),
+    daysOfWeek: item.daysOfWeek?.length === 7 ? null : (item.daysOfWeek ?? null),
+    order,
+    startDate,
+    endDate: null,
+  }));
   const data = readClinic();
   data.plans[id] = { startDate, items };
   data.history ??= {};
-  data.history[id] = [{ id: Date.now(), startDate, items: plan.items, createdAt: new Date().toISOString(), author: MOCK_CLINICIAN },
-    ...(data.history[id] ?? [])];
+  data.history[id] = [
+    { id: Date.now(), startDate, items: plan.items, createdAt: new Date().toISOString(), author: MOCK_CLINICIAN },
+    ...(data.history[id] ?? []),
+  ];
   writeClinic(data);
   return { startDate, items };
 }
@@ -535,10 +654,19 @@ export async function listReferralCodes() {
 
 export async function createReferralCode(daysValid = 14) {
   await wait(MOCK_DELAY_MS);
-  const code = Array.from(crypto.getRandomValues(new Uint32Array(8)), (n) => CODE_ALPHABET[n % CODE_ALPHABET.length]).join("");
+  const code = Array.from(
+    crypto.getRandomValues(new Uint32Array(8)),
+    (n) => CODE_ALPHABET[n % CODE_ALPHABET.length],
+  ).join("");
   const now = new Date();
-  const entry = { code, status: "active", created_at: now.toISOString(),
-    expires_at: new Date(now.getTime() + daysValid * 864e5).toISOString(), redeemed_at: null, patient: null };
+  const entry = {
+    code,
+    status: "active",
+    created_at: now.toISOString(),
+    expires_at: new Date(now.getTime() + daysValid * 864e5).toISOString(),
+    redeemed_at: null,
+    patient: null,
+  };
   const data = readClinic();
   data.codes = [entry, ...data.codes];
   writeClinic(data);
@@ -552,8 +680,13 @@ export async function createInvite({ firstName, email, daysValid = 14 }) {
     throw new ApiError(422, "invalid_email", "That doesn't look like an email address. Check it and try again.");
   }
   const entry = await createReferralCode(daysValid);
-  entry.invite = { first_name: firstName.trim().replace(/\s+/g, " "), email: clean, delivery: "sent",
-    sent_at: new Date().toISOString(), sends: 1 };
+  entry.invite = {
+    first_name: firstName.trim().replace(/\s+/g, " "),
+    email: clean,
+    delivery: "sent",
+    sent_at: new Date().toISOString(),
+    sends: 1,
+  };
   const data = readClinic();
   data.codes = data.codes.map((c) => (c.code === entry.code ? entry : c));
   writeClinic(data);
@@ -565,11 +698,21 @@ export async function resendInvite(code) {
   const data = readClinic();
   const entry = data.codes.find((c) => c.code === code && c.invite);
   if (!entry) throw new ApiError(404, "not_found", "No such invitation.");
-  if (entry.status !== "active") throw new ApiError(409, "code_expired", "This invitation has run out. Send a new one.");
+  if (entry.status !== "active")
+    throw new ApiError(409, "code_expired", "This invitation has run out. Send a new one.");
   if (entry.invite.sends >= 5) {
-    throw new ApiError(429, "too_many_sends", "This invitation has been sent 5 times. Check the address, or cancel it and send a new one.");
+    throw new ApiError(
+      429,
+      "too_many_sends",
+      "This invitation has been sent 5 times. Check the address, or cancel it and send a new one.",
+    );
   }
-  entry.invite = { ...entry.invite, sends: entry.invite.sends + 1, sent_at: new Date().toISOString(), delivery: "sent" };
+  entry.invite = {
+    ...entry.invite,
+    sends: entry.invite.sends + 1,
+    sent_at: new Date().toISOString(),
+    delivery: "sent",
+  };
   writeClinic(data);
   return entry;
 }
@@ -579,7 +722,8 @@ export async function expireReferralCode(code) {
   const data = readClinic();
   const entry = data.codes.find((c) => c.code === code);
   if (!entry) throw new ApiError(404, "not_found", "No such code.");
-  if (entry.status === "redeemed") throw new ApiError(409, "code_used", "This code was already used, so it can't be expired.");
+  if (entry.status === "redeemed")
+    throw new ApiError(409, "code_used", "This code was already used, so it can't be expired.");
   if (entry.status === "active") entry.expires_at = new Date().toISOString();
   entry.status = "expired";
   if (entry.invite) entry.invite = { ...entry.invite, email: null };
@@ -597,18 +741,54 @@ const MARGARET = { id: "00000000-0000-4000-8000-000000000001", role: "patient", 
 
 function mockAudit() {
   return [
-    { id: 4, at: minutesAgo(120), action: "patient.viewed", what: "Opened the patient's page", actor: LEE, detail: { days: 28 } },
-    { id: 3, at: minutesAgo(60 * 24), action: "plan.changed", what: "Changed the plan", actor: LEE, detail: { exercises: 3 } },
-    { id: 2, at: minutesAgo(60 * 24 + 5), action: "note.added", what: "Added a note", actor: LEE, detail: { noteId: 1 } },
-    { id: 1, at: minutesAgo(60 * 72), action: "contact.changed", what: "Changed the emergency contact", actor: MARGARET,
-      detail: { notifyWhenUnwell: false, email: null } },
+    {
+      id: 4,
+      at: minutesAgo(120),
+      action: "patient.viewed",
+      what: "Opened the patient's page",
+      actor: LEE,
+      detail: { days: 28 },
+    },
+    {
+      id: 3,
+      at: minutesAgo(60 * 24),
+      action: "plan.changed",
+      what: "Changed the plan",
+      actor: LEE,
+      detail: { exercises: 3 },
+    },
+    {
+      id: 2,
+      at: minutesAgo(60 * 24 + 5),
+      action: "note.added",
+      what: "Added a note",
+      actor: LEE,
+      detail: { noteId: 1 },
+    },
+    {
+      id: 1,
+      at: minutesAgo(60 * 72),
+      action: "contact.changed",
+      what: "Changed the emergency contact",
+      actor: MARGARET,
+      detail: { notifyWhenUnwell: false, email: null },
+    },
   ];
 }
 
 export async function getPatientAudit() {
   await wait(MOCK_DELAY_MS);
-  return [{ id: 5, at: new Date().toISOString(), action: "audit.viewed", what: "Looked at the access history", actor: LEE,
-    detail: null }, ...mockAudit()];
+  return [
+    {
+      id: 5,
+      at: new Date().toISOString(),
+      action: "audit.viewed",
+      what: "Looked at the access history",
+      actor: LEE,
+      detail: null,
+    },
+    ...mockAudit(),
+  ];
 }
 
 export async function getMyAudit() {
@@ -617,7 +797,6 @@ export async function getMyAudit() {
 }
 
 // --------------------------------------------------------------------------------------- daily reminder
-
 
 const REMINDER_OFF = { enabled: false, time: null, channel: null, destination: null };
 const reminderStore = mockStore("reminder", () => ({ ...REMINDER_OFF }));
@@ -629,12 +808,16 @@ export async function getReminder() {
 
 export async function saveReminder(reminder) {
   await wait(MOCK_DELAY_MS);
-  if (reminder.enabled && reminder.channel === "sms") { // the mock is a deploy with NOTIFY_SMS=off
+  if (reminder.enabled && reminder.channel === "sms") {
+    // the mock is a deploy with NOTIFY_SMS=off
     throw new ApiError(422, "sms_disabled", "Reminders can't be sent by text. Choose email instead.");
   }
   const digits = (reminder.destination ?? "").replace(/\D/g, "");
   const saved = reminder.enabled
-    ? { ...reminder, destination: reminder.channel === "sms" && digits.length === 10 ? `+1${digits}` : reminder.destination }
+    ? {
+        ...reminder,
+        destination: reminder.channel === "sms" && digits.length === 10 ? `+1${digits}` : reminder.destination,
+      }
     : { ...REMINDER_OFF };
   reminderStore.write(saved);
   return saved;
@@ -645,7 +828,11 @@ export async function saveReminder(reminder) {
 export async function setPatientStatus(patientId, action, reason) {
   await wait(MOCK_DELAY_MS);
   const status = { pause: "paused", resume: "active", discharge: "discharged" }[action];
-  const saved = { status, statusChangedAt: new Date().toISOString(), statusReason: status === "active" ? null : reason?.trim() || null };
+  const saved = {
+    status,
+    statusChangedAt: new Date().toISOString(),
+    statusReason: status === "active" ? null : reason?.trim() || null,
+  };
   const data = readClinic();
   data.statuses = { ...(data.statuses ?? {}), [patientId]: saved };
   writeClinic(data);
@@ -654,7 +841,9 @@ export async function setPatientStatus(patientId, action, reason) {
 
 export async function listClinicians() {
   await wait(MOCK_DELAY_MS);
-  return readTeam().members.filter((m) => m.id !== LEE_ID).map(({ id, firstName }) => ({ id, firstName }))
+  return readTeam()
+    .members.filter((m) => m.id !== LEE_ID)
+    .map(({ id, firstName }) => ({ id, firstName }))
     .sort((a, b) => a.firstName.localeCompare(b.firstName));
 }
 
@@ -668,8 +857,13 @@ export async function transferPatient(patientId, clinicianId) {
 
 export async function exportMyData() {
   await wait(MOCK_DELAY_MS);
-  return { exportedAt: new Date().toISOString(), account: { firstName: "Margaret", status: "active" },
-    emergencyContact: readMockContact(), plan: structuredClone(readStore().plan), accessHistory: mockAudit() };
+  return {
+    exportedAt: new Date().toISOString(),
+    account: { firstName: "Margaret", status: "active" },
+    emergencyContact: readMockContact(),
+    plan: structuredClone(readStore().plan),
+    accessHistory: mockAudit(),
+  };
 }
 
 export async function deleteMyAccount() {
@@ -697,7 +891,8 @@ export async function getAlertEmail() {
 export async function setAlertEmail(email) {
   await wait(MOCK_DELAY_MS);
   const saved = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(saved)) throw new ApiError(422, "invalid_email", "That doesn't look like an email address.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(saved))
+    throw new ApiError(422, "invalid_email", "That doesn't look like an email address.");
   alertEmailStore.write(saved);
   return { email: saved };
 }
@@ -761,8 +956,11 @@ const readTeam = () => teamStore.read();
 const writeTeam = (data) => teamStore.write(data);
 
 function mockCareTeam(clinic, patientId) {
-  return clinic.careTeams?.[patientId] ?? [{ clinicianId: LEE_ID, firstName: "Lee", access: "full", isMain: true,
-    addedAt: null }];
+  return (
+    clinic.careTeams?.[patientId] ?? [
+      { clinicianId: LEE_ID, firstName: "Lee", access: "full", isMain: true, addedAt: null },
+    ]
+  );
 }
 
 /** What Lee (the mock clinician) may do for a patient, as the backend's myAccess. */
@@ -794,11 +992,17 @@ export async function getMyClinic() {
 export async function listClinicMembers() {
   await mockHead();
   const clinic = readClinic();
-  const teams = MOCK_PATIENTS.filter((p) => !(clinic.transferred ?? []).includes(p.id)).map((p) => mockCareTeam(clinic, p.id));
-  return readTeam().members.map((m) => {
-    const mine = teams.flatMap((t) => t.filter((x) => x.clinicianId === m.id));
-    return { ...m, mainPatients: mine.filter((x) => x.isMain).length, totalPatients: mine.length };
-  }).sort((a, b) => (a.role === "head" ? 0 : 1) - (b.role === "head" ? 0 : 1) || a.firstName.localeCompare(b.firstName));
+  const teams = MOCK_PATIENTS.filter((p) => !(clinic.transferred ?? []).includes(p.id)).map((p) =>
+    mockCareTeam(clinic, p.id),
+  );
+  return readTeam()
+    .members.map((m) => {
+      const mine = teams.flatMap((t) => t.filter((x) => x.clinicianId === m.id));
+      return { ...m, mainPatients: mine.filter((x) => x.isMain).length, totalPatients: mine.length };
+    })
+    .sort(
+      (a, b) => (a.role === "head" ? 0 : 1) - (b.role === "head" ? 0 : 1) || a.firstName.localeCompare(b.firstName),
+    );
 }
 
 export async function changeMemberRole(userId, role) {
@@ -823,12 +1027,14 @@ export async function removeClinicMember(userId, reassign = {}) {
     throw new ApiError(409, "last_head", "A clinic needs at least one head. Make someone else a head first.");
   }
   const clinic = readClinic();
-  const theirs = MOCK_PATIENTS.filter((p) => mockCareTeam(clinic, p.id).some((m) => m.clinicianId === userId && m.isMain))
-    .map((p) => p.id);
+  const theirs = MOCK_PATIENTS.filter((p) =>
+    mockCareTeam(clinic, p.id).some((m) => m.clinicianId === userId && m.isMain),
+  ).map((p) => p.id);
   const missing = theirs.filter((id) => !reassign[id]);
   if (missing.length) {
-    throw new ApiError(400, "reassign_needed", "Choose a new main clinician for each of their patients.",
-      { patientIds: missing });
+    throw new ApiError(400, "reassign_needed", "Choose a new main clinician for each of their patients.", {
+      patientIds: missing,
+    });
   }
   clinic.careTeams = clinic.careTeams ?? {};
   for (const p of MOCK_PATIENTS) {
@@ -838,25 +1044,42 @@ export async function removeClinicMember(userId, reassign = {}) {
     const newMain = reassign[p.id];
     if (newMain) {
       const person = team.members.find((m) => m.id === newMain);
-      next = [{ clinicianId: newMain, firstName: person.firstName, access: "full", isMain: true, addedAt: new Date().toISOString() },
-        ...next.filter((m) => m.clinicianId !== newMain)];
+      next = [
+        {
+          clinicianId: newMain,
+          firstName: person.firstName,
+          access: "full",
+          isMain: true,
+          addedAt: new Date().toISOString(),
+        },
+        ...next.filter((m) => m.clinicianId !== newMain),
+      ];
     }
     clinic.careTeams[p.id] = next;
   }
   writeClinic(clinic);
   const invitesCancelled = team.invites.filter((i) => i.invitedBy?.id === userId && i.status === "open").length;
-  team.invites = team.invites.map((i) => (i.invitedBy?.id === userId && i.status === "open" ? { ...i, status: "cancelled" } : i))
+  team.invites = team.invites
+    .map((i) => (i.invitedBy?.id === userId && i.status === "open" ? { ...i, status: "cancelled" } : i))
     .filter((i) => i.status !== "cancelled");
   team.members = team.members.filter((m) => m.id !== userId);
   writeTeam(team);
-  return { id: userId, removedAt: new Date().toISOString(), patientsReassigned: theirs.length, codesExpired: 0, invitesCancelled };
+  return {
+    id: userId,
+    removedAt: new Date().toISOString(),
+    patientsReassigned: theirs.length,
+    codesExpired: 0,
+    invitesCancelled,
+  };
 }
 
 const maskInvite = (invite) => ({ ...invite, email: invite.email ? maskEmail(invite.email) : null });
 
 export async function listClinicianInvites() {
   await mockHead();
-  return readTeam().invites.filter((i) => i.status === "open" || i.status === "expired").map(maskInvite);
+  return readTeam()
+    .invites.filter((i) => i.status === "open" || i.status === "expired")
+    .map(maskInvite);
 }
 
 export async function inviteClinician({ firstName, email, role = "clinician" }) {
@@ -870,9 +1093,19 @@ export async function inviteClinician({ firstName, email, role = "clinician" }) 
     throw new ApiError(409, "invite_open", "This address already has an open invitation.");
   }
   const now = new Date();
-  const invite = { id: crypto.randomUUID(), firstName: firstName.trim(), role, status: "open", email: address,
-    invitedBy: { id: me.id, firstName: me.first_name }, createdAt: now.toISOString(),
-    expiresAt: new Date(now.getTime() + 7 * 864e5).toISOString(), sentAt: now.toISOString(), sends: 1, delivery: "sent" };
+  const invite = {
+    id: crypto.randomUUID(),
+    firstName: firstName.trim(),
+    role,
+    status: "open",
+    email: address,
+    invitedBy: { id: me.id, firstName: me.first_name },
+    createdAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 7 * 864e5).toISOString(),
+    sentAt: now.toISOString(),
+    sends: 1,
+    delivery: "sent",
+  };
   team.invites = [invite, ...team.invites];
   writeTeam(team);
   return maskInvite(invite);
@@ -884,7 +1117,11 @@ export async function resendClinicianInvite(id) {
   const invite = team.invites.find((i) => i.id === id);
   if (!invite) throw new ApiError(404, "not_found", "No such invitation.");
   if (invite.sends >= 5) {
-    throw new ApiError(429, "too_many_sends", "This invitation has been sent 5 times. Check the address, or cancel it and send a new one.");
+    throw new ApiError(
+      429,
+      "too_many_sends",
+      "This invitation has been sent 5 times. Check the address, or cancel it and send a new one.",
+    );
   }
   Object.assign(invite, { sends: invite.sends + 1, sentAt: new Date().toISOString(), delivery: "sent" });
   writeTeam(team);
@@ -906,9 +1143,15 @@ export async function getMyClinicianInvite() {
   if (data.profiles[sub]) return null;
   const invite = readTeam().invites.find((i) => i.email && i.email === signedInEmail());
   if (!invite) return null;
-  return { id: invite.id, clinicName: MOCK_CLINIC.name, invitedByFirstName: invite.invitedBy?.firstName ?? null,
-    role: invite.role, firstName: invite.firstName, status: new Date(invite.expiresAt) <= new Date() ? "expired" : invite.status,
-    expiresAt: invite.expiresAt };
+  return {
+    id: invite.id,
+    clinicName: MOCK_CLINIC.name,
+    invitedByFirstName: invite.invitedBy?.firstName ?? null,
+    role: invite.role,
+    firstName: invite.firstName,
+    status: new Date(invite.expiresAt) <= new Date() ? "expired" : invite.status,
+    expiresAt: invite.expiresAt,
+  };
 }
 
 export async function acceptClinicianInvite() {
@@ -917,13 +1160,20 @@ export async function acceptClinicianInvite() {
   const invite = team.invites.find((i) => i.email && i.email === signedInEmail());
   if (!invite) throw new ApiError(404, "no_invite", "There's no invitation for this email address.");
   if (data.profiles[sub]) {
-    throw new ApiError(409, "use_work_email", "This email address already has a MoveMint account. Use your work email to join the clinic.");
+    throw new ApiError(
+      409,
+      "use_work_email",
+      "This email address already has a MoveMint account. Use your work email to join the clinic.",
+    );
   }
   const profile = { id: crypto.randomUUID(), role: "clinician", first_name: invite.firstName, clinicRole: invite.role };
   data.profiles[sub] = profile;
   saveMockAccounts(data);
   team.invites = team.invites.filter((i) => i.id !== invite.id);
-  team.members = [...team.members, { id: profile.id, firstName: invite.firstName, role: invite.role, joinedAt: new Date().toISOString() }];
+  team.members = [
+    ...team.members,
+    { id: profile.id, firstName: invite.firstName, role: invite.role, joinedAt: new Date().toISOString() },
+  ];
   writeTeam(team);
   return profile;
 }
@@ -937,12 +1187,19 @@ export async function setCareTeam(patientId, members) {
   await mockHead();
   const mains = members.filter((m) => m.isMain);
   if (mains.length !== 1) throw new ApiError(400, "one_main_needed", "Choose exactly one main clinician.");
-  if (mains[0].access !== "full") throw new ApiError(400, "main_needs_full_access", "The main clinician needs full access.");
+  if (mains[0].access !== "full")
+    throw new ApiError(400, "main_needs_full_access", "The main clinician needs full access.");
   const names = Object.fromEntries(readTeam().members.map((m) => [m.id, m.firstName]));
   const clinic = readClinic();
   const before = Object.fromEntries(mockCareTeam(clinic, patientId).map((m) => [m.clinicianId, m.addedAt]));
-  const next = members.map((m) => ({ clinicianId: m.clinicianId, firstName: names[m.clinicianId], access: m.access,
-    isMain: Boolean(m.isMain), addedAt: before[m.clinicianId] ?? new Date().toISOString() }))
+  const next = members
+    .map((m) => ({
+      clinicianId: m.clinicianId,
+      firstName: names[m.clinicianId],
+      access: m.access,
+      isMain: Boolean(m.isMain),
+      addedAt: before[m.clinicianId] ?? new Date().toISOString(),
+    }))
     .sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.firstName.localeCompare(b.firstName));
   clinic.careTeams = { ...(clinic.careTeams ?? {}), [patientId]: next };
   writeClinic(clinic);
@@ -953,8 +1210,10 @@ export async function joinCareTeam(patientId) {
   const me = await mockHead();
   const clinic = readClinic();
   const current = mockCareTeam(clinic, patientId).filter((m) => m.clinicianId !== me.id);
-  const next = [...current, { clinicianId: me.id, firstName: me.first_name, access: "full", isMain: false,
-    addedAt: new Date().toISOString() }];
+  const next = [
+    ...current,
+    { clinicianId: me.id, firstName: me.first_name, access: "full", isMain: false, addedAt: new Date().toISOString() },
+  ];
   clinic.careTeams = { ...(clinic.careTeams ?? {}), [patientId]: next };
   writeClinic(clinic);
   return next;

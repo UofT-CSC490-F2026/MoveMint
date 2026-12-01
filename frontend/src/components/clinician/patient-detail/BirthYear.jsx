@@ -36,15 +36,24 @@ export function BirthYear({ patient, onSaved, canEdit = true }) {
     return (
       <span className="inline-flex flex-wrap items-center gap-x-2">
         {known ? (
-          <span><span className="font-bold text-ink">About {patient.age}</span> (born {patient.birthYear})</span>
+          <span>
+            <span className="font-bold text-ink">About {patient.age}</span> (born {patient.birthYear})
+          </span>
         ) : (
           <span>Year of birth not given</span>
         )}
-        {canEdit && <button type="button" onClick={() => (setDraft(known ? String(patient.birthYear) : ""), clearError(), setEditing(true))}
-          aria-label={known ? `Change ${patient.firstName}’s year of birth` : `Add ${patient.firstName}’s year of birth`}
-          className="min-h-6 font-bold text-mint underline underline-offset-4">
-          {known ? "Change" : "Add"}
-        </button>}
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => (setDraft(known ? String(patient.birthYear) : ""), clearError(), setEditing(true))}
+            aria-label={
+              known ? `Change ${patient.firstName}’s year of birth` : `Add ${patient.firstName}’s year of birth`
+            }
+            className="min-h-6 font-bold text-mint underline underline-offset-4"
+          >
+            {known ? "Change" : "Add"}
+          </button>
+        )}
       </span>
     );
   }
@@ -54,20 +63,39 @@ export function BirthYear({ patient, onSaved, canEdit = true }) {
       <label htmlFor={id} className="font-bold">
         Year of birth
       </label>
-      <input id={id} type="text" inputMode="numeric" maxLength={4} autoFocus value={draft} placeholder="1948"
-        onChange={(event) => setDraft(event.target.value)} aria-invalid={error ? true : undefined}
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        maxLength={4}
+        autoFocus
+        value={draft}
+        placeholder="1948"
+        onChange={(event) => setDraft(event.target.value)}
+        aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
         onKeyDown={(event) => event.key === "Escape" && setEditing(false)}
-        className={`tabular h-9 w-20 rounded-md border-2 border-ink/40 bg-ground px-2 text-base`} />
-      <button type="submit" disabled={busy}
-        className="h-9 rounded-md bg-mint px-3 font-bold text-ground hover:bg-mint-deep disabled:cursor-not-allowed disabled:opacity-60">
+        className={`tabular h-9 w-20 rounded-md border-2 border-ink/40 bg-ground px-2 text-base`}
+      />
+      <button
+        type="submit"
+        disabled={busy}
+        className="h-9 rounded-md bg-mint px-3 font-bold text-ground hover:bg-mint-deep disabled:cursor-not-allowed disabled:opacity-60"
+      >
         {busy ? "Saving…" : "Save"}
       </button>
-      <button type="button" onClick={() => setEditing(false)}
-        className="h-9 rounded-md border border-ink/30 px-3 font-bold hover:bg-ground-deep">
+      <button
+        type="button"
+        onClick={() => setEditing(false)}
+        className="h-9 rounded-md border border-ink/30 px-3 font-bold hover:bg-ground-deep"
+      >
         Cancel
       </button>
-      {error && <span id={`${id}-error`} role="alert" className="font-bold text-vermilion">{error}</span>}
+      {error && (
+        <span id={`${id}-error`} role="alert" className="font-bold text-vermilion">
+          {error}
+        </span>
+      )}
     </form>
   );
 }

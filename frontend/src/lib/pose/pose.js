@@ -71,8 +71,17 @@ export function kneeAngle(world) {
 export const PLACEHOLDER_PARTICIPANT = "patient";
 
 export function buildPayload({
-  sessionId, participantId = PLACEHOLDER_PARTICIPANT, exerciseId = "sit_to_stand", cameraView, capturedAt,
-  calibrationMs, frames, video, delegate, timeSource, liveRepEstimate,
+  sessionId,
+  participantId = PLACEHOLDER_PARTICIPANT,
+  exerciseId = "sit_to_stand",
+  cameraView,
+  capturedAt,
+  calibrationMs,
+  frames,
+  video,
+  delegate,
+  timeSource,
+  liveRepEstimate,
 }) {
   return {
     payload_version: "1",

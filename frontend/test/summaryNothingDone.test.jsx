@@ -19,8 +19,17 @@ describe("Summary when nothing was counted", () => {
     const onLeave = vi.fn();
     const onTryAgain = vi.fn();
     const onUnwell = vi.fn();
-    render(<Summary exercise={getExercise("sit_to_stand")} result={empty} stepLabel="Step 3 of 3"
-      onSave={vi.fn()} onLeave={onLeave} onTryAgain={onTryAgain} onUnwell={onUnwell} />);
+    render(
+      <Summary
+        exercise={getExercise("sit_to_stand")}
+        result={empty}
+        stepLabel="Step 3 of 3"
+        onSave={vi.fn()}
+        onLeave={onLeave}
+        onTryAgain={onTryAgain}
+        onUnwell={onUnwell}
+      />,
+    );
 
     expect(screen.getByRole("heading", { name: "That’s OK" })).toHaveFocus();
     expect(screen.getByText("Nothing was counted, so nothing is saved.")).toBeInTheDocument();

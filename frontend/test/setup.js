@@ -5,8 +5,14 @@ import { cleanup } from "@testing-library/react";
 
 // jsdom has no speech synthesis; the session screens speak, so give them a silent stand-in.
 window.speechSynthesis = {
-  speak() {}, cancel() {}, pause() {}, resume() {}, getVoices: () => [], speaking: false,
-  addEventListener() {}, removeEventListener() {},
+  speak() {},
+  cancel() {},
+  pause() {},
+  resume() {},
+  getVoices: () => [],
+  speaking: false,
+  addEventListener() {},
+  removeEventListener() {},
 };
 window.SpeechSynthesisUtterance = class {
   constructor(text) {

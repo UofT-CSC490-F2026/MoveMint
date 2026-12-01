@@ -8,8 +8,14 @@ export function backTo(from, home) {
     : home;
 }
 
-const BACK_LABELS = { "/": BACK_TO_TODAY, "/progress": "Back to Progress", "/settings": "Back to Settings",
-  "/clinician/patients": "Back to Patients", "/clinician/codes": "Back to Referral codes", "/clinician/team": "Back to Team" };
+const BACK_LABELS = {
+  "/": BACK_TO_TODAY,
+  "/progress": "Back to Progress",
+  "/settings": "Back to Settings",
+  "/clinician/patients": "Back to Patients",
+  "/clinician/codes": "Back to Referral codes",
+  "/clinician/team": "Back to Team",
+};
 
 /** "Back to Settings" for the main pages; plain "Back" for any other page; homeLabel when there's nowhere to go back to. */
 export function backLabel(from, homeLabel) {

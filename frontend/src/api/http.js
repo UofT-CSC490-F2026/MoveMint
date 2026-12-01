@@ -17,8 +17,10 @@ const isBytes = (body) => body instanceof Uint8Array || body instanceof ArrayBuf
  * "network" when MoveMint can't be reached, or the backend's status, code and message. A cancel (signal)
  * is passed on as the AbortError it is. A 401 ends the sign-in, unless signOutOn401 is false.
  */
-async function rawRequest(path, { method = "GET", body, headers = {}, signal, signOutOn401 = true,
-  fallbackMessage = null } = {}) {
+async function rawRequest(
+  path,
+  { method = "GET", body, headers = {}, signal, signOutOn401 = true, fallbackMessage = null } = {},
+) {
   const token = await getAccessToken();
   signal?.throwIfAborted();
   let response;
@@ -39,8 +41,12 @@ async function rawRequest(path, { method = "GET", body, headers = {}, signal, si
   }
   if (!response.ok) {
     const { error: message, code, ...details } = await response.json().catch(() => ({}));
-    const error = new ApiError(response.status, code ?? null,
-      message ?? fallbackMessage ?? `Request failed (${response.status})`, details);
+    const error = new ApiError(
+      response.status,
+      code ?? null,
+      message ?? fallbackMessage ?? `Request failed (${response.status})`,
+      details,
+    );
     if (response.status === 401 && signOutOn401) reportSignedOut(error);
     throw error;
   }
@@ -120,8 +126,10 @@ export async function uploadSession(payload) {
 }
 
 export async function prepareCoaching(exerciseId) {
-  return request("/api/coaching/prepare", { method: "POST",
-    body: JSON.stringify({ exercise_id: exerciseId, camera_view: getExercise(exerciseId)?.camera?.view ?? "front" }) });
+  return request("/api/coaching/prepare", {
+    method: "POST",
+    body: JSON.stringify({ exercise_id: exerciseId, camera_view: getExercise(exerciseId)?.camera?.view ?? "front" }),
+  });
 }
 
 export async function streamCoaching(payload, { signal, onEvent }) {
@@ -129,11 +137,20 @@ export async function streamCoaching(payload, { signal, onEvent }) {
     const recording = await recordingBody(coachingTransport.payload(payload));
     let response;
     try {
-      response = await rawRequest("/api/coaching", { method: "POST", signal, ...recording,
-        fallbackMessage: "Coaching is unavailable." });
+      response = await rawRequest("/api/coaching", {
+        method: "POST",
+        signal,
+        ...recording,
+        fallbackMessage: "Coaching is unavailable.",
+      });
     } catch (error) {
       // The server forgot this session's earlier frames (a restart): send them all again, once.
-      if (attempt === 0 && error instanceof ApiError && error.status === 409 && error.code === "coaching_context_expired") {
+      if (
+        attempt === 0 &&
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === "coaching_context_expired"
+      ) {
         coachingTransport.reset(payload.session_id);
         continue;
       }
@@ -243,7 +260,8 @@ export async function signUpPatient({ referralCode, firstName, birthYear }) {
   try {
     return await request("/api/patients", { method: "POST", body: { ...body, timezone }, headers });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 422) return request("/api/patients", { method: "POST", body, headers });
+    if (error instanceof ApiError && error.status === 422)
+      return request("/api/patients", { method: "POST", body, headers });
     throw error;
   }
 }

@@ -27,9 +27,7 @@ export function YourInformation() {
 
   return (
     <section aria-labelledby="information-heading" className="flex flex-col gap-4">
-      <Heading id="information-heading">
-        Your information
-      </Heading>
+      <Heading id="information-heading">Your information</Heading>
       <p className="text-lead text-ink-soft [text-wrap:pretty]">
         Only you and your care team can see your information. Every look or change is written down.
       </p>

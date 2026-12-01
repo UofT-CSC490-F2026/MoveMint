@@ -30,7 +30,9 @@ export default function Unwell({ answer = null }) {
 
       <Call911 alert />
 
-      {answer?.emergencyContact && <Contact contact={answer.emergencyContact} notified={sent(answer, "emergency_contact")} />}
+      {answer?.emergencyContact && (
+        <Contact contact={answer.emergencyContact} notified={sent(answer, "emergency_contact")} />
+      )}
 
       <p className="text-lead [text-wrap:pretty]">If you just feel a little unwell, rest and try again another day.</p>
       <p aria-live="polite" className="text-lead text-ink-soft [text-wrap:pretty]">
@@ -61,7 +63,8 @@ function ReportStatus({ answer }) {
   const clinician = who ? `${who}, your clinician` : "your care team";
   const alert = answer.alerts?.find((a) => a.to === "clinician");
   // "Lee, your clinician," needs its closing comma mid-sentence.
-  if (sentTo(answer, "clinician")) return `We emailed ${who ? `${clinician},` : clinician} to say you stopped because you felt unwell.`;
+  if (sentTo(answer, "clinician"))
+    return `We emailed ${who ? `${clinician},` : clinician} to say you stopped because you felt unwell.`;
   if (alert?.status === "failed" || alert?.status === "pending") {
     return `We saved that you stopped. We are still trying to tell ${clinician}.`;
   }
@@ -79,7 +82,10 @@ function Contact({ contact, notified }) {
         Call {contact.name}
         {contact.relationship ? ` (${contact.relationship})` : ""}:
       </p>
-      <a href={`tel:${dial}`} className="tabular mt-1 inline-flex min-h-14 items-center text-display font-bold text-mint">
+      <a
+        href={`tel:${dial}`}
+        className="tabular mt-1 inline-flex min-h-14 items-center text-display font-bold text-mint"
+      >
         {contact.phone}
       </a>
       {notified && (

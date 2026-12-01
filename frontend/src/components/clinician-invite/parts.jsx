@@ -21,7 +21,10 @@ const STEPS = [
     title: "Type the email the invitation went to",
     tip: "New to MoveMint? This makes your account. There is no password.",
   },
-  { title: "Type the 6-number code we email you", tip: "It can take a minute to arrive. Look in your junk or spam mail too." },
+  {
+    title: "Type the 6-number code we email you",
+    tip: "It can take a minute to arrive. Look in your junk or spam mail too.",
+  },
   { title: "Accept the invitation", tip: "Then check your name, alert email and time zone." },
 ];
 
@@ -99,7 +102,9 @@ export function WorkEmail() {
         This email already has a MoveMint patient account, so it can’t join a clinic. Sign out, then sign in with the
         work email your clinic invited.
       </p>
-      <Button variant="secondary" onClick={() => auth.signOut()} className="self-start">Sign out</Button>
+      <Button variant="secondary" onClick={() => auth.signOut()} className="self-start">
+        Sign out
+      </Button>
     </Page>
   );
 }

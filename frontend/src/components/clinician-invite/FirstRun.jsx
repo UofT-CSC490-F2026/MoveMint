@@ -22,8 +22,8 @@ export function FirstRun() {
           Welcome to {auth.user.clinic?.name ?? "your clinic"}
         </PageTitle>
         <p className="mt-1 text-ink-soft">
-          Check these before you start. “I feel unwell” alerts about your patients go to the email below, with the
-          time in your time zone. You can change them later in Settings.
+          Check these before you start. “I feel unwell” alerts about your patients go to the email below, with the time
+          in your time zone. You can change them later in Settings.
         </p>
       </header>
       <div className="clinician-compact flex flex-col gap-6 rounded-xl border border-ink/15 bg-white/70 p-5">
@@ -33,7 +33,10 @@ export function FirstRun() {
           <TimeZoneSection clinician />
         </HeadingLevel>
       </div>
-      <Button className="self-start" onClick={() => (firstRun.set(false), navigate("/clinician/patients", { replace: true }))}>
+      <Button
+        className="self-start"
+        onClick={() => (firstRun.set(false), navigate("/clinician/patients", { replace: true }))}
+      >
         Go to my patients
       </Button>
     </div>

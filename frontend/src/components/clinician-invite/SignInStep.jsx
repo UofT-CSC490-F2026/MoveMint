@@ -88,11 +88,22 @@ export function SignInStep({ onSignedIn }) {
           <p className="text-lead text-ink-soft [text-wrap:pretty]">
             We sent a code to <strong className="text-ink">{email}</strong>. Type it here.
           </p>
-          <TextField ref={codeRef} label="Code from the email" inputMode="numeric" autoComplete="one-time-code"
-            value={code} onChange={(e) => setCode(e.target.value)} error={errors.code} />
+          <TextField
+            ref={codeRef}
+            label="Code from the email"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            error={errors.code}
+          />
           <div className="flex flex-col gap-4 sm:flex-row">
-            <Button type="submit" size="hero" disabled={busy}>{busy ? "Checking…" : "Continue"}</Button>
-            <Button variant="secondary" onClick={() => (setSent(null), setCode(""), setErrors({}))}>Use another email</Button>
+            <Button type="submit" size="hero" disabled={busy}>
+              {busy ? "Checking…" : "Continue"}
+            </Button>
+            <Button variant="secondary" onClick={() => (setSent(null), setCode(""), setErrors({}))}>
+              Use another email
+            </Button>
           </div>
         </form>
       </Page>
@@ -108,16 +119,27 @@ export function SignInStep({ onSignedIn }) {
             : "Type the email address the invitation was sent to. We will email you a code. If you don’t have a MoveMint account yet, this makes one. There is no password."}
         </p>
         {!devMode && (
-          <TextField ref={emailRef} label="Work email" type="email" inputMode="email" autoComplete="username"
-            autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)}
-            error={errors.email} />
+          <TextField
+            ref={emailRef}
+            label="Work email"
+            type="email"
+            inputMode="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={errors.email}
+          />
         )}
         <FormError>{errors.form}</FormError>
         <div className="flex flex-col gap-4 sm:flex-row">
           <Button type="submit" size="hero" disabled={busy}>
             {devMode ? "Continue" : busy ? "Sending…" : "Email me a code"}
           </Button>
-          <Button to="/welcome" variant="secondary">Back</Button>
+          <Button to="/welcome" variant="secondary">
+            Back
+          </Button>
         </div>
       </form>
     </Page>

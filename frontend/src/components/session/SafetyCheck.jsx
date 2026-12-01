@@ -32,8 +32,15 @@ function listNames(names) {
  * patient can also have their emergency contact told this session; fallContactBy says how ("email" or
  * "text"), and null means they can't be told (no email saved), so it isn't offered.
  */
-export default function SafetyCheck({ exercise, stepLabel, onReady, fallMonitoring = false, notifyFallContact = false, onNotifyFallContact,
-  fallContactBy = null }) {
+export default function SafetyCheck({
+  exercise,
+  stepLabel,
+  onReady,
+  fallMonitoring = false,
+  notifyFallContact = false,
+  onNotifyFallContact,
+  fallContactBy = null,
+}) {
   const [checked, setChecked] = useState({});
   const [missing, setMissing] = useState([]);
   const inputs = useRef({});
@@ -64,9 +71,7 @@ export default function SafetyCheck({ exercise, stepLabel, onReady, fallMonitori
     <section aria-labelledby="safety-heading" className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <header>
-          <PageTitle id="safety-heading">
-            Before you start
-          </PageTitle>
+          <PageTitle id="safety-heading">Before you start</PageTitle>
           <p className="mt-2 text-lead text-ink-soft">
             {exercise.name} · {stepLabel}
           </p>
@@ -122,17 +127,36 @@ export default function SafetyCheck({ exercise, stepLabel, onReady, fallMonitori
         </ul>
       </fieldset>
 
-      {fallMonitoring && <div className="flex flex-col gap-3 text-body">
-        <p>During active camera exercise, MoveMint checks for possible falls. It can miss falls or mistake other movements for a fall. Checks stop when paused, resting, or the camera is off.</p>
-        <p>If a possible fall is detected, the exercise stops and asks if you are okay. You can answer by pressing a button or by saying “I’m okay” or “help”, so your browser may ask to use your microphone. If you need help or do not answer within a minute and a half, we will try to notify your care team. MoveMint does not call emergency services.</p>
-        {fallContactBy ? <label className="flex min-h-14 cursor-pointer items-center gap-3">
-          <input type="checkbox" className="size-6" checked={notifyFallContact}
-            onChange={(event) => onNotifyFallContact(event.target.checked)} />
-          Also try to {fallContactBy === "text" ? "text" : "email"} my saved emergency contact if I need help or do not answer, for this session.
-        </label> : <p className="text-ink-soft">
-          To have your emergency contact emailed too, add their email address in Settings after your exercise.
-        </p>}
-      </div>}
+      {fallMonitoring && (
+        <div className="flex flex-col gap-3 text-body">
+          <p>
+            During active camera exercise, MoveMint checks for possible falls. It can miss falls or mistake other
+            movements for a fall. Checks stop when paused, resting, or the camera is off.
+          </p>
+          <p>
+            If a possible fall is detected, the exercise stops and asks if you are okay. You can answer by pressing a
+            button or by saying “I’m okay” or “help”, so your browser may ask to use your microphone. If you need help
+            or do not answer within a minute and a half, we will try to notify your care team. MoveMint does not call
+            emergency services.
+          </p>
+          {fallContactBy ? (
+            <label className="flex min-h-14 cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-6"
+                checked={notifyFallContact}
+                onChange={(event) => onNotifyFallContact(event.target.checked)}
+              />
+              Also try to {fallContactBy === "text" ? "text" : "email"} my saved emergency contact if I need help or do
+              not answer, for this session.
+            </label>
+          ) : (
+            <p className="text-ink-soft">
+              To have your emergency contact emailed too, add their email address in Settings after your exercise.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-1">
         <p className="max-w-4xl text-body font-bold text-ink [text-wrap:pretty]">{STOP_NOTE}</p>

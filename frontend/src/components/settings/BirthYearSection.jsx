@@ -64,9 +64,7 @@ export function BirthYearSection() {
 
   return (
     <section aria-labelledby="birth-year-heading" id="birth-year" className="flex flex-col gap-4">
-      <Heading id="birth-year-heading">
-        Your year of birth
-      </Heading>
+      <Heading id="birth-year-heading">Your year of birth</Heading>
       {status === "loading" && (
         <p aria-live="polite" aria-busy="true" className="text-lead text-ink-soft">
           Getting your year of birth…
@@ -81,23 +79,39 @@ export function BirthYearSection() {
         <>
           <p className="text-lead [text-wrap:pretty]">
             {year ? (
-              <>You were born in <strong>{year}</strong>. Your care team uses your age to choose exercises that suit you.</>
+              <>
+                You were born in <strong>{year}</strong>. Your care team uses your age to choose exercises that suit
+                you.
+              </>
             ) : (
               "You haven’t added it yet. Your care team uses your age to choose exercises that suit you. We only keep the year."
             )}
           </p>
           <Notice>{done}</Notice>
-          <Button ref={changeRef} variant="secondary" className="self-start"
-            onClick={() => (setDraft(year ? String(year) : ""), setDone(""), setOpen(true))}>
+          <Button
+            ref={changeRef}
+            variant="secondary"
+            className="self-start"
+            onClick={() => (setDraft(year ? String(year) : ""), setDone(""), setOpen(true))}
+          >
             {year ? "Change year of birth" : "Add year of birth"}
           </Button>
         </>
       )}
       {status === "ready" && open && (
         <form onSubmit={submit} noValidate className="flex flex-col gap-6">
-          <TextField ref={fieldRef} label="Year you were born" hint="4 numbers, like 1948" inputMode="numeric"
-            autoComplete="bday-year" maxLength={4} value={draft} onChange={(e) => setDraft(e.target.value)}
-            error={error} inputClassName="tabular max-w-xs" />
+          <TextField
+            ref={fieldRef}
+            label="Year you were born"
+            hint="4 numbers, like 1948"
+            inputMode="numeric"
+            autoComplete="bday-year"
+            maxLength={4}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            error={error}
+            inputClassName="tabular max-w-xs"
+          />
           <div className="flex flex-wrap gap-4">
             <Button type="submit" disabled={busy}>
               {busy ? "Saving…" : "Save year of birth"}

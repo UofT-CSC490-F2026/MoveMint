@@ -18,7 +18,10 @@ export default {
     clinicPlace: "in front of the chair",
     repsName: "sit-to-stands",
     chair: "behind",
-    measures: [["knee_rom_deg", "Knee bend"], ["trunk_lean_max_deg", "Forward lean"]],
+    measures: [
+      ["knee_rom_deg", "Knee bend"],
+      ["trunk_lean_max_deg", "Forward lean"],
+    ],
   },
   inStartPosition: (world) => kneeAngle(world) > STANDING_MIN_DEG,
   create() {
@@ -31,7 +34,13 @@ export default {
       /** Every frame while exercising: world landmarks (or null) and ms since the recording began. Returns the reps so far. */
       update(world, tMs) {
         knee = kneeAngle(world);
-        const state = !Number.isFinite(knee) ? null : knee < SEATED_MAX_DEG ? "seated" : knee > STANDING_MIN_DEG ? "standing" : null;
+        const state = !Number.isFinite(knee)
+          ? null
+          : knee < SEATED_MAX_DEG
+            ? "seated"
+            : knee > STANDING_MIN_DEG
+              ? "standing"
+              : null;
         if (state === null) return reps;
         if (state !== candidate) {
           candidate = state;

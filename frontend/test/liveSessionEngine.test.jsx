@@ -1,6 +1,12 @@
 // The live session engine (lib/session/liveSession.js), fed made-up poses frame by frame at 30 fps.
 import { describe, expect, it } from "vitest";
-import { CALIBRATION_MS, FINISH_AFTER_TARGET_MS, LOST_AFTER_MS, MIDDLE_MESSAGE, createLiveSession } from "@/lib/session/liveSession.js";
+import {
+  CALIBRATION_MS,
+  FINISH_AFTER_TARGET_MS,
+  LOST_AFTER_MS,
+  MIDDLE_MESSAGE,
+  createLiveSession,
+} from "@/lib/session/liveSession.js";
 import { pose, nobody } from "./poses.js";
 
 const FRAME = 1000 / 30;
@@ -17,7 +23,11 @@ function run(session, { from, ms, make }) {
 }
 
 function calibrated(target = 3) {
-  const session = createLiveSession({ exerciseId: "sit_to_stand", target, clock: () => new Date("2026-11-25T15:00:00Z") });
+  const session = createLiveSession({
+    exerciseId: "sit_to_stand",
+    target,
+    clock: () => new Date("2026-11-25T15:00:00Z"),
+  });
   session.startCalibration();
   const { t } = run(session, { from: 0, ms: CALIBRATION_MS + 100, make: () => pose() });
   return { session, t };
@@ -34,11 +44,15 @@ describe("calibration", () => {
   it("retries unstable world-depth tracking before starting, even when the image stays still", () => {
     const session = createLiveSession({ exerciseId: "side_leg_raise", target: 3 });
     session.startCalibration();
-    const unstable = run(session, { from: 0, ms: CALIBRATION_MS + 1, make: (t) => {
-      const result = pose({ knee: 180 });
-      for (const j of [11, 12, 27, 28]) result.worldLandmarks[0][j].z = Math.floor(t / FRAME) % 2 ? .08 : -.08;
-      return result;
-    } });
+    const unstable = run(session, {
+      from: 0,
+      ms: CALIBRATION_MS + 1,
+      make: (t) => {
+        const result = pose({ knee: 180 });
+        for (const j of [11, 12, 27, 28]) result.worldLandmarks[0][j].z = Math.floor(t / FRAME) % 2 ? 0.08 : -0.08;
+        return result;
+      },
+    });
     expect(unstable.events).toContain("recalibrate");
     expect(session.view.phase).toBe("calibrating");
     expect(session.view.message).toBe("Hold still while the camera settles");
@@ -93,8 +107,11 @@ describe("calibration", () => {
 });
 
 describe("form-gated counting", () => {
-  const verdict = (index, correct, extra = {}) => ({ rep_index: index, end_ms: 4000 + index * 1500,
-    assessment: { status: "assessed", predicted_correct: correct, needs_review: !correct, ...extra } });
+  const verdict = (index, correct, extra = {}) => ({
+    rep_index: index,
+    end_ms: 4000 + index * 1500,
+    assessment: { status: "assessed", predicted_correct: correct, needs_review: !correct, ...extra },
+  });
   function checkedSession() {
     const session = createLiveSession({ exerciseId: "sit_to_stand", target: 1, requireAssessment: true });
     session.startCalibration();
@@ -115,7 +132,9 @@ describe("form-gated counting", () => {
 
   it("keeps a heuristic-confirmed error uncounted after a gate referral", () => {
     const { session } = checkedSession();
-    const result = session.assessAttempt(verdict(0, false, { heuristic_review_required: true, heuristic_review_status: "complete" }));
+    const result = session.assessAttempt(
+      verdict(0, false, { heuristic_review_required: true, heuristic_review_status: "complete" }),
+    );
     expect(result.reps).toBe(0);
     expect(result.events).toContain("form_incorrect");
   });
@@ -165,9 +184,12 @@ describe("form-gated counting", () => {
     session.noteAttempt(verdict(1, true));
     session.noteAttempt({ rep_index: 2, end_ms: 9000, assessment: { status: "calibration_reference" } });
     expect(session.noteCoaching({ repIndex: 1, text: "Nice and steady." })).toBe(false); // a counted rep
-    expect(session.noteCoaching({ repIndex: 0, text: "Try standing a little taller.", heuristic: "extension" })).toBe(true);
+    expect(session.noteCoaching({ repIndex: 0, text: "Try standing a little taller.", heuristic: "extension" })).toBe(
+      true,
+    );
     expect(session.summary().incomplete).toEqual([
-      { repIndex: 0, atMs: 4000, cue: "Try standing a little taller.", issue: "extension" }]);
+      { repIndex: 0, atMs: 4000, cue: "Try standing a little taller.", issue: "extension" },
+    ]);
   });
 
   it("never treats references, unreliable tracking, unavailable services or review flags as success", () => {
@@ -291,7 +313,8 @@ describe("walking", () => {
     // Leaning back makes the torso look shorter from the front; the feet don't move.
     const leanBack = () => {
       const result = pose();
-      for (const i of [0, 11, 12]) result.landmarks[0][i] = { ...result.landmarks[0][i], y: result.landmarks[0][i].y + 0.12 };
+      for (const i of [0, 11, 12])
+        result.landmarks[0][i] = { ...result.landmarks[0][i], y: result.landmarks[0][i].y + 0.12 };
       return result;
     };
     expect(run(session, { from: down.t, ms: 400, make: leanBack }).view.reps).toBe(1);
@@ -364,7 +387,12 @@ describe("session summary", () => {
     expect(first.durationMs).toBe(first.atMs - 3000); // the first is timed from when counting started
     expect(second.durationMs).toBe(second.atMs - first.atMs);
     expect(summary.feedback.map((f) => f.text)).toEqual([
-      "Now begin", "1", "I can’t see you. Step back into view.", "I can see you again", "2. That’s all 2. Well done!"]);
+      "Now begin",
+      "1",
+      "I can’t see you. Step back into view.",
+      "I can see you again",
+      "2. That’s all 2. Well done!",
+    ]);
     expect(summary.feedback.map((f) => f.tone)).toEqual(["good", "good", "adjust", "good", "good"]);
     const times = summary.feedback.map((f) => f.atMs);
     expect(times).toEqual([...times].sort((a, b) => a - b));
@@ -385,9 +413,19 @@ describe("recording", () => {
     const video = { videoWidth: 1280, videoHeight: 720 };
     const payload = session.payload(video, "GPU");
     expect(payload).toMatchObject({
-      payload_version: "1", exercise_id: "sit_to_stand", participant_id: "patient", camera_view: "front",
-      captured_at: "2026-11-25T15:00:00.000Z", calibration: { start_ms: 0, end_ms: 3000 },
-      client: { delegate: "GPU", time_source: "performance.now", video_width: 1280, video_height: 720, live_rep_estimate: 1 },
+      payload_version: "1",
+      exercise_id: "sit_to_stand",
+      participant_id: "patient",
+      camera_view: "front",
+      captured_at: "2026-11-25T15:00:00.000Z",
+      calibration: { start_ms: 0, end_ms: 3000 },
+      client: {
+        delegate: "GPU",
+        time_source: "performance.now",
+        video_width: 1280,
+        video_height: 720,
+        live_rep_estimate: 1,
+      },
     });
     expect(payload.session_id).toMatch(/^[0-9a-f-]{36}$/);
     expect(payload.frames[0].t_ms).toBe(0);

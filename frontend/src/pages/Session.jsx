@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ApiError, getEmergencyContact, getToday, prepareCoaching, reportFall, reportUnwell, saveExerciseResult, uploadSession } from "@/api/index.js";
+import {
+  ApiError,
+  getEmergencyContact,
+  getToday,
+  prepareCoaching,
+  reportFall,
+  reportUnwell,
+  saveExerciseResult,
+  uploadSession,
+} from "@/api/index.js";
 import { useAuth } from "@/auth/AuthContext.jsx";
 import { contactChannel } from "@/lib/contactChannel.js";
 import { queueUpload, shouldRetry } from "@/lib/session/pendingUploads.js";
@@ -50,8 +59,11 @@ export default function Session() {
   // returns to "Next, your camera" instead of the safety check. Later steps aren't: they can't be picked up again.
   const [searchParams, setSearchParams] = useSearchParams();
   // The flow (which step, what's done) is a reducer: lib/session/sessionFlow.js. This page does the side effects.
-  const [flow, dispatch] = useReducer(sessionReducer, { tracking: exercise?.tracking, resumeCamera: searchParams.get("step") === "camera" },
-    initialSession);
+  const [flow, dispatch] = useReducer(
+    sessionReducer,
+    { tracking: exercise?.tracking, resumeCamera: searchParams.get("step") === "camera" },
+    initialSession,
+  );
   const { step, mode, partIndex, result } = flow;
   const [stop, setStop] = useState(null); // { index, id, item } in today's plan
   const [notifyFallContact, setNotifyFallContact] = useState(false);
@@ -98,12 +110,15 @@ export default function Session() {
   useEffect(() => {
     if (resumable === (searchParams.get("step") === "camera")) return;
     // Only touch "step": other params (such as ?debugFall=1) must survive.
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (resumable) next.set("step", "camera");
-      else next.delete("step");
-      return next;
-    }, { replace: true });
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (resumable) next.set("step", "camera");
+        else next.delete("step");
+        return next;
+      },
+      { replace: true },
+    );
   }, [resumable, searchParams, setSearchParams]);
 
   const parts = useMemo(() => (exercise ? sessionParts(exercise, stop?.item) : []), [exercise, stop]);
@@ -135,12 +150,25 @@ export default function Session() {
 
   /** A part is done: the next part (resting first between sets), or the summary with the camera off. */
   const partFinished = (partResult, stoppedEarly, finishedMode) => {
-    const entry = { set: part.set, side: part.side, reps: partResult.reps ?? 0, seconds: partResult.seconds ?? 0,
-      startedAt: partResult.startedAt, endedAt: partResult.endedAt };
+    const entry = {
+      set: part.set,
+      side: part.side,
+      reps: partResult.reps ?? 0,
+      seconds: partResult.seconds ?? 0,
+      startedAt: partResult.startedAt,
+      endedAt: partResult.endedAt,
+    };
     const last = stoppedEarly || partIndex + 1 >= parts.length;
     if (last) camera.stop(); // the camera turns off as soon as the exercise ends
-    dispatch({ type: "PART_FINISHED", entry, stoppedEarly, mode: finishedMode, context, now: now(),
-      restNext: !last && restBefore(parts, partIndex + 1, stop?.item) > 0 });
+    dispatch({
+      type: "PART_FINISHED",
+      entry,
+      stoppedEarly,
+      mode: finishedMode,
+      context,
+      now: now(),
+      restNext: !last && restBefore(parts, partIndex + 1, stop?.item) > 0,
+    });
   };
 
   const saveUnwell = (soFar) => {
@@ -152,8 +180,9 @@ export default function Session() {
   };
   /** "I feel unwell" in the middle: what was done, including the part they were on. */
   const unwellDuring = (current) => {
-    const all = current ? [...flow.done, { set: part.set, side: part.side, reps: current.reps ?? 0,
-      seconds: current.seconds ?? 0 }] : flow.done;
+    const all = current
+      ? [...flow.done, { set: part.set, side: part.side, reps: current.reps ?? 0, seconds: current.seconds ?? 0 }]
+      : flow.done;
     saveUnwell({ exerciseId: exercise.id, sides: combineParts(all).sides });
   };
 
@@ -235,11 +264,22 @@ export default function Session() {
             recordings.current.push({
               recording: { ...finished.recording, payload },
               upload: payload
-                ? uploadSession(payload).then((answer) => ({ sessionId: answer.session_id }), (error) => ({ error }))
+                ? uploadSession(payload).then(
+                    (answer) => ({ sessionId: answer.session_id }),
+                    (error) => ({ error }),
+                  )
                 : null,
             });
-            partFinished({ reps: finished.sides[0]?.reps ?? 0, seconds: 0, startedAt: finished.startedAt,
-              endedAt: finished.endedAt }, finished.stoppedEarly, "live");
+            partFinished(
+              {
+                reps: finished.sides[0]?.reps ?? 0,
+                seconds: 0,
+                startedAt: finished.startedAt,
+                endedAt: finished.endedAt,
+              },
+              finished.stoppedEarly,
+              "live",
+            );
           }}
           onUnwell={(soFar) => unwellDuring({ reps: soFar?.sides?.[0]?.reps ?? 0, seconds: 0 })}
           onManual={switchToManual}
@@ -276,7 +316,13 @@ export default function Session() {
         />
       );
     case "fall":
-      return <FallReport answer={flow.fall.answer} notifyContact={tellFallContact} onRetry={() => saveFall(flow.fall.report)} />;
+      return (
+        <FallReport
+          answer={flow.fall.answer}
+          notifyContact={tellFallContact}
+          onRetry={() => saveFall(flow.fall.report)}
+        />
+      );
     case "summary":
       return (
         <Summary
@@ -296,7 +342,13 @@ export default function Session() {
               const { setsPlanned, ...saved } = final;
               const linked = await sessionLinks(recordings.current);
               try {
-                await saveExerciseResult({ ...saved, ...linked, planIndex: index, planItemId: stop?.id ?? undefined, feeling });
+                await saveExerciseResult({
+                  ...saved,
+                  ...linked,
+                  planIndex: index,
+                  planItemId: stop?.id ?? undefined,
+                  feeling,
+                });
               } catch (error) {
                 if (error instanceof ApiError && error.code === "needs_baseline") {
                   dispatch({ type: "NEEDS_BASELINE" });
@@ -321,23 +373,46 @@ function FallReport({ answer, notifyContact, onRetry }) {
     speak(SPOKEN_FALL_STOPPED, { urgent: true });
     return stopSpeaking;
   }, []);
-  return <section className="flex max-w-4xl flex-col gap-6" aria-labelledby="fall-report-heading">
-    <PageTitle id="fall-report-heading" ref={heading} tabIndex={-1}>Your exercise has stopped</PageTitle>
-    <p role="alert" className="text-lead">{URGENT_HELP} {NO_EMERGENCY_SERVICES}</p>
-    <p role="status" className="text-lead">{answer === null ? "Saving the possible fall report…" : answer.failed
-      ? "We could not save the report. Please contact someone you trust."
-      : "The possible fall report is saved for your care team."}</p>
-    {answer?.alerts?.map((alert) => <p key={alert.to} className="text-lead">
-      {alert.to === "clinician" ? "Care team email" : `Emergency contact ${alert.channel === "sms" ? "text" : "email"}`}: {alert.status === "sent"
-        ? "sent to the messaging service; delivery is not confirmed."
-        : "not sent yet. Please contact someone you trust directly."}
-    </p>)}
-    {answer && !answer.failed && notifyContact && !answer.alerts?.some((a) => a.to === "emergency_contact") &&
-      <p className="text-lead">No message was sent to your emergency contact. Please call someone you trust directly.</p>}
-    {answer?.failed && <Button onClick={onRetry}>Try saving again</Button>}
-    <Button to="/help" size="hero">Help and contacts</Button>
-    <Button to="/" variant="secondary">{BACK_TO_TODAY}</Button>
-  </section>;
+  return (
+    <section className="flex max-w-4xl flex-col gap-6" aria-labelledby="fall-report-heading">
+      <PageTitle id="fall-report-heading" ref={heading} tabIndex={-1}>
+        Your exercise has stopped
+      </PageTitle>
+      <p role="alert" className="text-lead">
+        {URGENT_HELP} {NO_EMERGENCY_SERVICES}
+      </p>
+      <p role="status" className="text-lead">
+        {answer === null
+          ? "Saving the possible fall report…"
+          : answer.failed
+            ? "We could not save the report. Please contact someone you trust."
+            : "The possible fall report is saved for your care team."}
+      </p>
+      {answer?.alerts?.map((alert) => (
+        <p key={alert.to} className="text-lead">
+          {alert.to === "clinician"
+            ? "Care team email"
+            : `Emergency contact ${alert.channel === "sms" ? "text" : "email"}`}
+          :{" "}
+          {alert.status === "sent"
+            ? "sent to the messaging service; delivery is not confirmed."
+            : "not sent yet. Please contact someone you trust directly."}
+        </p>
+      ))}
+      {answer && !answer.failed && notifyContact && !answer.alerts?.some((a) => a.to === "emergency_contact") && (
+        <p className="text-lead">
+          No message was sent to your emergency contact. Please call someone you trust directly.
+        </p>
+      )}
+      {answer?.failed && <Button onClick={onRetry}>Try saving again</Button>}
+      <Button to="/help" size="hero">
+        Help and contacts
+      </Button>
+      <Button to="/" variant="secondary">
+        {BACK_TO_TODAY}
+      </Button>
+    </section>
+  );
 }
 
 /** The upload's outcome, or { error: timeout } after UPLOAD_WAIT_MS. The timer is cleared either way. */
@@ -356,8 +431,11 @@ function waitForUpload(upload) {
  * again; the server links the first one to this result by recordingId when it arrives.
  */
 async function sessionLinks(recordings) {
-  const outcomes = await Promise.all(recordings.map(({ recording, upload }) =>
-    recording?.payload && upload ? waitForUpload(upload) : Promise.resolve(null)));
+  const outcomes = await Promise.all(
+    recordings.map(({ recording, upload }) =>
+      recording?.payload && upload ? waitForUpload(upload) : Promise.resolve(null),
+    ),
+  );
   outcomes.forEach((outcome, index) => {
     const payload = recordings[index].recording?.payload;
     if (outcome && !outcome.sessionId && shouldRetry(outcome.error)) queueUpload(payload);

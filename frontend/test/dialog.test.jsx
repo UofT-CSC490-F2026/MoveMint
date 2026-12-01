@@ -17,9 +17,17 @@ function Page({ onClose = () => {}, closeOnBackdrop = false }) {
       <button onClick={() => setOpen(true)}>Open</button>
       <button>Behind</button>
       {open && (
-        <Dialog role="alertdialog" labelledBy="t" initialFocus={stayRef} onClose={close} closeOnBackdrop={closeOnBackdrop}>
+        <Dialog
+          role="alertdialog"
+          labelledBy="t"
+          initialFocus={stayRef}
+          onClose={close}
+          closeOnBackdrop={closeOnBackdrop}
+        >
           <h2 id="t">Sign out?</h2>
-          <button ref={stayRef} onClick={close}>Stay</button>
+          <button ref={stayRef} onClick={close}>
+            Stay
+          </button>
           <button>Sign out</button>
         </Dialog>
       )}

@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/index.js";
 import { AuthFailure } from "@/auth/providers.js";
 import {
-  CODE_ONLY_STEPS, NEW_ACCOUNT_STEPS, birthYearProblem, currentStep, finishProblem, nextStep, signInProblem, stepProblem,
+  CODE_ONLY_STEPS,
+  NEW_ACCOUNT_STEPS,
+  birthYearProblem,
+  currentStep,
+  finishProblem,
+  nextStep,
+  signInProblem,
+  stepProblem,
 } from "@/lib/joinFlow.js";
 
 const blank = { code: "", name: "", born: "", email: "", verify: "" };
@@ -12,14 +19,21 @@ const looksLikeEmail = (v) => v.includes("@");
 
 describe("which step shows", () => {
   it("a step in the address that skips an unanswered one starts over there (a reload forgets answers)", () => {
-    expect(currentStep({ requested: "email", steps: NEW_ACCOUNT_STEPS, values: blank, accountReady: false })).toBe("code");
-    expect(currentStep({ requested: "email", steps: NEW_ACCOUNT_STEPS, values: filled, accountReady: false })).toBe("email");
-    expect(currentStep({ requested: "nope", steps: NEW_ACCOUNT_STEPS, values: filled, accountReady: false })).toBe("code");
+    expect(currentStep({ requested: "email", steps: NEW_ACCOUNT_STEPS, values: blank, accountReady: false })).toBe(
+      "code",
+    );
+    expect(currentStep({ requested: "email", steps: NEW_ACCOUNT_STEPS, values: filled, accountReady: false })).toBe(
+      "email",
+    );
+    expect(currentStep({ requested: "nope", steps: NEW_ACCOUNT_STEPS, values: filled, accountReady: false })).toBe(
+      "code",
+    );
   });
 
   it("coming back to confirm an email goes straight to the email code", () => {
-    expect(currentStep({ requested: "verify", steps: NEW_ACCOUNT_STEPS, values: blank, accountReady: false, resume: true }))
-      .toBe("verify");
+    expect(
+      currentStep({ requested: "verify", steps: NEW_ACCOUNT_STEPS, values: blank, accountReady: false, resume: true }),
+    ).toBe("verify");
   });
 
   it("once the account exists, its steps are skipped", () => {
@@ -52,16 +66,30 @@ describe("what's checked", () => {
 describe("where errors go", () => {
   it("finishing: an unusable invite, a step to fix, or the form", () => {
     expect(finishProblem(new ApiError(400, "code_used", "Used."), { fromInvite: true })).toEqual({ invite: "used" });
-    expect(finishProblem(new ApiError(400, "code_used", "Used."), { fromInvite: false })).toEqual({ step: "code", message: "Used." });
-    expect(finishProblem(new ApiError(400, "invalid_birth_year", "Year?"), { fromInvite: false })).toEqual({ step: "born", message: "Year?" });
-    expect(finishProblem(new ApiError(403, "invite_wrong_email", "Other email."), { fromInvite: true }))
-      .toEqual({ form: "Other email.", wrongEmail: true });
+    expect(finishProblem(new ApiError(400, "code_used", "Used."), { fromInvite: false })).toEqual({
+      step: "code",
+      message: "Used.",
+    });
+    expect(finishProblem(new ApiError(400, "invalid_birth_year", "Year?"), { fromInvite: false })).toEqual({
+      step: "born",
+      message: "Year?",
+    });
+    expect(finishProblem(new ApiError(403, "invite_wrong_email", "Other email."), { fromInvite: true })).toEqual({
+      form: "Other email.",
+      wrongEmail: true,
+    });
     expect(finishProblem(new Error(""), { fromInvite: false }).form).toMatch(/Something went wrong/);
   });
 
   it("signing in: next to the email code, or on the form with a way to sign in", () => {
-    expect(signInProblem(new AuthFailure("wrong_code", "No match."))).toMatchObject({ field: "verify", message: "No match." });
-    expect(signInProblem(new AuthFailure("sign_in_to_finish", "Sign in."))).toMatchObject({ field: "form", signIn: true });
+    expect(signInProblem(new AuthFailure("wrong_code", "No match."))).toMatchObject({
+      field: "verify",
+      message: "No match.",
+    });
+    expect(signInProblem(new AuthFailure("sign_in_to_finish", "Sign in."))).toMatchObject({
+      field: "form",
+      signIn: true,
+    });
     expect(signInProblem(new Error("boom"))).toMatchObject({ field: "form", message: "boom" });
   });
 });

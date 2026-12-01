@@ -25,7 +25,9 @@ export function AcceptStep({ onAccepted }) {
         <p className="text-lead [text-wrap:pretty]">
           Ask {who ?? "MoveMint"} to send you a new invitation to {invite.clinicName}.
         </p>
-        <Button variant="secondary" onClick={() => auth.signOut()} className="self-start">Sign out</Button>
+        <Button variant="secondary" onClick={() => auth.signOut()} className="self-start">
+          Sign out
+        </Button>
       </Page>
     );
   }
@@ -46,9 +48,15 @@ export function AcceptStep({ onAccepted }) {
   return (
     <Page title={`Hello, ${invite.firstName}`} headingRef={headingRef} step={3}>
       <p className="text-lead [text-wrap:pretty]">
-        {who
-          ? <>{who} invited you to join <strong>{invite.clinicName}</strong> {as}.</>
-          : <>MoveMint set up <strong>{invite.clinicName}</strong> for you. You’ll join {as}.</>}
+        {who ? (
+          <>
+            {who} invited you to join <strong>{invite.clinicName}</strong> {as}.
+          </>
+        ) : (
+          <>
+            MoveMint set up <strong>{invite.clinicName}</strong> for you. You’ll join {as}.
+          </>
+        )}
       </p>
       <p className="text-body text-ink-soft [text-wrap:pretty]">
         You’ll see the patients on your care teams. Everything you look at or change is recorded in each patient’s
@@ -56,8 +64,12 @@ export function AcceptStep({ onAccepted }) {
       </p>
       <FormError>{error}</FormError>
       <div className="flex flex-col gap-4 sm:flex-row">
-        <Button size="hero" onClick={accept} disabled={busy}>{busy ? "Joining…" : "Accept and continue"}</Button>
-        <Button variant="secondary" onClick={() => auth.signOut()}>This isn’t me</Button>
+        <Button size="hero" onClick={accept} disabled={busy}>
+          {busy ? "Joining…" : "Accept and continue"}
+        </Button>
+        <Button variant="secondary" onClick={() => auth.signOut()}>
+          This isn’t me
+        </Button>
       </div>
     </Page>
   );

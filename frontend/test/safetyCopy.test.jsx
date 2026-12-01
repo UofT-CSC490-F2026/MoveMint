@@ -42,7 +42,9 @@ describe("<Call911>", () => {
   it("lists every sign under the heading", () => {
     render(<Call911 />);
     expect(screen.getByText(safety.CALL_911_NOW_IF)).toBeInTheDocument();
-    const items = within(screen.getByRole("list")).getAllByRole("listitem").map((li) => li.textContent);
+    const items = within(screen.getByRole("list"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
     expect(items).toEqual([...safety.CALL_911_SIGNS]);
   });
 
@@ -56,7 +58,11 @@ it("the unwell screen says the agreed line aloud", async () => {
   const spoken = [];
   vi.doMock("@/lib/speech/speech.js", () => ({ speak: (text) => spoken.push(text), stopSpeaking: () => {} }));
   const { default: Unwell } = await import("@/components/session/Unwell.jsx");
-  render(<MemoryRouter><Unwell answer={null} /></MemoryRouter>);
+  render(
+    <MemoryRouter>
+      <Unwell answer={null} />
+    </MemoryRouter>,
+  );
   expect(spoken).toContain(safety.SPOKEN_UNWELL);
   expect(screen.getByRole("alert")).toHaveTextContent(safety.CALL_911_SIGNS[0]);
 });

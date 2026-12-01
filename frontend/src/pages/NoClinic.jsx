@@ -7,9 +7,7 @@ export default function NoClinic() {
   const auth = useAuth();
   return (
     <section aria-labelledby="no-clinic-heading" className="flex max-w-3xl flex-col gap-6">
-      <PageTitle id="no-clinic-heading">
-        You’re no longer part of a clinic
-      </PageTitle>
+      <PageTitle id="no-clinic-heading">You’re no longer part of a clinic</PageTitle>
       <p className="text-lead [text-wrap:pretty]">
         Your sign-in still works, but you can’t see any patients. If this is a mistake, ask your clinic’s head to invite
         you again.

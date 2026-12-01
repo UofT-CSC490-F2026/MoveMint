@@ -28,7 +28,10 @@ export function pose({ knee = 170, hipX = 0.5, hipY = 0.5, size = 1, hand = fals
   // World landmarks (metres, hip-centred, y down): thigh and shank 0.45 m, knee angle `knee`.
   const rad = (knee * Math.PI) / 180;
   const world = Array.from({ length: 33 }, () => point(0, 0));
-  for (const [hip, kneeIndex, ankle, side] of [[23, 25, 27, -0.1], [24, 26, 28, 0.1]]) {
+  for (const [hip, kneeIndex, ankle, side] of [
+    [23, 25, 27, -0.1],
+    [24, 26, 28, 0.1],
+  ]) {
     world[hip] = point(side, 0);
     world[kneeIndex] = point(side, 0.45);
     world[ankle] = point(side + 0.45 * Math.sin(rad), 0.45 - 0.45 * Math.cos(rad));

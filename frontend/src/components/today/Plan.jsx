@@ -43,10 +43,10 @@ export function Plan({ plan, done, open, name }) {
   if (plan.length === 0) {
     return (
       <section aria-labelledby="rest-heading" className="max-w-2xl">
-        <h2 id="rest-heading" className="text-title font-bold">No exercises today</h2>
-        <p className="mt-3 text-lead text-ink-soft">
-          Rest is part of your plan. Your next exercises will show here.
-        </p>
+        <h2 id="rest-heading" className="text-title font-bold">
+          No exercises today
+        </h2>
+        <p className="mt-3 text-lead text-ink-soft">Rest is part of your plan. Your next exercises will show here.</p>
         <Button to="/progress" variant="secondary" className="mt-8">
           See my progress
         </Button>
@@ -74,44 +74,49 @@ export function Plan({ plan, done, open, name }) {
       </section>
 
       <div>
-      {open === 0 ? (
-        <WaitingForCareTeam count={locked.length} />
-      ) : allDone ? (
-        <div>
-          <p className="max-w-4xl text-title font-bold text-mint [text-wrap:balance] sm:text-display sm:tracking-[-0.02em]">
-            Well done{name ? `, ${name}` : ""}. You finished{" "}
-            {locked.length ? "everything you can do today" : "every exercise today"}.
-          </p>
-          <p className="mt-3 text-lead text-ink-soft">Your clinician will see today’s session.</p>
-          <Button to="/progress" variant="secondary" className="mt-6">
-            See my progress
-          </Button>
-        </div>
-      ) : (
-        nextExercise && (
-          <section aria-labelledby="next-heading"
-            className="flex flex-col gap-4 rounded-control bg-ground-deep p-5 sm:p-8">
-            <h2 id="next-heading" className="text-lead font-bold text-mint">
-              Up next · exercise {position} of {open}
-            </h2>
-            {/* Say what to do before the button, so it reads as the thing to press. */}
-            <p className="max-w-3xl text-lead text-ink [text-wrap:pretty]">
-              When you are ready, press <strong>Start</strong>.
+        {open === 0 ? (
+          <WaitingForCareTeam count={locked.length} />
+        ) : allDone ? (
+          <div>
+            <p className="max-w-4xl text-title font-bold text-mint [text-wrap:balance] sm:text-display sm:tracking-[-0.02em]">
+              Well done{name ? `, ${name}` : ""}. You finished{" "}
+              {locked.length ? "everything you can do today" : "every exercise today"}.
             </p>
-            <Button to={`/session/${nextExercise.id}`} size="hero"
-              className="mt-1 w-full justify-between! px-6! py-4 text-left shadow-[0_6px_0_var(--color-mint-deep)] active:translate-y-1 active:shadow-[0_2px_0_var(--color-mint-deep)] sm:px-8!">
-              <span className="flex items-center gap-5">
-                <Pictogram name={nextExercise.pictogram} className="hidden size-14 shrink-0 sm:block" />
-                <span>Start: {nextExercise.name}</span>
-              </span>
-              <ArrowIcon className="size-8 shrink-0 sm:size-10" />
+            <p className="mt-3 text-lead text-ink-soft">Your clinician will see today’s session.</p>
+            <Button to="/progress" variant="secondary" className="mt-6">
+              See my progress
             </Button>
-            <p className="max-w-3xl text-body text-ink-soft">
-              {describePrescription(nextExercise, next).join(" · ")}. We begin with a short safety check.
-            </p>
-          </section>
-        )
-      )}
+          </div>
+        ) : (
+          nextExercise && (
+            <section
+              aria-labelledby="next-heading"
+              className="flex flex-col gap-4 rounded-control bg-ground-deep p-5 sm:p-8"
+            >
+              <h2 id="next-heading" className="text-lead font-bold text-mint">
+                Up next · exercise {position} of {open}
+              </h2>
+              {/* Say what to do before the button, so it reads as the thing to press. */}
+              <p className="max-w-3xl text-lead text-ink [text-wrap:pretty]">
+                When you are ready, press <strong>Start</strong>.
+              </p>
+              <Button
+                to={`/session/${nextExercise.id}`}
+                size="hero"
+                className="mt-1 w-full justify-between! px-6! py-4 text-left shadow-[0_6px_0_var(--color-mint-deep)] active:translate-y-1 active:shadow-[0_2px_0_var(--color-mint-deep)] sm:px-8!"
+              >
+                <span className="flex items-center gap-5">
+                  <Pictogram name={nextExercise.pictogram} className="hidden size-14 shrink-0 sm:block" />
+                  <span>Start: {nextExercise.name}</span>
+                </span>
+                <ArrowIcon className="size-8 shrink-0 sm:size-10" />
+              </Button>
+              <p className="max-w-3xl text-body text-ink-soft">
+                {describePrescription(nextExercise, next).join(" · ")}. We begin with a short safety check.
+              </p>
+            </section>
+          )
+        )}
       </div>
     </div>
   );

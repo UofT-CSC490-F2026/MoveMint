@@ -43,9 +43,14 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 describe("the browser voice", () => {
   it("prefers natural and enhanced voices, and never the novelty ones", async () => {
     const { pickVoice } = await load({ mocks: true });
-    const voices = [voice("Fred", "en-US"), voice("Zarvox", "en-US"), voice("Alex", "en-US"),
-      voice("Google US English", "en-US"), voice("Microsoft Clara Online (Natural) - English (Canada)", "en-CA"),
-      voice("Amélie", "fr-CA")];
+    const voices = [
+      voice("Fred", "en-US"),
+      voice("Zarvox", "en-US"),
+      voice("Alex", "en-US"),
+      voice("Google US English", "en-US"),
+      voice("Microsoft Clara Online (Natural) - English (Canada)", "en-CA"),
+      voice("Amélie", "fr-CA"),
+    ];
     expect(pickVoice(voices).name).toMatch(/Clara/);
     expect(pickVoice(voices.slice(0, 4)).name).toBe("Google US English");
     expect(pickVoice([voice("Samantha", "en-US"), voice("Alex", "en-US")]).name).toBe("Samantha");
@@ -138,7 +143,10 @@ describe("the natural voice", () => {
     let answer;
     const fetch = vi.fn((path, { body }) => {
       const { text } = JSON.parse(body);
-      return text === "first" ? new Promise((resolve) => { answer = () => resolve(clipResponse(text)); })
+      return text === "first"
+        ? new Promise((resolve) => {
+            answer = () => resolve(clipResponse(text));
+          })
         : Promise.resolve(clipResponse(text));
     });
     const { speak } = await load({ fetch });

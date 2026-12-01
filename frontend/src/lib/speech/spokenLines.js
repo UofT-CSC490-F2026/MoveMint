@@ -32,8 +32,10 @@ export function repCue(count, total) {
 export const getReadyText = (exercise) => `Get ready. ${cameraSetup(exercise).getReady}. ${COUNT_IN_S}`;
 export const CALIBRATE = "Stand still for a moment";
 export const BEGIN = "Good. Now begin. To stop, raise both hands above your head.";
-const movementSideName = (exercise, side) => side && ["arm_abduction", "shoulder_abduction", "side_leg_raise"].includes(exercise.id)
-  ? `${side === "left" ? "Left" : "Right"} ${exercise.id === "side_leg_raise" ? "leg" : "arm"}` : null;
+const movementSideName = (exercise, side) =>
+  side && ["arm_abduction", "shoulder_abduction", "side_leg_raise"].includes(exercise.id)
+    ? `${side === "left" ? "Left" : "Right"} ${exercise.id === "side_leg_raise" ? "leg" : "arm"}`
+    : null;
 export const getReadyLine = (exercise, side) => {
   const name = movementSideName(exercise, side);
   return name ? `${name}. ${getReadyText(exercise)}` : getReadyText(exercise);

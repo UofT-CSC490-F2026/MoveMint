@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button.jsx";
 import Pictogram from "@/components/ui/Pictogram.jsx";
-import { ArrowIcon, CheckIcon, FeelEasyIcon, FeelHardIcon, FeelRightIcon, MinusIcon, PlusIcon } from "@/components/ui/Icons.jsx";
+import {
+  ArrowIcon,
+  CheckIcon,
+  FeelEasyIcon,
+  FeelHardIcon,
+  FeelRightIcon,
+  MinusIcon,
+  PlusIcon,
+} from "@/components/ui/Icons.jsx";
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
 import { BACK_TO_TODAY } from "@/copy/common.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
@@ -37,7 +45,9 @@ export function adjustCount(result, side, delta) {
     part.reps = Math.max(0, part.reps + delta);
     break;
   }
-  const sides = result.sides.map((total) => (total.side === side ? { ...total, reps: Math.max(0, total.reps + delta) } : total));
+  const sides = result.sides.map((total) =>
+    total.side === side ? { ...total, reps: Math.max(0, total.reps + delta) } : total,
+  );
   return { ...result, sets, sides };
 }
 
@@ -106,11 +116,7 @@ function NothingDone({ exercise, message, headingRef, details, onLeave, onTryAga
           <Pictogram name={exercise.pictogram} className="size-20 text-mint md:size-28" />
         </span>
         <header>
-          <PageTitle
-            id="summary-heading"
-            ref={headingRef}
-            tabIndex={-1} className="text-mint"
-          >
+          <PageTitle id="summary-heading" ref={headingRef} tabIndex={-1} className="text-mint">
             That’s OK
           </PageTitle>
           <p className="mt-2 text-lead [text-wrap:pretty]">{message}</p>
@@ -208,17 +214,19 @@ export default function Summary({ exercise, result: counted, stepLabel, onSave, 
     <section aria-labelledby="summary-heading" className="flex flex-col gap-6 md:gap-8">
       <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6">
         <header>
-          <PageTitle
-            id="summary-heading"
-            ref={headingRef}
-            tabIndex={-1} className="text-mint"
-          >
+          <PageTitle id="summary-heading" ref={headingRef} tabIndex={-1} className="text-mint">
             {headline}
           </PageTitle>
           <p className="mt-2 max-w-2xl text-lead [text-wrap:pretty]">{message}</p>
           <p className="mt-1 text-body text-ink-soft">
-            {[exercise.name, result.setsPlanned > 1 && `${result.sets?.length ?? 0} of ${result.setsPlanned} sets`, stepLabel,
-              minutesBetween(result.startedAt, result.endedAt)].filter(Boolean).join(" · ")}
+            {[
+              exercise.name,
+              result.setsPlanned > 1 && `${result.sets?.length ?? 0} of ${result.setsPlanned} sets`,
+              stepLabel,
+              minutesBetween(result.startedAt, result.endedAt),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         </header>
         <div className="flex flex-col gap-2">

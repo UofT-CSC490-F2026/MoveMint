@@ -29,7 +29,8 @@ describe("accepting a clinic's invitation", () => {
     await signUpWith(user, "jordan@example.com");
     await h1("Hello, Jordan");
     expect(screen.getByText(/Lee invited you to join/)).toHaveTextContent(
-      "Lee invited you to join Maple Street Physio (demo) as a clinician.");
+      "Lee invited you to join Maple Street Physio (demo) as a clinician.",
+    );
     await user.click(screen.getByRole("button", { name: "Accept and continue" }));
     await h1("Welcome to Maple Street Physio (demo)");
     expect(screen.getByRole("heading", { name: "Unwell alerts" })).toBeInTheDocument();
@@ -59,7 +60,10 @@ describe("accepting a clinic's invitation", () => {
 
   it("sign-in points invited clinicians to it", async () => {
     await start("/sign-in");
-    expect(await screen.findByRole("link", { name: "Accept your invitation" }, T)).toHaveAttribute("href", "/clinician-invite");
+    expect(await screen.findByRole("link", { name: "Accept your invitation" }, T)).toHaveAttribute(
+      "href",
+      "/clinician-invite",
+    );
   });
 });
 
@@ -71,7 +75,11 @@ describe("the Team page (heads)", () => {
     await user.click(within(nav()).getByRole("link", { name: /Team/ }));
     await h1("Team");
     const members = screen.getByRole("region", { name: /Members/ });
-    expect(within(members).getAllByRole("rowheader").map((c) => c.textContent)).toEqual(["Lee (you)", "Priya", "Sam"]);
+    expect(
+      within(members)
+        .getAllByRole("rowheader")
+        .map((c) => c.textContent),
+    ).toEqual(["Lee (you)", "Priya", "Sam"]);
     expect(within(members).getByRole("button", { name: "Remove Lee from the clinic" })).toBeDisabled();
     expect(within(members).getByText(/The only head/)).toBeInTheDocument();
 
@@ -104,16 +112,26 @@ describe("the Team page (heads)", () => {
     expect(within(dialog).getByRole("button", { name: "Remove Sam" })).toBeDisabled();
     await user.selectOptions(pick, "Lee");
     await user.click(within(dialog).getByRole("button", { name: "Remove Sam" }));
-    expect(await screen.findByText(/Sam is no longer in the clinic\. 1 patient has a new main clinician\./, {}, T))
-      .toBeInTheDocument();
+    expect(
+      await screen.findByText(/Sam is no longer in the clinic\. 1 patient has a new main clinician\./, {}, T),
+    ).toBeInTheDocument();
   });
 
   it("isn't open to clinicians who aren't heads", async () => {
-    sessionStorage.setItem("movemint.mock.accounts", JSON.stringify({
-      accounts: { "sam@example.com": { sub: "mock-sam", confirmed: true } },
-      profiles: { "mock-sam": { id: "00000000-0000-4000-8000-000000000004", role: "clinician", first_name: "Sam",
-        clinicRole: "clinician" } },
-    }));
+    sessionStorage.setItem(
+      "movemint.mock.accounts",
+      JSON.stringify({
+        accounts: { "sam@example.com": { sub: "mock-sam", confirmed: true } },
+        profiles: {
+          "mock-sam": {
+            id: "00000000-0000-4000-8000-000000000004",
+            role: "clinician",
+            first_name: "Sam",
+            clinicRole: "clinician",
+          },
+        },
+      }),
+    );
     await start("/clinician/team", "mock-sam");
     await h1("Your Patients");
     expect(within(nav()).queryByRole("link", { name: /Team/ })).toBeNull();
@@ -164,10 +182,13 @@ describe("care teams on the patient page", () => {
 
 describe("removed clinicians and patients", () => {
   it("a clinician no longer in a clinic sees why, and can sign out", async () => {
-    sessionStorage.setItem("movemint.mock.accounts", JSON.stringify({
-      accounts: { "kim@example.com": { sub: "mock-kim", confirmed: true } },
-      profiles: { "mock-kim": { id: "k1", role: "clinician", first_name: "Kim", clinicRemoved: true } },
-    }));
+    sessionStorage.setItem(
+      "movemint.mock.accounts",
+      JSON.stringify({
+        accounts: { "kim@example.com": { sub: "mock-kim", confirmed: true } },
+        profiles: { "mock-kim": { id: "k1", role: "clinician", first_name: "Kim", clinicRemoved: true } },
+      }),
+    );
     const user = userEvent.setup();
     await start("/clinician/patients", "mock-kim");
     await h1("You’re no longer part of a clinic");
@@ -178,6 +199,8 @@ describe("removed clinicians and patients", () => {
   it("patients see their care team in Settings, and care-team changes in plain words", async () => {
     await start("/settings", "mock-margaret");
     const region = await screen.findByRole("region", { name: "Your care team" }, T);
-    expect(await within(region).findByText(/looks after your exercises/, {}, T)).toHaveTextContent("Lee looks after your exercises.");
+    expect(await within(region).findByText(/looks after your exercises/, {}, T)).toHaveTextContent(
+      "Lee looks after your exercises.",
+    );
   });
 });

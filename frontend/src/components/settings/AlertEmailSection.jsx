@@ -47,7 +47,8 @@ export function AlertEmailSection() {
     const next = draft.trim();
     const found = {};
     if (!EMAIL.test(next)) found.draft = "Type a full email address, like name@clinic.ca.";
-    else if (again.trim().toLowerCase() !== next.toLowerCase()) found.again = "This doesn’t match. Type the email again.";
+    else if (again.trim().toLowerCase() !== next.toLowerCase())
+      found.again = "This doesn’t match. Type the email again.";
     setErrors(found);
     setFormError("");
     if (found.draft) return draftRef.current?.focus();
@@ -71,9 +72,7 @@ export function AlertEmailSection() {
 
   return (
     <section aria-labelledby="alerts-heading" className="flex flex-col gap-4">
-      <Heading id="alerts-heading">
-        Unwell alerts
-      </Heading>
+      <Heading id="alerts-heading">Unwell alerts</Heading>
       <p className="text-lead text-ink-soft [text-wrap:pretty]">
         When one of your patients presses “I feel unwell”, we email this address straight away.
       </p>
@@ -94,7 +93,9 @@ export function AlertEmailSection() {
               Alerts go to <strong className="break-all">{email}</strong>.
             </p>
           ) : (
-            <FormError>No alert email is set, so you won’t be emailed when a patient feels unwell. Add one now.</FormError>
+            <FormError>
+              No alert email is set, so you won’t be emailed when a patient feels unwell. Add one now.
+            </FormError>
           )}
           <Notice>{done}</Notice>
           <Button
@@ -110,10 +111,25 @@ export function AlertEmailSection() {
       {status === "ready" && open && (
         <form onSubmit={submit} noValidate className="flex flex-col gap-6">
           <FormError>{formError}</FormError>
-          <TextField ref={draftRef} label="Alert email" hint="Use an inbox someone checks every working day."
-            type="email" autoComplete="email" value={draft} onChange={(e) => setDraft(e.target.value)} error={errors.draft} />
-          <TextField ref={againRef} label="Alert email again" type="email" autoComplete="off" value={again}
-            onChange={(e) => setAgain(e.target.value)} error={errors.again} />
+          <TextField
+            ref={draftRef}
+            label="Alert email"
+            hint="Use an inbox someone checks every working day."
+            type="email"
+            autoComplete="email"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            error={errors.draft}
+          />
+          <TextField
+            ref={againRef}
+            label="Alert email again"
+            type="email"
+            autoComplete="off"
+            value={again}
+            onChange={(e) => setAgain(e.target.value)}
+            error={errors.again}
+          />
           <div className="flex flex-wrap gap-4">
             <Button type="submit" disabled={busy}>
               {busy ? "Saving…" : "Save alert email"}

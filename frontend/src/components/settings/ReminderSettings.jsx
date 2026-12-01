@@ -42,7 +42,11 @@ export default function ReminderSettings() {
         if (!current) return;
         setSaved(reminder);
         if (reminder.enabled) {
-          setForm(reminder.channel === "sms" && !smsEnabled ? { ...reminder, channel: "email", destination: "" } : { ...reminder });
+          setForm(
+            reminder.channel === "sms" && !smsEnabled
+              ? { ...reminder, channel: "email", destination: "" }
+              : { ...reminder },
+          );
         }
         setStatus("ready");
       })
@@ -73,9 +77,12 @@ export default function ReminderSettings() {
       setSaved(result);
       setNotice(result.enabled ? "Saved. Your reminder is on." : "Saved. Reminders are off.");
     } catch (failure) {
-      setError({ form: failure instanceof ApiError && failure.code === "sms_disabled"
-        ? "We can’t send reminders by text. Type your email instead."
-        : "We couldn’t save this. Check the details and that your internet is on, then try again." });
+      setError({
+        form:
+          failure instanceof ApiError && failure.code === "sms_disabled"
+            ? "We can’t send reminders by text. Type your email instead."
+            : "We couldn’t save this. Check the details and that your internet is on, then try again.",
+      });
     } finally {
       setBusy(false);
     }
@@ -83,9 +90,7 @@ export default function ReminderSettings() {
 
   return (
     <section aria-labelledby="reminder-heading" className="flex flex-col gap-5">
-      <Heading id="reminder-heading">
-        Daily reminder
-      </Heading>
+      <Heading id="reminder-heading">Daily reminder</Heading>
       {status === "loading" && <p className="text-lead text-ink-soft">Getting your reminder…</p>}
       {status === "error" && <p className="text-lead">We could not load your reminder right now.</p>}
       {status === "ready" && (
@@ -124,32 +129,39 @@ export default function ReminderSettings() {
                       {words}
                     </option>
                   ))}
-                  {!TIMES.some(([value]) => value === form.time) && <option value={form.time}>{spoken(form.time)}</option>}
+                  {!TIMES.some(([value]) => value === form.time) && (
+                    <option value={form.time}>{spoken(form.time)}</option>
+                  )}
                 </select>
               </div>
-              {smsEnabled && <fieldset>
-                <legend className="text-lead font-bold">How?</legend>
-                <div className="mt-3 flex flex-wrap gap-4">
-                  {[["sms", "By text message"], ["email", "By email"]].map(([value, words]) => (
-                    <label
-                      key={value}
-                      className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-control border-4 px-5 text-lead font-bold ${
-                        form.channel === value ? "border-mint" : "border-ink"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="reminder-channel"
-                        value={value}
-                        checked={form.channel === value}
-                        onChange={() => set({ channel: value, destination: "" })}
-                        className="size-7 accent-[var(--color-mint)]"
-                      />
-                      {words}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>}
+              {smsEnabled && (
+                <fieldset>
+                  <legend className="text-lead font-bold">How?</legend>
+                  <div className="mt-3 flex flex-wrap gap-4">
+                    {[
+                      ["sms", "By text message"],
+                      ["email", "By email"],
+                    ].map(([value, words]) => (
+                      <label
+                        key={value}
+                        className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-control border-4 px-5 text-lead font-bold ${
+                          form.channel === value ? "border-mint" : "border-ink"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="reminder-channel"
+                          value={value}
+                          checked={form.channel === value}
+                          onChange={() => set({ channel: value, destination: "" })}
+                          className="size-7 accent-[var(--color-mint)]"
+                        />
+                        {words}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               <TextField
                 label={form.channel === "sms" ? "Your phone number" : "Your email"}
                 type={form.channel === "sms" ? "tel" : "email"}

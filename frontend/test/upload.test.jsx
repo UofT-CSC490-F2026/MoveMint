@@ -12,22 +12,52 @@ vi.mock("@/hooks/useCamera.js", () => ({ useCamera: () => camera }));
 vi.mock("@/components/session/CameraSetup.jsx", () => ({
   default: ({ onReady }) => <button onClick={onReady}>Camera ready</button>,
 }));
-const SUMMARY = { version: 1, recordingId: "rec-1", calibrationMs: 3000, liveReps: 2,
-  reps: [{ rep: 1, atMs: 5200, durationMs: 2200 }, { rep: 2, atMs: 7900, durationMs: 2700 }],
-  feedback: [{ atMs: 3000, text: "Now begin", tone: "good" }, { atMs: 5200, text: "1", tone: "good" }] };
+const SUMMARY = {
+  version: 1,
+  recordingId: "rec-1",
+  calibrationMs: 3000,
+  liveReps: 2,
+  reps: [
+    { rep: 1, atMs: 5200, durationMs: 2200 },
+    { rep: 2, atMs: 7900, durationMs: 2700 },
+  ],
+  feedback: [
+    { atMs: 3000, text: "Now begin", tone: "good" },
+    { atMs: 5200, text: "1", tone: "good" },
+  ],
+};
 vi.mock("@/components/session/LiveSession.jsx", () => ({
   default: ({ onFinish }) => (
-    <button onClick={() => onFinish({ exerciseId: "sit_to_stand", kind: "reps", mode: "live", target: { reps: 10 },
-      sides: [{ side: null, reps: 2, seconds: 0 }], stoppedEarly: true, startedAt: "2026-11-25T15:00:00Z",
-      endedAt: "2026-11-25T15:01:00Z",
-      recording: { liveReps: 2, summary: SUMMARY, payload: { payload_version: "1", session_id: "rec-1", frames: [] } } })}>
+    <button
+      onClick={() =>
+        onFinish({
+          exerciseId: "sit_to_stand",
+          kind: "reps",
+          mode: "live",
+          target: { reps: 10 },
+          sides: [{ side: null, reps: 2, seconds: 0 }],
+          stoppedEarly: true,
+          startedAt: "2026-11-25T15:00:00Z",
+          endedAt: "2026-11-25T15:01:00Z",
+          recording: {
+            liveReps: 2,
+            summary: SUMMARY,
+            payload: { payload_version: "1", session_id: "rec-1", frames: [] },
+          },
+        })
+      }
+    >
       Finish exercise
     </button>
   ),
 }));
 
-const PLAN = { date: "2026-11-25", timezone: "America/Toronto", patient: { firstName: "Ada" },
-  plan: [{ id: 42, exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3, status: "next" }] };
+const PLAN = {
+  date: "2026-11-25",
+  timezone: "America/Toronto",
+  patient: { firstName: "Ada" },
+  plan: [{ id: 42, exerciseId: "sit_to_stand", target: { reps: 10 }, minutes: 3, status: "next" }],
+};
 
 /** sessions: the answers to successive POST /api/sessions, e.g. [[500, {...}], [200, {...}]]. */
 function realBackend(sessions) {
@@ -35,18 +65,24 @@ function realBackend(sessions) {
   vi.stubEnv("VITE_DEV_TOKEN", "tok");
   const calls = [];
   const answers = [...sessions];
-  vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
-    const method = init.method ?? "GET";
-    const gzipped = init.headers?.["Content-Encoding"] === "gzip";
-    const text = gzipped ? gunzipSync(Buffer.from(init.body)).toString() : init.body;
-    calls.push({ url, method, gzipped, body: text && JSON.parse(text) });
-    let reply = [404, { error: "nope" }];
-    if (url === "/api/me") reply = [200, { id: "u1", role: "patient", first_name: "Ada" }];
-    if (url === "/api/today") reply = [200, PLAN];
-    if (url === "/api/results") reply = [201, PLAN];
-    if (url === "/api/sessions" && method === "POST") reply = answers.shift() ?? [200, { session_id: "rec-1" }];
-    return new Response(JSON.stringify(reply[1]), { status: reply[0], headers: { "Content-Type": "application/json" } });
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url, init = {}) => {
+      const method = init.method ?? "GET";
+      const gzipped = init.headers?.["Content-Encoding"] === "gzip";
+      const text = gzipped ? gunzipSync(Buffer.from(init.body)).toString() : init.body;
+      calls.push({ url, method, gzipped, body: text && JSON.parse(text) });
+      let reply = [404, { error: "nope" }];
+      if (url === "/api/me") reply = [200, { id: "u1", role: "patient", first_name: "Ada" }];
+      if (url === "/api/today") reply = [200, PLAN];
+      if (url === "/api/results") reply = [201, PLAN];
+      if (url === "/api/sessions" && method === "POST") reply = answers.shift() ?? [200, { session_id: "rec-1" }];
+      return new Response(JSON.stringify(reply[1]), {
+        status: reply[0],
+        headers: { "Content-Type": "application/json" },
+      });
+    }),
+  );
   return calls;
 }
 
@@ -71,13 +107,22 @@ describe("after a camera session", () => {
     expect(posts(calls, "/api/sessions")[0].body.session_id).toBe("rec-1");
     expect(posts(calls, "/api/sessions")[0].gzipped).toBe(true); // compressed: recordings are ~5 MB a minute
     const [saved] = posts(calls, "/api/results");
-    expect(saved.body).toMatchObject({ exerciseId: "sit_to_stand", mode: "live", planItemId: 42, sessionId: "rec-1",
-      recordingId: "rec-1", liveSummary: SUMMARY });
+    expect(saved.body).toMatchObject({
+      exerciseId: "sit_to_stand",
+      mode: "live",
+      planItemId: 42,
+      sessionId: "rec-1",
+      recordingId: "rec-1",
+      liveSummary: SUMMARY,
+    });
     expect(saved.body.recording).toBeUndefined(); // the landmarks never go inside the result
   });
 
   it("if the upload fails, the result is still saved, and the upload is tried again later", async () => {
-    const calls = realBackend([[500, { error: "busy" }], [200, { session_id: "rec-1" }]]);
+    const calls = realBackend([
+      [500, { error: "busy" }],
+      [200, { session_id: "rec-1" }],
+    ]);
     await doSession(userEvent.setup());
     const [saved] = posts(calls, "/api/results");
     expect(saved.body).toMatchObject({ recordingId: "rec-1", liveSummary: SUMMARY });
@@ -101,7 +146,11 @@ describe("after a camera session", () => {
 describe("recording bodies", () => {
   it("gzipped JSON that unpacks to the payload; plain JSON where the browser can't compress", async () => {
     const { recordingBody } = await import("@/api/index.js");
-    const payload = { payload_version: "1", session_id: "rec-9", frames: Array.from({ length: 300 }, (_, i) => ({ t_ms: i })) };
+    const payload = {
+      payload_version: "1",
+      session_id: "rec-9",
+      frames: Array.from({ length: 300 }, (_, i) => ({ t_ms: i })),
+    };
     const packed = await recordingBody(payload);
     expect(packed.headers).toEqual({ "Content-Encoding": "gzip" });
     expect(JSON.parse(gunzipSync(Buffer.from(packed.body)).toString())).toEqual(payload);

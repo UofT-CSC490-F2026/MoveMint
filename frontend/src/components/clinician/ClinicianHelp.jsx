@@ -21,7 +21,10 @@ export default function ClinicianHelp() {
         </p>
       </header>
 
-      <section aria-labelledby="unwell-heading" className="flex flex-col gap-3 rounded-xl border-2 border-vermilion bg-white/70 p-5">
+      <section
+        aria-labelledby="unwell-heading"
+        className="flex flex-col gap-3 rounded-xl border-2 border-vermilion bg-white/70 p-5"
+      >
         <h2 id="unwell-heading" className="text-lg font-bold text-vermilion">
           When a patient reports feeling unwell
         </h2>
@@ -30,9 +33,18 @@ export default function ClinicianHelp() {
           Your Patients as <strong>Reported feeling unwell</strong>.
         </p>
         <ul className={LIST}>
-          <li>Open the patient to see what they reported, which exercise they were doing, and who else was told (such as their emergency contact).</li>
-          <li>Follow up with them in the usual way, then press <strong>Acknowledge</strong> on the report. The flag clears once every report is acknowledged.</li>
-          <li>To stop their exercises while you follow up, pause their programme. “I feel unwell” still works while paused.</li>
+          <li>
+            Open the patient to see what they reported, which exercise they were doing, and who else was told (such as
+            their emergency contact).
+          </li>
+          <li>
+            Follow up with them in the usual way, then press <strong>Acknowledge</strong> on the report. The flag clears
+            once every report is acknowledged.
+          </li>
+          <li>
+            To stop their exercises while you follow up, pause their programme. “I feel unwell” still works while
+            paused.
+          </li>
         </ul>
         <p className="font-bold">
           MoveMint is not watched around the clock. Patients are told to call 911 for chest pain, trouble breathing,
@@ -43,15 +55,15 @@ export default function ClinicianHelp() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Topic id="add" title="1. Add a patient" link={{ to: "/clinician/codes", label: "Go to Referral codes" }}>
           <p>
-            On <strong>Referral codes</strong>, make a code and print or copy it for the patient, or invite them by email.
-            Each code works once. Once they sign up, they appear on Your Patients.
+            On <strong>Referral codes</strong>, make a code and print or copy it for the patient, or invite them by
+            email. Each code works once. Once they sign up, they appear on Your Patients.
           </p>
         </Topic>
 
         <Topic id="plan" title="2. Set their plan">
           <p>
-            On the patient’s page, choose <strong>Change plan</strong> to pick their exercises, sets, reps or hold times,
-            and rest days. Every change is kept in the plan history.
+            On the patient’s page, choose <strong>Change plan</strong> to pick their exercises, sets, reps or hold
+            times, and rest days. Every change is kept in the plan history.
           </p>
         </Topic>
 
@@ -73,7 +85,11 @@ export default function ClinicianHelp() {
           </ul>
         </Topic>
 
-        <Topic id="follow" title="4. Check who needs follow-up" link={{ to: "/clinician/patients", label: "Go to Your Patients" }}>
+        <Topic
+          id="follow"
+          title="4. Check who needs follow-up"
+          link={{ to: "/clinician/patients", label: "Go to Your Patients" }}
+        >
           <p>Your Patients puts the people who need you first. A patient is flagged when they:</p>
           <ul className={LIST}>
             <li>reported feeling unwell and the report isn’t acknowledged yet</li>
@@ -90,21 +106,35 @@ export default function ClinicianHelp() {
 
         <Topic id="sessions" title="5. Read their sessions">
           <ul className={LIST}>
-            <li>Counts are what the patient saved in the app. A day with nothing saved shows as none done. Missing days are never filled in.</li>
-            <li>For camera exercises, each session shows the reps counted live, what the patient was told, and the <strong>reps not counted</strong> with the reason (for example, didn’t stand fully or sat down too fast).</li>
+            <li>
+              Counts are what the patient saved in the app. A day with nothing saved shows as none done. Missing days
+              are never filled in.
+            </li>
+            <li>
+              For camera exercises, each session shows the reps counted live, what the patient was told, and the{" "}
+              <strong>reps not counted</strong> with the reason (for example, didn’t stand fully or sat down too fast).
+            </li>
             <li>Add notes to the patient’s page to keep a record for yourself and other clinicians.</li>
           </ul>
         </Topic>
 
         <Topic id="programme" title="6. Change their programme">
           <ul className={LIST}>
-            <li><strong>Pause</strong>: no exercises or reminders until you resume.</li>
-            <li><strong>Discharge</strong>: when they finish the programme. You can resume it later if needed.</li>
-            <li><strong>Move to another clinician</strong>: hands their care over. You will no longer see them.</li>
+            <li>
+              <strong>Pause</strong>: no exercises or reminders until you resume.
+            </li>
+            <li>
+              <strong>Discharge</strong>: when they finish the programme. You can resume it later if needed.
+            </li>
+            <li>
+              <strong>Move to another clinician</strong>: hands their care over. You will no longer see them.
+            </li>
           </ul>
         </Topic>
 
-        {head ? <HeadTopics /> : (
+        {head ? (
+          <HeadTopics />
+        ) : (
           <Topic id="team-heading" title="Working with your clinic">
             <p>
               A head of your clinic adds new clinicians and chooses who is on each patient’s care team. To see a patient
@@ -122,8 +152,8 @@ export default function ClinicianHelp() {
 
         <Topic id="settings-heading" title="Looking for settings?" link={{ to: "/settings", label: "Go to Settings" }}>
           <p className="text-ink-soft">
-            Your alert email, the time zone for alert emails, the email you sign in with, text size and signing out are in
-            Settings.
+            Your alert email, the time zone for alert emails, the email you sign in with, text size and signing out are
+            in Settings.
           </p>
         </Topic>
       </div>
@@ -141,34 +171,55 @@ const LIST = "flex list-disc flex-col gap-1 pl-6";
 function HeadTopics() {
   return (
     <>
-      <Topic id="add-staff" title="For heads: add a clinician or staff member" link={{ to: "/clinician/team", label: "Go to Team" }}>
+      <Topic
+        id="add-staff"
+        title="For heads: add a clinician or staff member"
+        link={{ to: "/clinician/team", label: "Go to Team" }}
+      >
         <ol className="flex list-decimal flex-col gap-1 pl-6">
-          <li>On <strong>Team</strong>, under <strong>Invitations</strong>, enter their first name and work email.</li>
+          <li>
+            On <strong>Team</strong>, under <strong>Invitations</strong>, enter their first name and work email.
+          </li>
           <li>
             Choose their role. A <strong>Clinician</strong> sees only the patients on their care teams. A{" "}
             <strong>Head</strong> sees everyone in the clinic and can manage the team too.
           </li>
-          <li>Press <strong>Send invitation</strong>. They get an email with a link to sign in.</li>
-          <li>They sign in with the same email you invited. Once they do, they appear under <strong>Members</strong>.</li>
+          <li>
+            Press <strong>Send invitation</strong>. They get an email with a link to sign in.
+          </li>
+          <li>
+            They sign in with the same email you invited. Once they do, they appear under <strong>Members</strong>.
+          </li>
         </ol>
         <ul className={LIST}>
-          <li>An invitation works for 7 days. Until then you can <strong>Resend</strong> or <strong>Cancel</strong> it from the Invitations list.</li>
-          <li>Use their work email. An email that already has a MoveMint account (as a patient or a clinician) can’t accept.</li>
-          <li>A new clinician starts with no patients. Add them to care teams, or they can invite their own patients.</li>
+          <li>
+            An invitation works for 7 days. Until then you can <strong>Resend</strong> or <strong>Cancel</strong> it
+            from the Invitations list.
+          </li>
+          <li>
+            Use their work email. An email that already has a MoveMint account (as a patient or a clinician) can’t
+            accept.
+          </li>
+          <li>
+            A new clinician starts with no patients. Add them to care teams, or they can invite their own patients.
+          </li>
         </ul>
       </Topic>
 
       <Topic id="manage-team" title="For heads: care teams, roles and leaving staff">
         <ul className={LIST}>
           <li>
-            <strong>Care team</strong>: on a patient’s page, add a clinician with <strong>full</strong> access (can change
-            the plan and acknowledge unwell reports) or <strong>view only</strong> (can read and add notes). Each patient
-            has one <strong>main clinician</strong>, who gets their unwell alerts.
+            <strong>Care team</strong>: on a patient’s page, add a clinician with <strong>full</strong> access (can
+            change the plan and acknowledge unwell reports) or <strong>view only</strong> (can read and add notes). Each
+            patient has one <strong>main clinician</strong>, who gets their unwell alerts.
           </li>
-          <li><strong>Make head</strong> or <strong>Make clinician</strong> on Team changes someone’s role. A clinic always keeps at least one head.</li>
           <li>
-            <strong>Remove</strong> someone who leaves. First you choose a new main clinician for each of their patients.
-            Their notes and approvals keep their name.
+            <strong>Make head</strong> or <strong>Make clinician</strong> on Team changes someone’s role. A clinic
+            always keeps at least one head.
+          </li>
+          <li>
+            <strong>Remove</strong> someone who leaves. First you choose a new main clinician for each of their
+            patients. Their notes and approvals keep their name.
           </li>
         </ul>
       </Topic>

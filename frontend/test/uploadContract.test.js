@@ -13,7 +13,10 @@ const KEEP_FRAMES = 3; // the shape is the contract, so a few frames are enough 
 
 function record({ exerciseId, side = null, reps = 0 }) {
   const session = createLiveSession({
-    exerciseId, target: 3, side, clock: () => new Date("2026-11-25T15:00:00Z"),
+    exerciseId,
+    target: 3,
+    side,
+    clock: () => new Date("2026-11-25T15:00:00Z"),
   });
   session.startCalibration();
   let t = 0;
@@ -39,12 +42,16 @@ describe("the session upload the pipeline receives", () => {
   it("sit-to-stand, with calibration and a live rep estimate", async () => {
     const payload = record({ exerciseId: "sit_to_stand", reps: 1 });
     expect(payload.calibration).not.toBeNull();
-    await expect(JSON.stringify(payload, null, 1) + "\n").toMatchFileSnapshot("./__contract__/upload-sit_to_stand.json");
+    await expect(JSON.stringify(payload, null, 1) + "\n").toMatchFileSnapshot(
+      "./__contract__/upload-sit_to_stand.json",
+    );
   });
 
   it("a one-sided exercise sends its side", async () => {
     const payload = record({ exerciseId: "side_leg_raise", side: "left" });
     expect(payload.side).toBe("left");
-    await expect(JSON.stringify(payload, null, 1) + "\n").toMatchFileSnapshot("./__contract__/upload-side_leg_raise-left.json");
+    await expect(JSON.stringify(payload, null, 1) + "\n").toMatchFileSnapshot(
+      "./__contract__/upload-side_leg_raise-left.json",
+    );
   });
 });

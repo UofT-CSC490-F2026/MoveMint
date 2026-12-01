@@ -23,7 +23,13 @@ export default function CameraSetup({ exercise, stepLabel, camera, onReady, onMa
 
   if (camera.status === "error") {
     return (
-      <CameraProblem problem={camera.problem} onRetry={camera.start} onManual={onManual} onBack={onBack} leaveLabel={leaveLabel} />
+      <CameraProblem
+        problem={camera.problem}
+        onRetry={camera.start}
+        onManual={onManual}
+        onBack={onBack}
+        leaveLabel={leaveLabel}
+      />
     );
   }
   if (camera.status === "ready") {
@@ -75,9 +81,7 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
     <section aria-labelledby="camera-heading" className="flex flex-col gap-6 md:gap-8">
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <header>
-          <PageTitle id="camera-heading">
-            Next, your camera
-          </PageTitle>
+          <PageTitle id="camera-heading">Next, your camera</PageTitle>
           <p className="mt-2 text-lead text-ink-soft">
             {exercise.name} · {stepLabel}
           </p>
@@ -105,8 +109,8 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
         <figure className="m-0">
           <SetupPicture chair={setup.chair} className="mx-auto max-h-56 w-full" />
           <figcaption className="mt-3 text-body text-ink-soft [text-wrap:pretty]">
-            Put the laptop on a table. Stand 2 to 3 big steps back (about 2 metres), {setup.place}.
-            {" "}{cameraInstruction(exercise)}
+            Put the laptop on a table. Stand 2 to 3 big steps back (about 2 metres), {setup.place}.{" "}
+            {cameraInstruction(exercise)}
           </figcaption>
           <p className="mt-3 text-body [text-wrap:pretty]">{SETTINGS_LINE}</p>
         </figure>

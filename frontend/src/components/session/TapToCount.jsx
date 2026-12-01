@@ -23,7 +23,18 @@ import { ConfirmStop } from "@/components/session/ConfirmStop.jsx";
  * onUnwell(result): the same, so far.
  * onBack (optional): back to the step before; offered only until a rep or second has been counted.
  */
-export default function TapToCount({ exercise, target, part, partLabel, nextLabel, isLast, stepLabel, onFinish, onUnwell, onBack }) {
+export default function TapToCount({
+  exercise,
+  target,
+  part,
+  partLabel,
+  nextLabel,
+  isLast,
+  stepLabel,
+  onFinish,
+  onUnwell,
+  onBack,
+}) {
   useFullScreenLayout();
   const side = part.side;
   const [current, setResult] = useState({ side, reps: 0, seconds: 0 });

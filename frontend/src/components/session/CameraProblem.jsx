@@ -30,15 +30,19 @@ const PROBLEMS = {
   },
   graphics: {
     title: "Body tracking is unavailable in this browser",
-    steps: ["Open your browser settings and turn on graphics acceleration.",
+    steps: [
+      "Open your browser settings and turn on graphics acceleration.",
       "Close and reopen the browser, then try again.",
-      "If it still does not work, try Chrome or Edge, or use tap-to-count."],
+      "If it still does not work, try Chrome or Edge, or use tap-to-count.",
+    ],
   },
   tracking: {
     title: "Body tracking stopped",
-    steps: ["Press “Try again” to restart body tracking.",
+    steps: [
+      "Press “Try again” to restart body tracking.",
       "If it stops again, turn on graphics acceleration in your browser settings and restart the browser.",
-      "You can also use tap-to-count."],
+      "You can also use tap-to-count.",
+    ],
   },
   unsupported: {
     title: "This browser cannot use the camera",
@@ -58,11 +62,7 @@ export function CameraProblem({ problem, onRetry, onManual, onBack, leaveLabel }
 
   return (
     <section role="alert" aria-labelledby="problem-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
-      <PageTitle
-        id="problem-heading"
-        ref={headingRef}
-        tabIndex={-1} className="[text-wrap:balance]"
-      >
+      <PageTitle id="problem-heading" ref={headingRef} tabIndex={-1} className="[text-wrap:balance]">
         {title}
       </PageTitle>
       <ol className="flex flex-col gap-4">

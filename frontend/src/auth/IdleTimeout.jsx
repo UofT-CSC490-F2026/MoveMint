@@ -89,27 +89,27 @@ function IdleWarning({ left, onStay, onSignOut }) {
       onClose={onStay}
       className="w-full max-w-2xl rounded-control border-4 border-ink bg-ground p-6 sm:p-10"
     >
-        <h2 id="idle-title" className="text-display font-bold tracking-[-0.02em]">
-          Are you still there?
-        </h2>
-        <p id="idle-text" className="mt-4 text-lead [text-wrap:pretty]">
-          To keep your information safe, we will sign you out soon.
-        </p>
-        <p className="tabular mt-6 flex items-baseline gap-3" aria-hidden="true">
-          <span className="text-signage font-bold tracking-[-0.03em]">{formatLeft(left)}</span>
-          <span className="text-lead font-bold">left</span>
-        </p>
-        <p className="sr-only" aria-live="polite">
-          About {spokenLeft(left)} left.
-        </p>
-        <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <Button ref={stayRef} size="hero" onClick={onStay}>
-            Keep me signed in
-          </Button>
-          <Button variant="secondary" onClick={onSignOut}>
-            Sign out
-          </Button>
-        </div>
+      <h2 id="idle-title" className="text-display font-bold tracking-[-0.02em]">
+        Are you still there?
+      </h2>
+      <p id="idle-text" className="mt-4 text-lead [text-wrap:pretty]">
+        To keep your information safe, we will sign you out soon.
+      </p>
+      <p className="tabular mt-6 flex items-baseline gap-3" aria-hidden="true">
+        <span className="text-signage font-bold tracking-[-0.03em]">{formatLeft(left)}</span>
+        <span className="text-lead font-bold">left</span>
+      </p>
+      <p className="sr-only" aria-live="polite">
+        About {spokenLeft(left)} left.
+      </p>
+      <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <Button ref={stayRef} size="hero" onClick={onStay}>
+          Keep me signed in
+        </Button>
+        <Button variant="secondary" onClick={onSignOut}>
+          Sign out
+        </Button>
+      </div>
     </Dialog>
   );
 }

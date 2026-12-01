@@ -49,7 +49,9 @@ export default function Programme({ patient, onChanged, canEdit = true, canHandO
       if (asking === "transfer") {
         const moved = await transferPatient(patient.id, target);
         navigate("/clinician/patients", {
-          state: { notice: `${patient.firstName} is now ${moved.clinician?.firstName ?? "another clinician"}’s patient.` },
+          state: {
+            notice: `${patient.firstName} is now ${moved.clinician?.firstName ?? "another clinician"}’s patient.`,
+          },
         });
         return;
       }
@@ -76,20 +78,38 @@ export default function Programme({ patient, onChanged, canEdit = true, canHandO
       </h2>
       <p>
         <span className="font-bold">{STATUS_WORDS[status]}</span>
-        {patient.statusChangedAt && <span className="text-ink-soft"> Since {formatDateTime(patient.statusChangedAt)}.</span>}
+        {patient.statusChangedAt && (
+          <span className="text-ink-soft"> Since {formatDateTime(patient.statusChangedAt)}.</span>
+        )}
         {patient.statusReason && <span className="text-ink-soft"> Reason: “{patient.statusReason}”</span>}
       </p>
       {!asking && (
         <div className="flex flex-wrap gap-2">
-          {status === "active" && <SmallButton onClick={() => ask("pause")} disabled={!canEdit}>Pause programme</SmallButton>}
-          {status !== "active" && <SmallButton onClick={() => ask("resume")} disabled={!canEdit}>Resume programme</SmallButton>}
-          {status !== "discharged" && <SmallButton onClick={() => ask("discharge")} disabled={!canEdit}>Discharge</SmallButton>}
+          {status === "active" && (
+            <SmallButton onClick={() => ask("pause")} disabled={!canEdit}>
+              Pause programme
+            </SmallButton>
+          )}
+          {status !== "active" && (
+            <SmallButton onClick={() => ask("resume")} disabled={!canEdit}>
+              Resume programme
+            </SmallButton>
+          )}
+          {status !== "discharged" && (
+            <SmallButton onClick={() => ask("discharge")} disabled={!canEdit}>
+              Discharge
+            </SmallButton>
+          )}
           {/* Only the main clinician hands a patient over; heads change care teams in the Care team panel. */}
           {canHandOver && <SmallButton onClick={() => ask("transfer")}>Move to another clinician</SmallButton>}
         </div>
       )}
       {asking && (
-        <div role="group" aria-labelledby="programme-question" className="flex max-w-xl flex-col gap-3 rounded-control border-2 border-ink p-4">
+        <div
+          role="group"
+          aria-labelledby="programme-question"
+          className="flex max-w-xl flex-col gap-3 rounded-control border-2 border-ink p-4"
+        >
           <p id="programme-question" className="font-bold">
             {QUESTIONS[asking]}
           </p>
@@ -133,12 +153,12 @@ export default function Programme({ patient, onChanged, canEdit = true, canHandO
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <SmallButton
-              variant="primary"
-              onClick={confirm}
-              disabled={busy || (asking === "transfer" && !target)}
-            >
-              {busy ? "Saving…" : { pause: "Yes, pause", discharge: "Yes, discharge", resume: "Yes, resume", transfer: "Yes, move" }[asking]}
+            <SmallButton variant="primary" onClick={confirm} disabled={busy || (asking === "transfer" && !target)}>
+              {busy
+                ? "Saving…"
+                : { pause: "Yes, pause", discharge: "Yes, discharge", resume: "Yes, resume", transfer: "Yes, move" }[
+                    asking
+                  ]}
             </SmallButton>
             <SmallButton onClick={() => setAsking(null)} disabled={busy}>
               Cancel

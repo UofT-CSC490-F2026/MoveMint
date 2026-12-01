@@ -106,20 +106,29 @@ export function EmailSection() {
 
   return (
     <section aria-labelledby="email-heading" className="flex flex-col gap-4">
-      <Heading id="email-heading">
-        Your email
-      </Heading>
+      <Heading id="email-heading">Your email</Heading>
       {!auth.canChangeEmail ? (
         <p className="text-lead text-ink-soft">Your email can’t be changed while signed in with a test account.</p>
       ) : step === "idle" ? (
         <>
           <p className="text-lead [text-wrap:pretty]">
-            {email ? <>You sign in with <strong className="break-all">{email}</strong>.</> : "You sign in with your email."}
+            {email ? (
+              <>
+                You sign in with <strong className="break-all">{email}</strong>.
+              </>
+            ) : (
+              "You sign in with your email."
+            )}
             {" Your sign-in codes are sent there."}
             {clinician && " This isn’t where unwell alerts go: that’s “Unwell alerts”, above."}
           </p>
           <Notice>{done}</Notice>
-          <Button ref={changeRef} variant="secondary" className="self-start" onClick={() => (setDone(""), setStep("email"))}>
+          <Button
+            ref={changeRef}
+            variant="secondary"
+            className="self-start"
+            onClick={() => (setDone(""), setStep("email"))}
+          >
             Change email
           </Button>
         </>
@@ -127,8 +136,18 @@ export function EmailSection() {
         <form onSubmit={sendCode} noValidate className="flex flex-col gap-6">
           <p className="text-lead font-bold">Step 1 of 2: your new email</p>
           <FormError>{formError}</FormError>
-          <TextField ref={emailRef} label="New email" type="email" inputMode="email" autoComplete="email"
-            autoCapitalize="none" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} error={error} />
+          <TextField
+            ref={emailRef}
+            label="New email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            error={error}
+          />
           <div className="flex flex-wrap gap-4">
             <Button type="submit" disabled={busy}>
               {busy ? "Sending…" : "Send me a code"}
@@ -142,14 +161,22 @@ export function EmailSection() {
         <form onSubmit={confirm} noValidate className="flex flex-col gap-6">
           <p className="text-lead font-bold">Step 2 of 2: check your new email</p>
           <p className="text-lead [text-wrap:pretty]">
-            We sent a code with 6 numbers to <strong className="break-all">{draft.trim()}</strong>. Until you type it here,
-            you still sign in with your old email, and your sign-in codes still go there.
+            We sent a code with 6 numbers to <strong className="break-all">{draft.trim()}</strong>. Until you type it
+            here, you still sign in with your old email, and your sign-in codes still go there.
           </p>
           <FormError>{formError}</FormError>
           <Notice>{done}</Notice>
-          <TextField ref={codeRef} label="Code from the email" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-            value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} error={error}
-            inputClassName="max-w-xs tabular tracking-widest" />
+          <TextField
+            ref={codeRef}
+            label="Code from the email"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            error={error}
+            inputClassName="max-w-xs tabular tracking-widest"
+          />
           <div className="flex flex-wrap gap-4">
             <Button type="submit" disabled={busy}>
               {busy ? "Checking…" : "Change my email"}

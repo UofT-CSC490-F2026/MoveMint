@@ -24,8 +24,10 @@ export function codeStatus(c) {
 /** What happened to an email that was just sent, in plain words. */
 export function sentMessage(c, again = false) {
   const to = c.invite.email;
-  if (c.invite.delivery === "failed") return `Couldn’t send the email to ${to}. Try Resend, or give them the printed code.`;
-  if (c.invite.delivery === "not_sent") return `Email is turned off on this server, so nothing was sent to ${to}. Give them the printed code.`;
+  if (c.invite.delivery === "failed")
+    return `Couldn’t send the email to ${to}. Try Resend, or give them the printed code.`;
+  if (c.invite.delivery === "not_sent")
+    return `Email is turned off on this server, so nothing was sent to ${to}. Give them the printed code.`;
   return `${again ? "Sent again" : "Invitation sent"} to ${to}.`;
 }
 
@@ -75,7 +77,8 @@ export function InviteForm({ startName, days, onSent, onCancel }) {
     <div className="flex flex-col gap-1">
       <label className="flex flex-col gap-1 font-bold">
         {label}
-        <Input className="w-80 max-w-full"
+        <Input
+          className="w-80 max-w-full"
           ref={refs[name]}
           value={values[name]}
           onChange={set(name)}
@@ -84,24 +87,41 @@ export function InviteForm({ startName, days, onSent, onCancel }) {
           {...props}
         />
       </label>
-      {errors[name] && <p id={`invite-${name}-error`} className="text-vermilion">{errors[name]}</p>}
+      {errors[name] && (
+        <p id={`invite-${name}-error`} className="text-vermilion">
+          {errors[name]}
+        </p>
+      )}
     </div>
   );
 
   return (
-    <form onSubmit={submit} noValidate aria-labelledby="invite-heading"
-      className="flex max-w-3xl flex-col gap-4 rounded-control border-2 border-ink/20 p-5 print:hidden">
-      <h2 id="invite-heading" className="text-xl font-bold">Invite by email</h2>
+    <form
+      onSubmit={submit}
+      noValidate
+      aria-labelledby="invite-heading"
+      className="flex max-w-3xl flex-col gap-4 rounded-control border-2 border-ink/20 p-5 print:hidden"
+    >
+      <h2 id="invite-heading" className="text-xl font-bold">
+        Invite by email
+      </h2>
       <p className="text-ink-soft">
-        They get an email from MoveMint with a Start button. Only this email can use the invitation, and it works
-        for {days} days. The email names you and them, and nothing about their health.
+        They get an email from MoveMint with a Start button. Only this email can use the invitation, and it works for{" "}
+        {days} days. The email names you and them, and nothing about their health.
       </p>
       {field("firstName", "Their first name", { autoComplete: "off", maxLength: 100 })}
       {field("email", "Their email", { type: "email", autoComplete: "off", autoCapitalize: "none", spellCheck: false })}
-      {field("again", "Their email again", { type: "email", autoComplete: "off", autoCapitalize: "none", spellCheck: false })}
+      {field("again", "Their email again", {
+        type: "email",
+        autoComplete: "off",
+        autoCapitalize: "none",
+        spellCheck: false,
+      })}
       {errors.form && <ErrorText>{errors.form}</ErrorText>}
       <div className="flex flex-wrap gap-3">
-        <SmallButton type="submit" variant="primary" disabled={busy}>{busy ? "Sending…" : "Send invitation"}</SmallButton>
+        <SmallButton type="submit" variant="primary" disabled={busy}>
+          {busy ? "Sending…" : "Send invitation"}
+        </SmallButton>
         <SmallButton onClick={onCancel}>Don’t send</SmallButton>
       </div>
     </form>

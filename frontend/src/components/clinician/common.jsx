@@ -4,7 +4,11 @@ import { AlertIcon } from "@/components/ui/Icons.jsx";
 import { ago, formatDate, formatDateTime } from "@/lib/format.js";
 
 export const REASONS = {
-  possible_fall: { label: "Possible fall", detail: "An unconfirmed camera fall report needs acknowledgement", urgent: true },
+  possible_fall: {
+    label: "Possible fall",
+    detail: "An unconfirmed camera fall report needs acknowledgement",
+    urgent: true,
+  },
   unwell: { label: "Felt unwell", detail: "Has unwell reports nobody has acknowledged yet", urgent: true },
   needs_baseline: {
     label: "Needs first session",
@@ -13,7 +17,11 @@ export const REASONS = {
   no_activity: { label: "No activity", detail: "Has a plan but did nothing in the last 7 days", urgent: true },
   low_adherence: { label: "Low adherence", detail: "Did under half of the planned exercises in the last 7 days" },
   no_plan: { label: "No plan", detail: "Nothing is planned for today" },
-  new: { label: "New", detail: "Joined in the last 30 days. Adherence flags start after their first month", info: true },
+  new: {
+    label: "New",
+    detail: "Joined in the last 30 days. Adherence flags start after their first month",
+    info: true,
+  },
 };
 
 /** unacknowledged: how many unwell reports still need acknowledging (shown on the "Felt unwell" flag). */
@@ -29,7 +37,11 @@ export function Flags({ reasons, unacknowledged = 0, none = "None" }) {
             title={info.detail}
             className={[
               "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 px-3 py-0.5 text-base font-bold",
-              info.urgent ? "border-vermilion text-vermilion" : info.info ? "border-mint bg-mint-pale text-mint" : "border-ink-soft text-ink",
+              info.urgent
+                ? "border-vermilion text-vermilion"
+                : info.info
+                  ? "border-mint bg-mint-pale text-mint"
+                  : "border-ink-soft text-ink",
             ].join(" ")}
           >
             {info.urgent && <AlertIcon className="size-5 shrink-0" />}
@@ -75,7 +87,11 @@ export function LoadState({ status, what, onRetry }) {
     <div role="alert" className="max-w-2xl rounded-control border-2 border-ink p-5 text-base">
       <p className="font-bold">We couldn’t load {what}.</p>
       <p className="mt-1 text-ink-soft">Check your connection and try again.</p>
-      <button type="button" onClick={onRetry} className="mt-3 min-h-11 rounded-control border-2 border-ink px-4 font-bold hover:bg-ground-deep">
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-3 min-h-11 rounded-control border-2 border-ink px-4 font-bold hover:bg-ground-deep"
+      >
         Try again
       </button>
     </div>
@@ -84,7 +100,10 @@ export function LoadState({ status, what, onRetry }) {
 
 /** A small button for dense screens (still at least 44px tall). */
 export function SmallButton({ variant = "secondary", className = "", ...props }) {
-  const look = variant === "primary" ? "bg-mint text-ground hover:bg-mint-deep border-mint" : "bg-ground text-ink border-ink hover:bg-ground-deep";
+  const look =
+    variant === "primary"
+      ? "bg-mint text-ground hover:bg-mint-deep border-mint"
+      : "bg-ground text-ink border-ink hover:bg-ground-deep";
   return (
     <button
       type="button"

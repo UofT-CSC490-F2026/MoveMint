@@ -29,11 +29,7 @@ export function InviteProblem({ info, headingRef, signedIn, onRetry, onTypeCode 
   return (
     <section aria-labelledby="invite-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
       <header>
-        <PageTitle
-          id="invite-heading"
-          ref={headingRef}
-          tabIndex={-1} className="[text-wrap:balance]"
-        >
+        <PageTitle id="invite-heading" ref={headingRef} tabIndex={-1} className="[text-wrap:balance]">
           {title}
         </PageTitle>
         <p className="mt-4 text-lead [text-wrap:pretty]">{text}</p>

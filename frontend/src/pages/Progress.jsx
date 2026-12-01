@@ -20,7 +20,8 @@ const monthDayYear = (iso) => formatDay(iso, { month: "long", day: "numeric", ye
 function dayStatus(day, isToday) {
   if (day.planned === 0) return { kind: "rest", short: "Rest", long: "rest day" };
   if (day.done >= day.planned) return { kind: "done", short: "Done", long: `all ${day.planned} done` };
-  if (day.done > 0) return { kind: "part", short: `${day.done} of ${day.planned}`, long: `${day.done} of ${day.planned} done` };
+  if (day.done > 0)
+    return { kind: "part", short: `${day.done} of ${day.planned}`, long: `${day.done} of ${day.planned} done` };
   if (isToday) return { kind: "today", short: "Today", long: `${day.planned} planned today` };
   return { kind: "none", short: "Not done", long: `none of ${day.planned} done` };
 }
@@ -110,7 +111,11 @@ function ProgressBody({ data, tracked }) {
       <Summary totals={totals} lastActivityAt={lastActivityAt} newToday={newToday} />
       <section aria-labelledby="days-heading" className="flex flex-col gap-6">
         <h2 id="days-heading" className="flex items-center gap-3 text-title font-bold">
-          {newToday ? <TodayIcon className="size-9 shrink-0 text-mint" /> : <CalendarIcon className="size-9 shrink-0 text-mint" />}
+          {newToday ? (
+            <TodayIcon className="size-9 shrink-0 text-mint" />
+          ) : (
+            <CalendarIcon className="size-9 shrink-0 text-mint" />
+          )}
           {newToday ? "Today" : "This week"}
         </h2>
         <Week week={thisWeek} today={data.to} label={newToday ? "Today" : "This week"} big />
@@ -122,7 +127,12 @@ function ProgressBody({ data, tracked }) {
         {earlier.length > 0 && (
           <details className="group rounded-control border-4 border-ink/15">
             <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-5 text-lead font-bold [&::-webkit-details-marker]:hidden">
-              <span aria-hidden="true" className="inline-block transition-transform motion-reduce:transition-none group-open:rotate-90">▸</span>
+              <span
+                aria-hidden="true"
+                className="inline-block transition-transform motion-reduce:transition-none group-open:rotate-90"
+              >
+                ▸
+              </span>
               <CalendarIcon className="size-8 shrink-0 text-ink-soft" />
               Earlier weeks
             </summary>
@@ -185,7 +195,10 @@ function Week({ week, today, label: given, big = false }) {
   return (
     <div>
       {!big && <h3 className="text-lead font-bold">{label}</h3>}
-      <ol aria-label={label} className={`${big ? "" : "mt-3 "}grid grid-cols-7 ${big ? "gap-2 sm:gap-4" : "gap-1 sm:gap-3"}`}>
+      <ol
+        aria-label={label}
+        className={`${big ? "" : "mt-3 "}grid grid-cols-7 ${big ? "gap-2 sm:gap-4" : "gap-1 sm:gap-3"}`}
+      >
         {week.map((day) => {
           const status = dayStatus(day, day.date === today);
           return (
@@ -196,7 +209,10 @@ function Week({ week, today, label: given, big = false }) {
               <span aria-hidden="true" className="text-body font-bold">
                 {shortDay(day.date)}
               </span>
-              <span aria-hidden="true" className={`flex items-center justify-center ${big ? "size-14 sm:size-20" : "size-11 sm:size-14"}`}>
+              <span
+                aria-hidden="true"
+                className={`flex items-center justify-center ${big ? "size-14 sm:size-20" : "size-11 sm:size-14"}`}
+              >
                 {status.kind === "rest" ? (
                   <span className="h-1.5 w-6 rounded-full bg-ink-soft/40" />
                 ) : (
@@ -224,13 +240,14 @@ function Week({ week, today, label: given, big = false }) {
  */
 function Growth({ first, latest }) {
   if (!first || !latest) return null;
-  const unit = (value) => (latest.unit === "seconds" ? `${value} seconds` : `${value} ${value === 1 ? "time" : "times"}`);
+  const unit = (value) =>
+    latest.unit === "seconds" ? `${value} seconds` : `${value} ${value === 1 ? "time" : "times"}`;
   return (
     <p className="mt-3 flex gap-3 text-lead font-bold text-ink [text-wrap:pretty]">
       <TrendUpIcon className="mt-0.5 size-8 shrink-0 text-mint" />
       <span>
-      {latest.unit === "seconds" ? "Longest hold" : "Most in one go"}: {unit(first.value)} when you started (
-      {monthDayYear(first.at.slice(0, 10))}). {unit(latest.value)} now.
+        {latest.unit === "seconds" ? "Longest hold" : "Most in one go"}: {unit(first.value)} when you started (
+        {monthDayYear(first.at.slice(0, 10))}). {unit(latest.value)} now.
       </span>
     </p>
   );
@@ -252,7 +269,10 @@ function ByExercise({ entries }) {
               : `${entry.totalReps} repetitions in all`;
           return (
             <li key={entry.exerciseId} className="flex gap-4 rounded-control border-4 border-ink/15 p-5 sm:gap-6">
-              <Pictogram name={exercise?.pictogram ?? entry.exerciseId} className="size-14 shrink-0 text-mint sm:size-20" />
+              <Pictogram
+                name={exercise?.pictogram ?? entry.exerciseId}
+                className="size-14 shrink-0 text-mint sm:size-20"
+              />
               <div className="min-w-0">
                 <p className="text-lead font-bold">{exercise?.name ?? entry.exerciseId}</p>
                 <p className="mt-1 text-lead text-ink-soft">

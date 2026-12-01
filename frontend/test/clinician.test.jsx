@@ -75,7 +75,10 @@ describe("patient detail and plan", () => {
     expect(screen.getAllByText("Patient tapped")).toHaveLength(2);
     expect(screen.getByText(/left 10, right 6 reps/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "416-555-0142" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "daniel@example.com" })).toHaveAttribute("href", "mailto:daniel@example.com");
+    expect(screen.getByRole("link", { name: "daniel@example.com" })).toHaveAttribute(
+      "href",
+      "mailto:daniel@example.com",
+    );
   });
 
   it("change the plan: edit, reorder, remove, validate, save, see it", async () => {
@@ -100,7 +103,11 @@ describe("patient detail and plan", () => {
     expect(added).toHaveAttribute("aria-invalid", "true");
     await user.type(added, "8");
     const preview = screen.getByRole("region", { name: /What Margaret will see/ });
-    expect(within(preview).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    expect(
+      within(preview)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
       "Arm raises to the side · 15 times each side · Sitting down · about 2 minutes",
       "Side leg raises · 10 times each side · Standing, holding a support · about 2 minutes",
       "Sit to stand · 8 times · about 2 minutes",
@@ -109,7 +116,12 @@ describe("patient detail and plan", () => {
     await h1("Margaret");
     expect(screen.getByRole("status")).toHaveTextContent("Plan saved. It starts today.");
     const plan = within(screen.getByRole("region", { name: /Plan for today/ })).getAllByRole("table")[0];
-    expect(within(plan).getAllByRole("row").slice(1).map((r) => r.cells[1].textContent)).toEqual(["Arm raises to the side", "Side leg raises", "Sit to stand"]);
+    expect(
+      within(plan)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => r.cells[1].textContent),
+    ).toEqual(["Arm raises to the side", "Side leg raises", "Sit to stand"]);
     expect(plan).toHaveTextContent("15 times each side");
   });
 
@@ -152,21 +164,70 @@ describe("real endpoints", () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
     const calls = [];
-    const detail = { patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
-      reasons: [], emergencyContact: null, plan: { today: "2026-11-23", current: [{ id: 5, exerciseId: "arm_abduction", target: { reps: 10 }, minutes: 2, order: 0, startDate: "2026-11-01", endDate: null }], upcoming: [] },
-      progress: { from: "2026-11-17", to: "2026-11-23", timezone: "America/Toronto", days: [], totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 }, byExercise: [], lastActivityAt: null },
-      recentResults: [], unwellReports: [] };
+    const detail = {
+      patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
+      reasons: [],
+      emergencyContact: null,
+      plan: {
+        today: "2026-11-23",
+        current: [
+          {
+            id: 5,
+            exerciseId: "arm_abduction",
+            target: { reps: 10 },
+            minutes: 2,
+            order: 0,
+            startDate: "2026-11-01",
+            endDate: null,
+          },
+        ],
+        upcoming: [],
+      },
+      progress: {
+        from: "2026-11-17",
+        to: "2026-11-23",
+        timezone: "America/Toronto",
+        days: [],
+        totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 },
+        byExercise: [],
+        lastActivityAt: null,
+      },
+      recentResults: [],
+      unwellReports: [],
+    };
     const routes = {
       "GET /api/me": { id: "c1", role: "clinician", first_name: "Lee" },
-      "GET /api/patients": { asOf: "2026-11-23T15:00:00+00:00", windowDays: 7, patients: [{ id: "p1", firstName: "Ada", reasons: ["no_plan"], lastActivityAt: null, lastUnwellAt: null, last7Days: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 }, joinedAt: "2026-11-01T00:00:00+00:00", timezone: "America/Toronto" }] },
-      "GET /api/patients/p1?days=7": detail, "GET /api/patients/p1?days=28": detail,
+      "GET /api/patients": {
+        asOf: "2026-11-23T15:00:00+00:00",
+        windowDays: 7,
+        patients: [
+          {
+            id: "p1",
+            firstName: "Ada",
+            reasons: ["no_plan"],
+            lastActivityAt: null,
+            lastUnwellAt: null,
+            last7Days: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 },
+            joinedAt: "2026-11-01T00:00:00+00:00",
+            timezone: "America/Toronto",
+          },
+        ],
+      },
+      "GET /api/patients/p1?days=7": detail,
+      "GET /api/patients/p1?days=28": detail,
       "PUT /api/patients/p1/plan": { startDate: "2026-11-23", items: [] },
     };
-    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
-      const key = `${init.method ?? "GET"} ${url}`;
-      calls.push({ key, body: init.body && JSON.parse(init.body), auth: init.headers?.Authorization });
-      return new Response(JSON.stringify(routes[key] ?? {}), { status: routes[key] ? 200 : 404, headers: { "Content-Type": "application/json" } });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init = {}) => {
+        const key = `${init.method ?? "GET"} ${url}`;
+        calls.push({ key, body: init.body && JSON.parse(init.body), auth: init.headers?.Authorization });
+        return new Response(JSON.stringify(routes[key] ?? {}), {
+          status: routes[key] ? 200 : 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
     const user = userEvent.setup();
     await renderApp("/clinician/patients/p1/plan");
     await h1("Change Ada’s plan");
@@ -176,8 +237,22 @@ describe("real endpoints", () => {
     await h1("Ada");
     const put = calls.find((c) => c.key === "PUT /api/patients/p1/plan");
     expect(put.auth).toBe("Bearer tok");
-    expect(put.body).toEqual({ startDate: "2026-11-23", items: [{ exerciseId: "arm_abduction", target: { reps: 12 }, minutes: 2,
-      sets: 1, side: null, position: null, load: null, restSeconds: null, daysOfWeek: null }] });
+    expect(put.body).toEqual({
+      startDate: "2026-11-23",
+      items: [
+        {
+          exerciseId: "arm_abduction",
+          target: { reps: 12 },
+          minutes: 2,
+          sets: 1,
+          side: null,
+          position: null,
+          load: null,
+          restSeconds: null,
+          daysOfWeek: null,
+        },
+      ],
+    });
   });
 });
 
@@ -206,30 +281,66 @@ describe("acknowledging unwell reports", () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
     const calls = [];
-    const report = { id: 9, reportedAt: "2026-11-23T14:00:00+00:00", exerciseId: null, planItemId: null, details: null,
-      acknowledgedAt: null, acknowledgedBy: null };
+    const report = {
+      id: 9,
+      reportedAt: "2026-11-23T14:00:00+00:00",
+      exerciseId: null,
+      planItemId: null,
+      details: null,
+      acknowledgedAt: null,
+      acknowledgedBy: null,
+    };
     if (reason === "possible_fall") report.details = { kind: "suspected_fall", resolution: "unanswered" };
-    const detail = { patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
-      reasons: [reason], unacknowledgedUnwell: 1, emergencyContact: null, plan: { today: "2026-11-23", current: [], upcoming: [] },
-      progress: { from: "2026-10-27", to: "2026-11-23", timezone: "America/Toronto", days: [], totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 1 }, byExercise: [], lastActivityAt: null },
-      recentResults: [], unwellReports: [report] };
+    const detail = {
+      patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
+      reasons: [reason],
+      unacknowledgedUnwell: 1,
+      emergencyContact: null,
+      plan: { today: "2026-11-23", current: [], upcoming: [] },
+      progress: {
+        from: "2026-10-27",
+        to: "2026-11-23",
+        timezone: "America/Toronto",
+        days: [],
+        totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 1 },
+        byExercise: [],
+        lastActivityAt: null,
+      },
+      recentResults: [],
+      unwellReports: [report],
+    };
     const routes = {
       "GET /api/me": { id: "c1", role: "clinician", first_name: "Lee" },
       "GET /api/patients/p1?days=28": detail,
-      "POST /api/patients/p1/unwell-reports/9/acknowledge": { report: { ...report, acknowledgedAt: "2026-11-23T15:00:00+00:00",
-        acknowledgedBy: { id: "c1", firstName: "Lee" } }, unacknowledgedUnwell: 0 },
+      "POST /api/patients/p1/unwell-reports/9/acknowledge": {
+        report: {
+          ...report,
+          acknowledgedAt: "2026-11-23T15:00:00+00:00",
+          acknowledgedBy: { id: "c1", firstName: "Lee" },
+        },
+        unacknowledgedUnwell: 0,
+      },
     };
-    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
-      const key = `${init.method ?? "GET"} ${url}`;
-      calls.push({ key, auth: init.headers?.Authorization });
-      return new Response(JSON.stringify(routes[key] ?? {}), { status: routes[key] ? 200 : 404, headers: { "Content-Type": "application/json" } });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init = {}) => {
+        const key = `${init.method ?? "GET"} ${url}`;
+        calls.push({ key, auth: init.headers?.Authorization });
+        return new Response(JSON.stringify(routes[key] ?? {}), {
+          status: routes[key] ? 200 : 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
     const user = userEvent.setup();
     await renderApp("/clinician/patients/p1");
     await h1("Ada");
     await user.click(screen.getByRole("button", { name: /^Acknowledge the report from/ }));
     expect(await screen.findByText(/^Acknowledged by Lee,/, {}, T)).toBeInTheDocument();
-    expect(calls.find((c) => c.key.startsWith("POST"))).toEqual({ key: "POST /api/patients/p1/unwell-reports/9/acknowledge", auth: "Bearer tok" });
+    expect(calls.find((c) => c.key.startsWith("POST"))).toEqual({
+      key: "POST /api/patients/p1/unwell-reports/9/acknowledge",
+      auth: "Bearer tok",
+    });
     expect(screen.queryByText("Felt unwell", { selector: "li" })).toBeNull();
     expect(screen.queryByText("Possible fall", { selector: "li" })).toBeNull();
   });
@@ -269,7 +380,9 @@ describe("notes and plan history", () => {
     await user.click(screen.getByRole("button", { name: "Save plan" }));
     await h1("Margaret");
     await user.click(screen.getByText("Plan history (1)"));
-    const entry = screen.getByText("Arm raises to the side: 10 times each side · Sitting down · Every day, 2 min · Side leg raises: 10 times each side · Standing, holding a support · Every day, 2 min");
+    const entry = screen.getByText(
+      "Arm raises to the side: 10 times each side · Sitting down · Every day, 2 min · Side leg raises: 10 times each side · Standing, holding a support · Every day, 2 min",
+    );
     expect(entry.closest("li")).toHaveTextContent(/Lee · from/);
   });
 
@@ -277,21 +390,53 @@ describe("notes and plan history", () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
     const calls = [];
-    const detail = { patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
-      reasons: [], unacknowledgedUnwell: 0, emergencyContact: null, plan: { today: "2026-11-23", current: [], upcoming: [] },
-      progress: { from: "2026-10-27", to: "2026-11-23", timezone: "America/Toronto", days: [], totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 }, byExercise: [], lastActivityAt: null },
-      recentResults: [], unwellReports: [], notes: [], planHistory: [] };
+    const detail = {
+      patient: { id: "p1", firstName: "Ada", timezone: "America/Toronto", joinedAt: "2026-11-01T00:00:00+00:00" },
+      reasons: [],
+      unacknowledgedUnwell: 0,
+      emergencyContact: null,
+      plan: { today: "2026-11-23", current: [], upcoming: [] },
+      progress: {
+        from: "2026-10-27",
+        to: "2026-11-23",
+        timezone: "America/Toronto",
+        days: [],
+        totals: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 },
+        byExercise: [],
+        lastActivityAt: null,
+      },
+      recentResults: [],
+      unwellReports: [],
+      notes: [],
+      planHistory: [],
+    };
     let fail = true;
-    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
-      const key = `${init.method ?? "GET"} ${url}`;
-      calls.push({ key, body: init.body && JSON.parse(init.body), auth: init.headers?.Authorization });
-      const answer = {
-        "GET /api/me": [200, { id: "c1", role: "clinician", first_name: "Lee" }],
-        "GET /api/patients/p1?days=28": [200, detail],
-        "POST /api/patients/p1/notes": fail ? [500, { error: "boom" }] : [201, { id: 4, body: "Check in Friday.", createdAt: "2026-11-23T15:00:00+00:00", author: { id: "c1", firstName: "Lee" } }],
-      }[key] ?? [404, {}];
-      return new Response(JSON.stringify(answer[1]), { status: answer[0], headers: { "Content-Type": "application/json" } });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init = {}) => {
+        const key = `${init.method ?? "GET"} ${url}`;
+        calls.push({ key, body: init.body && JSON.parse(init.body), auth: init.headers?.Authorization });
+        const answer = {
+          "GET /api/me": [200, { id: "c1", role: "clinician", first_name: "Lee" }],
+          "GET /api/patients/p1?days=28": [200, detail],
+          "POST /api/patients/p1/notes": fail
+            ? [500, { error: "boom" }]
+            : [
+                201,
+                {
+                  id: 4,
+                  body: "Check in Friday.",
+                  createdAt: "2026-11-23T15:00:00+00:00",
+                  author: { id: "c1", firstName: "Lee" },
+                },
+              ],
+        }[key] ?? [404, {}];
+        return new Response(JSON.stringify(answer[1]), {
+          status: answer[0],
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
     const user = userEvent.setup();
     await renderApp("/clinician/patients/p1");
     await h1("Ada");
@@ -304,7 +449,11 @@ describe("notes and plan history", () => {
     await user.click(screen.getByRole("button", { name: "Save note" }));
     expect(await screen.findByText("Note saved.", {}, T)).toBeInTheDocument();
     const post = calls.filter((c) => c.key === "POST /api/patients/p1/notes").at(-1);
-    expect(post).toEqual({ key: "POST /api/patients/p1/notes", body: { body: "Check in Friday." }, auth: "Bearer tok" });
+    expect(post).toEqual({
+      key: "POST /api/patients/p1/notes",
+      body: { body: "Check in Friday." },
+      auth: "Bearer tok",
+    });
   });
 });
 
@@ -319,9 +468,12 @@ describe("camera session summaries", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText(/4 reps · about 3.8 s each \(fastest 2.6 s, slowest 6.4 s\)/)).toBeInTheDocument();
     expect(screen.getByText("Lost sight of them once; counting paused until they were back.")).toBeInTheDocument();
-    const told = screen.getByRole("heading", { name: "What the patient was told" }).nextElementSibling.nextElementSibling;
+    const told = screen.getByRole("heading", { name: "What the patient was told" }).nextElementSibling
+      .nextElementSibling;
     expect(within(told).getAllByRole("listitem")[0]).toHaveTextContent("0:00GoodNow begin");
-    expect(within(told).getAllByRole("listitem")[3]).toHaveTextContent("0:07AdjustI can’t see you. Step back into view.");
+    expect(within(told).getAllByRole("listitem")[3]).toHaveTextContent(
+      "0:07AdjustI can’t see you. Step back into view.",
+    );
     expect(screen.getByText(/Joint positions were uploaded for measuring/)).toBeInTheDocument();
     await user.click(toggle);
     expect(screen.queryByText("What the patient was told")).not.toBeInTheDocument();

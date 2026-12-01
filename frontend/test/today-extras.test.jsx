@@ -23,8 +23,11 @@ describe("your plan has changed", () => {
     expect(notice).toHaveTextContent("Lee, your clinician, updated your exercises. The new plan started today.");
     // Arm raises to the side are on another day now: not in today's list.
     const route = screen.getByRole("list", { name: "Today's exercises" });
-    expect(within(route).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      expect.stringContaining("Sit to stand"), expect.stringContaining("Side leg raises")]);
+    expect(
+      within(route)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([expect.stringContaining("Sit to stand"), expect.stringContaining("Side leg raises")]);
     await user.click(within(notice).getByRole("button", { name: "Got it" }));
     expect(screen.queryByRole("region", { name: "Your plan has changed" })).toBeNull();
     unmount();
@@ -37,12 +40,21 @@ describe("your plan has changed", () => {
   it("a first plan from the care team, from the real API", async () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
-    const today = { date: "2026-11-26", timezone: "America/Toronto", patient: { firstName: "Ada" }, plan: [],
-      planChange: { id: 3, startDate: "2026-11-24", changedAt: "2026-11-24T15:00:00Z", by: null, first: true } };
-    vi.stubGlobal("fetch", vi.fn(async (url) => {
-      const body = url === "/api/me" ? { id: "u1", role: "patient", first_name: "Ada" } : url === "/api/today" ? today : {};
-      return new Response(JSON.stringify(body), { status: url === "/api/me" || url === "/api/today" ? 200 : 404 });
-    }));
+    const today = {
+      date: "2026-11-26",
+      timezone: "America/Toronto",
+      patient: { firstName: "Ada" },
+      plan: [],
+      planChange: { id: 3, startDate: "2026-11-24", changedAt: "2026-11-24T15:00:00Z", by: null, first: true },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        const body =
+          url === "/api/me" ? { id: "u1", role: "patient", first_name: "Ada" } : url === "/api/today" ? today : {};
+        return new Response(JSON.stringify(body), { status: url === "/api/me" || url === "/api/today" ? 200 : 404 });
+      }),
+    );
     await show("/");
     const notice = await screen.findByRole("region", { name: "Your exercises are ready" }, T);
     expect(notice).toHaveTextContent("Your care team set up your exercises. They started on Tuesday, November 24.");
@@ -65,11 +77,22 @@ describe("mock Today follows days of the week", () => {
     window.history.replaceState({}, "", "/?state=planChanged");
     const { getToday, saveExerciseResult } = await import("@/api/index.js");
     const today = await getToday();
-    expect(today.plan.map((item) => [item.exerciseId, item.status])).toEqual([["sit_to_stand", "next"], ["side_leg_raise", "later"]]);
+    expect(today.plan.map((item) => [item.exerciseId, item.status])).toEqual([
+      ["sit_to_stand", "next"],
+      ["side_leg_raise", "later"],
+    ]);
     window.history.replaceState({}, "", "/");
-    const after = await saveExerciseResult({ exerciseId: "sit_to_stand", planIndex: 0, kind: "reps", mode: "manual",
-      sides: [{ side: null, reps: 10, seconds: 0 }] });
-    expect(after.plan.map((item) => [item.exerciseId, item.status])).toEqual([["sit_to_stand", "done"], ["side_leg_raise", "next"]]);
+    const after = await saveExerciseResult({
+      exerciseId: "sit_to_stand",
+      planIndex: 0,
+      kind: "reps",
+      mode: "manual",
+      sides: [{ side: null, reps: 10, seconds: 0 }],
+    });
+    expect(after.plan.map((item) => [item.exerciseId, item.status])).toEqual([
+      ["sit_to_stand", "done"],
+      ["side_leg_raise", "next"],
+    ]);
   });
 });
 
@@ -93,8 +116,9 @@ describe("accessibility", () => {
       style.textContent = ".hidden { display: none; }"; // as in a11y.test.jsx: one nav, like a phone
       document.head.append(style);
     }
-    return (await axe.run(node, { rules: { "color-contrast": { enabled: false } }, resultTypes: ["violations"] }))
-      .violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+    return (
+      await axe.run(node, { rules: { "color-contrast": { enabled: false } }, resultTypes: ["violations"] })
+    ).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
   };
 
   it("Today with the notice has no axe problems", async () => {

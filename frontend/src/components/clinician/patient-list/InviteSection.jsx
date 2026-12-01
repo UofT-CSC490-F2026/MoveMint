@@ -43,10 +43,14 @@ export function InviteSection({ inviting, invites, onClose, onChange }) {
   return (
     <>
       {inviting && <InviteForm startName="" days={14} onSent={sent} onCancel={onClose} />}
-      <p aria-live="polite" className="font-bold empty:hidden">{message}</p>
+      <p aria-live="polite" className="font-bold empty:hidden">
+        {message}
+      </p>
       {invites?.length > 0 && (
         <section aria-labelledby="waiting-heading" className="flex flex-col gap-2">
-          <h2 id="waiting-heading" className="text-xl font-bold">Waiting to join ({invites.length})</h2>
+          <h2 id="waiting-heading" className="text-xl font-bold">
+            Waiting to join ({invites.length})
+          </h2>
           <ul className="flex flex-col divide-y divide-ink/15 border-y border-ink/15">
             {invites.map((c) => (
               <li key={c.code} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -54,21 +58,37 @@ export function InviteSection({ inviting, invites, onClose, onChange }) {
                   <p className="font-bold">{c.invite.first_name}</p>
                   <p className="break-all text-ink-soft">
                     {c.invite.email} · {codeStatus(c)}
-                    {c.invite.sent_at ? ` ${formatDate(c.invite.sent_at)}` : ""} · works until {formatDate(c.expires_at)}
+                    {c.invite.sent_at ? ` ${formatDate(c.invite.sent_at)}` : ""} · works until{" "}
+                    {formatDate(c.expires_at)}
                   </p>
                 </div>
                 {confirming === c.code ? (
-                  <span role="group" aria-label={`Cancel the invitation to ${c.invite.first_name}?`} className="flex flex-wrap items-center gap-2">
+                  <span
+                    role="group"
+                    aria-label={`Cancel the invitation to ${c.invite.first_name}?`}
+                    className="flex flex-wrap items-center gap-2"
+                  >
                     <span className="font-bold">Cancel this invitation?</span>
-                    <SmallButton onClick={() => act(c, "cancel")} disabled={busy}>Yes, cancel</SmallButton>
+                    <SmallButton onClick={() => act(c, "cancel")} disabled={busy}>
+                      Yes, cancel
+                    </SmallButton>
                     <SmallButton onClick={() => setConfirming(null)}>Keep it</SmallButton>
                   </span>
                 ) : (
                   <span className="flex flex-wrap gap-2">
-                    <SmallButton onClick={() => act(c, "resend")} disabled={busy}
-                      aria-label={`Resend the invitation to ${c.invite.first_name}`}>Resend</SmallButton>
-                    <SmallButton onClick={() => setConfirming(c.code)}
-                      aria-label={`Cancel the invitation to ${c.invite.first_name}`}>Cancel</SmallButton>
+                    <SmallButton
+                      onClick={() => act(c, "resend")}
+                      disabled={busy}
+                      aria-label={`Resend the invitation to ${c.invite.first_name}`}
+                    >
+                      Resend
+                    </SmallButton>
+                    <SmallButton
+                      onClick={() => setConfirming(c.code)}
+                      aria-label={`Cancel the invitation to ${c.invite.first_name}`}
+                    >
+                      Cancel
+                    </SmallButton>
                   </span>
                 )}
               </li>

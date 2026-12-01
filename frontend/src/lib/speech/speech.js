@@ -107,17 +107,20 @@ function audioPlayer() {
 // -------------------------------------------------------------------------------------- the browser voice
 
 // macOS novelty and older "Eloquence" voices: robotic or silly, never for coaching.
-const AVOID = /\b(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy|Grandma|Grandpa|Rocko|Shelley|Eddy|Flo|Reed|Sandy)\b/i;
+const AVOID =
+  /\b(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy|Grandma|Grandpa|Rocko|Shelley|Eddy|Flo|Reed|Sandy)\b/i;
 // Clear, natural-sounding system voices on Apple devices.
 const GOOD_APPLE = /\b(Samantha|Ava|Allison|Susan|Zoe|Evan|Nathan|Tom|Nicky|Karen|Moira|Serena|Daniel)\b/i;
 
 function voiceScore(voice) {
   const name = voice.name ?? "";
   let score = 0;
-  if (/Natural/i.test(name)) score += 100; // Edge's online neural voices: the best a browser has
+  if (/Natural/i.test(name))
+    score += 100; // Edge's online neural voices: the best a browser has
   else if (/Premium/i.test(name)) score += 90;
   else if (/Enhanced/i.test(name)) score += 80;
-  else if (/^Google/i.test(name)) score += 70; // Chrome's network voices
+  else if (/^Google/i.test(name))
+    score += 70; // Chrome's network voices
   else if (GOOD_APPLE.test(name)) score += 40;
   if (voice.lang === "en-CA") score += 15;
   else if (voice.lang === "en-US") score += 10;

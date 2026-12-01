@@ -11,7 +11,9 @@ function raisedHandCount(points) {
   if (!points) return 0;
   const torso = (points[23].y + points[24].y - points[11].y - points[12].y) / 2;
   if (!(torso > 0)) return 0;
-  return [15, 16].filter((wrist) => (points[wrist].visibility ?? 1) >= VISIBLE && points[wrist].y < points[0].y - ABOVE_NOSE * torso).length;
+  return [15, 16].filter(
+    (wrist) => (points[wrist].visibility ?? 1) >= VISIBLE && points[wrist].y < points[0].y - ABOVE_NOSE * torso,
+  ).length;
 }
 
 export const handRaised = (points) => raisedHandCount(points) > 0;

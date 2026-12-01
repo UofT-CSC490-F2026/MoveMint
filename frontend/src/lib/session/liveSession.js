@@ -79,7 +79,13 @@ function sameSpot(before, after, calibrated, aspect) {
  * up: keep holding to stop), "handdown" (lowered before that), "middle" (standing off to one side: a
  * reminder to step back to the middle; counting carries on).
  */
-export function createLiveSession({ exerciseId, target, side = null, clock = () => new Date(), requireAssessment = false }) {
+export function createLiveSession({
+  exerciseId,
+  target,
+  side = null,
+  clock = () => new Date(),
+  requireAssessment = false,
+}) {
   const definition = counterFor(exerciseId);
   if (!definition) throw new Error(`No live counter for ${exerciseId}`);
   const counter = { make: definition.create, current: null };
@@ -124,7 +130,19 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
     feedbackLog.push({ atMs: at(t), text, tone: noteTone });
   }
 
-  const view = (events = []) => ({ phase, reps, target, message, tone, calibration, lost, paused, handStopped, formState, events });
+  const view = (events = []) => ({
+    phase,
+    reps,
+    target,
+    message,
+    tone,
+    calibration,
+    lost,
+    paused,
+    handStopped,
+    formState,
+    events,
+  });
 
   function restartCalibration(reason) {
     frames = [];
@@ -210,8 +228,11 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
           standing = here;
           message = "Now begin";
           calibratedAt = at(t);
-          counter.current.calibrate?.(calibrationFrames.map((frame) =>
-            frame.world.map(([x, y, z, visibility, presence]) => ({ x, y, z, visibility, presence }))));
+          counter.current.calibrate?.(
+            calibrationFrames.map((frame) =>
+              frame.world.map(([x, y, z, visibility, presence]) => ({ x, y, z, visibility, presence })),
+            ),
+          );
           counter.current.update(world, t - t0); // anchor limb counters in the calibrated rest pose
           note(t, message, tone);
           events.push("calibrated");
@@ -302,7 +323,10 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
       if (hint && !handNoticed && !events.some((event) => ["rep", "attempt", "moved"].includes(event))) {
         message = hint;
         tone = "adjust";
-        if (counterHint !== hint) { note(t, message, tone); events.push("side"); }
+        if (counterHint !== hint) {
+          note(t, message, tone);
+          events.push("side");
+        }
       } else if (!hint && counterHint && message === counterHint) {
         message = "Keep going";
         tone = "good";
@@ -342,7 +366,14 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
 
     assessAttempt(rep) {
       const assessment = rep.assessment ?? {};
-      if (!requireAssessment || phase !== "exercising" || paused || reps >= target || assessedAttempts.has(rep.rep_index)) return view();
+      if (
+        !requireAssessment ||
+        phase !== "exercising" ||
+        paused ||
+        reps >= target ||
+        assessedAttempts.has(rep.rep_index)
+      )
+        return view();
       if (assessment.status === "calibration_reference") {
         assessedAttempts.add(rep.rep_index);
         if (formState !== "incorrect") {
@@ -352,8 +383,11 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
         }
         return view();
       }
-      if ((assessment.heuristic_review_required && assessment.heuristic_review_status !== "complete") ||
-          assessment.status !== "assessed" || typeof assessment.predicted_correct !== "boolean") {
+      if (
+        (assessment.heuristic_review_required && assessment.heuristic_review_status !== "complete") ||
+        assessment.status !== "assessed" ||
+        typeof assessment.predicted_correct !== "boolean"
+      ) {
         if (formState !== "incorrect") {
           formState = "checking";
           message = assessment.message ?? "This attempt could not be checked yet. Your count is on hold.";
@@ -382,9 +416,10 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
     formUnavailable(reason) {
       if (requireAssessment && formState !== "incorrect") {
         formState = "unavailable";
-        message = reason === "assessment_timeout"
-          ? "Movement checking is taking too long. Your count is on hold."
-          : "Form checking is unavailable. Your count is on hold.";
+        message =
+          reason === "assessment_timeout"
+            ? "Movement checking is taking too long. Your count is on hold."
+            : "Form checking is unavailable. Your count is on hold.";
         tone = "adjust";
       }
       return view();
@@ -410,8 +445,14 @@ export function createLiveSession({ exerciseId, target, side = null, clock = () 
     /** Log an attempt the classifier checked and didn't count (any mode), once per attempt. */
     noteAttempt(rep) {
       const assessment = rep.assessment ?? {};
-      if (phase !== "exercising" || assessment.status !== "assessed" || typeof assessment.predicted_correct !== "boolean"
-          || attemptCounted(assessment) || incompleteLog.some((entry) => entry.repIndex === rep.rep_index)) return;
+      if (
+        phase !== "exercising" ||
+        assessment.status !== "assessed" ||
+        typeof assessment.predicted_correct !== "boolean" ||
+        attemptCounted(assessment) ||
+        incompleteLog.some((entry) => entry.repIndex === rep.rep_index)
+      )
+        return;
       incompleteLog.push({ repIndex: rep.rep_index, atMs: Math.max(0, Math.round(rep.end_ms ?? 0)) });
     },
 

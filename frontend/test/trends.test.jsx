@@ -30,8 +30,11 @@ describe("each exercise over time", () => {
     expect(within(leg).getByText(/Most in one set: \d+ times \(week of/)).toBeInTheDocument();
     await user.click(within(leg).getByText("Show as table"));
     const table = within(leg).getByRole("table", { name: "Side leg raises, week by week" });
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(
-      ["Week of", "Sessions", "Sets", "Total (times)", "Per set", "Most in one set", "Left", "Right"]);
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Week of", "Sessions", "Sets", "Total (times)", "Per set", "Most in one set", "Left", "Right"]);
     expect(within(table).getAllByRole("row")).toHaveLength(13);
     expect(within(table).getByText("Nothing saved")).toBeInTheDocument(); // the missed week
     // Every bar says its week in words on hover, and a missed week says so.
@@ -56,31 +59,66 @@ describe("each exercise over time", () => {
     const { container } = await show(`/clinician/patients/${MARGARET}`);
     const section = await region();
     await within(section).findAllByRole("img", {}, T);
-    const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } }, resultTypes: ["violations"] });
+    const results = await axe.run(container, {
+      rules: { "color-contrast": { enabled: false } },
+      resultTypes: ["violations"],
+    });
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
 
   it("real: GET /api/patients/{id}/exercise-trends?weeks=12, with load in kg when given", async () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
-    const week = (weekStart, extra = {}) => ({ weekStart, sessions: 0, sets: 0, total: 0, perSet: null, bestSet: null,
-      sides: null, loadKg: null, ...extra });
-    const trends = { from: "2026-11-16", to: "2026-11-25", timezone: "America/Toronto", weeks: 2, exercises: [
-      { exerciseId: "arm_abduction", unit: "reps", perSide: false, weeks: [
-        week("2026-11-16"), week("2026-11-23", { sessions: 2, sets: 4, total: 40, perSet: 10, bestSet: 12, loadKg: 1.5 })] }] };
+    const week = (weekStart, extra = {}) => ({
+      weekStart,
+      sessions: 0,
+      sets: 0,
+      total: 0,
+      perSet: null,
+      bestSet: null,
+      sides: null,
+      loadKg: null,
+      ...extra,
+    });
+    const trends = {
+      from: "2026-11-16",
+      to: "2026-11-25",
+      timezone: "America/Toronto",
+      weeks: 2,
+      exercises: [
+        {
+          exerciseId: "arm_abduction",
+          unit: "reps",
+          perSide: false,
+          weeks: [
+            week("2026-11-16"),
+            week("2026-11-23", { sessions: 2, sets: 4, total: 40, perSet: 10, bestSet: 12, loadKg: 1.5 }),
+          ],
+        },
+      ],
+    };
     const urls = [];
-    vi.stubGlobal("fetch", vi.fn(async (url) => {
-      urls.push(url);
-      let body = { error: "nope" };
-      let status = 404;
-      if (url === "/api/me") [status, body] = [200, { id: "c1", role: "clinician", first_name: "Lee" }];
-      if (url.startsWith("/api/patients/p1/exercise-trends")) [status, body] = [200, trends];
-      return new Response(JSON.stringify(body), { status });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        urls.push(url);
+        let body = { error: "nope" };
+        let status = 404;
+        if (url === "/api/me") [status, body] = [200, { id: "c1", role: "clinician", first_name: "Lee" }];
+        if (url.startsWith("/api/patients/p1/exercise-trends")) [status, body] = [200, trends];
+        return new Response(JSON.stringify(body), { status });
+      }),
+    );
     const { default: ExerciseTrends } = await import("@/components/clinician/ExerciseTrends.jsx");
     const user = userEvent.setup();
-    render(<MemoryRouter><ExerciseTrends patientId="p1" /></MemoryRouter>);
-    expect(await screen.findByText(/Most in one set: 12 times \(week of Nov 23\)\. 1 of 2 weeks/, {}, T)).toBeInTheDocument();
+    render(
+      <MemoryRouter>
+        <ExerciseTrends patientId="p1" />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText(/Most in one set: 12 times \(week of Nov 23\)\. 1 of 2 weeks/, {}, T),
+    ).toBeInTheDocument();
     expect(urls).toContain("/api/patients/p1/exercise-trends?weeks=12");
     await user.click(screen.getByText("Show as table"));
     expect(screen.getByRole("columnheader", { name: "Load (kg)" })).toBeInTheDocument();

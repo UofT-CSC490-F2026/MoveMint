@@ -48,37 +48,37 @@ below), so you can tell at a glance who you are.
 
 ### Who's in the demo clinic, "Maple Street Physio (demo)"
 
-| Person | Switch with | Role | What you should see |
-|---|---|---|---|
-| Lee | `dev-clinician` | Head (also treats patients) | **Team** in the nav. Patients: Margaret; Walter and Ruth tagged "Not on care team" |
-| Sam | `dev-sam` | Clinician | Patients: Walter only. No Team |
-| Priya | `dev-priya` | Clinician | Patients: Ruth; Margaret tagged "View only". No Team |
-| Margaret | `dev-margaret` | Patient (main clinician Lee, Priya view only) | Today; Settings > "Your care team": Lee and Priya |
-| Walter | `dev-walter` | Patient (Sam's) | Today |
-| Ruth | `dev-ruth` | Patient (Priya's) | Today |
-| Jordan | `dev-jordan jordan@clinic.example` | Invited clinician, not joined yet | The invitation: "Lee invited you to join…" |
-| Anyone else | any unlisted name, e.g. `dev-new` | No account | The patient "Enter your code" screen (try `DEMO2026`) |
-| Someone you invite | `dev-<name> <the invited email>` | Invited clinician or head | The invitation for that email |
+| Person             | Switch with                        | Role                                          | What you should see                                                                |
+| ------------------ | ---------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Lee                | `dev-clinician`                    | Head (also treats patients)                   | **Team** in the nav. Patients: Margaret; Walter and Ruth tagged "Not on care team" |
+| Sam                | `dev-sam`                          | Clinician                                     | Patients: Walter only. No Team                                                     |
+| Priya              | `dev-priya`                        | Clinician                                     | Patients: Ruth; Margaret tagged "View only". No Team                               |
+| Margaret           | `dev-margaret`                     | Patient (main clinician Lee, Priya view only) | Today; Settings > "Your care team": Lee and Priya                                  |
+| Walter             | `dev-walter`                       | Patient (Sam's)                               | Today                                                                              |
+| Ruth               | `dev-ruth`                         | Patient (Priya's)                             | Today                                                                              |
+| Jordan             | `dev-jordan jordan@clinic.example` | Invited clinician, not joined yet             | The invitation: "Lee invited you to join…"                                         |
+| Anyone else        | any unlisted name, e.g. `dev-new`  | No account                                    | The patient "Enter your code" screen (try `DEMO2026`)                              |
+| Someone you invite | `dev-<name> <the invited email>`   | Invited clinician or head                     | The invitation for that email                                                      |
 
 Lee's sign-in is `dev-clinician`, not `dev-lee` (it was named before the clinic existed), so `dev-lee` is
 "anyone else".
 
 ### Things to try
 
-| To see | Do this |
-|---|---|
-| A head | As Lee: Team page (members, roles, Jordan's open invitation). The only head can't be removed or made a clinician |
-| A head not on the care team | As Lee, open Walter: read only, with **Add me to the care team**, which unlocks changes |
-| View-only access | As Priya, open Margaret: notes work; Change plan, Acknowledge and the programme buttons are off, with a line saying why |
-| Not on the care team | As Sam, Margaret isn't on the list (her page is "Patient not found") |
-| Changing a care team | As Lee, open a patient > Care team > **Change care team**: add someone, set access, choose the main clinician |
-| Unwell alerts | As Margaret, "I feel unwell": the uvicorn terminal logs an email to `lee@clinic.example` (her main clinician) |
-| Accepting an invitation | `dev-as.sh dev-jordan jordan@clinic.example`: accept, check your details, land on an empty patient list |
-| Inviting someone | As Lee, Team > Invite (e.g. Pat, `pat@clinic.example`), then `dev-as.sh dev-pat pat@clinic.example` |
-| No invitation for an email | `dev-as.sh dev-nobody nobody@clinic.example`: the patient code screen, not an invitation |
-| A patient's email invited | As Lee, invite `margaret@example.com`; then `dev-as.sh dev-margaret margaret@example.com` and go to `/clinician-invite`: "Use your work email" |
-| Removing a clinician | As Lee, Team > Remove Sam > choose a new main clinician for Walter > Remove; then as Sam: "You're no longer part of a clinic" |
-| A new clinic | `python -m backend.app.admin create-clinic --name "Birch Physio" --head-first-name Hana --head-email hana@birch.example` (repo root, after `source backend/.env`), then `dev-as.sh dev-hana hana@birch.example` and accept as head |
+| To see                      | Do this                                                                                                                                                                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A head                      | As Lee: Team page (members, roles, Jordan's open invitation). The only head can't be removed or made a clinician                                                                                                                   |
+| A head not on the care team | As Lee, open Walter: read only, with **Add me to the care team**, which unlocks changes                                                                                                                                            |
+| View-only access            | As Priya, open Margaret: notes work; Change plan, Acknowledge and the programme buttons are off, with a line saying why                                                                                                            |
+| Not on the care team        | As Sam, Margaret isn't on the list (her page is "Patient not found")                                                                                                                                                               |
+| Changing a care team        | As Lee, open a patient > Care team > **Change care team**: add someone, set access, choose the main clinician                                                                                                                      |
+| Unwell alerts               | As Margaret, "I feel unwell": the uvicorn terminal logs an email to `lee@clinic.example` (her main clinician)                                                                                                                      |
+| Accepting an invitation     | `dev-as.sh dev-jordan jordan@clinic.example`: accept, check your details, land on an empty patient list                                                                                                                            |
+| Inviting someone            | As Lee, Team > Invite (e.g. Pat, `pat@clinic.example`), then `dev-as.sh dev-pat pat@clinic.example`                                                                                                                                |
+| No invitation for an email  | `dev-as.sh dev-nobody nobody@clinic.example`: the patient code screen, not an invitation                                                                                                                                           |
+| A patient's email invited   | As Lee, invite `margaret@example.com`; then `dev-as.sh dev-margaret margaret@example.com` and go to `/clinician-invite`: "Use your work email"                                                                                     |
+| Removing a clinician        | As Lee, Team > Remove Sam > choose a new main clinician for Walter > Remove; then as Sam: "You're no longer part of a clinic"                                                                                                      |
+| A new clinic                | `python -m backend.app.admin create-clinic --name "Birch Physio" --head-first-name Hana --head-email hana@birch.example` (repo root, after `source backend/.env`), then `dev-as.sh dev-hana hana@birch.example` and accept as head |
 
 Some of these change the data (removing Sam, accepting invitations). `python -m backend.app.seed` adds back
 what's missing but doesn't undo changes; for a clean start, drop and recreate the `movemint` database, then run
@@ -89,12 +89,12 @@ the migrations and the seed again.
 `npm run dev` with no `.env.local` (or `VITE_USE_MOCKS` unset). Data lives in the browser tab: open a new tab to
 start over. Any 6 digits work as the email code.
 
-| Person | Sign in with | Role |
-|---|---|---|
-| Lee | `lee@example.com` | Head; every mock patient's main clinician |
-| Margaret | `margaret@example.com` | Patient |
-| Jordan | `jordan@example.com`, at `/clinician-invite` | Invited clinician: makes an account and accepts |
-| Anyone else | any other email, at `/clinician-invite` | No invitation found |
+| Person      | Sign in with                                 | Role                                            |
+| ----------- | -------------------------------------------- | ----------------------------------------------- |
+| Lee         | `lee@example.com`                            | Head; every mock patient's main clinician       |
+| Margaret    | `margaret@example.com`                       | Patient                                         |
+| Jordan      | `jordan@example.com`, at `/clinician-invite` | Invited clinician: makes an account and accepts |
+| Anyone else | any other email, at `/clinician-invite`      | No invitation found                             |
 
 Sam and Priya are in Lee's clinic (Team page, care teams), but mock mode can't sign in as them.
 
@@ -105,25 +105,25 @@ is built: `src/api/http.js` calls the backend under `/api`, and `src/mocks/api.j
 data in `src/mocks/`. `VITE_USE_MOCKS=false` picks the real one, and a production build then contains no mock code
 (`npm run check:bundle` checks). `test/apiParity.test.js` keeps the two in step. The calls:
 
-| Function | Backend today | Source |
-|---|---|---|
-| `getToday()` | `GET /api/today` | mock unless `VITE_USE_MOCKS=false` |
-| `saveExerciseResult()` | `POST /api/results` | mock unless `VITE_USE_MOCKS=false` |
-| `reportUnwell()` | `POST /api/alerts/unwell` (saved; the clinician is emailed, and the emergency contact texted if the patient agreed) | mock unless `VITE_USE_MOCKS=false` |
-| `getEmergencyContact()`, `saveEmergencyContact()`, `removeEmergencyContact()` | `GET`/`PUT`/`DELETE /api/me/emergency-contact` | mock unless `VITE_USE_MOCKS=false` |
-| `getProgress(days)` | `GET /api/me/progress` | mock unless `VITE_USE_MOCKS=false` |
-| `getTimeZone()`, `setTimeZone(zone)` | from `GET /api/today`; `PUT /api/me/timezone` | mock unless `VITE_USE_MOCKS=false` |
+| Function                                                                                                | Backend today                                                                                                                  | Source                             |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| `getToday()`                                                                                            | `GET /api/today`                                                                                                               | mock unless `VITE_USE_MOCKS=false` |
+| `saveExerciseResult()`                                                                                  | `POST /api/results`                                                                                                            | mock unless `VITE_USE_MOCKS=false` |
+| `reportUnwell()`                                                                                        | `POST /api/alerts/unwell` (saved; the clinician is emailed, and the emergency contact texted if the patient agreed)            | mock unless `VITE_USE_MOCKS=false` |
+| `getEmergencyContact()`, `saveEmergencyContact()`, `removeEmergencyContact()`                           | `GET`/`PUT`/`DELETE /api/me/emergency-contact`                                                                                 | mock unless `VITE_USE_MOCKS=false` |
+| `getProgress(days)`                                                                                     | `GET /api/me/progress`                                                                                                         | mock unless `VITE_USE_MOCKS=false` |
+| `getTimeZone()`, `setTimeZone(zone)`                                                                    | from `GET /api/today`; `PUT /api/me/timezone`                                                                                  | mock unless `VITE_USE_MOCKS=false` |
 | `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)`, `acknowledgeUnwellReport(id, reportId)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan`, `POST .../unwell-reports/{reportId}/acknowledge` | mock unless `VITE_USE_MOCKS=false` |
-| `previewBulkReminders(ids)`, `sendBulkReminders(ids)` | `POST /api/reminders/bulk/preview`, `POST /api/reminders/bulk` (clinicians; see Bulk reminders below) | mock unless `VITE_USE_MOCKS=false` |
-| `addNote(patientId, body)` | `POST /api/patients/{id}/notes` (notes and plan history also come with the patient detail) | mock unless `VITE_USE_MOCKS=false` |
-| `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)` | `/api/referral-codes` | mock unless `VITE_USE_MOCKS=false` |
-| `createInvite({firstName, email, daysValid})`, `resendInvite(code)` | `/api/invites` | mock unless `VITE_USE_MOCKS=false` |
-| `lookupInvite(code)`, `redeemReferralCode({referralCode, birthYear?})` | `/api/invites/lookup`, `/api/me/referral-code` | mock unless `VITE_USE_MOCKS=false` |
-| `getExerciseTrends(id, weeks)` | `GET /api/patients/{id}/exercise-trends?weeks=12` | mock unless `VITE_USE_MOCKS=false` |
-| `getAlertEmail()`, `setAlertEmail(email)` | `GET`/`PUT /api/me/alert-email` (clinicians; 422 `invalid_email` for a bad address) | mock unless `VITE_USE_MOCKS=false` |
-| `getMe()` | `GET /api/me` | mock unless `VITE_USE_MOCKS=false` |
-| `signUpPatient()` | `POST /api/patients` | mock unless `VITE_USE_MOCKS=false` |
-| `uploadSession(payload)` | `POST /api/sessions` (`backend/`) | mock unless `VITE_USE_MOCKS=false` |
+| `previewBulkReminders(ids)`, `sendBulkReminders(ids)`                                                   | `POST /api/reminders/bulk/preview`, `POST /api/reminders/bulk` (clinicians; see Bulk reminders below)                          | mock unless `VITE_USE_MOCKS=false` |
+| `addNote(patientId, body)`                                                                              | `POST /api/patients/{id}/notes` (notes and plan history also come with the patient detail)                                     | mock unless `VITE_USE_MOCKS=false` |
+| `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)`                           | `/api/referral-codes`                                                                                                          | mock unless `VITE_USE_MOCKS=false` |
+| `createInvite({firstName, email, daysValid})`, `resendInvite(code)`                                     | `/api/invites`                                                                                                                 | mock unless `VITE_USE_MOCKS=false` |
+| `lookupInvite(code)`, `redeemReferralCode({referralCode, birthYear?})`                                  | `/api/invites/lookup`, `/api/me/referral-code`                                                                                 | mock unless `VITE_USE_MOCKS=false` |
+| `getExerciseTrends(id, weeks)`                                                                          | `GET /api/patients/{id}/exercise-trends?weeks=12`                                                                              | mock unless `VITE_USE_MOCKS=false` |
+| `getAlertEmail()`, `setAlertEmail(email)`                                                               | `GET`/`PUT /api/me/alert-email` (clinicians; 422 `invalid_email` for a bad address)                                            | mock unless `VITE_USE_MOCKS=false` |
+| `getMe()`                                                                                               | `GET /api/me`                                                                                                                  | mock unless `VITE_USE_MOCKS=false` |
+| `signUpPatient()`                                                                                       | `POST /api/patients`                                                                                                           | mock unless `VITE_USE_MOCKS=false` |
+| `uploadSession(payload)`                                                                                | `POST /api/sessions` (`backend/`)                                                                                              | mock unless `VITE_USE_MOCKS=false` |
 
 To use the real backend, copy `.env.example` to `.env.local`, set `VITE_USE_MOCKS=false`, and start
 the API from the repo root with `uvicorn backend.app.main:app --reload --port 8000` (see
@@ -167,28 +167,28 @@ The tests in `test/` render the whole app in jsdom and click through it the way 
 sent. They also check accessibility basics: focus moves to the new heading, errors are tied to their
 field, nothing relies on colour alone.
 
-| File | Covers |
-|---|---|
-| `auth.test.jsx` | sign in with an email code, joining with a code, idle timeout, expired sign-in, the Cognito calls |
-| `framing.test.jsx` | where to stand, laptop angle, the outline, the raised hand |
-| `exercises.test.jsx` | the exercise registry and camera counters |
-| `session.test.jsx` | an exercise session saving to `/api/results`, "I feel unwell" |
-| `screens.test.jsx` | Help and the emergency contact, time zone, Progress |
-| `settings.test.jsx` | Settings: nav, sections (no password or sign-in app), alert email; the `/api` calls |
-| `clinician.test.jsx` | patient list, patient detail, plan editor, referral codes |
-| `profile.test.jsx` | Settings: name, email (mock and Cognito), clinician time zone |
-| `prescription.test.jsx` | prescriptions in words, Today, set-by-set sessions and rest, the plan editor's new fields |
-| `trends.test.jsx` | each exercise over time: charts, words, table, gaps, axe, the real call |
-| `sessionFlow.test.js` | an exercise session's steps (the reducer in `lib/session/sessionFlow.js`), without rendering |
-| `joinFlow.test.js` | joining's rules: which step shows, each step's checks, where errors go |
-| `liveSessionScreen.test.jsx`, `liveSessionEngine.test.jsx` | the camera exercise screen; the session engine it runs on, frame by frame |
-| `safetyCopy.test.jsx` | the exact 911 and safety wording (`src/copy/safety.js`), on screen and spoken |
-| `uploadContract.test.js` | the session upload the pipeline receives (checked again by `backend/tests/test_frontend_upload_contract.py`) |
-| `apiParity.test.js` | the real and mock APIs offer the same calls |
-| `routes.test.jsx` | who may see each screen, and each screen's title |
-| `hooks.test.jsx`, `dialog.test.jsx`, `storage.test.js`, `cn.test.js` | `useLoad`, `useAction`, `<Dialog>`, what's kept on the device, class merging |
-| `accessHistory`, `reminders`, `patientTrend`, `programme`, `yourInformation`, `displayFollowsAccount` | one feature each (`.test.jsx`) |
-| `prescription-camera.test.jsx` | camera sets uploaded with set_index, the plan editor's load and side |
+| File                                                                                                  | Covers                                                                                                       |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `auth.test.jsx`                                                                                       | sign in with an email code, joining with a code, idle timeout, expired sign-in, the Cognito calls            |
+| `framing.test.jsx`                                                                                    | where to stand, laptop angle, the outline, the raised hand                                                   |
+| `exercises.test.jsx`                                                                                  | the exercise registry and camera counters                                                                    |
+| `session.test.jsx`                                                                                    | an exercise session saving to `/api/results`, "I feel unwell"                                                |
+| `screens.test.jsx`                                                                                    | Help and the emergency contact, time zone, Progress                                                          |
+| `settings.test.jsx`                                                                                   | Settings: nav, sections (no password or sign-in app), alert email; the `/api` calls                          |
+| `clinician.test.jsx`                                                                                  | patient list, patient detail, plan editor, referral codes                                                    |
+| `profile.test.jsx`                                                                                    | Settings: name, email (mock and Cognito), clinician time zone                                                |
+| `prescription.test.jsx`                                                                               | prescriptions in words, Today, set-by-set sessions and rest, the plan editor's new fields                    |
+| `trends.test.jsx`                                                                                     | each exercise over time: charts, words, table, gaps, axe, the real call                                      |
+| `sessionFlow.test.js`                                                                                 | an exercise session's steps (the reducer in `lib/session/sessionFlow.js`), without rendering                 |
+| `joinFlow.test.js`                                                                                    | joining's rules: which step shows, each step's checks, where errors go                                       |
+| `liveSessionScreen.test.jsx`, `liveSessionEngine.test.jsx`                                            | the camera exercise screen; the session engine it runs on, frame by frame                                    |
+| `safetyCopy.test.jsx`                                                                                 | the exact 911 and safety wording (`src/copy/safety.js`), on screen and spoken                                |
+| `uploadContract.test.js`                                                                              | the session upload the pipeline receives (checked again by `backend/tests/test_frontend_upload_contract.py`) |
+| `apiParity.test.js`                                                                                   | the real and mock APIs offer the same calls                                                                  |
+| `routes.test.jsx`                                                                                     | who may see each screen, and each screen's title                                                             |
+| `hooks.test.jsx`, `dialog.test.jsx`, `storage.test.js`, `cn.test.js`                                  | `useLoad`, `useAction`, `<Dialog>`, what's kept on the device, class merging                                 |
+| `accessHistory`, `reminders`, `patientTrend`, `programme`, `yourInformation`, `displayFollowsAccount` | one feature each (`.test.jsx`)                                                                               |
+| `prescription-camera.test.jsx`                                                                        | camera sets uploaded with set_index, the plan editor's load and side                                         |
 
 ## Supported browsers
 

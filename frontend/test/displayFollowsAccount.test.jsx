@@ -16,17 +16,27 @@ describe("display settings follow the account", () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
     const puts = [];
-    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
-      if (url === "/api/me/display") {
-        puts.push(JSON.parse(init.body));
-        return new Response(init.body, { status: 200 });
-      }
-      if (url === "/api/me") {
-        return new Response(JSON.stringify({ id: "u1", role: "patient", first_name: "Ada",
-          display: { textSize: "largest", contrast: "high", captions: false } }), { status: 200 });
-      }
-      return new Response(JSON.stringify(url === "/api/me/emergency-contact" ? null : {}), { status: 200 });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init = {}) => {
+        if (url === "/api/me/display") {
+          puts.push(JSON.parse(init.body));
+          return new Response(init.body, { status: 200 });
+        }
+        if (url === "/api/me") {
+          return new Response(
+            JSON.stringify({
+              id: "u1",
+              role: "patient",
+              first_name: "Ada",
+              display: { textSize: "largest", contrast: "high", captions: false },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify(url === "/api/me/emergency-contact" ? null : {}), { status: 200 });
+      }),
+    );
     const user = userEvent.setup();
     await show("/settings");
     await h1("Settings");

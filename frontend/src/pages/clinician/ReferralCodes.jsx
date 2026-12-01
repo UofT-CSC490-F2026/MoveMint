@@ -22,8 +22,7 @@ export default function ReferralCodes() {
     if (handout) handoutRef.current?.focus();
   }, [handout]);
 
-  const replaceCode = (updated) =>
-    setCodes((codes) => codes.map((c) => (c.code === updated.code ? updated : c)));
+  const replaceCode = (updated) => setCodes((codes) => codes.map((c) => (c.code === updated.code ? updated : c)));
 
   async function create() {
     setBusy(true);
@@ -64,8 +63,11 @@ export default function ReferralCodes() {
     try {
       const updated = await expireReferralCode(c.code);
       replaceCode(updated);
-      setMessage(c.invite ? `The invitation to ${c.invite.first_name} is cancelled. ${spaced(c.code)} no longer works.`
-        : `${spaced(c.code)} no longer works.`);
+      setMessage(
+        c.invite
+          ? `The invitation to ${c.invite.first_name} is cancelled. ${spaced(c.code)} no longer works.`
+          : `${spaced(c.code)} no longer works.`,
+      );
       if (handout?.code === c.code) setHandout(null);
     } catch (error) {
       setMessage(error.message || "Couldn’t expire the code.");
@@ -89,17 +91,23 @@ export default function ReferralCodes() {
       <header className="print:hidden">
         <PageTitle audience="clinician">Referral codes</PageTitle>
         <p className="mt-1 max-w-3xl text-ink-soft">
-          A patient signs up with one of your codes, then appears on your Patients list. Each code works once.
-          Print it as a handout, or email it as an invitation: the link in the email fills in the code for them.
+          A patient signs up with one of your codes, then appears on your Patients list. Each code works once. Print it
+          as a handout, or email it as an invitation: the link in the email fills in the code for them.
         </p>
       </header>
 
       <div className="flex flex-wrap items-end gap-3 print:hidden">
         <label className="flex flex-col gap-1 font-bold">
           Code works for
-          <select value={days} onChange={(event) => setDays(event.target.value)} className="min-h-11 rounded-control border-2 border-ink bg-ground px-2 font-normal">
+          <select
+            value={days}
+            onChange={(event) => setDays(event.target.value)}
+            className="min-h-11 rounded-control border-2 border-ink bg-ground px-2 font-normal"
+          >
             {[7, 14, 30, 60, 90].map((n) => (
-              <option key={n} value={n}>{n} days</option>
+              <option key={n} value={n}>
+                {n} days
+              </option>
             ))}
           </select>
         </label>
@@ -121,7 +129,9 @@ export default function ReferralCodes() {
         />
       )}
 
-      <p aria-live="polite" className="font-bold print:hidden">{message}</p>
+      <p aria-live="polite" className="font-bold print:hidden">
+        {message}
+      </p>
 
       {handout && (
         <section
@@ -130,7 +140,9 @@ export default function ReferralCodes() {
           aria-labelledby="handout-heading"
           className="max-w-3xl rounded-control border-4 border-mint p-6 outline-none print:max-w-none print:border-0 print:p-0"
         >
-          <h2 id="handout-heading" className="text-heading font-bold">Your MoveMint code</h2>
+          <h2 id="handout-heading" className="text-heading font-bold">
+            Your MoveMint code
+          </h2>
           <p className="tabular mt-2 text-[3.5rem] font-bold tracking-[0.15em] text-mint">{spaced(handout.code)}</p>
           <p className="text-xl">Use it by {formatDate(handout.expires_at)}.</p>
           <ol className="mt-4 flex list-decimal flex-col gap-2 pl-8 text-xl">
@@ -139,9 +151,7 @@ export default function ReferralCodes() {
             <li>Type the code above. Capital letters and spaces don’t matter.</li>
             <li>Type your email. We will email you a code to type in. A family member can help.</li>
           </ol>
-          {handout.invite && (
-            <p className="mt-4 text-xl">Use the email address your invitation was sent to.</p>
-          )}
+          {handout.invite && <p className="mt-4 text-xl">Use the email address your invitation was sent to.</p>}
           <div className="mt-6 flex flex-wrap gap-3 print:hidden">
             <SmallButton onClick={() => copy(handout.code)}>Copy code</SmallButton>
             <SmallButton onClick={() => window.print()}>Print handout</SmallButton>
@@ -151,7 +161,9 @@ export default function ReferralCodes() {
       )}
 
       <section aria-labelledby="codes-heading" className={`flex flex-col gap-3 ${handout ? "print:hidden" : ""}`}>
-        <h2 id="codes-heading" className="text-xl font-bold">Your codes</h2>
+        <h2 id="codes-heading" className="text-xl font-bold">
+          Your codes
+        </h2>
         {state.status !== "ready" ? (
           <LoadState status={state.status} what="your codes" onRetry={state.reload} />
         ) : state.data.length === 0 ? (
@@ -171,20 +183,28 @@ export default function ReferralCodes() {
               <tbody>
                 {state.data.map((c) => (
                   <tr key={c.code} className="border-b border-ink/15 align-middle">
-                    <th scope="row" className="tabular whitespace-nowrap px-3 py-2 font-bold tracking-[0.08em]" title={`Created ${formatDate(c.created_at)}`}>
+                    <th
+                      scope="row"
+                      className="tabular whitespace-nowrap px-3 py-2 font-bold tracking-[0.08em]"
+                      title={`Created ${formatDate(c.created_at)}`}
+                    >
                       {spaced(c.code)}
                     </th>
                     <td className="px-3 py-2">
                       {c.invite ? (
                         <>
                           <span className="font-bold">{c.invite.first_name}</span>
-                          {c.invite.email && <span className="block whitespace-nowrap text-ink-soft">{c.invite.email}</span>}
+                          {c.invite.email && (
+                            <span className="block whitespace-nowrap text-ink-soft">{c.invite.email}</span>
+                          )}
                         </>
                       ) : (
                         <span className="text-ink-soft">Printed or copied</span>
                       )}
                     </td>
-                    <td className="px-3 py-2"><StatusBadge c={c} /></td>
+                    <td className="px-3 py-2">
+                      <StatusBadge c={c} />
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2">{formatDate(c.expires_at)}</td>
                     <td className="px-3 py-2">{c.patient?.first_name ?? "—"}</td>
                     <td className="px-3 py-2">
@@ -222,7 +242,9 @@ function StatusBadge({ c }) {
         ? "border-dashed border-ink-soft text-ink-soft"
         : "border-ink text-ink";
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 px-3 py-0.5 text-base font-bold ${look}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 px-3 py-0.5 text-base font-bold ${look}`}
+    >
       {c.status === "redeemed" && <CheckIcon className="size-5 shrink-0" />}
       {words === "Not sent" && <AlertIcon className="size-5 shrink-0" />}
       {words}
@@ -234,16 +256,23 @@ function RowActions({ c, busy, confirming, onConfirm, onKeep, onExpire, onResend
   const name = spaced(c.code);
   if (c.status === "expired" && c.invite) {
     return (
-      <SmallButton onClick={onInviteAgain} aria-label={`Invite ${c.invite.first_name} again`}>Invite again</SmallButton>
+      <SmallButton onClick={onInviteAgain} aria-label={`Invite ${c.invite.first_name} again`}>
+        Invite again
+      </SmallButton>
     );
   }
   if (c.status !== "active") return null;
   if (confirming) {
     return (
-      <span role="group" aria-label={c.invite ? `Cancel the invitation to ${c.invite.first_name}?` : `Expire ${name}?`}
-        className="flex flex-wrap items-center gap-2">
+      <span
+        role="group"
+        aria-label={c.invite ? `Cancel the invitation to ${c.invite.first_name}?` : `Expire ${name}?`}
+        className="flex flex-wrap items-center gap-2"
+      >
         <span className="font-bold">{c.invite ? "Cancel this invitation?" : "Stop this code working?"}</span>
-        <SmallButton onClick={onExpire} disabled={busy}>{c.invite ? "Yes, cancel" : "Yes, expire"}</SmallButton>
+        <SmallButton onClick={onExpire} disabled={busy}>
+          {c.invite ? "Yes, cancel" : "Yes, expire"}
+        </SmallButton>
         <SmallButton onClick={onKeep}>Keep it</SmallButton>
       </span>
     );
@@ -251,11 +280,20 @@ function RowActions({ c, busy, confirming, onConfirm, onKeep, onExpire, onResend
   return (
     <span className="flex gap-2">
       {c.invite && (
-        <SmallButton onClick={onResend} disabled={busy} aria-label={`Resend the invitation to ${c.invite.first_name}`}>Resend</SmallButton>
+        <SmallButton onClick={onResend} disabled={busy} aria-label={`Resend the invitation to ${c.invite.first_name}`}>
+          Resend
+        </SmallButton>
       )}
-      <SmallButton onClick={onHandout} aria-label={`Show handout for ${name}`}>Handout</SmallButton>
-      <SmallButton onClick={onCopy} aria-label={`Copy ${name}`}>Copy</SmallButton>
-      <SmallButton onClick={onConfirm} aria-label={c.invite ? `Cancel the invitation to ${c.invite.first_name}` : `Expire ${name}`}>
+      <SmallButton onClick={onHandout} aria-label={`Show handout for ${name}`}>
+        Handout
+      </SmallButton>
+      <SmallButton onClick={onCopy} aria-label={`Copy ${name}`}>
+        Copy
+      </SmallButton>
+      <SmallButton
+        onClick={onConfirm}
+        aria-label={c.invite ? `Cancel the invitation to ${c.invite.first_name}` : `Expire ${name}`}
+      >
         {c.invite ? "Cancel" : "Expire"}
       </SmallButton>
     </span>

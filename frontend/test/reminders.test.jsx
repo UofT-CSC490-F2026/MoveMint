@@ -24,13 +24,17 @@ describe("daily reminder", () => {
     expect(within(section).getByText("Type an email address, like name@example.com.")).toBeInTheDocument();
     await user.type(within(section).getByLabelText("Your email"), ".com");
     await user.click(within(section).getByRole("button", { name: "Save reminder" }));
-    expect(await within(section).findByText("We remind you at 9:30 a.m. by email to margaret@example.com.", {}, T)).toBeInTheDocument();
+    expect(
+      await within(section).findByText("We remind you at 9:30 a.m. by email to margaret@example.com.", {}, T),
+    ).toBeInTheDocument();
     expect(within(section).getByText("Saved. Your reminder is on.")).toBeInTheDocument();
   });
 
   it("a text reminder saved before texts were turned off asks for an email", async () => {
-    sessionStorage.setItem("movemint.mock.reminder", JSON.stringify(
-      { enabled: true, time: "09:00", channel: "sms", destination: "+14165550142" }));
+    sessionStorage.setItem(
+      "movemint.mock.reminder",
+      JSON.stringify({ enabled: true, time: "09:00", channel: "sms", destination: "+14165550142" }),
+    );
     await show("/settings", "mock-margaret");
     const section = await screen.findByRole("region", { name: "Daily reminder" }, T);
     expect(await within(section).findByText(/we can’t send texts now/, {}, T)).toBeInTheDocument();

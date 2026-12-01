@@ -122,13 +122,26 @@ html[data-text-size="largest"] {
   links (which crowds the space around a field). Still a clear, high-contrast focus indicator.
   Unlayered so it applies over each field's own border colour.
 */
-:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"],
-      [type="button"], [type="submit"], [type="reset"], [type="image"]), textarea, select):focus-visible {
+:is(
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="file"],
+    [type="color"],
+    [type="hidden"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"],
+    [type="image"]
+  ),
+  textarea,
+  select
+):focus-visible {
   border-color: var(--color-mint);
   outline: 2px solid var(--color-mint);
   outline-offset: 0;
 }
-
 
 /*
   Every dropdown, for patients and clinicians alike: the browser's own arrow sits against the right border

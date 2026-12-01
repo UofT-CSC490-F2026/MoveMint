@@ -5,7 +5,9 @@ import { bodyOutline, outlineCentre } from "@/lib/pose/bodyOutline.js";
 
 // Body joints only: shoulders, elbows, wrists, hips, knees, ankles (no face, hand or foot detail).
 const BODY_POINTS = new Set([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]);
-const BODY_LINES = PoseLandmarker.POSE_CONNECTIONS.filter(({ start, end }) => BODY_POINTS.has(start) && BODY_POINTS.has(end));
+const BODY_LINES = PoseLandmarker.POSE_CONNECTIONS.filter(
+  ({ start, end }) => BODY_POINTS.has(start) && BODY_POINTS.has(end),
+);
 // The theme's colours (index.css), read as each frame is drawn, so the high-contrast setting applies to the
 // canvas too, even when it's changed mid-session from Help. These are only used if the page has none.
 const FALLBACK = { ink: "#102341", ground: "#f5f1e6", mint: "#055443" };
@@ -110,7 +112,14 @@ function draw(canvas, video, result, guide) {
  * fill: fill the box it is given (any shape) and show the whole picture, with dark bars where the shapes
  * differ, so the edges (feet, head) are never cut off. Otherwise the view is 16:9 and fills it.
  */
-export default function CameraView({ camera, guide = false, good = false, fill = false, badge = true, className = "w-full" }) {
+export default function CameraView({
+  camera,
+  guide = false,
+  good = false,
+  fill = false,
+  badge = true,
+  className = "w-full",
+}) {
   const canvasRef = useRef(null);
   const guideRef = useRef({ centre: 0.5 });
   Object.assign(guideRef.current, { on: guide, good }); // read on every frame
@@ -134,10 +143,12 @@ export default function CameraView({ camera, guide = false, good = false, fill =
     >
       <video ref={attach} playsInline muted className={`absolute inset-0 size-full -scale-x-100 ${fit}`} />
       <canvas ref={canvasRef} aria-hidden="true" className={`absolute inset-0 size-full -scale-x-100 ${fit}`} />
-      {badge && <figcaption className="absolute left-4 top-4 flex items-center gap-2 rounded-control bg-ink px-4 py-2 text-body font-bold text-ground">
-        <CameraIcon className="size-7" />
-        Camera on
-      </figcaption>}
+      {badge && (
+        <figcaption className="absolute left-4 top-4 flex items-center gap-2 rounded-control bg-ink px-4 py-2 text-body font-bold text-ground">
+          <CameraIcon className="size-7" />
+          Camera on
+        </figcaption>
+      )}
     </figure>
   );
 }

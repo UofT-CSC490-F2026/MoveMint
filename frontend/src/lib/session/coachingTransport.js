@@ -6,8 +6,11 @@ export function createCoachingTransport() {
     payload(full) {
       const context = contexts.get(full.session_id);
       if (!context) return full;
-      return { ...full, live_context_token: context.context_token,
-        frames: full.frames.filter((frame) => frame.t_ms >= context.next_start_ms) };
+      return {
+        ...full,
+        live_context_token: context.context_token,
+        frames: full.frames.filter((frame) => frame.t_ms >= context.next_start_ms),
+      };
     },
     acknowledge(full, event) {
       if (event.type !== "complete") return;
@@ -18,6 +21,8 @@ export function createCoachingTransport() {
         if (contexts.size > 16) contexts.delete(contexts.keys().next().value);
       }
     },
-    reset(sessionId) { contexts.delete(sessionId); },
+    reset(sessionId) {
+      contexts.delete(sessionId);
+    },
   };
 }

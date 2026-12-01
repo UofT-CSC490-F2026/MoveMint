@@ -32,7 +32,8 @@ export default function AccessHistory({ patientId }) {
         )}
       </div>
       <p className="text-ink-soft">
-        Everyone who opened or changed this patient’s information, kept for privacy law. Opening this list is recorded too.
+        Everyone who opened or changed this patient’s information, kept for privacy law. Opening this list is recorded
+        too.
       </p>
       {state.status === "loading" && <p aria-live="polite">Loading…</p>}
       {state.status === "error" && (
@@ -46,9 +47,15 @@ export default function AccessHistory({ patientId }) {
             <caption className="sr-only">Access history, newest first</caption>
             <thead className="sticky top-0 bg-ground">
               <tr className="border-b-2 border-ink">
-                <th scope="col" className="px-3 py-2">When</th>
-                <th scope="col" className="px-3 py-2">Who</th>
-                <th scope="col" className="px-3 py-2">What</th>
+                <th scope="col" className="px-3 py-2">
+                  When
+                </th>
+                <th scope="col" className="px-3 py-2">
+                  Who
+                </th>
+                <th scope="col" className="px-3 py-2">
+                  What
+                </th>
               </tr>
             </thead>
             <tbody>

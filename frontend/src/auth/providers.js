@@ -23,7 +23,6 @@ import { COGNITO_CLIENT_ID, COGNITO_REGION, DEV_ID_TOKEN, DEV_TOKEN, USE_MOCKS }
 import { KEYS, getItem, removeItem, setItem } from "@/lib/storage.js";
 import { OFFLINE } from "@/copy/common.js";
 
-
 /** A sign-in problem with a code the screens switch on, and a plain-language message. */
 export class AuthFailure extends Error {
   constructor(code, message) {
@@ -173,7 +172,9 @@ function cognitoProvider(region, clientId) {
     }
     const data = await response.json().catch(() => ({}));
     if (response.ok) return data;
-    const type = String(data.__type ?? "").split("#").pop();
+    const type = String(data.__type ?? "")
+      .split("#")
+      .pop();
     const code =
       {
         // A sign-in code's session ran out, or too many wrong codes: only a new code helps.
@@ -226,16 +227,22 @@ function cognitoProvider(region, clientId) {
         throw failure;
       }
       if (data.ChallengeName === "SELECT_CHALLENGE" && (data.AvailableChallenges ?? []).includes("EMAIL_OTP")) {
-        data = await call("RespondToAuthChallenge", { ChallengeName: "SELECT_CHALLENGE", Session: data.Session,
-          ChallengeResponses: { USERNAME: username, ANSWER: "EMAIL_OTP" } });
+        data = await call("RespondToAuthChallenge", {
+          ChallengeName: "SELECT_CHALLENGE",
+          Session: data.Session,
+          ChallengeResponses: { USERNAME: username, ANSWER: "EMAIL_OTP" },
+        });
       }
       if (data.ChallengeName !== "EMAIL_OTP") throw fail("unsupported_step");
       return { email: username, session: data.Session };
     },
     async confirmSignInCode(pending, code) {
       if (!pending.session) throw fail("wrong_code");
-      const data = await call("RespondToAuthChallenge", { ChallengeName: "EMAIL_OTP", Session: pending.session,
-        ChallengeResponses: { USERNAME: pending.email, EMAIL_OTP_CODE: code.trim() } });
+      const data = await call("RespondToAuthChallenge", {
+        ChallengeName: "EMAIL_OTP",
+        Session: pending.session,
+        ChallengeResponses: { USERNAME: pending.email, EMAIL_OTP_CODE: code.trim() },
+      });
       if (!data.AuthenticationResult) throw fail("unsupported_step");
       saveTokens(toTokens(data.AuthenticationResult, pending.email));
     },
@@ -261,8 +268,11 @@ function cognitoProvider(region, clientId) {
       if (!saved) throw fail("sign_in_to_finish");
       let data;
       try {
-        data = await call("InitiateAuth", { AuthFlow: "USER_AUTH", Session: saved,
-          AuthParameters: { USERNAME: username, PREFERRED_CHALLENGE: "EMAIL_OTP" } });
+        data = await call("InitiateAuth", {
+          AuthFlow: "USER_AUTH",
+          Session: saved,
+          AuthParameters: { USERNAME: username, PREFERRED_CHALLENGE: "EMAIL_OTP" },
+        });
       } catch (failure) {
         if (failure.code === "network" && failure.type === undefined) throw failure; // offline: say so
         throw fail("sign_in_to_finish");
@@ -276,8 +286,11 @@ function cognitoProvider(region, clientId) {
     canChangeEmail: true,
     async changeEmail(newEmail) {
       try {
-        await call("UpdateUserAttributes", { AccessToken: await getAccessToken(),
-          UserAttributes: [{ Name: "email", Value: normalizeEmail(newEmail) }] }, { withClient: false });
+        await call(
+          "UpdateUserAttributes",
+          { AccessToken: await getAccessToken(), UserAttributes: [{ Name: "email", Value: normalizeEmail(newEmail) }] },
+          { withClient: false },
+        );
       } catch (failure) {
         if (failure.type === "InvalidParameterException") throw fail("bad_email");
         throw failure;
@@ -285,16 +298,22 @@ function cognitoProvider(region, clientId) {
       pendingEmail = normalizeEmail(newEmail);
     },
     async confirmEmail(code) {
-      await call("VerifyUserAttribute", { AccessToken: await getAccessToken(), AttributeName: "email",
-        Code: code.trim() }, { withClient: false });
+      await call(
+        "VerifyUserAttribute",
+        { AccessToken: await getAccessToken(), AttributeName: "email", Code: code.trim() },
+        { withClient: false },
+      );
       if (pendingEmail) setSignedInEmail(pendingEmail);
       const email = pendingEmail;
       pendingEmail = null;
       return email;
     },
     async resendEmailCode() {
-      await call("GetUserAttributeVerificationCode", { AccessToken: await getAccessToken(), AttributeName: "email" },
-        { withClient: false });
+      await call(
+        "GetUserAttributeVerificationCode",
+        { AccessToken: await getAccessToken(), AttributeName: "email" },
+        { withClient: false },
+      );
     },
     /** After the backend deleted their MoveMint data: remove the Cognito login with their own token. */
     async deleteLogin() {
@@ -355,9 +374,22 @@ function notSetUpProvider() {
   const nope = async () => {
     throw fail("not_set_up");
   };
-  return { kind: "none", canSignUp: false, canChangeEmail: false, changeEmail: nope, confirmEmail: nope,
-    resendEmailCode: nope, restore() {}, sendSignInCode: nope, confirmSignInCode: nope, signUp: nope,
-    confirmSignUp: nope, signInAfterSignUp: nope, resendCode: nope, signOut: clearTokens };
+  return {
+    kind: "none",
+    canSignUp: false,
+    canChangeEmail: false,
+    changeEmail: nope,
+    confirmEmail: nope,
+    resendEmailCode: nope,
+    restore() {},
+    sendSignInCode: nope,
+    confirmSignInCode: nope,
+    signUp: nope,
+    confirmSignUp: nope,
+    signInAfterSignUp: nope,
+    resendCode: nope,
+    signOut: clearTokens,
+  };
 }
 
 function pickProvider() {

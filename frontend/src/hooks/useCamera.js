@@ -75,8 +75,11 @@ export function useCamera() {
       model.current = null;
       modelPromise.current = null;
       if (failed) {
-        try { failed.landmarker.close(); }
-        catch (error) { console.warn("Pose model cleanup failed", error); }
+        try {
+          failed.landmarker.close();
+        } catch (error) {
+          console.warn("Pose model cleanup failed", error);
+        }
       }
       setProblem(kind);
       setStatus("error");
@@ -123,39 +126,42 @@ export function useCamera() {
   }, [stopTracks]);
 
   /** Callback ref for a <video>: shows the stream and runs pose detection on each new frame. */
-  const attach = useCallback((video) => {
-    videoRef.current = video;
-    if (!video || !streamRef.current) return;
-    video.srcObject = streamRef.current;
-    video.muted = true;
-    video.play().catch(() => {});
+  const attach = useCallback(
+    (video) => {
+      videoRef.current = video;
+      if (!video || !streamRef.current) return;
+      video.srcObject = streamRef.current;
+      video.muted = true;
+      video.play().catch(() => {});
 
-    const schedule = () =>
-      video.requestVideoFrameCallback ? video.requestVideoFrameCallback(step) : requestAnimationFrame((t) => step(t));
-    function step(now, meta = {}) {
-      if (videoRef.current !== video || !streamRef.current) return; // detached or stopped
-      const landmarker = model.current?.landmarker;
-      if (landmarker && video.readyState >= 2 && now > lastTimestamp.current) {
-        lastTimestamp.current = now; // MediaPipe needs strictly increasing timestamps
-        let result;
-        try {
-          const started = performance.now();
-          result = landmarker.detectForVideo(video, now);
-          detectMs.current.push(performance.now() - started);
-          if (detectMs.current.length > TIMING_FRAMES) detectMs.current.shift();
-        } catch (error) {
-          console.warn("Pose detection failed on a frame", error);
-          // A failed graph can keep allocating work on every frame until WASM
-          // runs out of memory. Stop it and let Try again build a fresh model.
-          fail("tracking");
-          return;
+      const schedule = () =>
+        video.requestVideoFrameCallback ? video.requestVideoFrameCallback(step) : requestAnimationFrame((t) => step(t));
+      function step(now, meta = {}) {
+        if (videoRef.current !== video || !streamRef.current) return; // detached or stopped
+        const landmarker = model.current?.landmarker;
+        if (landmarker && video.readyState >= 2 && now > lastTimestamp.current) {
+          lastTimestamp.current = now; // MediaPipe needs strictly increasing timestamps
+          let result;
+          try {
+            const started = performance.now();
+            result = landmarker.detectForVideo(video, now);
+            detectMs.current.push(performance.now() - started);
+            if (detectMs.current.length > TIMING_FRAMES) detectMs.current.shift();
+          } catch (error) {
+            console.warn("Pose detection failed on a frame", error);
+            // A failed graph can keep allocating work on every frame until WASM
+            // runs out of memory. Stop it and let Try again build a fresh model.
+            fail("tracking");
+            return;
+          }
+          if (result) for (const listener of listeners.current) listener(result, now, meta);
         }
-        if (result) for (const listener of listeners.current) listener(result, now, meta);
+        schedule();
       }
       schedule();
-    }
-    schedule();
-  }, [fail]);
+    },
+    [fail],
+  );
 
   /** Listen to every pose result: (result, now, frameMetadata). Returns an unsubscribe function. */
   const subscribe = useCallback((listener) => {

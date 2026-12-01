@@ -57,7 +57,12 @@ export const ROUTES = [
   { path: "/clinician/patients", page: PatientList, title: "Patients", access: "clinician" },
   { path: "/clinician/patients/:patientId", page: PatientDetail, title: "Patient", access: "clinician" },
   { path: "/clinician/patients/:patientId/plan", page: PlanEditor, title: "Edit plan", access: "clinician" },
-  { path: "/clinician/patients/:patientId/baseline/:exerciseId", page: RecordBaseline, title: "Record in clinic", access: "clinician" },
+  {
+    path: "/clinician/patients/:patientId/baseline/:exerciseId",
+    page: RecordBaseline,
+    title: "Record in clinic",
+    access: "clinician",
+  },
   { path: "/clinician/codes", page: ReferralCodes, title: "Referral codes", access: "clinician" },
   { path: "/clinician/team", page: Team, title: "Team", access: "head" },
 ];

@@ -21,7 +21,10 @@ export function ClinicianSettings({ groups }) {
       </header>
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start">
-        <nav aria-labelledby="contents-heading" className="rounded-xl border border-ink/15 bg-white/70 p-4 lg:sticky lg:top-6">
+        <nav
+          aria-labelledby="contents-heading"
+          className="rounded-xl border border-ink/15 bg-white/70 p-4 lg:sticky lg:top-6"
+        >
           <h2 id="contents-heading" className="text-sm font-bold text-ink-soft">
             On this page
           </h2>

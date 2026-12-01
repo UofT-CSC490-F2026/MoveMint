@@ -3,7 +3,14 @@ import { saveDisplaySettings } from "@/api/index.js";
 import { useAuth } from "@/auth/AuthContext.jsx";
 import Heading from "@/components/ui/Heading.jsx";
 import { CheckIcon } from "@/components/ui/Icons.jsx";
-import { CONTRASTS, TEXT_SIZES, effectiveCaptions, effectiveContrast, readDisplay, saveDisplay } from "@/lib/display.js";
+import {
+  CONTRASTS,
+  TEXT_SIZES,
+  effectiveCaptions,
+  effectiveContrast,
+  readDisplay,
+  saveDisplay,
+} from "@/lib/display.js";
 import { canSpeak, isSoundOn, setSoundOn } from "@/lib/speech/speech.js";
 
 const SIZE_LABELS = { standard: "Standard", large: "Large", largest: "Largest" };
@@ -52,7 +59,9 @@ export default function DisplaySettings({ camera = false }) {
         </Heading>
         <p className="mt-2 text-lead text-ink-soft [text-wrap:pretty]">
           Changes show straight away.{" "}
-          {status === "signedIn" ? "They are saved to your account, so they follow you to other computers." : "They are kept on this computer."}
+          {status === "signedIn"
+            ? "They are saved to your account, so they follow you to other computers."
+            : "They are kept on this computer."}
         </p>
       </div>
 
@@ -95,7 +104,9 @@ export default function DisplaySettings({ camera = false }) {
             ))}
           </div>
           {!settings.contrast && (
-            <p className="mt-2 text-body text-ink-soft">This follows your computer’s contrast setting until you choose.</p>
+            <p className="mt-2 text-body text-ink-soft">
+              This follows your computer’s contrast setting until you choose.
+            </p>
           )}
         </fieldset>
       </div>
@@ -106,7 +117,9 @@ export default function DisplaySettings({ camera = false }) {
           <p className="mt-1 text-body text-ink-soft [text-wrap:pretty]">
             During camera exercises your camera fills the screen. Your count and how to stop are always shown.
           </p>
-          <p id="captions-label" className="mt-4 text-body font-bold">Words on screen</p>
+          <p id="captions-label" className="mt-4 text-body font-bold">
+            Words on screen
+          </p>
           <div role="radiogroup" aria-labelledby="captions-label" className="mt-2 grid gap-3 @xl:grid-cols-2">
             {["show", "hide"].map((value) => (
               <Choice
@@ -114,19 +127,21 @@ export default function DisplaySettings({ camera = false }) {
                 name="captions"
                 checked={captions === (value === "show")}
                 disabled={value === "hide" && !soundOn}
-                onChange={() => choose({ captions: value === "show" }, `Words on screen: ${CAPTION_LABELS[value].label}.`)}
+                onChange={() =>
+                  choose({ captions: value === "show" }, `Words on screen: ${CAPTION_LABELS[value].label}.`)
+                }
               >
                 <span className="block text-lead font-bold">{CAPTION_LABELS[value].label}</span>
                 <span className="block text-body text-ink-soft">{CAPTION_LABELS[value].detail}</span>
               </Choice>
             ))}
           </div>
-          {!soundOn && (
-            <p className="mt-2 text-body text-ink-soft">Words on screen stay on while sound is off.</p>
-          )}
+          {!soundOn && <p className="mt-2 text-body text-ink-soft">Words on screen stay on while sound is off.</p>}
           {canSpeak() && (
             <>
-              <p id="sound-label" className="mt-4 text-body font-bold">Sound</p>
+              <p id="sound-label" className="mt-4 text-body font-bold">
+                Sound
+              </p>
               <div role="radiogroup" aria-labelledby="sound-label" className="mt-2 grid gap-3 @xl:grid-cols-2">
                 {["on", "off"].map((value) => (
                   <Choice

@@ -6,7 +6,10 @@ let memory = null;
 
 export function loadMockAccounts() {
   if (memory) return memory;
-  memory = getJSON(KEYS.mockAccounts) ?? { accounts: structuredClone(MOCK_ACCOUNTS), profiles: structuredClone(MOCK_PROFILES) };
+  memory = getJSON(KEYS.mockAccounts) ?? {
+    accounts: structuredClone(MOCK_ACCOUNTS),
+    profiles: structuredClone(MOCK_PROFILES),
+  };
   return memory;
 }
 

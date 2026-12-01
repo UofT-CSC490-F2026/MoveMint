@@ -82,25 +82,46 @@ function TrendChart({ trend, unit, name }) {
   const weeks = trend.weeks;
   const max = Math.max(1, ...weeks.map((w) => w.bestSet ?? 0));
   const niceMax = max <= 5 ? max : Math.ceil(max / 4) * 4; // whole-number ticks at 0, half and the top
-  const W = 760, H = 170, left = 34, right = 8, top = 18, bottom = 28, plotH = H - top - bottom;
+  const W = 760,
+    H = 170,
+    left = 34,
+    right = 8,
+    top = 18,
+    bottom = 28,
+    plotH = H - top - bottom;
   const step = (W - left - right) / weeks.length;
   const bar = Math.max(6, Math.min(36, step - 10));
   const y = (v) => top + plotH - (v / niceMax) * plotH;
   const ticks = niceMax <= 5 ? Array.from({ length: niceMax + 1 }, (_, i) => i) : [0, niceMax / 2, niceMax];
   const lastWithData = weeks.findLastIndex((w) => w.sessions > 0);
 
-  const describe = (w) => (w.sessions === 0
-    ? `Week of ${shortWeek(w.weekStart)}: nothing saved`
-    : `Week of ${shortWeek(w.weekStart)}: most in one set ${w.bestSet} ${unit}; ${w.sessions} session${w.sessions === 1 ? "" : "s"}, `
-      + `${w.sets} set${w.sets === 1 ? "" : "s"}, ${w.total} ${unit} in all${w.loadKg ? `; load up to ${w.loadKg} kg` : ""}`);
+  const describe = (w) =>
+    w.sessions === 0
+      ? `Week of ${shortWeek(w.weekStart)}: nothing saved`
+      : `Week of ${shortWeek(w.weekStart)}: most in one set ${w.bestSet} ${unit}; ${w.sessions} session${w.sessions === 1 ? "" : "s"}, ` +
+        `${w.sets} set${w.sets === 1 ? "" : "s"}, ${w.total} ${unit} in all${w.loadKg ? `; load up to ${w.loadKg} kg` : ""}`;
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${name}: most in one set each week, in ${unit}`} className="max-h-56 w-full">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`${name}: most in one set each week, in ${unit}`}
+        className="max-h-56 w-full"
+      >
         {ticks.map((v) => (
           <g key={v}>
-            <line x1={left} x2={W - right} y1={y(v)} y2={y(v)} stroke="currentColor" strokeOpacity={v === 0 ? 0.5 : 0.12} />
-            <text x={left - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="currentColor" opacity="0.75">{v}</text>
+            <line
+              x1={left}
+              x2={W - right}
+              y1={y(v)}
+              y2={y(v)}
+              stroke="currentColor"
+              strokeOpacity={v === 0 ? 0.5 : 0.12}
+            />
+            <text x={left - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="currentColor" opacity="0.75">
+              {v}
+            </text>
           </g>
         ))}
         {weeks.map((w, i) => {
@@ -114,16 +135,37 @@ function TrendChart({ trend, unit, name }) {
                 <title>{describe(w)}</title>
               </rect>
               {empty ? (
-                <line x1={x} x2={x + bar} y1={y(0) - 1} y2={y(0) - 1} stroke="currentColor" strokeOpacity="0.45"
-                  strokeDasharray="2 2" pointerEvents="none" />
+                <line
+                  x1={x}
+                  x2={x + bar}
+                  y1={y(0) - 1}
+                  y2={y(0) - 1}
+                  stroke="currentColor"
+                  strokeOpacity="0.45"
+                  strokeDasharray="2 2"
+                  pointerEvents="none"
+                />
               ) : (
-                <path pointerEvents="none" fill="var(--color-mint)" opacity={hover === null || hover === i ? 1 : 0.55}
-                  d={`M${x},${y(0)} V${y(0) - h + Math.min(4, h)} q0,-${Math.min(4, h)} ${Math.min(4, bar / 2)},-${Math.min(4, h)} `
-                    + `H${x + bar - Math.min(4, bar / 2)} q${Math.min(4, bar / 2)},0 ${Math.min(4, bar / 2)},${Math.min(4, h)} V${y(0)} Z`} />
+                <path
+                  pointerEvents="none"
+                  fill="var(--color-mint)"
+                  opacity={hover === null || hover === i ? 1 : 0.55}
+                  d={
+                    `M${x},${y(0)} V${y(0) - h + Math.min(4, h)} q0,-${Math.min(4, h)} ${Math.min(4, bar / 2)},-${Math.min(4, h)} ` +
+                    `H${x + bar - Math.min(4, bar / 2)} q${Math.min(4, bar / 2)},0 ${Math.min(4, bar / 2)},${Math.min(4, h)} V${y(0)} Z`
+                  }
+                />
               )}
               {i === lastWithData && (
-                <text x={x + bar / 2} y={y(w.bestSet) - 5} textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor"
-                  pointerEvents="none">
+                <text
+                  x={x + bar / 2}
+                  y={y(w.bestSet) - 5}
+                  textAnchor="middle"
+                  fontSize="12"
+                  fontWeight="700"
+                  fill="currentColor"
+                  pointerEvents="none"
+                >
                   {w.bestSet}
                 </text>
               )}
@@ -151,18 +193,32 @@ function TrendTable({ trend, unit, hasLoad, name }) {
         <caption className="sr-only">{name}, week by week</caption>
         <thead className="sticky top-0 bg-white">
           <tr className="border-b border-ink/25">
-            {["Week of", "Sessions", "Sets", `Total (${unit})`, "Per set", "Most in one set",
-              ...(trend.perSide ? ["Left", "Right"] : []), ...(hasLoad ? ["Load (kg)"] : [])].map((label) => (
-              <th key={label} scope="col" className="whitespace-nowrap px-3 py-2 text-sm font-bold text-ink-soft">{label}</th>
+            {[
+              "Week of",
+              "Sessions",
+              "Sets",
+              `Total (${unit})`,
+              "Per set",
+              "Most in one set",
+              ...(trend.perSide ? ["Left", "Right"] : []),
+              ...(hasLoad ? ["Load (kg)"] : []),
+            ].map((label) => (
+              <th key={label} scope="col" className="whitespace-nowrap px-3 py-2 text-sm font-bold text-ink-soft">
+                {label}
+              </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {[...trend.weeks].reverse().map((w) => (
             <tr key={w.weekStart} className="border-b border-ink/15">
-              <th scope="row" className="px-2 py-1.5 font-normal">{shortWeek(w.weekStart)}</th>
+              <th scope="row" className="px-2 py-1.5 font-normal">
+                {shortWeek(w.weekStart)}
+              </th>
               {w.sessions === 0 ? (
-                <td colSpan={5 + (trend.perSide ? 2 : 0) + (hasLoad ? 1 : 0)} className="px-2 py-1.5 text-ink-soft">Nothing saved</td>
+                <td colSpan={5 + (trend.perSide ? 2 : 0) + (hasLoad ? 1 : 0)} className="px-2 py-1.5 text-ink-soft">
+                  Nothing saved
+                </td>
               ) : (
                 <>
                   <td className="tabular px-2 py-1.5">{w.sessions}</td>

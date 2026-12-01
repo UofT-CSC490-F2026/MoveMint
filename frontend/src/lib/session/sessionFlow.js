@@ -60,7 +60,11 @@ export function sessionReducer(state, action) {
     case "PLAN_LOADED": {
       let next = state;
       if (!action.canTrackLive) {
-        next = { ...next, mode: "manual", step: next.step === "camera" ? (next.safetyPassed ? "exercise" : "safety") : next.step };
+        next = {
+          ...next,
+          mode: "manual",
+          step: next.step === "camera" ? (next.safetyPassed ? "exercise" : "safety") : next.step,
+        };
       }
       if (action.locked && (next.step === "safety" || next.step === "camera")) next = { ...next, step: "locked" };
       return next;
@@ -82,7 +86,12 @@ export function sessionReducer(state, action) {
       const done = [...state.done, action.entry];
       const nextIndex = state.partIndex + 1;
       if (action.stoppedEarly || nextIndex >= action.context.parts.length) {
-        return { ...state, done, step: "summary", result: resultOf(done, action.context, action.mode, action.stoppedEarly, action.now) };
+        return {
+          ...state,
+          done,
+          step: "summary",
+          result: resultOf(done, action.context, action.mode, action.stoppedEarly, action.now),
+        };
       }
       return { ...state, done, partIndex: nextIndex, step: action.restNext ? "rest" : exercising(action.mode) };
     }

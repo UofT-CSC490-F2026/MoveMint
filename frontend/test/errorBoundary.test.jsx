@@ -27,12 +27,19 @@ describe("ErrorBoundary", () => {
   it("shows what to do, logs the crash, and clears when going back to Today", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const user = userEvent.setup();
-    render(<MemoryRouter initialEntries={["/session"]}><Pages /></MemoryRouter>);
+    render(
+      <MemoryRouter initialEntries={["/session"]}>
+        <Pages />
+      </MemoryRouter>,
+    );
 
     expect(screen.getByRole("heading", { name: "Something went wrong" })).toBeInTheDocument();
     expect(screen.getByText(new RegExp(URGENT_HELP.replace(".", "\\.")))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Load the page again" })).toBeInTheDocument();
-    expect(log).toHaveBeenCalledWith("movemint.crash", expect.objectContaining({ message: "pose model failed", path: expect.any(String) }));
+    expect(log).toHaveBeenCalledWith(
+      "movemint.crash",
+      expect.objectContaining({ message: "pose model failed", path: expect.any(String) }),
+    );
 
     await user.click(screen.getByRole("link", { name: "Back to Today" }));
     expect(screen.getByRole("heading", { name: "Today" })).toBeInTheDocument();
@@ -43,13 +50,25 @@ describe("ErrorBoundary", () => {
     function Stale() {
       throw new TypeError("Failed to fetch dynamically imported module: /assets/Session-abc.js");
     }
-    render(<MemoryRouter><ErrorBoundary resetKey="/" home="/"><Stale /></ErrorBoundary></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <ErrorBoundary resetKey="/" home="/">
+          <Stale />
+        </ErrorBoundary>
+      </MemoryRouter>,
+    );
     expect(screen.getByRole("heading", { name: "MoveMint has been updated" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Load the page again" })).toBeInTheDocument();
   });
 
   it("shows the page as usual when nothing breaks", () => {
-    render(<MemoryRouter><ErrorBoundary resetKey="/" home="/"><Button>Fine</Button></ErrorBoundary></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <ErrorBoundary resetKey="/" home="/">
+          <Button>Fine</Button>
+        </ErrorBoundary>
+      </MemoryRouter>,
+    );
     expect(screen.getByRole("button", { name: "Fine" })).toBeInTheDocument();
   });
 });

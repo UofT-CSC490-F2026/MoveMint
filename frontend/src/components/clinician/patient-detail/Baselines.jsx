@@ -33,7 +33,13 @@ export function Baselines({ patientId, firstName, baselines, onApproved, canEdit
       </p>
       <ul className="flex max-w-3xl flex-col divide-y divide-ink/15 border-y border-ink/15">
         {baselines.map((entry) => (
-          <BaselineRow key={entry.exerciseId} patientId={patientId} entry={entry} onApproved={onApproved} canEdit={canEdit} />
+          <BaselineRow
+            key={entry.exerciseId}
+            patientId={patientId}
+            entry={entry}
+            onApproved={onApproved}
+            canEdit={canEdit}
+          />
         ))}
       </ul>
     </section>
@@ -85,7 +91,9 @@ function BaselineRow({ patientId, entry, onApproved, canEdit }) {
             to={`/clinician/patients/${patientId}/baseline/${exerciseId}`}
             className={[
               "inline-flex min-h-11 items-center rounded-control border-2 px-4 font-bold no-underline",
-              approved ? "border-ink text-ink hover:bg-ground-deep" : "border-mint bg-mint text-ground hover:bg-mint-deep",
+              approved
+                ? "border-ink text-ink hover:bg-ground-deep"
+                : "border-mint bg-mint text-ground hover:bg-mint-deep",
             ].join(" ")}
           >
             {approved ? "Practise again" : "Practise with camera"}

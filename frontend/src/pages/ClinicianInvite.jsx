@@ -21,7 +21,8 @@ export default function ClinicianInvite() {
   const [showDetails, setShowDetails] = useState(firstRun.get);
 
   if (auth.status === "signedOut") return <SignInStep onSignedIn={() => setCame(true)} />;
-  if (auth.status === "needsInviteAccept") return <AcceptStep onAccepted={() => (firstRun.set(true), setShowDetails(true))} />;
+  if (auth.status === "needsInviteAccept")
+    return <AcceptStep onAccepted={() => (firstRun.set(true), setShowDetails(true))} />;
   if (auth.status === "needsCode") return <NoInvite />;
   if (auth.status === "noClinic") return <Navigate to="/no-clinic" replace />;
   if (auth.user?.role === "clinician") {
@@ -39,7 +40,9 @@ function NoInvite() {
         There is no clinic invitation for the email you signed in with. Check the invitation email and sign in with the
         address it was sent to, or ask your clinic to invite this address.
       </p>
-      <Button variant="secondary" onClick={() => auth.signOut()} className="self-start">Sign out and try again</Button>
+      <Button variant="secondary" onClick={() => auth.signOut()} className="self-start">
+        Sign out and try again
+      </Button>
     </Page>
   );
 }

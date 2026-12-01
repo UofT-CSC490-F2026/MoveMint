@@ -90,13 +90,16 @@ export default function SignIn() {
   }
 
   return (
-    <StepLayout steps={STEPS} title="Signing in takes 2 steps" step={devMode ? null : 1} below={<OtherWaysIn canSignUp={auth.canSignUp} />}>
+    <StepLayout
+      steps={STEPS}
+      title="Signing in takes 2 steps"
+      step={devMode ? null : 1}
+      below={<OtherWaysIn canSignUp={auth.canSignUp} />}
+    >
       <form onSubmit={submit} noValidate aria-labelledby="sign-in-heading" className="flex flex-col gap-6 md:gap-8">
         <header>
           {/* Not "Sign in": that's the button's job, and the same words on both read as two of one control. */}
-          <PageTitle id="sign-in-heading">
-            Welcome back
-          </PageTitle>
+          <PageTitle id="sign-in-heading">Welcome back</PageTitle>
           {!devMode && (
             <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
               Type the email you use for MoveMint. We will email you a code with 8 numbers. There is no password to
@@ -190,11 +193,7 @@ function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
     <StepLayout steps={STEPS} title="Signing in takes 2 steps" step={2}>
       <form onSubmit={submit} noValidate aria-labelledby="code-step-heading" className="flex flex-col gap-6 md:gap-8">
         <header>
-          <PageTitle
-            ref={headingRef}
-            tabIndex={-1}
-            id="code-step-heading"
-          >
+          <PageTitle ref={headingRef} tabIndex={-1} id="code-step-heading">
             Check your email
           </PageTitle>
           <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">

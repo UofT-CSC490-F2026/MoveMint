@@ -21,7 +21,10 @@ const SETUP = {
     clinicPlace: "with their arms by their sides",
     repsName: "arm raises",
     chair: null,
-    measures: [["arm_peak_elevation_deg", "Arm lift"], ["arm_trunk_side_lean_deg", "Side lean"]],
+    measures: [
+      ["arm_peak_elevation_deg", "Arm lift"],
+      ["arm_trunk_side_lean_deg", "Side lean"],
+    ],
   },
   side_leg_raise: {
     getReady: "Stand tall, holding your chair",
@@ -30,7 +33,10 @@ const SETUP = {
     clinicPlace: "holding the back of the chair",
     repsName: "side leg raises",
     chair: "beside",
-    measures: [["leg_peak_abduction_deg", "Leg lift"], ["leg_trunk_side_lean_deg", "Side lean"]],
+    measures: [
+      ["leg_peak_abduction_deg", "Leg lift"],
+      ["leg_trunk_side_lean_deg", "Side lean"],
+    ],
   },
 };
 
@@ -42,16 +48,28 @@ export function abductionCounter(id, limbs) {
   // Wrists/ankles are needed for form scoring, not to see a thigh/upper-arm lift.
   const joints = id === "side_leg_raise" ? [11, 12, 23, 24, 25, 26] : [11, 12, 13, 14, 23, 24];
   const vectors = (world) => {
-    if (!world || joints.some((j) => !world[j] ||
-      ![world[j].x, world[j].y, world[j].z].every(Number.isFinite) ||
-      (world[j].visibility ?? 1) < .5 || (world[j].presence ?? 1) < .5)) return null;
+    if (
+      !world ||
+      joints.some(
+        (j) =>
+          !world[j] ||
+          ![world[j].x, world[j].y, world[j].z].every(Number.isFinite) ||
+          (world[j].visibility ?? 1) < 0.5 ||
+          (world[j].presence ?? 1) < 0.5,
+      )
+    )
+      return null;
     const values = limbs.map(([a, b]) => vector(world[a], world[b]));
     return values.some((v) => Math.hypot(...v) <= 1e-8) ? null : values;
   };
   return {
     id,
-    startMessage: id === "shoulder_abduction" ? "Stand tall and still with your arms by your sides" : "Stand tall and still with both feet down",
-    notInStartMessage: id === "shoulder_abduction" ? "Lower your arm and stand still" : "Lower your leg and stand still",
+    startMessage:
+      id === "shoulder_abduction"
+        ? "Stand tall and still with your arms by your sides"
+        : "Stand tall and still with both feet down",
+    notInStartMessage:
+      id === "shoulder_abduction" ? "Lower your arm and stand still" : "Lower your leg and stand still",
     setup: SETUP[id],
     inStartPosition(world) {
       const v = vectors(world);
@@ -81,14 +99,25 @@ export function abductionCounter(id, limbs) {
         update(world, t) {
           const v = vectors(world);
           if (previous !== null && t - previous > GAP) {
-            restSince = null; returnSince = null; liftSince = null; peak = 0; floor = null; active = false; atStart = false;
+            restSince = null;
+            returnSince = null;
+            liftSince = null;
+            peak = 0;
+            floor = null;
+            active = false;
+            atStart = false;
             history = [[], []];
-            otherSideSince = null; hint = null;
+            otherSideSince = null;
+            hint = null;
           }
           if (!v) {
             // A brief occlusion interrupts a hold, but does not erase the whole lift.
-            restSince = null; returnSince = null; liftSince = null; atStart = false;
-            otherSideSince = null; hint = null;
+            restSince = null;
+            returnSince = null;
+            liftSince = null;
+            atStart = false;
+            otherSideSince = null;
+            hint = null;
             return reps;
           }
           previous = t;
@@ -103,8 +132,12 @@ export function abductionCounter(id, limbs) {
           const other = side === "left" ? angles[1] : angles[0];
           if (side && other > Math.max(20, excursion * 1.8)) {
             otherSideSince ??= t;
-            if (t - otherSideSince >= 600) hint = `Lift your ${side} ${id === "side_leg_raise" ? "leg" : "arm"} for this set.`;
-          } else { otherSideSince = null; hint = null; }
+            if (t - otherSideSince >= 600)
+              hint = `Lift your ${side} ${id === "side_leg_raise" ? "leg" : "arm"} for this set.`;
+          } else {
+            otherSideSince = null;
+            hint = null;
+          }
           // A returned pose may sit a few degrees from calibration. Every new lift
           // must rise from that pose; standing in the return band cannot re-arm it.
           if (!active) floor = Math.min(floor ?? excursion, excursion);
@@ -112,28 +145,46 @@ export function abductionCounter(id, limbs) {
           // A full lift may return with a modest tracking/posture offset. Keep the
           // return below half the lift so a held limb cannot count as a cycle.
           const range = peak - floor;
-          const returnRest = active ? floor + Math.min(range / 2,
-            Math.max(rest, Math.min(id === "side_leg_raise" ? 12 : 25, range / 4))) : floor + rest;
+          const returnRest = active
+            ? floor + Math.min(range / 2, Math.max(rest, Math.min(id === "side_leg_raise" ? 12 : 25, range / 4)))
+            : floor + rest;
           atStart = excursion <= returnRest + 1e-6;
           if (!active) {
-            if (atStart) { restSince ??= t; liftSince = null; peak = 0; }
-            else if (excursion >= floor + lift && restSince !== null && t - restSince >= DWELL) {
+            if (atStart) {
+              restSince ??= t;
+              liftSince = null;
+              peak = 0;
+            } else if (excursion >= floor + lift && restSince !== null && t - restSince >= DWELL) {
               liftSince ??= t;
               peak = Math.max(peak, excursion);
-              if (t - liftSince >= DWELL) { active = true; liftSince = null; }
-            } else { liftSince = null; peak = 0; }
+              if (t - liftSince >= DWELL) {
+                active = true;
+                liftSince = null;
+              }
+            } else {
+              liftSince = null;
+              peak = 0;
+            }
           } else if (atStart) {
             returnSince ??= t;
             if (t - returnSince >= DWELL) {
-              reps += 1; active = false; restSince = returnSince; returnSince = null;
+              reps += 1;
+              active = false;
+              restSince = returnSince;
+              returnSince = null;
               floor = excursion;
-              peak = 0; liftSince = null;
+              peak = 0;
+              liftSince = null;
             }
           } else returnSince = null;
           return reps;
         },
-        get atStart() { return atStart; },
-        get hint() { return hint; },
+        get atStart() {
+          return atStart;
+        },
+        get hint() {
+          return hint;
+        },
       };
     },
   };

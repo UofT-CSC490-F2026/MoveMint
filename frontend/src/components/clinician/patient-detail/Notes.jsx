@@ -40,43 +40,50 @@ export function Notes({ patientId, firstName, notes, onAdded, canAdd = true }) {
         Notes
       </h2>
       {!canAdd && <p className="text-sm text-ink-soft">Join {firstName}’s care team to add notes.</p>}
-      {canAdd && <form onSubmit={save} noValidate className="flex max-w-3xl shrink-0 flex-col gap-2">
-        <label htmlFor={`${id}-body`} className="text-sm font-bold">
-          Add a note about {firstName}
-        </label>
-        <textarea
-          id={`${id}-body`}
-          rows={3}
-          maxLength={NOTE_MAX}
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={`${id}-hint ${id}-count${error ? ` ${id}-error` : ""}`}
-          className={`rounded-lg border-2 border-ink/40 bg-ground p-3`}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <SmallButton type="submit" variant="primary" disabled={saving}>
-            {saving ? "Saving…" : "Save note"}
-          </SmallButton>
-          <span id={`${id}-count`} className="tabular text-sm text-ink-soft">
-            {body.length} of {NOTE_MAX} characters
-          </span>
-        </div>
-        <p id={`${id}-hint`} className="text-sm text-ink-soft">
-          Notes can’t be edited or deleted. To correct one, add a new note.
-        </p>
-        {error && (
-          <p id={`${id}-error`} role="alert" className="font-bold">
-            {error}
+      {canAdd && (
+        <form onSubmit={save} noValidate className="flex max-w-3xl shrink-0 flex-col gap-2">
+          <label htmlFor={`${id}-body`} className="text-sm font-bold">
+            Add a note about {firstName}
+          </label>
+          <textarea
+            id={`${id}-body`}
+            rows={3}
+            maxLength={NOTE_MAX}
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={`${id}-hint ${id}-count${error ? ` ${id}-error` : ""}`}
+            className={`rounded-lg border-2 border-ink/40 bg-ground p-3`}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SmallButton type="submit" variant="primary" disabled={saving}>
+              {saving ? "Saving…" : "Save note"}
+            </SmallButton>
+            <span id={`${id}-count`} className="tabular text-sm text-ink-soft">
+              {body.length} of {NOTE_MAX} characters
+            </span>
+          </div>
+          <p id={`${id}-hint`} className="text-sm text-ink-soft">
+            Notes can’t be edited or deleted. To correct one, add a new note.
           </p>
-        )}
-        <p aria-live="polite" className="text-sm font-bold empty:hidden">{saved}</p>
-      </form>}
+          {error && (
+            <p id={`${id}-error`} role="alert" className="font-bold">
+              {error}
+            </p>
+          )}
+          <p aria-live="polite" className="text-sm font-bold empty:hidden">
+            {saved}
+          </p>
+        </form>
+      )}
       {notes.length === 0 ? (
         <p className="text-ink-soft">No notes yet.</p>
       ) : (
-        <ol aria-label="Notes, newest first" tabIndex={0}
-          className={`-mx-5 flex max-h-[24rem] min-h-0 max-w-3xl flex-1 flex-col divide-y divide-ink/15 overflow-y-auto border-t border-ink/15 px-5 xl:max-h-none ${SCROLL_FOCUS}`}>
+        <ol
+          aria-label="Notes, newest first"
+          tabIndex={0}
+          className={`-mx-5 flex max-h-[24rem] min-h-0 max-w-3xl flex-1 flex-col divide-y divide-ink/15 overflow-y-auto border-t border-ink/15 px-5 xl:max-h-none ${SCROLL_FOCUS}`}
+        >
           {notes.map((note) => (
             <li key={note.id} className="py-3">
               <p className="text-sm text-ink-soft">

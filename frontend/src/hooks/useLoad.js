@@ -22,7 +22,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export function useLoad(load, deps) {
   const [state, setState] = useState(
     /** @type {{ status: "loading" | "ready" | "error", data: T | null, error: unknown, refreshing: boolean,
-     *   refreshError: unknown }} */ ({ status: "loading", data: null, error: null, refreshing: false, refreshError: null }),
+     *   refreshError: unknown }} */ ({
+      status: "loading",
+      data: null,
+      error: null,
+      refreshing: false,
+      refreshError: null,
+    }),
   );
   const [attempt, setAttempt] = useState(0);
   const quiet = useRef(false);
@@ -31,7 +37,13 @@ export function useLoad(load, deps) {
     const controller = new AbortController();
     const isQuiet = quiet.current;
     quiet.current = false;
-    const loading = { status: /** @type {const} */ ("loading"), data: null, error: null, refreshing: false, refreshError: null };
+    const loading = {
+      status: /** @type {const} */ ("loading"),
+      data: null,
+      error: null,
+      refreshing: false,
+      refreshError: null,
+    };
     if (isQuiet) setState((s) => (s.status === "ready" ? { ...s, refreshing: true, refreshError: null } : s));
     else setState((s) => (s.status === "loading" && s.data === null ? s : loading));
     load(controller.signal).then(

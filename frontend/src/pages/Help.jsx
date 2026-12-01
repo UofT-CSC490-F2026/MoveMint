@@ -13,7 +13,6 @@ import { UNWELL_ADVICE } from "@/copy/safety.js";
 import { BACK_TO_TODAY } from "@/copy/common.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
 
-
 /**
  * Open to everyone. Clinicians get their own page (ClinicianHelp), styled like the rest of their screens.
  * Patients and anyone signed out: what to do if unwell and, for patients, who to call (also in Settings, where it's
@@ -43,9 +42,13 @@ export default function Help() {
         )}
       </header>
 
-      {!signedIn && status !== "needsCode" && (
-        ["/sign-in", "/clinician-invite"].includes(from) ? <SignInHelp canSignUp={canSignUp} /> : <WelcomeHelp canSignUp={canSignUp} />
-      )}
+      {!signedIn &&
+        status !== "needsCode" &&
+        (["/sign-in", "/clinician-invite"].includes(from) ? (
+          <SignInHelp canSignUp={canSignUp} />
+        ) : (
+          <WelcomeHelp canSignUp={canSignUp} />
+        ))}
 
       {/* Patients: what to do if unwell, beside who to call. Items stretch, so both end level. */}
       {/* Signed out: the unwell advice gets its own row (advice beside the 911 box), and text size and
@@ -74,7 +77,8 @@ export default function Help() {
                 Looking for settings?
               </h2>
               <p className="mt-2 max-w-2xl text-lead text-ink-soft [text-wrap:pretty]">
-                Reminders, your emergency contact, text size, your time zone, your email and signing out are in Settings.
+                Reminders, your emergency contact, text size, your time zone, your email and signing out are in
+                Settings.
               </p>
             </div>
           </div>
@@ -89,7 +93,9 @@ export default function Help() {
           <h2 id="account-heading" className="text-title font-bold">
             Your account
           </h2>
-          <p className="mt-3 text-lead text-ink-soft">You are signed in. On a shared computer, sign out when you are done.</p>
+          <p className="mt-3 text-lead text-ink-soft">
+            You are signed in. On a shared computer, sign out when you are done.
+          </p>
           <Button variant="secondary" className="mt-6" onClick={() => signOut()}>
             Sign out
           </Button>

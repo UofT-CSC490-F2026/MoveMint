@@ -29,7 +29,8 @@ export const URGENT_HELP = "If you are hurt or need urgent help, call 911.";
 export const NO_EMERGENCY_SERVICES = "MoveMint does not call emergency services.";
 
 /** Spoken when "I feel unwell" is pressed. */
-export const SPOKEN_UNWELL = "Stop and sit down. If you have chest pain, trouble breathing, or feel faint, call 9 1 1 now.";
+export const SPOKEN_UNWELL =
+  "Stop and sit down. If you have chest pain, trouble breathing, or feel faint, call 9 1 1 now.";
 
 /** Spoken when the exercise stops after a possible fall. */
 export const SPOKEN_FALL_STOPPED =

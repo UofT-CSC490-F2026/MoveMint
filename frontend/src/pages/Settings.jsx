@@ -68,7 +68,17 @@ export default function Settings() {
   const groups = patient
     ? [
         { id: "display", title: "How MoveMint looks", body: <DisplaySettings camera /> },
-        { id: "about-you", title: "About you", body: <><NameSection /><BirthYearSection /><EmailSection /></> },
+        {
+          id: "about-you",
+          title: "About you",
+          body: (
+            <>
+              <NameSection />
+              <BirthYearSection />
+              <EmailSection />
+            </>
+          ),
+        },
         {
           id: "safety",
           title: "Safety",
@@ -79,14 +89,41 @@ export default function Settings() {
             </>
           ),
         },
-        { id: "exercises", title: "Your exercises", body: <><ReminderSettings /><TimeZoneSection /></> },
+        {
+          id: "exercises",
+          title: "Your exercises",
+          body: (
+            <>
+              <ReminderSettings />
+              <TimeZoneSection />
+            </>
+          ),
+        },
         { id: "care-team", title: "Your care team", body: <CareTeamSection /> },
         { id: "privacy", title: "Privacy", body: <YourInformation /> },
         signOutGroup,
       ]
     : [
-        { id: "alerts", title: "Alerts", body: <><AlertEmailSection /><TimeZoneSection clinician /></> },
-        { id: "about-you", title: "About you", body: <><NameSection /><EmailSection /></> },
+        {
+          id: "alerts",
+          title: "Alerts",
+          body: (
+            <>
+              <AlertEmailSection />
+              <TimeZoneSection clinician />
+            </>
+          ),
+        },
+        {
+          id: "about-you",
+          title: "About you",
+          body: (
+            <>
+              <NameSection />
+              <EmailSection />
+            </>
+          ),
+        },
         { id: "display", title: "How MoveMint looks", body: <DisplaySettings /> },
         signOutGroup,
       ];

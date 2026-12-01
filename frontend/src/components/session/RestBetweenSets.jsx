@@ -10,7 +10,6 @@ import { createHandStop, handRaised } from "@/lib/pose/handStop.js";
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
 import BigNumber from "@/components/ui/BigNumber.jsx";
 
-
 /**
  * Rest between sets: a countdown, then "Ready when you are". The next set never starts by itself:
  * it starts when they press "I'm ready" (they can press it sooner). Pause holds the countdown; Stop

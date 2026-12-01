@@ -11,7 +11,10 @@
 //   perSide:   done on the left and right separately (sides === "each")
 //   tracking:  "live" = the camera counts it (camera is set); "manual" = tap to count or follow a timer
 //   pictogram: its drawing in components/ui/Pictogram.jsx (a plain figure until it has one)
-const files = import.meta.glob(["../../../exercises/*.json", "!../../../exercises/*.schema.json"], { eager: true, import: "default" });
+const files = import.meta.glob(["../../../exercises/*.json", "!../../../exercises/*.schema.json"], {
+  eager: true,
+  import: "default",
+});
 
 function fromFile(data) {
   const { $schema, ...exercise } = data;
@@ -35,9 +38,13 @@ export function getExercise(id) {
 }
 
 export function cameraInstruction(exercise) {
-  return { front: "Face the camera and keep your whole body in view.",
-    side: "Turn sideways to the camera and keep your whole body in view.",
-    oblique: "Turn slightly so the camera can see your front and side. Keep your whole body and raised limb in view." }[exercise?.camera?.view] ?? "";
+  return (
+    {
+      front: "Face the camera and keep your whole body in view.",
+      side: "Turn sideways to the camera and keep your whole body in view.",
+      oblique: "Turn slightly so the camera can see your front and side. Keep your whole body and raised limb in view.",
+    }[exercise?.camera?.view] ?? ""
+  );
 }
 
 /** Plain-language target, e.g. "10 times" or "10 seconds each side". */

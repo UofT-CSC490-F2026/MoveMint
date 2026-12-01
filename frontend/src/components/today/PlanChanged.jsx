@@ -21,8 +21,10 @@ export function PlanChanged({ change }) {
     setHidden(true);
   };
   return (
-    <section aria-labelledby="plan-changed-heading"
-      className="flex max-w-4xl flex-col items-start gap-3 rounded-control border-4 border-mint bg-mint-pale p-5 sm:flex-row sm:items-center sm:justify-between">
+    <section
+      aria-labelledby="plan-changed-heading"
+      className="flex max-w-4xl flex-col items-start gap-3 rounded-control border-4 border-mint bg-mint-pale p-5 sm:flex-row sm:items-center sm:justify-between"
+    >
       <div>
         <h2 id="plan-changed-heading" className="text-title font-bold">
           {change.first ? "Your exercises are ready" : "Your plan has changed"}

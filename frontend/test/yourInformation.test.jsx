@@ -34,8 +34,9 @@ describe("your information", () => {
     expect(screen.getByText("Tick the box first, to show you understand.")).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: /I understand/ }));
     await user.click(screen.getByRole("button", { name: "Delete my account" }));
-    expect(await screen.findByText("Your account and information were deleted. Thank you for using MoveMint.", {}, T))
-      .toBeInTheDocument();
+    expect(
+      await screen.findByText("Your account and information were deleted. Thank you for using MoveMint.", {}, T),
+    ).toBeInTheDocument();
     const { loadMockAccounts } = await import("@/mocks/accountStore.js");
     expect(loadMockAccounts().accounts["margaret@example.com"]).toBeUndefined();
   });
@@ -44,18 +45,36 @@ describe("your information", () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_COGNITO_REGION", "ca-central-1");
     vi.stubEnv("VITE_COGNITO_CLIENT_ID", "client-1");
-    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "at", refreshToken: "rt",
-      expiresAt: Date.now() + 3600_000, email: "ada@example.com" }));
+    sessionStorage.setItem(
+      "movemint.auth",
+      JSON.stringify({
+        accessToken: "at",
+        refreshToken: "rt",
+        expiresAt: Date.now() + 3600_000,
+        email: "ada@example.com",
+      }),
+    );
     const calls = [];
     let deleteFails = true;
-    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
-      calls.push({ url, method: init.method ?? "GET", target: init.headers?.["X-Amz-Target"], body: init.body && JSON.parse(init.body) });
-      if (url === "/api/me" && init.method === "DELETE") {
-        return deleteFails ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ deleted: true }), { status: 200 });
-      }
-      if (url === "/api/me") return new Response(JSON.stringify({ id: "u1", role: "patient", first_name: "Ada" }), { status: 200 });
-      return new Response("{}", { status: 200 });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init = {}) => {
+        calls.push({
+          url,
+          method: init.method ?? "GET",
+          target: init.headers?.["X-Amz-Target"],
+          body: init.body && JSON.parse(init.body),
+        });
+        if (url === "/api/me" && init.method === "DELETE") {
+          return deleteFails
+            ? new Response("{}", { status: 500 })
+            : new Response(JSON.stringify({ deleted: true }), { status: 200 });
+        }
+        if (url === "/api/me")
+          return new Response(JSON.stringify({ id: "u1", role: "patient", first_name: "Ada" }), { status: 200 });
+        return new Response("{}", { status: 200 });
+      }),
+    );
     const user = userEvent.setup();
     await show("/settings/delete");
     await h1("Delete your account");

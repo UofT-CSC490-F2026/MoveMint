@@ -57,7 +57,13 @@ describe("email", () => {
     expect(within(section).getByText("The code in the email has 6 numbers.")).toBeInTheDocument();
     await user.type(within(section).getByLabelText("Code from the email"), "3456");
     await user.click(within(section).getByRole("button", { name: "Change my email" }));
-    expect(await within(section).findByText("Done. Sign in with maggie@example.com from now on. Your sign-in codes will go there.", {}, T)).toBeInTheDocument();
+    expect(
+      await within(section).findByText(
+        "Done. Sign in with maggie@example.com from now on. Your sign-in codes will go there.",
+        {},
+        T,
+      ),
+    ).toBeInTheDocument();
     expect(within(section).getByText("maggie@example.com")).toBeInTheDocument();
     expect(loadMockAccounts().accounts["maggie@example.com"]).toBeDefined();
     expect(loadMockAccounts().accounts["margaret@example.com"]).toBeUndefined();
@@ -65,26 +71,48 @@ describe("email", () => {
 
   it("clinicians are told it isn't where alerts go", async () => {
     await show("/settings", "mock-lee");
-    expect(await within(await region("Your email")).findByText(/isn’t where unwell alerts go/, {}, T)).toBeInTheDocument();
+    expect(
+      await within(await region("Your email")).findByText(/isn’t where unwell alerts go/, {}, T),
+    ).toBeInTheDocument();
   });
 
   it("Cognito: UpdateUserAttributes, then VerifyUserAttribute; resend; a taken email said plainly", async () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_COGNITO_REGION", "ca-central-1");
     vi.stubEnv("VITE_COGNITO_CLIENT_ID", "client-1");
-    sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: "at", refreshToken: "rt",
-      expiresAt: Date.now() + 3600_000, email: "ada@example.com" }));
+    sessionStorage.setItem(
+      "movemint.auth",
+      JSON.stringify({
+        accessToken: "at",
+        refreshToken: "rt",
+        expiresAt: Date.now() + 3600_000,
+        email: "ada@example.com",
+      }),
+    );
     const calls = [];
-    const replies = { UpdateUserAttributes: [[400, { __type: "AliasExistsException" }], [200, {}]],
-      VerifyUserAttribute: [[400, { __type: "CodeMismatchException" }], [200, {}]], GetUserAttributeVerificationCode: [[200, {}]] };
-    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
-      if (url === "/api/me") return new Response(JSON.stringify({ id: "u1", role: "patient", first_name: "Ada" }), { status: 200 });
-      if (url.startsWith("/api/")) return new Response("{}", { status: 200 });
-      const action = init.headers["X-Amz-Target"].split(".").pop();
-      calls.push({ action, body: JSON.parse(init.body) });
-      const [status, body] = replies[action].shift();
-      return new Response(JSON.stringify(body), { status });
-    }));
+    const replies = {
+      UpdateUserAttributes: [
+        [400, { __type: "AliasExistsException" }],
+        [200, {}],
+      ],
+      VerifyUserAttribute: [
+        [400, { __type: "CodeMismatchException" }],
+        [200, {}],
+      ],
+      GetUserAttributeVerificationCode: [[200, {}]],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init = {}) => {
+        if (url === "/api/me")
+          return new Response(JSON.stringify({ id: "u1", role: "patient", first_name: "Ada" }), { status: 200 });
+        if (url.startsWith("/api/")) return new Response("{}", { status: 200 });
+        const action = init.headers["X-Amz-Target"].split(".").pop();
+        calls.push({ action, body: JSON.parse(init.body) });
+        const [status, body] = replies[action].shift();
+        return new Response(JSON.stringify(body), { status });
+      }),
+    );
     const user = userEvent.setup();
     await show("/settings");
     const section = await region("Your email");
@@ -100,10 +128,24 @@ describe("email", () => {
     await user.click(within(section).getByRole("button", { name: "Change my email" }));
     expect(await within(section).findByText(/That code didn't match/, {}, T)).toBeInTheDocument();
     await user.click(within(section).getByRole("button", { name: "Change my email" }));
-    expect(await within(section).findByText("Done. Sign in with ada.new@example.com from now on. Your sign-in codes will go there.", {}, T)).toBeInTheDocument();
-    expect(calls.map((c) => c.action)).toEqual(["UpdateUserAttributes", "UpdateUserAttributes",
-      "GetUserAttributeVerificationCode", "VerifyUserAttribute", "VerifyUserAttribute"]);
-    expect(calls[1].body).toEqual({ AccessToken: "at", UserAttributes: [{ Name: "email", Value: "ada.new@example.com" }] });
+    expect(
+      await within(section).findByText(
+        "Done. Sign in with ada.new@example.com from now on. Your sign-in codes will go there.",
+        {},
+        T,
+      ),
+    ).toBeInTheDocument();
+    expect(calls.map((c) => c.action)).toEqual([
+      "UpdateUserAttributes",
+      "UpdateUserAttributes",
+      "GetUserAttributeVerificationCode",
+      "VerifyUserAttribute",
+      "VerifyUserAttribute",
+    ]);
+    expect(calls[1].body).toEqual({
+      AccessToken: "at",
+      UserAttributes: [{ Name: "email", Value: "ada.new@example.com" }],
+    });
     expect(calls[4].body).toEqual({ AccessToken: "at", AttributeName: "email", Code: "111111" });
     expect(JSON.parse(sessionStorage.getItem("movemint.auth")).email).toBe("ada.new@example.com");
   });
@@ -118,23 +160,34 @@ describe("clinician time zone", () => {
     await user.click(within(section).getByRole("button", { name: "Change time zone" }));
     await user.selectOptions(within(section).getByLabelText("Choose your time zone"), "America/Halifax");
     await user.click(within(section).getByRole("button", { name: "Save" }));
-    expect(await within(section).findByText("Saved. Your alert emails now use Atlantic time.", {}, T)).toBeInTheDocument();
+    expect(
+      await within(section).findByText("Saved. Your alert emails now use Atlantic time.", {}, T),
+    ).toBeInTheDocument();
   });
 
   it("real: GET and PUT /api/me/timezone, and PUT /api/me/name", async () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
     const calls = [];
-    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
-      calls.push({ key: `${init.method ?? "GET"} ${url}`, body: init.body && JSON.parse(init.body) });
-      const reply = url === "/api/me/name" ? { id: "c1", role: "clinician", first_name: "Leigh" } : { timezone: "America/Regina" };
-      return new Response(JSON.stringify(reply), { status: 200 });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init = {}) => {
+        calls.push({ key: `${init.method ?? "GET"} ${url}`, body: init.body && JSON.parse(init.body) });
+        const reply =
+          url === "/api/me/name"
+            ? { id: "c1", role: "clinician", first_name: "Leigh" }
+            : { timezone: "America/Regina" };
+        return new Response(JSON.stringify(reply), { status: 200 });
+      }),
+    );
     const { getTimeZone, setMyName, setTimeZone } = await import("@/api/index.js");
     expect(await getTimeZone()).toBe("America/Regina");
     await setTimeZone("America/Regina");
     await setMyName("Leigh");
-    expect(calls).toEqual([{ key: "GET /api/me/timezone", body: undefined },
-      { key: "PUT /api/me/timezone", body: { timezone: "America/Regina" } }, { key: "PUT /api/me/name", body: { firstName: "Leigh" } }]);
+    expect(calls).toEqual([
+      { key: "GET /api/me/timezone", body: undefined },
+      { key: "PUT /api/me/timezone", body: { timezone: "America/Regina" } },
+      { key: "PUT /api/me/name", body: { firstName: "Leigh" } },
+    ]);
   });
 });

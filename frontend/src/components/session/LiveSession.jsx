@@ -38,7 +38,22 @@ const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this oft
  * can be hidden in Settings, except safety words), Pause, "I feel unwell" and Help top right, and how to stop
  * hands-free bottom right. Stop is on the Pause screen, and raising both hands stops too.
  */
-export default function LiveSession({ exercise, target, side = null, stepLabel, camera, onFinish, onUnwell, onFall, notifyFallContact = false, fallContactBy = "email", onManual, onBack, leaveLabel, coaching = false }) {
+export default function LiveSession({
+  exercise,
+  target,
+  side = null,
+  stepLabel,
+  camera,
+  onFinish,
+  onUnwell,
+  onFall,
+  notifyFallContact = false,
+  fallContactBy = "email",
+  onManual,
+  onBack,
+  leaveLabel,
+  coaching = false,
+}) {
   const fallDetector = useRef(createFallDetector());
   const fallIncident = useRef(null);
   const [fallDebug] = useState(() => (fallDebugEnabled() ? createFallDebugLog() : null));
@@ -50,7 +65,15 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
   const startedAt = useRef(new Date().toISOString());
   const [stage, setStage] = useState("countin"); // countin | live
   const [count, setCount] = useState(COUNT_IN_S);
-  const [view, setView] = useState({ phase: "idle", reps: 0, target: total, message: "Get ready", tone: "adjust", calibration: 0, lost: false });
+  const [view, setView] = useState({
+    phase: "idle",
+    reps: 0,
+    target: total,
+    message: "Get ready",
+    tone: "adjust",
+    calibration: 0,
+    lost: false,
+  });
   const [paused, setPaused] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [shown, setShown] = useState({ message: "Get ready", tone: "adjust", at: 0 });
@@ -89,38 +112,57 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
 
   useEffect(() => {
     if (!coaching || !exercise.camera) return undefined;
-    const controller = createLiveCoaching({ request: streamCoaching, onState(state) {
-      setCoachState(state);
-      if (state?.status === "unavailable" && requireAssessment && sessionRef.current) {
-        const next = sessionRef.current.formUnavailable(state.reason);
+    const controller = createLiveCoaching({
+      request: streamCoaching,
+      onState(state) {
+        setCoachState(state);
+        if (state?.status === "unavailable" && requireAssessment && sessionRef.current) {
+          const next = sessionRef.current.formUnavailable(state.reason);
+          setView(next);
+          show(next.message, next.tone, true);
+        }
+      },
+      onAssessment(rep) {
+        if (finished.current || coachingPaused.current || !sessionRef.current) return;
+        sessionRef.current.noteAttempt(rep); // the clinician's list of incomplete attempts, in either mode
+        if (!requireAssessment) return;
+        const previous = sessionRef.current.view;
+        const next = sessionRef.current.assessAttempt(rep);
         setView(next);
-        show(next.message, next.tone, true);
-      }
-    }, onAssessment(rep) {
-      if (finished.current || coachingPaused.current || !sessionRef.current) return;
-      sessionRef.current.noteAttempt(rep); // the clinician's list of incomplete attempts, in either mode
-      if (!requireAssessment) return;
-      const previous = sessionRef.current.view;
-      const next = sessionRef.current.assessAttempt(rep);
-      setView(next);
-      if (!next.lost && performance.now() >= safetyUntil.current) {
-        if (previous.formState !== next.formState || next.events.includes("rep")
-            || (next.formState !== "incorrect" && previous.message !== next.message)) show(next.message, next.tone, true);
-        if (next.events.includes("form_incorrect") && previous.formState !== "incorrect") say(next.message, { urgent: true });
-        if (next.events.includes("rep")) say(liveRepLine(next.reps, total), { always: true, urgent: true });
-      }
-    }, onCue(cue) {
-      const current = sessionRef.current?.view;
-      if (finished.current || coachingPaused.current || current?.phase !== "exercising" || current.lost
-          || performance.now() < safetyUntil.current) return;
-      if (requireAssessment && current.formState !== "incorrect") return;
-      sessionRef.current.noteCoaching(cue); // kept only for an incomplete attempt, and only once it's spoken
-      remoteUntil.current = performance.now() + HOLD_MESSAGE_MS;
-      show(cue.text, "adjust", true);
-      say(cue.text, { urgent: true }); // new cues use the browser voice immediately
-    } });
+        if (!next.lost && performance.now() >= safetyUntil.current) {
+          if (
+            previous.formState !== next.formState ||
+            next.events.includes("rep") ||
+            (next.formState !== "incorrect" && previous.message !== next.message)
+          )
+            show(next.message, next.tone, true);
+          if (next.events.includes("form_incorrect") && previous.formState !== "incorrect")
+            say(next.message, { urgent: true });
+          if (next.events.includes("rep")) say(liveRepLine(next.reps, total), { always: true, urgent: true });
+        }
+      },
+      onCue(cue) {
+        const current = sessionRef.current?.view;
+        if (
+          finished.current ||
+          coachingPaused.current ||
+          current?.phase !== "exercising" ||
+          current.lost ||
+          performance.now() < safetyUntil.current
+        )
+          return;
+        if (requireAssessment && current.formState !== "incorrect") return;
+        sessionRef.current.noteCoaching(cue); // kept only for an incomplete attempt, and only once it's spoken
+        remoteUntil.current = performance.now() + HOLD_MESSAGE_MS;
+        show(cue.text, "adjust", true);
+        say(cue.text, { urgent: true }); // new cues use the browser voice immediately
+      },
+    });
     coach.current = controller;
-    return () => { controller.close(); coach.current = null; };
+    return () => {
+      controller.close();
+      coach.current = null;
+    };
   }, [coaching, exercise, requireAssessment, total, say, show]);
 
   useEffect(() => {
@@ -224,12 +266,14 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
         if (event === "hand" || event === "handdown") say(next.message, { always: true });
       }
       const urgent = next.events.some((e) => URGENT.has(e));
-      if (urgent || (next.formState !== "incorrect" && performance.now() >= remoteUntil.current)) show(next.message, next.tone, urgent);
+      if (urgent || (next.formState !== "incorrect" && performance.now() >= remoteUntil.current))
+        show(next.message, next.tone, urgent);
       if (next.phase === "exercising" && !next.lost && !coachingPaused.current) {
-        if (next.events.includes("attempt")) coach.current?.submit(
-          () => session.payload(videoRef.current, delegate()));
-        if (exercise.id === "sit_to_stand") coach.current?.observe(kneeAngle(result.worldLandmarks?.[0]), now,
-          () => session.payload(videoRef.current, delegate()));
+        if (next.events.includes("attempt")) coach.current?.submit(() => session.payload(videoRef.current, delegate()));
+        if (exercise.id === "sit_to_stand")
+          coach.current?.observe(kneeAngle(result.worldLandmarks?.[0]), now, () =>
+            session.payload(videoRef.current, delegate()),
+          );
       } else if (next.lost || next.phase === "calibrating") coach.current?.suspend();
       const key = `${next.phase}|${next.reps}|${next.lost}|${next.formState}|${Math.round(next.calibration * 10)}`;
       if (key !== last) {
@@ -240,28 +284,39 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
     });
   }, [stage, subscribe, videoRef, delegate, say, show, total, finish, exercise, side, onFall, fallDebug]);
 
-  if (fall) return <FallCheckIn notifyContact={notifyFallContact} contactBy={fallContactBy ?? "email"}
-    onOkay={() => finish(true)}
-    onHelp={(resolution) => {
-      if (finished.current) return;
-      finished.current = true;
-      coach.current?.close();
-      onFall({ ...fall, resolution, notifyContact: notifyFallContact });
-    }} />;
+  if (fall)
+    return (
+      <FallCheckIn
+        notifyContact={notifyFallContact}
+        contactBy={fallContactBy ?? "email"}
+        onOkay={() => finish(true)}
+        onHelp={(resolution) => {
+          if (finished.current) return;
+          finished.current = true;
+          coach.current?.close();
+          onFall({ ...fall, resolution, notifyContact: notifyFallContact });
+        }}
+      />
+    );
 
   // The camera can fail mid-session (unplugged, turned off by the system).
   if (camera.status === "error") {
     return (
       <section role="alert" className="flex flex-1 flex-col justify-center gap-6">
         <PageTitle ref={headingRef} tabIndex={-1}>
-          {camera.problem === "tracking" || camera.problem === "graphics" ? "Body tracking stopped" : "The camera stopped"}
+          {camera.problem === "tracking" || camera.problem === "graphics"
+            ? "Body tracking stopped"
+            : "The camera stopped"}
         </PageTitle>
         <p className="max-w-2xl text-lead text-ink-soft">
-          {leaveLabel ? "Nothing was recorded. Check the camera, then try again." : "You can carry on by tapping a button for each one."}
+          {leaveLabel
+            ? "Nothing was recorded. Check the camera, then try again."
+            : "You can carry on by tapping a button for each one."}
         </p>
         {(camera.problem === "tracking" || camera.problem === "graphics") && (
           <p className="max-w-2xl text-body text-ink-soft">
-            Turn on graphics acceleration in your browser settings, then close and reopen the browser before trying the camera again.
+            Turn on graphics acceleration in your browser settings, then close and reopen the browser before trying the
+            camera again.
           </p>
         )}
         <Button size="hero" onClick={onManual} className="self-start">
@@ -358,7 +413,11 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
       <h2 id="live-heading" className="sr-only">
         {exercise.name}, camera exercise
       </h2>
-      <FullScreen camera={camera} guide={stage === "countin" || view.phase === "calibrating"} good={view.calibration > 0}>
+      <FullScreen
+        camera={camera}
+        guide={stage === "countin" || view.phase === "calibrating"}
+        good={view.calibration > 0}
+      >
         <Corner at="top-left" card={false} className="flex flex-col items-start gap-3">
           {stage === "countin"
             ? captions && <Caption tone="none">{cameraSetup(exercise).getReady}</Caption>
@@ -398,7 +457,10 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
 
         {stage === "countin" ? (
           <BigNumberCard label="Get ready">
-            <p aria-live="assertive" className="tabular text-[clamp(6rem,26vh,14rem)] font-bold leading-[0.9] text-mint">
+            <p
+              aria-live="assertive"
+              className="tabular text-[clamp(6rem,26vh,14rem)] font-bold leading-[0.9] text-mint"
+            >
               {count}
             </p>
           </BigNumberCard>
@@ -429,7 +491,16 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
 // Words that show even when words on screen are hidden: without them, someone with the sound off
 // wouldn't know why counting stopped, that raised hands are about to stop the exercise, or that they have
 // drifted off to one side (behind the corner cards).
-const SAFETY = ["I can’t see you", "Keep both hands up", "Go back to your spot", "Count paused", "Checking your movement", "Step back to the middle", "Lift your left", "Lift your right"];
+const SAFETY = [
+  "I can’t see you",
+  "Keep both hands up",
+  "Go back to your spot",
+  "Count paused",
+  "Checking your movement",
+  "Step back to the middle",
+  "Lift your left",
+  "Lift your right",
+];
 
 /** After a counted one the message is just the number, which the count already shows: say something kind instead. */
 function captionText(message, total) {

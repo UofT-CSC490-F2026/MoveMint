@@ -41,7 +41,9 @@ const isEmpty = (name, values) => {
 export function currentStep({ requested, steps, values, accountReady, resume = false }) {
   const step = steps.includes(requested) ? requested : steps[0];
   const index = steps.indexOf(step);
-  const unanswered = steps.slice(0, index).find((name) => !(accountReady && ACCOUNT_STEPS.has(name)) && isEmpty(name, values));
+  const unanswered = steps
+    .slice(0, index)
+    .find((name) => !(accountReady && ACCOUNT_STEPS.has(name)) && isEmpty(name, values));
   return unanswered && !(resume && step === "verify") ? unanswered : step;
 }
 
@@ -57,7 +59,8 @@ export function stepProblem(step, values, looksLikeEmail) {
     case "code": {
       const code = normalizeCode(values.code);
       if (!code) return "Type the code from your care team.";
-      if (!/^[A-Z0-9]{8}$/.test(code)) return "The code has 8 letters and numbers. Check the letter or email from your care team.";
+      if (!/^[A-Z0-9]{8}$/.test(code))
+        return "The code has 8 letters and numbers. Check the letter or email from your care team.";
       return null;
     }
     case "name":

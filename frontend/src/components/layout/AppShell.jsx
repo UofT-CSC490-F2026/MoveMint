@@ -1,7 +1,15 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext.jsx";
-import { HelpIcon, PeopleIcon, ProgressIcon, SettingsIcon, TeamIcon, TicketIcon, TodayIcon } from "@/components/ui/Icons.jsx";
+import {
+  HelpIcon,
+  PeopleIcon,
+  ProgressIcon,
+  SettingsIcon,
+  TeamIcon,
+  TicketIcon,
+  TodayIcon,
+} from "@/components/ui/Icons.jsx";
 import Logo from "@/components/ui/Logo.jsx";
 import SignOutConfirm from "@/components/settings/SignOutConfirm.jsx";
 
@@ -20,7 +28,11 @@ const NAVS = {
   ],
 };
 // Heads of a clinic also manage its team.
-NAVS.head = [...NAVS.clinician.slice(0, 2), { to: "/clinician/team", label: "Team", Icon: TeamIcon }, ...NAVS.clinician.slice(2)];
+NAVS.head = [
+  ...NAVS.clinician.slice(0, 2),
+  { to: "/clinician/team", label: "Team", Icon: TeamIcon },
+  ...NAVS.clinician.slice(2),
+];
 
 // Where the logo and name lead when signed in: each audience's home page.
 const HOMES = { patient: "/", clinician: "/clinician/patients", head: "/clinician/patients" };
@@ -124,7 +136,9 @@ function SignOutButton({ audience }) {
       >
         Sign out
       </button>
-      {confirming && <SignOutConfirm audience={audience} onCancel={() => setConfirming(false)} onConfirm={() => signOut()} />}
+      {confirming && (
+        <SignOutConfirm audience={audience} onCancel={() => setConfirming(false)} onConfirm={() => signOut()} />
+      )}
     </>
   );
 }
@@ -159,7 +173,10 @@ export default function AppShell({ children, nav = "patient" }) {
   return (
     <FullScreenContext.Provider value={setFullScreen}>
       {/* data-audience lets index.css give clinician screens a lighter focus ring than the patient app. */}
-      <div data-audience={clinician ? "clinician" : undefined} className={`flex flex-col ${fullScreen ? "h-dvh" : "min-h-dvh"}`}>
+      <div
+        data-audience={clinician ? "clinician" : undefined}
+        className={`flex flex-col ${fullScreen ? "h-dvh" : "min-h-dvh"}`}
+      >
         <a
           href="#main"
           className="sr-only z-50 rounded-control bg-ink px-6 py-4 text-ground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -169,7 +186,9 @@ export default function AppShell({ children, nav = "patient" }) {
 
         {!fullScreen && (
           <header className="on-mint bg-mint text-ground print:hidden">
-            <div className={`mx-auto flex ${clinician ? "h-16" : "h-24"} w-full ${width} items-center justify-between gap-6 px-6 sm:px-10`}>
+            <div
+              className={`mx-auto flex ${clinician ? "h-16" : "h-24"} w-full ${width} items-center justify-between gap-6 px-6 sm:px-10`}
+            >
               {nav ? (
                 <Link
                   to={HOMES[nav]}

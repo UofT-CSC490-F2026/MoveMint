@@ -41,8 +41,6 @@ export default function RecordBaseline() {
   const [stopped, setStopped] = useState(null); // why the last attempt ended without a recording
   const [upload, setUpload] = useState({ status: "idle", payload: null, summary: null, error: "" });
 
-
-
   const send = useCallback(
     (payload) => {
       setStep("checking");
@@ -53,14 +51,20 @@ export default function RecordBaseline() {
           setStep("review");
         })
         .catch((error) => {
-          setUpload({ status: "failed", payload, summary: null, error: error.message || "The recording couldn’t be checked." });
+          setUpload({
+            status: "failed",
+            payload,
+            summary: null,
+            error: error.message || "The recording couldn’t be checked.",
+          });
           setStep("review");
         });
     },
     [patientId],
   );
 
-  if (patient.status !== "ready") return <LoadState status={patient.status} what="this patient" onRetry={patient.reload} />;
+  if (patient.status !== "ready")
+    return <LoadState status={patient.status} what="this patient" onRetry={patient.reload} />;
   const { firstName } = patient.data.patient;
   const back = `/clinician/patients/${patientId}`;
 
@@ -181,8 +185,8 @@ function Intro({ firstName, exercise, back, stopped, onStart }) {
           Practise {exercise.name.toLowerCase()} with {firstName}
         </PageTitle>
         <p className="mt-1 text-ink-soft">
-          A safety check before {firstName} does {exercise.name.toLowerCase()} at home: try it together here, and approve
-          it once you’re happy they can do it safely on their own.
+          A safety check before {firstName} does {exercise.name.toLowerCase()} at home: try it together here, and
+          approve it once you’re happy they can do it safely on their own.
         </p>
       </div>
       {stopped && (
@@ -197,12 +201,13 @@ function Intro({ firstName, exercise, back, stopped, onStart }) {
           {firstName} stands 2 to 3 big steps back, {setup.clinicPlace}. Stay close enough to help.
         </li>
         <li>
-          The screen guides them: it finds them, counts in from 5, checks they’re standing still for 3 seconds, then counts.
+          The screen guides them: it finds them, counts in from 5, checks they’re standing still for 3 seconds, then
+          counts.
         </li>
         <li>
           Ask for {NEEDED} careful {setup.repsName}
-          {exercise.perSide ? ` using their left ${exercise.bodyArea === "upper" ? "arm" : "leg"}` : ""}, slowly and at a pace
-          that feels safe. You’ll see each one before you approve it.
+          {exercise.perSide ? ` using their left ${exercise.bodyArea === "upper" ? "arm" : "leg"}` : ""}, slowly and at
+          a pace that feels safe. You’ll see each one before you approve it.
         </li>
       </ol>
       <p className="text-ink-soft">
@@ -251,7 +256,11 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
     setSaving(true);
     setError("");
     try {
-      await approveBaseline(patientId, { exerciseId: exercise.id, sessionId: summary.session_id, note: note.trim() || undefined });
+      await approveBaseline(patientId, {
+        exerciseId: exercise.id,
+        sessionId: summary.session_id,
+        note: note.trim() || undefined,
+      });
       onApproved();
     } catch (err) {
       setError(err.message || "Couldn’t save that. Try again.");
@@ -274,15 +283,17 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
         </p>
         {!check.ok && calibrationFailed && (
           <p className="mt-1" role="alert">
-            The standing camera check failed{summary.calibration.calibration_status === "not_still"
-              ? " because the tracked joint positions were not stable enough" : ""}.
-            These reps can’t be checked. Try again and hold still during the standing check at the start.
+            The standing camera check failed
+            {summary.calibration.calibration_status === "not_still"
+              ? " because the tracked joint positions were not stable enough"
+              : ""}
+            . These reps can’t be checked. Try again and hold still during the standing check at the start.
           </p>
         )}
         {!check.ok && !calibrationFailed && (
           <p className="mt-1">
-            The camera needs to see {check.needed} reps clearly. Try again, and make sure {firstName}’s whole body stays in
-            view.
+            The camera needs to see {check.needed} reps clearly. Try again, and make sure {firstName}’s whole body stays
+            in view.
           </p>
         )}
       </div>
@@ -292,28 +303,40 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
           <caption className="mb-2 text-left font-bold">Each rep, as measured</caption>
           <thead>
             <tr className="border-b-2 border-ink">
-              <th scope="col" className="px-3 py-2">Rep</th>
-              <th scope="col" className="px-3 py-2">Time</th>
+              <th scope="col" className="px-3 py-2">
+                Rep
+              </th>
+              <th scope="col" className="px-3 py-2">
+                Time
+              </th>
               {measures.map(([field, label]) => (
                 <th key={field} scope="col" className="px-3 py-2">
                   {label}
                 </th>
               ))}
-              <th scope="col" className="px-3 py-2">Usable?</th>
+              <th scope="col" className="px-3 py-2">
+                Usable?
+              </th>
             </tr>
           </thead>
           <tbody>
             {reps.map((rep) => (
               <tr key={rep.rep_index} className="border-b border-ink/15">
                 <td className="tabular px-3 py-2">{rep.rep_index + 1}</td>
-                <td className="tabular px-3 py-2">{measure(rep.rep_duration_ms, (v) => `${(v / 1000).toFixed(1)} s`)}</td>
+                <td className="tabular px-3 py-2">
+                  {measure(rep.rep_duration_ms, (v) => `${(v / 1000).toFixed(1)} s`)}
+                </td>
                 {measures.map(([field]) => (
                   <td key={field} className="tabular px-3 py-2">
                     {measure(rep[field], (v) => `${Math.round(v)}°`)}
                   </td>
                 ))}
                 <td className="px-3 py-2">
-                  {calibrationFailed ? "No: standing camera check failed" : rep.is_usable ? "Yes" : `No: ${EXCLUSIONS[rep.exclusion_reason] ?? rep.exclusion_reason ?? "not measurable"}`}
+                  {calibrationFailed
+                    ? "No: standing camera check failed"
+                    : rep.is_usable
+                      ? "Yes"
+                      : `No: ${EXCLUSIONS[rep.exclusion_reason] ?? rep.exclusion_reason ?? "not measurable"}`}
                 </td>
               </tr>
             ))}
@@ -323,9 +346,7 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
 
       {check.ok && (
         <div className="flex max-w-xl flex-col gap-2">
-          <p>
-            Approve only if {firstName} did these safely and the way you’d like them done at home.
-          </p>
+          <p>Approve only if {firstName} did these safely and the way you’d like them done at home.</p>
           <label htmlFor={noteId} className="font-bold">
             Note (optional)
           </label>

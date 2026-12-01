@@ -17,14 +17,19 @@ export function Paused({ kind, onCarryOn }) {
     <div className="flex min-h-0 flex-1 flex-col gap-6 rounded-control bg-ground-deep p-6 sm:p-10">
       <div className="flex flex-1 flex-col justify-center gap-8">
         <header className="flex flex-wrap items-center gap-x-6 gap-y-4">
-          <span aria-hidden="true" className="grid size-24 shrink-0 place-items-center rounded-full bg-mint-pale text-mint sm:size-28">
+          <span
+            aria-hidden="true"
+            className="grid size-24 shrink-0 place-items-center rounded-full bg-mint-pale text-mint sm:size-28"
+          >
             <PauseIcon className="size-12 sm:size-14" />
           </span>
           <div>
             <p aria-live="polite" className="text-signage font-bold tracking-[-0.03em]">
               Paused
             </p>
-            <p className="mt-2 text-lead text-ink-soft [text-wrap:pretty]">Take your time. Carry on when you feel ready.</p>
+            <p className="mt-2 text-lead text-ink-soft [text-wrap:pretty]">
+              Take your time. Carry on when you feel ready.
+            </p>
           </div>
         </header>
 

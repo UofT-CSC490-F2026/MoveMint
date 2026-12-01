@@ -31,9 +31,7 @@ export default class ErrorBoundary extends Component {
     const updated = isStaleCode(this.state.error);
     return (
       <section role="alert" aria-labelledby="crash-heading" className="flex max-w-3xl flex-col gap-6">
-        <PageTitle id="crash-heading">
-          {updated ? "MoveMint has been updated" : "Something went wrong"}
-        </PageTitle>
+        <PageTitle id="crash-heading">{updated ? "MoveMint has been updated" : "Something went wrong"}</PageTitle>
         <p className="text-lead [text-wrap:pretty]">
           {updated
             ? "Load the page again to get the new version."

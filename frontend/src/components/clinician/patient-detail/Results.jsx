@@ -31,7 +31,9 @@ export function ResultRow({ result: r }) {
               className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-sm font-bold text-mint underline underline-offset-4"
             >
               {open ? "Hide session" : "Show session"}
-              <span aria-hidden="true" className="no-underline">{open ? "▴" : "▾"}</span>
+              <span aria-hidden="true" className="no-underline">
+                {open ? "▴" : "▾"}
+              </span>
             </button>
           )}
         </td>
@@ -56,10 +58,17 @@ const TONES = { good: "Good", adjust: "Adjust", stop: "Stop" };
 
 // What the form heuristics found (form-analysis-heuristic/form_heuristics/sit_to_stand.py RESPONSES).
 const ISSUES = {
-  extension: "Didn't stand fully", depth: "Didn't sit back far enough", trunk_lean: "Leaned forward",
-  asymmetry: "Uneven legs", excessive_depth: "Sat too low", feet_too_narrow: "Feet too close",
-  feet_too_wide: "Feet too wide", knee_valgus: "Knees falling inward", lateral_lean: "Leaned to the side",
-  heel_lift: "Heels lifted", fast_descent: "Sat down too fast",
+  extension: "Didn't stand fully",
+  depth: "Didn't sit back far enough",
+  trunk_lean: "Leaned forward",
+  asymmetry: "Uneven legs",
+  excessive_depth: "Sat too low",
+  feet_too_narrow: "Feet too close",
+  feet_too_wide: "Feet too wide",
+  knee_valgus: "Knees falling inward",
+  lateral_lean: "Leaned to the side",
+  heel_lift: "Heels lifted",
+  fast_descent: "Sat down too fast",
 };
 
 const issueLabel = (issue) => ISSUES[issue] ?? issue.replaceAll("_", " ");
@@ -81,15 +90,22 @@ function SessionSummary({ summary, uploaded }) {
           <>
             <p className="text-ink-soft">
               {summary.reps.length} reps · about {average.toFixed(1)} s each
-              {times.length > 1 && ` (fastest ${Math.min(...times).toFixed(1)} s, slowest ${Math.max(...times).toFixed(1)} s)`}
+              {times.length > 1 &&
+                ` (fastest ${Math.min(...times).toFixed(1)} s, slowest ${Math.max(...times).toFixed(1)} s)`}
             </p>
             <table className="mt-2 border-collapse text-left">
               <caption className="sr-only">Each rep</caption>
               <thead>
                 <tr className="border-b border-ink">
-                  <th scope="col" className="py-1 pr-4">Rep</th>
-                  <th scope="col" className="py-1 pr-4">At</th>
-                  <th scope="col" className="py-1">Took</th>
+                  <th scope="col" className="py-1 pr-4">
+                    Rep
+                  </th>
+                  <th scope="col" className="py-1 pr-4">
+                    At
+                  </th>
+                  <th scope="col" className="py-1">
+                    Took
+                  </th>
                 </tr>
               </thead>
               <tbody className="tabular">
@@ -150,8 +166,12 @@ function IncompleteReps({ entries, since }) {
             {entries.map((entry) => (
               <li key={entry.repIndex} className="flex gap-3">
                 <span className="tabular w-12 shrink-0 text-ink-soft">{since(entry.atMs)}</span>
-                <span className="w-48 shrink-0 font-bold">{entry.issue ? issueLabel(entry.issue) : "Form not counted"}</span>
-                <span>{entry.cue ? `Coach: “${entry.cue}”` : <span className="text-ink-soft">No spoken cue</span>}</span>
+                <span className="w-48 shrink-0 font-bold">
+                  {entry.issue ? issueLabel(entry.issue) : "Form not counted"}
+                </span>
+                <span>
+                  {entry.cue ? `Coach: “${entry.cue}”` : <span className="text-ink-soft">No spoken cue</span>}
+                </span>
               </li>
             ))}
           </ol>

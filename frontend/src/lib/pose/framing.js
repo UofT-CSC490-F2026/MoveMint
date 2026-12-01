@@ -30,11 +30,17 @@ export const torsoHeight = (p) => (p[HIPS[0]].y + p[HIPS[1]].y - p[SHOULDERS[0]]
  * world axes (y down, z away from the camera). pitch > 0: the camera looks up.
  */
 export function cameraTilt(world) {
-  const up = ["x", "y", "z"].map((k) => world[SHOULDERS[0]][k] + world[SHOULDERS[1]][k] - world[ANKLES[0]][k] - world[ANKLES[1]][k]);
+  const up = ["x", "y", "z"].map(
+    (k) => world[SHOULDERS[0]][k] + world[SHOULDERS[1]][k] - world[ANKLES[0]][k] - world[ANKLES[1]][k],
+  );
   const length = Math.hypot(...up);
   const [x, y, z] = up.map((v) => v / length);
   const degrees = (v) => (v * 180) / Math.PI;
-  return { total: degrees(Math.acos(Math.max(-1, Math.min(1, -y)))), pitch: degrees(Math.asin(z)), roll: degrees(Math.asin(x)) };
+  return {
+    total: degrees(Math.acos(Math.max(-1, Math.min(1, -y)))),
+    pitch: degrees(Math.asin(z)),
+    roll: degrees(Math.asin(x)),
+  };
 }
 
 const TILT_FORWARD = problem("tilt_forward", "Tilt the laptop screen forward a little");
@@ -51,8 +57,10 @@ export function checkFraming(result) {
   if (people > 1) return problem("many", "Only one person in view, please");
 
   const p = result.landmarks[0];
-  if (!seen(p[NOSE]) || !SHOULDERS.every((i) => seen(p[i]))) return problem("head", "Step back a little so we can see your head");
-  if (![...HIPS, ...KNEES, ...ANKLES].every((i) => seen(p[i]))) return problem("feet", "Step back a little so we can see your feet");
+  if (!seen(p[NOSE]) || !SHOULDERS.every((i) => seen(p[i])))
+    return problem("head", "Step back a little so we can see your head");
+  if (![...HIPS, ...KNEES, ...ANKLES].every((i) => seen(p[i])))
+    return problem("feet", "Step back a little so we can see your feet");
 
   const head = p[NOSE].y - HEAD_ABOVE_NOSE * torsoHeight(p);
   const feet = Math.max(p[ANKLES[0]].y, p[ANKLES[1]].y);
@@ -88,7 +96,9 @@ export const spotOf = (p) => ({
   x: (p[HIPS[0]].x + p[HIPS[1]].x) / 2,
   y: (p[HIPS[0]].y + p[HIPS[1]].y) / 2,
   torso: torsoHeight(p),
-  feet: ANKLES.every((i) => seen(p[i])) ? { x: (p[ANKLES[0]].x + p[ANKLES[1]].x) / 2, y: (p[ANKLES[0]].y + p[ANKLES[1]].y) / 2 } : null,
+  feet: ANKLES.every((i) => seen(p[i]))
+    ? { x: (p[ANKLES[0]].x + p[ANKLES[1]].x) / 2, y: (p[ANKLES[0]].y + p[ANKLES[1]].y) / 2 }
+    : null,
 });
 export const stoodStill = (from, now) =>
   Math.hypot(now.x - from.x, now.y - from.y) <= STILL_LIMIT && Math.abs(now.torso / from.torso - 1) <= STILL_SIZE_LIMIT;

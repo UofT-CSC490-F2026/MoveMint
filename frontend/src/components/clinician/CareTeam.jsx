@@ -18,7 +18,9 @@ export default function CareTeam({ patientId, firstName, head, onChanged }) {
   const addId = useId();
 
   const load = useCallback(() => {
-    getCareTeam(patientId).then(setTeam).catch(() => setError("Couldn’t load the care team."));
+    getCareTeam(patientId)
+      .then(setTeam)
+      .catch(() => setError("Couldn’t load the care team."));
   }, [patientId]);
   useEffect(load, [load]);
 
@@ -26,24 +28,40 @@ export default function CareTeam({ patientId, firstName, head, onChanged }) {
     setError("");
     try {
       setMembers(await listClinicMembers());
-      setEditing(team.map(({ clinicianId, firstName: name, access, isMain }) => ({ clinicianId, firstName: name, access, isMain })));
+      setEditing(
+        team.map(({ clinicianId, firstName: name, access, isMain }) => ({
+          clinicianId,
+          firstName: name,
+          access,
+          isMain,
+        })),
+      );
     } catch {
       setError("Couldn’t load the clinic’s members. Try again.");
     }
   }
 
   const update = (id, change) => setEditing((d) => d.map((m) => (m.clinicianId === id ? { ...m, ...change } : m)));
-  const makeMain = (id) => setEditing((d) => d.map((m) => ({ ...m, isMain: m.clinicianId === id, access: m.clinicianId === id ? "full" : m.access })));
+  const makeMain = (id) =>
+    setEditing((d) =>
+      d.map((m) => ({ ...m, isMain: m.clinicianId === id, access: m.clinicianId === id ? "full" : m.access })),
+    );
   const add = (id) => {
     const person = members.find((m) => m.id === id);
-    if (person) setEditing((d) => [...d, { clinicianId: id, firstName: person.firstName, access: "view", isMain: false }]);
+    if (person)
+      setEditing((d) => [...d, { clinicianId: id, firstName: person.firstName, access: "view", isMain: false }]);
   };
 
   async function save() {
     setBusy(true);
     setError("");
     try {
-      setTeam(await setCareTeam(patientId, editing.map(({ clinicianId, access, isMain }) => ({ clinicianId, access, isMain }))));
+      setTeam(
+        await setCareTeam(
+          patientId,
+          editing.map(({ clinicianId, access, isMain }) => ({ clinicianId, access, isMain })),
+        ),
+      );
       setEditing(null);
       onChanged?.();
     } catch (failure) {
@@ -56,10 +74,16 @@ export default function CareTeam({ patientId, firstName, head, onChanged }) {
   return (
     <section aria-labelledby="care-team-heading" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="care-team-heading" className="text-lg font-bold">Care team</h2>
+        <h2 id="care-team-heading" className="text-lg font-bold">
+          Care team
+        </h2>
         {head && team && !editing && <SmallButton onClick={startEditing}>Change care team</SmallButton>}
       </div>
-      {!team && !error && <p aria-busy="true" className="text-ink-soft">Loading…</p>}
+      {!team && !error && (
+        <p aria-busy="true" className="text-ink-soft">
+          Loading…
+        </p>
+      )}
       {team && !editing && (
         <ul className="flex flex-col divide-y divide-ink/15 border-y border-ink/15">
           {team.map((m) => (
@@ -73,35 +97,62 @@ export default function CareTeam({ patientId, firstName, head, onChanged }) {
         </ul>
       )}
       {editing && (
-        <div role="group" aria-label={`Change ${firstName}’s care team`} className="flex flex-col gap-3 rounded-control border-2 border-ink p-4">
+        <div
+          role="group"
+          aria-label={`Change ${firstName}’s care team`}
+          className="flex flex-col gap-3 rounded-control border-2 border-ink p-4"
+        >
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-ink/25 text-sm text-ink-soft">
-                <th scope="col" className="px-2 py-1">Clinician</th>
-                <th scope="col" className="px-2 py-1">Main clinician</th>
-                <th scope="col" className="px-2 py-1">Access</th>
-                <th scope="col" className="px-2 py-1"><span className="sr-only">Remove</span></th>
+                <th scope="col" className="px-2 py-1">
+                  Clinician
+                </th>
+                <th scope="col" className="px-2 py-1">
+                  Main clinician
+                </th>
+                <th scope="col" className="px-2 py-1">
+                  Access
+                </th>
+                <th scope="col" className="px-2 py-1">
+                  <span className="sr-only">Remove</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {editing.map((m) => (
                 <tr key={m.clinicianId} className="border-b border-ink/10">
-                  <th scope="row" className="px-2 py-2 font-bold">{m.firstName}</th>
+                  <th scope="row" className="px-2 py-2 font-bold">
+                    {m.firstName}
+                  </th>
                   <td className="px-2 py-2">
-                    <input type="radio" name="main-clinician" checked={m.isMain} onChange={() => makeMain(m.clinicianId)}
-                      aria-label={`${m.firstName} is the main clinician`} className="size-5" />
+                    <input
+                      type="radio"
+                      name="main-clinician"
+                      checked={m.isMain}
+                      onChange={() => makeMain(m.clinicianId)}
+                      aria-label={`${m.firstName} is the main clinician`}
+                      className="size-5"
+                    />
                   </td>
                   <td className="px-2 py-2">
-                    <select value={m.access} disabled={m.isMain} onChange={(e) => update(m.clinicianId, { access: e.target.value })}
-                      aria-label={`${m.firstName}’s access`} className="min-h-11 rounded-control border-2 border-ink bg-ground px-2">
+                    <select
+                      value={m.access}
+                      disabled={m.isMain}
+                      onChange={(e) => update(m.clinicianId, { access: e.target.value })}
+                      aria-label={`${m.firstName}’s access`}
+                      className="min-h-11 rounded-control border-2 border-ink bg-ground px-2"
+                    >
                       <option value="full">Full access</option>
                       <option value="view">View only</option>
                     </select>
                   </td>
                   <td className="px-2 py-2">
                     {!m.isMain && (
-                      <SmallButton onClick={() => setEditing((d) => d.filter((x) => x.clinicianId !== m.clinicianId))}
-                        aria-label={`Take ${m.firstName} off the care team`}>
+                      <SmallButton
+                        onClick={() => setEditing((d) => d.filter((x) => x.clinicianId !== m.clinicianId))}
+                        aria-label={`Take ${m.firstName} off the care team`}
+                      >
                         Take off
                       </SmallButton>
                     )}
@@ -112,12 +163,23 @@ export default function CareTeam({ patientId, firstName, head, onChanged }) {
           </table>
           {members.some((m) => !editing.some((e) => e.clinicianId === m.id)) && (
             <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor={addId} className="font-bold">Add someone</label>
-              <select id={addId} value="" onChange={(e) => add(e.target.value)} className="min-h-11 rounded-control border-2 border-ink bg-ground px-2">
+              <label htmlFor={addId} className="font-bold">
+                Add someone
+              </label>
+              <select
+                id={addId}
+                value=""
+                onChange={(e) => add(e.target.value)}
+                className="min-h-11 rounded-control border-2 border-ink bg-ground px-2"
+              >
                 <option value="">Choose…</option>
-                {members.filter((m) => !editing.some((e) => e.clinicianId === m.id)).map((m) => (
-                  <option key={m.id} value={m.id}>{m.firstName}</option>
-                ))}
+                {members
+                  .filter((m) => !editing.some((e) => e.clinicianId === m.id))
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.firstName}
+                    </option>
+                  ))}
               </select>
             </div>
           )}
@@ -126,8 +188,12 @@ export default function CareTeam({ patientId, firstName, head, onChanged }) {
             read the record and add notes, but not change the plan or acknowledge reports.
           </p>
           <div className="flex flex-wrap gap-2">
-            <SmallButton variant="primary" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save care team"}</SmallButton>
-            <SmallButton onClick={() => (setEditing(null), setError(""))} disabled={busy}>Cancel</SmallButton>
+            <SmallButton variant="primary" onClick={save} disabled={busy}>
+              {busy ? "Saving…" : "Save care team"}
+            </SmallButton>
+            <SmallButton onClick={() => (setEditing(null), setError(""))} disabled={busy}>
+              Cancel
+            </SmallButton>
           </div>
         </div>
       )}

@@ -15,7 +15,12 @@ export function CareTeamSection() {
     };
   }, []);
   if (failed) return <p className="text-lead">We couldn’t load your care team. Try again later.</p>;
-  if (!team) return <p aria-busy="true" className="text-lead text-ink-soft">Loading…</p>;
+  if (!team)
+    return (
+      <p aria-busy="true" className="text-lead text-ink-soft">
+        Loading…
+      </p>
+    );
   if (team.length === 0) return <p className="text-lead">You don’t have a care team yet.</p>;
   const main = team.find((m) => m.isMain);
   const names = team.map((m) => m.firstName);

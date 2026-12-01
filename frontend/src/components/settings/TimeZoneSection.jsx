@@ -45,7 +45,9 @@ export function TimeZoneSection({ clinician = false }) {
       setZone(saved);
       setChoosing(false);
       const zoneWords = zoneName(saved).replace(/ \(.*\)$/, "");
-      setMessage(clinician ? `Saved. Your alert emails now use ${zoneWords}.` : `Saved. Your days now follow ${zoneWords}.`);
+      setMessage(
+        clinician ? `Saved. Your alert emails now use ${zoneWords}.` : `Saved. Your days now follow ${zoneWords}.`,
+      );
       setStatus("ready");
     } catch {
       setMessage("We couldn’t save that. Check that your internet is on, then try again.");
@@ -58,9 +60,7 @@ export function TimeZoneSection({ clinician = false }) {
   const options = [...extra.map((id) => [id, zoneName(id)]), ...ZONES];
   return (
     <section aria-labelledby="zone-heading" className="flex flex-col gap-4">
-      <Heading id="zone-heading">
-        Your time zone
-      </Heading>
+      <Heading id="zone-heading">Your time zone</Heading>
       {status === "loading" && (
         <p aria-live="polite" aria-busy="true" className="text-lead text-ink-soft">
           Getting your time zone…
@@ -75,9 +75,13 @@ export function TimeZoneSection({ clinician = false }) {
         <>
           <p className="text-lead [text-wrap:pretty]">
             {clinician ? (
-              <>Times in your alert emails are in <strong>{zoneName(zone)}</strong>.</>
+              <>
+                Times in your alert emails are in <strong>{zoneName(zone)}</strong>.
+              </>
             ) : (
-              <>Your days follow <strong>{zoneName(zone)}</strong>. This decides which day your exercises count for.</>
+              <>
+                Your days follow <strong>{zoneName(zone)}</strong>. This decides which day your exercises count for.
+              </>
             )}
           </p>
           {here && here !== zone && !choosing && (
@@ -123,7 +127,9 @@ export function TimeZoneSection({ clinician = false }) {
           )}
         </>
       )}
-      <p aria-live="polite" className="text-lead font-bold">{message}</p>
+      <p aria-live="polite" className="text-lead font-bold">
+        {message}
+      </p>
     </section>
   );
 }

@@ -27,31 +27,53 @@
 // reference (maxTorsoRatio) is a mistaken detection and counts as not seen.
 export const FALL_POINTS = { 11: "L shoulder", 12: "R shoulder", 23: "L hip", 24: "R hip" };
 export const FALL_LIMITS = {
-  minVisibility: 0.5, maxUprightTilt: 35, minFallTilt: 65, keepFallTilt: 60,
-  minDrop: 0.65, minSpeed: 0.8, holdMs: 1000,
-  dropoutMs: 500, staleMs: 500,
-  uprightRecentMs: 10000, standingWindowMs: 15000, lyingDrop: 0.3, lyingGapMs: 500,
+  minVisibility: 0.5,
+  maxUprightTilt: 35,
+  minFallTilt: 65,
+  keepFallTilt: 60,
+  minDrop: 0.65,
+  minSpeed: 0.8,
+  holdMs: 1000,
+  dropoutMs: 500,
+  staleMs: 500,
+  uprightRecentMs: 10000,
+  standingWindowMs: 15000,
+  lyingDrop: 0.3,
+  lyingGapMs: 500,
   // How long lying must last. In the recorded normal sit-to-stand sessions (scripts/fall-replay.js), the
   // longest lying-like moment was a 1.1 s foreshortened lean in the chair; that posture gets extra margin.
-  lyingHoldMs: 2000, shortLyingHoldMs: 3000,
+  lyingHoldMs: 2000,
+  shortLyingHoldMs: 3000,
   // Lying seen at a lower tilt when the torso looks this much shorter than standing; "keep" values
   // are looser so a posture near the limit doesn't flicker in and out.
-  shortTilt: 40, shortRatio: 0.75, keepShortTilt: 35, keepShortRatio: 0.8,
+  shortTilt: 40,
+  shortRatio: 0.75,
+  keepShortTilt: 35,
+  keepShortRatio: 0.8,
   // Lying at any tilt: torso this much shorter than standing and hips this far below it (in standing torso
   // lengths). In the recorded sit-to-stand sessions this lasted at most 0.1 s (1.0 s in UR Fall everyday activities).
-  flatRatio: 0.6, flatDrop: 0.8, keepFlatRatio: 0.65, keepFlatDrop: 0.7,
+  flatRatio: 0.6,
+  flatDrop: 0.8,
+  keepFlatRatio: 0.65,
+  keepFlatDrop: 0.7,
   // Going down before being lost: below standing by lyingDrop, and tilted past downTilt or shorter than
   // downRatio of standing; lost for lostMs within downBeforeLostMs of that.
-  downTilt: 35, downRatio: 0.6, downBeforeLostMs: 2000, lostMs: 10000, maxTorsoRatio: 2.5,
+  downTilt: 35,
+  downRatio: 0.6,
+  downBeforeLostMs: 2000,
+  lostMs: 10000,
+  maxTorsoRatio: 2.5,
 };
 const L = FALL_LIMITS;
 
 function looksLying(tilt, ratio, drop, keep) {
   return keep
-    ? tilt > L.keepFallTilt || (tilt > L.keepShortTilt && ratio < L.keepShortRatio) ||
-      (ratio < L.keepFlatRatio && drop > L.keepFlatDrop)
-    : tilt > L.minFallTilt || (tilt > L.shortTilt && ratio < L.shortRatio) ||
-      (ratio < L.flatRatio && drop > L.flatDrop);
+    ? tilt > L.keepFallTilt ||
+        (tilt > L.keepShortTilt && ratio < L.keepShortRatio) ||
+        (ratio < L.keepFlatRatio && drop > L.keepFlatDrop)
+    : tilt > L.minFallTilt ||
+        (tilt > L.shortTilt && ratio < L.shortRatio) ||
+        (ratio < L.flatRatio && drop > L.flatDrop);
 }
 
 // inspect() returns what the last update() saw and why it did or did not move toward a fall.
@@ -66,9 +88,19 @@ export function createFallDetector() {
   let lastValidAt = null;
   let triggered = false;
   let info = { reason: "waiting" };
-  const forgetMotion = () => { history = []; candidate = null; lying = null; };
+  const forgetMotion = () => {
+    history = [];
+    candidate = null;
+    lying = null;
+  };
   const reset = () => {
-    forgetMotion(); uprights = []; wentDown = null; lastTime = null; lastValidAt = null; triggered = false; info = { reason: "reset" };
+    forgetMotion();
+    uprights = [];
+    wentDown = null;
+    lastTime = null;
+    lastValidAt = null;
+    triggered = false;
+    info = { reason: "reset" };
   };
   const fire = (trigger, now) => {
     triggered = true;
@@ -80,22 +112,40 @@ export function createFallDetector() {
     reset,
     inspect: () => info,
     update(result, now, aspect = 16 / 9) {
-      if (triggered) { info = { ...info, reason: "already_triggered" }; return null; }
-      if (!Number.isFinite(now)) { info = { reason: "bad_time" }; return null; }
+      if (triggered) {
+        info = { ...info, reason: "already_triggered" };
+        return null;
+      }
+      if (!Number.isFinite(now)) {
+        info = { reason: "bad_time" };
+        return null;
+      }
       // A stalled or out-of-order stream: what came before no longer describes this person.
       let stale = false;
       if (lastTime !== null && (now <= lastTime || now - lastTime > L.staleMs)) {
-        forgetMotion(); uprights = []; wentDown = null; lastValidAt = null; stale = true;
+        forgetMotion();
+        uprights = [];
+        wentDown = null;
+        lastValidAt = null;
+        stale = true;
       }
       const frameGapMs = lastTime === null ? null : now - lastTime;
       lastTime = now;
       const people = result?.landmarks?.length ?? 0;
       const p = people === 1 ? result.landmarks[0] : null;
-      const visibility = Object.fromEntries(Object.keys(FALL_POINTS).map((i) =>
-        [i, p?.[i] ? Math.min(p[i].visibility ?? 0, p[i].presence ?? 1) : null]));
-      const valid = p && [11, 12, 23, 24].every((i) =>
-        p[i] && Number.isFinite(p[i].x) && Number.isFinite(p[i].y) &&
-        (p[i].visibility ?? 0) >= L.minVisibility && (p[i].presence ?? 1) >= L.minVisibility);
+      const visibility = Object.fromEntries(
+        Object.keys(FALL_POINTS).map((i) => [i, p?.[i] ? Math.min(p[i].visibility ?? 0, p[i].presence ?? 1) : null]),
+      );
+      const valid =
+        p &&
+        [11, 12, 23, 24].every(
+          (i) =>
+            p[i] &&
+            Number.isFinite(p[i].x) &&
+            Number.isFinite(p[i].y) &&
+            (p[i].visibility ?? 0) >= L.minVisibility &&
+            (p[i].presence ?? 1) >= L.minVisibility,
+        );
       const hip = valid && { x: (p[23].x + p[24].x) / 2, y: (p[23].y + p[24].y) / 2 };
       const shoulder = valid && { x: (p[11].x + p[12].x) / 2, y: (p[11].y + p[12].y) / 2 };
       const dx = valid ? (shoulder.x - hip.x) * aspect : 0;
@@ -108,18 +158,35 @@ export function createFallDetector() {
       const tallest = uprights.reduce((most, s) => Math.max(most, s.torso), 0);
       const oversized = valid && tallest > 0 && torso > L.maxTorsoRatio * tallest;
       if (!valid || torso < 0.025 || oversized) {
-        const reason = !valid ? (people === 0 ? "no_person" : people > 1 ? "several_people" : "low_visibility")
-          : oversized ? "implausible_size" : "torso_too_small";
+        const reason = !valid
+          ? people === 0
+            ? "no_person"
+            : people > 1
+              ? "several_people"
+              : "low_visibility"
+          : oversized
+            ? "implausible_size"
+            : "torso_too_small";
         const tolerated = !stale && lastValidAt !== null && now - lastValidAt <= L.dropoutMs;
         const unseenMs = lastValidAt === null ? null : now - lastValidAt;
         // A longer gap ends the fast-drop motion, but lying already seen is kept (up to lostMs): seen
         // lying again afterwards confirms it, seen any other way ends it.
         if (!tolerated) {
-          history = []; candidate = null;
+          history = [];
+          candidate = null;
           if (lying && !(unseenMs < L.lostMs)) lying = null;
         }
-        info = { reason, visibility, frameGapMs, torso: valid ? torso : undefined, tolerated, unseenMs,
-                 wentDown: Boolean(wentDown), historyCleared: !tolerated, uprightAgoMs: upright ? now - upright.at : null };
+        info = {
+          reason,
+          visibility,
+          frameGapMs,
+          torso: valid ? torso : undefined,
+          tolerated,
+          unseenMs,
+          wentDown: Boolean(wentDown),
+          historyCleared: !tolerated,
+          uprightAgoMs: upright ? now - upright.at : null,
+        };
         if (wentDown && unseenMs >= L.lostMs && lastValidAt - wentDown.at <= L.downBeforeLostMs) {
           return fire("lost_after_going_down", now);
         }
@@ -127,7 +194,7 @@ export function createFallDetector() {
       }
       lastValidAt = now;
 
-      const tilt = Math.atan2(Math.abs(dx), -dy) * 180 / Math.PI;
+      const tilt = (Math.atan2(Math.abs(dx), -dy) * 180) / Math.PI;
       history = history.filter((s) => now - s.at <= 1200);
       const prior = history.findLast((s) => now - s.at >= 150 && s.tilt < L.maxUprightTilt);
       const drop = prior ? (hip.y - prior.y) / prior.torso : null;
@@ -145,10 +212,23 @@ export function createFallDetector() {
       } else if (tilt < L.maxUprightTilt && lyingDrop !== null && lyingDrop <= L.lyingDrop) {
         wentDown = null; // standing again
       }
-      info = { reason: stale ? "frame_gap" : "", visibility, frameGapMs, torso, tilt, drop, speed, lyingDrop, torsoRatio,
-               wentDown: Boolean(wentDown), unseenMs: 0,
-               upright: Boolean(prior), uprightAgoMs: last ? now - last.at : null,
-               historyFrames: history.length, historyCleared: stale };
+      info = {
+        reason: stale ? "frame_gap" : "",
+        visibility,
+        frameGapMs,
+        torso,
+        tilt,
+        drop,
+        speed,
+        lyingDrop,
+        torsoRatio,
+        wentDown: Boolean(wentDown),
+        unseenMs: 0,
+        upright: Boolean(prior),
+        uprightAgoMs: last ? now - last.at : null,
+        historyFrames: history.length,
+        historyCleared: stale,
+      };
 
       // fast_drop
       if (!candidate && prior && tilt > L.minFallTilt && drop > L.minDrop && speed > L.minSpeed) {
@@ -177,14 +257,21 @@ export function createFallDetector() {
         const needMs = lying && lying.tipped * 2 >= lying.frames ? L.lyingHoldMs : L.shortLyingHoldMs;
         if (!still && now - lying.seenAt > L.lyingGapMs) lying = null;
         else if (still && now - lying.since >= needMs) return fire("lying_after_upright", now);
-        else { info.lyingMs = now - lying.since; info.lyingNeedMs = needMs; }
+        else {
+          info.lyingMs = now - lying.since;
+          info.lyingNeedMs = needMs;
+        }
       }
 
       if (candidate) info.reason = "holding";
       else if (lying) info.reason = "lying_holding";
       // Tilted but neither started: with an upright reference, the hips are not low enough for either.
       else if (!info.reason) {
-        info.reason = !recentUpright ? "no_upright_frame" : !looksLying(tilt, torsoRatio, lyingDrop, false) ? "tilt_too_low" : "drop_too_small";
+        info.reason = !recentUpright
+          ? "no_upright_frame"
+          : !looksLying(tilt, torsoRatio, lyingDrop, false)
+            ? "tilt_too_low"
+            : "drop_too_small";
       }
       history.push({ at: now, y: hip.y, torso, tilt });
       return null;

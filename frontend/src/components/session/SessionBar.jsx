@@ -11,7 +11,19 @@ import SessionHelpButton from "@/components/session/SessionHelp.jsx";
  * helpStep: which step's Help popup to show ("live" | "manual" | "rest"); onHelp pauses the screen when it opens.
  * onManual (optional, camera exercise): "Count by tapping instead" inside the Help popup.
  */
-export default function SessionBar({ exercise, subtitle, headingRef, paused, onPause, onStop, onUnwell, onBack, helpStep, onHelp, onManual }) {
+export default function SessionBar({
+  exercise,
+  subtitle,
+  headingRef,
+  paused,
+  onPause,
+  onStop,
+  onUnwell,
+  onBack,
+  helpStep,
+  onHelp,
+  onManual,
+}) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
       <header className="flex items-center gap-4">
@@ -35,7 +47,13 @@ export default function SessionBar({ exercise, subtitle, headingRef, paused, onP
         <Button variant="danger" onClick={onUnwell}>
           I feel unwell
         </Button>
-        <SessionHelpButton step={helpStep} kind={exercise.kind} onOpen={onHelp} onUnwell={onUnwell} onManual={onManual} />
+        <SessionHelpButton
+          step={helpStep}
+          kind={exercise.kind}
+          onOpen={onHelp}
+          onUnwell={onUnwell}
+          onManual={onManual}
+        />
         {onBack && (
           <Button variant="secondary" onClick={onBack}>
             Back

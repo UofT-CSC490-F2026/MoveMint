@@ -5,8 +5,17 @@ const FEET = 0.9;
 
 // Half of the body from neck to crotch, as [across, down] fractions of body height, then mirrored.
 const HALF = [
-  [0.035, 0.15], [0.12, 0.18], [0.15, 0.25], [0.165, 0.5], [0.13, 0.51], [0.105, 0.3],
-  [0.1, 0.5], [0.1, 0.75], [0.085, 1], [0.02, 1], [0.012, 0.55],
+  [0.035, 0.15],
+  [0.12, 0.18],
+  [0.15, 0.25],
+  [0.165, 0.5],
+  [0.13, 0.51],
+  [0.105, 0.3],
+  [0.1, 0.5],
+  [0.1, 0.75],
+  [0.085, 1],
+  [0.02, 1],
+  [0.012, 0.55],
 ];
 
 /** Where to draw it: hip middle of the only person in view (kept inside the picture), else the middle. */

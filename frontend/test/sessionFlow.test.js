@@ -3,22 +3,39 @@ import { describe, expect, it } from "vitest";
 import { findStop, initialSession, nextLabel, partLabel, resultOf, sessionReducer } from "@/lib/session/sessionFlow.js";
 
 const exercise = { id: "sit_to_stand", kind: "reps" };
-const twoSets = [{ set: 1, side: null }, { set: 2, side: null }];
+const twoSets = [
+  { set: 1, side: null },
+  { set: 2, side: null },
+];
 const context = (parts = twoSets, partIndex = 0) => ({ exercise, target: { reps: 10 }, parts, part: parts[partIndex] });
 const run = (state, ...actions) => actions.reduce(sessionReducer, state);
 const entry = (set, reps) => ({ set, side: null, reps, seconds: 0, startedAt: `t${set}a`, endedAt: `t${set}b` });
-const finished = (set, reps, extra = {}) => ({ type: "PART_FINISHED", entry: entry(set, reps), stoppedEarly: false,
-  mode: "live", restNext: false, context: context(), now: "now", ...extra });
+const finished = (set, reps, extra = {}) => ({
+  type: "PART_FINISHED",
+  entry: entry(set, reps),
+  stoppedEarly: false,
+  mode: "live",
+  restNext: false,
+  context: context(),
+  now: "now",
+  ...extra,
+});
 
 describe("starting", () => {
   it("starts on the safety check, or back on camera setup when the address says so", () => {
     expect(initialSession({ tracking: "live" })).toMatchObject({ step: "safety", mode: "live" });
     expect(initialSession({ tracking: "live", resumeCamera: true }).step).toBe("camera");
-    expect(initialSession({ tracking: "manual", resumeCamera: true })).toMatchObject({ step: "safety", mode: "manual" });
+    expect(initialSession({ tracking: "manual", resumeCamera: true })).toMatchObject({
+      step: "safety",
+      mode: "manual",
+    });
   });
 
   it("goes from the safety check to camera setup, or straight to tap-to-count", () => {
-    expect(run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" })).toMatchObject({ step: "camera", safetyPassed: true });
+    expect(run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" })).toMatchObject({
+      step: "camera",
+      safetyPassed: true,
+    });
     expect(run(initialSession({ tracking: "manual" }), { type: "SAFETY_PASSED" }).step).toBe("exercise");
   });
 });
@@ -26,13 +43,21 @@ describe("starting", () => {
 describe("today's plan arriving", () => {
   it("no camera counter for this position: tap-to-count, back to whichever step they'd reached", () => {
     const onCamera = initialSession({ tracking: "live", resumeCamera: true });
-    expect(run(onCamera, { type: "PLAN_LOADED", canTrackLive: false })).toMatchObject({ mode: "manual", step: "safety" });
+    expect(run(onCamera, { type: "PLAN_LOADED", canTrackLive: false })).toMatchObject({
+      mode: "manual",
+      step: "safety",
+    });
     const passed = run(initialSession({ tracking: "live" }), { type: "SAFETY_PASSED" });
-    expect(run(passed, { type: "PLAN_LOADED", canTrackLive: false })).toMatchObject({ mode: "manual", step: "exercise" });
+    expect(run(passed, { type: "PLAN_LOADED", canTrackLive: false })).toMatchObject({
+      mode: "manual",
+      step: "exercise",
+    });
   });
 
   it("not introduced in clinic yet: locked, before anything starts", () => {
-    expect(run(initialSession({ tracking: "live" }), { type: "PLAN_LOADED", canTrackLive: true, locked: true }).step).toBe("locked");
+    expect(
+      run(initialSession({ tracking: "live" }), { type: "PLAN_LOADED", canTrackLive: true, locked: true }).step,
+    ).toBe("locked");
     const counting = { ...initialSession({ tracking: "live" }), step: "countin" };
     expect(run(counting, { type: "PLAN_LOADED", canTrackLive: true, locked: true }).step).toBe("countin");
   });
@@ -49,8 +74,14 @@ describe("sets, rests and the summary", () => {
     state = run(state, { type: "CAMERA_READY" }, finished(2, 10));
     expect(state.step).toBe("summary");
     expect(state.done.map((d) => d.reps)).toEqual([8, 10]);
-    expect(state.result).toMatchObject({ exerciseId: "sit_to_stand", mode: "live", stoppedEarly: false, startedAt: "t1a",
-      endedAt: "t2b", setsPlanned: 2 });
+    expect(state.result).toMatchObject({
+      exerciseId: "sit_to_stand",
+      mode: "live",
+      stoppedEarly: false,
+      startedAt: "t1a",
+      endedAt: "t2b",
+      setsPlanned: 2,
+    });
   });
 
   it("stopping early goes straight to the summary", () => {
@@ -97,7 +128,12 @@ describe("feeling unwell and possible falls", () => {
 });
 
 describe("labels and helpers", () => {
-  const sided = [{ set: 1, side: "left" }, { set: 1, side: "right" }, { set: 2, side: "left" }, { set: 2, side: "right" }];
+  const sided = [
+    { set: 1, side: "left" },
+    { set: 1, side: "right" },
+    { set: 2, side: "left" },
+    { set: 2, side: "right" },
+  ];
 
   it("names each part and what comes next", () => {
     expect(partLabel(sided, 1)).toBe("Set 1 of 2 · Right side");

@@ -57,7 +57,10 @@ export function JoinCareTeam({ code, info, headingRef }) {
         setErrors({ born: error.message });
       } else if (error instanceof ApiError && error.code === "invite_wrong_email") {
         const email = signedInEmail();
-        setErrors({ form: email ? `${error.message} You are signed in as ${email}.` : error.message, wrongEmail: true });
+        setErrors({
+          form: email ? `${error.message} You are signed in as ${email}.` : error.message,
+          wrongEmail: true,
+        });
       } else {
         setErrors({ form: error.message || "Something went wrong. Please try again." });
       }
@@ -72,18 +75,19 @@ export function JoinCareTeam({ code, info, headingRef }) {
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-labelledby="care-team-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
+    <form
+      onSubmit={submit}
+      noValidate
+      aria-labelledby="care-team-heading"
+      className="flex max-w-3xl flex-col gap-6 md:gap-8"
+    >
       <header>
-        <PageTitle
-          id="care-team-heading"
-          ref={headingRef}
-          tabIndex={-1} className="[text-wrap:balance]"
-        >
+        <PageTitle id="care-team-heading" ref={headingRef} tabIndex={-1} className="[text-wrap:balance]">
           {info?.clinician ? `Join ${info.clinician}’s care team` : "Join your new care team"}
         </PageTitle>
         <p className="mt-4 text-lead [text-wrap:pretty]">
-          {who} invited you. When you join, {info?.clinician ?? "they"} can see your exercises and progress, and
-          set your plan. If someone else looked after you before, they will no longer see your information.
+          {who} invited you. When you join, {info?.clinician ?? "they"} can see your exercises and progress, and set
+          your plan. If someone else looked after you before, they will no longer see your information.
         </p>
       </header>
 

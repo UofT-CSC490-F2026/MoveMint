@@ -22,7 +22,9 @@ export function PlanTable({ items, empty, showStart }) {
           <tr key={item.id} className="border-b border-ink/10 last:border-b-0">
             <td className="tabular px-3 py-2 text-ink-soft">{index + 1}</td>
             <td className="px-3 py-2">{exerciseName(item.exerciseId)}</td>
-            <td className="px-3 py-2">{describeForClinician(getExercise(item.exerciseId), item) || JSON.stringify(item.target)}</td>
+            <td className="px-3 py-2">
+              {describeForClinician(getExercise(item.exerciseId), item) || JSON.stringify(item.target)}
+            </td>
             <td className="tabular px-3 py-2">{item.minutes}</td>
             {showStart && <td className="px-3 py-2">{formatDay(item.startDate)}</td>}
           </tr>
@@ -49,7 +51,10 @@ export function PlanHistory({ changes }) {
               {change.items.length === 0
                 ? "No exercises (rest days)"
                 : change.items
-                    .map((item) => `${exerciseName(item.exerciseId)}: ${describeForClinician(getExercise(item.exerciseId), item)}, ${item.minutes} min`)
+                    .map(
+                      (item) =>
+                        `${exerciseName(item.exerciseId)}: ${describeForClinician(getExercise(item.exerciseId), item)}, ${item.minutes} min`,
+                    )
                     .join(" · ")}
             </p>
           </li>

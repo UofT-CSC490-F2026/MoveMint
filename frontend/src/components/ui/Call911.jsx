@@ -8,7 +8,10 @@ import { AlertIcon } from "@/components/ui/Icons.jsx";
  */
 export default function Call911({ alert = false, className = "" }) {
   return (
-    <div role={alert ? "alert" : undefined} className={`rounded-control border-4 border-ink bg-ground p-6 ${className}`}>
+    <div
+      role={alert ? "alert" : undefined}
+      className={`rounded-control border-4 border-ink bg-ground p-6 ${className}`}
+    >
       <p className="flex items-center gap-3 text-title font-bold [text-wrap:balance]">
         <AlertIcon className="size-10 shrink-0" />
         {CALL_911_NOW_IF}

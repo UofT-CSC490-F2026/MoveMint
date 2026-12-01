@@ -22,13 +22,21 @@ describe("bulk reminders", () => {
     const check = await screen.findByRole("group", { name: "Send a reminder to 3 patients now?" }, T);
     expect(check).toHaveFocus();
     const will = within(check).getByRole("heading", { name: "Will get one (3)" }).nextElementSibling;
-    expect(within(will).getAllByRole("listitem").map((li) => li.textContent)).toEqual(
-      ["Margaret, by email", "Harold, by email", "Priya, by email"]);
+    expect(
+      within(will)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Margaret, by email", "Harold, by email", "Priya, by email"]);
     const wont = within(check).getByRole("heading", { name: "Won’t get one (3)" }).nextElementSibling;
-    expect(within(wont).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    expect(
+      within(wont)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
       "Ruth: hasn’t set up a daily reminder",
       "Walter: hasn’t set up a daily reminder",
-      "Joan: nothing left to do today (a rest day, all done, or waiting for a first session)"]);
+      "Joan: nothing left to do today (a rest day, all done, or waiting for a first session)",
+    ]);
 
     await user.click(within(check).getByRole("button", { name: "Yes, send 3 reminders" }));
     const done = await screen.findByRole("status", {}, T);
@@ -64,24 +72,54 @@ describe("bulk reminders", () => {
   it("calls the API, says when sending is off, and keeps failures selected to try again", async () => {
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_DEV_TOKEN", "tok");
-    const ada = { id: "p1", firstName: "Ada", reasons: [], lastActivityAt: null, lastUnwellAt: null, status: "active",
-      last7Days: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 }, joinedAt: "2026-11-01T00:00:00+00:00",
-      timezone: "America/Toronto" };
+    const ada = {
+      id: "p1",
+      firstName: "Ada",
+      reasons: [],
+      lastActivityAt: null,
+      lastUnwellAt: null,
+      status: "active",
+      last7Days: { planned: 0, done: 0, adherence: null, activeDays: 0, unwellReports: 0 },
+      joinedAt: "2026-11-01T00:00:00+00:00",
+      timezone: "America/Toronto",
+    };
     const routes = {
       "GET /api/me": { id: "c1", role: "clinician", first_name: "Lee" },
-      "GET /api/patients": { asOf: "2026-11-23T15:00:00+00:00", windowDays: 7, patients: [ada, { ...ada, id: "p2", firstName: "Bo" }] },
-      "POST /api/reminders/bulk/preview": { notifyMode: "off", skipped: [],
-        willSend: [{ id: "p1", firstName: "Ada", channel: "sms", exercises: 2, minutes: 5 },
-          { id: "p2", firstName: "Bo", channel: "email", exercises: 2, minutes: 5 }] },
-      "POST /api/reminders/bulk": { notifyMode: "aws", skipped: [], counts: { sent: 1, failed: 1, not_sent: 0, skipped: 0 },
-        results: [{ id: "p1", firstName: "Ada", channel: "sms", outcome: "sent" }, { id: "p2", firstName: "Bo", channel: "email", outcome: "failed" }] },
+      "GET /api/patients": {
+        asOf: "2026-11-23T15:00:00+00:00",
+        windowDays: 7,
+        patients: [ada, { ...ada, id: "p2", firstName: "Bo" }],
+      },
+      "POST /api/reminders/bulk/preview": {
+        notifyMode: "off",
+        skipped: [],
+        willSend: [
+          { id: "p1", firstName: "Ada", channel: "sms", exercises: 2, minutes: 5 },
+          { id: "p2", firstName: "Bo", channel: "email", exercises: 2, minutes: 5 },
+        ],
+      },
+      "POST /api/reminders/bulk": {
+        notifyMode: "aws",
+        skipped: [],
+        counts: { sent: 1, failed: 1, not_sent: 0, skipped: 0 },
+        results: [
+          { id: "p1", firstName: "Ada", channel: "sms", outcome: "sent" },
+          { id: "p2", firstName: "Bo", channel: "email", outcome: "failed" },
+        ],
+      },
     };
     const calls = [];
-    vi.stubGlobal("fetch", vi.fn(async (url, init = {}) => {
-      const key = `${init.method ?? "GET"} ${url}`;
-      calls.push({ key, body: init.body && JSON.parse(init.body) });
-      return new Response(JSON.stringify(routes[key] ?? {}), { status: routes[key] ? 200 : 404, headers: { "Content-Type": "application/json" } });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init = {}) => {
+        const key = `${init.method ?? "GET"} ${url}`;
+        calls.push({ key, body: init.body && JSON.parse(init.body) });
+        return new Response(JSON.stringify(routes[key] ?? {}), {
+          status: routes[key] ? 200 : 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
     const user = userEvent.setup();
     await start();
     await user.click(screen.getByRole("checkbox", { name: "Select all patients" }));
@@ -94,7 +132,8 @@ describe("bulk reminders", () => {
     expect(done).toHaveTextContent("Not delivered: Bo.");
     expect(calls.filter((c) => c.key.startsWith("POST")).map((c) => [c.key, c.body])).toEqual([
       ["POST /api/reminders/bulk/preview", { patientIds: ["p1", "p2"] }],
-      ["POST /api/reminders/bulk", { patientIds: ["p1", "p2"] }]]);
+      ["POST /api/reminders/bulk", { patientIds: ["p1", "p2"] }],
+    ]);
     await user.click(within(done).getByRole("button", { name: "Done" }));
     expect(screen.getByText("1 patient selected")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select Bo" })).toBeChecked();

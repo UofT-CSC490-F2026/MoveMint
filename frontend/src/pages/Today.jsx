@@ -114,7 +114,10 @@ function LoadError({ onRetry }) {
 /** A calm invitation, below the plan, for patients who joined before the year of birth was asked. */
 function AddBirthYear() {
   return (
-    <section aria-labelledby="birth-year-invite" className="flex max-w-3xl flex-col items-start gap-3 border-t-2 border-ink/15 pt-6">
+    <section
+      aria-labelledby="birth-year-invite"
+      className="flex max-w-3xl flex-col items-start gap-3 border-t-2 border-ink/15 pt-6"
+    >
       <h2 id="birth-year-invite" className="text-title font-bold">
         Add your year of birth
       </h2>

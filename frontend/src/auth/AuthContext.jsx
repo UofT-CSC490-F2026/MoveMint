@@ -1,7 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ApiError, acceptClinicianInvite, deleteMyAccount, getMe, getMyClinic, getMyClinicianInvite, setSignedOutHandler,
-  signUpPatient } from "@/api/index.js";
+import {
+  ApiError,
+  acceptClinicianInvite,
+  deleteMyAccount,
+  getMe,
+  getMyClinic,
+  getMyClinicianInvite,
+  setSignedOutHandler,
+  signUpPatient,
+} from "@/api/index.js";
 import { provider } from "@/auth/providers.js";
 import { adoptAccountDisplay } from "@/lib/display.js";
 import { hasTokens } from "@/auth/tokens.js";

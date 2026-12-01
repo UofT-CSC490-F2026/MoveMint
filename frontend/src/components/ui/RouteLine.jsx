@@ -30,7 +30,11 @@ const WINDOW = 3;
 export default function RouteLine({ plan, justCompleted = null }) {
   const total = plan.length;
   // Centre the three on the current exercise (or, when none is next, the last one done).
-  const anchor = Math.max(plan.findIndex((item) => item.status === "next"), plan.findLastIndex((item) => item.status === "done"), 0);
+  const anchor = Math.max(
+    plan.findIndex((item) => item.status === "next"),
+    plan.findLastIndex((item) => item.status === "done"),
+    0,
+  );
   const start = Math.min(Math.max(anchor - 1, 0), Math.max(total - WINDOW, 0));
   const shown = plan.slice(start, start + WINDOW);
   const before = start;
@@ -58,15 +62,17 @@ export default function RouteLine({ plan, justCompleted = null }) {
   return (
     <div className="relative">
       {count > 1 && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-14 hidden h-4 -translate-y-1/2 sm:block">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-14 hidden h-4 -translate-y-1/2 sm:block"
+        >
           {/* track still to travel: dashed */}
           <div
             className="absolute top-1/2 h-1.5 -translate-y-1/2"
             style={{
               left: `${trackStart}%`,
               right: `${100 - trackEnd}%`,
-              backgroundImage:
-                "repeating-linear-gradient(90deg, var(--color-ink-soft) 0 14px, transparent 14px 26px)",
+              backgroundImage: "repeating-linear-gradient(90deg, var(--color-ink-soft) 0 14px, transparent 14px 26px)",
             }}
           />
           {/* track already travelled: solid mint, drawn from the first paint */}
@@ -92,8 +98,11 @@ export default function RouteLine({ plan, justCompleted = null }) {
 
       {before > 0 && <More count={before} side="before" travelled={reached >= 0} />}
 
-      <ol aria-label="Today's exercises" className="relative flex flex-col sm:grid sm:gap-x-3"
-        style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
+      <ol
+        aria-label="Today's exercises"
+        className="relative flex flex-col sm:grid sm:gap-x-3"
+        style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
+      >
         {shown.map((item, index) => {
           const exercise = getExercise(item.exerciseId);
           if (!exercise) return null;
@@ -101,14 +110,23 @@ export default function RouteLine({ plan, justCompleted = null }) {
           // Phones: the stretch of line down to the next stop, solid once travelled.
           const travelled = allDone || index + 1 <= reached;
           return (
-            <li key={`${item.exerciseId}-${start + index}`}
-              className={`relative flex items-start gap-5 text-left sm:flex-col sm:items-center sm:gap-0 sm:pb-0 sm:text-center ${last ? "" : "pb-7"}`}>
+            <li
+              key={`${item.exerciseId}-${start + index}`}
+              className={`relative flex items-start gap-5 text-left sm:flex-col sm:items-center sm:gap-0 sm:pb-0 sm:text-center ${last ? "" : "pb-7"}`}
+            >
               {!last && (
-                <span aria-hidden="true"
+                <span
+                  aria-hidden="true"
                   className={`absolute left-10 top-20 bottom-0 -translate-x-1/2 sm:hidden ${travelled ? "w-3 rounded-full bg-mint" : "w-1.5"}`}
-                  style={travelled ? undefined : {
-                    backgroundImage: "repeating-linear-gradient(180deg, var(--color-ink-soft) 0 12px, transparent 12px 22px)",
-                  }} />
+                  style={
+                    travelled
+                      ? undefined
+                      : {
+                          backgroundImage:
+                            "repeating-linear-gradient(180deg, var(--color-ink-soft) 0 12px, transparent 12px 22px)",
+                        }
+                  }
+                />
               )}
               <span
                 className={`relative grid size-20 shrink-0 place-items-center rounded-full border-[5px] sm:size-28 ${STOP_STYLES[item.status]}`}
@@ -130,8 +148,12 @@ export default function RouteLine({ plan, justCompleted = null }) {
                 <span className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 sm:flex-col sm:gap-3">
                   <StatusLabel status={item.status} />
                   {item.status === "done" && (
-                    <Button to={`/session/${exercise.id}`} variant="secondary" className="whitespace-nowrap"
-                      aria-label={`Do again: ${exercise.name}`}>
+                    <Button
+                      to={`/session/${exercise.id}`}
+                      variant="secondary"
+                      className="whitespace-nowrap"
+                      aria-label={`Do again: ${exercise.name}`}
+                    >
                       Do again
                     </Button>
                   )}
@@ -153,17 +175,26 @@ export default function RouteLine({ plan, justCompleted = null }) {
  */
 function More({ count, side, travelled = false }) {
   return (
-    <p className={`flex items-center gap-5 sm:absolute sm:top-14 sm:z-10 sm:-translate-y-1/2 sm:flex-col sm:gap-1 ${
-      side === "before" ? "pb-3 sm:left-0 sm:pb-0" : "pt-3 sm:right-0 sm:pt-0"}`}>
-      <span aria-hidden="true"
+    <p
+      className={`flex items-center gap-5 sm:absolute sm:top-14 sm:z-10 sm:-translate-y-1/2 sm:flex-col sm:gap-1 ${
+        side === "before" ? "pb-3 sm:left-0 sm:pb-0" : "pt-3 sm:right-0 sm:pt-0"
+      }`}
+    >
+      <span
+        aria-hidden="true"
         className={`flex h-10 w-20 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ground sm:w-16 ${
-          travelled ? "text-mint" : "text-ink-soft"}`}>
+          travelled ? "text-mint" : "text-ink-soft"
+        }`}
+      >
         {/* "…" drawn as three dots, larger than the text character would be */}
         <span className="size-2.5 rounded-full bg-current" />
         <span className="size-2.5 rounded-full bg-current" />
         <span className="size-2.5 rounded-full bg-current" />
       </span>
-      <span aria-hidden="true" className="text-body font-bold text-ink-soft sm:absolute sm:top-full sm:mt-1 sm:whitespace-nowrap">
+      <span
+        aria-hidden="true"
+        className="text-body font-bold text-ink-soft sm:absolute sm:top-full sm:mt-1 sm:whitespace-nowrap"
+      >
         {count} more
       </span>
       <span className="sr-only">

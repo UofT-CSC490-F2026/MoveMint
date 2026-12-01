@@ -6,13 +6,14 @@
 // may do so too. Nothing is recorded or sent to MoveMint.
 
 const Recognition = () =>
-  typeof window === "undefined" ? null : window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null;
+  typeof window === "undefined" ? null : (window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null);
 
 export const canListen = () => Boolean(Recognition());
 
 // "Not okay" and anything asking for help win over "okay": a false "help" only sends a report,
 // a false "okay" could leave someone on the floor.
-const HELP = /\b(help|not (?:ok|okay|o\.k\.|fine|alright|all right)|hurt|fallen|can'?t get up|ambulance|emergency|no)\b/i;
+const HELP =
+  /\b(help|not (?:ok|okay|o\.k\.|fine|alright|all right)|hurt|fallen|can'?t get up|ambulance|emergency|no)\b/i;
 const OKAY = /\b(ok|okay|o\.k\.|fine|alright|all right|i'?m good|yes)\b/i;
 
 /** "okay", "help" or null for what someone said. */
@@ -69,10 +70,21 @@ export function listenForAnswer({ onAnswer, onState = () => {}, onHeard = () => 
       const ignored = r !== recognition || !wanted; // heard while paused (our own voice): ignore
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const result = event.results[i];
-        const heard = Array.from(result, (a) => `"${a.transcript ?? ""}"${a.confidence ? ` ${a.confidence.toFixed(2)}` : ""}`);
-        const answer = ignored ? null : Array.from(result).map((a) => answerFrom(a.transcript ?? "")).find(Boolean) ?? null;
-        say(ignored ? "heard (ignored, app talking)" : "heard", result.isFinal ? "final" : "interim", heard.join(" | "),
-          answer ? `-> ${answer}` : "-> no answer");
+        const heard = Array.from(
+          result,
+          (a) => `"${a.transcript ?? ""}"${a.confidence ? ` ${a.confidence.toFixed(2)}` : ""}`,
+        );
+        const answer = ignored
+          ? null
+          : (Array.from(result)
+              .map((a) => answerFrom(a.transcript ?? ""))
+              .find(Boolean) ?? null);
+        say(
+          ignored ? "heard (ignored, app talking)" : "heard",
+          result.isFinal ? "final" : "interim",
+          heard.join(" | "),
+          answer ? `-> ${answer}` : "-> no answer",
+        );
         if (answer) {
           onAnswer(answer);
           return;

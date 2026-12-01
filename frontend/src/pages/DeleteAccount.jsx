@@ -50,8 +50,8 @@ export default function DeleteAccount() {
           <li>your care team’s notes about you in MoveMint</li>
         </ul>
         <p className="mt-2 text-ink-soft [text-wrap:pretty]">
-          A record of who looked at your information is kept, as privacy law asks. You can download your information first
-          from Settings.
+          A record of who looked at your information is kept, as privacy law asks. You can download your information
+          first from Settings.
         </p>
       </div>
       <label
@@ -60,7 +60,9 @@ export default function DeleteAccount() {
         }`}
       >
         <input type="checkbox" className="sr-only" checked={sure} onChange={(e) => setSure(e.target.checked)} />
-        <span className="flex-1 text-lead font-bold">I understand that my account and information will be deleted for good</span>
+        <span className="flex-1 text-lead font-bold">
+          I understand that my account and information will be deleted for good
+        </span>
         <span
           aria-hidden="true"
           className={`flex size-14 shrink-0 items-center justify-center rounded-marker border-4 ${

@@ -8,21 +8,22 @@ import armCounter from "@/lib/pose/counters/shoulder_abduction.js";
 function raised(exercise, elevation = 0, side = "right") {
   const result = pose({ knee: 180 });
   const p = result.worldLandmarks[0];
-  p[11] = { ...p[11], x: -.18, y: -.5 };
-  p[12] = { ...p[12], x: .18, y: -.5 };
+  p[11] = { ...p[11], x: -0.18, y: -0.5 };
+  p[12] = { ...p[12], x: 0.18, y: -0.5 };
   for (const [name, sign, shoulder, elbow, wrist, hip, knee, ankle] of [
-    ["left", -1, 11, 13, 15, 23, 25, 27], ["right", 1, 12, 14, 16, 24, 26, 28],
+    ["left", -1, 11, 13, 15, 23, 25, 27],
+    ["right", 1, 12, 14, 16, 24, 26, 28],
   ]) {
-    const a = name === side ? elevation * Math.PI / 180 : 0;
+    const a = name === side ? (elevation * Math.PI) / 180 : 0;
     const arm = exercise === "arm_abduction";
     const vector = [sign * Math.sin(a), Math.cos(a), 0];
     const put = (j, from, length, v) => {
       p[j] = { ...p[j], x: p[from].x + length * v[0], y: p[from].y + length * v[1], z: length * v[2] };
     };
-    put(elbow, shoulder, .3, arm ? vector : [0, 1, 0]);
-    put(wrist, elbow, .25, arm ? vector : [0, 1, 0]);
-    put(knee, hip, .45, arm ? [0, 1, 0] : vector);
-    put(ankle, knee, .45, arm ? [0, 1, 0] : vector);
+    put(elbow, shoulder, 0.3, arm ? vector : [0, 1, 0]);
+    put(wrist, elbow, 0.25, arm ? vector : [0, 1, 0]);
+    put(knee, hip, 0.45, arm ? [0, 1, 0] : vector);
+    put(ankle, knee, 0.45, arm ? [0, 1, 0] : vector);
   }
   return result;
 }
@@ -36,7 +37,7 @@ describe.each(["arm_abduction", "side_leg_raise"])("%s camera integration", (exe
     let attempted = false;
     const peak = exerciseId === "arm_abduction" ? 90 : 35;
     for (let i = 0; i <= 40; i++) {
-      const view = session.frame(raised(exerciseId, peak * Math.sin(Math.PI * i / 40), "left"), 3450 + i * 50);
+      const view = session.frame(raised(exerciseId, peak * Math.sin((Math.PI * i) / 40), "left"), 3450 + i * 50);
       attempted ||= view.events.includes("attempt");
     }
     for (let t = 5500; t <= 6000; t += 50) {
@@ -60,7 +61,8 @@ describe.each(["arm_abduction", "side_leg_raise"])("%s camera integration", (exe
     session.startCalibration();
     for (let t = 0; t <= 3400; t += 50) session.frame(raised(exerciseId), t);
     const peak = exerciseId === "arm_abduction" ? 90 : 35;
-    for (let i = 0; i <= 40; i++) session.frame(raised(exerciseId, peak * Math.sin(Math.PI * i / 40), "right"), 3450 + i * 50);
+    for (let i = 0; i <= 40; i++)
+      session.frame(raised(exerciseId, peak * Math.sin((Math.PI * i) / 40), "right"), 3450 + i * 50);
     for (let t = 5500; t <= 6000; t += 50) session.frame(raised(exerciseId), t);
     expect(session.view.reps).toBe(0);
   });
@@ -93,7 +95,7 @@ function countLegFrames(samples) {
   let count = 0;
   for (const [t, elevation, visible = true] of samples) {
     const world = raised("side_leg_raise", elevation).worldLandmarks[0];
-    if (!visible) world[26].visibility = .1;
+    if (!visible) world[26].visibility = 0.1;
     count = counter.update(world, t);
   }
   return count;
@@ -102,7 +104,7 @@ function countLegFrames(samples) {
 function legCycle(peak = 35) {
   return [
     ...Array.from({ length: 10 }, (_, i) => [i * 50, 0]),
-    ...Array.from({ length: 41 }, (_, i) => [500 + i * 50, peak * Math.sin(Math.PI * i / 40)]),
+    ...Array.from({ length: 41 }, (_, i) => [500 + i * 50, peak * Math.sin((Math.PI * i) / 40)]),
     ...Array.from({ length: 10 }, (_, i) => [2550 + i * 50, 0]),
   ];
 }
@@ -136,7 +138,7 @@ it("uses the standing calibration rather than a noisy final frame as the neutral
 it("counts consecutive side-leg raises without requiring an extra pause between reps", () => {
   const samples = Array.from({ length: 10 }, (_, i) => [i * 50, 0]);
   for (let rep = 0; rep < 3; rep++) {
-    for (let i = 0; i < 40; i++) samples.push([500 + rep * 2000 + i * 50, 35 * Math.sin(Math.PI * i / 40)]);
+    for (let i = 0; i < 40; i++) samples.push([500 + rep * 2000 + i * 50, 35 * Math.sin((Math.PI * i) / 40)]);
   }
   for (let t = 6500; t <= 7000; t += 50) samples.push([t, 0]);
   expect(countLegFrames(samples)).toBe(3);
@@ -163,7 +165,7 @@ it("counts a fresh lift after an offset return, without counting idle tracking j
   const samples = legCycle().filter(([t]) => t < 2500);
   for (let t = 2500; t < 8000; t += 50) samples.push([t, 7 + 1.5 * Math.sin(t / 300)]);
   expect(countLegFrames(samples)).toBe(1);
-  for (let i = 0; i <= 40; i++) samples.push([8000 + i * 50, 7 + 28 * Math.sin(Math.PI * i / 40)]);
+  for (let i = 0; i <= 40; i++) samples.push([8000 + i * 50, 7 + 28 * Math.sin((Math.PI * i) / 40)]);
   for (let t = 10050; t <= 12000; t += 50) samples.push([t, 7]);
   expect(countLegFrames(samples)).toBe(2);
 });
@@ -193,7 +195,7 @@ describe.each(["arm_abduction", "side_leg_raise"])("%s responsive detection", (e
   }
   const cycle = (offset = 0) => [
     ...Array.from({ length: 10 }, (_, i) => [i * 50, 0]),
-    ...Array.from({ length: 41 }, (_, i) => [500 + i * 50, Math.max(offset, peak * Math.sin(Math.PI * i / 40))]),
+    ...Array.from({ length: 41 }, (_, i) => [500 + i * 50, Math.max(offset, peak * Math.sin((Math.PI * i) / 40))]),
     ...Array.from({ length: 80 }, (_, i) => [2550 + i * 50, offset]),
   ];
 
@@ -202,9 +204,11 @@ describe.each(["arm_abduction", "side_leg_raise"])("%s responsive detection", (e
   });
 
   it("detects movement through an occluded wrist or ankle, leaving form assessment to the server", () => {
-    expect(feed(cycle(), (world, t) => {
-      if (t >= 1000 && t <= 1450) world[exerciseId === "arm_abduction" ? 15 : 27].visibility = .1;
-    })).toBe(1);
+    expect(
+      feed(cycle(), (world, t) => {
+        if (t >= 1000 && t <= 1450) world[exerciseId === "arm_abduction" ? 15 : 27].visibility = 0.1;
+      }),
+    ).toBe(1);
   });
 
   it("keeps a lift through a 350 ms frame gap", () => {
@@ -214,7 +218,7 @@ describe.each(["arm_abduction", "side_leg_raise"])("%s responsive detection", (e
   it("recognizes three continuous cycles without requiring a pause at the bottom", () => {
     const samples = Array.from({ length: 10 }, (_, i) => [i * 50, 0]);
     for (let rep = 0; rep < 3; rep++) {
-      for (let i = 0; i < 40; i++) samples.push([500 + rep * 2000 + i * 50, peak * Math.sin(Math.PI * i / 40)]);
+      for (let i = 0; i < 40; i++) samples.push([500 + rep * 2000 + i * 50, peak * Math.sin((Math.PI * i) / 40)]);
     }
     for (let t = 6500; t <= 7000; t += 50) samples.push([t, 0]);
     expect(feed(samples)).toBe(3);

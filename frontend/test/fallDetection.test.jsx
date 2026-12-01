@@ -11,14 +11,20 @@ vi.mock("@/lib/speech/speech.js", () => ({ speak: vi.fn(), stopSpeaking: vi.fn()
 
 function fallen() {
   const result = pose({ hipY: 0.8 });
-  for (const i of [11, 12]) { result.landmarks[0][i].x += 0.2; result.landmarks[0][i].y = 0.78; }
+  for (const i of [11, 12]) {
+    result.landmarks[0][i].x += 0.2;
+    result.landmarks[0][i].y = 0.78;
+  }
   return result;
 }
 // Hips at hipY, torso `len` long (0.25 as in pose()), leaning `deg` from upright in the 16:9 picture.
 function tilted(deg, hipY = 0.5, len = 0.25) {
   const result = pose({ hipY });
   const rad = (deg * Math.PI) / 180;
-  for (const [i, side] of [[11, -0.06], [12, 0.06]]) {
+  for (const [i, side] of [
+    [11, -0.06],
+    [12, 0.06],
+  ]) {
     result.landmarks[0][i].x = 0.5 + side + (len * Math.sin(rad)) / (16 / 9);
     result.landmarks[0][i].y = hipY - len * Math.cos(rad);
   }
@@ -53,8 +59,15 @@ describe("camera fall detection", () => {
     expect(feed(d, 2850, 4500, () => pose())).toEqual([]);
   });
   it("never infers a fall from missing, multiple, low-confidence or stale poses alone", () => {
-    for (const invalid of [nobody, () => ({ landmarks: [pose().landmarks[0], pose().landmarks[0]] }),
-      () => { const p = fallen(); p.landmarks[0][11].visibility = 0.2; return p; }]) {
+    for (const invalid of [
+      nobody,
+      () => ({ landmarks: [pose().landmarks[0], pose().landmarks[0]] }),
+      () => {
+        const p = fallen();
+        p.landmarks[0][11].visibility = 0.2;
+        return p;
+      },
+    ]) {
       const d = createFallDetector();
       feed(d, 0, 500, () => pose());
       expect(feed(d, 550, 5000, invalid)).toEqual([]);
@@ -76,13 +89,16 @@ describe("fall detection through tracking flicker and slow falls", () => {
       feed(d, 550, 950, fallen);
       d.update(invalid(), 1000);
       expect(d.inspect()).toMatchObject({ tolerated: true, historyCleared: false });
-      expect(feed(d, 1050, 1600, fallen)).toEqual([{ type: "suspected_fall", trigger: "fast_drop", detectedAtMs: 1550 }]);
+      expect(feed(d, 1050, 1600, fallen)).toEqual([
+        { type: "suspected_fall", trigger: "fast_drop", detectedAtMs: 1550 },
+      ]);
     }
   });
   it("still catches a fall while tracking flickers between nobody and two people on the floor", () => {
     const d = createFallDetector();
     feed(d, 0, 500, () => pose());
-    const flicker = (t) => [fallen(), fallen(), nobody(), fallen(), { landmarks: [pose().landmarks[0], pose().landmarks[0]] }][(t / 50) % 5];
+    const flicker = (t) =>
+      [fallen(), fallen(), nobody(), fallen(), { landmarks: [pose().landmarks[0], pose().landmarks[0]] }][(t / 50) % 5];
     expect(feed(d, 550, 4000, flicker)).toHaveLength(1);
   });
   it("flags a slow, slumping fall whose descent is too gradual for the fast-drop rule", () => {
@@ -128,7 +144,9 @@ describe("fall detection through tracking flicker and slow falls", () => {
     feed(d, 0, 500, () => pose());
     expect(feed(d, 550, 1500, lie)).toEqual([]);
     expect(feed(d, 1550, 4500, nobody)).toEqual([]);
-    expect(feed(d, 4550, 4600, lie)).toEqual([{ type: "suspected_fall", trigger: "lying_after_upright", detectedAtMs: 4550 }]);
+    expect(feed(d, 4550, 4600, lie)).toEqual([
+      { type: "suspected_fall", trigger: "lying_after_upright", detectedAtMs: 4550 },
+    ]);
 
     const up = createFallDetector();
     feed(up, 0, 500, () => pose());
@@ -191,7 +209,11 @@ describe("fall detection through tracking flicker and slow falls", () => {
 });
 
 describe("going down, then out of view", () => {
-  const blurred = () => { const p = fallen(); for (const i of [11, 12, 23, 24]) p.landmarks[0][i].visibility = 0.2; return p; };
+  const blurred = () => {
+    const p = fallen();
+    for (const i of [11, 12, 23, 24]) p.landmarks[0][i].visibility = 0.2;
+    return p;
+  };
   const goDown = (d, end = 2000) => feed(d, 550, end, () => tilted(31, 0.75, 0.12)); // your third mat test
 
   it("asks after 10 s unseen when the last view was going down, even through a mistaken giant detection", () => {
@@ -203,7 +225,9 @@ describe("going down, then out of view", () => {
     d.update(tilted(10, 0.5, 0.74), 6050); // oversized "person": not a sighting
     expect(d.inspect().reason).toBe("implausible_size");
     expect(feed(d, 6100, 11950, blurred)).toEqual([]);
-    expect(feed(d, 12000, 12100, nobody)).toEqual([{ type: "suspected_fall", trigger: "lost_after_going_down", detectedAtMs: 12000 }]);
+    expect(feed(d, 12000, 12100, nobody)).toEqual([
+      { type: "suspected_fall", trigger: "lost_after_going_down", detectedAtMs: 12000 },
+    ]);
   });
   it("never asks for someone who walks out of view standing, sits out of view, or got up before leaving", () => {
     const walked = createFallDetector();
@@ -260,11 +284,18 @@ describe("fall detector diagnostics", () => {
     const log = vi.fn();
     const debug = createFallDebugLog({ log });
     const d = createFallDetector();
-    for (let t = 0; t <= 500; t += 50) { d.update(t ? pose() : fallen(), t); debug.push(null, d.inspect(), t); }
+    for (let t = 0; t <= 500; t += 50) {
+      d.update(t ? pose() : fallen(), t);
+      debug.push(null, d.inspect(), t);
+    }
     debug.push("calibrating", null, 550);
     const s = debug.summary();
     expect(s.latest.gate).toBe("calibrating");
-    expect(s.reasons).toMatchObject({ no_upright_frame: expect.any(Number), tilt_too_low: expect.any(Number), calibrating: 1 });
+    expect(s.reasons).toMatchObject({
+      no_upright_frame: expect.any(Number),
+      tilt_too_low: expect.any(Number),
+      calibrating: 1,
+    });
     expect(s.peaks.tilt).toBeGreaterThan(65);
     expect(log.mock.calls.map((c) => c[1])).toEqual(["no_upright_frame", "tilt_too_low", "calibrating"]);
   });
@@ -292,7 +323,8 @@ describe("fall check-in", () => {
   });
   it("cancels escalation when the person says they are okay", () => {
     vi.useFakeTimers();
-    const onOkay = vi.fn(), onHelp = vi.fn();
+    const onOkay = vi.fn(),
+      onHelp = vi.fn();
     render(<FallCheckIn onHelp={onHelp} onOkay={onOkay} />);
     fireEvent.click(screen.getByRole("button", { name: /I'm okay/ }));
     act(() => vi.advanceTimersByTime(100000));
@@ -301,7 +333,9 @@ describe("fall check-in", () => {
   });
   it("says how the emergency contact will be told", () => {
     const { unmount } = render(<FallCheckIn onHelp={vi.fn()} onOkay={vi.fn()} notifyContact />);
-    expect(screen.getByText(/we will try to tell your care team and email your emergency contact\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/we will try to tell your care team and email your emergency contact\./),
+    ).toBeInTheDocument();
     unmount();
     render(<FallCheckIn onHelp={vi.fn()} onOkay={vi.fn()} notifyContact contactBy="text" />);
     expect(screen.getByText(/and text your emergency contact\./)).toBeInTheDocument();
@@ -320,9 +354,16 @@ describe("fall check-in", () => {
 function fakeRecognition() {
   const made = [];
   class FakeRecognition {
-    constructor() { made.push(this); this.running = false; }
-    start() { this.running = true; }
-    abort() { this.running = false; }
+    constructor() {
+      made.push(this);
+      this.running = false;
+    }
+    start() {
+      this.running = true;
+    }
+    abort() {
+      this.running = false;
+    }
     say(text) {
       if (!this.running) return;
       this.onresult?.({ resultIndex: 0, results: [[{ transcript: text }]] });
@@ -333,7 +374,11 @@ function fakeRecognition() {
 }
 
 describe("answering the fall check-in by voice", () => {
-  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.mocked(speak).mockReset(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.mocked(speak).mockReset();
+  });
   const speakAndFinish = () => vi.mocked(speak).mockImplementation((text, options) => options?.onEnd?.());
 
   it("understands okay and help, and treats 'not okay' as help", () => {
@@ -349,7 +394,8 @@ describe("answering the fall check-in by voice", () => {
     vi.useFakeTimers();
     speakAndFinish();
     const mic = fakeRecognition();
-    const onOkay = vi.fn(), onHelp = vi.fn();
+    const onOkay = vi.fn(),
+      onHelp = vi.fn();
     render(<FallCheckIn onHelp={onHelp} onOkay={onOkay} />);
     act(() => vi.advanceTimersByTime(500));
     expect(screen.getByText(/Listening. Say/)).toBeInTheDocument();

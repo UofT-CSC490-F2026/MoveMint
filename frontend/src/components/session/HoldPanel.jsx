@@ -95,7 +95,10 @@ export function HoldPanel({ exercise, target, side, result, onChange, isLast, ne
         <p aria-live="polite" className="flex flex-wrap items-baseline gap-x-5 text-ink">
           {number !== null ? (
             <>
-              <BigNumber key={phase === "countIn" ? countIn : phase} className={`${phase === "done" ? "text-mint" : ""}`}>
+              <BigNumber
+                key={phase === "countIn" ? countIn : phase}
+                className={`${phase === "done" ? "text-mint" : ""}`}
+              >
                 {number}
               </BigNumber>
               <span className="text-display font-bold">{words}</span>

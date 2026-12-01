@@ -9,7 +9,16 @@ import { forgetInvite, takeInvite } from "@/lib/invite.js";
 import { looksLikeEmail } from "@/pages/SignIn.jsx";
 import { OFFLINE } from "@/copy/common.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
-import { CODE_ONLY_STEPS, NEW_ACCOUNT_STEPS, currentStep, finishProblem, nextStep, normalizeCode, signInProblem, stepProblem } from "@/lib/joinFlow.js";
+import {
+  CODE_ONLY_STEPS,
+  NEW_ACCOUNT_STEPS,
+  currentStep,
+  finishProblem,
+  nextStep,
+  normalizeCode,
+  signInProblem,
+  stepProblem,
+} from "@/lib/joinFlow.js";
 import { InviteProblem } from "@/components/join/InviteProblem.jsx";
 import { JoinCareTeam } from "@/components/join/JoinCareTeam.jsx";
 import { STEP_CONTENT } from "@/components/join/steps.jsx";
@@ -68,7 +77,9 @@ export default function Join() {
         if (info.status !== "active") forgetInvite();
         else if (info.firstName) setValues((v) => (v.name ? v : { ...v, name: info.firstName }));
       })
-      .catch((error) => setInviteInfo({ status: error instanceof ApiError && error.code === "invalid_code" ? "invalid" : "offline" }));
+      .catch((error) =>
+        setInviteInfo({ status: error instanceof ApiError && error.code === "invalid_code" ? "invalid" : "offline" }),
+      );
   };
   useEffect(() => {
     if (invite) checkInvite();
@@ -104,13 +115,15 @@ export default function Join() {
     if (field !== "form") inputRef.current?.focus();
   };
 
-
   async function finish() {
     setFinishing(true);
     setErrors({});
     try {
-      await auth.finishSignUp({ referralCode: normalizeCode(values.code), firstName: values.name.trim(),
-        birthYear: Number(values.born.trim()) });
+      await auth.finishSignUp({
+        referralCode: normalizeCode(values.code),
+        firstName: values.name.trim(),
+        birthYear: Number(values.born.trim()),
+      });
       forgetInvite();
       // Signed in: the app switches to Today.
     } catch (error) {
@@ -132,8 +145,8 @@ export default function Join() {
       // Came from Sign in to confirm their email: they haven't typed their code or name yet.
       if (!normalizeCode(values.code) || !values.name.trim() || !values.born.trim()) go("code", { replace: true });
       else await finish();
-    }
-    else if (status === "signedIn") navigate("/", { replace: true }); // they had already joined
+    } else if (status === "signedIn")
+      navigate("/", { replace: true }); // they had already joined
     else setErrors({ form: OFFLINE });
   }
 
@@ -149,7 +162,9 @@ export default function Join() {
         const { needsConfirmation } = await auth.signUp({ email: values.email });
         // Already confirmed (an admin set it up): nothing to type, so they sign in with a code instead.
         if (!needsConfirmation) {
-          return navigate("/sign-in", { state: { email: values.email, notice: "Your account is ready. Sign in to finish." } });
+          return navigate("/sign-in", {
+            state: { email: values.email, notice: "Your account is ready. Sign in to finish." },
+          });
         }
       }
       if (step === "verify") {
@@ -228,13 +243,14 @@ export default function Join() {
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-labelledby="join-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
+    <form
+      onSubmit={submit}
+      noValidate
+      aria-labelledby="join-heading"
+      className="flex max-w-3xl flex-col gap-6 md:gap-8"
+    >
       <header>
-        <PageTitle
-          id="join-heading"
-          ref={headingRef}
-          tabIndex={-1} className="[text-wrap:balance]"
-        >
+        <PageTitle id="join-heading" ref={headingRef} tabIndex={-1} className="[text-wrap:balance]">
           {content.title}
         </PageTitle>
         <p className="mt-2 text-lead text-ink-soft">{stepLabel}</p>
@@ -269,7 +285,7 @@ export default function Join() {
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <Button type="submit" size="hero" disabled={busy} className="justify-between! sm:min-w-[20rem]">
-          <span>{busy ? "Please wait…" : content.action ?? "Continue"}</span>
+          <span>{busy ? "Please wait…" : (content.action ?? "Continue")}</span>
           {!busy && <ArrowIcon className="size-10 shrink-0" />}
         </Button>
         <div className="flex flex-wrap gap-4">
@@ -283,10 +299,7 @@ export default function Join() {
               Sign out
             </Button>
           ) : (
-            <Button
-              variant="secondary"
-              onClick={() => (isFirst || resume ? navigate("/welcome") : navigate(-1))}
-            >
+            <Button variant="secondary" onClick={() => (isFirst || resume ? navigate("/welcome") : navigate(-1))}>
               Back
             </Button>
           )}

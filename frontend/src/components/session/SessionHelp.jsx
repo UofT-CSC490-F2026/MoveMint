@@ -99,57 +99,84 @@ function helpFor(step, kind) {
   switch (step) {
     case "camera":
       return [
-        ["Getting the camera to see you", [...cameraTips, "When the camera can see you, it says “I can see you” and starts by itself."]],
-        ["The buttons", [
-          "Back: go back to the safety check.",
-          "Use tap-to-count instead: count your movements by tapping, without the camera.",
-          "Sound, and counting by tapping, are also below, under “Change this screen”.",
-        ]],
+        [
+          "Getting the camera to see you",
+          [...cameraTips, "When the camera can see you, it says “I can see you” and starts by itself."],
+        ],
+        [
+          "The buttons",
+          [
+            "Back: go back to the safety check.",
+            "Use tap-to-count instead: count your movements by tapping, without the camera.",
+            "Sound, and counting by tapping, are also below, under “Change this screen”.",
+          ],
+        ],
         ["Your privacy", [privacy]],
       ];
     case "live":
       return [
-        ["The buttons", [
-          `Pause: stop for a moment. ${kept}`,
-          "To stop the exercise early, raise both hands above your head. Or press Pause, then Stop. What you have done so far is saved.",
-          "I feel unwell: stops at once and shows you who to call.",
-          "Sound, and counting by tapping, are below, under “Change this screen”.",
-        ]],
-        ["If the count stops", [
-          "Step back so your whole body is in the picture again. Counting carries on when the camera can see you.",
-          "Turn on a light if the room is dark.",
-        ]],
+        [
+          "The buttons",
+          [
+            `Pause: stop for a moment. ${kept}`,
+            "To stop the exercise early, raise both hands above your head. Or press Pause, then Stop. What you have done so far is saved.",
+            "I feel unwell: stops at once and shows you who to call.",
+            "Sound, and counting by tapping, are below, under “Change this screen”.",
+          ],
+        ],
+        [
+          "If the count stops",
+          [
+            "Step back so your whole body is in the picture again. Counting carries on when the camera can see you.",
+            "Turn on a light if the room is dark.",
+          ],
+        ],
         ["Your privacy", [privacy]],
       ];
     case "manual":
       return [
         kind === "hold"
-          ? ["How to count", [
-              "Hold the chair and press Start. We count you in, then time your hold.",
-              "If you need to, put your foot down. That’s OK.",
-            ]]
-          : ["How to count", [
-              "Press “I did one” each time you finish one. You can also press the space bar.",
-              "If you pressed it too many times, press “Take one off”.",
-            ]],
-        ["The buttons", [
-          `Pause: stop for a moment. ${kept}`,
-          "Stop: end this exercise early. What you have done so far is saved.",
-          "I feel unwell: stops at once and shows you who to call.",
-          "Sound on or Sound off: turns the spoken instructions on or off.",
-        ]],
+          ? [
+              "How to count",
+              [
+                "Hold the chair and press Start. We count you in, then time your hold.",
+                "If you need to, put your foot down. That’s OK.",
+              ],
+            ]
+          : [
+              "How to count",
+              [
+                "Press “I did one” each time you finish one. You can also press the space bar.",
+                "If you pressed it too many times, press “Take one off”.",
+              ],
+            ],
+        [
+          "The buttons",
+          [
+            `Pause: stop for a moment. ${kept}`,
+            "Stop: end this exercise early. What you have done so far is saved.",
+            "I feel unwell: stops at once and shows you who to call.",
+            "Sound on or Sound off: turns the spoken instructions on or off.",
+          ],
+        ],
       ];
     default:
       return [
-        ["Resting", [
-          "Sit down if you need to, and have a sip of water.",
-          "The next set starts only when you press “I’m ready”. Take as long as you need.",
-        ]],
-        ["The buttons", [
-          "Pause: stops the rest timer.",
-          "Stop: end this exercise now. What you have done so far is saved.",
-          "I feel unwell: shows you who to call.",
-        ]],
+        [
+          "Resting",
+          [
+            "Sit down if you need to, and have a sip of water.",
+            "The next set starts only when you press “I’m ready”. Take as long as you need.",
+          ],
+        ],
+        [
+          "The buttons",
+          [
+            "Pause: stops the rest timer.",
+            "Stop: end this exercise now. What you have done so far is saved.",
+            "I feel unwell: shows you who to call.",
+          ],
+        ],
       ];
   }
 }
@@ -182,74 +209,74 @@ function SessionHelp({ step, kind, onClose, onUnwell, onManual }) {
       overlayClassName="p-4 sm:p-6"
       className="flex max-h-full w-full max-w-6xl flex-col rounded-control border-4 border-ink bg-ground text-ink"
     >
-        {/* The way back stays at the top, so it never scrolls away. */}
-        <div className="flex flex-col gap-4 border-b-2 border-ink/15 p-6 sm:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 id="session-help-title" className="text-display font-bold tracking-[-0.02em] [text-wrap:balance]">
-                {title}
-              </h2>
-              <p id="session-help-status" className="mt-2 text-lead font-bold">
-                {status}
-              </p>
-            </div>
-            <ReadAloudButton text={readAloud} />
+      {/* The way back stays at the top, so it never scrolls away. */}
+      <div className="flex flex-col gap-4 border-b-2 border-ink/15 p-6 sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 id="session-help-title" className="text-display font-bold tracking-[-0.02em] [text-wrap:balance]">
+              {title}
+            </h2>
+            <p id="session-help-status" className="mt-2 text-lead font-bold">
+              {status}
+            </p>
           </div>
-          <Button ref={backRef} size="hero" onClick={onClose} className="sm:self-start sm:min-w-[22rem]">
-            {back}
-          </Button>
+          <ReadAloudButton text={readAloud} />
         </div>
+        <Button ref={backRef} size="hero" onClick={onClose} className="sm:self-start sm:min-w-[22rem]">
+          {back}
+        </Button>
+      </div>
 
-        {/* Wide screens: two columns, so the popup needs less scrolling. Help for this step reads down the left;
+      {/* Wide screens: two columns, so the popup needs less scrolling. Help for this step reads down the left;
             what to do if unwell, and who to call, stay together on the right. Phones: one column. */}
-        <div className="grid min-h-0 items-start gap-8 overflow-y-auto p-6 sm:p-8 lg:grid-cols-2 lg:gap-x-12">
-          <div className="flex flex-col gap-8">
-            {groups.map(([heading, lines]) => (
-              <section key={heading} className="flex flex-col gap-3">
-                <h3 className="text-title font-bold">{heading}</h3>
-                <ul className="flex list-disc flex-col gap-2 pl-7 text-lead [text-wrap:pretty]">
-                  {lines.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-
-            {cameraStep && (
-              <section aria-labelledby="session-help-screen" className="flex flex-col gap-4">
-                <h3 id="session-help-screen" className="text-title font-bold">
-                  Change this screen
-                </h3>
-                <div className="flex flex-wrap gap-3">
-                  <SoundToggle />
-                  {onManual && (
-                    <Button variant="secondary" onClick={onManual}>
-                      Count by tapping instead
-                    </Button>
-                  )}
-                </div>
-                <p className="text-lead [text-wrap:pretty]">{CHANGE_SCREEN}</p>
-              </section>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-8">
-            <section aria-labelledby="session-help-unwell" className="flex flex-col gap-4">
-              <h3 id="session-help-unwell" className="text-title font-bold">
-                If you feel unwell
-              </h3>
-              <p className="text-lead [text-wrap:pretty]">{UNWELL_ADVICE}</p>
-              <Call911 />
-              {onUnwell && (
-                <Button variant="danger" onClick={onUnwell} className="self-start">
-                  I feel unwell
-                </Button>
-              )}
+      <div className="grid min-h-0 items-start gap-8 overflow-y-auto p-6 sm:p-8 lg:grid-cols-2 lg:gap-x-12">
+        <div className="flex flex-col gap-8">
+          {groups.map(([heading, lines]) => (
+            <section key={heading} className="flex flex-col gap-3">
+              <h3 className="text-title font-bold">{heading}</h3>
+              <ul className="flex list-disc flex-col gap-2 pl-7 text-lead [text-wrap:pretty]">
+                {lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
             </section>
+          ))}
 
-            {patient && <EmergencyContactSection editable={false} headingLevel={3} />}
-          </div>
+          {cameraStep && (
+            <section aria-labelledby="session-help-screen" className="flex flex-col gap-4">
+              <h3 id="session-help-screen" className="text-title font-bold">
+                Change this screen
+              </h3>
+              <div className="flex flex-wrap gap-3">
+                <SoundToggle />
+                {onManual && (
+                  <Button variant="secondary" onClick={onManual}>
+                    Count by tapping instead
+                  </Button>
+                )}
+              </div>
+              <p className="text-lead [text-wrap:pretty]">{CHANGE_SCREEN}</p>
+            </section>
+          )}
         </div>
+
+        <div className="flex flex-col gap-8">
+          <section aria-labelledby="session-help-unwell" className="flex flex-col gap-4">
+            <h3 id="session-help-unwell" className="text-title font-bold">
+              If you feel unwell
+            </h3>
+            <p className="text-lead [text-wrap:pretty]">{UNWELL_ADVICE}</p>
+            <Call911 />
+            {onUnwell && (
+              <Button variant="danger" onClick={onUnwell} className="self-start">
+                I feel unwell
+              </Button>
+            )}
+          </section>
+
+          {patient && <EmergencyContactSection editable={false} headingLevel={3} />}
+        </div>
+      </div>
     </Dialog>
   );
 }

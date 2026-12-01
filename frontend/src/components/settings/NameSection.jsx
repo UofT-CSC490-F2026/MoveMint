@@ -52,13 +52,19 @@ export function NameSection() {
 
   return (
     <section aria-labelledby="name-heading" className="flex flex-col gap-4">
-      <Heading id="name-heading">
-        Your name
-      </Heading>
+      <Heading id="name-heading">Your name</Heading>
       {open ? (
         <form onSubmit={submit} noValidate className="flex flex-col gap-6">
-          <TextField ref={fieldRef} label="Your first name" autoComplete="given-name" maxLength={100} value={draft}
-            onChange={(e) => setDraft(e.target.value)} error={error} inputClassName="max-w-xl" />
+          <TextField
+            ref={fieldRef}
+            label="Your first name"
+            autoComplete="given-name"
+            maxLength={100}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            error={error}
+            inputClassName="max-w-xl"
+          />
           <div className="flex flex-wrap gap-4">
             <Button type="submit" disabled={busy}>
               {busy ? "Saving…" : "Save name"}
@@ -75,8 +81,12 @@ export function NameSection() {
             {patient ? " Your care team sees this name too." : " Your patients’ alerts and notes show this name."}
           </p>
           <Notice>{done}</Notice>
-          <Button ref={changeRef} variant="secondary" className="self-start"
-            onClick={() => (setDraft(auth.user?.firstName ?? ""), setDone(""), setOpen(true))}>
+          <Button
+            ref={changeRef}
+            variant="secondary"
+            className="self-start"
+            onClick={() => (setDraft(auth.user?.firstName ?? ""), setDone(""), setOpen(true))}
+          >
             Change name
           </Button>
         </>

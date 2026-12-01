@@ -5,7 +5,10 @@ import * as http from "@/api/http.js";
 import * as api from "@/api/index.js";
 import * as mock from "@/mocks/api.js";
 
-const functions = (module) => Object.keys(module).filter((name) => typeof module[name] === "function").sort();
+const functions = (module) =>
+  Object.keys(module)
+    .filter((name) => typeof module[name] === "function")
+    .sort();
 // The same in both modes, so only the real file has them.
 const SHARED = ["recordingBody"];
 
