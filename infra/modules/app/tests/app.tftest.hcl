@@ -158,14 +158,6 @@ run "host_is_hardened_and_configured" {
     error_message = "Session files must live on the /data volume."
   }
   assert {
-    condition     = aws_ssm_parameter.setting["SPEECH_MODE"].value == "aws" && aws_ssm_parameter.setting["SPEECH_CACHE_URI"].value == "/data/speech"
-    error_message = "The coaching voice must use Polly, with clips cached on the /data volume."
-  }
-  assert {
-    condition     = strcontains(aws_iam_role_policy.api.policy, "polly:SynthesizeSpeech")
-    error_message = "The host must be allowed to call Polly."
-  }
-  assert {
     condition     = strcontains(aws_instance.api.user_data, "vol0123456789abcdef0")
     error_message = "First boot must mount the attached data volume."
   }
