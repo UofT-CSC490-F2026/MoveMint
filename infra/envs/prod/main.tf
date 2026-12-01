@@ -135,7 +135,7 @@ module "chain" {
 }
 
 # The demo web app (API host, database, sign-in, email, CloudFront). Created once an API image is
-# published and pinned in api.auto.tfvars; see notes/demo-deployment.md for release and teardown.
+# published and pinned in api.auto.tfvars; see infra/DEPLOYMENT.md for release and teardown.
 module "app" {
   count                 = var.api_image == null ? 0 : 1
   source                = "../../modules/app"
