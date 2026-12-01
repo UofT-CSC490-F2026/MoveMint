@@ -4,11 +4,15 @@ import { ApiError } from "@/api/index.js";
 import { AuthFailure } from "@/auth/providers.js";
 import {
   CODE_ONLY_STEPS,
+  FREE_ACCOUNT_STEPS,
   NEW_ACCOUNT_STEPS,
   birthYearProblem,
   currentStep,
   finishProblem,
+  firstUnanswered,
   nextStep,
+  seeDoctorFirst,
+  selfCheckOf,
   signInProblem,
   stepProblem,
 } from "@/lib/joinFlow.js";
@@ -91,5 +95,49 @@ describe("where errors go", () => {
       signIn: true,
     });
     expect(signInProblem(new Error("boom"))).toMatchObject({ field: "form", message: "boom" });
+  });
+});
+
+describe("a free account", () => {
+  const answers = { ...blank, redFlags: "no", fallen: "yes", aid: "no", chairStand: "yes", trainingConsent: "" };
+
+  it("screens first, so a red flag stops before any account is made", () => {
+    expect(FREE_ACCOUNT_STEPS.slice(0, 4)).toEqual(["redFlags", "fallen", "aid", "chairStand"]);
+    expect(FREE_ACCOUNT_STEPS.indexOf("email")).toBeGreaterThan(FREE_ACCOUNT_STEPS.indexOf("trainingConsent"));
+    expect(seeDoctorFirst("redFlags", "yes")).toBe(true);
+    expect(seeDoctorFirst("redFlags", "no")).toBe(false);
+    expect(seeDoctorFirst("fallen", "yes")).toBe(false);
+  });
+
+  it("each question needs a Yes or a No", () => {
+    expect(stepProblem("fallen", { fallen: "" }, looksLikeEmail)).toBe("Choose Yes or No.");
+    expect(stepProblem("fallen", { fallen: "no" }, looksLikeEmail)).toBeNull();
+  });
+
+  it("an unanswered question is where a reload starts over", () => {
+    const values = { ...answers, aid: "" };
+    expect(currentStep({ requested: "name", steps: FREE_ACCOUNT_STEPS, values, accountReady: false })).toBe("aid");
+  });
+
+  it("signed in without an account, the email steps are skipped and it finishes after the last question", () => {
+    expect(nextStep(FREE_ACCOUNT_STEPS, "trainingConsent", true)).toBeNull();
+    expect(firstUnanswered(FREE_ACCOUNT_STEPS, { ...answers, name: "June", born: "1950" })).toBe("trainingConsent");
+    expect(
+      firstUnanswered(FREE_ACCOUNT_STEPS, { ...answers, name: "June", born: "1950", trainingConsent: "no" }),
+    ).toBeNull();
+  });
+
+  it("sends the answers as the server takes them", () => {
+    expect(selfCheckOf(answers)).toEqual({
+      redFlags: false,
+      fallenLastYear: true,
+      usesWalkingAid: false,
+      standsWithoutHands: true,
+    });
+  });
+
+  it("a red flag refused by the server goes to the doctor screen", () => {
+    const error = new ApiError(422, "see_doctor_first", "Please check with your doctor.");
+    expect(finishProblem(error, { fromInvite: false })).toEqual({ doctor: true });
   });
 });

@@ -164,8 +164,8 @@ function WelcomeHelp({ canSignUp }) {
         </Topic>
         {canSignUp && (
           <Topic question="New to MoveMint?" Icon={TicketIcon}>
-            You need the code from your care team. It is on the paper they gave you. If you can’t find it, call your
-            care team and ask for it. Then choose <strong className="text-ink">I have a code</strong>.
+            Choose <strong className="text-ink">Create a free account</strong>. If your care team gave you a code (on
+            paper or in an email), choose <strong className="text-ink">I have a code from my care team</strong> instead.
           </Topic>
         )}
         <Topic question="Want someone to help?" Icon={PeopleIcon}>
@@ -205,8 +205,12 @@ function SignInHelp({ canSignUp }) {
       {canSignUp && (
         <p className="text-lead [text-wrap:pretty]">
           Never used MoveMint?{" "}
+          <Link to="/join?flow=free" className="font-bold text-mint underline">
+            Create a free account
+          </Link>
+          , or{" "}
           <Link to="/join" className="font-bold text-mint underline">
-            Start with the code from your care team
+            start with the code from your care team
           </Link>
           .
         </p>

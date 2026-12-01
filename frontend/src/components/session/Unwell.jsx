@@ -4,6 +4,7 @@ import { speak, stopSpeaking } from "@/lib/speech/speech.js";
 import Call911 from "@/components/ui/Call911.jsx";
 import { SPOKEN_UNWELL } from "@/copy/safety.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
+import { useHasCareTeam } from "@/auth/AuthContext.jsx";
 
 /**
  * The "I feel unwell" path: the exercise has already stopped. Calm, short, and clear about when to
@@ -13,6 +14,7 @@ import PageTitle from "@/components/ui/PageTitle.jsx";
  */
 export default function Unwell({ answer = null }) {
   const headingRef = useRef(null);
+  const hasCareTeam = useHasCareTeam();
   useEffect(() => {
     headingRef.current?.focus();
     speak(SPOKEN_UNWELL, { urgent: true }); // never waits on the network
@@ -38,7 +40,7 @@ export default function Unwell({ answer = null }) {
 
       <p className="text-lead [text-wrap:pretty]">If you just feel a little unwell, rest and try again another day.</p>
       <p aria-live="polite" className="text-lead text-ink-soft [text-wrap:pretty]">
-        <ReportStatus answer={answer} />
+        <ReportStatus answer={answer} hasCareTeam={hasCareTeam} />
       </p>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -58,9 +60,17 @@ const sent = (answer, to) => answer?.alerts?.find((a) => a.to === to && a.status
 const sentTo = (answer, to) => Boolean(sent(answer, to));
 
 /** Plain words for who was told, from each alert's status. Never claims someone was told when they weren't. */
-function ReportStatus({ answer }) {
+function ReportStatus({ answer, hasCareTeam }) {
   if (answer === null) return "Saving that you stopped…";
-  if (answer.failed) return "We could not save this. Please tell your care team that you stopped.";
+  if (answer.failed)
+    return hasCareTeam
+      ? "We could not save this. Please tell your care team that you stopped."
+      : "We could not save this.";
+  // A free account: no care team, so only the emergency contact (shown above, with what happened) can be told.
+  if (!hasCareTeam)
+    return answer.alerts?.some((a) => a.to === "emergency_contact")
+      ? "We saved that you stopped."
+      : "We saved that you stopped. Nobody else was told: if you need someone, call them.";
   const who = answer.careTeam?.clinicianFirstName;
   const clinician = who ? `${who}, your clinician` : "your care team";
   const alert = answer.alerts?.find((a) => a.to === "clinician");

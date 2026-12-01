@@ -4,6 +4,7 @@ import ReadAloudButton from "@/components/session/ReadAloudButton.jsx";
 import { ArrowIcon, ChairIcon, CheckIcon, ClearSpaceIcon, PhoneIcon, ShoeIcon } from "@/components/ui/Icons.jsx";
 import { stopSpeaking } from "@/lib/speech/speech.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
+import { useHasCareTeam } from "@/auth/AuthContext.jsx";
 
 const CHAIR = {
   id: "chair",
@@ -65,6 +66,7 @@ export default function SafetyCheck({
   fallContactBy = null,
 }) {
   const items = itemsFor(exercise);
+  const hasCareTeam = useHasCareTeam();
   const [checked, setChecked] = useState({});
   const [missing, setMissing] = useState([]);
   const inputs = useRef({});
@@ -159,9 +161,11 @@ export default function SafetyCheck({
           </p>
           <p>
             If a possible fall is detected, the exercise stops and asks if you are okay. You can answer by pressing a
-            button or by saying “I’m okay” or “help”, so your browser may ask to use your microphone. If you need help
-            or do not answer within a minute and a half, we will try to notify your care team. MoveMint does not call
-            emergency services.
+            button or by saying “I’m okay” or “help”, so your browser may ask to use your microphone.{" "}
+            {hasCareTeam
+              ? "If you need help or do not answer within a minute and a half, we will try to notify your care team."
+              : "You don’t have a care team, so only your emergency contact can be told, if you choose that below."}{" "}
+            MoveMint does not call emergency services.
           </p>
           {fallContactBy ? (
             <label className="flex min-h-14 cursor-pointer items-center gap-3">
@@ -171,12 +175,14 @@ export default function SafetyCheck({
                 checked={notifyFallContact}
                 onChange={(event) => onNotifyFallContact(event.target.checked)}
               />
-              Also try to {fallContactBy === "text" ? "text" : "email"} my saved emergency contact if I need help or do
-              not answer, for this session.
+              {hasCareTeam ? "Also try" : "Try"} to {fallContactBy === "text" ? "text" : "email"} my saved emergency
+              contact if I need help or do not answer within a minute and a half, for this session.
             </label>
           ) : (
-            <p className="text-ink-soft">
-              To have your emergency contact emailed too, add their email address in Settings after your exercise.
+            <p className={hasCareTeam ? "text-ink-soft" : "font-bold"}>
+              {hasCareTeam
+                ? "To have your emergency contact emailed too, add their email address in Settings after your exercise."
+                : "Nobody will be told if you fall. To have someone emailed, add an emergency contact with an email address in Settings after your exercise."}
             </p>
           )}
         </div>

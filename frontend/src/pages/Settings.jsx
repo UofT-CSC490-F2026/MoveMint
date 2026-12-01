@@ -19,6 +19,7 @@ import { ClinicianSettings } from "@/components/settings/ClinicianSettings.jsx";
 import { TimeZoneSection } from "@/components/settings/TimeZoneSection.jsx";
 import { CareTeamSection } from "@/components/settings/CareTeamSection.jsx";
 import { YourInformation } from "@/components/settings/YourInformation.jsx";
+import { TrainingConsentSection } from "@/components/settings/TrainingConsentSection.jsx";
 
 /**
  * Settings for the signed-in person, in groups with a list of them at the top ("On this page").
@@ -100,7 +101,17 @@ export default function Settings() {
           ),
         },
         { id: "care-team", title: "Your care team", body: <CareTeamSection /> },
-        { id: "privacy", title: "Privacy", body: <YourInformation /> },
+        {
+          id: "privacy",
+          title: "Privacy",
+          body: (
+            <>
+              <YourInformation />
+              {/* Free accounts are asked at sign-up, so they can change it here. Joining with a code doesn't ask. */}
+              {user.tier === "free" && <TrainingConsentSection />}
+            </>
+          ),
+        },
         signOutGroup,
       ]
     : [

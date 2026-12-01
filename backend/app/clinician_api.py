@@ -143,9 +143,10 @@ def note_view(note, author):
     return {"id": note.id, "body": note.body, "createdAt": as_utc(note.created_at), "author": person(author)}
 
 
-def change_view(change, author):
+def change_view(change, author, starter=False):
+    """starter: the free account's starter plan (self_guided.py), not a clinician's; author is null then."""
     return {"id": change.id, "startDate": change.start_date.isoformat(), "items": change.items,
-            "createdAt": as_utc(change.created_at), "author": person(author)}
+            "createdAt": as_utc(change.created_at), "author": person(author), "starter": starter}
 
 
 def recent_notes(db, patient_id, limit):
@@ -159,7 +160,12 @@ def recent_changes(db, patient_id, limit):
     rows = list(db.scalars(select(PlanChange).where(PlanChange.patient_id == patient_id)
                            .order_by(PlanChange.created_at.desc(), PlanChange.id.desc()).limit(limit)))
     names = authors(db, rows)
-    return [change_view(row, names.get(row.author_id)) for row in rows]
+    # A free account's first plan is its starter plan, made with no author (self_guided.py).
+    patient = db.get(Patient, patient_id)
+    first = db.scalar(select(func.min(PlanChange.id)).where(PlanChange.patient_id == patient_id))
+    started_free = patient is not None and patient.self_check is not None
+    return [change_view(row, names.get(row.author_id),
+                        starter=started_free and row.id == first and row.author_id is None) for row in rows]
 
 
 def locked_count(db, patient_id, items):

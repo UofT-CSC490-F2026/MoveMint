@@ -129,7 +129,7 @@ def test_training_consent_can_be_given_and_taken_back(june, db):
     assert list(actions) == [{"trainingConsent": True}, {"trainingConsent": False}]
 
 
-def test_joining_a_clinician_keeps_the_starter_plan_unlocked(june, db, clinician):
+def test_joining_a_clinician_keeps_the_starter_plan_unlocked(june, db, clinician, bearer):
     client, user = june
     db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
                                expires_at=datetime.now(timezone.utc) + timedelta(days=7)))  # codes use the real clock
@@ -142,6 +142,9 @@ def test_joining_a_clinician_keeps_the_starter_plan_unlocked(june, db, clinician
     plan = client.get("/api/today").json()["plan"]
     assert [i["status"] for i in plan] == ["next", "later", "later"]
     assert coaching_references(db, user) is None  # no longer heuristic only
+    lee = TestClient(client.app, headers=bearer("sub-lee"))
+    history = lee.get(f"/api/patients/{user.id}/plan/history").json()
+    assert [(c["author"], c["starter"]) for c in history] == [(None, True)]
 
 
 def test_sign_ups_are_limited_per_address(client, bearer):

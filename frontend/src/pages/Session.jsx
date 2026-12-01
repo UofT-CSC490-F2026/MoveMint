@@ -10,7 +10,7 @@ import {
   saveExerciseResult,
   uploadSession,
 } from "@/api/index.js";
-import { useAuth } from "@/auth/AuthContext.jsx";
+import { useAuth, useHasCareTeam } from "@/auth/AuthContext.jsx";
 import { contactChannel } from "@/lib/contactChannel.js";
 import { queueUpload, shouldRetry } from "@/lib/session/pendingUploads.js";
 import { getExercise, inPosition } from "@/data/exercises.js";
@@ -389,6 +389,8 @@ export default function Session() {
 
 function FallReport({ answer, notifyContact, onRetry }) {
   const heading = useRef(null);
+  const hasCareTeam = useHasCareTeam();
+  const contactTold = answer?.alerts?.some((a) => a.to === "emergency_contact");
   useEffect(() => {
     heading.current?.focus();
     speak(SPOKEN_FALL_STOPPED, { urgent: true });
@@ -407,7 +409,7 @@ function FallReport({ answer, notifyContact, onRetry }) {
           ? "Saving the possible fall report…"
           : answer.failed
             ? "We could not save the report. Please contact someone you trust."
-            : "The possible fall report is saved for your care team."}
+            : `The possible fall report is saved${hasCareTeam ? " for your care team" : ""}.`}
       </p>
       {answer?.alerts?.map((alert) => (
         <p key={alert.to} className="text-lead">
@@ -420,7 +422,10 @@ function FallReport({ answer, notifyContact, onRetry }) {
             : "not sent yet. Please contact someone you trust directly."}
         </p>
       ))}
-      {answer && !answer.failed && notifyContact && !answer.alerts?.some((a) => a.to === "emergency_contact") && (
+      {answer && !answer.failed && !hasCareTeam && !notifyContact && (
+        <p className="text-lead font-bold">Nobody was told. Please call someone you trust directly.</p>
+      )}
+      {answer && !answer.failed && notifyContact && !contactTold && (
         <p className="text-lead">
           No message was sent to your emergency contact. Please call someone you trust directly.
         </p>

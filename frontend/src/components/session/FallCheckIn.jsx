@@ -6,6 +6,7 @@ import { listenForAnswer } from "@/lib/speech/voiceAnswer.js";
 import { fallDebugEnabled } from "@/components/session/FallDebug.jsx";
 import { NO_EMERGENCY_SERVICES, URGENT_HELP } from "@/copy/safety.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
+import { useHasCareTeam } from "@/auth/AuthContext.jsx";
 
 // Long enough for someone across the room or on the floor to answer; the question is repeated.
 export const FALL_CHECK_IN_MS = 90000;
@@ -17,18 +18,24 @@ export const FALL_HOLD_OFF_MS = 8000;
 // Short: nothing said while the app is talking is heard (it would hear itself), so the first chance to
 // answer comes when the question ends. The rest is on screen and in the reprompts.
 const FIRST_PROMPT = "You may have fallen. Are you okay? Say I'm okay, or say help.";
+/**
+ * What happens if they don't answer: "we will try to tell your care team and email your emergency contact",
+ * or null when nobody will be told (a free account that didn't ask for their contact to be told).
+ */
+export function whoWeTell(hasCareTeam, notifyContact, contactBy) {
+  const contact = notifyContact ? `${contactBy === "text" ? "text" : "email"} your emergency contact` : null;
+  if (hasCareTeam) return `we will try to tell your care team${contact ? ` and ${contact}` : ""}`;
+  return contact ? `we will try to ${contact}` : null;
+}
+const ifNoAnswer = (tell) => (tell ? `If you do not answer, ${tell}.` : "If you do not answer, no one will be told.");
 // The last one says what happens next; the others only the question.
-const alsoContact = (notifyContact, contactBy) =>
-  notifyContact ? ` and ${contactBy === "text" ? "text" : "email"} your emergency contact` : "";
-const reprompt = (seconds, notifyContact, contactBy) =>
-  `Are you okay? Say I'm okay, or say help.` +
-  (seconds > 35
-    ? ""
-    : ` If you do not answer, we will try to tell your care team${alsoContact(notifyContact, contactBy)}.`);
+const reprompt = (seconds, tell) =>
+  `Are you okay? Say I'm okay, or say help.` + (seconds > 35 ? "" : ` ${ifNoAnswer(tell)}`);
 
 // Absolute deadline: delayed timer callbacks must not extend the response window.
 // Spoken even with sound turned off (force): this is a safety question, not coaching.
 export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy = "email" }) {
+  const tell = whoWeTell(useHasCareTeam(), notifyContact, contactBy);
   const heading = useRef(null);
   const deadline = useRef(Date.now() + FALL_CHECK_IN_MS);
   const handled = useRef(false);
@@ -78,7 +85,7 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
       if (Date.now() >= deadline.current) return respondRef.current("unanswered");
       if (Date.now() >= nextPrompt && left > 5) {
         nextPrompt += FALL_REPROMPT_MS;
-        say(reprompt(left, notifyContact, contactBy));
+        say(reprompt(left, tell));
       }
     }, 250);
     return () => {
@@ -88,12 +95,11 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
       stopSpeaking();
     };
     // Runs once on purpose: restarting would reset the deadline. The callbacks stay current through
-    // respondRef; notifyContact and contactBy don't change during a check-in.
+    // respondRef; who is told (tell) doesn't change during a check-in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const total = FALL_CHECK_IN_MS / 1000;
-  const careTeam = `we will try to tell your care team${alsoContact(notifyContact, contactBy)}`;
 
   return (
     <section
@@ -141,7 +147,7 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
               style={{ width: `${(seconds / total) * 100}%` }}
             />
           </div>
-          <p className="text-body [text-wrap:pretty]">If you do not answer, {careTeam}.</p>
+          <p className="text-body [text-wrap:pretty]">{ifNoAnswer(tell)}</p>
         </div>
       </div>
 

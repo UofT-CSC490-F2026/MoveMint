@@ -1,5 +1,6 @@
 // Today's exercises as a route of stops, with how many are done.
 import { useState } from "react";
+import { useHasCareTeam } from "@/auth/AuthContext.jsx";
 import { useLocation } from "react-router-dom";
 import { getExercise } from "@/data/exercises.js";
 import { describePrescription } from "@/lib/prescription.js";
@@ -40,6 +41,7 @@ export function Count({ done, total, size }) {
 
 export function Plan({ plan, done, open, name }) {
   const justCompleted = useJustCompleted();
+  const hasCareTeam = useHasCareTeam();
   if (plan.length === 0) {
     return (
       <section aria-labelledby="rest-heading" className="max-w-2xl">
@@ -82,7 +84,9 @@ export function Plan({ plan, done, open, name }) {
               Well done{name ? `, ${name}` : ""}. You finished{" "}
               {locked.length ? "everything you can do today" : "every exercise today"}.
             </p>
-            <p className="mt-3 text-lead text-ink-soft">Your clinician will see today’s session.</p>
+            <p className="mt-3 text-lead text-ink-soft">
+              {hasCareTeam ? "Your clinician will see today’s session." : "It’s saved in your progress."}
+            </p>
             <Button to="/progress" variant="secondary" className="mt-6">
               See my progress
             </Button>

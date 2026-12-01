@@ -252,9 +252,15 @@ function OtherWaysIn({ canSignUp }) {
       question: "New to MoveMint?",
       Icon: TicketIcon,
       action: (
-        <Link to="/join" className={link}>
-          Start with the code from your care team
-        </Link>
+        <>
+          <Link to="/join?flow=free" className={link}>
+            Create a free account
+          </Link>{" "}
+          or{" "}
+          <Link to="/join" className={link}>
+            start with the code from your care team
+          </Link>
+        </>
       ),
     },
     {

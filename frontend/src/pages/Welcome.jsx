@@ -10,8 +10,8 @@ import PageTitle from "@/components/ui/PageTitle.jsx";
 const STEPS = [
   {
     Icon: TicketIcon,
-    title: "Get your code",
-    text: "Your care team gives you a code to join.",
+    title: "Make your account",
+    text: "Start free, or join with the code from your care team.",
   },
   {
     Icon: CameraIcon,
@@ -20,12 +20,12 @@ const STEPS = [
   },
   {
     Icon: ProgressIcon,
-    title: "Share your progress",
-    text: "Your care team sees how you’re doing.",
+    title: "See your progress",
+    text: "Watch it build day by day. With a care team, they see it too.",
   },
 ];
 
-/** First screen when signed out: sign in, or start with the code from the care team. */
+/** First screen when signed out: sign in, make a free account, or start with the code from the care team. */
 export default function Welcome() {
   const { notice, canSignUp, providerKind } = useAuth();
   return (
@@ -36,7 +36,7 @@ export default function Welcome() {
             Welcome to MoveMint
           </PageTitle>
           <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
-            Short daily exercises from your care team, to help you stay steady and strong.
+            Short daily exercises to help you stay steady and strong, on your own or with your care team.
           </p>
         </header>
 
@@ -55,11 +55,17 @@ export default function Welcome() {
             <div className="flex flex-col gap-4 rounded-control border-4 border-ink/20 p-6">
               <h2 className="text-title font-bold">New to MoveMint?</h2>
               <p className="text-lead text-ink-soft [text-wrap:pretty]">
-                You need the code from your care team. A family member can help you get set up.
+                It’s free. A few questions first, so your exercises suit you. A family member can help you get set up.
               </p>
-              <Button to="/join" variant="secondary" className="mt-auto self-start">
-                I have a code
-              </Button>
+              <div className="mt-auto flex flex-col gap-3">
+                <Button to="/join?flow=free" className="justify-between!">
+                  <span>Create a free account</span>
+                  <ArrowIcon className="size-8 shrink-0" />
+                </Button>
+                <Button to="/join" variant="secondary">
+                  I have a code from my care team
+                </Button>
+              </div>
             </div>
           )}
         </div>
@@ -118,8 +124,9 @@ function DemoHint() {
     <aside aria-label="Demo accounts" className="rounded-control border-4 border-dashed border-ink-soft p-5 text-body">
       <p className="font-bold">Demo mode (no backend)</p>
       <p className="mt-1 text-ink-soft [text-wrap:pretty]">
-        Sign in as {MOCK_HINT.email} (or lee@example.com, a clinician), or join with code {MOCK_HINT.code}. Any 6 digits
-        work as the email code. Codes USED2026 and OLD20260 show the error messages.
+        Sign in as {MOCK_HINT.email} (or {MOCK_HINT.freeEmail}, a free account, or lee@example.com, a clinician), or
+        join with code {MOCK_HINT.code}. Any 6 digits work as the email code. Codes USED2026 and OLD20260 show the error
+        messages.
       </p>
     </aside>
   );

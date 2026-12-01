@@ -55,29 +55,39 @@ Steps 1–8 are done (`backend/tests/test_free_tier.py`); step 9 comes after Pha
    `infra/modules/app/cognito_allowlist/handler.py` and update `test_cognito_allowlist.py`, **when Phase 3
    ships**, not before, so strangers can't sign up into a half-built flow.
 
-## Phase 3: Sign-up and settings (patient frontend)
+## Phase 3: Sign-up and settings (patient frontend) — done
 
-1. **Welcome.jsx:** "Create a free account" is the main button, with "I have a code from my care team" next
-   to it. Reword "Get your code" in HowItWorks.
-2. **lib/joinFlow.js:**
-   `FREE_ACCOUNT_STEPS = ["name", "born", "email", "verify", "redFlags", "fallen", "aid", "chairStand", "trainingConsent"]`.
-   `redFlags` comes **first** among the self-check steps: someone with chest pain or dizziness must be
-   screened out before the chair-stand question asks them to try a physical test. `Join.jsx` picks it
-   from `?flow=free`; `finish()` calls the new endpoint.
-3. **Self-check screens** in `components/join/steps.jsx`: one yes/no per screen with big buttons. A red-flag
-   answer goes to a "check with your doctor first" screen.
-4. **Training consent screen:** plain-language opt-in, default off, changeable in Settings.
-5. **AuthContext.jsx:** a free user counts as `signedIn`, and `user.tier` is available to every screen.
-6. **CareTeamSection.jsx:** in place of "no care team yet", an "Add my clinician" button. It runs the
-   code-only flow, then asks "Share my exercise history" or "Start fresh from today".
-7. **Wording that assumes a care team:** free-tier versions in `copy/safety.js`, `Unwell.jsx`,
-   `Summary.jsx`, `Today.jsx`, `Progress.jsx`, the `FallReport` in `Session.jsx` ("saved for your care
-   team"), the fall paragraph in `SafetyCheck.jsx` ("try to notify your care team"), `CameraSetup.jsx`
-   ("joint positions are sent to your care team") and `NotIntroduced`. Nothing may say "your care team will
-   be told" when nobody will be. `copy/safety.js` changes go through the team, as its header says.
-8. **Mocks:** a free account in `mocks/accounts.js`.
-9. **Tests:** `joinFlow.test.js`, `auth.test.jsx`, `routes.test.jsx`, `safetyCopy.test.jsx`,
-   `settings.test.jsx`.
+Tests: `test/freeAccount.test.jsx` (the whole flow in mock mode), `test/joinFlow.test.js`, and the free
+screens in `test/a11y.test.jsx`.
+
+1. **Welcome:** "Create a free account" (`/join?flow=free`) is the main action for new people, with "I have a
+   code from my care team" under it. How it works, Help and Sign in offer both.
+2. **Join flow** (`lib/joinFlow.js`, `pages/Join.jsx`): changed to **screen first**:
+   `FREE_ACCOUNT_STEPS = ["redFlags", "fallen", "aid", "chairStand", "name", "born", "trainingConsent", "email", "verify"]`,
+   so someone who should see their doctor stops before any account is made. The chair question is answered
+   from experience ("Don't try it now"), never as a test done alone. The flow stays in the address
+   (`?flow=free`); "I don't have a code" on the code screen switches to it, and someone signed in without an
+   account yet (`needsCode`) skips the email steps.
+3. **Self-check screens** (`components/join/steps.jsx`): one Yes/No per screen, big buttons with
+   `aria-pressed`. A red flag goes to `SeeDoctorFirst.jsx`: talk to your doctor, with "I have a code from
+   my care team", "Change my answer" and Help.
+4. **Training consent:** asked at sign-up (default No); free accounts change it in Settings > Privacy
+   (`TrainingConsentSection.jsx`). Joining with a code doesn't ask.
+5. **AuthContext:** `user.tier` and `user.trainingConsent`; `useHasCareTeam()` (false only for a free
+   account, true outside the provider) words every screen; `finishFreeSignUp`, `updateUser`.
+6. **Care team section:** with nobody, "Nobody else sees your exercises or progress" and **Add my
+   clinician** (`/settings/add-clinician`, `JoinCareTeam` with a typed code). Until step 9 its wording says
+   the clinician will see what they've done so far, which is true today; "Share my history" / "Start fresh"
+   comes with step 9, so the screen never offers a choice the server doesn't keep.
+7. **Wording:** free versions in the fall paragraph and checkbox of `SafetyCheck`, `FallCheckIn` (spoken
+   and on screen: "If you do not answer, no one will be told" when nobody would be), `FallReport`, `Unwell`,
+   `CameraSetup`, `Summary`, Today's "all done", `PlanChanged` ("MoveMint chose your exercises from your
+   answers"), `YourInformation` and `DeleteAccount`. `copy/safety.js` needed no change. Locked exercises and
+   paused programmes can't happen to a free account, so their wording stays.
+8. **Clinicians:** a free account's first plan shows in the plan history as "Starter plan from their sign-up
+   answers" (`starter` in the plan history), not "A former clinician".
+9. **Mocks:** June (`june@example.com`) is a free account; a mock free sign-up gets the starter plan; mock
+   unwell and fall answers tell no clinician for a free account.
 
 ## Phase 4: Ads during rests (to confirm with the team first)
 
@@ -112,6 +122,6 @@ Still to do in Phase 5:
 
 1. Phase 5 (done) and **request SES production access** (Phase 2.1).
 2. Phase 1 steps 1–8 and Phase 2.2 (done).
-3. Phase 3, then Phase 2.3 (open the Cognito allowlist).
+3. Phase 3 (done), then Phase 2.3 (open the Cognito allowlist).
 4. Phase 1 step 9 (joining a clinician).
 5. Phase 4 (ads) last, if the team agrees.

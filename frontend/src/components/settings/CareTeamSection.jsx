@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { getMyCareTeam } from "@/api/index.js";
+import Button from "@/components/ui/Button.jsx";
 
-/** Patients: who looks after them, by first name. Being open about who can see their information. */
+/**
+ * Patients: who looks after them, by first name. Being open about who can see their information. With nobody
+ * (a free account), how to add the clinician who gives them a code.
+ */
 export function CareTeamSection() {
   const [team, setTeam] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -21,7 +25,19 @@ export function CareTeamSection() {
         Loading…
       </p>
     );
-  if (team.length === 0) return <p className="text-lead">You don’t have a care team yet.</p>;
+  if (team.length === 0)
+    return (
+      <div className="flex flex-col gap-4 text-lead [text-wrap:pretty]">
+        <p>You don’t have a care team. Nobody else sees your exercises or progress.</p>
+        <p className="text-ink-soft">
+          If a clinician or physiotherapist gives you a code for MoveMint, add them here. They can then see how you’re
+          doing and change your exercises.
+        </p>
+        <Button to="/settings/add-clinician" variant="secondary" className="self-start">
+          Add my clinician
+        </Button>
+      </div>
+    );
   const main = team.find((m) => m.isMain);
   const names = team.map((m) => m.firstName);
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;

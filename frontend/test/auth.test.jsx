@@ -86,7 +86,7 @@ describe("mock mode", () => {
   it("new patient joins in 5 steps, with no password, and lands on Today", async () => {
     const user = userEvent.setup();
     await start();
-    await user.click(await screen.findByRole("link", { name: "I have a code" }));
+    await user.click(await screen.findByRole("link", { name: "I have a code from my care team" }));
     expect(await heading("Enter your code")).toHaveFocus();
     expect(screen.getByText(/Step 1 of 5/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Code from your care team"), "abc");
