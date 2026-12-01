@@ -10,6 +10,8 @@ import {
   effectiveContrast,
   readDisplay,
   saveDisplay,
+  showOutline,
+  showSkeleton,
 } from "@/lib/display.js";
 import { canSpeak, isSoundOn, setSoundOn } from "@/lib/speech/speech.js";
 
@@ -19,6 +21,23 @@ const CAPTION_LABELS = {
   show: { label: "Show", detail: "What MoveMint says is also written on the screen" },
   hide: { label: "Hide", detail: "Only the camera, your count and how to stop" },
 };
+// The camera view's drawings, each shown or hidden on its own.
+const DRAWINGS = [
+  {
+    name: "skeleton",
+    title: "Skeleton",
+    show: "Lines over your arms, legs and body, so you see what the camera sees",
+    hide: "Only your camera picture",
+    isShown: showSkeleton,
+  },
+  {
+    name: "outline",
+    title: "Body outline",
+    show: "A shape to stand inside while you find your spot",
+    hide: "No shape. The words still tell you where to stand",
+    isShown: showOutline,
+  },
+];
 const SOUND_LABELS = {
   on: { label: "Sound on", detail: "MoveMint speaks to you" },
   off: { label: "Sound off", detail: "No talking. Words stay on the screen" },
@@ -137,6 +156,29 @@ export default function DisplaySettings({ camera = false }) {
             ))}
           </div>
           {!soundOn && <p className="mt-2 text-body text-ink-soft">Words on screen stay on while sound is off.</p>}
+          {DRAWINGS.map(({ name, title, show, hide, isShown }) => (
+            <div key={name}>
+              <p id={`${name}-label`} className="mt-4 text-body font-bold">
+                {title}
+              </p>
+              <div role="radiogroup" aria-labelledby={`${name}-label`} className="mt-2 grid gap-3 @xl:grid-cols-2">
+                {[
+                  ["show", "Show", show],
+                  ["hide", "Hide", hide],
+                ].map(([value, label, detail]) => (
+                  <Choice
+                    key={value}
+                    name={name}
+                    checked={isShown(settings) === (value === "show")}
+                    onChange={() => choose({ [name]: value === "show" }, `${title}: ${label}.`)}
+                  >
+                    <span className="block text-lead font-bold">{label}</span>
+                    <span className="block text-body text-ink-soft">{detail}</span>
+                  </Choice>
+                ))}
+              </div>
+            </div>
+          ))}
           {canSpeak() && (
             <>
               <p id="sound-label" className="mt-4 text-body font-bold">

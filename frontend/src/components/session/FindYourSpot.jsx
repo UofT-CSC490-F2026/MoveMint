@@ -6,6 +6,7 @@ import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodSti
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
 import { onScreen } from "@/lib/onScreen.js";
 import { KEYS, getItem, setItem } from "@/lib/storage.js";
+import { readDisplay, showOutline } from "@/lib/display.js";
 import { BackButton } from "@/components/session/BackButton.jsx";
 
 const SEEN_HOLD_MS = 1500;
@@ -22,10 +23,13 @@ const START_IN_S = 3;
 // after "I can see you", count 3, 2, 1 on screen, then move on to the count-in
 const LIGHT_CHECK_MS = 1000;
 
-const INITIAL = { ok: false, code: "start", message: "Step back and stand in the outline" };
+const INITIAL = { ok: false, code: "start" };
+// With the outline hidden (Settings), there's no shape to stand in.
+const startMessage = () =>
+  showOutline(readDisplay()) ? "Step back and stand in the outline" : "Step back so I can see all of you";
 
 export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, leaveLabel }) {
-  const [status, setStatus] = useState(INITIAL);
+  const [status, setStatus] = useState(() => ({ ...INITIAL, message: startMessage() }));
   const [confirmed, setConfirmed] = useState(false);
   // While Help is open nothing moves on: no "I can see you", no spoken instructions, no count-in.
   const [helpOpen, setHelpOpen] = useState(false);

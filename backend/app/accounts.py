@@ -76,7 +76,7 @@ def new_code():
 
 def display_view(user):
     return {"textSize": user.display_text_size, "contrast": user.display_contrast,
-            "captions": user.display_captions}
+            "captions": user.display_captions, "skeleton": user.display_skeleton, "outline": user.display_outline}
 
 
 def me_view(user):
@@ -116,6 +116,8 @@ class DisplayIn(BaseModel):
     textSize: Literal["standard", "large", "largest"] | None = None
     contrast: Literal["standard", "high"] | None = None
     captions: bool | None = None
+    skeleton: bool | None = None  # the camera view's lines over the joints; null = not chosen: shown
+    outline: bool | None = None  # the camera view's body outline, where to stand; null = not chosen: shown
     # Older apps still send the camera layout they had (side, big or mirror). Accepted and ignored for one
     # release: there is one camera view now.
     cameraLayout: Literal["side", "big", "mirror"] | None = None
@@ -281,9 +283,13 @@ def set_display(body: DisplayIn, user=Depends(get_current_user), db=Depends(get_
         user.display_contrast = body.contrast
     if "captions" in sent:
         user.display_captions = body.captions
+    if "skeleton" in sent:
+        user.display_skeleton = body.skeleton
+    if "outline" in sent:
+        user.display_outline = body.outline
     record(db, user, "display.changed", user.id if user.role == "patient" else None,
            textSize=user.display_text_size, contrast=user.display_contrast,
-           captions=user.display_captions)
+           captions=user.display_captions, skeleton=user.display_skeleton, outline=user.display_outline)
     db.commit()
     return display_view(user)
 

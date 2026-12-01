@@ -40,7 +40,7 @@ def test_signs_up_without_a_code_with_no_care_team(client, bearer, db):
     assert response.status_code == 201, response.text
     assert response.json() | {"id": None} == {
         "id": None, "role": "patient", "first_name": "June", "tier": "free", "trainingConsent": False,
-        "display": {"textSize": None, "contrast": None, "captions": None}}
+        "display": {"textSize": None, "contrast": None, "captions": None, "skeleton": None, "outline": None}}
     user = db.scalar(select(models.User).where(models.User.cognito_sub == "sub-free"))
     patient = db.get(models.Patient, user.id)
     assert (patient.tier, patient.clinician_id, patient.timezone) == ("free", None, "America/Toronto")

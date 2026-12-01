@@ -104,6 +104,9 @@ class User(Base):
     # Whether the camera exercise shows its spoken coaching as words on screen. NULL = not chosen: shown.
     # (The frontend shows them anyway while sound is off, and always shows safety words and the count.)
     display_captions: Mapped[bool | None] = mapped_column(Boolean)
+    # The camera view's skeleton (lines over the joints) and body outline (where to stand). NULL = not chosen: shown.
+    display_skeleton: Mapped[bool | None] = mapped_column(Boolean)
+    display_outline: Mapped[bool | None] = mapped_column(Boolean)
     # Clinicians: the zone their alert emails tell the time in (patients' zone is patients.timezone).
     # NULL = not chosen: Toronto.
     timezone: Mapped[str | None] = mapped_column(String(64))

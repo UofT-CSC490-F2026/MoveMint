@@ -194,6 +194,8 @@ describe("text size and colours", () => {
       textSize: "largest",
       contrast: "standard",
       captions: null,
+      skeleton: null,
+      outline: null,
     });
     await user.click(screen.getByRole("radio", { name: /^Standard$/ }));
     expect(document.documentElement.dataset.textSize).toBeUndefined();

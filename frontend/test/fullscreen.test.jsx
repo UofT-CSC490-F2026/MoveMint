@@ -1,7 +1,7 @@
 // The full-screen camera screens and what goes with them: words on screen in Settings (never hidden
 // while sound is off), correcting a miscount on the summary, "I'm ready" by raising a hand after a rest,
 // and the one-time tip that the exercise screen can be changed in Settings.
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -56,12 +56,21 @@ describe("words on screen", () => {
         </AuthProvider>
       </MemoryRouter>,
     );
-    expect(await screen.findByRole("radio", { name: /^Show/ })).toBeChecked();
-    await user.click(screen.getByRole("radio", { name: /^Hide/ }));
+    expect(await screen.findByRole("radiogroup", { name: "Words on screen" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Words on screen" })).getByRole("radio", { name: /^Show/ }),
+    ).toBeChecked();
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "Words on screen" })).getByRole("radio", { name: /^Hide/ }),
+    );
     expect(JSON.parse(localStorage.getItem("movemint.display")).captions).toBe(false);
     await user.click(screen.getByRole("radio", { name: /^Sound off/ }));
-    expect(screen.getByRole("radio", { name: /^Hide/ })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: /^Show/ })).toBeChecked(); // shown again while the sound is off
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Words on screen" })).getByRole("radio", { name: /^Hide/ }),
+    ).toBeDisabled();
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Words on screen" })).getByRole("radio", { name: /^Show/ }),
+    ).toBeChecked(); // shown again while the sound is off
     expect(screen.getByText("Words on screen stay on while sound is off.")).toBeInTheDocument();
   });
 });

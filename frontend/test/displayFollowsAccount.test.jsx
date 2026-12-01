@@ -1,5 +1,5 @@
 // Text size and colours are saved to the account and apply at every sign-in.
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "./renderApp.jsx";
@@ -42,12 +42,22 @@ describe("display settings follow the account", () => {
     await h1("Settings");
     expect(document.documentElement.dataset.textSize).toBe("largest");
     expect(document.documentElement.dataset.contrast).toBe("high");
-    expect(screen.getByRole("radio", { name: /^Hide/ })).toBeChecked(); // words on screen follow them too
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Words on screen" })).getByRole("radio", { name: /^Hide/ }),
+    ).toBeChecked(); // words on screen follow them too
     expect(screen.getByText(/saved to your account, so they follow you/)).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: /^Large$/ }));
-    expect(puts.at(-1)).toEqual({ textSize: "large", contrast: "high", captions: false });
-    await user.click(screen.getByRole("radio", { name: /^Show/ }));
-    expect(puts.at(-1)).toEqual({ textSize: "large", contrast: "high", captions: true });
+    expect(puts.at(-1)).toEqual({
+      textSize: "large",
+      contrast: "high",
+      captions: false,
+      skeleton: null,
+      outline: null,
+    });
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "Words on screen" })).getByRole("radio", { name: /^Show/ }),
+    );
+    expect(puts.at(-1)).toEqual({ textSize: "large", contrast: "high", captions: true, skeleton: null, outline: null });
     expect(screen.getByText("Words on screen: Show.")).toBeInTheDocument();
     delete document.documentElement.dataset.textSize;
     delete document.documentElement.dataset.contrast;

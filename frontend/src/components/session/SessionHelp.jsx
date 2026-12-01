@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { readDisplay, showOutline } from "@/lib/display.js";
 import { useOptionalAuth } from "@/auth/AuthContext.jsx";
 import Button from "@/components/ui/Button.jsx";
 import Dialog from "@/components/ui/Dialog.jsx";
@@ -92,7 +93,9 @@ function helpFor(step, kind) {
   const cameraTips = [
     "Put the laptop on a table.",
     "Stand 2 to 3 big steps back, about 2 metres.",
-    "Your whole body, from your head to your feet, should be inside the outline.",
+    showOutline(readDisplay())
+      ? "Your whole body, from your head to your feet, should be inside the outline."
+      : "Your whole body, from your head to your feet, should be on the screen.",
     "Turn on a light. Try not to have a bright window behind you.",
   ];
   const privacy = "The video stays on this computer. It is never saved or sent.";
