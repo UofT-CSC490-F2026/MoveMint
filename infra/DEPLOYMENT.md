@@ -229,10 +229,11 @@ One-time setup (an admin):
    Members then press "Merge when ready" instead of "Merge". Change it in Settings > Rules > Rulesets.
 2. For the plan: apply prod once (`ci.tf` adds the GitHub OIDC provider and a read-only role), then Settings >
    Environments > New `prod-plan` with required reviewers and deployment branches limited to `main` (the role can read
-   the state's secrets, so no branch's own workflow code may run with it); repository variable `AWS_PLAN_ROLE_ARN` =
-   `terraform -chdir=infra/envs/prod output -raw ci_plan_role_arn`; environment secret `APP_SES_EMAILS` = the
-   `app_ses_emails` list as JSON (`["<sender>", ...]`). The repository is public, so Actions logs are too: the plan
-   prints only addresses and actions, with every email address replaced by `<email>`.
+   the state's secrets, so no branch's own workflow code may run with it); environment secret `AWS_PLAN_ROLE_ARN` =
+   `terraform -chdir=infra/envs/prod output -raw ci_plan_role_arn` (a secret, so logs mask the account ID);
+   environment secret `APP_SES_EMAILS` = the `app_ses_emails` list as JSON (`["<sender>", ...]`). The repository is
+   public, so Actions logs are too: the plan prints only addresses and actions, with every email address replaced by
+   `<email>`.
 
 Things that bit the first release:
 
