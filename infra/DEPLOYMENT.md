@@ -197,6 +197,10 @@ verified inbox can hold many accounts.
 
 ### Who is in the app
 
+Only the SES list can sign up (`name+tag@x` counts as `x`): a pre sign-up Lambda (`modules/app/cognito_allowlist`)
+refuses any other address before Cognito makes a login or sends a code. To let someone in, add their inbox to
+`app_ses_emails`, apply, and have them click the SES verification email.
+
 `python -m infra.scripts.demo_users list`: every clinic and user, with their sign-in email, role, clinic and how much
 data they hold (counts only).
 
