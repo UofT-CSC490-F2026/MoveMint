@@ -1,0 +1,22 @@
+\section{Technical Approach, Solution, and Designs}
+\label{sec:technical-approach}
+
+% TODO: system overview figure (browser pose estimation -> rep segmentation -> measurements -> form model + rules -> feedback -> clinician summary).
+
+\subsection{System Overview}
+% TODO: patient app, clinician interface, backend, what runs on device vs in the cloud.
+
+\subsection{Pose Estimation and Repetition Segmentation}
+% TODO: MediaPipe landmarks, tracking quality, rep state machine per exercise.
+
+\subsection{Person-Relative Measurements and Reference Repetitions}
+% TODO: 3 reference reps per person, features as rep minus reference median.
+
+\subsection{Form Assessment: Model and Rule Checks}
+% TODO: 5-feature logistic model (sit-to-stand), per-exercise models (shoulder abduction), synthetic faults, pace/depth/arm/stance rules.
+
+\subsection{Feedback Generation}
+% TODO: LLM vs heuristic feedback modes, one cue per rep, latency handling.
+
+\subsection{Data Pipeline and Cloud Infrastructure}
+% TODO: adapters (UI-PRMD, KINECAL, REHAB24, YouTube, app sessions) -> silver -> gold; AWS workflows, Terraform, model registry and promotion gate.
