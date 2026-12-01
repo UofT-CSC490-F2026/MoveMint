@@ -127,7 +127,7 @@ flowchart TB
 
 | Stage | Code |
 |---|---|
-| ① Collect | `data_pipeline/youtube.py`, `data/sample-raw-data/manifests/youtube.json` |
+| ① Collect | `data_pipeline/youtube.py`, `data_pipeline/manifests/youtube.json` |
 | ② Convert | `data_pipeline/clinical.py`, `data_pipeline/youtube_pose.py`, `data_pipeline/adapters/`, checks in `data_pipeline/shared/validation.py` |
 | ③ Silver | `data/sample-clean-data/<dataset>/`; spec `data-schema.dbml` |
 | ④ Gold | `data_pipeline/gold.py`, `data_pipeline/shared/features.py`, `splits.py`; spec `gold_schema.dbml`; training reference in `a2-final:a2/models/reference.py` |

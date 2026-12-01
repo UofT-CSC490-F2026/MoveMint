@@ -53,7 +53,7 @@ manifest, using the downloader in [the pipeline guide](../data_pipeline/README.m
 Then prepare the complete input set:
 
 ```sh
-python -m infra.scripts.workflow prepare youtube --run-id youtube-example-001 --manifest data/sample-raw-data/manifests/youtube.json --source-dir data/sample-raw-data/youtube --request-file infra/.requests/youtube.json
+python -m infra.scripts.workflow prepare youtube --run-id youtube-example-001 --manifest data_pipeline/manifests/youtube.json --source-dir data/sample-raw-data/youtube --request-file infra/.requests/youtube.json
 python -m infra.scripts.workflow start --request-file infra/.requests/youtube.json --wait
 ```
 
@@ -107,7 +107,7 @@ a laptop with the existing downloader, then seeded; videos already uploaded by a
 are copied inside S3 instead, with nothing passing through the laptop:
 
 ```powershell
-python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json
+python -m data_pipeline.youtube --manifest data_pipeline/manifests/youtube.json
 python -m infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v2
 python -m infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v1 --from-run youtube-20261024-infra
 ```

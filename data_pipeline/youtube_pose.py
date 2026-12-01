@@ -20,7 +20,7 @@ from .youtube import DEFAULT_OUTPUT as RAW_DIRECTORY, load_manifest, source_file
 
 
 LOGGER = logging.getLogger("movemint.youtube_pose")
-DEFAULT_MANIFEST = PROJECT_ROOT / "data/sample-raw-data/manifests/youtube.json"
+DEFAULT_MANIFEST = PROJECT_ROOT / "data_pipeline/manifests/youtube.json"
 DEFAULT_MODEL = PROJECT_ROOT / "data/models/pose_landmarker_full.task"
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
 
