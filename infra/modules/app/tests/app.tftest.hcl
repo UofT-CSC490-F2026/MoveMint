@@ -209,8 +209,7 @@ run "web_app_sends_a_strict_csp_and_limits_the_camera" {
     error_message = "No inline scripts or styles, and no wildcard sources."
   }
   assert {
-    condition = one([for item in aws_cloudfront_response_headers_policy.app.custom_headers_config[0].items : item.value
-    if item.header == "Content-Security-Policy"]) == "connect-src 'self' https://cognito-idp.us-east-2.amazonaws.com"
+    condition     = aws_cloudfront_response_headers_policy.app.security_headers_config[0].content_security_policy[0].content_security_policy == "connect-src 'self' https://cognito-idp.us-east-2.amazonaws.com"
     error_message = "connect-src must be enforced, so sessions can't send data (such as MediaPipe's usage logs) to other sites."
   }
   assert {
