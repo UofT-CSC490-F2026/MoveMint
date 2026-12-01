@@ -406,7 +406,7 @@ Additions from a second review, 2026-11-30:
   first. Moving inference into a Web Worker is the standard fix; probably a separate piece of work.
 - **9.5 End-to-end tests: not planned** (decision, 2026-11-30). The refactor relies on the jsdom tests,
   lint, type checks and the coverage floor instead.
-- [ ] **9.6 Add Prettier with ESLint (1.1).** 1.1 notes Prettier is missing but only adds ESLint. Do the
+- [x] **9.6 Add Prettier with ESLint (1.1).** 1.1 notes Prettier is missing but only adds ESLint. Do the
   formatting pass as one commit and list it in `.git-blame-ignore-revs`.
 - [ ] **9.7 Error boundary reports the error (2.6).** A crash on a patient's device is otherwise invisible
   to us. Send it to the backend, or at least log it in a structured way.

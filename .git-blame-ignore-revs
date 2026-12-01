@@ -1,0 +1,6 @@
+# Commits that only reformat code, skipped by `git blame` so it shows who last changed each line's meaning.
+# GitHub's blame view reads this file by itself. Locally, once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the frontend with Prettier
+4ae1824813dbf9a1f65354ba3d6dca1f99e16780
