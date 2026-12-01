@@ -11,6 +11,8 @@ import SignOutConfirm from "@/components/settings/SignOutConfirm.jsx";
 import ReminderSettings from "@/components/settings/ReminderSettings.jsx";
 import { Notice } from "@/components/ui/TextField.jsx";
 import { CONTACT_SAVED } from "@/pages/EmergencyContact.jsx";
+import { BACK_TO_TODAY } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 // Canada's zones, by the city people know. Anything else (from the browser) is named by its city.
 const ZONES = [
@@ -100,9 +102,9 @@ export default function Settings() {
 
   return (
     <section className="flex flex-col gap-8">
-      <h1 id="group-top" tabIndex={-1} className="scroll-mt-6 text-display font-bold tracking-[-0.02em] outline-none">
+      <PageTitle id="group-top" tabIndex={-1} className="scroll-mt-6">
         Settings
-      </h1>
+      </PageTitle>
 
       {/* Wide screens: the list sits beside the settings and stays in view. Narrower: it's at the top. */}
       <div className="flex flex-col gap-14 lg:grid lg:grid-cols-[17rem_minmax(0,48rem)] lg:items-start lg:gap-12">
@@ -115,7 +117,7 @@ export default function Settings() {
           ))}
 
           <Button to="/" variant="secondary" className="self-start">
-            Back to Today
+            {BACK_TO_TODAY}
           </Button>
         </div>
       </div>
@@ -132,9 +134,9 @@ function ClinicianSettings({ groups }) {
   return (
     <div className="flex flex-col gap-6 text-base">
       <header>
-        <h1 id="group-top" tabIndex={-1} className="scroll-mt-6 text-[2rem] font-bold tracking-[-0.01em] outline-none">
+        <PageTitle id="group-top" tabIndex={-1} audience="clinician" className="scroll-mt-6">
           Settings
-        </h1>
+        </PageTitle>
         <p className="mt-1 max-w-3xl text-ink-soft">
           Where unwell alerts go, your details, how MoveMint looks, and signing out.
         </p>

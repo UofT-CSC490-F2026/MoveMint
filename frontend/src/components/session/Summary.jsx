@@ -3,6 +3,8 @@ import Button from "@/components/ui/Button.jsx";
 import Pictogram from "@/components/ui/Pictogram.jsx";
 import { ArrowIcon, CheckIcon, FeelEasyIcon, FeelHardIcon, FeelRightIcon, MinusIcon, PlusIcon } from "@/components/ui/Icons.jsx";
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
+import { BACK_TO_TODAY } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const FEELINGS = [
   { id: "easy", label: "Easy", Icon: FeelEasyIcon },
@@ -104,14 +106,13 @@ function NothingDone({ exercise, message, headingRef, details, onLeave, onTryAga
           <Pictogram name={exercise.pictogram} className="size-20 text-mint md:size-28" />
         </span>
         <header>
-          <h1
+          <PageTitle
             id="summary-heading"
             ref={headingRef}
-            tabIndex={-1}
-            className="text-display font-bold tracking-[-0.02em] text-mint outline-none"
+            tabIndex={-1} className="text-mint"
           >
             That’s OK
-          </h1>
+          </PageTitle>
           <p className="mt-2 text-lead [text-wrap:pretty]">{message}</p>
         </header>
       </div>
@@ -131,7 +132,7 @@ function NothingDone({ exercise, message, headingRef, details, onLeave, onTryAga
 
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">
         <Button size="hero" onClick={onLeave} className="justify-between! self-stretch sm:min-w-[24rem]">
-          <span>Back to Today</span>
+          <span>{BACK_TO_TODAY}</span>
           <ArrowIcon className="size-10 shrink-0" />
         </Button>
         {onTryAgain && (
@@ -207,14 +208,13 @@ export default function Summary({ exercise, result: counted, stepLabel, onSave, 
     <section aria-labelledby="summary-heading" className="flex flex-col gap-6 md:gap-8">
       <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6">
         <header>
-          <h1
+          <PageTitle
             id="summary-heading"
             ref={headingRef}
-            tabIndex={-1}
-            className="text-display font-bold tracking-[-0.02em] text-mint outline-none"
+            tabIndex={-1} className="text-mint"
           >
             {headline}
-          </h1>
+          </PageTitle>
           <p className="mt-2 max-w-2xl text-lead [text-wrap:pretty]">{message}</p>
           <p className="mt-1 text-body text-ink-soft">
             {[exercise.name, result.setsPlanned > 1 && `${result.sets?.length ?? 0} of ${result.setsPlanned} sets`, stepLabel,

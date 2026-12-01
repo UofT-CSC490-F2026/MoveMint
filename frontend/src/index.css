@@ -36,6 +36,8 @@
   --text-display--line-height: 1.1;
   --text-signage: 4.5rem;
   --text-signage--line-height: 1;
+  /* Clinician page titles. Fixed: .clinician-compact steps the others down, not this. */
+  --text-heading: 2rem;
 
   --radius-control: 1rem;
   --radius-marker: 0.375rem;

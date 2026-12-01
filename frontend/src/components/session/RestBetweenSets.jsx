@@ -8,8 +8,8 @@ import CameraView from "@/components/session/CameraView.jsx";
 import { ConfirmStop } from "@/components/session/TapToCount.jsx";
 import { createHandStop, handRaised } from "@/lib/pose/handStop.js";
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
+import BigNumber from "@/components/ui/BigNumber.jsx";
 
-const BIG_NUMBER = "tabular text-[clamp(4.5rem,18vh,10rem)] font-bold leading-none tracking-[-0.03em]";
 
 /**
  * Rest between sets: a countdown, then "Ready when you are". The next set never starts by itself:
@@ -88,7 +88,7 @@ export default function RestBetweenSets({ exercise, seconds, nextLabel, subtitle
             <p aria-live="polite" className="flex flex-wrap items-baseline gap-x-5 text-ink">
               {left > 0 ? (
                 <>
-                  <span className={BIG_NUMBER}>{left}</span>
+                  <BigNumber>{left}</BigNumber>
                   <span className="text-display font-bold">{paused ? "seconds (paused)" : "seconds of rest"}</span>
                 </>
               ) : (

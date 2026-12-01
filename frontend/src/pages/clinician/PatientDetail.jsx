@@ -12,6 +12,10 @@ import { AlertIcon, CheckIcon } from "@/components/ui/Icons.jsx";
 import { Flags, LoadState, SCROLL_FOCUS, SmallButton } from "@/components/clinician/common.jsx";
 import { ago, formatDate, formatDateTime, formatDay, percent } from "@/lib/format.js";
 import { useLoad } from "@/hooks/useLoad.js";
+import Card from "@/components/ui/Card.jsx";
+import { Th } from "@/components/ui/Table.jsx";
+import PageTitle from "@/components/ui/PageTitle.jsx";
+import ErrorText from "@/components/ui/ErrorText.jsx";
 
 const DAYS = 28;
 const exerciseName = (id) => getExercise(id)?.name ?? id;
@@ -27,7 +31,7 @@ export default function PatientDetail() {
   if (state.status === "error" && state.error?.status === 404) {
     return (
       <div className="text-base">
-        <h1 className="text-[2rem] font-bold">Patient not found</h1>
+        <PageTitle audience="clinician">Patient not found</PageTitle>
         <p className="mt-2 text-ink-soft">This patient isn’t on your list.</p>
         <Link to="/clinician/patients" className="mt-4 inline-block font-bold text-mint">
           All patients
@@ -88,7 +92,7 @@ export default function PatientDetail() {
         <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4 border-b border-ink/15 pb-5">
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h1 className="text-[2rem] font-bold leading-tight tracking-[-0.01em]">{patient.firstName}</h1>
+              <PageTitle audience="clinician" className="leading-tight">{patient.firstName}</PageTitle>
               <Flags reasons={reasons} unacknowledged={unacknowledgedUnwell} />
             </div>
             <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-soft">
@@ -119,13 +123,13 @@ export default function PatientDetail() {
         <UnwellReports patientId={patient.id} reports={unwellReports} onAcknowledged={acknowledged} canAcknowledge={can.edit} />
       )}
 
-      {baselineNeeded && <div className={CARD}>{baselineSection}</div>}
+      {baselineNeeded && <Card>{baselineSection}</Card>}
 
       <AtAGlance progress={progress} recentResults={recentResults} />
 
-      <div className={CARD}>
+      <Card>
         <CareTeam patientId={patient.id} firstName={patient.firstName} head={head} onChanged={load} />
-      </div>
+      </Card>
 
       {/* Two columns sharing two rows (subgrid): the chart beside the plan, recent exercises beside the notes,
           each pair the same height. Stacked on narrower screens. */}
@@ -153,13 +157,13 @@ export default function PatientDetail() {
                   <thead className="sticky top-0 z-10 bg-white">
                     <tr className={HEAD_ROW}>
                       {["When", "Exercise", "Done", "How it felt", "Counted by"].map((label) => (
-                        <th key={label} scope="col" className={TH}>
+                        <Th key={label} scope="col">
                           {label}
-                        </th>
+                        </Th>
                       ))}
-                      <th scope="col" className={TH}>
+                      <Th scope="col">
                         <span className="sr-only">Session</span>
-                      </th>
+                      </Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -206,11 +210,11 @@ export default function PatientDetail() {
       </div>
 
       {/* Full width, below the plan and notes: one exercise per row, so the charts and tables have room. */}
-      <div className={CARD}>
+      <Card>
         <ExerciseTrends patientId={patient.id} />
-      </div>
+      </Card>
 
-      <details className={`group ${CARD} p-0`}>
+      <Card as="details" className="group p-0">
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 py-3 text-lg font-bold [&::-webkit-details-marker]:hidden">
           <span aria-hidden="true" className="inline-block text-ink-soft transition-transform group-open:rotate-90">▸</span>
           Records: first session in clinic, programme and access history
@@ -231,7 +235,7 @@ export default function PatientDetail() {
           />
           <AccessHistory patientId={patient.id} />
         </div>
-      </details>
+      </Card>
     </div>
   );
 }
@@ -261,22 +265,20 @@ function AccessNote({ access, patient, onJoined }) {
       {access === "head" && (
         <SmallButton variant="primary" onClick={join} disabled={busy}>{busy ? "Adding…" : "Add me to the care team"}</SmallButton>
       )}
-      {error && <p role="alert" className="w-full font-bold text-vermilion">{error}</p>}
+      {error && <ErrorText className="w-full">{error}</ErrorText>}
     </div>
   );
 }
 
 // One visual language for every block on the page: a quiet card, a bold heading with its action on the
 // right, and any caveats as a small footnote rather than a paragraph in the way.
-const CARD = "rounded-xl border border-ink/15 bg-white/70 p-5";
 const HEAD_ROW = "border-b border-ink/25";
-const TH = "px-3 py-2 text-sm font-bold text-ink-soft";
 // Recent exercises and Notes sit side by side at this height on wide screens; their lists scroll inside.
 const PAIRED = "xl:h-[36rem]";
 
 function Panel({ id, title, action, footnote, className = "", children }) {
   return (
-    <section aria-labelledby={id} className={`flex min-h-0 flex-col gap-4 ${CARD} ${className}`}>
+    <Card as="section" aria-labelledby={id} className={`flex min-h-0 flex-col gap-4 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id={id} className="text-lg font-bold">
           {title}
@@ -285,7 +287,7 @@ function Panel({ id, title, action, footnote, className = "", children }) {
       </div>
       {children}
       {footnote && <p className="text-sm text-ink-soft">{footnote}</p>}
-    </section>
+    </Card>
   );
 }
 
@@ -648,11 +650,11 @@ function PlanTable({ items, empty, showStart }) {
     <table className="w-full border-collapse text-left">
       <thead>
         <tr className={HEAD_ROW}>
-          <th scope="col" className={TH}>#</th>
-          <th scope="col" className={TH}>Exercise</th>
-          <th scope="col" className={TH}>Prescription</th>
-          <th scope="col" className={TH}>Min</th>
-          {showStart && <th scope="col" className={TH}>Starts</th>}
+          <Th scope="col">#</Th>
+          <Th scope="col">Exercise</Th>
+          <Th scope="col">Prescription</Th>
+          <Th scope="col">Min</Th>
+          {showStart && <Th scope="col">Starts</Th>}
         </tr>
       </thead>
       <tbody>
@@ -698,7 +700,7 @@ function Notes({ patientId, firstName, notes, onAdded, canAdd = true }) {
   }
 
   return (
-    <section aria-labelledby="notes-heading" className={`flex min-h-0 flex-col gap-4 ${CARD} ${PAIRED}`}>
+    <Card as="section" aria-labelledby="notes-heading" className={`flex min-h-0 flex-col gap-4 ${PAIRED}`}>
       <h2 id="notes-heading" className="text-lg font-bold">
         Notes
       </h2>
@@ -751,7 +753,7 @@ function Notes({ patientId, firstName, notes, onAdded, canAdd = true }) {
           ))}
         </ol>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -938,7 +940,7 @@ function DayTable({ days }) {
         <thead className="sticky top-0 bg-white">
           <tr className={HEAD_ROW}>
             {["Day", "Planned", "Done", "Extra", "Felt unwell"].map((label) => (
-              <th key={label} scope="col" className={TH}>{label}</th>
+              <Th key={label} scope="col">{label}</Th>
             ))}
           </tr>
         </thead>

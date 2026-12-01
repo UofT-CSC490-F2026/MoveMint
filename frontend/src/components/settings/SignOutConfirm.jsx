@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import Button from "@/components/ui/Button.jsx";
+import Dialog from "@/components/ui/Dialog.jsx";
 
 /**
  * Asks before signing out. Two versions:
@@ -10,54 +11,22 @@ import Button from "@/components/ui/Button.jsx";
  */
 export default function SignOutConfirm({ audience = "patient", onCancel, onConfirm }) {
   const stayRef = useRef(null);
-  const dialogRef = useRef(null);
-  const returnFocus = useRef(null);
   const clinician = audience === "clinician";
 
-  useEffect(() => {
-    returnFocus.current = document.activeElement;
-    stayRef.current?.focus();
-    return () => returnFocus.current?.focus?.();
-  }, []);
-
-  // Keep focus inside the panel.
-  const onKeyDown = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onCancel();
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const buttons = [...dialogRef.current.querySelectorAll("button")];
-    const first = buttons[0];
-    const last = buttons[buttons.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-ink/70 p-4"
-      onClick={(event) => event.target === event.currentTarget && onCancel()}
+    <Dialog
+      role="alertdialog"
+      labelledBy="sign-out-title"
+      describedBy="sign-out-text"
+      initialFocus={stayRef}
+      onClose={onCancel}
+      closeOnBackdrop
+      className={
+        clinician
+          ? "w-full max-w-md rounded-control border-2 border-ink/20 bg-ground p-6 text-left text-ink shadow-xl"
+          : "w-full max-w-2xl rounded-control border-4 border-ink bg-ground p-6 text-left text-ink sm:p-10"
+      }
     >
-      <div
-        ref={dialogRef}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="sign-out-title"
-        aria-describedby="sign-out-text"
-        onKeyDown={onKeyDown}
-        className={
-          clinician
-            ? "w-full max-w-md rounded-control border-2 border-ink/20 bg-ground p-6 text-left text-ink shadow-xl"
-            : "w-full max-w-2xl rounded-control border-4 border-ink bg-ground p-6 text-left text-ink sm:p-10"
-        }
-      >
         {clinician ? (
           <>
             <h2 id="sign-out-title" className="text-xl font-bold">
@@ -102,7 +71,6 @@ export default function SignOutConfirm({ audience = "patient", onCancel, onConfi
             </div>
           </>
         )}
-      </div>
-    </div>
+    </Dialog>
   );
 }

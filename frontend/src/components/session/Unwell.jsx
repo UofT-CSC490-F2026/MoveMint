@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
 import Button from "@/components/ui/Button.jsx";
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
-import { UNWELL_LINE } from "@/lib/speech/spokenLines.js";
+import Call911 from "@/components/ui/Call911.jsx";
+import { SPOKEN_UNWELL } from "@/copy/safety.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 /**
  * The "I feel unwell" path: the exercise has already stopped. Calm, short, and clear about when to
@@ -13,28 +15,20 @@ export default function Unwell({ answer = null }) {
   const headingRef = useRef(null);
   useEffect(() => {
     headingRef.current?.focus();
-    speak(UNWELL_LINE, { urgent: true }); // never waits on the network
+    speak(SPOKEN_UNWELL, { urgent: true }); // never waits on the network
     return stopSpeaking;
   }, []);
 
   return (
     <section aria-labelledby="unwell-heading" className="flex max-w-4xl flex-col gap-6 md:gap-8">
       <header>
-        <h1 id="unwell-heading" ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
+        <PageTitle id="unwell-heading" ref={headingRef} tabIndex={-1}>
           Stop and sit down
-        </h1>
+        </PageTitle>
         <p className="mt-3 text-lead [text-wrap:pretty]">Your exercise has stopped. Sit on your chair and rest.</p>
       </header>
 
-      <div role="alert" className="rounded-control border-4 border-ink bg-ground p-6">
-        <p className="text-title font-bold [text-wrap:balance]">Call 911 now if you have:</p>
-        <ul className="mt-3 flex list-disc flex-col gap-1 pl-7 text-lead">
-          <li>chest pain or pressure</li>
-          <li>trouble breathing</li>
-          <li>a sudden bad headache, or you feel faint</li>
-          <li>a fall where you are hurt</li>
-        </ul>
-      </div>
+      <Call911 alert />
 
       {answer?.emergencyContact && <Contact contact={answer.emergencyContact} notified={sent(answer, "emergency_contact")} />}
 

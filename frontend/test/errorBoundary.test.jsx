@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import ErrorBoundary from "@/components/layout/ErrorBoundary.jsx";
 import Button from "@/components/ui/Button.jsx";
+import { URGENT_HELP } from "@/copy/safety.js";
 
 function Broken() {
   throw new Error("pose model failed");
@@ -29,7 +30,7 @@ describe("ErrorBoundary", () => {
     render(<MemoryRouter initialEntries={["/session"]}><Pages /></MemoryRouter>);
 
     expect(screen.getByRole("heading", { name: "Something went wrong" })).toBeInTheDocument();
-    expect(screen.getByText(/If you are hurt or need urgent help, call 911\./)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(URGENT_HELP.replace(".", "\\.")))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Load the page again" })).toBeInTheDocument();
     expect(log).toHaveBeenCalledWith("movemint.crash", expect.objectContaining({ message: "pose model failed", path: expect.any(String) }));
 

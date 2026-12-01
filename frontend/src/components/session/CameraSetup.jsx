@@ -11,6 +11,7 @@ import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodSti
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
 import { onScreen } from "@/lib/onScreen.js";
 import { KEYS, getItem, setItem } from "@/lib/storage.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const SEEN_HOLD_MS = 1500; // the body must be in place and still this long before we confirm
 const SETTLE_MS = 800; // a new instruction must hold this long before it replaces the one on screen
@@ -94,9 +95,9 @@ function Explain({ exercise, stepLabel, starting, onStart, onManual, onBack, lea
     <section aria-labelledby="camera-heading" className="flex flex-col gap-6 md:gap-8">
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <header>
-          <h1 id="camera-heading" className="text-display font-bold tracking-[-0.02em]">
+          <PageTitle id="camera-heading">
             Next, your camera
-          </h1>
+          </PageTitle>
           <p className="mt-2 text-lead text-ink-soft">
             {exercise.name} · {stepLabel}
           </p>
@@ -429,14 +430,13 @@ function CameraProblem({ problem, onRetry, onManual, onBack, leaveLabel }) {
 
   return (
     <section role="alert" aria-labelledby="problem-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
-      <h1
+      <PageTitle
         id="problem-heading"
         ref={headingRef}
-        tabIndex={-1}
-        className="text-display font-bold tracking-[-0.02em] outline-none [text-wrap:balance]"
+        tabIndex={-1} className="[text-wrap:balance]"
       >
         {title}
-      </h1>
+      </PageTitle>
       <ol className="flex flex-col gap-4">
         {steps.map((text, index) => (
           <li key={text} className="flex items-start gap-4 text-lead">

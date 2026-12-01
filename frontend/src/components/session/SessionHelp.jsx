@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useOptionalAuth } from "@/auth/AuthContext.jsx";
 import Button from "@/components/ui/Button.jsx";
+import Dialog from "@/components/ui/Dialog.jsx";
 import EmergencyContactSection from "@/components/settings/EmergencyContactSection.jsx";
-import { AlertIcon, HelpIcon } from "@/components/ui/Icons.jsx";
+import { HelpIcon } from "@/components/ui/Icons.jsx";
 import { stopSpeaking } from "@/lib/speech/speech.js";
 import ReadAloudButton from "@/components/session/ReadAloudButton.jsx";
 import SoundToggle from "@/components/session/SoundToggle.jsx";
+import Call911 from "@/components/ui/Call911.jsx";
+import { SPOKEN_UNWELL_HELP, UNWELL_ADVICE } from "@/copy/safety.js";
 
 /**
  * The Help button on session screens. It opens a popup about this step instead of going to the Help page,
@@ -154,74 +156,32 @@ function helpFor(step, kind) {
 
 const CHANGE_SCREEN =
   "To hide or show the words on the exercise screen, go to Settings, then How MoveMint looks. Your count is always shown.";
-const UNWELL_TEXT = "If you feel unwell, stop and sit down on your chair. Rest until you feel better.";
-const CALL_911 = ["chest pain or pressure", "trouble breathing", "a sudden bad headache, or you feel faint", "a fall where you are hurt"];
 
 function SessionHelp({ step, kind, onClose, onUnwell, onManual }) {
   const auth = useOptionalAuth();
   const patient = auth?.status === "signedIn" && auth.user?.role === "patient";
   const { title, status, back } = STEPS[step] ?? STEPS.live;
   const groups = helpFor(step, kind);
-  const dialogRef = useRef(null);
   const backRef = useRef(null);
-  const [host] = useState(() => document.createElement("div"));
-
-  // A modal: in its own layer over the page, the page behind it can't be reached, and focus stays inside
-  // (even when the screen behind it moves focus, e.g. the Paused screen focusing "Carry on").
-  useEffect(() => {
-    document.body.appendChild(host);
-    const behind = [...document.body.children].filter((el) => el !== host && !el.inert);
-    behind.forEach((el) => (el.inert = true));
-    backRef.current?.focus();
-    const keepFocus = (event) => {
-      if (!host.contains(event.target)) backRef.current?.focus();
-    };
-    document.addEventListener("focusin", keepFocus);
-    return () => {
-      document.removeEventListener("focusin", keepFocus);
-      behind.forEach((el) => (el.inert = false));
-      host.remove();
-    };
-  }, [host]);
-
-  const onKeyDown = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const items = [...dialogRef.current.querySelectorAll("button, a[href]")];
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
 
   const cameraStep = step === "camera" || step === "live";
   const readAloud = [
     `${title}. ${status}`,
     ...groups.map(([heading, lines]) => `${heading}. ${lines.join(" ")}`),
     ...(cameraStep ? [`Change this screen. ${CHANGE_SCREEN}`] : []),
-    `${UNWELL_TEXT} Call 911 now if you have: ${CALL_911.join(", ")}.`,
+    `If you feel unwell. ${SPOKEN_UNWELL_HELP}`,
   ].join(" ");
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/70 p-4 sm:p-6">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="session-help-title"
-        aria-describedby="session-help-status"
-        onKeyDown={onKeyDown}
-        className="flex max-h-full w-full max-w-6xl flex-col rounded-control border-4 border-ink bg-ground text-ink"
-      >
+  // The way back has focus first; the page behind can't be reached while it's open (Dialog).
+  return (
+    <Dialog
+      labelledBy="session-help-title"
+      describedBy="session-help-status"
+      initialFocus={backRef}
+      onClose={onClose}
+      overlayClassName="p-4 sm:p-6"
+      className="flex max-h-full w-full max-w-6xl flex-col rounded-control border-4 border-ink bg-ground text-ink"
+    >
         {/* The way back stays at the top, so it never scrolls away. */}
         <div className="flex flex-col gap-4 border-b-2 border-ink/15 p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -278,18 +238,8 @@ function SessionHelp({ step, kind, onClose, onUnwell, onManual }) {
               <h3 id="session-help-unwell" className="text-title font-bold">
                 If you feel unwell
               </h3>
-              <p className="text-lead [text-wrap:pretty]">Stop and sit down on your chair. Rest until you feel better.</p>
-              <div className="rounded-control border-4 border-ink p-6">
-                <p className="flex items-center gap-3 text-title font-bold [text-wrap:balance]">
-                  <AlertIcon className="size-10 shrink-0" />
-                  Call 911 now if you have:
-                </p>
-                <ul className="mt-3 flex list-disc flex-col gap-1 pl-7 text-lead">
-                  {CALL_911.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </div>
+              <p className="text-lead [text-wrap:pretty]">{UNWELL_ADVICE}</p>
+              <Call911 />
               {onUnwell && (
                 <Button variant="danger" onClick={onUnwell} className="self-start">
                   I feel unwell
@@ -300,8 +250,6 @@ function SessionHelp({ step, kind, onClose, onUnwell, onManual }) {
             {patient && <EmergencyContactSection editable={false} headingLevel={3} />}
           </div>
         </div>
-      </div>
-    </div>,
-    host,
+    </Dialog>
   );
 }

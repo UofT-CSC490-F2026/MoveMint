@@ -3,6 +3,7 @@ import Button from "@/components/ui/Button.jsx";
 import ReadAloudButton from "@/components/session/ReadAloudButton.jsx";
 import { ArrowIcon, ChairIcon, CheckIcon, ClearSpaceIcon, PhoneIcon, ShoeIcon } from "@/components/ui/Icons.jsx";
 import { stopSpeaking } from "@/lib/speech/speech.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const ITEMS = [
   { id: "space", label: "Clear space", detail: "Move rugs, cords and furniture out of the way.", Icon: ClearSpaceIcon },
@@ -63,9 +64,9 @@ export default function SafetyCheck({ exercise, stepLabel, onReady, fallMonitori
     <section aria-labelledby="safety-heading" className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <header>
-          <h1 id="safety-heading" className="text-display font-bold tracking-[-0.02em]">
+          <PageTitle id="safety-heading">
             Before you start
-          </h1>
+          </PageTitle>
           <p className="mt-2 text-lead text-ink-soft">
             {exercise.name} · {stepLabel}
           </p>

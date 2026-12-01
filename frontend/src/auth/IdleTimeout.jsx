@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import Button from "@/components/ui/Button.jsx";
+import Dialog from "@/components/ui/Dialog.jsx";
 import { NOTICES, useAuth } from "@/auth/AuthContext.jsx";
 import { IDLE_MINUTES } from "@/config.js";
 
@@ -78,46 +79,16 @@ export default function IdleTimeout() {
 
 function IdleWarning({ left, onStay, onSignOut }) {
   const stayRef = useRef(null);
-  const dialogRef = useRef(null);
-  const returnFocus = useRef(null);
-
-  useEffect(() => {
-    returnFocus.current = document.activeElement;
-    stayRef.current?.focus();
-    return () => returnFocus.current?.focus?.();
-  }, []);
-
-  // Keep focus inside the dialog; Escape means "keep me signed in".
-  const onKeyDown = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onStay();
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const buttons = [...dialogRef.current.querySelectorAll("button")];
-    const first = buttons[0];
-    const last = buttons[buttons.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
+  // Escape means "keep me signed in".
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-ink/70 p-4">
-      <div
-        ref={dialogRef}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="idle-title"
-        aria-describedby="idle-text"
-        onKeyDown={onKeyDown}
-        className="w-full max-w-2xl rounded-control border-4 border-ink bg-ground p-6 sm:p-10"
-      >
+    <Dialog
+      role="alertdialog"
+      labelledBy="idle-title"
+      describedBy="idle-text"
+      initialFocus={stayRef}
+      onClose={onStay}
+      className="w-full max-w-2xl rounded-control border-4 border-ink bg-ground p-6 sm:p-10"
+    >
         <h2 id="idle-title" className="text-display font-bold tracking-[-0.02em]">
           Are you still there?
         </h2>
@@ -139,7 +110,6 @@ function IdleWarning({ left, onStay, onSignOut }) {
             Sign out
           </Button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

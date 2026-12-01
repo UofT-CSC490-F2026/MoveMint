@@ -7,6 +7,8 @@ import { formatDay } from "@/lib/format.js";
 import { DAYS, DAY_NAMES, DEFAULT_REST_SECONDS, LOAD_SUGGESTIONS, MAX_REST_SECONDS, MAX_SETS, POSITION_WORDS,
   describeDays, describePrescription, withDefaults } from "@/lib/prescription.js";
 import { useLoad } from "@/hooks/useLoad.js";
+import Input from "@/components/ui/Input.jsx";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 // Only exercises the backend accepts today (reps or holds). Walking needs a steps target first.
 const CHOICES = Object.values(EXERCISES).filter((e) => e.catalog !== false && (e.kind === "reps" || e.kind === "hold"));
@@ -15,7 +17,6 @@ const LIMITS = { reps: 1000, hold: 3600 };
 let nextKey = 1;
 
 const LOAD_MAX = 60;
-const INPUT = "min-h-11 rounded-control border-2 border-ink bg-ground px-2 font-normal";
 
 // A row of the form: everything as typed (strings), turned into a plan item on save.
 const fromItem = (raw) => {
@@ -162,7 +163,7 @@ function PlanForm({ patientId, data }) {
         <Link to={`/clinician/patients/${patientId}`} className="font-bold text-mint">
           ← {patient.firstName}
         </Link>
-        <h1 className="mt-3 text-[2rem] font-bold tracking-[-0.01em]">Change {patient.firstName}’s plan</h1>
+        <PageTitle audience="clinician" className="mt-3">Change {patient.firstName}’s plan</PageTitle>
         <p className="mt-1 text-ink-soft">
           Past days never change. Starting today, anything {patient.firstName} already did today still counts.
         </p>
@@ -277,29 +278,29 @@ function PlanRow({ row, index, count, errors, onChange, onChoose, onToggleDay, o
         <span className="tabular min-w-6 pb-3 font-bold">{index + 1}.</span>
         <label className="flex flex-col gap-1 font-bold">
           Exercise
-          <select value={row.exerciseId} onChange={(event) => onChoose(event.target.value)} className={INPUT}>
+          <Input className="px-2" as="select" value={row.exerciseId} onChange={(event) => onChoose(event.target.value)}>
             {CHOICES.map((choice) => (
               <option key={choice.id} value={choice.id}>{choice.name}</option>
             ))}
-          </select>
+          </Input>
         </label>
         <label className="flex flex-col gap-1 font-bold">
           Target ({unit(exercise)}{exercise?.perSide && !row.side ? " each side" : ""}{sets > 1 ? " per set" : ""})
-          <input type="number" inputMode="numeric" min="1" value={row.amount}
+          <Input type="number" inputMode="numeric" min="1" value={row.amount}
             onChange={(event) => onChange({ amount: event.target.value })} {...described("amount")}
-            className={`tabular w-28 ${INPUT}`} />
+            className="px-2 tabular w-28"/>
         </label>
         <label className="flex flex-col gap-1 font-bold">
           Sets
-          <input type="number" inputMode="numeric" min="1" max={MAX_SETS} value={row.sets}
+          <Input type="number" inputMode="numeric" min="1" max={MAX_SETS} value={row.sets}
             onChange={(event) => onChange({ sets: event.target.value })} {...described("sets")}
-            className={`tabular w-20 ${INPUT}`} />
+            className="px-2 tabular w-20"/>
         </label>
         <label className="flex flex-col gap-1 font-bold">
           Minutes
-          <input type="number" inputMode="numeric" min="1" max="60" value={row.minutes}
+          <Input type="number" inputMode="numeric" min="1" max="60" value={row.minutes}
             onChange={(event) => onChange({ minutes: event.target.value })} {...described("minutes")}
-            className={`tabular w-24 ${INPUT}`} />
+            className="px-2 tabular w-24"/>
         </label>
         <div className="flex flex-wrap gap-2">
           <SmallButton onClick={() => onMove(-1)} disabled={index === 0} aria-label={`Move ${name} up`}>Up</SmallButton>
@@ -312,46 +313,46 @@ function PlanRow({ row, index, count, errors, onChange, onChoose, onToggleDay, o
         {exercise.perSide && (
           <label className="flex flex-col gap-1 font-bold">
             Side
-            <select value={row.side} onChange={(event) => onChange({ side: event.target.value })} className={INPUT}>
+            <Input className="px-2" as="select" value={row.side} onChange={(event) => onChange({ side: event.target.value })}>
               <option value="">Both sides</option>
               <option value="left">Left only</option>
               <option value="right">Right only</option>
-            </select>
+            </Input>
           </label>
         )}
         {exercise.positions.length > 0 && (
           <label className="flex flex-col gap-1 font-bold">
             Position
-            <select value={row.position} onChange={(event) => onChange({ position: event.target.value })} className={INPUT}>
+            <Input className="px-2" as="select" value={row.position} onChange={(event) => onChange({ position: event.target.value })}>
               <option value="">Not set</option>
               {exercise.positions.map((position) => (
                 <option key={position} value={position}>{POSITION_WORDS[position]}</option>
               ))}
-            </select>
+            </Input>
           </label>
         )}
         {exercise.loads && (
           <>
             <label className="flex flex-col gap-1 font-bold">
               Use (optional)
-              <input type="text" list="load-suggestions" maxLength={LOAD_MAX} value={row.loadText}
+              <Input type="text" list="load-suggestions" maxLength={LOAD_MAX} value={row.loadText}
                 placeholder="e.g. Red band" onChange={(event) => onChange({ loadText: event.target.value })}
-                {...described("load")} className={`w-56 ${INPUT}`} />
+                {...described("load")} className="px-2 w-56"/>
             </label>
             <label className="flex flex-col gap-1 font-bold">
               kg (optional)
-              <input type="number" inputMode="decimal" min="0.1" max="50" step="0.1" value={row.loadKg}
+              <Input type="number" inputMode="decimal" min="0.1" max="50" step="0.1" value={row.loadKg}
                 onChange={(event) => onChange({ loadKg: event.target.value })} {...described("load")}
-                className={`tabular w-24 ${INPUT}`} />
+                className="px-2 tabular w-24"/>
             </label>
           </>
         )}
         {sets > 1 && (
           <label className="flex flex-col gap-1 font-bold">
             Rest between sets (s)
-            <input type="number" inputMode="numeric" min="0" max={MAX_REST_SECONDS} value={row.rest}
+            <Input type="number" inputMode="numeric" min="0" max={MAX_REST_SECONDS} value={row.rest}
               placeholder={String(DEFAULT_REST_SECONDS)} onChange={(event) => onChange({ rest: event.target.value })}
-              {...described("rest")} className={`tabular w-28 ${INPUT}`} />
+              {...described("rest")} className="px-2 tabular w-28"/>
           </label>
         )}
         <fieldset className="flex flex-col gap-1" aria-describedby={error("days") ? `${id("days")}-error` : undefined}>

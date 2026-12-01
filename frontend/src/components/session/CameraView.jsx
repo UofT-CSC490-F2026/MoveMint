@@ -6,9 +6,14 @@ import { bodyOutline, outlineCentre } from "@/lib/pose/bodyOutline.js";
 // Body joints only: shoulders, elbows, wrists, hips, knees, ankles (no face, hand or foot detail).
 const BODY_POINTS = new Set([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]);
 const BODY_LINES = PoseLandmarker.POSE_CONNECTIONS.filter(({ start, end }) => BODY_POINTS.has(start) && BODY_POINTS.has(end));
-const INK = "#102341"; // --color-ink
-const GROUND = "#f5f1e6"; // --color-ground
-const MINT = "#055443"; // --color-mint
+// The theme's colours (index.css), read as each frame is drawn, so the high-contrast setting applies to the
+// canvas too, even when it's changed mid-session from Help. These are only used if the page has none.
+const FALLBACK = { ink: "#102341", ground: "#f5f1e6", mint: "#055443" };
+function themeColours() {
+  const style = getComputedStyle(document.documentElement);
+  const read = (name) => style.getPropertyValue(`--color-${name}`).trim() || FALLBACK[name];
+  return { ink: read("ink"), ground: read("ground"), mint: read("mint") };
+}
 const VISIBLE = 0.5;
 const FOLLOW = 0.2; // how quickly the outline follows the person, per frame
 
@@ -19,7 +24,7 @@ const shown = (point) => (point.visibility ?? 1) >= VISIBLE;
  * then solid and filled (never colour alone). Mint on a ground edge, so from across the room it looks
  * different from the person's own skeleton (ground on an ink edge).
  */
-function drawOutline(context, centre, good) {
+function drawOutline(context, centre, good, { ground, mint }) {
   const { width, height } = context.canvas;
   const { head, body } = bodyOutline(centre, width, height);
   const line = Math.max(4, height / 110);
@@ -32,16 +37,16 @@ function drawOutline(context, centre, good) {
   context.arc(head.x, head.y, head.radius, 0, Math.PI * 2);
   if (good) {
     context.globalAlpha = 0.3;
-    context.fillStyle = MINT;
+    context.fillStyle = mint;
     context.fill();
   }
   context.globalAlpha = 0.9;
-  context.strokeStyle = GROUND;
+  context.strokeStyle = ground;
   context.lineWidth = line * 2.4;
   if (!good) context.setLineDash([line * 4, line * 2.5]);
   context.stroke();
   context.globalAlpha = 1;
-  context.strokeStyle = MINT;
+  context.strokeStyle = mint;
   context.lineWidth = line * 1.2;
   context.stroke();
   context.restore();
@@ -59,7 +64,8 @@ function draw(canvas, video, result, guide) {
   if (!context) return; // no 2D canvas (e.g. tests)
   const { width, height } = canvas;
   context.clearRect(0, 0, width, height);
-  if (guide) drawOutline(context, guide.centre, guide.good);
+  const colours = themeColours();
+  if (guide) drawOutline(context, guide.centre, guide.good, colours);
   if (result.landmarks.length !== 1) return;
 
   const points = result.landmarks[0];
@@ -67,8 +73,8 @@ function draw(canvas, video, result, guide) {
   context.lineCap = "round";
   context.lineJoin = "round";
   for (const [lineWidth, colour] of [
-    [line * 2, INK],
-    [line, GROUND],
+    [line * 2, colours.ink],
+    [line, colours.ground],
   ]) {
     context.strokeStyle = colour;
     context.lineWidth = lineWidth;
@@ -86,8 +92,8 @@ function draw(canvas, video, result, guide) {
   if (shown(nose)) {
     const radius = line * 2.5;
     for (const [r, colour] of [
-      [radius + line / 2, INK],
-      [radius, GROUND],
+      [radius + line / 2, colours.ink],
+      [radius, colours.ground],
     ]) {
       context.fillStyle = colour;
       context.beginPath();

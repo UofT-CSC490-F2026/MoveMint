@@ -21,6 +21,7 @@ import { loadMockAccounts, mockToken, saveMockAccounts, subFromMockToken } from 
 import { clearTokens, getAccessToken, saveTokens, setRefresher, setSignedInEmail } from "@/auth/tokens.js";
 import { COGNITO_CLIENT_ID, COGNITO_REGION, DEV_ID_TOKEN, DEV_TOKEN, USE_MOCKS } from "@/config.js";
 import { KEYS, getItem, removeItem, setItem } from "@/lib/storage.js";
+import { OFFLINE } from "@/copy/common.js";
 
 
 /** A sign-in problem with a code the screens switch on, and a plain-language message. */
@@ -38,7 +39,7 @@ const MESSAGES = {
   code_expired: "That code has run out. Ask for a new one.",
   code_stopped: "That code doesn't work any more. Press “Send a new code” and use the newest email.",
   too_many: "Too many tries. Wait a few minutes, then try again.",
-  network: "We couldn't reach MoveMint. Check that your internet is on, then try again.",
+  network: OFFLINE,
   unsupported_step: "This account needs a sign-in step this app doesn't have. Please ask your care team for help.",
   sign_in_to_finish: "Your account is ready. Please sign in to finish setting it up.",
   not_set_up: "Sign-in isn't set up on this computer yet.",

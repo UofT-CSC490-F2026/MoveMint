@@ -1,5 +1,8 @@
 import { Component } from "react";
 import Button from "@/components/ui/Button.jsx";
+import { NO_EMERGENCY_SERVICES, URGENT_HELP } from "@/copy/safety.js";
+import { BACK_TO_TODAY } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 /**
  * Catches a crash in a page (MediaPipe, the camera, a bad answer from the server) so it doesn't blank the
@@ -27,20 +30,20 @@ export default class ErrorBoundary extends Component {
     const { home } = this.props;
     return (
       <section role="alert" aria-labelledby="crash-heading" className="flex max-w-3xl flex-col gap-6">
-        <h1 id="crash-heading" className="text-display font-bold tracking-[-0.02em]">
+        <PageTitle id="crash-heading">
           Something went wrong
-        </h1>
+        </PageTitle>
         <p className="text-lead [text-wrap:pretty]">
           This page stopped working. Nothing you did caused it. Try loading it again.
         </p>
         <p className="text-lead font-bold [text-wrap:pretty]">
-          If you are hurt or need urgent help, call 911. MoveMint does not call emergency services.
+          {URGENT_HELP} {NO_EMERGENCY_SERVICES}
         </p>
         <div className="flex flex-wrap gap-4">
           <Button onClick={() => window.location.reload()}>Load the page again</Button>
           {home && (
             <Button variant="secondary" to={home}>
-              {home === "/" ? "Back to Today" : "Go to the start"}
+              {home === "/" ? BACK_TO_TODAY : "Go to the start"}
             </Button>
           )}
         </div>

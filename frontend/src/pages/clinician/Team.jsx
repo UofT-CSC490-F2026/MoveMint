@@ -8,10 +8,11 @@ import { LoadState, SmallButton } from "@/components/clinician/common.jsx";
 import { formatDate } from "@/lib/format.js";
 import { useLoad } from "@/hooks/useLoad.js";
 import { useAction } from "@/hooks/useAction.js";
+import Card from "@/components/ui/Card.jsx";
+import { Td, Th } from "@/components/ui/Table.jsx";
+import PageTitle from "@/components/ui/PageTitle.jsx";
+import ErrorText from "@/components/ui/ErrorText.jsx";
 
-const TH = "px-3 py-2 text-sm font-bold text-ink-soft";
-const TD = "px-3 py-2 align-middle";
-const CARD = "rounded-xl border border-ink/15 bg-white/70 p-5";
 const ROLE = { head: "Head", clinician: "Clinician" };
 const DELIVERY = { sent: "Sent", logged: "Written to the log (dev)", not_sent: "Not sent (email is off)", failed: "Couldn’t send" };
 
@@ -57,7 +58,7 @@ export default function Team() {
   return (
     <div className="flex flex-col gap-6 text-base">
       <header>
-        <h1 className="text-[2rem] font-bold tracking-[-0.01em]">Team</h1>
+        <PageTitle audience="clinician">Team</PageTitle>
         <p className="mt-1 max-w-3xl text-ink-soft">
           Everyone in {auth.user.clinic?.name ?? "your clinic"}. Heads invite clinicians, change roles and choose each
           patient’s care team. Each clinician sees only the patients on their care teams.
@@ -66,14 +67,14 @@ export default function Team() {
 
       <p aria-live="polite" className="font-bold">{message}</p>
 
-      <section aria-labelledby="members-heading" className={CARD}>
+      <Card as="section" aria-labelledby="members-heading">
         <h2 id="members-heading" className="text-lg font-bold">Members ({members.length})</h2>
         <div className="-mx-5 mt-3 overflow-x-auto px-5">
           <table className="w-full min-w-[40rem] border-collapse text-left">
             <thead>
               <tr className="border-b border-ink/25">
                 {["Name", "Role", "Main clinician for", "On care teams", "Joined", "Actions"].map((label) => (
-                  <th key={label} scope="col" className={TH}>{label}</th>
+                  <Th key={label} scope="col">{label}</Th>
                 ))}
               </tr>
             </thead>
@@ -83,12 +84,12 @@ export default function Team() {
                 const me = m.id === auth.user.id;
                 return (
                   <tr key={m.id} className="border-b border-ink/10">
-                    <th scope="row" className={`${TD} font-bold`}>{m.firstName}{me ? " (you)" : ""}</th>
-                    <td className={TD}>{ROLE[m.role]}</td>
-                    <td className={`${TD} tabular`}>{m.mainPatients} {m.mainPatients === 1 ? "patient" : "patients"}</td>
-                    <td className={`${TD} tabular`}>{m.totalPatients}</td>
-                    <td className={TD}>{formatDate(m.joinedAt)}</td>
-                    <td className={TD}>
+                    <Td as="th" scope="row" className="font-bold">{m.firstName}{me ? " (you)" : ""}</Td>
+                    <Td>{ROLE[m.role]}</Td>
+                    <Td className="tabular">{m.mainPatients} {m.mainPatients === 1 ? "patient" : "patients"}</Td>
+                    <Td className="tabular">{m.totalPatients}</Td>
+                    <Td>{formatDate(m.joinedAt)}</Td>
+                    <Td>
                       <div className="flex flex-wrap gap-2">
                         <SmallButton onClick={() => changeRole(m)} disabled={busy || lastHead}
                           aria-label={`${m.role === "head" ? "Make clinician" : "Make head"}: ${m.firstName}`}>
@@ -100,14 +101,14 @@ export default function Team() {
                         </SmallButton>
                       </div>
                       {lastHead && <p className="mt-1 text-sm text-ink-soft">The only head. Make someone else a head first.</p>}
-                    </td>
+                    </Td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-      </section>
+      </Card>
 
       {removing && (
         <RemoveDialog member={removing} members={members} onCancel={() => setRemoving(null)}
@@ -120,7 +121,7 @@ export default function Team() {
           }} />
       )}
 
-      <section aria-labelledby="invites-heading" className={CARD}>
+      <Card as="section" aria-labelledby="invites-heading">
         <h2 id="invites-heading" className="text-lg font-bold">Invitations</h2>
         <InviteClinician onSent={(invite) => (setMessage(`Invitation sent to ${invite.firstName} (${invite.email}).`), load())} />
         {invites.length === 0 ? (
@@ -131,22 +132,22 @@ export default function Team() {
               <thead>
                 <tr className="border-b border-ink/25">
                   {["Name", "Email", "Role", "Sent", "Works until", "Actions"].map((label) => (
-                    <th key={label} scope="col" className={TH}>{label}</th>
+                    <Th key={label} scope="col">{label}</Th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {invites.map((i) => (
                   <tr key={i.id} className="border-b border-ink/10">
-                    <th scope="row" className={`${TD} font-bold`}>{i.firstName}</th>
-                    <td className={TD}>{i.email ?? "—"}</td>
-                    <td className={TD}>{ROLE[i.role]}</td>
-                    <td className={TD}>
+                    <Td as="th" scope="row" className="font-bold">{i.firstName}</Td>
+                    <Td>{i.email ?? "—"}</Td>
+                    <Td>{ROLE[i.role]}</Td>
+                    <Td>
                       {formatDate(i.sentAt)}
                       <span className="block text-sm text-ink-soft">{DELIVERY[i.delivery] ?? ""}</span>
-                    </td>
-                    <td className={TD}>{i.status === "expired" ? <strong>Ran out {formatDate(i.expiresAt)}</strong> : formatDate(i.expiresAt)}</td>
-                    <td className={TD}>
+                    </Td>
+                    <Td>{i.status === "expired" ? <strong>Ran out {formatDate(i.expiresAt)}</strong> : formatDate(i.expiresAt)}</Td>
+                    <Td>
                       <div className="flex flex-wrap gap-2">
                         {i.status === "open" && (
                           <SmallButton disabled={busy} aria-label={`Send the invitation to ${i.firstName} again`}
@@ -159,14 +160,14 @@ export default function Team() {
                           Cancel
                         </SmallButton>
                       </div>
-                    </td>
+                    </Td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }
@@ -215,7 +216,7 @@ function InviteClinician({ onSent }) {
         </select>
       </div>
       <SmallButton type="submit" variant="primary" disabled={busy}>{busy ? "Sending…" : "Send invitation"}</SmallButton>
-      {error && <p role="alert" className="w-full font-bold text-vermilion">{error}</p>}
+      {error && <ErrorText className="w-full">{error}</ErrorText>}
       <p className="w-full text-sm text-ink-soft">
         They sign in with this address to accept. The invitation works for 7 days.
       </p>
@@ -280,7 +281,7 @@ function RemoveDialog({ member, members, onCancel, onRemoved }) {
           ))}
         </fieldset>
       )}
-      {error && <p role="alert" className="mt-3 font-bold text-vermilion">{error}</p>}
+      {error && <ErrorText className="mt-3">{error}</ErrorText>}
       <div className="mt-4 flex flex-wrap gap-3">
         <SmallButton variant="primary" onClick={remove} disabled={busy || !ready}>
           {busy ? "Removing…" : `Remove ${member.firstName}`}

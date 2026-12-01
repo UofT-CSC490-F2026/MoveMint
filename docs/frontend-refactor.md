@@ -34,7 +34,8 @@ before. Items within a phase are independent and can go in parallel PRs.
    Two follow-ups from 7.3 and 7.5 are logic changes, so they moved to phase 7: the camera handling shared by
    `Session` and `RecordBaseline`, and the `angle` helper in `abductionCounter.js` that repeats `pose.js`'s.
 6. **Shared UI and copy.** 7.1, 3.5, 5.1, then 6.1, 6.2, 6.3. The safety wording (6.1) must be in
-   place before 3.6 rewrites `Session`.
+   place before 3.6 rewrites `Session`. Done 2026-11-30. `<StatusText>` from 7.1's table wasn't needed: the
+   status lines differ screen to screen, and `<ErrorText>` covers the repeated one.
 7. **Big files.** 3.7, 7.2, then 3.6.
 8. **Routing and performance.** 3.10, 4.1 (update the 1.3 check for multiple chunks), 2.8 (then 9.3),
    9.4.
@@ -126,7 +127,7 @@ before. Items within a phase are independent and can go in parallel PRs.
   top-level fake data stays). `test/apiParity.test.js` checks both sides export the same calls.
 - [ ] **3.4 `useAction(asyncFn)` hook.** `PatientDetail` has 9 `busy`/`saving`/`error` state pairs,
   `AccountSettings` 7, `Team` 5. Return `{ run, busy, error }`.
-- [ ] **3.5 One shared `<Dialog>`.** The focus trap is copied in `IdleTimeout.jsx:91`,
+- [x] **3.5 One shared `<Dialog>`.** The focus trap is copied in `IdleTimeout.jsx:91`,
   `SignOutConfirm.jsx:30` and `SessionHelp.jsx:193`; TapToCount and EmergencyContact have dialogs too.
   Use one component (or the native `<dialog>` with `showModal()`) so keyboard and screen-reader
   behaviour stays consistent.
@@ -169,7 +170,7 @@ before. Items within a phase are independent and can go in parallel PRs.
 
 ## 5. Minor consistency points
 
-- [ ] **5.1 Text size tokens.** About 18 hard-coded sizes like `text-[2rem]` in clinician pages, where
+- [x] **5.1 Text size tokens.** About 18 hard-coded sizes like `text-[2rem]` in clinician pages, where
   the patient side uses tokens (`text-display`, `text-lead`). Add e.g. a `text-title` token.
 
   The same applies to colours: `src/components/session/CameraView.jsx:9-11` copies `--color-ink`,
@@ -192,16 +193,16 @@ moves into shared modules. That extends what already exists: `src/lib/spokenLine
 `src/lib/onScreen.js` (short camera messages), and `NOTICES` / `MESSAGES` / `CODE_ERRORS`
 (sign-in and API errors).
 
-- [ ] **6.1 One source for safety and emergency wording.** This matters most. "Call 911" text appears
+- [x] **6.1 One source for safety and emergency wording.** This matters most. "Call 911" text appears
   16 times across 7 files with slightly different phrasing: `SessionHelp.jsx` has its own `CALL_911`
   list, `Help.jsx` and `Unwell.jsx` each have their own "Call 911 now if you have:", and `Session.jsx`
   (`FallReport`) writes the fall message twice. Also in `FallCheckIn.jsx`, `ClinicianHelp.jsx` and
   `PatientDetail.jsx`. Move it all to `src/copy/safety.js` (the 911 symptom list, the unwell advice, the
   fall message, "MoveMint does not call emergency services"), so a wording change is one reviewed edit.
   Keep the spoken version (`UNWELL_LINE`, "9 1 1") next to the written one, so they're changed together.
-- [ ] **6.2 Shared generic messages.** "We couldn't reach MoveMint…" appears 8 times, and "Back to Today"
+- [x] **6.2 Shared generic messages.** "We couldn't reach MoveMint…" appears 8 times, and "Back to Today"
   8 times. Put repeated phrases in `src/copy/common.js`. Leave one-screen text in place.
-- [ ] **6.3 Tests import the copy.** Tests that check safety text should import the constants from
+- [x] **6.3 Tests import the copy.** Tests that check safety text should import the constants from
   `src/copy/` instead of repeating the sentence, so a wording change doesn't break tests for no reason.
   Keep at least one test that asserts the exact 911 sentence, so a change to it is always deliberate.
 
@@ -218,7 +219,7 @@ Order: the moves (7.3, 7.5) first, as one PR with no logic changes, so the new b
 7.1 are created in `components/ui/` and not moved a second time. Then 7.1, then 7.2. 7.4 can go any
 time after the moves.
 
-- [ ] **7.1 Shared building blocks in `src/components/ui/`.** The same Tailwind class strings are
+- [x] **7.1 Shared building blocks in `src/components/ui/`.** The same Tailwind class strings are
   copied between files. With Tailwind, make a small component, not a shared class constant. Shared
   building blocks also keep the design rules for older adults (readable sizes, tap targets) in one place.
 

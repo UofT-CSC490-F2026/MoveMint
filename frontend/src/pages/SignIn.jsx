@@ -7,12 +7,13 @@ import { HelpIcon, MailIcon, TeamIcon, TicketIcon } from "@/components/ui/Icons.
 import StepLayout, { LINK, LinkCards } from "@/components/layout/StepLayout.jsx";
 import TextField, { FormError, Notice } from "@/components/ui/TextField.jsx";
 import { hasInvite } from "@/lib/invite.js";
+import { OFFLINE } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 export const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
 export const BUSINESS_EMAIL = "business@movemint.ca";
-const OFFLINE = "We couldn't reach MoveMint. Check that your internet is on, then try again.";
 
 /**
  * Sign in with no password: the email, then the 6-digit code we email to it. Patients and clinicians
@@ -93,9 +94,9 @@ export default function SignIn() {
       <form onSubmit={submit} noValidate aria-labelledby="sign-in-heading" className="flex flex-col gap-6 md:gap-8">
         <header>
           {/* Not "Sign in": that's the button's job, and the same words on both read as two of one control. */}
-          <h1 id="sign-in-heading" className="text-display font-bold tracking-[-0.02em]">
+          <PageTitle id="sign-in-heading">
             Welcome back
-          </h1>
+          </PageTitle>
           {!devMode && (
             <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
               Type the email you use for MoveMint. We will email you a code with 8 numbers. There is no password to
@@ -189,14 +190,13 @@ function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
     <StepLayout steps={STEPS} title="Signing in takes 2 steps" step={2}>
       <form onSubmit={submit} noValidate aria-labelledby="code-step-heading" className="flex flex-col gap-6 md:gap-8">
         <header>
-          <h1
+          <PageTitle
             ref={headingRef}
             tabIndex={-1}
             id="code-step-heading"
-            className="text-display font-bold tracking-[-0.02em] outline-none"
           >
             Check your email
-          </h1>
+          </PageTitle>
           <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
             We sent a code with 8 numbers to <strong className="break-all text-ink">{pending.email}</strong>. It can
             take a minute to arrive. Check your junk mail too.

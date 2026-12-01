@@ -9,6 +9,8 @@ import { ArrowIcon } from "@/components/ui/Icons.jsx";
 import TextField, { FormError, Notice } from "@/components/ui/TextField.jsx";
 import { forgetInvite, takeInvite } from "@/lib/invite.js";
 import { looksLikeEmail } from "@/pages/SignIn.jsx";
+import { OFFLINE, OFFLINE_TITLE } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 /**
  * New patient, one question per screen: code → first name → year of birth → email → the code from
@@ -166,7 +168,7 @@ export default function Join() {
       else await finish();
     }
     else if (status === "signedIn") navigate("/", { replace: true }); // they had already joined
-    else setErrors({ form: "We couldn't reach MoveMint. Check that your internet is on, then try again." });
+    else setErrors({ form: OFFLINE });
   }
 
   async function submit(event) {
@@ -232,9 +234,9 @@ export default function Join() {
   if (inviteInfo?.status === "checking") {
     return (
       <section aria-busy="true" className="max-w-3xl">
-        <h1 ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
+        <PageTitle ref={headingRef} tabIndex={-1}>
           Opening your invitation…
-        </h1>
+        </PageTitle>
       </section>
     );
   }
@@ -260,9 +262,9 @@ export default function Join() {
   if (finishing) {
     return (
       <section aria-busy="true" className="max-w-3xl">
-        <h1 ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
+        <PageTitle ref={headingRef} tabIndex={-1}>
           Setting up your exercises…
-        </h1>
+        </PageTitle>
         <p className="mt-3 text-lead text-ink-soft" aria-live="polite">
           This takes a few seconds.
         </p>
@@ -279,14 +281,13 @@ export default function Join() {
   return (
     <form onSubmit={submit} noValidate aria-labelledby="join-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
       <header>
-        <h1
+        <PageTitle
           id="join-heading"
           ref={headingRef}
-          tabIndex={-1}
-          className="text-display font-bold tracking-[-0.02em] outline-none [text-wrap:balance]"
+          tabIndex={-1} className="[text-wrap:balance]"
         >
           {content.title}
-        </h1>
+        </PageTitle>
         <p className="mt-2 text-lead text-ink-soft">{stepLabel}</p>
         {content.intro && <p className="mt-4 text-lead [text-wrap:pretty]">{content.intro}</p>}
       </header>
@@ -360,7 +361,7 @@ const INVITE_PROBLEMS = {
     text: "Check that you opened the newest email from your care team, or type the code they gave you.",
   },
   offline: {
-    title: "We couldn’t reach MoveMint",
+    title: OFFLINE_TITLE,
     text: "Check that your internet is on, then try again.",
   },
 };
@@ -372,14 +373,13 @@ function InviteProblem({ info, headingRef, signedIn, onRetry, onTypeCode }) {
   return (
     <section aria-labelledby="invite-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
       <header>
-        <h1
+        <PageTitle
           id="invite-heading"
           ref={headingRef}
-          tabIndex={-1}
-          className="text-display font-bold tracking-[-0.02em] outline-none [text-wrap:balance]"
+          tabIndex={-1} className="[text-wrap:balance]"
         >
           {title}
-        </h1>
+        </PageTitle>
         <p className="mt-4 text-lead [text-wrap:pretty]">{text}</p>
       </header>
       <div className="flex flex-wrap gap-4">
@@ -474,14 +474,13 @@ function JoinCareTeam({ code, info, headingRef }) {
   return (
     <form onSubmit={submit} noValidate aria-labelledby="care-team-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
       <header>
-        <h1
+        <PageTitle
           id="care-team-heading"
           ref={headingRef}
-          tabIndex={-1}
-          className="text-display font-bold tracking-[-0.02em] outline-none [text-wrap:balance]"
+          tabIndex={-1} className="[text-wrap:balance]"
         >
           {info?.clinician ? `Join ${info.clinician}’s care team` : "Join your new care team"}
-        </h1>
+        </PageTitle>
         <p className="mt-4 text-lead [text-wrap:pretty]">
           {who} invited you. When you join, {info?.clinician ?? "they"} can see your exercises and progress, and
           set your plan. If someone else looked after you before, they will no longer see your information.

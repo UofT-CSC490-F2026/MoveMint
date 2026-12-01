@@ -24,6 +24,8 @@ import RecordBaseline from "@/pages/clinician/RecordBaseline.jsx";
 import ReferralCodes from "@/pages/clinician/ReferralCodes.jsx";
 import Team from "@/pages/clinician/Team.jsx";
 import Settings from "@/pages/Settings.jsx";
+import { OFFLINE_TITLE } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 /**
  * Every route is always listed in the same order, and each one decides from the sign-in status
@@ -55,7 +57,7 @@ export default function App() {
           </p>
         ) : (
           <section role="alert" className="max-w-2xl">
-            <h1 className="text-display font-bold tracking-[-0.02em]">We couldn’t reach MoveMint</h1>
+            <PageTitle>{OFFLINE_TITLE}</PageTitle>
             <p className="mt-3 text-lead text-ink-soft">Check that your internet is on, then try again.</p>
             <Button size="hero" className="mt-8" onClick={() => auth.retry()}>
               Try again

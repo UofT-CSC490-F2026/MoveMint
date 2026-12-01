@@ -8,6 +8,7 @@ import { formatDate, formatDateTime, percent } from "@/lib/format.js";
 import { AlertIcon } from "@/components/ui/Icons.jsx";
 import { InviteForm, codeStatus, sentMessage } from "@/components/clinician/Invites.jsx";
 import { useLoad } from "@/hooks/useLoad.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const COLUMNS = [
   { key: "attention", label: "How they’re doing" },
@@ -138,7 +139,7 @@ export default function PatientList() {
       )}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[2rem] font-bold tracking-[-0.01em]">Your Patients</h1>
+          <PageTitle audience="clinician">Your Patients</PageTitle>
           {state.data && (
             <p className="mt-1 text-ink-soft">
               Updated {formatDateTime(state.data.asOf)} · Figures cover the last {state.data.windowDays} days

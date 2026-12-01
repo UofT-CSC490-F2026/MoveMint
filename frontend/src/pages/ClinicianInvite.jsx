@@ -12,6 +12,7 @@ import TextField, { FormError } from "@/components/ui/TextField.jsx";
 import { TimeZoneSection } from "@/pages/Settings.jsx";
 import { BUSINESS_EMAIL, looksLikeEmail } from "@/pages/SignIn.jsx";
 import { KEYS, getItem, removeItem, setItem } from "@/lib/storage.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
 // Set when they accept, so the "check your details" step shows once, even across a reload.
@@ -58,9 +59,9 @@ function Page({ title, children, headingRef, step = null, below = null }) {
   return (
     <StepLayout steps={STEPS} title={`Joining takes ${STEPS.length} steps`} step={step} below={below}>
       <section aria-labelledby="invite-heading" className="flex flex-col gap-6 md:gap-8">
-        <h1 id="invite-heading" ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
+        <PageTitle id="invite-heading" ref={headingRef} tabIndex={-1}>
           {title}
-        </h1>
+        </PageTitle>
         {children}
       </section>
     </StepLayout>
@@ -303,9 +304,9 @@ function FirstRun() {
   return (
     <div className="flex max-w-3xl flex-col gap-6 text-base">
       <header>
-        <h1 ref={headingRef} tabIndex={-1} className="text-[2rem] font-bold tracking-[-0.01em] outline-none">
+        <PageTitle ref={headingRef} tabIndex={-1} audience="clinician">
           Welcome to {auth.user.clinic?.name ?? "your clinic"}
-        </h1>
+        </PageTitle>
         <p className="mt-1 text-ink-soft">
           Check these before you start. “I feel unwell” alerts about your patients go to the email below, with the
           time in your time zone. You can change them later in Settings.

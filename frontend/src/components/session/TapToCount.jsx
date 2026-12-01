@@ -6,12 +6,12 @@ import { useFullScreenLayout } from "@/components/layout/AppShell.jsx";
 import { AlertIcon, ArrowIcon, ChairIcon, CheckIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, StopIcon } from "@/components/ui/Icons.jsx";
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
 import { CARRY_ON, FOOT_DOWN, HOLD, HOLD_DONE, HOLD_DONE_LAST, PAUSED, instructionsLine, repCue } from "@/lib/speech/spokenLines.js";
+import BigNumber from "@/components/ui/BigNumber.jsx";
 
 const COUNT_IN_FROM = 3;
 const TICK_MS = 100;
 
 // Readable from across the room; at least the 72px signage size, bigger when the window allows.
-const BIG_NUMBER = "tabular text-[clamp(4.5rem,18vh,10rem)] font-bold leading-none tracking-[-0.03em]";
 
 /**
  * The exercise screen without a camera, for one part of the session: one set, on one side (or both
@@ -158,14 +158,14 @@ function RepsPanel({ exercise, target, side, result, onChange, nextLabel, onNext
           {/* Never lead with a big zero: before the first one, show how many to do. */}
           {reps === 0 ? (
             <>
-              <span className={BIG_NUMBER}>{total}</span>
+              <BigNumber>{total}</BigNumber>
               <span className="text-display font-bold">times to do</span>
             </>
           ) : (
             <>
-              <span key={reps} className={`${BIG_NUMBER} count-pulse ${done ? "text-mint" : ""}`}>
+              <BigNumber key={reps} className={`count-pulse ${done ? "text-mint" : ""}`}>
                 {reps}
-              </span>
+              </BigNumber>
               <span className="text-display font-bold">of {total}</span>
             </>
           )}
@@ -290,9 +290,9 @@ function HoldPanel({ exercise, target, side, result, onChange, isLast, nextLabel
         <p aria-live="polite" className="flex flex-wrap items-baseline gap-x-5 text-ink">
           {number !== null ? (
             <>
-              <span key={phase === "countIn" ? countIn : phase} className={`${BIG_NUMBER} ${phase === "done" ? "text-mint" : ""}`}>
+              <BigNumber key={phase === "countIn" ? countIn : phase} className={`${phase === "done" ? "text-mint" : ""}`}>
                 {number}
-              </span>
+              </BigNumber>
               <span className="text-display font-bold">{words}</span>
             </>
           ) : (

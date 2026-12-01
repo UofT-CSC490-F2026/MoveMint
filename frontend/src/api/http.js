@@ -5,6 +5,7 @@ import { getAccessToken, getIdToken } from "@/auth/tokens.js";
 import { readFeedbackStream } from "@/lib/session/feedbackStream.js";
 import { createCoachingTransport } from "@/lib/session/coachingTransport.js";
 import { getExercise } from "@/data/exercises.js";
+import { OFFLINE } from "@/copy/common.js";
 
 const coachingTransport = createCoachingTransport();
 
@@ -34,7 +35,7 @@ async function rawRequest(path, { method = "GET", body, headers = {}, signal, si
     });
   } catch (error) {
     if (error?.name === "AbortError") throw error; // cancelled by the caller, not a network problem
-    throw new ApiError(0, "network", "We couldn't reach MoveMint. Check that your internet is on, then try again.");
+    throw new ApiError(0, "network", OFFLINE);
   }
   if (!response.ok) {
     const { error: message, code, ...details } = await response.json().catch(() => ({}));

@@ -5,6 +5,8 @@ import Pictogram from "@/components/ui/Pictogram.jsx";
 import { CalendarIcon, CheckIcon, ProgressIcon, TodayIcon, TrendUpIcon } from "@/components/ui/Icons.jsx";
 import { useLoad } from "@/hooks/useLoad.js";
 import { LONG_DAY, formatDay } from "@/lib/format.js";
+import { BACK_TO_TODAY } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const DAYS = 28;
 
@@ -49,7 +51,7 @@ export default function Progress() {
   return (
     <div className="flex flex-col gap-8 md:gap-10">
       <header>
-        <h1 className="text-display font-bold tracking-[-0.02em]">My progress</h1>
+        <PageTitle>My progress</PageTitle>
         {period && <p className="mt-2 text-lead text-ink-soft">{period}</p>}
       </header>
       {state.status === "loading" && (
@@ -75,7 +77,7 @@ function ProgressBody({ data, tracked }) {
   const { totals, byExercise, lastActivityAt } = data;
   const back = (
     <Button to="/" variant="secondary" className="self-start">
-      Back to Today
+      {BACK_TO_TODAY}
     </Button>
   );
 

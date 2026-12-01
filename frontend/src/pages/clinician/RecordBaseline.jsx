@@ -9,6 +9,7 @@ import LiveSession from "@/components/session/LiveSession.jsx";
 import { AlertIcon, CheckIcon } from "@/components/ui/Icons.jsx";
 import { LoadState, SmallButton } from "@/components/clinician/common.jsx";
 import { useLoad } from "@/hooks/useLoad.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const NEEDED = 3;
 // The pipeline's reasons (data_pipeline/shared/gold_schema.py EXCLUSION_REASONS), in plain words.
@@ -68,7 +69,7 @@ export default function RecordBaseline() {
   if (!exercise || exercise.tracking !== "live") {
     return (
       <section role="alert" className="flex max-w-2xl flex-col gap-3 text-base">
-        <h1 className="text-[2rem] font-bold">The camera can’t record this exercise</h1>
+        <PageTitle audience="clinician">The camera can’t record this exercise</PageTitle>
         <p>Mark it as done together in clinic on {firstName}’s page instead.</p>
         <Link to={back} className="font-bold text-mint">
           ← Back to {firstName}
@@ -124,7 +125,7 @@ export default function RecordBaseline() {
     case "checking":
       return (
         <section className="flex max-w-2xl flex-col gap-3 text-base" aria-busy="true">
-          <h1 className="text-[2rem] font-bold">Checking the recording…</h1>
+          <PageTitle audience="clinician">Checking the recording…</PageTitle>
           <p aria-live="polite" className="text-ink-soft">
             Each rep is measured to see if it can be used. This takes a few seconds.
           </p>
@@ -178,9 +179,9 @@ function Intro({ firstName, exercise, back, stopped, onStart }) {
         <Link to={back} className="font-bold text-mint">
           ← {firstName}
         </Link>
-        <h1 id="baseline-heading" ref={headingRef} tabIndex={-1} className="mt-3 text-[2rem] font-bold tracking-[-0.01em] outline-none">
+        <PageTitle id="baseline-heading" ref={headingRef} tabIndex={-1} audience="clinician" className="mt-3">
           Practise {exercise.name.toLowerCase()} with {firstName}
-        </h1>
+        </PageTitle>
         <p className="mt-1 text-ink-soft">
           A safety check before {firstName} does {exercise.name.toLowerCase()} at home: try it together here, and approve
           it once you’re happy they can do it safely on their own.
@@ -227,9 +228,9 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
   if (upload.status === "failed") {
     return (
       <section role="alert" className="flex max-w-2xl flex-col gap-3 text-base">
-        <h1 ref={headingRef} tabIndex={-1} className="text-[2rem] font-bold outline-none">
+        <PageTitle ref={headingRef} tabIndex={-1} audience="clinician">
           The recording couldn’t be checked
-        </h1>
+        </PageTitle>
         <p>{upload.error}</p>
         <p className="text-ink-soft">It’s still on this page, so you can try sending it again.</p>
         <div className="flex flex-wrap gap-2">
@@ -266,9 +267,9 @@ function Review({ firstName, exercise, patientId, upload, onRetryUpload, onRecor
         <Link to={back} className="font-bold text-mint">
           ← {firstName}
         </Link>
-        <h1 id="review-heading" ref={headingRef} tabIndex={-1} className="mt-3 text-[2rem] font-bold tracking-[-0.01em] outline-none">
+        <PageTitle id="review-heading" ref={headingRef} tabIndex={-1} audience="clinician" className="mt-3">
           {check.ok ? "Ready to do this at home?" : "Not enough clear reps"}
-        </h1>
+        </PageTitle>
         <p className="mt-2 flex items-center gap-2 font-bold">
           {check.ok ? <CheckIcon className="size-6 shrink-0 text-mint" /> : <AlertIcon className="size-6 shrink-0" />}
           {check.usableReps} clear of {check.needed} needed

@@ -3,6 +3,7 @@ import { getMyAudit } from "@/api/index.js";
 import Button from "@/components/ui/Button.jsx";
 import { useLoad } from "@/hooks/useLoad.js";
 import { formatLongDateTime } from "@/lib/format.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 // What each recorded action means, in words for the patient. Anything else uses the server's words.
 const PHRASES = {
@@ -49,9 +50,9 @@ export default function MyHistory() {
   return (
     <section aria-labelledby="history-heading" className="flex max-w-3xl flex-col gap-6">
       <header>
-        <h1 ref={headingRef} tabIndex={-1} id="history-heading" className="text-display font-bold tracking-[-0.02em] outline-none">
+        <PageTitle ref={headingRef} tabIndex={-1} id="history-heading">
           Who has seen your information
-        </h1>
+        </PageTitle>
         <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
           Every time someone looks at or changes your information in MoveMint, it is written down here.
         </p>

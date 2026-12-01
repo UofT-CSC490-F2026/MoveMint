@@ -3,6 +3,7 @@ import { useAuth } from "@/auth/AuthContext.jsx";
 import Button from "@/components/ui/Button.jsx";
 import { CheckIcon } from "@/components/ui/Icons.jsx";
 import { FormError } from "@/components/ui/TextField.jsx";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 /**
  * Settings > Delete my account. Says exactly what goes and what stays, suggests downloading first, and
@@ -34,9 +35,9 @@ export default function DeleteAccount() {
   return (
     <section aria-labelledby="delete-heading" className="flex max-w-3xl flex-col gap-6">
       <header>
-        <h1 ref={headingRef} tabIndex={-1} id="delete-heading" className="text-display font-bold tracking-[-0.02em] outline-none">
+        <PageTitle ref={headingRef} tabIndex={-1} id="delete-heading">
           Delete your account
-        </h1>
+        </PageTitle>
         <p className="mt-3 text-lead [text-wrap:pretty]">
           Think about talking to your care team first. They may want to pause your programme instead.
         </p>

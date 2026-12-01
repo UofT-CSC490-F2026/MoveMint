@@ -3,11 +3,15 @@ import { useAuth } from "@/auth/AuthContext.jsx";
 import Button from "@/components/ui/Button.jsx";
 import DisplaySettings from "@/components/settings/DisplaySettings.jsx";
 import EmergencyContactSection from "@/components/settings/EmergencyContactSection.jsx";
-import { AlertIcon, MailIcon, PeopleIcon, SettingsIcon, TicketIcon } from "@/components/ui/Icons.jsx";
+import { MailIcon, PeopleIcon, SettingsIcon, TicketIcon } from "@/components/ui/Icons.jsx";
 import { Notice } from "@/components/ui/TextField.jsx";
 import { backLabel, backTo } from "@/lib/helpBack.js";
 import { CONTACT_SAVED } from "@/pages/EmergencyContact.jsx";
 import ClinicianHelp from "@/components/clinician/ClinicianHelp.jsx";
+import Call911 from "@/components/ui/Call911.jsx";
+import { UNWELL_ADVICE } from "@/copy/safety.js";
+import { BACK_TO_TODAY } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 
 /**
@@ -31,7 +35,7 @@ export default function Help() {
     // Phones keep one column, in the same order.
     <section className="flex flex-col gap-10">
       <header className="max-w-3xl">
-        <h1 className="text-display font-bold tracking-[-0.02em]">Help</h1>
+        <PageTitle>Help</PageTitle>
         {CONTACT_SAVED[location.state?.saved] && (
           <div className="mt-6">
             <Notice>{CONTACT_SAVED[location.state.saved]}</Notice>
@@ -94,7 +98,7 @@ export default function Help() {
 
       {signedIn ? (
         <Button to={backTo(location.state?.from, "/")} variant="secondary" className="self-start">
-          {backLabel(location.state?.from, "Back to Today")}
+          {backLabel(location.state?.from, BACK_TO_TODAY)}
         </Button>
       ) : (
         <Button to={from} variant="secondary" className="self-start">
@@ -117,20 +121,9 @@ function UnwellHelp({ wide = false }) {
         <h2 id="unwell-heading" className="text-title font-bold">
           If you feel unwell
         </h2>
-        <p className="text-lead [text-wrap:pretty]">Stop exercising and sit down on your chair. Rest until you feel better.</p>
+        <p className="text-lead [text-wrap:pretty]">{UNWELL_ADVICE}</p>
       </div>
-      <div className="rounded-control border-4 border-ink p-6">
-        <p className="flex items-center gap-3 text-title font-bold [text-wrap:balance]">
-          <AlertIcon className="size-10 shrink-0" />
-          Call 911 now if you have:
-        </p>
-        <ul className="mt-3 flex list-disc flex-col gap-2 pl-7 text-lead">
-          <li>chest pain or pressure</li>
-          <li>trouble breathing</li>
-          <li>a sudden bad headache, or you feel faint</li>
-          <li>a fall where you are hurt</li>
-        </ul>
-      </div>
+      <Call911 />
     </section>
   );
 }

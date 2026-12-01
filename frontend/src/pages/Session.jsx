@@ -20,6 +20,9 @@ import Unwell from "@/components/session/Unwell.jsx";
 import { preloadSpeech, speak, stopSpeaking } from "@/lib/speech/speech.js";
 import { primeMicrophone } from "@/lib/speech/voiceAnswer.js";
 import { sessionLines } from "@/lib/speech/spokenLines.js";
+import { NO_EMERGENCY_SERVICES, SPOKEN_FALL_STOPPED, URGENT_HELP } from "@/copy/safety.js";
+import { BACK_TO_TODAY } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 // A session is a fixed sequence of steps. Each step is its own component; this page decides
 // which one is showing, owns the camera (so it stays on from setup to the end), and saves the result.
@@ -380,12 +383,12 @@ function FallReport({ answer, notifyContact, onRetry }) {
   const heading = useRef(null);
   useEffect(() => {
     heading.current?.focus();
-    speak("Your exercise has stopped. If you are hurt or need urgent help, call 911. MoveMint does not call emergency services.", { urgent: true });
+    speak(SPOKEN_FALL_STOPPED, { urgent: true });
     return stopSpeaking;
   }, []);
   return <section className="flex max-w-4xl flex-col gap-6" aria-labelledby="fall-report-heading">
-    <h1 id="fall-report-heading" ref={heading} tabIndex={-1} className="text-display font-bold outline-none">Your exercise has stopped</h1>
-    <p role="alert" className="text-lead">If you are hurt or need urgent help, call 911. MoveMint does not call emergency services.</p>
+    <PageTitle id="fall-report-heading" ref={heading} tabIndex={-1}>Your exercise has stopped</PageTitle>
+    <p role="alert" className="text-lead">{URGENT_HELP} {NO_EMERGENCY_SERVICES}</p>
     <p role="status" className="text-lead">{answer === null ? "Saving the possible fall report…" : answer.failed
       ? "We could not save the report. Please contact someone you trust."
       : "The possible fall report is saved for your care team."}</p>
@@ -398,7 +401,7 @@ function FallReport({ answer, notifyContact, onRetry }) {
       <p className="text-lead">No message was sent to your emergency contact. Please call someone you trust directly.</p>}
     {answer?.failed && <Button onClick={onRetry}>Try saving again</Button>}
     <Button to="/help" size="hero">Help and contacts</Button>
-    <Button to="/" variant="secondary">Back to Today</Button>
+    <Button to="/" variant="secondary">{BACK_TO_TODAY}</Button>
   </section>;
 }
 
@@ -436,15 +439,15 @@ function NotIntroduced({ exercise }) {
   return (
     <section aria-labelledby="locked-heading" className="flex max-w-3xl flex-col gap-4">
       <LockIcon className="size-14 text-ink-soft" />
-      <h1 id="locked-heading" className="text-display font-bold tracking-[-0.02em] [text-wrap:balance]">
+      <PageTitle id="locked-heading" className="[text-wrap:balance]">
         Your care team will show you this one first
-      </h1>
+      </PageTitle>
       <p className="text-lead [text-wrap:pretty]">
         {exercise.name} isn’t ready to do at home yet. At your next visit, your clinician will do it with you. After
         that, it will be ready on Today.
       </p>
       <Button to="/" size="hero" className="mt-4 self-start">
-        Back to Today
+        {BACK_TO_TODAY}
       </Button>
     </section>
   );
@@ -453,10 +456,10 @@ function NotIntroduced({ exercise }) {
 function UnknownExercise() {
   return (
     <section role="alert" className="max-w-2xl">
-      <h1 className="text-display font-bold tracking-[-0.02em]">We could not find that exercise</h1>
+      <PageTitle>We could not find that exercise</PageTitle>
       <p className="mt-3 text-lead text-ink-soft">Go back to Today and choose your next exercise.</p>
       <Button to="/" variant="secondary" className="mt-8">
-        Back to Today
+        {BACK_TO_TODAY}
       </Button>
     </section>
   );

@@ -5,6 +5,7 @@ import { useAuth } from "@/auth/AuthContext.jsx";
 import Button from "@/components/ui/Button.jsx";
 import { CheckIcon, MailIcon, PhoneIcon } from "@/components/ui/Icons.jsx";
 import TextField, { FormError } from "@/components/ui/TextField.jsx";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 /** What Settings and Help say after a save here (passed as location state `saved`). */
 export const CONTACT_SAVED = {
@@ -112,9 +113,9 @@ export default function EmergencyContact() {
   if (status === "error") {
     return (
       <section role="alert" className="max-w-2xl">
-        <h1 ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
+        <PageTitle ref={headingRef} tabIndex={-1}>
           We could not load your contact
-        </h1>
+        </PageTitle>
         <p className="mt-3 text-lead text-ink-soft">Check that your internet is on, then try again.</p>
         <Button variant="secondary" className="mt-8" onClick={load}>
           Try again
@@ -126,14 +127,13 @@ export default function EmergencyContact() {
   return (
     <form onSubmit={save} noValidate aria-labelledby="contact-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
       <header>
-        <h1
+        <PageTitle
           id="contact-heading"
           ref={headingRef}
-          tabIndex={-1}
-          className="text-display font-bold tracking-[-0.02em] outline-none [text-wrap:balance]"
+          tabIndex={-1} className="[text-wrap:balance]"
         >
           {hasContact ? "Your emergency contact" : "Add someone to call"}
-        </h1>
+        </PageTitle>
         <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
           A family member, friend or neighbour you would call if you don’t feel well. We show their number when you
           stop because you feel unwell.

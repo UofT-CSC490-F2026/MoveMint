@@ -19,6 +19,7 @@ import FallCheckIn from "@/components/session/FallCheckIn.jsx";
 import FallDebug, { createFallDebugLog, fallDebugEnabled } from "@/components/session/FallDebug.jsx";
 import { onScreen } from "@/lib/onScreen.js";
 import { USE_MOCKS } from "@/config.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
 const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown", "middle", "side"]);
@@ -251,9 +252,9 @@ export default function LiveSession({ exercise, target, side = null, stepLabel, 
   if (camera.status === "error") {
     return (
       <section role="alert" className="flex flex-1 flex-col justify-center gap-6">
-        <h1 ref={headingRef} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none">
+        <PageTitle ref={headingRef} tabIndex={-1}>
           {camera.problem === "tracking" || camera.problem === "graphics" ? "Body tracking stopped" : "The camera stopped"}
-        </h1>
+        </PageTitle>
         <p className="max-w-2xl text-lead text-ink-soft">
           {leaveLabel ? "Nothing was recorded. Check the camera, then try again." : "You can carry on by tapping a button for each one."}
         </p>

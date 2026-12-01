@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createInvite } from "@/api/index.js";
 import { SmallButton } from "@/components/clinician/common.jsx";
+import Input from "@/components/ui/Input.jsx";
+import ErrorText from "@/components/ui/ErrorText.jsx";
 
 const STATUS = { active: "Unused", redeemed: "Used", expired: "Expired" };
 // Invites: Joined tells the clinician what they need. Whether the email was opened isn't tracked.
 const INVITE_STATUS = { active: "Sent", redeemed: "Joined", expired: "Expired" };
 const NOT_SENT = new Set(["failed", "not_sent"]);
 const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
-const INPUT = "min-h-11 w-80 max-w-full rounded-control border-2 border-ink bg-ground px-3 font-normal";
 
 export const spaced = (code) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
@@ -74,13 +75,12 @@ export function InviteForm({ startName, days, onSent, onCancel }) {
     <div className="flex flex-col gap-1">
       <label className="flex flex-col gap-1 font-bold">
         {label}
-        <input
+        <Input className="w-80 max-w-full"
           ref={refs[name]}
           value={values[name]}
           onChange={set(name)}
           aria-invalid={Boolean(errors[name])}
           aria-describedby={errors[name] ? `invite-${name}-error` : undefined}
-          className={INPUT}
           {...props}
         />
       </label>
@@ -99,7 +99,7 @@ export function InviteForm({ startName, days, onSent, onCancel }) {
       {field("firstName", "Their first name", { autoComplete: "off", maxLength: 100 })}
       {field("email", "Their email", { type: "email", autoComplete: "off", autoCapitalize: "none", spellCheck: false })}
       {field("again", "Their email again", { type: "email", autoComplete: "off", autoCapitalize: "none", spellCheck: false })}
-      {errors.form && <p role="alert" className="font-bold text-vermilion">{errors.form}</p>}
+      {errors.form && <ErrorText>{errors.form}</ErrorText>}
       <div className="flex flex-wrap gap-3">
         <SmallButton type="submit" variant="primary" disabled={busy}>{busy ? "Sending…" : "Send invitation"}</SmallButton>
         <SmallButton onClick={onCancel}>Don’t send</SmallButton>

@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext.jsx";
 import { backLabel, backTo } from "@/lib/helpBack.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 /**
  * Help for clinicians: their job in MoveMint, in the order it happens. Help.jsx hands clinicians here, so the
@@ -14,7 +15,7 @@ export default function ClinicianHelp() {
   return (
     <div className="flex flex-col gap-6 text-base">
       <header>
-        <h1 className="text-[2rem] font-bold tracking-[-0.01em]">Help</h1>
+        <PageTitle audience="clinician">Help</PageTitle>
         <p className="mt-1 max-w-3xl text-ink-soft">
           How your part of MoveMint works, from adding a patient to following up when they don’t feel well.
         </p>

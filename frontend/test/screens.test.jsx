@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { CALL_911_NOW_IF } from "@/copy/safety.js";
 
 const T = { timeout: 5000 };
 async function start(path, { signedIn = true } = {}) {
@@ -65,7 +66,7 @@ describe("emergency contact + Help", () => {
   it("Help works signed out, without the contact or account sections", async () => {
     await start("/help", { signedIn: false });
     await h1("Help");
-    expect(screen.getByText(/Call 911 now if you have/)).toBeInTheDocument();
+    expect(screen.getByText(CALL_911_NOW_IF)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Your emergency contact" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   });

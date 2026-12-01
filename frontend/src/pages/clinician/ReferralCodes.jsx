@@ -5,6 +5,7 @@ import { formatDate } from "@/lib/format.js";
 import { AlertIcon, CheckIcon } from "@/components/ui/Icons.jsx";
 import { InviteForm, codeStatus, sentMessage, spaced } from "@/components/clinician/Invites.jsx";
 import { useLoad } from "@/hooks/useLoad.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 export default function ReferralCodes() {
   const state = useLoad((signal) => listReferralCodes({ signal }), []);
@@ -86,7 +87,7 @@ export default function ReferralCodes() {
   return (
     <div className="flex flex-col gap-6 text-base">
       <header className="print:hidden">
-        <h1 className="text-[2rem] font-bold tracking-[-0.01em]">Referral codes</h1>
+        <PageTitle audience="clinician">Referral codes</PageTitle>
         <p className="mt-1 max-w-3xl text-ink-soft">
           A patient signs up with one of your codes, then appears on your Patients list. Each code works once.
           Print it as a handout, or email it as an invitation: the link in the email fills in the code for them.
@@ -129,7 +130,7 @@ export default function ReferralCodes() {
           aria-labelledby="handout-heading"
           className="max-w-3xl rounded-control border-4 border-mint p-6 outline-none print:max-w-none print:border-0 print:p-0"
         >
-          <h2 id="handout-heading" className="text-[2rem] font-bold">Your MoveMint code</h2>
+          <h2 id="handout-heading" className="text-heading font-bold">Your MoveMint code</h2>
           <p className="tabular mt-2 text-[3.5rem] font-bold tracking-[0.15em] text-mint">{spaced(handout.code)}</p>
           <p className="text-xl">Use it by {formatDate(handout.expires_at)}.</p>
           <ol className="mt-4 flex list-decimal flex-col gap-2 pl-8 text-xl">

@@ -3,10 +3,11 @@
 // lines ahead (lib/speech/speech.js preloadSpeech) and the counts and cues play on time.
 import { COUNT_IN_S } from "@/lib/session/liveSession.js";
 import { cameraSetup } from "@/lib/pose/counters/index.js";
+import { SPOKEN_UNWELL } from "@/copy/safety.js";
 
 const SIDE_NAMES = { left: "Left side", right: "Right side" };
 
-export const UNWELL_LINE = "Stop and sit down. If you have chest pain, trouble breathing, or feel faint, call 9 1 1 now.";
+export const UNWELL_LINE = SPOKEN_UNWELL; // the wording lives in copy/safety.js
 
 // Tap-to-count
 export const PAUSED = "Paused. Take your time.";

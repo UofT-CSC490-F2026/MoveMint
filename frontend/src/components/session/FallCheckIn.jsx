@@ -4,6 +4,8 @@ import { AlertIcon, CheckIcon, PhoneIcon, RaiseHandIcon, SpeakerIcon } from "@/c
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
 import { listenForAnswer } from "@/lib/speech/voiceAnswer.js";
 import { fallDebugEnabled } from "@/components/session/FallDebug.jsx";
+import { NO_EMERGENCY_SERVICES, URGENT_HELP } from "@/copy/safety.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 // Long enough for someone across the room or on the floor to answer; the question is repeated.
 export const FALL_CHECK_IN_MS = 90000;
@@ -94,9 +96,9 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
           <AlertIcon className="size-10 md:size-12" />
         </span>
         <div>
-          <h1 id="fall-heading" ref={heading} tabIndex={-1} className="text-display font-bold tracking-[-0.02em] outline-none md:text-signage">
+          <PageTitle id="fall-heading" ref={heading} tabIndex={-1} className="md:text-signage">
             Are you okay?
-          </h1>
+          </PageTitle>
           <p className="mt-3 text-lead [text-wrap:pretty]">Your exercise has stopped. It looks like you may have fallen.</p>
         </div>
       </header>
@@ -141,7 +143,7 @@ export default function FallCheckIn({ onOkay, onHelp, notifyContact, contactBy =
       <div className="flex items-start gap-4 rounded-control border-4 border-vermilion p-6">
         <PhoneIcon className="size-10 shrink-0 text-vermilion" />
         <p className="text-lead [text-wrap:pretty]">
-          <strong>If you are hurt or need urgent help, call 911.</strong> MoveMint does not call emergency services.
+          <strong>{URGENT_HELP}</strong> {NO_EMERGENCY_SERVICES}
         </p>
       </div>
     </section>
