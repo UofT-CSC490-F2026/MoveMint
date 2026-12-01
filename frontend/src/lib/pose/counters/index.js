@@ -33,7 +33,7 @@ export const COUNTERS = Object.fromEntries(
 
 // For a counter without setup wording: nothing exercise-specific (no chair).
 const GENERIC_SETUP = {
-  getReady: "Stand tall and get ready",
+  getReady: "Stand tall and still",
   place: "with clear space around you",
   clinicSpace: "a clear space",
   clinicPlace: "in the middle of the space",

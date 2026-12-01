@@ -10,6 +10,10 @@
 /** Fake data in the browser (the default), or the real backend when VITE_USE_MOCKS=false. */
 export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 
+/** Browser speech works without a regional AWS voice service. Server clips are opt-in. */
+export const SERVER_SPEECH = import.meta.env.VITE_SPEECH_PROVIDER === "server";
+export const BROWSER_VOICE = import.meta.env.VITE_BROWSER_VOICE || null;
+
 /** Signed out after this many minutes without use (VITE_IDLE_MINUTES, for trying it out quickly). */
 export const IDLE_MINUTES = Number(import.meta.env.VITE_IDLE_MINUTES) || 15;
 

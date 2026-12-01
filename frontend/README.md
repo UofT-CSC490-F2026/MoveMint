@@ -13,6 +13,20 @@ npm run dev          # http://localhost:5174
 
 Everything runs on mock data by default, so no backend is needed.
 
+### Exercise voice in Chrome
+
+Speech uses Chrome's available English voices by default, without an AWS speech service. The app prefers
+natural/enhanced voices and Google voices when available. Voice availability and quality depend on the device.
+To choose a specific voice, add its exact name to `.env.local`, for example
+`VITE_BROWSER_VOICE=Google US English`, then restart Vite. If that voice is missing, the app picks another English voice.
+To see the available names in Chrome DevTools, run
+`speechSynthesis.getVoices().map(voice => voice.name)`; if the list is empty, try again after a moment.
+
+Live exercise instructions and count-in numbers finish speaking before the next timed step. Calibration starts
+after its spoken instruction finishes. Routine feedback waits for the current line and keeps only the latest waiting
+update; tracking-loss and stop-hand prompts can interrupt. Pause, Stop and leaving the screen clear pending speech.
+Server audio remains optional: set `VITE_SPEECH_PROVIDER=server` only when `/api/speech` is available.
+
 A build for the deployed demo needs the real settings, or it silently falls back to mocks: put
 `VITE_USE_MOCKS=false`, `VITE_COGNITO_REGION` and `VITE_COGNITO_CLIENT_ID` in git-ignored
 `.env.production.local`, then `npm run build` with Node 22 (upload steps in `infra/DEPLOYMENT.md`).

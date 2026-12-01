@@ -161,11 +161,16 @@ describe("finding the spot", () => {
   }
 
   it("waits until they have stopped walking in, then moves on by itself", () => {
+    const spoken = vi.spyOn(window.speechSynthesis, "speak");
     const { feed, onReady } = setup();
     feed(3000, (ms) => pose({ size: 0.7 + ms / 8500 })); // about one step closer every second
-    expect(screen.queryByText("I can see you. Starting in")).not.toBeInTheDocument();
+    expect(screen.queryByText("I can see you. Stand still.")).not.toBeInTheDocument();
     feed(1700, () => pose());
-    expect(screen.getByText("I can see you. Starting in")).toBeInTheDocument();
+    expect(screen.getByText("I can see you. Stand still.")).toBeInTheDocument();
+    expect(spoken.mock.calls.map(([line]) => line.text).join(" ")).not.toMatch(/get ready|\bbegin\b/i);
+    act(() => vi.advanceTimersByTime(3000));
+    expect(onReady).not.toHaveBeenCalled();
+    act(() => spoken.mock.calls.at(-1)[0].onend());
     act(() => vi.advanceTimersByTime(3000));
     expect(onReady).toHaveBeenCalledTimes(1);
   });

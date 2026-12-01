@@ -30,7 +30,7 @@ export function repCue(count, total) {
 
 // Camera sessions
 export const getReadyText = (exercise) =>
-  `Get ready. ${cameraSetup(exercise).getReady}. First, we'll check your position. Stay standing still while we check.`;
+  `First, we'll check your position. ${cameraSetup(exercise).getReady}. Stay standing still while we check.`;
 export const CALIBRATE = "Stand still. Checking your position.";
 export const BEGIN = "You're ready. Now begin your exercise. To stop, raise both hands above your head.";
 const movementSideName = (exercise, side) =>

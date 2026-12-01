@@ -1,15 +1,16 @@
 // Spoken coaching. Every message the patient sees during a session is also spoken, slowly and
 // clearly. Sound can be turned off; text is never removed.
 //
-// Two voices:
-// 1. The natural voice: MP3 clips from the backend (POST /api/speech, Amazon Polly). Same voice on every
+// Browser speech is the default, with no regional AWS dependency. Two supported sources:
+// 1. Optional server voice (VITE_SPEECH_PROVIDER=server): MP3 clips from POST /api/speech. Same voice on every
 //    device. The most recent clips are kept (MAX_CLIPS), and preloadSpeech() fetches a session's lines
 //    ahead, so counts and cues play at once. Sign-out drops them all (clearSpeechCache).
-// 2. The browser's own voice, the best one it has (see pickVoice), whenever the natural voice is off,
-//    slow, fails or can't play. Coaching never goes silent waiting on the network.
+// 2. The browser's own voice, the best one it has (see pickVoice). Also the fallback when server speech
+//    is enabled but slow, fails or can't play. Coaching never goes silent waiting on the network.
 
 import { getSpeechAudio } from "@/api/index.js";
 import { KEYS, getItem, setItem } from "@/lib/storage.js";
+import { BROWSER_VOICE, SERVER_SPEECH } from "@/config.js";
 
 // How long a line waits for a clip that isn't ready before the browser voice says it instead.
 const CLIP_WAIT_MS = 1200;
@@ -39,7 +40,11 @@ let serverOff = false; // the backend has no voice (or mock mode): for this page
 let retryAt = 0;
 
 const serverUsable = () =>
-  !serverOff && Date.now() >= retryAt && typeof URL !== "undefined" && typeof URL.createObjectURL === "function";
+  SERVER_SPEECH &&
+  !serverOff &&
+  Date.now() >= retryAt &&
+  typeof URL !== "undefined" &&
+  typeof URL.createObjectURL === "function";
 
 /** The clip for `text` (an object URL), fetched once; null if it can't be had right now. */
 function clip(text) {
@@ -89,6 +94,8 @@ export function clearSpeechCache() {
 
 /** Fetch these lines' clips in the background, so they play straight away when said. */
 export function preloadSpeech(texts) {
+  // Chrome can populate its voice list asynchronously. Request it during setup, before the first cue.
+  if (canSpeak()) window.speechSynthesis.getVoices?.();
   if (!serverUsable()) return;
   const queue = [...new Set(texts.filter(Boolean))].filter((text) => !ready.has(text));
   const next = () => {
@@ -129,6 +136,8 @@ function voiceScore(voice) {
 }
 
 export function pickVoice(voices = window.speechSynthesis?.getVoices?.() ?? []) {
+  const preferred = voices.find((voice) => voice.name === BROWSER_VOICE && voice.lang?.toLowerCase().startsWith("en"));
+  if (preferred) return preferred;
   let best = null;
   let bestScore = -1;
   for (const voice of voices) {
@@ -141,9 +150,10 @@ export function pickVoice(voices = window.speechSynthesis?.getVoices?.() ?? []) 
 
 // Chrome sometimes never reports a line finished: it can garbage-collect the utterance, cut off a long
 // line after about 15 s, or drop a line spoken straight after cancel(). Callers wait on onEnd (the fall
-// check-in listens only after its question), so the line is kept referenced and also counts as finished
-// once it should surely have ended: a slow 0.6 s a word, plus 2 s.
+// check-in listens only after its question), so keep the line referenced. After a conservative duration,
+// recover a missing onend only if Chrome reports that it is no longer speaking or waiting to speak.
 let speaking = null;
+let cancelBrowser = null;
 export const browserLineMs = (text, rate = 1) => 2000 + (text.trim().split(/\s+/).length * 600) / rate;
 
 function sayWithBrowser(text, done) {
@@ -152,7 +162,6 @@ function sayWithBrowser(text, done) {
     return;
   }
   const synth = window.speechSynthesis;
-  synth.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   const voice = pickVoice();
   if (voice) utterance.voice = voice;
@@ -161,20 +170,36 @@ function sayWithBrowser(text, done) {
   let guard = null;
   const finish = () => {
     clearTimeout(guard);
-    if (speaking === utterance) speaking = null;
+    if (speaking === utterance) {
+      speaking = null;
+      cancelBrowser = null;
+    }
     done();
   };
   utterance.onend = finish;
   utterance.onerror = finish;
-  guard = setTimeout(finish, browserLineMs(text, utterance.rate));
+  const checkFinished = () => {
+    // A word-count estimate must never advance the exercise while Chrome is still talking.
+    if (synth.speaking || synth.pending) guard = setTimeout(checkFinished, 1000);
+    else finish();
+  };
+  guard = setTimeout(checkFinished, browserLineMs(text, utterance.rate));
+  cancelBrowser = () => {
+    clearTimeout(guard);
+    utterance.onend = null;
+    utterance.onerror = null;
+    speaking = null;
+    cancelBrowser = null;
+  };
   speaking = utterance;
   synth.speak(utterance);
 }
 
 // ----------------------------------------------------------------------------------------------- speaking
 
-let turn = 0; // each speak() is a new turn; stopping or speaking again ends the one before
+let turn = 0; // a started or interrupted line invalidates pending clip fetches from the previous one
 let finishCurrent = null;
+const waiting = [];
 
 function playClip(url, text, myTurn, done) {
   const audio = audioPlayer();
@@ -196,20 +221,45 @@ function playClip(url, text, myTurn, done) {
  * Speak a message, replacing anything already being said.
  * `force` speaks even when sound is off (the patient pressed "Read this to me").
  * `urgent` never waits for the network: the natural voice only if its clip is already here.
+ * `wait` lets the current line finish. A queueKey keeps only the latest waiting feedback of that kind.
+ * onEnd receives { cancelled: true } when stopped; callers must not advance a timed flow in that case.
  */
-export function speak(text, { force = false, onEnd, urgent = false } = {}) {
+export function speak(text, { force = false, onEnd, urgent = false, wait = false, queueKey = null } = {}) {
   if (!canSpeak() || (!force && !isSoundOn())) {
     onEnd?.();
     return;
   }
+  if (wait && finishCurrent) {
+    if (queueKey) {
+      const previous = waiting.findIndex((line) => line.options.queueKey === queueKey);
+      if (previous !== -1) {
+        const [replaced] = waiting.splice(previous, 1);
+        replaced.options.onEnd?.({ cancelled: true });
+      }
+    }
+    waiting.push({ text, options: { force, onEnd, urgent, queueKey } });
+    return;
+  }
   stopSpeaking();
+  startLine(text, { force, onEnd, urgent });
+}
+
+function startLine(text, { force = false, onEnd, urgent = false } = {}) {
+  if (!canSpeak() || (!force && !isSoundOn())) {
+    onEnd?.({ cancelled: false });
+    return;
+  }
   const myTurn = ++turn;
   let ended = false;
-  const done = () => {
+  const done = (cancelled = false) => {
     if (ended) return;
     ended = true;
     if (finishCurrent === done) finishCurrent = null;
-    onEnd?.();
+    onEnd?.({ cancelled: cancelled === true });
+    if (cancelled !== true && !finishCurrent && waiting.length) {
+      const next = waiting.shift();
+      startLine(next.text, next.options);
+    }
   };
   finishCurrent = done;
 
@@ -239,11 +289,14 @@ export function speak(text, { force = false, onEnd, urgent = false } = {}) {
 
 export function stopSpeaking() {
   turn += 1;
+  const discarded = waiting.splice(0);
+  cancelBrowser?.();
   if (player) {
     player.onended = null;
     player.onerror = null;
     player.pause();
   }
   if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-  finishCurrent?.(); // as the browser voice does for a cancelled line
+  finishCurrent?.(true);
+  for (const line of discarded) line.options.onEnd?.({ cancelled: true });
 }

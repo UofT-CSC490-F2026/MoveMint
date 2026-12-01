@@ -17,6 +17,7 @@ describe("camera setup wording", () => {
   it("only exercises with a chair mention one", () => {
     for (const exercise of Object.values(EXERCISES).filter((e) => e.camera)) {
       const setup = cameraSetup(exercise);
+      expect(getReadyLine(exercise), exercise.id).not.toMatch(/get ready|\bbegin\b/i);
       const text = [...FIELDS.map((f) => setup[f]), getReadyLine(exercise)].join(" ");
       if (!setup.chair) expect(text, exercise.id).not.toMatch(/chair/i);
     }
@@ -26,6 +27,8 @@ describe("camera setup wording", () => {
     const lines = sessionLines(EXERCISES.arm_abduction, { reps: 10 }, { live: true });
     expect(lines).toContain(getReadyLine(EXERCISES.arm_abduction));
     expect(lines.join(" ")).not.toMatch(/chair/);
-    expect(getReadyLine(EXERCISES.sit_to_stand)).toMatch(/^Get ready\. Stand tall in front of your chair\. /);
+    expect(getReadyLine(EXERCISES.sit_to_stand)).toMatch(
+      /^First, we'll check your position\. Stand tall in front of your chair\. /,
+    );
   });
 });

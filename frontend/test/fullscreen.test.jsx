@@ -163,7 +163,7 @@ describe("the settings tip on Find your spot", () => {
         </MemoryRouter>,
       );
       camera.feed(2500, () => pose());
-      expect(screen.getByText("I can see you. Starting in")).toBeInTheDocument();
+      expect(screen.getByText("I can see you. Stand still.")).toBeInTheDocument();
       expect(screen.getByText("3")).toBeInTheDocument();
       expect(Boolean(screen.queryByText(tip))).toBe(expected);
       unmount();

@@ -31,8 +31,10 @@ afterEach(() => {
   delete URL.createObjectURL;
 });
 
-async function load({ mocks = false, fetch } = {}) {
+async function load({ mocks = false, fetch, provider = "server", preferredVoice = "" } = {}) {
   vi.stubEnv("VITE_USE_MOCKS", mocks ? "true" : "false");
+  vi.stubEnv("VITE_SPEECH_PROVIDER", provider);
+  vi.stubEnv("VITE_BROWSER_VOICE", preferredVoice);
   if (fetch) vi.stubGlobal("fetch", fetch);
   return import("@/lib/speech/speech.js");
 }
@@ -41,6 +43,58 @@ const clipResponse = (text) => ({ ok: true, status: 200, blob: async () => ({ te
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("the browser voice", () => {
+  it("uses browser-only speech without calling AWS, even with the real API enabled", async () => {
+    const fetch = vi.fn();
+    const { speak, preloadSpeech } = await load({ provider: "browser", fetch });
+    preloadSpeech(["Stand still."]);
+    speak("Stand still.");
+    expect(spoken[0].text).toBe("Stand still.");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("uses the configured Chrome voice when available and falls back when it is missing", async () => {
+    const { pickVoice } = await load({ preferredVoice: "Google UK English Female" });
+    const us = voice("Google US English", "en-US");
+    const uk = voice("Google UK English Female", "en-GB");
+    expect(pickVoice([us, uk])).toBe(uk);
+    expect(pickVoice([us])).toBe(us);
+  });
+
+  it("lets a prompt finish and keeps only the latest waiting rep count", async () => {
+    const { speak } = await load({ provider: "browser" });
+    speak("Now begin your exercise.");
+    speak("1", { wait: true, queueKey: "rep" });
+    speak("2", { wait: true, queueKey: "rep" });
+    expect(spoken.map((line) => line.text)).toEqual(["Now begin your exercise."]);
+    spoken[0].onend();
+    expect(spoken.map((line) => line.text)).toEqual(["Now begin your exercise.", "2"]);
+  });
+
+  it("safety speech interrupts immediately and discards waiting routine speech", async () => {
+    const { speak } = await load({ provider: "browser" });
+    const ended = vi.fn();
+    speak("Stand still.", { onEnd: ended });
+    speak("Now begin.", { wait: true });
+    speak("Are you okay?", { urgent: true });
+    expect(ended).toHaveBeenCalledWith({ cancelled: true });
+    spoken.at(-1).onend();
+    expect(spoken.map((line) => line.text)).toEqual(["Stand still.", "Are you okay?"]);
+  });
+
+  it("does not advance at the estimated duration while Chrome is still speaking", async () => {
+    const { speak, browserLineMs, stopSpeaking } = await load({ provider: "browser" });
+    vi.useFakeTimers();
+    const onEnd = vi.fn();
+    speak("Stand still.", { onEnd });
+    window.speechSynthesis.speaking = true;
+    vi.advanceTimersByTime(browserLineMs("Stand still.", 0.9) + 5000);
+    expect(onEnd).not.toHaveBeenCalled();
+    window.speechSynthesis.speaking = false;
+    spoken[0].onend();
+    expect(onEnd).toHaveBeenCalledWith({ cancelled: false });
+    stopSpeaking();
+  });
+
   it("prefers natural and enhanced voices, and never the novelty ones", async () => {
     const { pickVoice } = await load({ mocks: true });
     const voices = [

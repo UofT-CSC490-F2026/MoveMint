@@ -65,6 +65,18 @@ const sitThenStand = (camera) => {
 };
 
 describe("live camera session", () => {
+  it("cancels the spoken setup without starting the countdown when paused", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.sound", "on");
+    const spoken = vi.spyOn(window.speechSynthesis, "speak");
+    show(fakeCamera());
+    expect(spoken).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /pause/i }));
+    act(() => vi.advanceTimersByTime(30000));
+    expect(spoken).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
   it("finishes the stillness instructions before counting and only announces begin after calibration", () => {
     vi.useFakeTimers();
     localStorage.setItem("movemint.sound", "on");
@@ -78,13 +90,27 @@ describe("live camera session", () => {
     expect(spoken).toHaveLength(1); // the setup sentence is still playing
     expect(screen.getByText(/Stay standing still while we check/)).toBeInTheDocument();
     act(() => spoken[0].onend());
-    countIn();
+    // Even a slow spoken number must finish before the next one starts.
+    act(() => vi.advanceTimersByTime(1500));
+    expect(spoken.at(-1).text).toBe("5");
+    for (let n = 5; n >= 1; n -= 1) {
+      expect(spoken.at(-1).text).toBe(String(n));
+      act(() => spoken.at(-1).onend());
+      act(() => vi.advanceTimersByTime(1000));
+    }
     expect(spoken.map((line) => line.text)).toEqual([getReadyLine(EXERCISE), "5", "4", "3", "2", "1", CALIBRATE]);
+    camera.feed(3100, () => pose());
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
+    act(() => spoken.at(-1).onend());
     camera.feed(2000, () => pose());
     expect(spoken.some((line) => /\bbegin\b/i.test(line.text))).toBe(false);
     camera.feed(1100, () => pose());
     expect(spoken.at(-1).text).toBe(beginLine(EXERCISE));
     expect(screen.getByText("Now begin")).toBeInTheDocument();
+    sitThenStand(camera);
+    expect(spoken.at(-1).text).toBe(beginLine(EXERCISE)); // the rep does not cut off the start cue
+    act(() => spoken.at(-1).onend());
+    expect(spoken.at(-1).text).toBe("1");
   });
 
   it.each([

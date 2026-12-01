@@ -69,15 +69,16 @@ export default function LiveSession({
     phase: "idle",
     reps: 0,
     target: total,
-    message: "Get ready",
+    message: "Stand still",
     tone: "adjust",
     calibration: 0,
     lost: false,
   });
   const [paused, setPaused] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [shown, setShown] = useState({ message: "Get ready", tone: "adjust", at: 0 });
+  const [shown, setShown] = useState({ message: "Stand still", tone: "adjust", at: 0 });
   const finished = useRef(false);
+  const calibrationSpeech = useRef(false);
   // The camera view unmounts while Stop is being confirmed or the session is paused (videoRef is then null),
   // so the video size for the upload is kept from the last frame seen.
   const videoSize = useRef({ videoWidth: 0, videoHeight: 0 });
@@ -94,12 +95,15 @@ export default function LiveSession({
   useEffect(() => stopSpeaking, []);
 
   // urgent: counts and "can't see you" are said on time, in the browser's voice if the clip isn't here yet.
-  const say = useCallback((text, { always = false, urgent = false, onEnd } = {}) => {
-    const now = performance.now();
-    if (!always && text === lastSpoken.current.text && now - lastSpoken.current.at < REPEAT_SPOKEN_MS) return;
-    lastSpoken.current = { text, at: now };
-    speak(text, { urgent, onEnd });
-  }, []);
+  const say = useCallback(
+    (text, { always = false, urgent = false, interrupt = false, onEnd, queueKey = "feedback" } = {}) => {
+      const now = performance.now();
+      if (!always && text === lastSpoken.current.text && now - lastSpoken.current.at < REPEAT_SPOKEN_MS) return;
+      lastSpoken.current = { text, at: now };
+      speak(text, { urgent, onEnd, wait: !interrupt, queueKey: onEnd ? null : queueKey });
+    },
+    [],
+  );
 
   // Show a message for at least HOLD_MESSAGE_MS; "can't see you" and the count replace it at once.
   const show = useCallback((message, tone, urgent = false) => {
@@ -208,29 +212,46 @@ export default function LiveSession({
     let cancelled = false;
     let timer;
     let left = COUNT_IN_S;
-    const startCount = () => {
+    const startCalibration = () => {
       if (cancelled) return;
-      say(String(left), { always: true, urgent: true });
-      timer = setInterval(() => {
-        left -= 1;
-        if (left > 0) {
-          setCount(left);
-          say(String(left), { always: true, urgent: true });
-          return;
-        }
-        clearInterval(timer);
-        sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, side, requireAssessment });
-        const first = sessionRef.current.startCalibration();
-        setView(first);
-        show(first.message, first.tone, true);
-        say(CALIBRATE, { always: true, urgent: true });
-        setStage("live");
-      }, 1000);
+      sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, side, requireAssessment });
+      const first = sessionRef.current.startCalibration();
+      setView(first);
+      show(first.message, first.tone, true);
+      calibrationSpeech.current = true;
+      say(CALIBRATE, {
+        always: true,
+        urgent: true,
+        onEnd: () => {
+          calibrationSpeech.current = false;
+        },
+      });
+      setStage("live");
+    };
+    const startCount = ({ cancelled: interrupted = false } = {}) => {
+      if (cancelled || interrupted) return;
+      setCount(left);
+      const started = performance.now();
+      say(String(left), {
+        always: true,
+        urgent: true,
+        onEnd: ({ cancelled: interrupted = false } = {}) => {
+          if (cancelled || interrupted) return;
+          timer = setTimeout(
+            () => {
+              left -= 1;
+              if (left > 0) startCount();
+              else startCalibration();
+            },
+            Math.max(0, 1000 - (performance.now() - started)),
+          );
+        },
+      });
     };
     say(getReadyLine(exercise, side), { always: true, urgent: true, onEnd: startCount });
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [stage, paused, confirming, exercise, total, side, requireAssessment, say, show]);
 
@@ -241,7 +262,7 @@ export default function LiveSession({
     let last = null;
     return subscribe((result, now, meta) => {
       const session = sessionRef.current;
-      if (!session || finished.current || fallIncident.current) return;
+      if (!session || finished.current || fallIncident.current || calibrationSpeech.current) return;
       const video = videoRef.current;
       if (video?.videoWidth) videoSize.current = { videoWidth: video.videoWidth, videoHeight: video.videoHeight };
       if (onFall && session.view.phase === "exercising" && !session.view.paused) {
@@ -268,12 +289,13 @@ export default function LiveSession({
         coach.current?.suspend();
       }
       for (const event of next.events) {
-        if (event === "calibrated") say(beginLine(exercise, side), { always: true, urgent: true });
+        if (event === "calibrated") say(beginLine(exercise, side), { always: true, urgent: true, queueKey: null });
         if (event === "rep") say(liveRepLine(next.reps, total), { always: true, urgent: true });
-        if (event === "lost") say(LOST, { always: true, urgent: true });
+        if (event === "lost") say(LOST, { always: true, urgent: true, interrupt: true });
         if (event === "found") say(FOUND, { always: true });
         if (event === "recalibrate" || event === "moved" || event === "middle" || event === "side") say(next.message);
-        if (event === "hand" || event === "handdown") say(next.message, { always: true });
+        if (event === "hand" || event === "handdown")
+          say(next.message, { always: true, urgent: true, interrupt: true });
       }
       const urgent = next.events.some((e) => URGENT.has(e));
       if (urgent || (next.formState !== "incorrect" && performance.now() >= remoteUntil.current))
@@ -468,7 +490,7 @@ export default function LiveSession({
         </Corner>
 
         {stage === "countin" ? (
-          <BigNumberCard label="Get ready">
+          <BigNumberCard label="Stand still">
             <p
               aria-live="assertive"
               className="tabular text-[clamp(6rem,26vh,14rem)] font-bold leading-[0.9] text-mint"

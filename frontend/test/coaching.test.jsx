@@ -246,7 +246,7 @@ describe("live coaching", () => {
         return () => {};
       },
     };
-    const spoken = vi.spyOn(window.speechSynthesis, "speak");
+    const spoken = vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => utterance.onend());
     render(
       <MemoryRouter>
         <LiveSession
