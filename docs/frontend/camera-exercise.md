@@ -41,8 +41,8 @@ as the app would; `test/fallReplay.test.jsx` guards the results):
 
 - Normal exercise: 24 recorded sit-to-stand sessions (20.6 min, `data/frontend/landing`):
   no fall flagged; the closest was a 1.1 s lean in the chair (lying limit 2 s).
-- UR Fall Detection Dataset, front camera (`python -m data_pipeline.fall_videos --download
---download-model`; CC BY-NC-SA 4.0, kept under the git-ignored `data/external/`): clips stop
+- UR Fall Detection Dataset, front camera (`python -m data_pipeline.fall_videos --download --download-model`;
+  CC BY-NC-SA 4.0, kept under the git-ignored `data/external/`): clips stop
   0.1–2 s after the person lands, so as recorded 6 of 30 falls are caught (fast drop). Continued
   10 s by repeating the last frame (the person stays down): 28 of 30, by fast drop (7, median
   0.9 s after landing), lying (4, 2.0 s) or out of view (17, 10.3 s). Missed: a fall ending

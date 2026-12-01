@@ -155,6 +155,7 @@ export function pickVoice(voices = window.speechSynthesis?.getVoices?.() ?? []) 
 let speaking = null;
 let cancelBrowser = null;
 export const browserLineMs = (text, rate = 1) => 2000 + (text.trim().split(/\s+/).length * 600) / rate;
+export const speechLineTimeoutMs = (text) => browserLineMs(text, 0.9) + 3000;
 
 function sayWithBrowser(text, done, onStart) {
   if (!("speechSynthesis" in window)) {
@@ -168,12 +169,9 @@ function sayWithBrowser(text, done, onStart) {
   utterance.lang = voice?.lang ?? "en-CA";
   utterance.rate = 0.9; // a little slower than default
   utterance.onstart = onStart;
-  const expectedMs = browserLineMs(text, utterance.rate);
   let guard = null;
-  let hardGuard = null;
   const finish = () => {
     clearTimeout(guard);
-    clearTimeout(hardGuard);
     if (speaking === utterance) {
       speaking = null;
       cancelBrowser = null;
@@ -188,17 +186,8 @@ function sayWithBrowser(text, done, onStart) {
     else finish();
   };
   guard = setTimeout(checkFinished, browserLineMs(text, utterance.rate));
-  hardGuard = setTimeout(
-    () => {
-      cancelBrowser?.();
-      synth.cancel();
-      finish();
-    },
-    expectedMs * 2 + 10_000,
-  );
   cancelBrowser = () => {
     clearTimeout(guard);
-    clearTimeout(hardGuard);
     utterance.onend = null;
     utterance.onerror = null;
     utterance.onstart = null;
@@ -245,7 +234,7 @@ function playClip(url, text, myTurn, done, onStart) {
  * `urgent` never waits for the network: the natural voice only if its clip is already here.
  * `wait` lets the current line finish. A queueKey keeps only the latest waiting feedback of that kind.
  * onStart runs on the browser's start event or the audio player's playing event, never for discarded/muted lines.
- * onEnd receives { cancelled: true } when stopped; callers must not advance a timed flow in that case.
+ * onEnd receives { cancelled: true } when interrupted. Screens decide whether their flow is still active.
  */
 export function speak(text, { force = false, onEnd, onStart, urgent = false, wait = false, queueKey = null } = {}) {
   if (!canSpeak() || (!force && !isSoundOn())) {
@@ -264,8 +253,15 @@ export function speak(text, { force = false, onEnd, onStart, urgent = false, wai
     drainSpeech();
     return;
   }
-  stopSpeaking();
-  startLine(text, { force, onEnd, onStart, urgent });
+  // A cancelled line's callback may enqueue its next step. Keep that continuation behind the replacement.
+  completing += 1;
+  try {
+    stopSpeaking();
+    startLine(text, { force, onEnd, onStart, urgent });
+  } finally {
+    completing -= 1;
+    drainSpeech();
+  }
 }
 
 function startLine(text, { force = false, onEnd, onStart, urgent = false } = {}) {
@@ -276,6 +272,8 @@ function startLine(text, { force = false, onEnd, onStart, urgent = false } = {})
   }
   const myTurn = ++turn;
   let ended = false;
+  let recoveryTimer = null;
+  let clipTimer = null;
   let started = false;
   const began = () => {
     if (started || ended || myTurn !== turn) return;
@@ -285,6 +283,8 @@ function startLine(text, { force = false, onEnd, onStart, urgent = false } = {})
   const done = (cancelled = false) => {
     if (ended) return;
     ended = true;
+    clearTimeout(recoveryTimer);
+    clearTimeout(clipTimer);
     if (finishCurrent === done) finishCurrent = null;
     completing += 1;
     try {
@@ -295,6 +295,13 @@ function startLine(text, { force = false, onEnd, onStart, urgent = false } = {})
     }
   };
   finishCurrent = done;
+  // Bound every transport, including a server clip that stalls without firing ended/error.
+  recoveryTimer = setTimeout(() => {
+    if (ended || myTurn !== turn) return;
+    turn += 1;
+    stopPlayback();
+    done();
+  }, speechLineTimeoutMs(text));
 
   const url = ready.get(text);
   if (url) {
@@ -308,21 +315,19 @@ function startLine(text, { force = false, onEnd, onStart, urgent = false } = {})
     return;
   }
   let waited = false;
-  const timer = setTimeout(() => {
+  clipTimer = setTimeout(() => {
     waited = true;
     if (myTurn === turn) sayWithBrowser(text, done, began);
   }, CLIP_WAIT_MS);
   clip(text).then((fetched) => {
-    if (waited || myTurn !== turn) return;
-    clearTimeout(timer);
+    if (ended || waited || myTurn !== turn) return;
+    clearTimeout(clipTimer);
     if (fetched) playClip(fetched, text, myTurn, done, began);
     else sayWithBrowser(text, done, began);
   });
 }
 
-export function stopSpeaking({ cancelled = true } = {}) {
-  turn += 1;
-  const discarded = cancelled ? waiting.splice(0) : [];
+function stopPlayback() {
   cancelBrowser?.();
   if (player) {
     player.onended = null;
@@ -331,6 +336,12 @@ export function stopSpeaking({ cancelled = true } = {}) {
     player.pause();
   }
   if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
+export function stopSpeaking({ cancelled = true } = {}) {
+  turn += 1;
+  const discarded = cancelled ? waiting.splice(0) : [];
+  stopPlayback();
   finishCurrent?.(cancelled);
   for (const line of discarded) line.options.onEnd?.({ cancelled: true });
 }

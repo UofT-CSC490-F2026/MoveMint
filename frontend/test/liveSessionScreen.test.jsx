@@ -6,7 +6,7 @@ import LiveSession from "@/components/session/LiveSession.jsx";
 import { pose } from "./poses.js";
 import { getExercise } from "@/data/exercises.js";
 import { beginLine, CALIBRATE, getReadyLine } from "@/lib/speech/spokenLines.js";
-import { setSoundOn } from "@/lib/speech/speech.js";
+import { setSoundOn, speak } from "@/lib/speech/speech.js";
 
 const EXERCISE = {
   id: "sit_to_stand",
@@ -66,6 +66,41 @@ const sitThenStand = (camera) => {
 };
 
 describe("live camera session", () => {
+  it("continues the count-in after another line interrupts its spoken setup", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.sound", "on");
+    const spoken = [];
+    vi.spyOn(window.speechSynthesis, "speak").mockImplementation((line) => spoken.push(line));
+    const camera = fakeCamera();
+    show(camera);
+    act(() => speak("Another prompt", { urgent: true }));
+    expect(spoken.map((line) => line.text)).toEqual([getReadyLine(EXERCISE), "Another prompt"]);
+    act(() => spoken.at(-1).onend());
+    expect(spoken.at(-1).text).toBe("5");
+    act(() => setSoundOn(false));
+    countIn();
+    camera.feed(3100, () => pose());
+    expect(screen.getByText("Now begin")).toBeInTheDocument();
+  });
+
+  it("does not speak a framing and recalibration message twice for the same frame", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.sound", "on");
+    const spoken = [];
+    vi.spyOn(window.speechSynthesis, "speak").mockImplementation((line) => {
+      spoken.push(line);
+      if (!line.text.startsWith("Step back")) line.onend();
+    });
+    const camera = fakeCamera();
+    show(camera);
+    countIn();
+    camera.feed(1000, () => pose());
+    camera.feed(34, () => pose({ size: 1.6 }));
+    const warning = spoken.at(-1);
+    expect(warning.text).toMatch(/^Step back/);
+    act(() => warning.onend());
+    expect(spoken.filter((line) => line.text === warning.text)).toHaveLength(1);
+  });
   it("continues silently when muted during the setup instruction", () => {
     vi.useFakeTimers();
     localStorage.setItem("movemint.sound", "on");

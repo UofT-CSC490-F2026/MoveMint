@@ -36,12 +36,20 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
   const helpOpenRef = useRef(false);
   helpOpenRef.current = helpOpen;
   const headingRef = useRef(null);
+  const screenActive = useRef(true);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
   const { subscribe, videoRef, stop } = camera;
 
   useFullScreenLayout();
   useEffect(() => headingRef.current?.focus(), []);
+  useEffect(() => {
+    screenActive.current = true;
+    return () => {
+      screenActive.current = false;
+      stopSpeaking();
+    };
+  }, []);
 
   // Read the pose on every frame, but only change the message once a new one has settled.
   useEffect(() => {
@@ -97,8 +105,8 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
     if (helpOpen || (status.ok && !confirmed)) return undefined;
     let active = true;
     speak(message, {
-      onEnd: ({ cancelled = false } = {}) => {
-        if (active && confirmed && !cancelled) setConfirmationSpoken(true);
+      onEnd: () => {
+        if (active && screenActive.current && confirmed && !helpOpenRef.current) setConfirmationSpoken(true);
       },
     });
     if (confirmed)
@@ -117,6 +125,7 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
   useEffect(() => {
     if (!confirmed || !confirmationSpoken || helpOpen) return undefined;
     const timer = setInterval(() => {
+      if (!screenActive.current || helpOpenRef.current) return;
       startInRef.current -= 1;
       if (startInRef.current > 0) setStartIn(startInRef.current);
       else {
@@ -132,8 +141,6 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
     if (!confirmed || !tip) return;
     setItem(KEYS.screenSettingsTip, "seen"); // private window: it may show again next time
   }, [confirmed, tip]);
-
-  useEffect(() => stopSpeaking, []);
 
   const good = confirmed || status.ok;
 
@@ -171,11 +178,15 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
           <SessionHelpButton
             step="camera"
             onOpen={() => {
+              helpOpenRef.current = true;
               setConfirmationSpoken(false);
               stopSpeaking();
               setHelpOpen(true);
             }}
-            onClose={() => setHelpOpen(false)}
+            onClose={() => {
+              helpOpenRef.current = false;
+              setHelpOpen(false);
+            }}
             onManual={onManual}
           />
           <BackButton onBack={onBack} />

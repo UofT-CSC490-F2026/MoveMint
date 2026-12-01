@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ASSESSMENT_TIMEOUT_MS, COACHING_TIMEOUT_MS, createLiveCoaching } from "@/lib/session/liveCoaching.js";
@@ -218,112 +218,125 @@ describe("live coaching", () => {
     expect(signedOut).toHaveBeenCalledOnce();
   });
 
-  it("holds and coaches an incorrect attempt, recovers on a correct retry, and cancels when paused", async () => {
-    vi.useFakeTimers();
-    vi.stubEnv("VITE_USE_MOCKS", "false");
-    let options;
-    let resolveRequest;
-    const stream = vi.fn((_, next) => {
-      options = next;
-      return new Promise((resolve) => {
-        resolveRequest = resolve;
+  it.each([true, false])(
+    "records displayed coaching with sound=%s, recovers on retry, and cancels when paused",
+    async (soundOn) => {
+      vi.useFakeTimers();
+      localStorage.setItem("movemint.sound", soundOn ? "on" : "off");
+      vi.stubEnv("VITE_USE_MOCKS", "false");
+      let options;
+      let resolveRequest;
+      const stream = vi.fn((_, next) => {
+        options = next;
+        return new Promise((resolve) => {
+          resolveRequest = resolve;
+        });
       });
-    });
-    vi.doMock("@/api/index.js", () => ({
-      streamCoaching: stream,
-      getSpeechAudio: vi.fn().mockRejectedValue({ code: "speech_off" }),
-    }));
-    const { default: LiveSession } = await import("@/components/session/LiveSession.jsx");
-    let listener;
-    let now = 0;
-    const camera = {
-      status: "ready",
-      attach() {},
-      delegate: () => "GPU",
-      videoRef: { current: { videoWidth: 1280, videoHeight: 720 } },
-      subscribe(fn) {
-        listener = fn;
-        return () => {};
-      },
-    };
-    const spoken = vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => utterance.onend());
-    render(
-      <MemoryRouter>
-        <LiveSession
-          exercise={getExercise("sit_to_stand")}
-          target={{ reps: 10 }}
-          camera={camera}
-          onFinish={() => {}}
-          onUnwell={() => {}}
-          onManual={() => {}}
-          coaching
-        />
-      </MemoryRouter>,
-    );
-    await act(() => vi.advanceTimersByTimeAsync(5000));
-    const feed = (ms, knee) =>
-      act(() => {
-        const end = now + ms;
-        for (; now < end; now += 33) listener(pose({ knee }), now, {});
+      vi.doMock("@/api/index.js", () => ({
+        streamCoaching: stream,
+        getSpeechAudio: vi.fn().mockRejectedValue({ code: "speech_off" }),
+      }));
+      const { default: LiveSession } = await import("@/components/session/LiveSession.jsx");
+      let listener;
+      let now = 0;
+      const camera = {
+        status: "ready",
+        attach() {},
+        delegate: () => "GPU",
+        videoRef: { current: { videoWidth: 1280, videoHeight: 720 } },
+        subscribe(fn) {
+          listener = fn;
+          return () => {};
+        },
+      };
+      const spoken = vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => utterance.onend());
+      const onFinish = vi.fn();
+      render(
+        <MemoryRouter>
+          <LiveSession
+            exercise={getExercise("sit_to_stand")}
+            target={{ reps: 10 }}
+            camera={camera}
+            onFinish={onFinish}
+            onUnwell={() => {}}
+            onManual={() => {}}
+            coaching
+          />
+        </MemoryRouter>,
+      );
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      const feed = (ms, knee) =>
+        act(() => {
+          const end = now + ms;
+          for (; now < end; now += 33) listener(pose({ knee }), now, {});
+        });
+      feed(3300, 170);
+      feed(500, 135); // shallow: local full-depth counter does not count this
+      feed(700, 170);
+      await act(() => vi.advanceTimersByTimeAsync(150));
+      expect(stream).toHaveBeenCalledOnce();
+      expect(stream.mock.calls[0][0]).not.toHaveProperty("reference_session_id"); // references are the clinic baseline
+      expect(screen.getByText("0 of 10")).toBeInTheDocument();
+      act(() =>
+        options.onEvent({
+          type: "snapshot",
+          summary: {
+            form_analysis: { status: "ready" },
+            reps: [
+              {
+                rep_index: 0,
+                end_ms: 4000,
+                assessment: { status: "assessed", predicted_correct: false, needs_review: true },
+              },
+            ],
+          },
+        }),
+      );
+      expect(screen.getByText("Count paused. Adjust and try again.")).toBeInTheDocument();
+      act(() => options.onEvent(cue()));
+      expect(screen.getByText("Lower back toward the chair comfortably.")).toBeInTheDocument();
+      if (soundOn) expect(spoken.mock.calls.at(-1)[0].text).toContain("chair");
+      else expect(spoken).not.toHaveBeenCalled();
+      feed(500, 90);
+      feed(700, 170);
+      expect(screen.getByText("0 of 10")).toBeInTheDocument();
+      expect(screen.getByText("Lower back toward the chair comfortably.")).toBeInTheDocument();
+      await act(async () => {
+        resolveRequest();
+        await vi.advanceTimersByTimeAsync(150);
       });
-    feed(3300, 170);
-    feed(500, 135); // shallow: local full-depth counter does not count this
-    feed(700, 170);
-    await act(() => vi.advanceTimersByTimeAsync(150));
-    expect(stream).toHaveBeenCalledOnce();
-    expect(stream.mock.calls[0][0]).not.toHaveProperty("reference_session_id"); // references are the clinic baseline
-    expect(screen.getByText("0 of 10")).toBeInTheDocument();
-    act(() =>
-      options.onEvent({
-        type: "snapshot",
-        summary: {
-          form_analysis: { status: "ready" },
-          reps: [
-            {
-              rep_index: 0,
-              end_ms: 4000,
-              assessment: { status: "assessed", predicted_correct: false, needs_review: true },
-            },
-          ],
-        },
-      }),
-    );
-    expect(screen.getByText("Count paused. Adjust and try again.")).toBeInTheDocument();
-    act(() => options.onEvent(cue()));
-    expect(screen.getByText("Lower back toward the chair comfortably.")).toBeInTheDocument();
-    expect(spoken.mock.calls.at(-1)[0].text).toContain("chair");
-    feed(500, 90);
-    feed(700, 170);
-    expect(screen.getByText("0 of 10")).toBeInTheDocument();
-    expect(screen.getByText("Lower back toward the chair comfortably.")).toBeInTheDocument();
-    await act(async () => {
-      resolveRequest();
-      await vi.advanceTimersByTimeAsync(150);
-    });
-    expect(stream).toHaveBeenCalledTimes(2);
-    act(() =>
-      options.onEvent({
-        type: "snapshot",
-        summary: {
-          form_analysis: { status: "ready" },
-          reps: [
-            {
-              rep_index: 1,
-              end_ms: 6000,
-              assessment: { status: "assessed", predicted_correct: true, needs_review: false },
-            },
-          ],
-        },
-      }),
-    );
-    expect(screen.getByText("1 of 10")).toBeInTheDocument();
-    expect(screen.queryByText("Count paused until your next movement passes the form check.")).not.toBeInTheDocument();
-    act(() => options.onEvent({ type: "rep_feedback", feedback: { status: "error", message: "AI request failed" } }));
-    expect(screen.getByText("1 of 10")).toBeInTheDocument();
-    expect(screen.getByText("Form tips are off. Only checked reps count.")).toBeInTheDocument();
-    expect(screen.queryByText("Count on hold. Form checking is unavailable.")).not.toBeInTheDocument();
-    screen.getByRole("button", { name: /pause/i }).click();
-    expect(options.signal.aborted).toBe(true);
-    vi.doUnmock("../src/api/index.js");
-  });
+      expect(stream).toHaveBeenCalledTimes(2);
+      act(() =>
+        options.onEvent({
+          type: "snapshot",
+          summary: {
+            form_analysis: { status: "ready" },
+            reps: [
+              {
+                rep_index: 1,
+                end_ms: 6000,
+                assessment: { status: "assessed", predicted_correct: true, needs_review: false },
+              },
+            ],
+          },
+        }),
+      );
+      expect(screen.getByText("1 of 10")).toBeInTheDocument();
+      expect(
+        screen.queryByText("Count paused until your next movement passes the form check."),
+      ).not.toBeInTheDocument();
+      act(() => options.onEvent({ type: "rep_feedback", feedback: { status: "error", message: "AI request failed" } }));
+      expect(screen.getByText("1 of 10")).toBeInTheDocument();
+      expect(screen.getByText("Form tips are off. Only checked reps count.")).toBeInTheDocument();
+      expect(screen.queryByText("Count on hold. Form checking is unavailable.")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /pause/i }));
+      expect(options.signal.aborted).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: /^stop$/i }));
+      fireEvent.click(screen.getByRole("button", { name: /yes, stop/i }));
+      expect(onFinish.mock.calls[0][0].recording.summary.incomplete[0].cue).toBe(
+        "Lower back toward the chair comfortably.",
+      );
+      vi.doUnmock("../src/api/index.js");
+    },
+  );
 });

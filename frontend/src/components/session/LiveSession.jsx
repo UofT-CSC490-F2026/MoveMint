@@ -89,6 +89,7 @@ export default function LiveSession({
   const [confirming, setConfirming] = useState(false);
   const [shown, setShown] = useState({ message: "Stand still", tone: "adjust", at: 0 });
   const finished = useRef(false);
+  const flowStopped = useRef(false);
   const calibrationSpeech = useRef(false);
   // The camera view unmounts while Stop is being confirmed or the session is paused (videoRef is then null),
   // so the video size for the upload is kept from the last frame seen.
@@ -103,7 +104,13 @@ export default function LiveSession({
 
   useFullScreenLayout();
   useEffect(() => headingRef.current?.focus(), []);
-  useEffect(() => stopSpeaking, []);
+  useEffect(() => {
+    flowStopped.current = false;
+    return () => {
+      flowStopped.current = true;
+      stopSpeaking();
+    };
+  }, []);
 
   // urgent: counts and "can't see you" are said on time, in the browser's voice if the clip isn't here yet.
   const say = useCallback(
@@ -178,10 +185,8 @@ export default function LiveSession({
         if (requireAssessment && current.formState !== "incorrect") return;
         remoteUntil.current = performance.now() + HOLD_MESSAGE_MS;
         show(cue.text, "adjust", true);
-        say(cue.text, {
-          urgent: true,
-          onStart: () => sessionRef.current?.noteCoaching(cue),
-        });
+        sessionRef.current.noteCoaching(cue); // clinician summary includes displayed cues, even with sound off
+        say(cue.text, { urgent: true });
       },
     });
     coach.current = controller;
@@ -202,6 +207,7 @@ export default function LiveSession({
     (stoppedEarly) => {
       if (finished.current) return;
       finished.current = true;
+      flowStopped.current = true;
       coach.current?.close();
       stopSpeaking();
       const session = sessionRef.current;
@@ -235,7 +241,7 @@ export default function LiveSession({
     let timer;
     let left = COUNT_IN_S;
     const startCalibration = () => {
-      if (cancelled) return;
+      if (cancelled || flowStopped.current) return;
       sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, side, requireAssessment });
       const first = sessionRef.current.startCalibration();
       setView(first);
@@ -250,15 +256,15 @@ export default function LiveSession({
       });
       setStage("live");
     };
-    const startCount = ({ cancelled: interrupted = false } = {}) => {
-      if (cancelled || interrupted) return;
+    const startCount = () => {
+      if (cancelled || flowStopped.current) return;
       setCount(left);
       const started = performance.now();
       say(String(left), {
         always: true,
         urgent: true,
-        onEnd: ({ cancelled: interrupted = false } = {}) => {
-          if (cancelled || interrupted) return;
+        onEnd: () => {
+          if (cancelled || flowStopped.current) return;
           timer = setTimeout(
             () => {
               left -= 1;
@@ -294,6 +300,7 @@ export default function LiveSession({
         if (detected) {
           const incident = { eventId: crypto.randomUUID() };
           fallIncident.current = incident;
+          flowStopped.current = true;
           coachingPaused.current = true;
           coach.current?.suspend();
           session.pause();
@@ -316,7 +323,13 @@ export default function LiveSession({
         if (event === "framing") say(next.message, { urgent: true, interrupt: true });
         if (event === "lost") say(LOST, { always: true, urgent: true, interrupt: true });
         if (event === "found") say(FOUND, { always: true });
-        if (event === "recalibrate" || event === "moved" || event === "middle" || event === "side") say(next.message);
+        if (
+          (event === "recalibrate" && !next.events.includes("framing")) ||
+          event === "moved" ||
+          event === "middle" ||
+          event === "side"
+        )
+          say(next.message);
         if (event === "hand" || event === "handdown")
           say(next.message, { always: true, urgent: true, interrupt: true });
       }
@@ -383,6 +396,7 @@ export default function LiveSession({
 
   const reps = view.reps;
   const pause = () => {
+    flowStopped.current = true;
     fallDetector.current.reset();
     coachingPaused.current = true;
     coach.current?.suspend();
@@ -391,18 +405,22 @@ export default function LiveSession({
     stopSpeaking();
   };
   const carryOn = () => {
+    flowStopped.current = false;
     fallDetector.current.reset();
     coachingPaused.current = false;
     setPaused(false);
     sessionRef.current?.resume();
   };
   const stop = () => {
+    flowStopped.current = true;
     coachingPaused.current = true;
     coach.current?.suspend();
     setConfirming(true);
     sessionRef.current?.pause();
+    stopSpeaking();
   };
   const unwell = () => {
+    flowStopped.current = true;
     finished.current = true;
     coach.current?.close();
     stopSpeaking();
@@ -411,6 +429,7 @@ export default function LiveSession({
   const back =
     onBack && stage === "countin" && !confirming
       ? () => {
+          flowStopped.current = true;
           finished.current = true;
           coach.current?.close();
           stopSpeaking();
@@ -444,6 +463,7 @@ export default function LiveSession({
           <ConfirmStop
             onStop={() => finish(true)}
             onKeepGoing={() => {
+              flowStopped.current = false;
               setConfirming(false);
               setPaused(false); // Stop is pressed from the Pause screen: keep going means carry on
               coachingPaused.current = false;

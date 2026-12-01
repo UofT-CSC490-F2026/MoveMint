@@ -25,7 +25,7 @@ To see the available names in Chrome DevTools, run
 Live exercise instructions and count-in numbers finish speaking before the next timed step. Calibration starts
 after its spoken instruction finishes. Routine feedback waits for the current line and keeps only the latest waiting
 update per category (rep count or correction); tracking-loss and stop-hand prompts can interrupt.
-Coaching is logged when playback starts. Pause, Stop and leaving the screen clear pending speech; muting continues
+Displayed coaching is logged even with sound off or repeated speech suppressed. Pause, Stop and leaving the screen clear pending speech; muting continues
 the steps silently. A hard timeout recovers stuck browser speech. Camera framing, stop gestures and fall detection
 remain active while the calibration instruction speaks; calibration recording waits until the instruction ends.
 Server audio remains optional: set `VITE_SPEECH_PROVIDER=server` only when `/api/speech` is available.

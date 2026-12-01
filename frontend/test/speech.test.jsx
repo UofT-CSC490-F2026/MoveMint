@@ -46,7 +46,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("the browser voice", () => {
   it.each(["speaking", "pending"])("recovers once when Chrome's %s flag and end event are both stuck", async (flag) => {
-    const { speak, browserLineMs } = await load({ provider: "browser" });
+    const { speak, speechLineTimeoutMs } = await load({ provider: "browser" });
     vi.useFakeTimers();
     const onEnd = vi.fn();
     const cancel = vi.spyOn(window.speechSynthesis, "cancel");
@@ -54,7 +54,7 @@ describe("the browser voice", () => {
     cancel.mockClear();
     const lateEnd = spoken[0].onend;
     window.speechSynthesis[flag] = true;
-    vi.advanceTimersByTime(browserLineMs("Stand still.", 0.9) * 2 + 10_001);
+    vi.advanceTimersByTime(speechLineTimeoutMs("Stand still.") + 1);
     expect(cancel).toHaveBeenCalledOnce();
     expect(onEnd).toHaveBeenCalledExactlyOnceWith({ cancelled: false });
     lateEnd();
@@ -145,7 +145,7 @@ describe("the browser voice", () => {
     const onEnd = vi.fn();
     speak("Stand still.", { onEnd });
     window.speechSynthesis.speaking = true;
-    vi.advanceTimersByTime(browserLineMs("Stand still.", 0.9) + 5000);
+    vi.advanceTimersByTime(browserLineMs("Stand still.", 0.9) + 2000);
     expect(onEnd).not.toHaveBeenCalled();
     window.speechSynthesis.speaking = false;
     spoken[0].onend();
@@ -193,6 +193,32 @@ describe("the browser voice", () => {
 });
 
 describe("the natural voice", () => {
+  it("recovers a stalled server clip, stops playback, and ignores its late end event", async () => {
+    const fetch = vi.fn(async (path, { body }) => clipResponse(JSON.parse(body).text));
+    const audio = new FakeAudio();
+    const pause = vi.spyOn(audio, "pause");
+    vi.stubGlobal("Audio", function () {
+      return audio;
+    });
+    const { speak, preloadSpeech, speechLineTimeoutMs } = await load({ fetch });
+    preloadSpeech(["First", "Second"]);
+    await flush();
+    vi.useFakeTimers();
+    const firstEnd = vi.fn();
+    const secondEnd = vi.fn();
+    speak("First", { onEnd: firstEnd });
+    const lateEnd = audio.onended;
+    speak("Second", { wait: true, onEnd: secondEnd });
+    vi.advanceTimersByTime(speechLineTimeoutMs("First") + 1);
+    expect(pause).toHaveBeenCalled();
+    expect(firstEnd).toHaveBeenCalledExactlyOnceWith({ cancelled: false });
+    expect(played).toEqual(["blob:First", "blob:Second"]);
+    lateEnd();
+    expect(secondEnd).not.toHaveBeenCalled();
+    audio.onended();
+    expect(secondEnd).toHaveBeenCalledOnce();
+  });
+
   it("plays the server's clip, and asks for each line only once", async () => {
     const fetch = vi.fn(async (path, { body }) => clipResponse(JSON.parse(body).text));
     const { speak } = await load({ fetch });

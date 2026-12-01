@@ -41,6 +41,22 @@ function rep(session, from, ms = 400) {
 }
 
 describe("calibration", () => {
+  it("prioritizes the stop-hand prompt over framing and requires a fresh stillness check after hands lower", () => {
+    const session = createLiveSession({ exerciseId: "sit_to_stand", target: 2 });
+    session.startCalibration();
+    const standing = run(session, { from: 0, ms: 1800, make: () => pose() });
+    expect(standing.view.calibration).toBeGreaterThan(0.5);
+    const hands = run(session, { from: standing.t, ms: 900, make: () => pose({ hands: true, size: 1.6 }) });
+    expect(hands.view.message).toBe("Keep both hands up to stop");
+    expect(hands.view.calibration).toBe(0);
+    expect(session.frameCount).toBe(0);
+    const lowered = run(session, { from: hands.t, ms: 1500, make: () => pose() });
+    expect(lowered.view.phase).toBe("calibrating");
+    expect(lowered.view.message).not.toBe("Keep going");
+    const finished = run(session, { from: lowered.t, ms: 1900, make: () => pose() }); // includes the 250 ms hand-tracking grace period
+    expect(finished.view.phase).toBe("exercising");
+  });
+
   it("retries unstable world-depth tracking before starting, even when the image stays still", () => {
     const session = createLiveSession({ exerciseId: "side_leg_raise", target: 3 });
     session.startCalibration();

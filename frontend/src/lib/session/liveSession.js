@@ -111,6 +111,7 @@ export function createLiveSession({
   let reminding = false; // the reminder is the message on screen
   let hand = createHandStop();
   let handNoticed = false;
+  let handActive = false;
   let handStopped = false;
   let sessionId = null;
   let message = definition.startMessage;
@@ -120,7 +121,7 @@ export function createLiveSession({
   let calibratedAt = null;
   let repLog = [];
   let feedbackLog = [];
-  let incompleteLog = []; // attempts the classifier didn't count, with the cue spoken for each
+  let incompleteLog = []; // attempts the classifier didn't count, with the cue shown for each
   let formState = requireAssessment ? "checking" : null;
   const assessedAttempts = new Set();
 
@@ -167,6 +168,10 @@ export function createLiveSession({
   // Safety gestures stay active while calibration recording waits for its spoken instruction.
   function checkHand(points, t, events) {
     const raised = hand.update(bothHandsRaised(points), t);
+    handActive = raised.startedAt !== null;
+    if (phase === "calibrating" && handActive) {
+      restartCalibration(handNoticed ? "Keep both hands up to stop" : definition.startMessage);
+    }
     if (raised.done) {
       if (t0 !== null) {
         const cut = roundMs(raised.startedAt - t0);
@@ -184,8 +189,8 @@ export function createLiveSession({
       events.push("hand");
     } else if (handNoticed && raised.startedAt === null) {
       handNoticed = false;
-      message = "Keep going";
-      tone = "good";
+      message = phase === "calibrating" ? definition.startMessage : "Keep going";
+      tone = phase === "calibrating" ? "adjust" : "good";
       if (t0 !== null) note(t, message, tone);
       events.push("handdown");
     }
@@ -220,6 +225,7 @@ export function createLiveSession({
       if (checkHand(single ? result.landmarks[0] : null, t, events)) return view(events);
 
       if (phase === "calibrating") {
+        if (handActive) return view(events); // stop instruction takes priority over framing; record a fresh still pose afterward
         const framing = checkFraming(result);
         if (!framing.ok) {
           if (!single) {
@@ -239,7 +245,6 @@ export function createLiveSession({
           lost = false;
           events.push("found");
         }
-        if (events.includes("hand") || handNoticed) return view(events);
         if (!definition.inStartPosition(world)) {
           if (t0 !== null) events.push("recalibrate");
           restartCalibration(definition.notInStartMessage);
@@ -480,7 +485,7 @@ export function createLiveSession({
       incompleteLog.push({ repIndex: rep.rep_index, atMs: Math.max(0, Math.round(rep.end_ms ?? 0)) });
     },
 
-    /** Attach a cue the patient heard to its incomplete attempt. False: not an incomplete attempt. */
+    /** Attach a cue shown to the patient to its incomplete attempt, including when sound is off. */
     noteCoaching(cue) {
       const entry = incompleteLog.find((item) => item.repIndex === cue.repIndex);
       if (!entry || entry.cue) return Boolean(entry);
