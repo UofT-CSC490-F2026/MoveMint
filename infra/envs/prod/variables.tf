@@ -43,6 +43,12 @@ variable "app_ses_emails" {
   default     = []
 }
 
+variable "app_open_sign_up" {
+  description = "true lets anyone make a free account; false, only app_ses_emails. Only after SES production access (DEPLOYMENT.md, Who is in the app)."
+  type        = bool
+  default     = false
+}
+
 variable "app_teardown" {
   description = "true turns off the web app's deletion protection, ready for removal."
   type        = bool

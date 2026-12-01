@@ -51,9 +51,10 @@ Steps 1–8 are done (`backend/tests/test_free_tier.py`); step 9 comes after Pha
    $6+/month): `POST /api/patients/self` allows 10 sign-ups an hour per address, in memory
    (`app/ratelimit.py`; reliable while the API is one worker on one server). Cognito's own SignUp, which
    sends the verification email, relies on Cognito's built-in limits.
-3. **Cognito allowlist:** relax or remove the PreSignUp allowlist in
-   `infra/modules/app/cognito_allowlist/handler.py` and update `test_cognito_allowlist.py`, **when Phase 3
-   ships**, not before, so strangers can't sign up into a half-built flow.
+3. **Cognito allowlist (done, switched off).** Kept, with a switch: `app_open_sign_up = true` lets anyone sign
+   up (`infra/modules/app/cognito_allowlist/handler.py`, tested in `test_cognito_allowlist.py`). Default
+   `false`. Turn it on only once SES production access is granted (`infra/DEPLOYMENT.md`, Who is in the app);
+   back to invite-only is one apply.
 
 ## Phase 3: Sign-up and settings (patient frontend) — done
 
@@ -122,6 +123,6 @@ Still to do in Phase 5:
 
 1. Phase 5 (done) and **request SES production access** (Phase 2.1).
 2. Phase 1 steps 1–8 and Phase 2.2 (done).
-3. Phase 3 (done), then Phase 2.3 (open the Cognito allowlist).
+3. Phase 3 and the Phase 2.3 switch (done). Turn the switch on once SES production access is granted.
 4. Phase 1 step 9 (joining a clinician).
 5. Phase 4 (ads) last, if the team agrees.

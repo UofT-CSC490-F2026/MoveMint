@@ -10,9 +10,9 @@ allowlist = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(allowlist)
 
 
-def sign_up(email):
+def sign_up(email, **settings):
     event = {"triggerSource": "PreSignUp_SignUp", "request": {"userAttributes": {"email": email}}, "response": {}}
-    with mock.patch.dict(os.environ, {"ALLOWED": "sender@clinic.example,Lee@Clinic.example"}):
+    with mock.patch.dict(os.environ, {"ALLOWED": "sender@clinic.example,Lee@Clinic.example", **settings}):
         return allowlist.handler(event, None)
 
 
@@ -25,6 +25,12 @@ class CognitoAllowlistTest(unittest.TestCase):
         for email in ("stranger@clinic.example", "lee@other.example", "", "lee"):
             with self.assertRaises(Exception):
                 sign_up(email)
+            with self.assertRaises(Exception):
+                sign_up(email, OPEN="false")
+
+    def test_open_sign_up_lets_anyone_make_a_free_account(self):
+        for email in ("stranger@clinic.example", "june@other.example"):
+            self.assertEqual(sign_up(email, OPEN="true")["request"]["userAttributes"]["email"], email)
 
 
 if __name__ == "__main__":

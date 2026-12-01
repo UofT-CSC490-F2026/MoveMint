@@ -41,6 +41,12 @@ variable "ses_emails" {
   }
 }
 
+variable "open_sign_up" {
+  description = "true lets anyone sign up (free accounts); false, only the ses_emails inboxes. Turn on only once SES has production access: in the sandbox, strangers would never get their code."
+  type        = bool
+  default     = false
+}
+
 variable "backup_vault_name" {
   description = "Vault for the /data volume's daily backups (the foundation's)."
   type        = string
