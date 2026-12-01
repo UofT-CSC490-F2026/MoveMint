@@ -103,9 +103,10 @@ resource "aws_kms_key" "cognito_sender" {
 
 # Built by `python -m infra.scripts.build_cognito_sender` (the Encryption SDK isn't in Lambda's runtime).
 data "archive_file" "cognito_sender" {
-  type        = "zip"
-  source_dir  = "${path.module}/.build/cognito_sender"
-  output_path = "${path.module}/.build/cognito_sender.zip"
+  type             = "zip"
+  source_dir       = "${path.module}/.build/cognito_sender"
+  output_path      = "${path.module}/.build/cognito_sender.zip"
+  output_file_mode = "0644" # not this machine's modes, so the hash matches CI's
 }
 
 resource "aws_iam_role" "cognito_sender" {
@@ -174,9 +175,10 @@ resource "aws_lambda_permission" "cognito_sender" {
 # Pre sign-up: refuses any address outside the SES list (cognito_allowlist/handler.py), so strangers
 # can't make logins or trigger code emails through the public client. No libraries: zipped as is.
 data "archive_file" "cognito_allowlist" {
-  type        = "zip"
-  source_file = "${path.module}/cognito_allowlist/handler.py"
-  output_path = "${path.module}/.build/cognito_allowlist.zip"
+  type             = "zip"
+  source_file      = "${path.module}/cognito_allowlist/handler.py"
+  output_path      = "${path.module}/.build/cognito_allowlist.zip"
+  output_file_mode = "0644"
 }
 
 resource "aws_iam_role" "cognito_allowlist" {
