@@ -8,7 +8,7 @@ Home camera exercise subscribes to the existing MediaPipe stream using
 `lib/pose/fallDetection.js`; no extra model, camera capture, or video upload is added.
 It looks for rapid downward image-space hip travel (scaled by recent upright torso
 length), a strongly tilted torso, and a lowered posture sustained for one second.
-It runs only during active exercise, after calibration. It is disabled during
+It runs during the live camera screen's calibration and active exercise, including while the calibration instruction speaks. It is disabled during
 pauses, count-in, setup, rest, manual counting, and clinician baseline capture.
 Missing/multiple/low-confidence poses or frame gaps over 500 ms clear the candidate;
 tracking loss alone never confirms a fall. Being seen going down (hips below standing,
@@ -42,7 +42,7 @@ as the app would; `test/fallReplay.test.jsx` guards the results):
 - Normal exercise: 24 recorded sit-to-stand sessions (20.6 min, `data/frontend/landing`):
   no fall flagged; the closest was a 1.1 s lean in the chair (lying limit 2 s).
 - UR Fall Detection Dataset, front camera (`python -m data_pipeline.fall_videos --download
-  --download-model`; CC BY-NC-SA 4.0, kept under the git-ignored `data/external/`): clips stop
+--download-model`; CC BY-NC-SA 4.0, kept under the git-ignored `data/external/`): clips stop
   0.1–2 s after the person lands, so as recorded 6 of 30 falls are caught (fast drop). Continued
   10 s by repeating the last frame (the person stays down): 28 of 30, by fast drop (7, median
   0.9 s after landing), lying (4, 2.0 s) or out of view (17, 10.3 s). Missed: a fall ending

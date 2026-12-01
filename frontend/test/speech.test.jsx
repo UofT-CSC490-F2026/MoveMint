@@ -29,6 +29,8 @@ beforeEach(() => {
 
 afterEach(() => {
   delete URL.createObjectURL;
+  window.speechSynthesis.speaking = false;
+  window.speechSynthesis.pending = false;
 });
 
 async function load({ mocks = false, fetch, provider = "server", preferredVoice = "" } = {}) {
@@ -43,6 +45,62 @@ const clipResponse = (text) => ({ ok: true, status: 200, blob: async () => ({ te
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("the browser voice", () => {
+  it.each(["speaking", "pending"])("recovers once when Chrome's %s flag and end event are both stuck", async (flag) => {
+    const { speak, browserLineMs } = await load({ provider: "browser" });
+    vi.useFakeTimers();
+    const onEnd = vi.fn();
+    const cancel = vi.spyOn(window.speechSynthesis, "cancel");
+    speak("Stand still.", { onEnd });
+    cancel.mockClear();
+    const lateEnd = spoken[0].onend;
+    window.speechSynthesis[flag] = true;
+    vi.advanceTimersByTime(browserLineMs("Stand still.", 0.9) * 2 + 10_001);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith({ cancelled: false });
+    lateEnd();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves queued lines when an end callback adds a waiting continuation", async () => {
+    const { speak } = await load({ provider: "browser" });
+    speak("First", { onEnd: () => speak("Third", { wait: true }) });
+    speak("Second", { wait: true });
+    spoken[0].onend();
+    expect(spoken.map((line) => line.text)).toEqual(["First", "Second"]);
+    spoken[1].onend();
+    expect(spoken.map((line) => line.text)).toEqual(["First", "Second", "Third"]);
+  });
+
+  it("muting completes active and waiting steps silently instead of cancelling them", async () => {
+    const { speak, setSoundOn } = await load({ provider: "browser" });
+    const firstEnd = vi.fn();
+    const secondEnd = vi.fn();
+    const secondStart = vi.fn();
+    speak("First", { onEnd: firstEnd });
+    speak("Second", { wait: true, onEnd: secondEnd, onStart: secondStart });
+    setSoundOn(false);
+    expect(firstEnd).toHaveBeenCalledExactlyOnceWith({ cancelled: false });
+    expect(secondEnd).toHaveBeenCalledExactlyOnceWith({ cancelled: false });
+    expect(secondStart).not.toHaveBeenCalled();
+    expect(spoken.map((line) => line.text)).toEqual(["First"]);
+  });
+
+  it("records playback only when it starts and keeps corrections separate from rep counts", async () => {
+    const { speak } = await load({ provider: "browser" });
+    const discarded = vi.fn();
+    const correction = vi.fn();
+    speak("Begin");
+    speak("Old correction", { wait: true, queueKey: "correction", onStart: discarded });
+    speak("New correction", { wait: true, queueKey: "correction", onStart: correction });
+    speak("1", { wait: true, queueKey: "rep" });
+    spoken[0].onend();
+    expect(correction).not.toHaveBeenCalled();
+    spoken[1].onstart();
+    expect(correction).toHaveBeenCalledOnce();
+    expect(discarded).not.toHaveBeenCalled();
+    spoken[1].onend();
+    expect(spoken.map((line) => line.text)).toEqual(["Begin", "New correction", "1"]);
+  });
   it("uses browser-only speech without calling AWS, even with the real API enabled", async () => {
     const fetch = vi.fn();
     const { speak, preloadSpeech } = await load({ provider: "browser", fetch });

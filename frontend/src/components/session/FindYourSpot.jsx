@@ -149,7 +149,12 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
             {confirmed ? (
               <>
                 <span className="block text-[clamp(1.75rem,5vh,3rem)]">I can see you. Stand still.</span>
-                <span className="tabular block text-[clamp(4.5rem,16vh,9rem)] leading-[0.9]">{startIn}</span>
+                {confirmationSpoken && (
+                  <>
+                    <span className="block text-[clamp(1.75rem,5vh,3rem)]">Position check in</span>
+                    <span className="tabular block text-[clamp(4.5rem,16vh,9rem)] leading-[0.9]">{startIn}</span>
+                  </>
+                )}
               </>
             ) : (
               onScreen(status.message)

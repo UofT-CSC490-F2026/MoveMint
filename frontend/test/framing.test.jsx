@@ -167,10 +167,13 @@ describe("finding the spot", () => {
     expect(screen.queryByText("I can see you. Stand still.")).not.toBeInTheDocument();
     feed(1700, () => pose());
     expect(screen.getByText("I can see you. Stand still.")).toBeInTheDocument();
+    expect(screen.queryByText("3")).not.toBeInTheDocument();
     expect(spoken.mock.calls.map(([line]) => line.text).join(" ")).not.toMatch(/get ready|\bbegin\b/i);
     act(() => vi.advanceTimersByTime(3000));
     expect(onReady).not.toHaveBeenCalled();
     act(() => spoken.mock.calls.at(-1)[0].onend());
+    expect(screen.getByText("Position check in")).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(3000));
     expect(onReady).toHaveBeenCalledTimes(1);
   });

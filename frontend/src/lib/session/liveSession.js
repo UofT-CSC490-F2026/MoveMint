@@ -69,6 +69,7 @@ function sameSpot(before, after, calibrated, aspect) {
  * createLiveSession({ exerciseId, target, clock? }) → session with:
  *   startCalibration()               after the count-in
  *   frame(result, now, meta)         every pose result; returns the current view (below)
+ *     fourth argument: { deferCalibration: true } keeps framing/stop gestures active without recording calibration
  *   pause() / resume()               paused frames are not recorded or counted
  *   payload(video, delegate)         the upload body, from the frames recorded so far
  *   summary()                        what happened, as plain data: each rep and each message shown (below)
@@ -163,6 +164,34 @@ export function createLiveSession({
     });
   }
 
+  // Safety gestures stay active while calibration recording waits for its spoken instruction.
+  function checkHand(points, t, events) {
+    const raised = hand.update(bothHandsRaised(points), t);
+    if (raised.done) {
+      if (t0 !== null) {
+        const cut = roundMs(raised.startedAt - t0);
+        frames = frames.filter((frame) => frame.t_ms < cut);
+      }
+      handStopped = true;
+      phase = "done";
+      return true;
+    }
+    if (!handNoticed && raised.held >= HAND_NOTICE_MS) {
+      handNoticed = true;
+      message = "Keep both hands up to stop";
+      tone = "adjust";
+      if (t0 !== null) note(t, message, tone);
+      events.push("hand");
+    } else if (handNoticed && raised.startedAt === null) {
+      handNoticed = false;
+      message = "Keep going";
+      tone = "good";
+      if (t0 !== null) note(t, message, tone);
+      events.push("handdown");
+    }
+    return false;
+  }
+
   return {
     get view() {
       return view();
@@ -179,7 +208,7 @@ export function createLiveSession({
       return view();
     },
 
-    frame(result, now, meta = {}) {
+    frame(result, now, meta = {}, { deferCalibration = false } = {}) {
       if (phase !== "calibrating" && phase !== "exercising") return view();
       if (paused) return view();
       timeSource ??= timeSourceFor(meta);
@@ -188,18 +217,35 @@ export function createLiveSession({
       const single = result.landmarks.length === 1;
       const world = single ? result.worldLandmarks[0] : null;
 
+      if (checkHand(single ? result.landmarks[0] : null, t, events)) return view(events);
+
       if (phase === "calibrating") {
         const framing = checkFraming(result);
         if (!framing.ok) {
+          if (!single) {
+            lostSince ??= t;
+            if (!lost && t - lostSince >= LOST_AFTER_MS) {
+              lost = true;
+              events.push("lost");
+            }
+          } else lostSince = null;
+          if (message !== framing.message) events.push("framing");
           if (t0 !== null) events.push("recalibrate");
           restartCalibration(framing.message);
           return view(events);
         }
+        lostSince = null;
+        if (lost) {
+          lost = false;
+          events.push("found");
+        }
+        if (events.includes("hand") || handNoticed) return view(events);
         if (!definition.inStartPosition(world)) {
           if (t0 !== null) events.push("recalibrate");
           restartCalibration(definition.notInStartMessage);
           return view(events);
         }
+        if (deferCalibration) return view(events);
         const here = spotOf(result.landmarks[0]);
         if (stillFrom && !stoodStill(stillFrom, here)) {
           events.push("recalibrate");
@@ -262,28 +308,6 @@ export function createLiveSession({
         events.push("found");
       }
       const points = result.landmarks[0];
-      const raised = hand.update(bothHandsRaised(points), t);
-      if (raised.done) {
-        // Leave out the raised hands and whatever follows, such as walking back to the laptop.
-        const cut = roundMs(raised.startedAt - t0);
-        frames = frames.filter((frame) => frame.t_ms < cut);
-        handStopped = true;
-        phase = "done";
-        return view(events);
-      }
-      if (!handNoticed && raised.held >= HAND_NOTICE_MS) {
-        handNoticed = true;
-        message = "Keep both hands up to stop";
-        tone = "adjust";
-        note(t, message, tone);
-        events.push("hand");
-      } else if (handNoticed && raised.startedAt === null) {
-        handNoticed = false;
-        message = "Keep going";
-        tone = "good";
-        note(t, message, tone);
-        events.push("handdown");
-      }
 
       const here = spotOf(points);
       const aspect = meta.width > 0 && meta.height > 0 ? meta.width / meta.height : DEFAULT_ASPECT;

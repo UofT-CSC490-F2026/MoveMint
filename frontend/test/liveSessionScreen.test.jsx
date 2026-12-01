@@ -6,6 +6,7 @@ import LiveSession from "@/components/session/LiveSession.jsx";
 import { pose } from "./poses.js";
 import { getExercise } from "@/data/exercises.js";
 import { beginLine, CALIBRATE, getReadyLine } from "@/lib/speech/spokenLines.js";
+import { setSoundOn } from "@/lib/speech/speech.js";
 
 const EXERCISE = {
   id: "sit_to_stand",
@@ -65,6 +66,62 @@ const sitThenStand = (camera) => {
 };
 
 describe("live camera session", () => {
+  it("continues silently when muted during the setup instruction", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.sound", "on");
+    const camera = fakeCamera();
+    show(camera);
+    expect(screen.queryByText("5")).not.toBeInTheDocument();
+    act(() => setSoundOn(false));
+    expect(screen.getByText("5")).toBeInTheDocument();
+    countIn();
+    camera.feed(3100, () => pose());
+    expect(screen.getByText("Now begin")).toBeInTheDocument();
+  });
+
+  it("keeps stop-hand detection active while the calibration instruction is still speaking", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.sound", "on");
+    vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => {
+      utterance.onstart?.();
+      if (utterance.text !== CALIBRATE) utterance.onend();
+    });
+    const camera = fakeCamera();
+    const { onFinish } = show(camera);
+    countIn();
+    camera.feed(3100, () => pose());
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
+    camera.feed(2100, () => pose({ hands: true }));
+    expect(onFinish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stoppedEarly: true,
+        recording: expect.objectContaining({ payload: null }),
+      }),
+    );
+  });
+
+  it("keeps fall detection active while waiting for the calibration instruction", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("movemint.sound", "on");
+    vi.spyOn(window.speechSynthesis, "speak").mockImplementation((utterance) => {
+      utterance.onstart?.();
+      if (utterance.text !== CALIBRATE) utterance.onend();
+    });
+    const camera = fakeCamera();
+    show(camera, { onFall: vi.fn() });
+    countIn();
+    camera.feed(1100, () => pose());
+    camera.feed(1600, () => {
+      const p = pose({ hipY: 0.8 });
+      for (const i of [11, 12]) {
+        p.landmarks[0][i].x += 0.2;
+        p.landmarks[0][i].y = 0.78;
+      }
+      return p;
+    });
+    expect(screen.getByRole("heading", { name: "Are you okay?" })).toBeInTheDocument();
+  });
+
   it("cancels the spoken setup without starting the countdown when paused", () => {
     vi.useFakeTimers();
     localStorage.setItem("movemint.sound", "on");

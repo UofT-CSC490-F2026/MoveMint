@@ -164,7 +164,7 @@ describe("the settings tip on Find your spot", () => {
       );
       camera.feed(2500, () => pose());
       expect(screen.getByText("I can see you. Stand still.")).toBeInTheDocument();
-      expect(screen.getByText("3")).toBeInTheDocument();
+      expect(screen.queryByText("3")).not.toBeInTheDocument();
       expect(Boolean(screen.queryByText(tip))).toBe(expected);
       unmount();
       vi.useRealTimers();

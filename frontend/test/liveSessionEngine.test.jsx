@@ -339,7 +339,7 @@ describe("raised hands", () => {
     expect(session.payload({ videoWidth: 1, videoHeight: 1 }, "CPU").client.live_rep_estimate).toBe(1);
   });
 
-  it("lowering either hand carries on; and it does nothing during calibration", () => {
+  it("lowering either hand carries on; holding both hands also stops during calibration", () => {
     const { session, t } = calibrated();
     const up = run(session, { from: t, ms: 800, make: () => pose({ hands: true }) });
     expect(up.view).toMatchObject({ phase: "exercising", message: "Keep both hands up to stop" });
@@ -349,7 +349,10 @@ describe("raised hands", () => {
 
     const other = createLiveSession({ exerciseId: "sit_to_stand", target: 3 });
     other.startCalibration();
-    expect(run(other, { from: 0, ms: 2500, make: () => pose({ hands: true }) }).view.phase).toBe("calibrating");
+    expect(run(other, { from: 0, ms: 2500, make: () => pose({ hands: true }) }).view).toMatchObject({
+      phase: "done",
+      handStopped: true,
+    });
   });
 
   it("starts again after a pause", () => {

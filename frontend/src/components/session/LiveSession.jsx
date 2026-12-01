@@ -23,7 +23,18 @@ import { USE_MOCKS } from "@/config.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
-const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown", "middle", "side"]);
+const URGENT = new Set([
+  "lost",
+  "found",
+  "rep",
+  "calibrated",
+  "moved",
+  "hand",
+  "handdown",
+  "middle",
+  "side",
+  "framing",
+]);
 const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this often
 
 /**
@@ -64,7 +75,7 @@ export default function LiveSession({
   const sessionRef = useRef(null);
   const startedAt = useRef(new Date().toISOString());
   const [stage, setStage] = useState("countin"); // countin | live
-  const [count, setCount] = useState(COUNT_IN_S);
+  const [count, setCount] = useState(null);
   const [view, setView] = useState({
     phase: "idle",
     reps: 0,
@@ -96,11 +107,19 @@ export default function LiveSession({
 
   // urgent: counts and "can't see you" are said on time, in the browser's voice if the clip isn't here yet.
   const say = useCallback(
-    (text, { always = false, urgent = false, interrupt = false, onEnd, queueKey = "feedback" } = {}) => {
+    (text, { always = false, urgent = false, interrupt = false, onEnd, onStart, queueKey = "correction" } = {}) => {
       const now = performance.now();
       if (!always && text === lastSpoken.current.text && now - lastSpoken.current.at < REPEAT_SPOKEN_MS) return;
-      lastSpoken.current = { text, at: now };
-      speak(text, { urgent, onEnd, wait: !interrupt, queueKey: onEnd ? null : queueKey });
+      speak(text, {
+        urgent,
+        onEnd,
+        wait: !interrupt,
+        queueKey: onEnd ? null : queueKey,
+        onStart: () => {
+          lastSpoken.current = { text, at: performance.now() };
+          onStart?.();
+        },
+      });
     },
     [],
   );
@@ -142,7 +161,8 @@ export default function LiveSession({
             show(next.message, next.tone, true);
           if (next.events.includes("form_incorrect") && previous.formState !== "incorrect")
             say(next.message, { urgent: true });
-          if (next.events.includes("rep")) say(liveRepLine(next.reps, total), { always: true, urgent: true });
+          if (next.events.includes("rep"))
+            say(liveRepLine(next.reps, total), { always: true, urgent: true, queueKey: "rep" });
         }
       },
       onCue(cue) {
@@ -156,10 +176,12 @@ export default function LiveSession({
         )
           return;
         if (requireAssessment && current.formState !== "incorrect") return;
-        sessionRef.current.noteCoaching(cue); // kept only for an incomplete attempt, and only once it's spoken
         remoteUntil.current = performance.now() + HOLD_MESSAGE_MS;
         show(cue.text, "adjust", true);
-        say(cue.text, { urgent: true }); // new cues use the browser voice immediately
+        say(cue.text, {
+          urgent: true,
+          onStart: () => sessionRef.current?.noteCoaching(cue),
+        });
       },
     });
     coach.current = controller;
@@ -208,7 +230,7 @@ export default function LiveSession({
   // Count-in: 5, 4, 3, 2, 1, shown and spoken; Pause holds it, Carry on starts it again.
   useEffect(() => {
     if (stage !== "countin" || paused || confirming) return undefined;
-    setCount(COUNT_IN_S);
+    setCount(null);
     let cancelled = false;
     let timer;
     let left = COUNT_IN_S;
@@ -262,10 +284,10 @@ export default function LiveSession({
     let last = null;
     return subscribe((result, now, meta) => {
       const session = sessionRef.current;
-      if (!session || finished.current || fallIncident.current || calibrationSpeech.current) return;
+      if (!session || finished.current || fallIncident.current) return;
       const video = videoRef.current;
       if (video?.videoWidth) videoSize.current = { videoWidth: video.videoWidth, videoHeight: video.videoHeight };
-      if (onFall && session.view.phase === "exercising" && !session.view.paused) {
+      if (onFall && !session.view.paused) {
         const aspect = videoSize.current.videoWidth / videoSize.current.videoHeight || 16 / 9;
         const detected = fallDetector.current.update(result, now, aspect);
         fallDebug?.push(null, fallDetector.current.inspect(), now);
@@ -283,14 +305,15 @@ export default function LiveSession({
         fallDetector.current.reset();
         fallDebug?.push(!onFall ? "no_fall_handler" : session.view.paused ? "paused" : session.view.phase, null, now);
       }
-      const next = session.frame(result, now, meta);
+      const next = session.frame(result, now, meta, { deferCalibration: calibrationSpeech.current });
       if (next.events.some((event) => ["hand", "handdown", "moved", "lost", "found"].includes(event))) {
         safetyUntil.current = performance.now() + HOLD_MESSAGE_MS;
         coach.current?.suspend();
       }
       for (const event of next.events) {
         if (event === "calibrated") say(beginLine(exercise, side), { always: true, urgent: true, queueKey: null });
-        if (event === "rep") say(liveRepLine(next.reps, total), { always: true, urgent: true });
+        if (event === "rep") say(liveRepLine(next.reps, total), { always: true, urgent: true, queueKey: "rep" });
+        if (event === "framing") say(next.message, { urgent: true, interrupt: true });
         if (event === "lost") say(LOST, { always: true, urgent: true, interrupt: true });
         if (event === "found") say(FOUND, { always: true });
         if (event === "recalibrate" || event === "moved" || event === "middle" || event === "side") say(next.message);
@@ -490,13 +513,15 @@ export default function LiveSession({
         </Corner>
 
         {stage === "countin" ? (
-          <BigNumberCard label="Stand still">
-            <p
-              aria-live="assertive"
-              className="tabular text-[clamp(6rem,26vh,14rem)] font-bold leading-[0.9] text-mint"
-            >
-              {count}
-            </p>
+          <BigNumberCard label={count === null ? "Stand still" : "Position check in"}>
+            {count !== null && (
+              <p
+                aria-live="assertive"
+                className="tabular text-[clamp(6rem,26vh,14rem)] font-bold leading-[0.9] text-mint"
+              >
+                {count}
+              </p>
+            )}
           </BigNumberCard>
         ) : view.phase === "calibrating" ? (
           <BigNumberCard label="Stand still">
