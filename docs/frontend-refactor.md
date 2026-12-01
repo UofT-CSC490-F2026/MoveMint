@@ -36,7 +36,15 @@ before. Items within a phase are independent and can go in parallel PRs.
 6. **Shared UI and copy.** 7.1, 3.5, 5.1, then 6.1, 6.2, 6.3. The safety wording (6.1) must be in
    place before 3.6 rewrites `Session`. Done 2026-11-30. `<StatusText>` from 7.1's table wasn't needed: the
    status lines differ screen to screen, and `<ErrorText>` covers the repeated one.
-7. **Big files.** 3.7, 7.2, then 3.6.
+7. **Big files.** 3.7, 7.2, then 3.6. Done 2026-11-30.
+   - `Session`'s flow is a reducer (`lib/session/sessionFlow.js`, tested without rendering). `Join`'s step lives
+     in the address (?step=) so Back works, so a reducer would be a second source of truth; its rules (which
+     step, checks, where errors go) are pure functions in `lib/joinFlow.js` instead, also tested.
+   - `useAction` is used where a form has one action and one server error (Team's invite, patient detail's
+     notes, year of birth, baselines, joining the care team). The account sections keep their own state: one
+     message there covers both "you typed nothing" and "the server said no", with focus moved to the field.
+   - The follow-ups from phase 5: `useCamera` already turns the camera off when a page closes, so
+     `RecordBaseline`'s own cleanup was removed; `pose.js` exports `vectorAngle`, used by the counters.
 8. **Routing and performance.** 3.10, 4.1 (update the 1.3 check for multiple chunks), 2.8 (then 9.3),
    9.4.
 9. **The rest.** 8.1 helper, 8.2, 9.8, 9.10, 9.13, 9.15, 9.16, 9.17, and finally 7.6 + 9.11 (docs).
@@ -125,13 +133,13 @@ before. Items within a phase are independent and can go in parallel PRs.
   `api/index.js` reads `import.meta.env.VITE_USE_MOCKS` itself (a literal before bundling, so the choice is
   made before tree-shaking), and `vite.config.js` marks `src/mocks/` as side-effect free (otherwise its
   top-level fake data stays). `test/apiParity.test.js` checks both sides export the same calls.
-- [ ] **3.4 `useAction(asyncFn)` hook.** `PatientDetail` has 9 `busy`/`saving`/`error` state pairs,
+- [x] **3.4 `useAction(asyncFn)` hook.** `PatientDetail` has 9 `busy`/`saving`/`error` state pairs,
   `AccountSettings` 7, `Team` 5. Return `{ run, busy, error }`.
 - [x] **3.5 One shared `<Dialog>`.** The focus trap is copied in `IdleTimeout.jsx:91`,
   `SignOutConfirm.jsx:30` and `SessionHelp.jsx:193`; TapToCount and EmergencyContact have dialogs too.
   Use one component (or the native `<dialog>` with `showModal()`) so keyboard and screen-reader
   behaviour stays consistent.
-- [ ] **3.6 `Session` page flow as a reducer.** `src/pages/Session.jsx` has a `step` string plus about
+- [x] **3.6 `Session` page flow as a reducer.** `src/pages/Session.jsx` has a `step` string plus about
   10 pieces of state and refs, changed from many callbacks. A `useReducer` with named actions
   (`SAFETY_PASSED`, `PART_FINISHED`, `FALL_DETECTED`…) keeps the flow in one place and testable without
   rendering. Smaller cleanups there:
@@ -141,7 +149,7 @@ before. Items within a phase are independent and can go in parallel PRs.
 
   `pages/Join.jsx` has the same problem: the `Join` component alone is about 320 lines (lines 47–368)
   of steps and state, so splitting the file (7.2) won't be enough. Use the same reducer approach there.
-- [ ] **3.7 Split `src/pages/clinician/PatientDetail.jsx` (1,039 lines, 18 components).** Move `Notes`,
+- [x] **3.7 Split `src/pages/clinician/PatientDetail.jsx` (1,039 lines, 18 components).** Move `Notes`,
   `UnwellReports`, `Baselines`, `BirthYear` and `ResultRow`/`SessionSummary` to
   `src/components/clinician/`, like `CareTeam` and `ExerciseTrends` already are. While moving them,
   replace `key={index}` on lists that reload (`PatientDetail.jsx:600` and `:879`) with a stable ID.
@@ -233,7 +241,7 @@ time after the moves.
   | `<BigNumber>` | `BIG_NUMBER`, copied in `TapToCount.jsx` and `RestBetweenSets.jsx` |
   | `<Dialog>` | see 3.5 |
 
-- [ ] **7.2 Split files with too many components.** Using the rule of thumb above:
+- [x] **7.2 Split files with too many components.** Using the rule of thumb above:
 
   | File | Lines | Components |
   |---|---|---|

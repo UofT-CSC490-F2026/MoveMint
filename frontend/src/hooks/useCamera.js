@@ -158,6 +158,7 @@ export function useCamera() {
   }, []);
 
   // Leaving the session turns the camera off and frees the model.
+  // Leaving the page turns the camera off and frees the pose model: pages using the camera needn't.
   useEffect(
     () => () => {
       stopTracks();

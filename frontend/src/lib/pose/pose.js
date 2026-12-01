@@ -45,12 +45,17 @@ const optional = (value) => (value === undefined || value === null ? null : roun
 export const landmarkRows = (points) =>
   points.map((p) => [round5(p.x), round5(p.y), round5(p.z), optional(p.visibility), optional(p.presence)]);
 
+/** The angle between two vectors ([x, y, z]) in degrees; NaN when either has (almost) no length. */
+export function vectorAngle(u, v) {
+  const size = Math.hypot(...u) * Math.hypot(...v);
+  if (!(size > 1e-8)) return NaN;
+  const dot = u.reduce((sum, value, i) => sum + value * v[i], 0);
+  return (Math.acos(Math.max(-1, Math.min(1, dot / size))) * 180) / Math.PI;
+}
+
+/** The angle at b (degrees) between the points a and c ({ x, y, z }). */
 function angle(a, b, c) {
-  const u = [a.x - b.x, a.y - b.y, a.z - b.z];
-  const v = [c.x - b.x, c.y - b.y, c.z - b.z];
-  const dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-  const norm = Math.hypot(...u) * Math.hypot(...v);
-  return norm ? (Math.acos(Math.max(-1, Math.min(1, dot / norm))) * 180) / Math.PI : NaN;
+  return vectorAngle([a.x - b.x, a.y - b.y, a.z - b.z], [c.x - b.x, c.y - b.y, c.z - b.z]);
 }
 
 /** Mean knee angle (deg) from world landmarks; NaN when a leg joint is missing. */

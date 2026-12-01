@@ -1,0 +1,123 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ApiError, getMyBirthYear, redeemReferralCode } from "@/api/index.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { signedInEmail } from "@/auth/tokens.js";
+import Button from "@/components/ui/Button.jsx";
+import { ArrowIcon } from "@/components/ui/Icons.jsx";
+import TextField, { FormError } from "@/components/ui/TextField.jsx";
+import { forgetInvite } from "@/lib/invite.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
+import { birthYearProblem } from "@/lib/joinFlow.js";
+
+/**
+ * Signed in already, with an invite: join this clinician's care team. Asks the year of birth only if they
+ * never gave it. The old clinician (if any) no longer sees them.
+ */
+export function JoinCareTeam({ code, info, headingRef }) {
+  const auth = useAuth();
+  const navigate = useNavigate();
+  // Asked only if they never gave it. If the check is slow, the server says so on Join (birth_year_needed).
+  const [needsYear, setNeedsYear] = useState(false);
+  const [born, setBorn] = useState("");
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    getMyBirthYear()
+      .then((year) => setNeedsYear(!year?.birthYear))
+      .catch(() => {}); // the server asks for it if it's really missing
+  }, []);
+
+  const who = info?.clinician ?? "Your clinician";
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    if (needsYear) {
+      const problem = birthYearProblem(born.trim());
+      if (problem) {
+        setErrors({ born: problem });
+        inputRef.current?.focus();
+        return;
+      }
+    }
+    setBusy(true);
+    setErrors({});
+    try {
+      await redeemReferralCode({ referralCode: code, birthYear: needsYear ? Number(born.trim()) : undefined });
+      forgetInvite();
+      await auth.retry();
+      navigate("/", { replace: true });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "birth_year_needed") {
+        setNeedsYear(true);
+        setErrors({ born: error.message });
+      } else if (error instanceof ApiError && error.code === "invalid_birth_year") {
+        setErrors({ born: error.message });
+      } else if (error instanceof ApiError && error.code === "invite_wrong_email") {
+        const email = signedInEmail();
+        setErrors({ form: email ? `${error.message} You are signed in as ${email}.` : error.message, wrongEmail: true });
+      } else {
+        setErrors({ form: error.message || "Something went wrong. Please try again." });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function notNow() {
+    forgetInvite();
+    navigate("/", { replace: true });
+  }
+
+  return (
+    <form onSubmit={submit} noValidate aria-labelledby="care-team-heading" className="flex max-w-3xl flex-col gap-6 md:gap-8">
+      <header>
+        <PageTitle
+          id="care-team-heading"
+          ref={headingRef}
+          tabIndex={-1} className="[text-wrap:balance]"
+        >
+          {info?.clinician ? `Join ${info.clinician}’s care team` : "Join your new care team"}
+        </PageTitle>
+        <p className="mt-4 text-lead [text-wrap:pretty]">
+          {who} invited you. When you join, {info?.clinician ?? "they"} can see your exercises and progress, and
+          set your plan. If someone else looked after you before, they will no longer see your information.
+        </p>
+      </header>
+
+      {needsYear && (
+        <TextField
+          ref={inputRef}
+          label="Year you were born"
+          hint="4 numbers, like 1948"
+          inputMode="numeric"
+          autoComplete="bday-year"
+          maxLength={4}
+          value={born}
+          onChange={(event) => setBorn(event.target.value)}
+          error={errors.born}
+          inputClassName="tabular max-w-xs"
+        />
+      )}
+
+      <FormError>{errors.form}</FormError>
+      {errors.wrongEmail && (
+        <Button variant="secondary" onClick={() => auth.signOut()} className="self-start">
+          Sign out
+        </Button>
+      )}
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <Button type="submit" size="hero" disabled={busy} className="justify-between! sm:min-w-[20rem]">
+          <span>{busy ? "Please wait…" : "Join"}</span>
+          {!busy && <ArrowIcon className="size-10 shrink-0" />}
+        </Button>
+        <Button variant="secondary" onClick={notNow}>
+          Not now
+        </Button>
+      </div>
+    </form>
+  );
+}

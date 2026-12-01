@@ -42,8 +42,6 @@ export default function RecordBaseline() {
   const [upload, setUpload] = useState({ status: "idle", payload: null, summary: null, error: "" });
 
 
-  const { stop: stopCamera } = camera;
-  useEffect(() => stopCamera, [stopCamera]); // the camera is off whenever this page isn't showing
 
   const send = useCallback(
     (payload) => {

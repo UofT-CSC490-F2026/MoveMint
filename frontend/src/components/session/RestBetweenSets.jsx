@@ -5,7 +5,7 @@ import SoundToggle from "@/components/session/SoundToggle.jsx";
 import { useFullScreenLayout } from "@/components/layout/AppShell.jsx";
 import { ArrowIcon, RaiseHandIcon } from "@/components/ui/Icons.jsx";
 import CameraView from "@/components/session/CameraView.jsx";
-import { ConfirmStop } from "@/components/session/TapToCount.jsx";
+import { ConfirmStop } from "@/components/session/ConfirmStop.jsx";
 import { createHandStop, handRaised } from "@/lib/pose/handStop.js";
 import { speak, stopSpeaking } from "@/lib/speech/speech.js";
 import BigNumber from "@/components/ui/BigNumber.jsx";

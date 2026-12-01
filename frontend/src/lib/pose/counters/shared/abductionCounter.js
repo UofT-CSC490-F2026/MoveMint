@@ -1,5 +1,7 @@
 // @ts-check
 // Local attempt detection only. Completed attempts are assessed by the backend.
+import { vectorAngle } from "@/lib/pose/pose.js";
+
 const DWELL = 200;
 const GAP = 500;
 const vector = (a, b) => [b.x - a.x, b.y - a.y, b.z - a.z];
@@ -8,10 +10,7 @@ const median = (values) => {
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 };
-const angle = (a, b) => {
-  const size = Math.hypot(...a) * Math.hypot(...b);
-  return size > 1e-8 ? Math.acos(Math.max(-1, Math.min(1, a.reduce((s, v, i) => s + v * b[i], 0) / size))) * 180 / Math.PI : NaN;
-};
+const angle = vectorAngle; // between two directions ([x, y, z]), in degrees
 
 // How each exercise is set up and described (lib/pose/counters/index.js cameraSetup).
 const SETUP = {
