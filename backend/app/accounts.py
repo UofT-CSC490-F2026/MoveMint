@@ -42,6 +42,7 @@ from .audit import record
 from .birth_year import check_birth_year
 from .access import membership, replace_care_team
 from .deps import ApiError, get_claims, get_current_user, get_db, get_verified_email, require_clinician, require_patient
+from .ratelimit import limit_signups
 from .models import DEFAULT_TIMEZONE, ClinicMember, Patient, ReferralCode, User, known_timezone, new_participant_id
 from .self_guided import SelfCheckIn, make_starter_plan
 
@@ -352,10 +353,11 @@ def check_new_patient(db, claims, clinician_message):
         raise ApiError(HTTPStatus.CONFLICT, "This account is already set up.", "already_registered")
 
 
-@router.post("/patients/self", status_code=HTTPStatus.CREATED)
+@router.post("/patients/self", status_code=HTTPStatus.CREATED, dependencies=[Depends(limit_signups)])
 def sign_up_free(body: FreeSignupIn, claims=Depends(get_claims), db=Depends(get_db)):
     """A free account: no code, no care team, and a starter plan from the self-check (self_guided.py).
-    Cognito has already verified their email (it gives no token before that)."""
+    Cognito has already verified their email (it gives no token before that). Limited per address
+    (ratelimit.py), as anyone can make one."""
     check_new_patient(db, claims, "Clinician accounts can't make a patient account.")
     check_birth_year(body.birth_year, now())
     if body.self_check.red_flags:

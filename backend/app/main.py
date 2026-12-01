@@ -77,6 +77,7 @@ from .config import Settings
 from .db import make_sessionmaker
 from .deps import ApiError, get_current_user, get_db, require_clinician, require_patient
 from .notify import make_sender
+from .ratelimit import SIGNUPS_PER_HOUR, SlidingWindow
 from .speech import make_voice, router as speech_router
 from .patient_api import require_active
 from .sessions import MAX_BODY_BYTES, SessionProcessor
@@ -213,6 +214,7 @@ def create_app(settings=None, processor=None, engine=None):
     # How "I feel unwell" alerts, invites and bulk reminders go out (notify.py): quick, since someone waits.
     app.state.sender = make_sender(settings, quick=True)
     app.state.voice = make_voice(settings)  # the coaching voice (speech.py)
+    app.state.signup_limit = SlidingWindow(SIGNUPS_PER_HOUR, 3600)  # free sign-ups per address (ratelimit.py)
     # Built on first use (see deps.get_db), so a Lambda cold start opens no connection.
     app.state.sessionmaker = make_sessionmaker(engine) if engine is not None else None
     processor_lock = threading.Lock()

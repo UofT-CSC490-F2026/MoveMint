@@ -142,3 +142,32 @@ def test_joining_a_clinician_keeps_the_starter_plan_unlocked(june, db, clinician
     plan = client.get("/api/today").json()["plan"]
     assert [i["status"] for i in plan] == ["next", "later", "later"]
     assert coaching_references(db, user) is None  # no longer heuristic only
+
+
+def test_sign_ups_are_limited_per_address(client, bearer):
+    from backend.app.ratelimit import SlidingWindow
+
+    client.app.state.signup_limit = SlidingWindow(2, 3600)
+    assert [sign_up(client, bearer, sub=f"sub-{n}").status_code for n in range(2)] == [201, 201]
+    third = sign_up(client, bearer, sub="sub-3")
+    assert third.status_code == 429 and third.json()["code"] == "too_many_signups"
+
+
+def test_the_limit_counts_by_the_address_cloudfront_saw():
+    from types import SimpleNamespace
+
+    from backend.app.ratelimit import SlidingWindow, client_address
+
+    def request(secret, forwarded):
+        app = SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(origin_secret=secret)))
+        return SimpleNamespace(app=app, headers={"x-forwarded-for": forwarded}, client=SimpleNamespace(host="10.0.0.5"))
+
+    # CloudFront appends the viewer's address last; earlier entries are whatever the client sent.
+    assert client_address(request("secret", "1.2.3.4, 203.0.113.9")) == "203.0.113.9"
+    assert client_address(request(None, "1.2.3.4")) == "10.0.0.5"  # local: not behind CloudFront
+
+    now = [0.0]
+    window = SlidingWindow(2, 3600, clock=lambda: now[0])
+    assert [window.allow("a"), window.allow("a"), window.allow("a"), window.allow("b")] == [True, True, False, True]
+    now[0] = 3600.0  # an hour after the first two: they no longer count
+    assert window.allow("a") is True
