@@ -13,13 +13,17 @@ import json
 from pathlib import Path
 import time
 
-from infra.scripts.s3_runtime import environment_storage, refresh_credentials
-from infra.scripts.workflow import prepare_from_s3, start, workflow_settings
-from infra.worker.exercise_training import EXERCISES as TRAINABLE, default_recipe
+from infra.scripts import run_monitor
+from infra.scripts.run_monitor import RenewingClients
+from infra.scripts.s3_runtime import environment_storage
+from infra.scripts.workflow import prepare_from_s3, workflow_settings
+from infra.worker.exercise_routes import EXERCISE_TRAINER, trained_by
+from infra.worker.exercise_training import default_recipe
 from infra.worker.run_requests import accepted_dataset, accepted_inputs, prepare_gold, prepare_training
-from infra.worker.workflow_worker import aws_client, get_json
 from data_pipeline.shared.config import PROJECT_ROOT
 from data_pipeline.shared.exercise_sources import EXERCISE_SOURCES
+
+TRAINABLE = trained_by(EXERCISE_TRAINER)
 
 
 def main(argv=None):
@@ -45,72 +49,49 @@ def main(argv=None):
     def save():
         args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     with environment_storage(args.environment) as storage:
-        s3, sfn = aws_client("s3"), aws_client("stepfunctions")
+        clients = RenewingClients(storage.region)
+        def on_s3(function, *options, **keywords):  # renews expired credentials and retries
+            return clients.call(lambda s3, sfn: function(s3, storage, *options, **keywords))
         def launch(dataset, run_id, request):
-            machine = workflow_settings(dataset, args.environment)["state_machine_arn"]
-            for page in sfn.get_paginator("list_executions").paginate(stateMachineArn=machine, statusFilter="RUNNING"):
-                for execution in page["executions"]:
-                    if execution["name"].startswith(run_id + "-"):
-                        return execution["executionArn"]
-            return start(sfn, workflow_settings(dataset, args.environment), request)
+            return run_monitor.launch(clients, workflow_settings(dataset, args.environment), run_id, request)
         runs = {}
         for exercise in args.exercise:
             run_id = f"{args.batch}-{exercise}"
             runs[run_id] = exercise
-            if accepted_dataset(s3, storage, run_id) == exercise:
+            if on_s3(accepted_dataset, run_id) == exercise:
                 continue
-            request = prepare_from_s3(s3, storage, exercise, run_id, f"datasets/{exercise}/{args.batch}")
+            request = on_s3(prepare_from_s3, exercise, run_id, f"datasets/{exercise}/{args.batch}")
             report["executions"][run_id] = launch(exercise, run_id, request)
             save()
+        def accepted(run_id, record):
+            report["accepted"][run_id] = record
+            print(json.dumps({"run_id": run_id, "summary": record["summary"]}), flush=True)
+            save()
         def wait_for(selected):
-            nonlocal s3, sfn
-            checked = 0
-            while True:
-                if checked % 60 == 0:
-                    refresh_credentials(storage.region)
-                    s3, sfn = aws_client("s3"), aws_client("stepfunctions")
-                pending = []
-                for run_id, dataset in selected.items():
-                    if run_id in report["accepted"]:
-                        continue
-                    found = accepted_dataset(s3, storage, run_id)
-                    if found == dataset:
-                        record, _ = get_json(s3, storage.cleaned_bucket, f"runs/{run_id}/SUCCESS.json")
-                        report["accepted"][run_id] = record
-                        print(json.dumps({"run_id": run_id, "summary": record["summary"]}), flush=True)
-                        save()
-                    else:
-                        execution = sfn.describe_execution(executionArn=report["executions"][run_id])
-                        if execution["status"] not in ("RUNNING", "SUCCEEDED"):
-                            raise RuntimeError(f"{run_id}: {execution['status']} {execution.get('error')} {execution.get('cause')}")
-                        pending.append(run_id)
-                if not pending:
-                    break
-                if checked % 6 == 0:
-                    print("Waiting for " + ", ".join(pending), flush=True)
-                checked += 1
-                time.sleep(10)
+            waiting = {run_id: (dataset, report["executions"].get(run_id)) for run_id, dataset in selected.items()
+                       if run_id not in report["accepted"]}
+            run_monitor.wait_until_accepted(clients, storage, waiting, on_accepted=accepted, sleep=time.sleep)
         wait_for(runs)
         selected = sorted(set(args.exercise))
         gold_id = args.gold_run_id or (f"exercise-gold-{args.batch}" if selected == sorted(EXERCISE_SOURCES)
                                        else f"exercise-gold-{args.batch}-" + "-".join(selected))
         silver_runs = [*runs, *args.extra_silver_runs]
-        previous = baseline_gold(s3, storage, args.baseline) if args.baseline else None
+        previous = on_s3(baseline_gold, args.baseline) if args.baseline else None
         if previous == gold_id:
             previous = None  # training on the baseline's own gold run: the same split already
-        if accepted_dataset(s3, storage, gold_id) == "exercise_gold":
-            check_reused_gold(s3, storage, gold_id, silver_runs, previous)
+        if on_s3(accepted_dataset, gold_id) == "exercise_gold":
+            on_s3(check_reused_gold, gold_id, silver_runs, previous)
         else:
-            request = prepare_gold(s3, storage, gold_id, silver_runs, previous, dataset="exercise_gold")
+            request = on_s3(prepare_gold, gold_id, silver_runs, previous, dataset="exercise_gold")
             report["executions"][gold_id] = launch("exercise_gold", gold_id, request)
             save()
         wait_for({gold_id: "exercise_gold"})
         if args.train:
             exercise = args.exercise[0]
-            if accepted_dataset(s3, storage, args.train) != "training":
+            if on_s3(accepted_dataset, args.train) != "training":
                 recipe = {**default_recipe(exercise), **({"synthetic_weight": None} if args.no_synthetic else {})}
-                request = prepare_training(s3, storage, args.train, gold_id, recipe,
-                                           baseline_run_id=args.baseline, exercise_id=exercise)
+                request = on_s3(prepare_training, args.train, gold_id, recipe,
+                                baseline_run_id=args.baseline, exercise_id=exercise)
                 report["executions"][args.train] = launch("training", args.train, request)
                 save()
             wait_for({args.train: "training"})

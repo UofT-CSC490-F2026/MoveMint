@@ -68,11 +68,13 @@ def prepare_frontend_inputs(source=None):
 
 def training_recipe(args):
     """The request recipe: the app's default recipe, with any options the caller changed.
-    Per-exercise models (exercise_training.EXERCISES) take only --seed, --synthetic-weight and --no-synthetic."""
+    Per-exercise models (the exercise_model trainer in exercise_routes) take only --seed,
+    --synthetic-weight and --no-synthetic."""
     from infra.worker import exercise_training
+    from infra.worker.exercise_routes import EXERCISE_TRAINER, route
     from infra.worker.training_worker import default_recipe
 
-    if getattr(args, "exercise", None) in exercise_training.EXERCISES:
+    if route(getattr(args, "exercise", None) or "sit_to_stand").trainer == EXERCISE_TRAINER:
         other = [name for name in ("train_sources", "selection_source", "fit_assumed_normal", "model", "feature_set")
                  if getattr(args, name, None) is not None]
         if other:

@@ -8,14 +8,14 @@ from unittest.mock import Mock, patch
 
 from botocore.exceptions import ClientError
 
-from infra.scripts import rehab24_run as runner
+from infra.scripts import rehab24_run as runner, run_monitor as monitor
 
 
 class MonitorTests(unittest.TestCase):
     def test_expired_call_renews_clients_and_retries_same_operation(self):
         for code in ("ExpiredToken", "ExpiredTokenException", "RequestExpired"):
-            with self.subTest(code=code), patch.object(runner, "aws_client", side_effect=["s3-old", "sfn-old", "s3-new", "sfn-new"]), \
-                 patch.object(runner, "refresh_credentials") as refresh:
+            with self.subTest(code=code), patch.object(monitor, "aws_client", side_effect=["s3-old", "sfn-old", "s3-new", "sfn-new"]), \
+                 patch.object(monitor, "refresh_credentials") as refresh:
                 clients = runner.RenewingClients("us-east-2")
                 operation = Mock(side_effect=[ClientError({"Error": {"Code": code}}, "GetObject"), "accepted"])
                 self.assertEqual(clients.call(operation), "accepted")
@@ -24,8 +24,8 @@ class MonitorTests(unittest.TestCase):
                 refresh.assert_called_once_with("us-east-2")
 
     def test_refreshes_before_operation_and_does_not_retry_other_errors(self):
-        with patch.object(runner, "aws_client"), patch.object(runner, "refresh_credentials") as refresh, \
-             patch.object(runner.time, "monotonic", side_effect=[0, 241, 241]):
+        with patch.object(monitor, "aws_client"), patch.object(monitor, "refresh_credentials") as refresh, \
+             patch.object(monitor.time, "monotonic", side_effect=[0, 241, 241]):
             clients = runner.RenewingClients("us-east-2")
             error = ClientError({"Error": {"Code": "AccessDenied"}}, "GetObject")
             operation = Mock(side_effect=error)
@@ -53,12 +53,13 @@ class MonitorTests(unittest.TestCase):
             return request["run_id"]
         with tempfile.TemporaryDirectory() as directory, \
              patch.object(runner, "accepted_dataset", side_effect=dataset), \
+             patch.object(monitor, "accepted_dataset", side_effect=dataset), \
              patch.object(runner, "prepare_from_s3", return_value={"run_id": "rehab24-test", "dataset": "rehab24"}), \
              patch.object(runner, "prepare_gold", side_effect=prepare_gold), \
              patch.object(runner, "workflow_settings", return_value={"state_machine_arn": "machine"}), \
-             patch.object(runner, "running_execution", return_value=None), \
-             patch.object(runner, "start", side_effect=start), \
-             patch.object(runner, "get_json", return_value=({"summary": {}, "accepted_output_uri": "output"}, b"")):
+             patch.object(monitor, "running_execution", return_value=None), \
+             patch.object(monitor, "start", side_effect=start), \
+             patch.object(monitor, "get_json", return_value=({"summary": {}, "accepted_output_uri": "output"}, b"")):
             report = Path(directory) / "status.json"
             result = runner.run_batch(storage, "rehab24-test", report, clients=clients)
             self.assertEqual(result["status"], "SUCCEEDED")

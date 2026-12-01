@@ -372,6 +372,7 @@ The existing cloud route is implemented in these files:
 | KINECAL download | `prepare_kinecal` uploads only `register.csv` and `inventory.json` to raw `uploads/<run_id>/sources/`. `worker/kinecal_worker.py` fetches the inventory's STS-5 frames from PhysioNet into Fargate temporary storage, checks size/MD5, and builds silver. Raw skeleton frames are not persisted to our raw bucket by this route. |
 | Silver publication | `worker/workflow_worker.py` processes, independently verifies, and publishes tables in cleaned `runs/<run_id>/attempts/<uuid>/`, then records the accepted attempt in `SUCCESS.json`. |
 | Cloud chain | `scripts/chain.py`, `worker/chain_worker.py` and `modules/chain/` run silver sources in parallel, then gold, then training. The laptop prepares the requests; it can disconnect after the chain starts. |
+| Exercise routing | `worker/exercise_routes.py` is the one table of which gold workflow (`gold` or `exercise_gold`) and trainer (`form_analysis` or `exercise_model`) each exercise uses, and whether the chain can run it. `run_requests`, `chain.py`, `workflow.py` and `exercise_run` read it. To add a trainable exercise, add a line there and to the trainer's own list (`training_worker.EXERCISES` or `exercise_training.EXERCISES`, which run inside the image); `tests/test_exercise_routes.py` fails if they disagree. |
 | Gold | `worker/gold_worker.py` stages accepted silver versions and runs `data_pipeline.gold`. Current features are specific to sit-to-stand; the new exercises are skipped. |
 | Training | `worker/training_worker.py` invokes `form-analysis-model/form_analysis/training.py` (sit-to-stand) or, through `worker/exercise_training.py`, `form_analysis/exercise_training.py` (shoulder abduction, side leg raise), verifies by retraining from pinned inputs, and gates against a prior accepted model of the same exercise. |
 | App promotion | `workflow promote` downloads a registered model to `form-analysis-model/artifacts/<name>/` with pinned checksums and provenance. Deployment of the app remains separate. |
@@ -428,8 +429,10 @@ python -m infra.scripts.workflow promote train-side-leg-raise-001 --name side-le
 The same shoulder steps in one command: `exercise_run` makes silver, then gold from it plus any
 `--extra-silver-runs` (under the `--gold-run-id` you name), then trains with the default recipe and
 waits. It prints whether the gate registered or rejected the model. Reruns reuse accepted runs, and an
-accepted gold run is reused only if it was built from the same silver runs. The sit-to-stand `run`
-chain refuses other exercises: it builds sit-to-stand gold, and its AWS role can't start exercise gold.
+accepted gold run is reused only if it was built from the same silver runs. Like `rehab24_run`, it
+renews expired AWS credentials while it waits (`scripts/run_monitor.py`). The sit-to-stand `run`
+chain refuses exercises that `worker/exercise_routes.py` marks as not chainable: it builds
+sit-to-stand gold, and its AWS role can't start exercise gold.
 
 ```powershell
 python -m infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise shoulder_abduction `
@@ -572,7 +575,8 @@ python -m infra.scripts.rehab24_run --run-id rehab24-v1-20261129-r2
 ```
 
 The monitor saves `infra/.requests/<run-id>-status.json`, refreshes its AWS clients
-every four minutes and renews/retries calls that return expired-token errors.
+every four minutes and renews/retries calls that return expired-token errors
+(`scripts/run_monitor.py`, shared with `exercise_run`).
 It starts gold only after silver publishes an accepted SUCCESS record. Rerunning
 the same command attaches to the saved execution or reuses accepted outputs;
 use a new run ID after fixing a failed worker. Both processing stages execute on
