@@ -23,7 +23,18 @@ import { USE_MOCKS } from "@/config.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
-const URGENT = new Set(["lost", "found", "rep", "calibrated", "moved", "hand", "handdown", "middle", "side"]);
+const URGENT = new Set([
+  "lost",
+  "found",
+  "rep",
+  "calibrated",
+  "moved",
+  "hand",
+  "handdown",
+  "middle",
+  "side",
+  "framing",
+]);
 const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this often
 
 /**
@@ -64,20 +75,22 @@ export default function LiveSession({
   const sessionRef = useRef(null);
   const startedAt = useRef(new Date().toISOString());
   const [stage, setStage] = useState("countin"); // countin | live
-  const [count, setCount] = useState(COUNT_IN_S);
+  const [count, setCount] = useState(null);
   const [view, setView] = useState({
     phase: "idle",
     reps: 0,
     target: total,
-    message: "Get ready",
+    message: "Stand still",
     tone: "adjust",
     calibration: 0,
     lost: false,
   });
   const [paused, setPaused] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [shown, setShown] = useState({ message: "Get ready", tone: "adjust", at: 0 });
+  const [shown, setShown] = useState({ message: "Stand still", tone: "adjust", at: 0 });
   const finished = useRef(false);
+  const flowStopped = useRef(false);
+  const calibrationSpeech = useRef(false);
   // The camera view unmounts while Stop is being confirmed or the session is paused (videoRef is then null),
   // so the video size for the upload is kept from the last frame seen.
   const videoSize = useRef({ videoWidth: 0, videoHeight: 0 });
@@ -91,15 +104,32 @@ export default function LiveSession({
 
   useFullScreenLayout();
   useEffect(() => headingRef.current?.focus(), []);
-  useEffect(() => stopSpeaking, []);
+  useEffect(() => {
+    flowStopped.current = false;
+    return () => {
+      flowStopped.current = true;
+      stopSpeaking();
+    };
+  }, []);
 
   // urgent: counts and "can't see you" are said on time, in the browser's voice if the clip isn't here yet.
-  const say = useCallback((text, { always = false, urgent = false } = {}) => {
-    const now = performance.now();
-    if (!always && text === lastSpoken.current.text && now - lastSpoken.current.at < REPEAT_SPOKEN_MS) return;
-    lastSpoken.current = { text, at: now };
-    speak(text, { urgent });
-  }, []);
+  const say = useCallback(
+    (text, { always = false, urgent = false, interrupt = false, onEnd, onStart, queueKey = "correction" } = {}) => {
+      const now = performance.now();
+      if (!always && text === lastSpoken.current.text && now - lastSpoken.current.at < REPEAT_SPOKEN_MS) return;
+      speak(text, {
+        urgent,
+        onEnd,
+        wait: !interrupt,
+        queueKey: onEnd ? null : queueKey,
+        onStart: () => {
+          lastSpoken.current = { text, at: performance.now() };
+          onStart?.();
+        },
+      });
+    },
+    [],
+  );
 
   // Show a message for at least HOLD_MESSAGE_MS; "can't see you" and the count replace it at once.
   const show = useCallback((message, tone, urgent = false) => {
@@ -138,7 +168,8 @@ export default function LiveSession({
             show(next.message, next.tone, true);
           if (next.events.includes("form_incorrect") && previous.formState !== "incorrect")
             say(next.message, { urgent: true });
-          if (next.events.includes("rep")) say(liveRepLine(next.reps, total), { always: true, urgent: true });
+          if (next.events.includes("rep"))
+            say(liveRepLine(next.reps, total), { always: true, urgent: true, queueKey: "rep" });
         }
       },
       onCue(cue) {
@@ -152,10 +183,10 @@ export default function LiveSession({
         )
           return;
         if (requireAssessment && current.formState !== "incorrect") return;
-        sessionRef.current.noteCoaching(cue); // kept only for an incomplete attempt, and only once it's spoken
         remoteUntil.current = performance.now() + HOLD_MESSAGE_MS;
         show(cue.text, "adjust", true);
-        say(cue.text, { urgent: true }); // new cues use the browser voice immediately
+        sessionRef.current.noteCoaching(cue); // clinician summary includes displayed cues, even with sound off
+        say(cue.text, { urgent: true });
       },
     });
     coach.current = controller;
@@ -176,6 +207,7 @@ export default function LiveSession({
     (stoppedEarly) => {
       if (finished.current) return;
       finished.current = true;
+      flowStopped.current = true;
       coach.current?.close();
       stopSpeaking();
       const session = sessionRef.current;
@@ -200,28 +232,55 @@ export default function LiveSession({
     [camera, exercise, onFinish, total],
   );
 
+  // Finish the setup instructions before counting, so the first number cannot cut them off.
   // Count-in: 5, 4, 3, 2, 1, shown and spoken; Pause holds it, Carry on starts it again.
   useEffect(() => {
     if (stage !== "countin" || paused || confirming) return undefined;
-    setCount(COUNT_IN_S);
-    say(getReadyLine(exercise, side), { always: true, urgent: true });
+    setCount(null);
+    let cancelled = false;
+    let timer;
     let left = COUNT_IN_S;
-    const timer = setInterval(() => {
-      left -= 1;
-      if (left > 0) {
-        setCount(left);
-        say(String(left), { always: true, urgent: true });
-        return;
-      }
-      clearInterval(timer);
+    const startCalibration = () => {
+      if (cancelled || flowStopped.current) return;
       sessionRef.current = createLiveSession({ exerciseId: exercise.id, target: total, side, requireAssessment });
       const first = sessionRef.current.startCalibration();
       setView(first);
       show(first.message, first.tone, true);
-      say(CALIBRATE, { always: true });
+      calibrationSpeech.current = true;
+      say(CALIBRATE, {
+        always: true,
+        urgent: true,
+        onEnd: () => {
+          calibrationSpeech.current = false;
+        },
+      });
       setStage("live");
-    }, 1000);
-    return () => clearInterval(timer);
+    };
+    const startCount = () => {
+      if (cancelled || flowStopped.current) return;
+      setCount(left);
+      const started = performance.now();
+      say(String(left), {
+        always: true,
+        urgent: true,
+        onEnd: () => {
+          if (cancelled || flowStopped.current) return;
+          timer = setTimeout(
+            () => {
+              left -= 1;
+              if (left > 0) startCount();
+              else startCalibration();
+            },
+            Math.max(0, 1000 - (performance.now() - started)),
+          );
+        },
+      });
+    };
+    say(getReadyLine(exercise, side), { always: true, urgent: true, onEnd: startCount });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [stage, paused, confirming, exercise, total, side, requireAssessment, say, show]);
 
   // Every pose result goes to the session; the screen updates only when what it shows changes.
@@ -234,13 +293,14 @@ export default function LiveSession({
       if (!session || finished.current || fallIncident.current) return;
       const video = videoRef.current;
       if (video?.videoWidth) videoSize.current = { videoWidth: video.videoWidth, videoHeight: video.videoHeight };
-      if (onFall && session.view.phase === "exercising" && !session.view.paused) {
+      if (onFall && !session.view.paused) {
         const aspect = videoSize.current.videoWidth / videoSize.current.videoHeight || 16 / 9;
         const detected = fallDetector.current.update(result, now, aspect);
         fallDebug?.push(null, fallDetector.current.inspect(), now);
         if (detected) {
           const incident = { eventId: crypto.randomUUID() };
           fallIncident.current = incident;
+          flowStopped.current = true;
           coachingPaused.current = true;
           coach.current?.suspend();
           session.pause();
@@ -252,18 +312,26 @@ export default function LiveSession({
         fallDetector.current.reset();
         fallDebug?.push(!onFall ? "no_fall_handler" : session.view.paused ? "paused" : session.view.phase, null, now);
       }
-      const next = session.frame(result, now, meta);
+      const next = session.frame(result, now, meta, { deferCalibration: calibrationSpeech.current });
       if (next.events.some((event) => ["hand", "handdown", "moved", "lost", "found"].includes(event))) {
         safetyUntil.current = performance.now() + HOLD_MESSAGE_MS;
         coach.current?.suspend();
       }
       for (const event of next.events) {
-        if (event === "calibrated") say(beginLine(exercise, side), { always: true, urgent: true });
-        if (event === "rep") say(liveRepLine(next.reps, total), { always: true, urgent: true });
-        if (event === "lost") say(LOST, { always: true, urgent: true });
+        if (event === "calibrated") say(beginLine(exercise, side), { always: true, urgent: true, queueKey: null });
+        if (event === "rep") say(liveRepLine(next.reps, total), { always: true, urgent: true, queueKey: "rep" });
+        if (event === "framing") say(next.message, { urgent: true, interrupt: true });
+        if (event === "lost") say(LOST, { always: true, urgent: true, interrupt: true });
         if (event === "found") say(FOUND, { always: true });
-        if (event === "recalibrate" || event === "moved" || event === "middle" || event === "side") say(next.message);
-        if (event === "hand" || event === "handdown") say(next.message, { always: true });
+        if (
+          (event === "recalibrate" && !next.events.includes("framing")) ||
+          event === "moved" ||
+          event === "middle" ||
+          event === "side"
+        )
+          say(next.message);
+        if (event === "hand" || event === "handdown")
+          say(next.message, { always: true, urgent: true, interrupt: true });
       }
       const urgent = next.events.some((e) => URGENT.has(e));
       if (urgent || (next.formState !== "incorrect" && performance.now() >= remoteUntil.current))
@@ -328,6 +396,7 @@ export default function LiveSession({
 
   const reps = view.reps;
   const pause = () => {
+    flowStopped.current = true;
     fallDetector.current.reset();
     coachingPaused.current = true;
     coach.current?.suspend();
@@ -336,18 +405,22 @@ export default function LiveSession({
     stopSpeaking();
   };
   const carryOn = () => {
+    flowStopped.current = false;
     fallDetector.current.reset();
     coachingPaused.current = false;
     setPaused(false);
     sessionRef.current?.resume();
   };
   const stop = () => {
+    flowStopped.current = true;
     coachingPaused.current = true;
     coach.current?.suspend();
     setConfirming(true);
     sessionRef.current?.pause();
+    stopSpeaking();
   };
   const unwell = () => {
+    flowStopped.current = true;
     finished.current = true;
     coach.current?.close();
     stopSpeaking();
@@ -356,6 +429,7 @@ export default function LiveSession({
   const back =
     onBack && stage === "countin" && !confirming
       ? () => {
+          flowStopped.current = true;
           finished.current = true;
           coach.current?.close();
           stopSpeaking();
@@ -389,6 +463,7 @@ export default function LiveSession({
           <ConfirmStop
             onStop={() => finish(true)}
             onKeepGoing={() => {
+              flowStopped.current = false;
               setConfirming(false);
               setPaused(false); // Stop is pressed from the Pause screen: keep going means carry on
               coachingPaused.current = false;
@@ -420,7 +495,9 @@ export default function LiveSession({
       >
         <Corner at="top-left" card={false} className="flex flex-col items-start gap-3">
           {stage === "countin"
-            ? captions && <Caption tone="none">{cameraSetup(exercise).getReady}</Caption>
+            ? captions && (
+                <Caption tone="none">{cameraSetup(exercise).getReady}. Stay standing still while we check.</Caption>
+              )
             : (captions || safety) && (
                 <Caption tone={shown.tone} live={view.lost ? "assertive" : "polite"}>
                   {captionText(shown.message, total)}
@@ -456,13 +533,15 @@ export default function LiveSession({
         </Corner>
 
         {stage === "countin" ? (
-          <BigNumberCard label="Get ready">
-            <p
-              aria-live="assertive"
-              className="tabular text-[clamp(6rem,26vh,14rem)] font-bold leading-[0.9] text-mint"
-            >
-              {count}
-            </p>
+          <BigNumberCard label={count === null ? "Stand still" : "Position check in"}>
+            {count !== null && (
+              <p
+                aria-live="assertive"
+                className="tabular text-[clamp(6rem,26vh,14rem)] font-bold leading-[0.9] text-mint"
+              >
+                {count}
+              </p>
+            )}
           </BigNumberCard>
         ) : view.phase === "calibrating" ? (
           <BigNumberCard label="Stand still">

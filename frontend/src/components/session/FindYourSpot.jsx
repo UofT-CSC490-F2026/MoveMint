@@ -36,12 +36,20 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
   const helpOpenRef = useRef(false);
   helpOpenRef.current = helpOpen;
   const headingRef = useRef(null);
+  const screenActive = useRef(true);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
   const { subscribe, videoRef, stop } = camera;
 
   useFullScreenLayout();
   useEffect(() => headingRef.current?.focus(), []);
+  useEffect(() => {
+    screenActive.current = true;
+    return () => {
+      screenActive.current = false;
+      stopSpeaking();
+    };
+  }, []);
 
   // Read the pose on every frame, but only change the message once a new one has settled.
   useEffect(() => {
@@ -88,23 +96,36 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
   }, [subscribe, videoRef]);
 
   // Speak each new message, then repeat it while nothing changes.
-  const message = confirmed ? "I can see you. Get ready to start." : status.message;
+  const message = confirmed ? "I can see you. Stand still." : status.message;
+  const [confirmationSpoken, setConfirmationSpoken] = useState(false);
   const [startIn, setStartIn] = useState(START_IN_S);
   const [tip] = useState(() => getItem(KEYS.screenSettingsTip) !== "seen");
   useEffect(() => {
     // "I can see you" is shown at once but spoken only when confirmed, so it is not said twice.
     if (helpOpen || (status.ok && !confirmed)) return undefined;
-    speak(message);
-    if (confirmed) return undefined;
+    let active = true;
+    speak(message, {
+      onEnd: () => {
+        if (active && screenActive.current && confirmed && !helpOpenRef.current) setConfirmationSpoken(true);
+      },
+    });
+    if (confirmed)
+      return () => {
+        active = false;
+      };
     const timer = setInterval(() => speak(message), REPEAT_MS);
-    return () => clearInterval(timer);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, [message, confirmed, status.ok, helpOpen]);
 
   // "Starting in 3, 2, 1" on screen, then on to the count-in. Help holds it.
   const startInRef = useRef(START_IN_S);
   useEffect(() => {
-    if (!confirmed || helpOpen) return undefined;
+    if (!confirmed || !confirmationSpoken || helpOpen) return undefined;
     const timer = setInterval(() => {
+      if (!screenActive.current || helpOpenRef.current) return;
       startInRef.current -= 1;
       if (startInRef.current > 0) setStartIn(startInRef.current);
       else {
@@ -113,15 +134,13 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [confirmed, helpOpen]);
+  }, [confirmed, confirmationSpoken, helpOpen]);
 
   // The settings tip shows once, the first time they are seen in place.
   useEffect(() => {
     if (!confirmed || !tip) return;
     setItem(KEYS.screenSettingsTip, "seen"); // private window: it may show again next time
   }, [confirmed, tip]);
-
-  useEffect(() => stopSpeaking, []);
 
   const good = confirmed || status.ok;
 
@@ -136,8 +155,13 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
           <Caption tone={good ? "good" : "adjust"} live="polite">
             {confirmed ? (
               <>
-                <span className="block text-[clamp(1.75rem,5vh,3rem)]">I can see you. Starting in</span>
-                <span className="tabular block text-[clamp(4.5rem,16vh,9rem)] leading-[0.9]">{startIn}</span>
+                <span className="block text-[clamp(1.75rem,5vh,3rem)]">I can see you. Stand still.</span>
+                {confirmationSpoken && (
+                  <>
+                    <span className="block text-[clamp(1.75rem,5vh,3rem)]">Position check in</span>
+                    <span className="tabular block text-[clamp(4.5rem,16vh,9rem)] leading-[0.9]">{startIn}</span>
+                  </>
+                )}
               </>
             ) : (
               onScreen(status.message)
@@ -153,8 +177,16 @@ export function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, o
         <Corner at="top-right" card={false} className="flex flex-wrap justify-end gap-3">
           <SessionHelpButton
             step="camera"
-            onOpen={() => setHelpOpen(true)}
-            onClose={() => setHelpOpen(false)}
+            onOpen={() => {
+              helpOpenRef.current = true;
+              setConfirmationSpoken(false);
+              stopSpeaking();
+              setHelpOpen(true);
+            }}
+            onClose={() => {
+              helpOpenRef.current = false;
+              setHelpOpen(false);
+            }}
             onManual={onManual}
           />
           <BackButton onBack={onBack} />

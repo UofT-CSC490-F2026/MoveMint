@@ -1,5 +1,5 @@
 // Where to stand and how the laptop is angled (lib/pose/framing.js), the outline, and the raised-hand stop.
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import CameraSetup from "@/components/session/CameraSetup.jsx";
@@ -7,6 +7,7 @@ import { bodyOutline, outlineCentre } from "@/lib/pose/bodyOutline.js";
 import { cameraTilt, checkFraming } from "@/lib/pose/framing.js";
 import { HAND_HOLD_MS, createHandStop, handRaised, bothHandsRaised } from "@/lib/pose/handStop.js";
 import { nobody, pose } from "./poses.js";
+import { stopSpeaking } from "@/lib/speech/speech.js";
 
 /** The test pose moved and scaled in the picture: nose and ankle heights are chosen, hips at image x. */
 function placed({ hipX = 0.5, nose = 0.15, ankles = 0.85, hidden = [], tilt = 0, roll = 0 } = {}) {
@@ -128,6 +129,22 @@ describe("raised hand", () => {
 });
 
 describe("finding the spot", () => {
+  it("continues after an unrelated interruption, but Help waits for a fresh confirmation", () => {
+    const spoken = vi.spyOn(window.speechSynthesis, "speak");
+    const { feed, onReady } = setup();
+    feed(2000, () => pose());
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(onReady).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Back to finding my spot" }));
+    expect(spoken.mock.calls.at(-1)[0].text).toBe("I can see you. Stand still.");
+    expect(screen.queryByText("Position check in")).not.toBeInTheDocument();
+    act(() => stopSpeaking()); // a non-lifecycle interruption should not strand the screen
+    expect(screen.getByText("Position check in")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(3000));
+    expect(onReady).toHaveBeenCalledOnce();
+  });
+
   function setup() {
     vi.useFakeTimers();
     const listeners = new Set();
@@ -161,11 +178,19 @@ describe("finding the spot", () => {
   }
 
   it("waits until they have stopped walking in, then moves on by itself", () => {
+    const spoken = vi.spyOn(window.speechSynthesis, "speak");
     const { feed, onReady } = setup();
     feed(3000, (ms) => pose({ size: 0.7 + ms / 8500 })); // about one step closer every second
-    expect(screen.queryByText("I can see you. Starting in")).not.toBeInTheDocument();
+    expect(screen.queryByText("I can see you. Stand still.")).not.toBeInTheDocument();
     feed(1700, () => pose());
-    expect(screen.getByText("I can see you. Starting in")).toBeInTheDocument();
+    expect(screen.getByText("I can see you. Stand still.")).toBeInTheDocument();
+    expect(screen.queryByText("3")).not.toBeInTheDocument();
+    expect(spoken.mock.calls.map(([line]) => line.text).join(" ")).not.toMatch(/get ready|\bbegin\b/i);
+    act(() => vi.advanceTimersByTime(3000));
+    expect(onReady).not.toHaveBeenCalled();
+    act(() => spoken.mock.calls.at(-1)[0].onend());
+    expect(screen.getByText("Position check in")).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(3000));
     expect(onReady).toHaveBeenCalledTimes(1);
   });

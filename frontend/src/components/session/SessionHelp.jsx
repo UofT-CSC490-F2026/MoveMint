@@ -33,8 +33,8 @@ export default function SessionHelpButton({ step, kind = "reps", onOpen, onClose
   }, [open]);
 
   const show = () => {
-    stopSpeaking();
     onOpen?.();
+    stopSpeaking(); // parent must mark its flow paused before cancellation calls onEnd
     setOpen(true);
   };
   const hide = () => {
