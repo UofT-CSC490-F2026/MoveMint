@@ -6,9 +6,11 @@ app never offers them a plan. Otherwise they get a short, cautious plan:
 
   - a fall in the last year, a walker or cane, or not standing up from a chair without using their hands:
     everything with support (side leg raises holding a support, arm raises seated: tap-to-count, as the
-    camera doesn't follow seated arm raises), and the lowest targets;
+    camera doesn't follow seated arm raises), the lowest targets, and no sit to stand: its instructions are
+    for standing up unaided, which is the movement they told us isn't safe for them, and no one is watching
+    how they move. A clinician can add it (with their own guidance) once they join one;
   - otherwise standing arm raises, side leg raises still holding a support (no clinician has seen their
-    balance), and slightly higher targets.
+    balance), sit to stand, and slightly higher targets.
 
 Each exercise in it gets a "self_guided" baseline, so it is unlocked everywhere a baseline is checked
 (saving results, Today, reminders, adherence). If they join a clinician later, these stay unlocked, and
@@ -48,7 +50,7 @@ def starter_items(answers: SelfCheckIn):
     items = [
         {"exerciseId": "arm_abduction", "position": "seated" if supported else "standing"},
         {"exerciseId": "side_leg_raise", "position": "standing_with_support"},
-        {"exerciseId": "sit_to_stand"},
+        *([] if supported else [{"exerciseId": "sit_to_stand"}]),  # unaided only: see the module docstring
     ]
     return [PlanItemIn.model_validate({**item, "target": {"reps": reps}, "minutes": MINUTES}) for item in items]
 

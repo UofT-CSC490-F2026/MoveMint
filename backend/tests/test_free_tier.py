@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from backend.app import baselines, models, patient_api
+from backend.app import baselines, exercises, models, patient_api
 from backend.app.baselines import coaching_references
 
 from .conftest import clinic_of
@@ -72,11 +72,16 @@ def test_the_starter_plan_is_ready_to_do_at_home(june):
 def test_any_worry_about_balance_means_support_and_lower_targets(client, bearer, db, answers):
     assert sign_up(client, bearer, **answers).status_code == 201
     plan = client.get("/api/today", headers=bearer("sub-free")).json()["plan"]
+    # No sit to stand: its only instructions are for standing up unaided, which they said isn't safe for them.
     assert [(i["exerciseId"], i["position"], i["target"]) for i in plan] == [
         ("arm_abduction", "seated", {"reps": 5}),  # tap-to-count: the camera doesn't follow seated arm raises
         ("side_leg_raise", "standing_with_support", {"reps": 5}),
-        ("sit_to_stand", None, {"reps": 5}),
     ]
+    # Nothing in their plan tells them to stand up from a chair unaided.
+    for item in plan:
+        exercise = exercises.EXERCISES[item["exerciseId"]]
+        text = exercise.get("instructionsByPosition", {}).get(item["position"]) or exercise["instructions"]
+        assert "Stand up" not in text, item["exerciseId"]
 
 
 def test_a_red_flag_means_no_account(client, bearer, db):

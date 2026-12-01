@@ -372,7 +372,7 @@ function mockStarterPlan(selfCheck) {
   return [
     { exerciseId: "arm_abduction", position: supported ? "seated" : "standing" },
     { exerciseId: "side_leg_raise", position: "standing_with_support" },
-    { exerciseId: "sit_to_stand", position: null },
+    ...(supported ? [] : [{ exerciseId: "sit_to_stand", position: null }]), // unaided only, like the backend
   ].map((item) => ({ ...withDefaults({ ...item, target: { reps }, minutes: 2 }), status: "later" }));
 }
 

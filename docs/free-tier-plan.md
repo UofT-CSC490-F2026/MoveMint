@@ -27,10 +27,12 @@ All steps are done (`backend/tests/test_free_tier.py`).
    what an empty list of approved baselines meant before.
 6. **Starter plan (done).** `self_guided.py`:
    - a fall in the last year, a walker or cane, or not standing up from a chair without hands → arm raises
-     `seated` (tap-to-count: the camera doesn't follow seated arm raises), 5 reps
-   - otherwise arm raises `standing`, 8 reps
-   - side leg raises **always** `standing_with_support` (changed: no clinician has seen their balance), and
-     sit to stand, at the same reps
+     `seated` (tap-to-count: the camera doesn't follow seated arm raises), 5 reps, and **no sit to stand**
+     (its instructions are for standing up unaided, which they said isn't safe for them; a clinician can add
+     it once they join one)
+   - otherwise arm raises `standing`, 8 reps, and sit to stand
+   - side leg raises **always** `standing_with_support` (changed: no clinician has seen their balance), at
+     the same reps
 7. **Unwell alerts (done).** No code change needed; tested that a free user's alert goes to the emergency
    contact only. The wording is Phase 3.
 8. **Training consent (done, as storage).** `training_consent` is saved at sign-up and changed with
