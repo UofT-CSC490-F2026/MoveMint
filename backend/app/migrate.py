@@ -1,7 +1,9 @@
-"""Admin tasks as a Lambda handler, for where only Lambda can reach the database (Aurora in the VPC).
+"""Migrations, scheduled jobs and admin commands, from one command line.
 
-Deploy it as a second function from the same image, with CMD ["backend.app.migrate.handler"] and the
-same DATABASE_URL. Invoke it from the console or the CLI only; never put it behind CloudFront.
+In prod (EC2, infra/DEPLOYMENT.md): python -m backend.app.migrate <command> '<json options>', printing JSON
+on its last line (infra/scripts/demo_users.py reads it). Deploys run `upgrade`; systemd timers run
+`send-alerts`, `send-reminders` and `forget-invites`. `handler` takes the same commands as a Lambda event,
+kept for a Lambda deployment that isn't built. Never put either behind CloudFront.
 
     {"command": "upgrade"}                    alembic upgrade head (the default)
     {"command": "current"}                    the database's migration revision
@@ -21,20 +23,16 @@ same DATABASE_URL. Invoke it from the console or the CLI only; never put it behi
                                               run through infra/scripts/demo_users.py, which makes the logins
     {"command": "remove-user", "cognitoSub": "<sub>"}
                                               a patient and their data, or a clinician from their clinic
-    {"command": "send-alerts"}                retry unwell alerts that failed (run every few minutes on a
-                                              schedule, e.g. an EventBridge rule; uses NOTIFY_MODE)
+    {"command": "send-alerts"}                retry unwell alerts that failed (every 5 minutes; uses NOTIFY_MODE)
     {"command": "send-reminders"}             send the daily reminders that are due (every 15 minutes)
     {"command": "forget-invites"}             forget the email addresses of invites that ran out unused
                                               (once a day is enough; listing codes also does it)
 
-    aws lambda invoke --function-name movemint-dev-migrate --payload '{"command":"upgrade"}' \\
-        --cli-binary-format raw-in-base64-out out.json
 """
 
 from datetime import datetime, timezone
 import logging
 import os
-from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
@@ -42,11 +40,11 @@ from alembic.migration import MigrationContext
 
 from .admin import ADD_CLINICIAN_GONE, create_clinic, invite_head, list_clinics
 from .config import Settings
+from .core.paths import ALEMBIC_INI
 from .db import make_engine, make_sessionmaker
 from .notify import make_sender, retry_alerts
 
 LOGGER = logging.getLogger("movemint.migrate")
-ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 
 def _current(engine):

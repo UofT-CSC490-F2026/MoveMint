@@ -13,6 +13,8 @@ import os
 from pathlib import Path
 import re
 
+from .core.paths import EXERCISES_DIR
+
 ID = re.compile(r"^[a-z0-9_]{1,64}$")
 BODY_AREAS = frozenset({"upper", "lower"})
 KINDS = {"reps": "reps", "hold": "seconds", "walk": "steps"}  # kind -> its target's key
@@ -24,8 +26,7 @@ FIELDS = {"id", "name", "bodyArea", "kind", "sides", "positions", "loads", "defa
 OPTIONAL = {"$schema", "catalog", "instructionsByPosition", "demo"}
 DEMO_SRC = re.compile(r"^[a-z0-9_-]{1,80}\.gif$")
 
-# backend/app/exercises.py -> the repo root. In the API image, exercises/ is copied next to backend/.
-REGISTRY_DIR = Path(os.environ.get("EXERCISES_DIR") or Path(__file__).resolve().parents[2] / "exercises")
+REGISTRY_DIR = Path(os.environ.get("EXERCISES_DIR") or EXERCISES_DIR)
 
 
 class RegistryError(ValueError):
