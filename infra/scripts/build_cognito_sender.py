@@ -26,8 +26,9 @@ def main():
     shutil.copy(SOURCE / "handler.py", BUILD / "handler.py")
     for cache in BUILD.rglob("__pycache__"):
         shutil.rmtree(cache)
-    # Same bytes on every machine, so CI's plan matches a local one: console scripts carry this machine's
-    # Python path, and RECORD files their hashes. The Lambda uses neither.
+    # Same bytes on every machine (with LF sources and auth.tf's fixed file mode), so CI's plan matches a
+    # local one: console scripts carry this machine's Python path, and RECORD files their hashes. The
+    # Lambda uses neither.
     shutil.rmtree(BUILD / "bin", ignore_errors=True)
     for record in BUILD.glob("*.dist-info/RECORD"):
         record.unlink()
