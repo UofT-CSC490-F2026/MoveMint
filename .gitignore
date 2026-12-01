@@ -37,9 +37,6 @@ dist/
 # The live index.html saved before a frontend release (infra/DEPLOYMENT.md, B)
 *.rollback.html
 
-#local data
-a2/data/frontend
-
 .env
 .env.*
 !.env.example
