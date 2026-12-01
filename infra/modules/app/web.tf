@@ -91,12 +91,18 @@ locals {
 #   - connect-src: our API, and Cognito for sign-in;
 #   - blob: for the spoken coaching clips and MediaPipe's worker.
 # It starts as Content-Security-Policy-Report-Only: browsers report what it would block (in the console)
-# without blocking anything. Once a release shows no reports, rename the header to Content-Security-Policy.
+# without blocking anything. Once a release shows no reports, set security_headers_config's
+# content_security_policy to local.content_security_policy and remove the Report-Only header.
+# connect-src alone is enforced already, in its own Content-Security-Policy header (browsers apply each CSP
+# header separately): it stops MediaPipe's usage logger posting to odml.pa.googleapis.com every minute.
+# CloudFront refuses Content-Security-Policy as a custom header, so it goes in security_headers_config.
+# The logger can't be turned off and gives up after one failed send, so blocking it breaks nothing.
 locals {
+  csp_connect_src = "connect-src 'self' https://cognito-idp.${data.aws_region.current.region}.amazonaws.com"
   content_security_policy = join("; ", [
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
-    "connect-src 'self' https://cognito-idp.${data.aws_region.current.region}.amazonaws.com",
+    local.csp_connect_src,
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
@@ -111,7 +117,7 @@ locals {
 
 resource "aws_cloudfront_response_headers_policy" "app" {
   name    = "${local.name}-security-headers"
-  comment = "Managed security headers plus a CSP (report-only for now) and a Permissions-Policy"
+  comment = "Managed security headers plus a CSP (report-only except connect-src) and a Permissions-Policy"
 
   security_headers_config {
     strict_transport_security {
@@ -133,6 +139,11 @@ resource "aws_cloudfront_response_headers_policy" "app" {
     referrer_policy {
       referrer_policy = "strict-origin-when-cross-origin"
       override        = true
+    }
+    # Enforced now: the app may connect only to itself (the API) and Cognito.
+    content_security_policy {
+      content_security_policy = local.csp_connect_src
+      override                = true
     }
   }
 
