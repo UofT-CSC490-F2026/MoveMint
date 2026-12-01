@@ -1,22 +1,101 @@
 \section{Technical Approach, Solution, and Designs}
 \label{sec:technical-approach}
 
-% TODO: system overview figure (browser pose estimation -> rep segmentation -> measurements -> form model + rules -> feedback -> clinician summary).
+% Order follows one repetition from the camera to the spoken cue, then the
+% platform that builds and ships the models. Numbers that justify a choice
+% belong in Section~\ref{sec:experiments}; point there instead of repeating them.
 
-\subsection{System Overview}
-% TODO: patient app, clinician interface, backend, what runs on device vs in the cloud.
+\subsection{System Overview and User Routes}
 
-\subsection{Pose Estimation and Repetition Segmentation}
-% TODO: MediaPipe landmarks, tracking quality, rep state machine per exercise.
+Section~\ref{sec:related-work} identified four priorities beyond model accuracy: instructions that can be followed from across a room, a predictable interface, movement assessment that accounts for personal variation, and interpretable records for clinical follow-up. This section describes how MoveMint addresses them, following one repetition from the camera to the spoken cue and then the platform that builds and ships the models.
 
-\subsection{Person-Relative Measurements and Reference Repetitions}
-% TODO: 3 reference reps per person, features as rep minus reference median.
+MoveMint is a web application in which older adults exercise in front of a laptop webcam. Pose estimation runs in the browser; the server segments and measures each repetition, assesses its form, and returns one spoken cue. Clinicians assign plans and review results. The two routes introduced in Section~\ref{sec:introduction} share this experience and differ mainly in how form is assessed:
 
-\subsection{Form Assessment: Model and Rule Checks}
-% TODO: 5-feature logistic model (sit-to-stand), per-exercise models (shoulder abduction), synthetic faults, pace/depth/arm/stance rules.
+\begin{itemize}
+  \item \textbf{Clinician-supported.} A clinician invites the patient with a referral code, assigns exercises with sets, side, and schedule, and records and approves a baseline in clinic. Each exercise stays locked until its baseline is approved.
+  \item \textbf{Self-directed.} Older adults sign up without a clinician or appointment and receive form correction without a baseline (Section~\ref{sec:form-assessment}).
+\end{itemize}
 
-\subsection{Feedback Generation}
-% TODO: LLM vs heuristic feedback modes, one cue per rep, latency handling.
+Sit-to-stand is supported end to end; shoulder abduction and side leg raise use the same pipeline.
 
-\subsection{Data Pipeline and Cloud Infrastructure}
-% TODO: adapters (UI-PRMD, KINECAL, REHAB24, YouTube, app sessions) -> silver -> gold; AWS workflows, Terraform, model registry and promotion gate.
+% TODO: Figure: path of one rep (browser pose + counter -> landmark payload -> calibration, segmentation, features -> classifier or general checks + rules -> cue), showing both assessment paths.
+
+\subsection{Designing for Older Adults}
+
+The first two priorities shape the interface: each decision in Table~\ref{tab:design} follows from a constraint of the intended users.
+% TODO: after the 2 Dec user tests, add one clause per row on whether testers found it worked; method and results go in Section~\ref{sec:experiments}.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{p{0.38\linewidth}p{0.55\linewidth}}
+\hline
+\textbf{User constraint} & \textbf{Design decision} \\
+\hline
+Exercises 2--3\,m from the screen, often holding a chair & Spoken cues, one large status panel, raised hand or ``I'm ready'' ends rest \\
+Reduced vision, hearing, memory; low technology confidence & Plain grade-6 wording, one cue at a time phrased as an action (``Stand tall''), adjustable text size and colours \\
+Wide variation in bodies and ability & Comparison with the person's own approved baseline where one exists \\
+Health data and camera privacy & Pose estimated in the browser; only landmarks are sent, never video; role-based access \\
+Exercising alone & Safety check before each session, ``I feel unwell'' alert, prototype fall check-in with voice answer \\
+Clinicians must trust data and triage quickly & Exercises locked until introduced in clinic, patients sorted by need for attention, miscount correction in the summary \\
+\hline
+\end{tabular}
+\caption{User constraints and the design decisions they motivated.}
+\label{tab:design}
+\end{table}
+
+A session runs: safety check, positioning guide, 5\,s count-in, 3\,s standing calibration, exercise with live coaching, and summary; rest between sets returns to the positioning guide.
+% TODO: add one app screenshot (live session showing a cue).
+
+\subsection{One Data Contract for Many Sources}
+
+As Section~\ref{sec:related-work} noted, no single dataset matches our users. Training data (UI-PRMD~\cite{vakanski2018}, KINECAL, REHAB24-6, reviewed YouTube videos of older adults) and live webcam sessions share one representation, so one measurement implementation serves all of them. Gold tables hold one row per repetition with frozen participant-level splits.
+% TODO: add bib entries and \cite for KINECAL and REHAB24-6.
+
+\paragraph{Pose estimation.} MediaPipe Pose Landmarker~\cite{mediapipe-pose} runs in the browser and provides hip-centred 3D world landmarks in metres, so video stays on the device. The same version (1.1.1) runs in the Python pipeline, so application and training features match.
+
+\paragraph{Shared silver contract.} Source adapters map every dataset to the same 12 limb joints, MediaPipe axes, and required metadata (sensor, pose model version, timestamp source). UI-PRMD stores parent-relative joint rotations, so the adapter applies forward kinematics; its rotation order was selected by checking candidates against the data, since the documented order placed the ankles above the hips in 47\% of frames.
+
+\paragraph{Calibration.} A 3\,s standing window must contain enough frames, visible joints, the full body in frame, a still and upright posture, and a camera tilt of at most $30^\circ$. The skeleton is then rotated so gravity points down, which corrects trunk-lean measures. Each failure has a named status (e.g.\ out of frame) so the application can tell the user what to adjust.
+
+\paragraph{Repetition segmentation.} A hysteresis state machine on the smoothed knee angle (seated below $120^\circ$, standing above $150^\circ$, states shorter than 0.2\,s ignored) delimits repetitions and excludes holds from repetition time. Most sources have no repetition-boundary labels, which rules out a learned segmenter. With good calibration, the standing threshold adapts to people who cannot fully straighten their knees.
+
+\subsection{Form Assessment}
+\label{sec:form-assessment}
+
+Form is assessed along one of two paths, depending on whether the user has a clinician-approved baseline.
+
+\paragraph{With a baseline (clinician-supported route).} Each repetition is described by its difference from the median of three reference repetitions taken from the approved recording in the same camera view. A logistic regression on five form features plus stance-width and arm-position shifts classifies the repetition as correct or incorrect; the reported cause is the feature contributing most towards ``incorrect''. The model is trained on UI-PRMD labels, KINECAL older adults as assumed-correct repetitions, and synthetic faults generated by rigidly moving 3D landmarks of correct repetitions. Rule checks against the same references cover faults absent from the labelled data: pace (under 0.65 of the reference duration), depth, over-bending, arm position, and stance width.
+
+\paragraph{Without a baseline (self-directed route).} The baseline-relative classifier is skipped, and reference-free geometric checks on absolute joint angles determine feedback and whether a repetition counts. These checks are less personal, so their thresholds are set loosely to avoid repeatedly correcting people whose normal movement differs from the average.
+% TODO: state how the self-directed-route thresholds were chosen and tested.
+
+\paragraph{Design choices.} A personal baseline replaces a generic ideal because older adults vary widely and absolute angles flagged most correct repetitions. References come only from approved recordings (CANNOT CLAIN THIS ANYMORE?), never from a patient's own unreviewed repetitions. A small interpretable model was preferred over gradient-boosted trees, 32-feature variants, and sequence models such as EGCN~\cite{yu2022egcn}: only ten people carry labels, and the cause must be explainable as a cue. Synthetic faults replace hand labelling, which the team is not qualified to do. Supporting results are in Section~\ref{sec:experiments}.
+% TODO: confirm the deployed model versions (backend/README.md lists kinecal-v4 and shoulder-abduction-cloud-v2; the shoulder registry moved to cloud-v3 on 30 Nov).
+
+\subsection{Live Coaching and Feedback}
+
+During a set, the browser sends landmark snapshots to the server, which streams back an assessment and then a validated cue for each repetition, so feedback does not wait for the set to finish. Only one request is active at a time, and only the newest pending attempt is kept. A repetition counts only when judged correct; an incorrect one holds the count until a later attempt passes, and safety prompts take priority over cues. Cues come from one of two modes: a heuristic mode that maps angle scores to fixed sentences, or an LLM mode that turns the model's findings into language under a strict output schema with validation. One cue is given at a time, and an issue cued three times is paused for five repetitions. A slow cue never cancels an assessment, and pausing, stopping, or losing tracking discards late feedback.
+% TODO: add measured latency (rep end to cue shown, p50/p95, per mode) once benchmarked.
+
+\subsection{Adding Exercises}
+
+An exercise is defined by a JSON file validated by both frontend and backend, a counter module, its measurements, a model recipe with a registry entry, and a heuristic registration. Shoulder abduction and side leg raise were added this way without screen-specific code, each with its own model trained with the sit-to-stand recipe.
+
+\subsection{Infrastructure}
+
+% TODO: Figure: architecture (deployed app above, data and training platform below); see the plan doc's diagram.
+
+\paragraph{Data and training platform.} All pipelines run on AWS through Step Functions workflows defined in Terraform. Each run uploads a version-pinned request; three separate Fargate tasks then process, verify, and record it, each with its own IAM role that may write only that stage's outputs. Only verified outputs are published, through a write-once \texttt{SUCCESS.json} record. The same workflow module runs silver, gold, webcam-session, and training runs. Training ends with a gate against a frozen baseline evaluated on the same test participants; a promoted model is copied into git, selected per exercise in a registry file, and shipped in the next API image. Failed runs send email alerts through SNS.
+
+\paragraph{Deployed application.} One CloudFront URL serves the built frontend from S3 and routes \texttt{/api} to a FastAPI container on a single EC2 instance, which holds the pipeline, models, and heuristics. RDS PostgreSQL stores accounts, plans, and results; Cognito provides email-code sign-in; SES sends email. The demo costs about \$37 per month, and an account-wide budget alert emails the team when spending approaches \$25 per month.
+
+\paragraph{Design rationale and trade-offs.}
+\begin{itemize}
+  \item \textbf{Reproducibility.} Pinned inputs, a verify stage that retrains and requires identical outputs, and write-once records make every published run traceable and repeatable.
+  \item \textbf{Single worker.} Live coaching keeps per-session context in memory, so the API runs one Uvicorn worker on one instance; scaling out would require shared state and session affinity.
+  \item \textbf{EC2 over Lambda.} The Lambda adapter buffers responses, which would deliver all cues at the end of a set rather than one per repetition.
+  \item \textbf{Cloud over laptop chains.} Laptop-driven runs failed on expired credentials, sleep, and network drops; Step Functions also holds the state needed to choose the next run's inputs, which event rules lack.
+  \item \textbf{YouTube ingestion.} YouTube blocks AWS IP addresses, so videos are downloaded once on a laptop, seeded to S3, and pinned.
+\end{itemize}
+% TODO: add AWS cost and wall time of one gold + training run.
