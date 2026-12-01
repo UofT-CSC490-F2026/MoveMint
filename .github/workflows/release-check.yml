@@ -4,9 +4,9 @@ name: Release check
 # release cleanly before it merges. Nothing here can overwrite prod: the API image is built and
 # smoke-tested but not pushed, the frontend is built but not uploaded, and the plan is read-only.
 #   - api-image, frontend-build: in the merge queue and on "Run workflow"; skipped at once on the PR itself.
-#   - plan: only on "Run workflow", in the prod-plan environment (a reviewer approves each run), and only
-#     once the repository variable AWS_PLAN_ROLE_ARN is set (infra/envs/prod/ci.tf, DEPLOYMENT.md). Its
-#     actions are pinned by commit, since they run with AWS credentials.
+#   - plan: only on "Run workflow", in the prod-plan environment (a reviewer approves each run), with the role
+#     from its secret AWS_PLAN_ROLE_ARN (infra/envs/prod/ci.tf, DEPLOYMENT.md), so the account ID is masked.
+#     Its actions are pinned by commit, since they run with AWS credentials.
 # The repository is public, so its logs are too: the plan prints only resource addresses and actions, with
 # every email address (SES identities, alert subscriptions) replaced by <email>.
 on:
@@ -66,7 +66,7 @@ jobs:
           ! grep -q 'VITE_DEV_TOKEN:`' dist/assets/index-*.js
 
   plan:
-    if: github.event_name == 'workflow_dispatch' && vars.AWS_PLAN_ROLE_ARN != ''
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: prod-plan
@@ -84,9 +84,16 @@ jobs:
         with:
           terraform_version: 1.17.0
           terraform_wrapper: false
+      - name: Plan role (the prod-plan secret AWS_PLAN_ROLE_ARN)
+        env:
+          AWS_PLAN_ROLE_ARN: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+        run: |
+          test -n "$AWS_PLAN_ROLE_ARN" || { echo "Set the prod-plan secret AWS_PLAN_ROLE_ARN"; exit 1; }
+          # The secret masks the whole ARN; mask the account ID on its own too (ARNs in plan errors).
+          echo "::add-mask::$(echo "$AWS_PLAN_ROLE_ARN" | cut -d: -f5)"
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a  # v4
         with:
-          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
           aws-region: us-east-2
       - name: SES addresses (the git-ignored app.local.auto.tfvars)
         env:
