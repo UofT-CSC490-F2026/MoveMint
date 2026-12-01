@@ -24,6 +24,7 @@ def test_preparation_warms_only_approved_references_for_authenticated_patient(mo
     monkeypatch.setattr(main, "require_active", Mock())
     monkeypatch.setattr(main, "require_baseline", Mock())
     monkeypatch.setattr(main, "pipeline_baseline_sessions", lambda *args: (["approved"], ["excluded"]))
+    monkeypatch.setattr(main, "coaching_references", lambda *args: ["approved"])
     app = main.create_app(Settings(database_url="unused", frontend_config=None), processor=processor)
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_db] = lambda: db

@@ -27,11 +27,15 @@ POSITIONS = tuple(sorted(_REGISTRY_POSITIONS))  # seated, standing, standing_wit
 MAX_SETS = 5
 MAX_REST_SECONDS = 300
 # How an exercise was introduced (see Baseline). carried_over = already being done before baselines existed.
-BASELINE_METHODS = ("camera", "in_person", "carried_over")
+# self_guided: in a free account's starter plan (self_guided.py), not introduced by a clinician.
+BASELINE_METHODS = ("camera", "in_person", "carried_over", "self_guided")
 SESSION_PURPOSES = ("home", "baseline")
 # active: doing the programme. paused: on hold (e.g. a hospital stay); discharged: finished. Neither paused
 # nor discharged patients see exercises or get reminders; "I feel unwell" always works.
 PATIENT_STATUSES = ("active", "paused", "discharged")
+# care_team: joined with a referral code; exercises unlock when the care team introduces them.
+# free: signed up on their own (POST /api/patients/self), with a starter plan and no care team.
+TIERS = ("free", "care_team")
 TEXT_SIZES = ("standard", "large", "largest")
 CONTRASTS = ("standard", "high")
 CAMERA_LAYOUTS = ("side", "big", "mirror")
@@ -114,6 +118,7 @@ class Patient(Base):
 
     __tablename__ = "patients"
     __table_args__ = (CheckConstraint(_in("status", PATIENT_STATUSES), name="status_valid"),
+                      CheckConstraint(_in("tier", TIERS), name="tier_valid"),
                       CheckConstraint("birth_year IS NULL OR birth_year BETWEEN 1900 AND 2100", name="birth_year_range"))
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -138,6 +143,16 @@ class Patient(Base):
     status: Mapped[str] = mapped_column(String(16), default="active", server_default="active")
     status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status_reason: Mapped[str | None] = mapped_column(Text)
+    # Free or with a care team (TIERS). Stored, not worked out from the care team, so a patient whose care
+    # team is missing for any other reason stays locked rather than quietly becoming self-guided.
+    tier: Mapped[str] = mapped_column(String(16), default="care_team", server_default="care_team")
+    # Free accounts: their answers to the sign-up self-check, which chose their starter plan (self_guided.py).
+    self_check: Mapped[dict | None] = mapped_column(JSONType)
+    # They agreed their recordings may be used to improve MoveMint's models. Free accounts are asked at
+    # sign-up; their recordings are never used for that without it.
+    training_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Joining a clinician with "Start fresh": the care team sees their history from this day only.
+    history_shared_from: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now())

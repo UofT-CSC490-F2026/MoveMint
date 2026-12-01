@@ -65,7 +65,7 @@ from .audit import record, router as audit_router
 from .lifecycle import router as lifecycle_router
 from .reminders import router as reminders_router
 from .bulk_reminders import router as bulk_reminders_router
-from .baselines import (CAMERA_EXERCISES, baseline_check, require_baseline, pipeline_baseline_sessions,
+from .baselines import (CAMERA_EXERCISES, baseline_check, coaching_references, require_baseline, pipeline_baseline_sessions,
                         store_baseline_check)
 from .access import patient_for, visible_patients
 from .clinician_api import router as clinician_router
@@ -287,11 +287,11 @@ def create_app(settings=None, processor=None, engine=None):
         return sessions
 
     def processing_context(db, user):
-        approved, excluded = pipeline_baseline_sessions(db, user.id, user.participant_id)
+        _, excluded = pipeline_baseline_sessions(db, user.id, user.participant_id)
         history = list(db.scalars(select(models.Session.session_id).where(
             models.Session.participant_id == user.participant_id,
             models.Session.session_id.not_in(excluded))))
-        return {"history_sessions": history, "reference_sessions": approved or None}
+        return {"history_sessions": history, "reference_sessions": coaching_references(db, user)}
 
     async def process_and_save(db, body, *, context=None, **saved_as):
         """(status, response) for one upload: run the pipeline, then index the session."""
@@ -341,9 +341,9 @@ def create_app(settings=None, processor=None, engine=None):
             return {"status": "unavailable"}
         references = None
         if processor.analysis.fast_live_enabled:
-            approved, _ = await run_in_threadpool(pipeline_baseline_sessions, db, patient.id, patient.participant_id)
+            sessions = await run_in_threadpool(coaching_references, db, patient)
             references = await run_in_threadpool(processor.live_inference.prepare, patient.participant_id,
-                                                 payload["exercise_id"], payload.get("camera_view", "front"), approved)
+                                                 payload["exercise_id"], payload.get("camera_view", "front"), sessions)
         return {**processor.analysis.settings(payload["exercise_id"]), "reference_reps_used": references}
 
     @app.post("/api/coaching")
@@ -367,8 +367,8 @@ def create_app(settings=None, processor=None, engine=None):
         await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
         processor = await run_in_threadpool(get_processor)
         if isinstance(processor, SessionProcessor) and processor.analysis is not None and processor.analysis.fast_live_enabled:
-            approved, _ = await run_in_threadpool(pipeline_baseline_sessions, db, patient.id, patient.participant_id)
-            context = {"history_sessions": [], "reference_sessions": approved or None}
+            references = await run_in_threadpool(coaching_references, db, patient)
+            context = {"history_sessions": [], "reference_sessions": references}
         else:
             context = await run_in_threadpool(processing_context, db, patient)
 

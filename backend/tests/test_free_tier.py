@@ -1,0 +1,144 @@
+"""Free accounts: sign-up without a code, the self-check's starter plan, heuristic-only coaching, unwell
+alerts with no care team, training consent, and joining a clinician later with a code."""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from backend.app import models, patient_api
+from backend.app.baselines import coaching_references
+
+from .conftest import clinic_of
+
+NOW = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)  # 10:00 a.m. in Toronto, Monday
+CAN_STAND = {"red_flags": False, "fallen_last_year": False, "uses_walking_aid": False, "stands_without_hands": True}
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+
+
+def sign_up(client, bearer, sub="sub-free", **answers):
+    return client.post("/api/patients/self", headers=bearer(sub), json={
+        "first_name": "June", "birth_year": 1950, "timezone": "America/Toronto",
+        "self_check": {**CAN_STAND, **answers}, "training_consent": False})
+
+
+@pytest.fixture
+def june(client, bearer, db):
+    """A free account that answered no to every worry. Returns (client signed in as June, her User)."""
+    assert sign_up(client, bearer).status_code == 201
+    user = db.scalar(select(models.User).where(models.User.cognito_sub == "sub-free"))
+    return TestClient(client.app, headers=bearer("sub-free")), user
+
+
+def test_signs_up_without_a_code_with_no_care_team(client, bearer, db):
+    response = sign_up(client, bearer)
+    assert response.status_code == 201, response.text
+    assert response.json() | {"id": None} == {
+        "id": None, "role": "patient", "first_name": "June", "tier": "free", "trainingConsent": False,
+        "display": {"textSize": None, "contrast": None, "captions": None}}
+    user = db.scalar(select(models.User).where(models.User.cognito_sub == "sub-free"))
+    patient = db.get(models.Patient, user.id)
+    assert (patient.tier, patient.clinician_id, patient.timezone) == ("free", None, "America/Toronto")
+    assert patient.self_check == CAN_STAND
+    assert db.scalars(select(models.CareTeamMember).where(models.CareTeamMember.patient_id == user.id)).all() == []
+    me = client.get("/api/me", headers=bearer("sub-free")).json()
+    assert me["tier"] == "free" and me["trainingConsent"] is False
+
+
+def test_the_starter_plan_is_ready_to_do_at_home(june):
+    client, _ = june
+    plan = client.get("/api/today").json()["plan"]
+    assert [(i["exerciseId"], i["position"], i["target"], i["status"]) for i in plan] == [
+        ("arm_abduction", "standing", {"reps": 8}, "next"),
+        ("side_leg_raise", "standing_with_support", {"reps": 8}, "later"),
+        ("sit_to_stand", None, {"reps": 8}, "later"),
+    ]
+    saved = client.post("/api/results", json={
+        "exerciseId": "arm_abduction", "kind": "reps", "mode": "manual", "target": {"reps": 8},
+        "sides": [{"side": "left", "reps": 8, "seconds": 0}, {"side": "right", "reps": 8, "seconds": 0}],
+        "stoppedEarly": False, "startedAt": "2026-11-23T14:55:00Z", "endedAt": "2026-11-23T14:58:00Z",
+        "feeling": "just_right", "planIndex": 0})
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["plan"][0]["status"] == "done"
+
+
+@pytest.mark.parametrize("answers", [{"fallen_last_year": True}, {"uses_walking_aid": True},
+                                     {"stands_without_hands": False}])
+def test_any_worry_about_balance_means_support_and_lower_targets(client, bearer, db, answers):
+    assert sign_up(client, bearer, **answers).status_code == 201
+    plan = client.get("/api/today", headers=bearer("sub-free")).json()["plan"]
+    assert [(i["exerciseId"], i["position"], i["target"]) for i in plan] == [
+        ("arm_abduction", "seated", {"reps": 5}),  # tap-to-count: the camera doesn't follow seated arm raises
+        ("side_leg_raise", "standing_with_support", {"reps": 5}),
+        ("sit_to_stand", None, {"reps": 5}),
+    ]
+
+
+def test_a_red_flag_means_no_account(client, bearer, db):
+    response = sign_up(client, bearer, red_flags=True)
+    assert response.status_code == 422 and response.json()["code"] == "see_doctor_first"
+    assert db.scalar(select(models.User).where(models.User.cognito_sub == "sub-free")) is None
+
+
+def test_signs_up_once_and_never_as_a_clinician(client, bearer, june):
+    response = sign_up(client, bearer)
+    assert response.status_code == 409 and response.json()["code"] == "already_registered"
+    clinician = client.post("/api/patients/self", headers=bearer("sub-other", groups=["clinician"]), json={
+        "first_name": "Lee", "birth_year": 1980, "self_check": CAN_STAND})
+    assert clinician.status_code == 403 and clinician.json()["code"] == "wrong_role"
+
+
+def test_coaching_is_heuristic_only_for_free_accounts(june, db, patient):
+    _, user = june
+    assert coaching_references(db, user) == []
+    db.add(models.Patient(user_id=patient.id))  # with a care team, nothing approved yet: home references
+    db.commit()
+    assert coaching_references(db, patient) is None
+
+
+def test_feeling_unwell_tells_the_emergency_contact_only(june, app):
+    client, _ = june
+
+    class Sender:
+        mode, sms_enabled, sent = "fake", False, []
+
+        def send(self, alert):
+            self.sent.append(alert.recipient)
+            return "sent"
+
+    app.state.sender = Sender()
+    client.put("/api/me/emergency-contact", json={"name": "Daniel", "phone": "416-555-0142", "relationship": "Son",
+                                                  "email": "daniel@example.com", "notifyWhenUnwell": True})
+    response = client.post("/api/alerts/unwell", json={"exerciseId": "sit_to_stand"})
+    assert response.status_code == 201, response.text
+    assert [a["to"] for a in response.json()["alerts"]] == ["emergency_contact"]
+    assert app.state.sender.sent == ["emergency_contact"]
+
+
+def test_training_consent_can_be_given_and_taken_back(june, db):
+    client, user = june
+    assert client.put("/api/me/training-consent", json={"trainingConsent": True}).json()["trainingConsent"] is True
+    assert db.get(models.Patient, user.id).training_consent is True
+    assert client.put("/api/me/training-consent", json={"trainingConsent": False}).json()["trainingConsent"] is False
+    actions = db.scalars(select(models.AuditEvent.detail).where(models.AuditEvent.action == "training_consent.changed"))
+    assert list(actions) == [{"trainingConsent": True}, {"trainingConsent": False}]
+
+
+def test_joining_a_clinician_keeps_the_starter_plan_unlocked(june, db, clinician):
+    client, user = june
+    db.add(models.ReferralCode(code="ABCD2345", clinician_id=clinician.id, clinic_id=clinic_of(db, clinician),
+                               expires_at=datetime.now(timezone.utc) + timedelta(days=7)))  # codes use the real clock
+    db.commit()
+    response = client.post("/api/me/referral-code", json={"referral_code": "ABCD2345"})
+    assert response.status_code == 200, response.text
+    assert response.json()["tier"] == "care_team"
+    db.expire_all()
+    assert db.get(models.Patient, user.id).clinician_id == clinician.id
+    plan = client.get("/api/today").json()["plan"]
+    assert [i["status"] for i in plan] == ["next", "later", "later"]
+    assert coaching_references(db, user) is None  # no longer heuristic only

@@ -6,6 +6,10 @@ year of birth (only the year: clinicians see their age to within a year).
 That redeems the code and creates their users row with a new random participant_id. Clinician
 accounts are created by an admin (python -m backend.app.admin add-clinician).
 
+Free accounts sign up without a code: POST /api/patients/self with their name, year of birth, the
+self-check answers and whether their recordings may improve MoveMint. They get a starter plan
+(self_guided.py) and no care team until they add a clinician with a code (POST /api/me/referral-code).
+
 A code can also be emailed to the patient as an invite (invites.py). Then only someone whose verified
 sign-in email is the one it was sent to can redeem it: the app sends its Cognito ID token in X-Id-Token,
 since the access token has no email.
@@ -14,11 +18,14 @@ since the access token has no email.
                                clinician): {referral_code, birth_year?} joins the code's clinician.
                                birth_year is needed only if they never gave it.
 
+  PUT /api/me/training-consent   patient: {trainingConsent} whether their recordings may improve MoveMint
+
   GET /api/me/alert-email   clinician: {email} where "I feel unwell" alerts go (null: none, not emailed)
   PUT /api/me/alert-email   clinician: {email} change it; audit-logged with the old and new address
 """
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from http import HTTPStatus
 import re
 import secrets
@@ -30,11 +37,13 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from . import patient_api
 from .audit import record
 from .birth_year import check_birth_year
 from .access import membership, replace_care_team
 from .deps import ApiError, get_claims, get_current_user, get_db, get_verified_email, require_clinician, require_patient
 from .models import DEFAULT_TIMEZONE, ClinicMember, Patient, ReferralCode, User, known_timezone, new_participant_id
+from .self_guided import SelfCheckIn, make_starter_plan
 
 router = APIRouter(prefix="/api")
 
@@ -73,6 +82,16 @@ def me_view(user):
     # participant_id stays server-side: the server sets it on uploads, the browser never needs it.
     # display: their text size, colours and camera layout, so the app can apply them as soon as they sign in.
     return {"id": str(user.id), "role": user.role, "first_name": user.first_name, "display": display_view(user)}
+
+
+def account_view(db, user):
+    """me_view, and for patients their tier ("free" or "care_team") and training consent, so every screen
+    can word things for whether anyone else is told."""
+    view = me_view(user)
+    patient = db.get(Patient, user.id) if user.role == "patient" else None
+    if patient is not None:
+        view |= {"tier": patient.tier, "trainingConsent": patient.training_consent}
+    return view
 
 
 class NameIn(BaseModel):
@@ -173,8 +192,9 @@ def make_code(db, clinician, days_valid):
     return code
 
 
-class SignupIn(BaseModel):
-    referral_code: str = Field(min_length=1, max_length=32)
+class NewPatientIn(BaseModel):
+    """What every patient sign-up gives: their name, year of birth and time zone."""
+
     first_name: str = Field(min_length=1, max_length=100)
     birth_year: int = Field(ge=1900, le=2100)
     # The browser's zone (Intl.DateTimeFormat().resolvedOptions().timeZone), so "today" is their day.
@@ -196,6 +216,21 @@ class SignupIn(BaseModel):
         return value
 
 
+class SignupIn(NewPatientIn):
+    referral_code: str = Field(min_length=1, max_length=32)
+
+
+class FreeSignupIn(NewPatientIn):
+    model_config = {"extra": "forbid"}
+    self_check: SelfCheckIn
+    training_consent: bool = False
+
+
+class ConsentIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    trainingConsent: bool
+
+
 class AlertEmailIn(BaseModel):
     model_config = {"extra": "forbid"}
     email: str = Field(max_length=254)
@@ -212,9 +247,9 @@ class RedeemIn(BaseModel):
 
 
 @router.get("/me")
-def me(request: Request, user=Depends(get_current_user)):
+def me(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     # smsEnabled: whether texts can be chosen anywhere (NOTIFY_SMS), so the app can hide them when they can't.
-    return {**me_view(user), "smsEnabled": request.app.state.sender.sms_enabled}
+    return {**account_view(db, user), "smsEnabled": request.app.state.sender.sms_enabled}
 
 
 @router.put("/me/name")
@@ -250,6 +285,16 @@ def set_display(body: DisplayIn, user=Depends(get_current_user), db=Depends(get_
     return display_view(user)
 
 
+@router.put("/me/training-consent")
+def set_training_consent(body: ConsentIn, user=Depends(require_patient), db=Depends(get_db)):
+    patient = db.get(Patient, user.id)
+    if body.trainingConsent != patient.training_consent:
+        record(db, user, "training_consent.changed", user.id, trainingConsent=body.trainingConsent)
+        patient.training_consent = body.trainingConsent
+        db.commit()
+    return account_view(db, user)
+
+
 @router.get("/me/alert-email")
 def get_alert_email(clinician=Depends(require_clinician)):
     return {"email": clinician.alert_email}
@@ -274,10 +319,7 @@ def set_alert_email(body: AlertEmailIn, clinician=Depends(require_clinician), db
 @router.post("/patients", status_code=HTTPStatus.CREATED)
 def sign_up_patient(body: SignupIn, claims=Depends(get_claims), email=Depends(get_verified_email),
                     db=Depends(get_db)):
-    if "clinician" in claims.get("cognito:groups", []):
-        raise ApiError(HTTPStatus.FORBIDDEN, "Clinician accounts can't use a patient code.", "wrong_role")
-    if db.scalar(select(User.id).where(User.cognito_sub == claims["sub"])) is not None:
-        raise ApiError(HTTPStatus.CONFLICT, "This account is already set up.", "already_registered")
+    check_new_patient(db, claims, "Clinician accounts can't use a patient code.")
     check_birth_year(body.birth_year, now())
     code = redeemable_code(db, body.referral_code, email)
     user = User(role="patient", first_name=body.first_name, cognito_sub=claims["sub"],
@@ -299,7 +341,43 @@ def sign_up_patient(body: SignupIn, claims=Depends(get_claims), email=Depends(ge
         db.rollback()
         raise ApiError(HTTPStatus.CONFLICT, "This account or code was just used. Please try again.",
                        "conflict") from None
-    return me_view(user)
+    return account_view(db, user)
+
+
+def check_new_patient(db, claims, clinician_message):
+    """A patient sign-up needs a signed-in account that isn't a clinician and isn't set up yet."""
+    if "clinician" in claims.get("cognito:groups", []):
+        raise ApiError(HTTPStatus.FORBIDDEN, clinician_message, "wrong_role")
+    if db.scalar(select(User.id).where(User.cognito_sub == claims["sub"])) is not None:
+        raise ApiError(HTTPStatus.CONFLICT, "This account is already set up.", "already_registered")
+
+
+@router.post("/patients/self", status_code=HTTPStatus.CREATED)
+def sign_up_free(body: FreeSignupIn, claims=Depends(get_claims), db=Depends(get_db)):
+    """A free account: no code, no care team, and a starter plan from the self-check (self_guided.py).
+    Cognito has already verified their email (it gives no token before that)."""
+    check_new_patient(db, claims, "Clinician accounts can't make a patient account.")
+    check_birth_year(body.birth_year, now())
+    if body.self_check.red_flags:
+        # The app stops at "check with your doctor first" and never sends this; refused here too.
+        raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Please check with your doctor before exercising with "
+                       "MoveMint.", "see_doctor_first")
+    user = User(role="patient", first_name=body.first_name, cognito_sub=claims["sub"],
+                participant_id=new_participant_id())
+    db.add(user)
+    try:
+        db.flush()
+        zone = body.timezone or DEFAULT_TIMEZONE
+        db.add(Patient(user_id=user.id, clinician_id=None, timezone=zone, birth_year=body.birth_year, tier="free",
+                       self_check=body.self_check.model_dump(), training_consent=body.training_consent))
+        record(db, user, "account.created", user.id, tier="free", trainingConsent=body.training_consent)
+        # patient_api's clock, so the plan starts on the same "today" as Today shows.
+        make_starter_plan(db, user, body.self_check, patient_api.utcnow().astimezone(ZoneInfo(zone)).date())
+        db.commit()
+    except IntegrityError:
+        db.rollback()  # the same account signed up twice at once
+        raise ApiError(HTTPStatus.CONFLICT, "This account was just set up. Please sign in.", "conflict") from None
+    return account_view(db, user)
 
 
 @router.post("/me/referral-code")
@@ -319,13 +397,14 @@ def redeem_code(body: RedeemIn, user=Depends(require_patient), email=Depends(get
         patient.birth_year = body.birth_year
         record(db, user, "birth_year.changed", user.id, previous=None, birthYear=body.birth_year)
     replace_care_team(db, patient, code.clinician_id)  # the old care team (and clinic) loses access
+    patient.tier = "care_team"
     if patient.status == "discharged":
         patient.status, patient.status_changed_at, patient.status_reason = "active", now(), None
     code.patient_id, code.redeemed_at, code.invite_email = user.id, now(), None
     record(db, user, "code.redeemed", user.id, code=code.code,
            fromClinicianId=str(previous) if previous else None, toClinicianId=str(code.clinician_id))
     db.commit()
-    return me_view(user)
+    return account_view(db, user)
 
 
 @router.post("/referral-codes", status_code=HTTPStatus.CREATED)

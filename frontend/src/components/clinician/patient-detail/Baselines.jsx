@@ -11,6 +11,7 @@ const HOW = {
   camera: (b) => `Practised with the camera, ${b.usableReps} clear reps`,
   in_person: () => "Done together in clinic",
   carried_over: () => "Already doing it before first sessions were recorded",
+  self_guided: () => "Doing it on their own before joining you (MoveMint starter plan)",
 };
 
 /**

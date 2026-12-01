@@ -5,6 +5,8 @@ Every exercise requires introduction in clinic and an approved baseline (models.
     BASELINE_REPS reps the classifier can use as references (form_analysis.references.reference_eligible),
     that the clinician chose as the ideal;
   - the others: marked as done together in clinic (no recording until they get a camera counter).
+Free accounts have no clinician: their starter plan's exercises get a "self_guided" baseline instead
+(self_guided.py), and their coaching is heuristic only (coaching_references).
 """
 
 from datetime import date
@@ -16,7 +18,7 @@ from .deps import ApiError
 # Exercises the camera can count: camera is set in exercises/<id>.json (the frontend has a counter for
 # each, and the pipeline processes it; tests/test_exercises.py checks both).
 from .exercises import CAMERA_EXERCISES
-from .models import Baseline, Session, User
+from .models import Baseline, Patient, Session, User
 
 BASELINE_REPS = 3
 
@@ -59,6 +61,20 @@ def pipeline_baseline_sessions(db, patient_id, participant_id, candidate=None):
     if candidate:
         clinic.add(candidate)
     return sorted(approved), sorted(clinic - approved)
+
+
+def coaching_references(db, user):
+    """The reference sessions coaching and session processing compare this patient with.
+
+    Their approved camera baselines; None when they have none (chronological home references, as for
+    exercises carried over from before baselines); [] for free accounts: heuristic only, as no clinician
+    has seen how they move, so their own recordings are no ideal to compare with.
+    """
+    patient = db.get(Patient, user.id)
+    if patient is not None and patient.tier == "free":
+        return []
+    approved, _ = pipeline_baseline_sessions(db, user.id, user.participant_id)
+    return approved or None
 
 
 def baseline_check(summary):
