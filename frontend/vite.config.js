@@ -11,6 +11,11 @@ export default defineConfig(({ mode }) => {
   return {
     // npm run analyze writes dist/stats.html: what's in each chunk and how big it is (gzipped too).
     plugins: [react(), tailwindcss(), env.ANALYZE && visualizer({ filename: "dist/stats.html", gzipSize: true })],
+    // Importing anything in src/mocks/ does nothing by itself (its top-level code only builds fake data), so
+    // a real-API build, where api/index.js never uses it, can leave all of it out (see api/index.js).
+    build: {
+      rolldownOptions: { treeshake: { moduleSideEffects: (id) => !/[\\/]src[\\/]mocks[\\/]/.test(id) } },
+    },
     // import "@/lib/pose.js" means src/lib/pose.js, from any folder (also in vitest.config.js and jsconfig.json).
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     server: {

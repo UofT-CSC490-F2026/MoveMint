@@ -28,7 +28,8 @@ before. Items within a phase are independent and can go in parallel PRs.
 3. **Foundations.** 3.9 with 9.2 and 9.9, then 3.8, then 2.7 (needs 3.8). Also 3.2, 9.1 with 3.3 (fixes 2.1),
    3.4, 7.4. Done 2026-11-30. `useAction` (3.4) is used in Team's invite form so far; the other forms move
    to it as their files are split in phase 7.
-4. **API split.** 3.1 with 5.2. Confirm the 1.3 check passes on a build with no mock code.
+4. **API split.** 3.1 with 5.2. Confirm the 1.3 check passes on a build with no mock code. Done 2026-11-30:
+   a real-API build has no mock data, mock or dev sign-in, or demo hints, and `check:bundle` fails if any come back.
 5. **File moves, one PR, no logic changes.** 7.3, 7.5. Merge it quickly and tell the team.
 6. **Shared UI and copy.** 7.1, 3.5, 5.1, then 6.1, 6.2, 6.3. The safety wording (6.1) must be in
    place before 3.6 rewrites `Session`.
@@ -99,7 +100,7 @@ before. Items within a phase are independent and can go in parallel PRs.
 
 ## 3. Structural refactors
 
-- [ ] **3.1 Split `src/api/index.js` (1,431 lines) into real and mock.** Every function is
+- [x] **3.1 Split `src/api/index.js` (1,431 lines) into real and mock.** Every function is
   `if (!USE_MOCKS) return request(...)` then 5–40 lines of mock code. Proposal: `api/http.js` (real) and
   a mock implementation with the same exports, `index.js` picks one. Put the mock implementation in
   the existing `src/mocks/` folder (e.g. `mocks/api.js`) next to the fake data it already holds
@@ -115,6 +116,12 @@ before. Items within a phase are independent and can go in parallel PRs.
 - [x] **3.3 `useLoad(fn, deps)` hook.** About 12 screens (Today, Progress, MyHistory, PlanEditor,
   ExerciseTrends, PatientDetail…) repeat `useState({ status: "loading", data })` plus a `load` callback.
   Return `{ status, data, reload, setData }` and ignore stale responses (fixes 2.1).
+
+  How it landed: `api/http.js` (real), `mocks/api.js` (mock), `api/core.js` (ApiError, the sign-out signal),
+  and `api/index.js` choosing one. Two things keep mock code out of a production build, and both are needed:
+  `api/index.js` reads `import.meta.env.VITE_USE_MOCKS` itself (a literal before bundling, so the choice is
+  made before tree-shaking), and `vite.config.js` marks `src/mocks/` as side-effect free (otherwise its
+  top-level fake data stays). `test/apiParity.test.js` checks both sides export the same calls.
 - [ ] **3.4 `useAction(asyncFn)` hook.** `PatientDetail` has 9 `busy`/`saving`/`error` state pairs,
   `AccountSettings` 7, `Team` 5. Return `{ run, busy, error }`.
 - [ ] **3.5 One shared `<Dialog>`.** The focus trap is copied in `IdleTimeout.jsx:91`,
@@ -168,7 +175,7 @@ before. Items within a phase are independent and can go in parallel PRs.
   values, so the body outline on the camera screen ignores the person's contrast setting, and the copies
   go stale if the palette changes. Read them with
   `getComputedStyle(document.documentElement).getPropertyValue("--color-ink")` when drawing starts.
-- [ ] **5.2 Use `patientPath()` everywhere.** It exists in the API module, but about 10 calls still build
+- [x] **5.2 Use `patientPath()` everywhere.** It exists in the API module, but about 10 calls still build
   `/api/patients/${encodeURIComponent(id)}` inline.
 - [ ] **5.3 Light type checking.** JSDoc already describes most data shapes. `// @ts-check` or a
   `jsconfig.json` with `checkJs` would catch shape mismatches cheaply. A full TypeScript migration is

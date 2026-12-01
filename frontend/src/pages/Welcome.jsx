@@ -3,6 +3,8 @@ import Button from "@/components/Button.jsx";
 import { ArrowIcon, CameraIcon, ProgressIcon, TicketIcon } from "@/components/Icons.jsx";
 import { Notice } from "@/components/TextField.jsx";
 import { MOCK_HINT } from "@/mocks/accounts.js";
+// Build-time constants: a production build leaves out the demo and developer hints.
+import { DEV_TOKEN, USE_MOCKS } from "@/config.js";
 
 const STEPS = [
   {
@@ -66,8 +68,8 @@ export default function Welcome() {
 
       {providerKind !== "cognito" && (
         <div className="border-t-2 border-ink/15 pt-8">
-          {providerKind === "mock" && <DemoHint />}
-          {providerKind === "dev" && (
+          {USE_MOCKS && providerKind === "mock" && <DemoHint />}
+          {DEV_TOKEN && providerKind === "dev" && (
             <p className="text-body text-ink-soft">
               Developer mode: “Sign in” uses the VITE_DEV_TOKEN from frontend/.env.local.
             </p>

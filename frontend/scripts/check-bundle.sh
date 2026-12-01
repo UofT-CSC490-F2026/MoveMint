@@ -31,7 +31,11 @@ if [ -f .env.local ]; then
   [ -n "$token" ] && grep -qF -- "$token" "${chunks[@]}" && fail "contains the VITE_DEV_TOKEN from frontend/.env.local"
 fi
 
-# Add as it lands: DEMO2026 and movemint.mock. (3.1, mock code left out of production builds).
+# No mock mode: api/index.js and vite.config.js leave src/mocks/ out of a real-API build. DEMO2026 is the
+# demo referral code, the clinic name is in the fake data, the sentence is the mock API's, and the hint is Welcome's.
+for marker in DEMO2026 "Maple Street Physio" "No coaching voice in mock mode" "Developer mode"; do
+  grep -qF -- "$marker" "${chunks[@]}" && fail "contains mock or developer code (\"$marker\"): see src/api/index.js"
+done
 
 [ "$failed" -eq 0 ] && echo "check-bundle: ok (${#chunks[@]} chunk(s))"
 exit "$failed"
