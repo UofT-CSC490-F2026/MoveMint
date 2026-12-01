@@ -118,7 +118,7 @@ whole app from one URL:
 
 ```text
 Browser ─ CloudFront ─┬─ /*      → S3 site bucket (the built frontend)
-                      └─ /api/*  → EC2 t4g.small :8000 (X-Origin-Secret header; SG allows CloudFront only)
+                      └─ /api/*  → VPC origin → EC2 t4g.small :8000 (private IP; X-Origin-Secret header)
 EC2 (IMDSv2, SSM, no SSH) ─ Docker: uvicorn backend.app.main:app, 1 worker; /data on its own EBS volume
 RDS PostgreSQL 17 db.t4g.micro (private) · Cognito (email codes) · SES (sandbox)
 ```
@@ -260,6 +260,11 @@ Tasks run in two subnets with temporary public IPv4 addresses for outbound HTTPS
 (image pulls and logs). There are no inbound rules, NAT gateway, load balancer, or
 always-running service. S3 traffic goes through a gateway endpoint. A future
 private database would need its own private subnets and security groups.
+
+The demo API host: CloudFront reaches it through a VPC origin, by its private IP inside AWS, and its security
+group admits only CloudFront's `CloudFront-VPCOrigins-Service-SG`. The host keeps a public IP for outbound calls
+only (ECR, SSM, Secrets Manager, Logs, SES, Cognito's signing keys). The hop from CloudFront to the host is plain
+HTTP on AWS's private network.
 
 ## Backups and restore
 

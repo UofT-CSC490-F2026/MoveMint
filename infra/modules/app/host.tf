@@ -175,7 +175,8 @@ resource "aws_volume_attachment" "data" {
   instance_id = aws_instance.api.id
 }
 
-# A fixed address, so CloudFront's origin name survives a stop and start.
+# The host's public address, for outbound calls only (ECR, SSM, SES, ...): CloudFront comes in through the
+# VPC origin.
 resource "aws_eip" "api" {
   domain   = "vpc"
   instance = aws_instance.api.id
