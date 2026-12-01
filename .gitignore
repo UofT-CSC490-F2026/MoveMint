@@ -12,6 +12,7 @@ crash.*.log
 infra/.smoke-*/
 infra/.requests/
 infra/envs/*/alerts.local.auto.tfvars*
+# Local datasets, downloads, MediaPipe models and generated files: nothing under data/ is committed.
 /data/
 
 # Local artifacts left behind when the A2 code moved to the top-level layout.
@@ -36,21 +37,12 @@ dist/
 # The live index.html saved before a frontend release (infra/DEPLOYMENT.md, B)
 *.rollback.html
 
-# Generated YouTube assets stay local; curated inputs live in data/sample-raw-data/manifests.
-data/sample-raw-data/youtube/*
-data/sample-raw-data/new-exercises/
-
-# Downloaded MediaPipe models and generated YouTube pose tables.
-data/models/*.task
-data/models/*.download
-
 #local data
 a2/data/frontend
 
 .env
 .env.*
 !.env.example
-data/frontend/debug/80df5d62-3047-47ff-824c-a7d186c9a5f8.json
 # Backend local settings.
 backend/.env
 .pytest_cache/
@@ -79,8 +71,6 @@ wandb/
 # OS / editor clutter
 .DS_Store
 Thumbs.db
-# rewritten on every local app run
-data/frontend/gold/LATEST
 # Stray CLI output (backend/app/migrate.py writes it to the repo root)
 /out.json
 

@@ -597,7 +597,7 @@ def main(argv=None):
     parser.add_argument("--roles", nargs="+", default=["train_pool"], choices=["train_pool", "test"],
                         help="split roles to draw source reps from; include test only for flag diagnostics")
     parser.add_argument("--datasets", nargs="+", help="source datasets (default: all)")
-    parser.add_argument("--manifest", type=Path, default=ROOT / "data/sample-raw-data/manifests/youtube.json")
+    parser.add_argument("--manifest", type=Path, default=ROOT / "data_pipeline/manifests/youtube.json")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     gold_run = args.gold_run or gold / (gold / "LATEST").read_text(encoding="utf-8").strip()

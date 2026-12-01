@@ -203,7 +203,7 @@ To re-verify an accepted silver run's tables against the original local sources:
 
 ```sh
 python -m infra.worker.verify_pipeline_s3 clinical --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source data/sample-raw-data/UI-PRMD/Segmented
-python -m infra.worker.verify_pipeline_s3 youtube --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source data/sample-raw-data/youtube --manifest data/sample-raw-data/manifests/youtube.json
+python -m infra.worker.verify_pipeline_s3 youtube --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source data/sample-raw-data/youtube --manifest data_pipeline/manifests/youtube.json
 ```
 
 Use the accepted attempt from the run's `SUCCESS.json`. Passing verification

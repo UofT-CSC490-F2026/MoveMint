@@ -217,7 +217,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Download YouTube videos and metadata as raw source data.")
     parser.add_argument("urls", nargs="*", help="YouTube video URLs (no channel or playlist URLs)")
     parser.add_argument("--manifest", type=Path,
-                        help="Curated dataset manifest, e.g. data/sample-raw-data/manifests/youtube.json (see data_pipeline/README.md)")
+                        help="Curated dataset manifest, e.g. data_pipeline/manifests/youtube.json (see data_pipeline/README.md)")
     parser.add_argument("--validate-only", action="store_true", help="Validate a manifest without downloading")
     parser.add_argument("--sync-metadata", action="store_true", help="Update raw manifest and existing info.json annotations without downloading")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT,
