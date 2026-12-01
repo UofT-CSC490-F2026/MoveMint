@@ -166,8 +166,6 @@ export default function LiveSession({
             (next.formState !== "incorrect" && previous.message !== next.message)
           )
             show(next.message, next.tone, true);
-          if (next.events.includes("form_incorrect") && previous.formState !== "incorrect")
-            say(next.message, { urgent: true });
           if (next.events.includes("rep"))
             say(liveRepLine(next.reps, total), { always: true, urgent: true, queueKey: "rep" });
         }
