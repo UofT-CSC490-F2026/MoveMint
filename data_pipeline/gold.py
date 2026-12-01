@@ -24,6 +24,10 @@ from .shared.gold_validation import validate_baselines, validate_features, valid
 from .shared.splits import assign_splits
 from .shared.schema import EXERCISE_IDS
 
+# Datasets of MoveMint users' own recordings. Never training data here: this pipeline can't see who agreed
+# (patients.training_consent in the app's database). Using them would need that filter first.
+APP_DATASETS = frozenset({"frontend"})
+
 
 LOGGER = logging.getLogger("movemint.gold")
 SILVER_TABLES = ("recordings", "pose_frames", "rep_annotations")
@@ -153,6 +157,10 @@ def run_gold(config: GoldConfig, *, datasets=None, previous_split=None, filesyst
     names = list(datasets) if datasets else discover_datasets(in_fs, base)
     feature_rows, annotations, files, provenance, skipped = [], {}, [], {}, {}
     for dataset in names:
+        if dataset in APP_DATASETS:
+            LOGGER.warning("Skipping %s: app recordings (training consent isn't checked here)", dataset)
+            skipped[dataset] = "app recordings"
+            continue
         tables, metadata, dataset_files = read_silver(in_fs, base, dataset)
         if metadata.get("segmentation") == "none" or tables["rep_annotations"].num_rows == 0:
             reason = "segmentation=none" if metadata.get("segmentation") == "none" else "0 rep annotations"

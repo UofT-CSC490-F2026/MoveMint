@@ -361,8 +361,8 @@ def check_new_patient(db, claims, clinician_message):
         raise ApiError(HTTPStatus.CONFLICT, "This account is already set up.", "already_registered")
 
 
-@router.post("/patients/self", status_code=HTTPStatus.CREATED, dependencies=[Depends(limit_signups)])
-def sign_up_free(body: FreeSignupIn, claims=Depends(get_claims), db=Depends(get_db)):
+@router.post("/patients/self", status_code=HTTPStatus.CREATED)
+def sign_up_free(body: FreeSignupIn, request: Request, claims=Depends(get_claims), db=Depends(get_db)):
     """A free account: no code, no care team, and a starter plan from the self-check (self_guided.py).
     Cognito has already verified their email (it gives no token before that). Limited per address
     (ratelimit.py), as anyone can make one."""
@@ -372,6 +372,7 @@ def sign_up_free(body: FreeSignupIn, claims=Depends(get_claims), db=Depends(get_
         # The app stops at "check with your doctor first" and never sends this; refused here too.
         raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Please check with your doctor before exercising with "
                        "MoveMint.", "see_doctor_first")
+    limit_signups(request)  # only now: refused attempts don't count against the address
     user = User(role="patient", first_name=body.first_name, cognito_sub=claims["sub"],
                 participant_id=new_participant_id())
     db.add(user)

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from backend.app import models, patient_api
+from backend.app import baselines, models, patient_api
 from backend.app.baselines import coaching_references
 
 from .conftest import clinic_of
@@ -101,6 +101,15 @@ def test_coaching_is_heuristic_only_for_free_accounts(june, db, patient):
     assert coaching_references(db, patient) is None
 
 
+def test_after_joining_coaching_uses_the_clinicians_approved_baselines(june, db, monkeypatch):
+    _, user = june
+    db.get(models.Patient, user.id).tier = "care_team"
+    db.commit()
+    assert coaching_references(db, user) == []  # joined, nothing approved yet: still heuristic only
+    monkeypatch.setattr(baselines, "pipeline_baseline_sessions", lambda *_: (["clinic-1"], []))
+    assert coaching_references(db, user) == ["clinic-1"]
+
+
 def test_feeling_unwell_tells_the_emergency_contact_only(june, app):
     client, _ = june
 
@@ -141,7 +150,8 @@ def test_joining_a_clinician_keeps_the_starter_plan_unlocked(june, db, clinician
     assert db.get(models.Patient, user.id).clinician_id == clinician.id
     plan = client.get("/api/today").json()["plan"]
     assert [i["status"] for i in plan] == ["next", "later", "later"]
-    assert coaching_references(db, user) is None  # no longer heuristic only
+    # Still heuristic only: nobody has checked her home recordings, so they aren't references either.
+    assert coaching_references(db, user) == []
     lee = TestClient(client.app, headers=bearer("sub-lee"))
     history = lee.get(f"/api/patients/{user.id}/plan/history").json()
     assert [(c["author"], c["starter"]) for c in history] == [(None, True)]
@@ -156,10 +166,19 @@ def test_sign_ups_are_limited_per_address(client, bearer):
     assert third.status_code == 429 and third.json()["code"] == "too_many_signups"
 
 
+def test_refused_sign_ups_dont_count_against_the_limit(client, bearer):
+    from backend.app.ratelimit import SlidingWindow
+
+    client.app.state.signup_limit = SlidingWindow(1, 3600)
+    assert sign_up(client, bearer, sub="sub-1", red_flags=True).status_code == 422
+    assert sign_up(client, bearer, sub="sub-1").status_code == 201
+    assert sign_up(client, bearer, sub="sub-1").status_code == 409  # already set up, not 429
+
+
 def test_the_limit_counts_by_the_address_cloudfront_saw():
     from types import SimpleNamespace
 
-    from backend.app.ratelimit import SlidingWindow, client_address
+    from backend.app.ratelimit import SlidingWindow, client_address, rate_key
 
     def request(secret, forwarded):
         app = SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(origin_secret=secret)))
@@ -168,6 +187,11 @@ def test_the_limit_counts_by_the_address_cloudfront_saw():
     # CloudFront appends the viewer's address last; earlier entries are whatever the client sent.
     assert client_address(request("secret", "1.2.3.4, 203.0.113.9")) == "203.0.113.9"
     assert client_address(request(None, "1.2.3.4")) == "10.0.0.5"  # local: not behind CloudFront
+    # IPv6 by /64, so rotating within one's own network doesn't get around it.
+    assert rate_key("2001:db8:1:2::a") == rate_key("2001:db8:1:2:ffff::b") == "2001:db8:1:2::/64"
+    assert rate_key("2001:db8:1:3::a") != rate_key("2001:db8:1:2::a")
+    assert (rate_key("203.0.113.9"), rate_key("::ffff:203.0.113.9"), rate_key("unknown")) == (
+        "203.0.113.9", "203.0.113.9", "unknown")
 
     now = [0.0]
     window = SlidingWindow(2, 3600, clock=lambda: now[0])

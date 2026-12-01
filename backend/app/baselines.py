@@ -68,12 +68,16 @@ def coaching_references(db, user):
 
     Their approved camera baselines; None when they have none (chronological home references, as for
     exercises carried over from before baselines); [] for free accounts: heuristic only, as no clinician
-    has seen how they move, so their own recordings are no ideal to compare with.
+    has seen how they move, so their own recordings are no ideal to compare with. An account that started
+    free (self_check, as in clinician_api) and later joined a clinician stays heuristic only until that
+    clinician approves a camera baseline: its home recordings were never checked by anyone.
     """
     patient = db.get(Patient, user.id)
     if patient is not None and patient.tier == "free":
         return []
     approved, _ = pipeline_baseline_sessions(db, user.id, user.participant_id)
+    if patient is not None and patient.self_check is not None:
+        return approved
     return approved or None
 
 

@@ -152,7 +152,8 @@ class Patient(Base):
     # Free accounts: their answers to the sign-up self-check, which chose their starter plan (self_guided.py).
     self_check: Mapped[dict | None] = mapped_column(JSONType)
     # They agreed their recordings may be used to improve MoveMint's models. Free accounts are asked at
-    # sign-up; their recordings are never used for that without it.
+    # sign-up. Nothing uses app recordings for training yet (data_pipeline/gold.py skips APP_DATASETS by
+    # name); anything that starts to must keep only the participants with this set.
     training_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Joining a clinician with "Start fresh": the care team sees their history from this day only.
     history_shared_from: Mapped[date | None] = mapped_column(Date)

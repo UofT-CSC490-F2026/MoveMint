@@ -7,10 +7,12 @@ multiplies; move it to the database or a WAF rule then.
 The client's address: behind CloudFront (the origin secret is set, so nothing reaches the API any other
 way) it is the last X-Forwarded-For entry, which CloudFront appends itself; anything before it was sent
 by the client and can't be trusted. Without CloudFront (local development) it is the socket's address.
+IPv6 addresses count by their /64: one home or phone usually gets a whole /64 and can pick any address in it.
 """
 
 from collections import deque
 from http import HTTPStatus
+import ipaddress
 import threading
 import time
 
@@ -53,8 +55,22 @@ def client_address(request: Request):
     return request.client.host if request.client else "unknown"
 
 
+def rate_key(address):
+    """What the limit counts by: an IPv4 address as is, an IPv6 address by its /64 network."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address  # "unknown", or something odd: counted as given
+    if ip.version == 4:
+        return str(ip)
+    if ip.ipv4_mapped is not None:  # ::ffff:a.b.c.d is an IPv4 client
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+
+
 def limit_signups(request: Request):
-    """FastAPI dependency: 429 too_many_signups past SIGNUPS_PER_HOUR from one address."""
-    if not request.app.state.signup_limit.allow(client_address(request)):
+    """429 too_many_signups past SIGNUPS_PER_HOUR from one address (or IPv6 /64). Called once a sign-up has
+    passed its checks, so refused attempts (already set up, a clinician) don't count."""
+    if not request.app.state.signup_limit.allow(rate_key(client_address(request))):
         raise ApiError(HTTPStatus.TOO_MANY_REQUESTS, "Too many accounts have been made from here recently. "
                        "Please try again in an hour.", "too_many_signups")

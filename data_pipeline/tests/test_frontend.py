@@ -396,7 +396,8 @@ class FrontendGoldTests(unittest.TestCase):
         write_silver(silver, "clinic", n_participants=3)
         paths = run_training_gold(GoldConfig(str(silver), str(self.root / "gold"), 490, 1), now=NOW)
         metadata = pq.read_schema(paths["rep_features"]).metadata
-        self.assertIn("frontend", json.loads(metadata[b"skipped_datasets"]))
+        # By name, not only because they're unlabeled: nothing here can check patients.training_consent.
+        self.assertEqual(json.loads(metadata[b"skipped_datasets"])["frontend"], "app recordings")
 
     def test_refuses_overwrite(self):
         with self.assertRaises(FileExistsError):
