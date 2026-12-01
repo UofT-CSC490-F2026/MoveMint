@@ -20,6 +20,12 @@ class DeployFrontendTest(unittest.TestCase):
         env = deploy_frontend.build_env({"region": "us-east-2", "client_id": "client"})
         self.assertEqual((env["VITE_DEV_TOKEN"], env["VITE_DEV_ID_TOKEN"], env["VITE_USE_MOCKS"]), ("", "", "false"))
 
+    def test_free_sign_up_follows_the_user_pool(self):
+        cognito = {"region": "us-east-2", "client_id": "client"}
+        self.assertEqual(deploy_frontend.build_env(cognito)["VITE_OPEN_SIGN_UP"], "false")
+        self.assertEqual(deploy_frontend.build_env({**cognito, "open_sign_up": False})["VITE_OPEN_SIGN_UP"], "false")
+        self.assertEqual(deploy_frontend.build_env({**cognito, "open_sign_up": True})["VITE_OPEN_SIGN_UP"], "true")
+
     def test_a_bundle_for_this_client_passes(self):
         with bundle(GOOD) as dist:
             deploy_frontend.check_bundle(Path(dist), "client")

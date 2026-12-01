@@ -21,7 +21,7 @@ import PageTitle from "@/components/ui/PageTitle.jsx";
  * colours are here, since Settings needs an account.
  */
 export default function Help() {
-  const { status, user, signOut, canSignUp } = useAuth();
+  const { status, user, signOut, canSignUp, canSignUpFree } = useAuth();
   const location = useLocation();
   const from = SIGNED_OUT_PAGES.includes(location.state?.from) ? location.state.from : "/welcome";
   const signedIn = status === "signedIn";
@@ -45,9 +45,9 @@ export default function Help() {
       {!signedIn &&
         status !== "needsCode" &&
         (["/sign-in", "/clinician-invite"].includes(from) ? (
-          <SignInHelp canSignUp={canSignUp} />
+          <SignInHelp canSignUp={canSignUp} canSignUpFree={canSignUpFree} />
         ) : (
-          <WelcomeHelp canSignUp={canSignUp} />
+          <WelcomeHelp canSignUp={canSignUp} canSignUpFree={canSignUpFree} />
         ))}
 
       {/* Patients: what to do if unwell, beside who to call. Items stretch, so both end level. */}
@@ -151,7 +151,7 @@ function Topic({ question, Icon, children }) {
 }
 
 /** Opened from Welcome: how to get in, for people who've used MoveMint and people who haven't. */
-function WelcomeHelp({ canSignUp }) {
+function WelcomeHelp({ canSignUp, canSignUpFree }) {
   return (
     <section aria-labelledby="start-heading" className="flex flex-col gap-6">
       <h2 id="start-heading" className="text-title font-bold">
@@ -164,8 +164,18 @@ function WelcomeHelp({ canSignUp }) {
         </Topic>
         {canSignUp && (
           <Topic question="New to MoveMint?" Icon={TicketIcon}>
-            Choose <strong className="text-ink">Create a free account</strong>. If your care team gave you a code (on
-            paper or in an email), choose <strong className="text-ink">I have a code from my care team</strong> instead.
+            {canSignUpFree ? (
+              <>
+                Choose <strong className="text-ink">Create a free account</strong>. If your care team gave you a code
+                (on paper or in an email), choose <strong className="text-ink">I have a code from my care team</strong>{" "}
+                instead.
+              </>
+            ) : (
+              <>
+                Ask your care team for a code (on paper or in an email), then choose{" "}
+                <strong className="text-ink">I have a code from my care team</strong>.
+              </>
+            )}
           </Topic>
         )}
         <Topic question="Want someone to help?" Icon={PeopleIcon}>
@@ -181,7 +191,7 @@ function WelcomeHelp({ canSignUp }) {
 }
 
 /** Opened from Sign in: the email code, and what to do when it doesn't come. */
-function SignInHelp({ canSignUp }) {
+function SignInHelp({ canSignUp, canSignUpFree }) {
   return (
     <section aria-labelledby="sign-in-help-heading" className="flex flex-col gap-6">
       <h2 id="sign-in-help-heading" className="text-title font-bold">
@@ -205,12 +215,16 @@ function SignInHelp({ canSignUp }) {
       {canSignUp && (
         <p className="text-lead [text-wrap:pretty]">
           Never used MoveMint?{" "}
-          <Link to="/join?flow=free" className="font-bold text-mint underline">
-            Create a free account
-          </Link>
-          , or{" "}
+          {canSignUpFree && (
+            <>
+              <Link to="/join?flow=free" className="font-bold text-mint underline">
+                Create a free account
+              </Link>
+              , or{" "}
+            </>
+          )}
           <Link to="/join" className="font-bold text-mint underline">
-            start with the code from your care team
+            {canSignUpFree ? "start" : "Start"} with the code from your care team
           </Link>
           .
         </p>

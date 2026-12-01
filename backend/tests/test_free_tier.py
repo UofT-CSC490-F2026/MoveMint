@@ -196,7 +196,14 @@ def test_start_fresh_hides_history_from_before_joining(june, db, clinician, bear
     detail = lee.get(f"/api/patients/{user.id}").json()
     assert (len(detail["recentResults"]), len(detail["unwellReports"])) == ((1, 1) if share else (0, 0))
     assert sum(day["done"] for day in detail["progress"]["days"]) == (1 if share else 0)
+    assert (detail["progress"]["lastActivityAt"] is not None) is share
+    # The audit log too: nothing from before joining (results saved, unwell report, starter plan, consent).
+    before = {"unwell.reported", "plan.starter"}
+    seen = {event["action"] for event in lee.get(f"/api/patients/{user.id}/audit").json()}
+    assert "code.redeemed" in seen
+    assert bool(seen & before) is share
     # Her own view keeps everything.
     assert len(client.get("/api/me/progress").json()["byExercise"]) == 1
+    assert before & {event["action"] for event in client.get("/api/me/audit").json()}
     event = db.scalar(select(models.AuditEvent).where(models.AuditEvent.action == "code.redeemed"))
     assert event.detail["shareHistory"] is share

@@ -27,7 +27,7 @@ const STEPS = [
 
 /** First screen when signed out: sign in, make a free account, or start with the code from the care team. */
 export default function Welcome() {
-  const { notice, canSignUp, providerKind } = useAuth();
+  const { notice, canSignUp, canSignUpFree, providerKind } = useAuth();
   return (
     <section aria-labelledby="welcome-heading" className="flex flex-col gap-10 md:gap-14">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
@@ -55,14 +55,18 @@ export default function Welcome() {
             <div className="flex flex-col gap-4 rounded-control border-4 border-ink/20 p-6">
               <h2 className="text-title font-bold">New to MoveMint?</h2>
               <p className="text-lead text-ink-soft [text-wrap:pretty]">
-                It’s free. A few questions first, so your exercises suit you. A family member can help you get set up.
+                {canSignUpFree
+                  ? "It’s free. A few questions first, so your exercises suit you. A family member can help you get set up."
+                  : "Start with the code from your care team. A family member can help you get set up."}
               </p>
               <div className="mt-auto flex flex-col gap-3">
-                <Button to="/join?flow=free" className="justify-between!">
-                  <span>Create a free account</span>
-                  <ArrowIcon className="size-8 shrink-0" />
-                </Button>
-                <Button to="/join" variant="secondary">
+                {canSignUpFree && (
+                  <Button to="/join?flow=free" className="justify-between!">
+                    <span>Create a free account</span>
+                    <ArrowIcon className="size-8 shrink-0" />
+                  </Button>
+                )}
+                <Button to="/join" variant={canSignUpFree ? "secondary" : "primary"}>
                   I have a code from my care team
                 </Button>
               </div>

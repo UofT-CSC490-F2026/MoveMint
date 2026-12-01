@@ -594,6 +594,31 @@ describe("Cognito: email codes, no passwords", () => {
     ).toBeInTheDocument();
   });
 
+  it("free accounts aren't offered while sign-up is invite-only", async () => {
+    cognito({});
+    await start("/welcome");
+    await heading("Welcome to MoveMint");
+    expect(screen.queryByRole("link", { name: /create a free account/i })).toBeNull();
+    expect(screen.getByRole("link", { name: "I have a code from my care team" })).toBeInTheDocument();
+  });
+
+  it("free accounts are offered when sign-up is open (VITE_OPEN_SIGN_UP=true)", async () => {
+    cognito({});
+    vi.stubEnv("VITE_OPEN_SIGN_UP", "true");
+    await start("/welcome");
+    await heading("Welcome to MoveMint");
+    expect(screen.getByRole("link", { name: /create a free account/i })).toBeInTheDocument();
+  });
+
+  it("a sign-up the invite-only allowlist refuses says so plainly", async () => {
+    cognito({ SignUp: [400, { __type: "UserLambdaValidationException" }] });
+    const { provider } = await import("@/auth/providers.js");
+    await expect(provider.signUp({ email: "new@example.com" })).rejects.toMatchObject({
+      code: "sign_up_closed",
+      message: "MoveMint isn't open for new accounts yet. Ask your care team for a code.",
+    });
+  });
+
   it("joining: SignUp with no password, then the ConfirmSignUp session signs in without a second code", async () => {
     const calls = cognito(
       {

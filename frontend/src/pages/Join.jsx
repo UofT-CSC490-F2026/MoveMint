@@ -61,7 +61,9 @@ export default function Join() {
   // What the invite says: { status: "checking" | "active" | "used" | "expired" | "invalid" | "offline", ... }
   const [inviteInfo, setInviteInfo] = useState(() => (invite ? { status: "checking" } : null));
   // "code": with the care team's code; "free": a free account. An invite is always a code.
-  const [flow, setFlow] = useState(() => (!invite && params.get("flow") === "free" ? "free" : "code"));
+  // A free account needs open sign-up, unless they already signed in (needsCode: their login exists).
+  const freeAllowed = auth.canSignUpFree || auth.status === "needsCode";
+  const [flow, setFlow] = useState(() => (!invite && freeAllowed && params.get("flow") === "free" ? "free" : "code"));
   const stepsFor = (which) =>
     which === "free" ? FREE_ACCOUNT_STEPS : auth.status === "needsCode" ? CODE_ONLY_STEPS : NEW_ACCOUNT_STEPS;
   // Decided once (or when they switch between a code and a free account), so the steps don't change under the
@@ -365,7 +367,7 @@ export default function Join() {
           </Button>
         )}
         <div className="flex flex-wrap gap-4">
-          {step === "code" && !invite && (
+          {step === "code" && !invite && freeAllowed && (
             <Button variant="secondary" onClick={() => switchFlow("free")}>
               I don’t have a code
             </Button>

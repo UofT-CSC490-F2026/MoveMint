@@ -657,7 +657,8 @@ def progress_view(db, user, patient, days, now, since=None):
                                    .limit(1)).first()
         entry["firstBest"] = best_set_view(first_result)
         entry["latestBest"] = best_set_view(latest_result) if latest_result.id != first_result.id else None
-    last_activity = db.scalar(select(ExerciseResult.created_at).where(ExerciseResult.patient_id == user.id)
+    last_activity = db.scalar(select(ExerciseResult.created_at).where(
+        ExerciseResult.patient_id == user.id, *([ExerciseResult.created_at >= since] if since is not None else []))
                               .order_by(ExerciseResult.created_at.desc()).limit(1))
     return {
         "from": first.isoformat(), "to": last.isoformat(), "timezone": patient.timezone,

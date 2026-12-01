@@ -141,6 +141,7 @@ export function AuthProvider({ children }) {
     () => ({
       ...state,
       canSignUp: provider.canSignUp,
+      canSignUpFree: Boolean(provider.canSignUpFree),
       canChangeEmail: Boolean(provider.canChangeEmail),
       providerKind: provider.kind,
       retry: check,

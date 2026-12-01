@@ -19,7 +19,7 @@
 // resendEmailCode() sends the code again.
 import { loadMockAccounts, mockToken, saveMockAccounts, subFromMockToken } from "@/mocks/accountStore.js";
 import { clearTokens, getAccessToken, saveTokens, setRefresher, setSignedInEmail } from "@/auth/tokens.js";
-import { COGNITO_CLIENT_ID, COGNITO_REGION, DEV_ID_TOKEN, DEV_TOKEN, USE_MOCKS } from "@/config.js";
+import { COGNITO_CLIENT_ID, COGNITO_REGION, DEV_ID_TOKEN, DEV_TOKEN, OPEN_SIGN_UP, USE_MOCKS } from "@/config.js";
 import { KEYS, getItem, removeItem, setItem } from "@/lib/storage.js";
 import { OFFLINE } from "@/copy/common.js";
 
@@ -45,6 +45,7 @@ const MESSAGES = {
   email_in_use: "Another account already uses this email. Use a different one.",
   bad_email: "That doesn't look like an email address. Check it and try again.",
   session_expired: "You were signed out. Please sign in again.",
+  sign_up_closed: "MoveMint isn't open for new accounts yet. Ask your care team for a code.",
 };
 
 const fail = (code) => new AuthFailure(code, MESSAGES[code]);
@@ -64,6 +65,7 @@ async function mockSignedInAccount() {
 const mockProvider = {
   kind: "mock",
   canSignUp: true,
+  canSignUpFree: true,
   restore() {},
   async sendSignInCode({ email }) {
     await wait(300);
@@ -187,6 +189,8 @@ function cognitoProvider(region, clientId) {
         LimitExceededException: "too_many",
         TooManyRequestsException: "too_many",
         TooManyFailedAttemptsException: "too_many",
+        // The pre sign-up Lambda refused the email: sign-up is invite-only (app_open_sign_up off).
+        UserLambdaValidationException: "sign_up_closed",
       }[type] ?? "network";
     const failure = fail(code);
     failure.type = type; // Cognito's own name for it, for the few calls that need to tell more apart
@@ -212,6 +216,7 @@ function cognitoProvider(region, clientId) {
   return {
     kind: "cognito",
     canSignUp: true,
+    canSignUpFree: OPEN_SIGN_UP, // without it, only the allowlist can sign up: a code from their care team
     restore() {},
     async sendSignInCode({ email }) {
       const username = normalizeEmail(email);
