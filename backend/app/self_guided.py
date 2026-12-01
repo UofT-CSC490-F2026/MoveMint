@@ -17,6 +17,7 @@ anything the clinician adds needs a clinic introduction as usual.
 
 from pydantic import BaseModel
 
+from . import patient_api
 from .audit import record
 from .clinician_api import PlanItemIn
 from .models import Baseline, PlanChange, PlanItem
@@ -59,8 +60,9 @@ def make_starter_plan(db, user, answers: SelfCheckIn, start):
     for position, item in enumerate(items):
         db.add(PlanItem(patient_id=user.id, exercise_id=item.exercise_id, position=position, start_date=start,
                         **item.prescription()))
+        # Approved now on the app's clock, so adherence counts the plan from the day it started.
         db.add(Baseline(patient_id=user.id, exercise_id=item.exercise_id, method="self_guided",
-                        note="Starter plan from the sign-up self-check"))
+                        approved_at=patient_api.utcnow(), note="Starter plan from the sign-up self-check"))
     db.add(PlanChange(patient_id=user.id, author_id=None, start_date=start,
                       items=[item.model_dump(by_alias=True, exclude_none=True) for item in items]))
     record(db, user, "plan.starter", user.id, supported=needs_support(answers), exercises=len(items))

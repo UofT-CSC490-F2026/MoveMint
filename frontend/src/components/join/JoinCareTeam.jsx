@@ -22,6 +22,7 @@ export function JoinCareTeam({ code = null, info = null, headingRef, cancelTo = 
   const [needsYear, setNeedsYear] = useState(false);
   const [born, setBorn] = useState("");
   const [typed, setTyped] = useState(""); // the code, when there's no invite
+  const [share, setShare] = useState(null); // free accounts: "share" or "fresh"
   const codeRef = useRef(null);
   const hasCareTeam = useHasCareTeam();
   const [errors, setErrors] = useState({});
@@ -46,6 +47,10 @@ export function JoinCareTeam({ code = null, info = null, headingRef, cancelTo = 
         return;
       }
     }
+    if (!hasCareTeam && !share) {
+      setErrors({ share: "Choose whether to share your exercises so far." });
+      return;
+    }
     if (needsYear) {
       const problem = birthYearProblem(born.trim());
       if (problem) {
@@ -60,6 +65,7 @@ export function JoinCareTeam({ code = null, info = null, headingRef, cancelTo = 
       await redeemReferralCode({
         referralCode: code ?? normalizeCode(typed),
         birthYear: needsYear ? Number(born.trim()) : undefined,
+        shareHistory: hasCareTeam || share === "share",
       });
       forgetInvite();
       await auth.retry();
@@ -114,8 +120,8 @@ export function JoinCareTeam({ code = null, info = null, headingRef, cancelTo = 
           </p>
         ) : (
           <p className="mt-4 text-lead [text-wrap:pretty]">
-            Type the code your clinician gave you. When you join, they can see your exercises and progress, including
-            what you’ve done so far, and set your plan.{" "}
+            Type the code your clinician gave you. When you join, they can see your exercises and progress, and set your
+            plan.{" "}
             {hasCareTeam
               ? "If someone else looked after you before, they will no longer see your information."
               : "You keep your exercises until they change them."}
@@ -152,6 +158,38 @@ export function JoinCareTeam({ code = null, info = null, headingRef, cancelTo = 
           error={errors.born}
           inputClassName="tabular max-w-xs"
         />
+      )}
+
+      {!hasCareTeam && (
+        <fieldset className="flex flex-col gap-3" aria-describedby={errors.share ? "share-error" : undefined}>
+          <legend className="text-lead font-bold">What you’ve done so far</legend>
+          {[
+            ["share", "Share my exercise history", "They see everything you’ve done with MoveMint."],
+            ["fresh", "Start fresh from today", "They only see what you do from today. You still see all of it."],
+          ].map(([value, label, hint]) => (
+            <label
+              key={value}
+              className="flex min-h-14 cursor-pointer items-start gap-4 rounded-control border-4 border-ink p-4"
+            >
+              <input
+                type="radio"
+                name="share"
+                className="mt-1 size-7 shrink-0"
+                checked={share === value}
+                onChange={() => setShare(value)}
+              />
+              <span>
+                <span className="block text-lead font-bold">{label}</span>
+                <span className="block text-body text-ink-soft">{hint}</span>
+              </span>
+            </label>
+          ))}
+          {errors.share && (
+            <p id="share-error" className="text-lead font-bold text-vermilion">
+              {errors.share}
+            </p>
+          )}
+        </fieldset>
       )}
 
       <FormError>{errors.form}</FormError>

@@ -245,6 +245,8 @@ class RedeemIn(BaseModel):
     model_config = {"extra": "forbid"}
     referral_code: str = Field(min_length=1, max_length=32)
     birth_year: int | None = Field(None, ge=1900, le=2100)
+    # Free accounts joining a clinician: false = "Start fresh", the care team sees their history from today only.
+    share_history: bool = True
 
 
 @router.get("/me")
@@ -399,12 +401,17 @@ def redeem_code(body: RedeemIn, user=Depends(require_patient), email=Depends(get
         patient.birth_year = body.birth_year
         record(db, user, "birth_year.changed", user.id, previous=None, birthYear=body.birth_year)
     replace_care_team(db, patient, code.clinician_id)  # the old care team (and clinic) loses access
+    was_free = patient.tier == "free"
+    if was_free:
+        patient.history_shared_from = (None if body.share_history
+                                       else patient_api.utcnow().astimezone(ZoneInfo(patient.timezone)).date())
     patient.tier = "care_team"
     if patient.status == "discharged":
         patient.status, patient.status_changed_at, patient.status_reason = "active", now(), None
     code.patient_id, code.redeemed_at, code.invite_email = user.id, now(), None
     record(db, user, "code.redeemed", user.id, code=code.code,
-           fromClinicianId=str(previous) if previous else None, toClinicianId=str(code.clinician_id))
+           fromClinicianId=str(previous) if previous else None, toClinicianId=str(code.clinician_id),
+           **({"shareHistory": body.share_history} if was_free else {}))
     db.commit()
     return account_view(db, user)
 

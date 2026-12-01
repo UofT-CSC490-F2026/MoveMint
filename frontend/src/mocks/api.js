@@ -316,7 +316,8 @@ export async function lookupInvite(code) {
   return { status, firstName: null, clinician: null };
 }
 
-export async function redeemReferralCode({ referralCode, birthYear }) {
+// eslint-disable-next-line no-unused-vars -- shareHistory only changes what the (mock) clinician sees
+export async function redeemReferralCode({ referralCode, birthYear, shareHistory }) {
   const { sub, data } = await mockSignedInProfile();
   if (!mockInvite(referralCode) && MOCK_CODES[referralCode] !== "ok") {
     throw new ApiError(

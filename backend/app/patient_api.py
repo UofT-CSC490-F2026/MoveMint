@@ -67,6 +67,15 @@ def day_bounds(day, tz):
     return start.astimezone(timezone.utc), (start + timedelta(days=1)).astimezone(timezone.utc)
 
 
+def shared_since(patient):
+    """When the care team's view of this patient's history begins (UTC), or None for all of it: a free account
+    that joined a clinician with "Start fresh" shares only from that day (accounts.py redeem_code). Every
+    clinician view of results, unwell reports, progress, trends and sessions starts here; the patient's own don't."""
+    if patient is None or patient.history_shared_from is None:
+        return None
+    return day_bounds(patient.history_shared_from, ZoneInfo(patient.timezone))[0]
+
+
 # ---------------------------------------------------------------------------------------- request bodies
 
 class CamelModel(BaseModel):
@@ -586,12 +595,16 @@ def best_set_view(result):
     return {"value": value, "unit": unit, "at": as_utc(result.created_at)}
 
 
-def progress_view(db, user, patient, days, now):
-    """The /api/me/progress body for one patient; clinicians' views reuse it."""
+def progress_view(db, user, patient, days, now, since=None):
+    """The /api/me/progress body for one patient; clinicians' views reuse it, with since = shared_since(patient):
+    nothing before it counts, and days before it have nothing planned."""
     tz = ZoneInfo(patient.timezone)
     last = now.astimezone(tz).date()
     first = last - timedelta(days=days - 1)
     start, _ = day_bounds(first, tz)
+    if since is not None:
+        start = max(start, since)
+    since_day = as_utc(since).astimezone(tz).date() if since is not None else None
     _, end = day_bounds(last, tz)
     items = active_items(db, user.id, first, last)
     results = list(db.scalars(
@@ -613,7 +626,8 @@ def progress_view(db, user, patient, days, now):
     for offset in range(days):
         day = first + timedelta(days=offset)
         planned_ids = {item.id for item in items
-                       if is_scheduled(item, day) and introduced.get(item.exercise_id, date.max) <= day}
+                       if is_scheduled(item, day) and introduced.get(item.exercise_id, date.max) <= day
+                       and (since_day is None or day >= since_day)}
         done_ids = {r.plan_item_id for r in results_by_day[day] if r.plan_item_id in planned_ids}
         extra = sum(1 for r in results_by_day[day] if r.plan_item_id not in planned_ids)
         day_rows.append({"date": day.isoformat(), "planned": len(planned_ids), "done": len(done_ids),
@@ -636,7 +650,8 @@ def progress_view(db, user, patient, days, now):
     # exercise (any time, not only in this window) and in their latest. Only shown when they differ in time.
     for exercise_id, entry in by_exercise.items():
         ordered = select(ExerciseResult).where(ExerciseResult.patient_id == user.id,
-                                               ExerciseResult.exercise_id == exercise_id)
+                                               ExerciseResult.exercise_id == exercise_id,
+                                               *([ExerciseResult.created_at >= since] if since is not None else []))
         first_result = db.scalars(ordered.order_by(ExerciseResult.created_at, ExerciseResult.id).limit(1)).first()
         latest_result = db.scalars(ordered.order_by(ExerciseResult.created_at.desc(), ExerciseResult.id.desc())
                                    .limit(1)).first()

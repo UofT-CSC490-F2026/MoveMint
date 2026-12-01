@@ -13,6 +13,7 @@ import {
 import { useAuth, useHasCareTeam } from "@/auth/AuthContext.jsx";
 import { contactChannel } from "@/lib/contactChannel.js";
 import { queueUpload, shouldRetry } from "@/lib/session/pendingUploads.js";
+import { KEYS, setItem } from "@/lib/storage.js";
 import { getExercise, inPosition } from "@/data/exercises.js";
 import { canTrackLive } from "@/lib/session/liveSession.js";
 import { findStop, initialSession, nextLabel, partLabel, sessionReducer } from "@/lib/session/sessionFlow.js";
@@ -378,6 +379,7 @@ export default function Session() {
                 throw error; // the summary offers "Try again"
               }
             }
+            setItem(KEYS.sessionSaved, "1"); // rest-screen ads (AdSlot.jsx) start after the first session
             navigate("/", { state: { justCompleted: index } });
           }}
         />

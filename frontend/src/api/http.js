@@ -244,8 +244,13 @@ export async function lookupInvite(code) {
  * or moving to another clinician). birthYear only if they never gave it (ApiError birth_year_needed).
  * Resolves like getMe(). Real: POST /api/me/referral-code.
  */
-export async function redeemReferralCode({ referralCode, birthYear }) {
-  const body = { referral_code: referralCode, ...(birthYear ? { birth_year: birthYear } : {}) };
+export async function redeemReferralCode({ referralCode, birthYear, shareHistory = true }) {
+  // shareHistory: free accounts only; false ("Start fresh") shows the care team their history from today.
+  const body = {
+    referral_code: referralCode,
+    share_history: shareHistory,
+    ...(birthYear ? { birth_year: birthYear } : {}),
+  };
   return request("/api/me/referral-code", { method: "POST", body, headers: await idTokenHeader() });
 }
 

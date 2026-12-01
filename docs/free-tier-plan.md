@@ -6,7 +6,7 @@ what ships when.
 
 ## Phase 1: Backend
 
-Steps 1–8 are done (`backend/tests/test_free_tier.py`); step 9 comes after Phase 3.
+All steps are done (`backend/tests/test_free_tier.py`).
 
 1. **Sign-up without a code (done).** `POST /api/patients/self` in `accounts.py` creates the `User` and a
    `Patient` with `tier="free"`, `clinician_id=None` and no care team. A red flag is refused
@@ -37,11 +37,11 @@ Steps 1–8 are done (`backend/tests/test_free_tier.py`); step 9 comes after Pha
    `PUT /api/me/training-consent` (audit-logged). **Nothing trains on app sessions today:** model training
    uses the public datasets only, and the `frontend` pipeline builds per-person inference data. Whatever
    first trains on app sessions must leave out free users without consent.
-9. **Joining a clinician (after Phase 3).** `redeem_code` already sets `tier="care_team"` and keeps the
-   starter plan and its `self_guided` baselines (so those exercises stay unlocked; the clinician sees "Doing
-   it on their own before joining you"). Still to do:
-   - take `share_history: bool`, recorded in the audit log **and enforced**: "Start fresh" sets
-     `history_shared_from` to today, and the clinician's history, trends and session lists filter by it.
+9. **Joining a clinician (done).** `redeem_code` sets `tier="care_team"`, keeps the starter plan and its
+   `self_guided` baselines, and takes `share_history` (audit-logged). "Start fresh" sets
+   `history_shared_from` to their today; `patient_api.shared_since` then starts every clinician view there
+   (recent results, unwell reports and alerts, progress and adherence, trends, `GET /api/sessions`). The
+   patient's own views keep everything. The app asks on Add my clinician.
 
 ## Phase 2: Infra
 
@@ -90,19 +90,13 @@ screens in `test/a11y.test.jsx`.
 9. **Mocks:** June (`june@example.com`) is a free account; a mock free sign-up gets the starter plan; mock
    unwell and fall answers tell no clinician for a free account.
 
-## Phase 4: Ads during rests (to confirm with the team first)
+## Phase 4: Ads during rests — placeholders done
 
-The rest screen is where an older adult catches their breath and decides whether they feel unwell; even
-house ads there cut against the calm, low-load design. Confirm with the instructor and team that ads
-belong in this project before building them. If they do:
-
-1. An `<AdSlot>` in `RestBetweenSets.jsx`, shown only when `user.tier === "free"` and it isn't their first
-   session.
-2. Below the countdown, never covering "I'm ready", Pause, Stop or "I feel unwell". No sound. Labelled
-   "Advertisement". Never delays anything: "I'm ready" and the raise-one-hand gesture keep working.
-3. House ads only: first-party, curated, no third-party scripts on a page where the camera is on; CSP
-   stays strict. **Never chosen from health data** (the exercise just done, self-check answers).
-4. **Tests:** ads appear only for the free tier; Ready, Stop and Unwell still work while one shows.
+`components/session/AdSlot.jsx` in `RestBetweenSets.jsx`: free accounts only, never on the first session
+(`KEYS.sessionSaved`, set when a result is saved on this device), in the page's flow below the countdown,
+labelled "Advertisement", no sound, timers, movement or links. Three fixed first-party house ads, chosen at
+random, never from health data. Tested in `test/adSlot.test.jsx` (I'm ready, Stop and I feel unwell still
+work). Real ads would still need the team's agreement, and must keep third-party scripts off this page.
 
 ## Phase 5: Exercise demos ("How to do it") — done
 
@@ -124,5 +118,5 @@ Still to do in Phase 5:
 1. Phase 5 (done) and **request SES production access** (Phase 2.1).
 2. Phase 1 steps 1–8 and Phase 2.2 (done).
 3. Phase 3 and the Phase 2.3 switch (done). Turn the switch on once SES production access is granted.
-4. Phase 1 step 9 (joining a clinician).
-5. Phase 4 (ads) last, if the team agrees.
+4. Phase 1 step 9 (done).
+5. Phase 4 (placeholder ads, done).

@@ -52,6 +52,8 @@ def exercise_trends(db, user, patient, weeks, now):
     today = now.astimezone(tz).date()
     first = today - timedelta(days=today.weekday()) - timedelta(weeks=weeks - 1)
     start, _ = day_bounds(first, tz)
+    if (since := patient_api.shared_since(patient)) is not None:  # "Start fresh": only from the day they joined
+        start = max(start, since)
     _, end = day_bounds(today, tz)
     results = list(db.scalars(select(ExerciseResult).where(
         ExerciseResult.patient_id == user.id, ExerciseResult.created_at >= start, ExerciseResult.created_at < end)

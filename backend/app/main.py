@@ -55,7 +55,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from data_pipeline.shared.config import FrontendConfig
 
-from . import models
+from . import models, patient_api
 from .accounts import router as accounts_router
 from .invites import router as invites_router
 from .clinician_invites import router as clinician_invites_router
@@ -285,8 +285,27 @@ def create_app(settings=None, processor=None, engine=None):
             query = query.where(models.Session.participant_id.in_(visible))
         sessions = list(db.scalars(query))
         if user.role != "patient":
+            sessions = shared_sessions(db, sessions)
+        if user.role != "patient":
             record(db, user, "sessions.listed", commit=True, count=len(sessions))
         return sessions
+
+    def shared_sessions(db, summaries):
+        """Leave out sessions from before a "Start fresh" join (patient_api.shared_since): recorded before
+        that day, or with no recording time."""
+        participants = {summary.get("participant_id") for summary in summaries}
+        since = {participant: patient_api.shared_since(patient) for participant, patient in db.execute(
+            select(models.User.participant_id, models.Patient).join(models.Patient, models.Patient.user_id == models.User.id)
+            .where(models.User.participant_id.in_(participants), models.Patient.history_shared_from.is_not(None)))}
+        if not since:
+            return summaries
+        times = dict(db.execute(select(models.Session.session_id, models.Session.captured_at)
+                                .where(models.Session.participant_id.in_(since))).all())
+        def shared(summary):
+            start = since.get(summary.get("participant_id"))
+            captured = times.get(summary.get("session_id"))
+            return start is None or (captured is not None and patient_api.as_utc(captured) >= start)
+        return [summary for summary in summaries if shared(summary)]
 
     def processing_context(db, user):
         _, excluded = pipeline_baseline_sessions(db, user.id, user.participant_id)
