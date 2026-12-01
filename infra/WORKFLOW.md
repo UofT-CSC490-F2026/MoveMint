@@ -53,7 +53,7 @@ manifest, using the downloader in [the pipeline guide](../data_pipeline/README.m
 Then prepare the complete input set:
 
 ```sh
-python -m infra.scripts.workflow prepare youtube --run-id youtube-example-001 --manifest data/sample-raw-data/manifests/youtube.json --source-dir data/sample-raw-data/youtube --request-file infra/.requests/youtube.json
+python -m infra.scripts.workflow prepare youtube --run-id youtube-example-001 --manifest data_pipeline/manifests/youtube.json --source-dir data/sample-raw-data/youtube --request-file infra/.requests/youtube.json
 python -m infra.scripts.workflow start --request-file infra/.requests/youtube.json --wait
 ```
 
@@ -107,7 +107,7 @@ a laptop with the existing downloader, then seeded; videos already uploaded by a
 are copied inside S3 instead, with nothing passing through the laptop:
 
 ```powershell
-python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json
+python -m data_pipeline.youtube --manifest data_pipeline/manifests/youtube.json
 python -m infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v2
 python -m infra.scripts.workflow seed youtube --s3-prefix datasets/youtube/v1 --from-run youtube-20261024-infra
 ```
@@ -424,6 +424,28 @@ python -m infra.scripts.workflow prepare training --run-id train-side-leg-raise-
 python -m infra.scripts.workflow start --request-file infra/.requests/train-side-leg-raise-001.json --wait
 python -m infra.scripts.workflow promote train-side-leg-raise-001 --name side-leg-abduction-cloud-v1
 ```
+
+The same shoulder steps in one command: `exercise_run` makes silver, then gold from it plus any
+`--extra-silver-runs` (under the `--gold-run-id` you name), then trains with the default recipe and
+waits. It prints whether the gate registered or rejected the model. Reruns reuse accepted runs, and an
+accepted gold run is reused only if it was built from the same silver runs. The sit-to-stand `run`
+chain refuses other exercises: it builds sit-to-stand gold, and its AWS role can't start exercise gold.
+
+```powershell
+python -m infra.scripts.exercise_run --batch mobility-20261129-v1 --exercise shoulder_abduction `
+    --extra-silver-runs rehab24-v1-20261129-r2 --gold-run-id exercise-gold-shoulder-abduction-s4 `
+    --train train-shoulder-abduction-006 --baseline train-shoulder-abduction-005
+python -m infra.scripts.workflow promote train-shoulder-abduction-006 --name shoulder-abduction-cloud-v4
+```
+
+The exercise gate scores the baseline model and the candidate on the same reps: the new gold run's
+test people, minus anyone in the baseline's training group (`cv_people` in its report), whose reps
+the baseline has already seen. The summary's gate names them (`scored_people`). Each report's own test
+rates come from its own gold split, so comparing the two reports directly would judge the models on
+different people. With `--baseline`, `exercise_run` builds the gold with the baseline's gold run as its
+previous run, so the split carries forward and the baseline's training people stay out of the test
+set. The gate rejects and says why if no test person is left, or if the baseline was trained on
+another gold feature set (`input_version`), since a column can keep its name but change meaning.
 
 The recipe defaults to synthetic weight 0.2, two faults per source rep, from
 train_pool and test people (test people's are diagnostics only, never trained on or used in CV); `--seed`,

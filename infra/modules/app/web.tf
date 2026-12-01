@@ -151,6 +151,22 @@ resource "aws_cloudfront_response_headers_policy" "app" {
   }
 }
 
+# CloudFront's private way in to the API host (an ENI it manages in the host's subnet). Creating it takes
+# several minutes. The host keeps its public IP for outbound calls only.
+resource "aws_cloudfront_vpc_origin" "api" {
+  vpc_origin_endpoint_config {
+    name                   = "${local.name}-api"
+    arn                    = aws_instance.api.arn
+    http_port              = 8000
+    https_port             = 443
+    origin_protocol_policy = "http-only"
+    origin_ssl_protocols {
+      items    = ["TLSv1.2"]
+      quantity = 1
+    }
+  }
+}
+
 resource "aws_cloudfront_distribution" "app" {
   enabled             = true
   comment             = "${local.name} web app"
@@ -164,16 +180,13 @@ resource "aws_cloudfront_distribution" "app" {
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
   }
 
-  # Plain HTTP to the host for the demo; its security group admits only CloudFront, and the API refuses
-  # requests without the origin secret. HTTPS to the origin is listed under "Later" in the notes.
+  # The API through the VPC origin: CloudFront reaches the host's private IP inside AWS, never over the
+  # internet. Plain HTTP on that private hop; the API still refuses requests without the origin secret.
   origin {
     origin_id   = "api"
-    domain_name = aws_eip.api.public_dns
-    custom_origin_config {
-      http_port                = 8000
-      https_port               = 443
-      origin_protocol_policy   = "http-only"
-      origin_ssl_protocols     = ["TLSv1.2"]
+    domain_name = aws_instance.api.private_dns
+    vpc_origin_config {
+      vpc_origin_id            = aws_cloudfront_vpc_origin.api.id
       origin_read_timeout      = 60
       origin_keepalive_timeout = 5
     }
@@ -218,4 +231,7 @@ resource "aws_cloudfront_distribution" "app" {
   viewer_certificate {
     cloudfront_default_certificate = true
   }
+
+  # Switch /api to the VPC origin only once the host admits it.
+  depends_on = [aws_vpc_security_group_ingress_rule.api_from_vpc_origin]
 }

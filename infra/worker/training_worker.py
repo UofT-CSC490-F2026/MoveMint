@@ -229,7 +229,7 @@ def process(s3, request, manifest, attempt_id, output):
     generated_at = datetime.now(timezone.utc)
     with staged_inputs(s3, manifest, bucket) as (work, gold_run_id):
         paths = train(work, gold_run_id, manifest, work / "model")
-        result = run_gate(manifest, read_json(paths["report"]), baseline_report(work))
+        result = run_gate(manifest, read_json(paths["report"]), baseline_report(work), work, gold_run_id, paths.get("model"))
         for name, path in paths.items():
             upload(s3, *split_uri(output_uri(output, "training", name)), path)
     outputs = {name: object_info(s3, output_uri(output, "training", name)) for name in paths}
@@ -239,10 +239,21 @@ def process(s3, request, manifest, attempt_id, output):
     put_json(s3, bucket, prefix + "/processed.json", receipt)
 
 
-def run_gate(manifest, report, baseline):
-    if is_exercise(manifest):
-        report, baseline = exercise.gate_view(report), exercise.gate_view(baseline)
-    return gate(report, baseline, manifest["gate_tolerance"])
+def run_gate(manifest, report, baseline, work, gold_run_id, model_path):
+    """Sit-to-stand compares the two reports. An exercise model and its baseline are both scored on
+    the candidate's test people the baseline never trained on, since each report's rates come from
+    its own gold split."""
+    if not is_exercise(manifest):
+        return gate(report, baseline, manifest["gate_tolerance"])
+    if baseline is None:
+        return gate(exercise.gate_view(report), None, manifest["gate_tolerance"])
+    scope = "candidate_test_people_unseen_by_baseline"
+    try:
+        candidate, rescored, people = exercise.same_people_views(work, gold_run_id, manifest, model_path)
+    except (ValueError, KeyError) as error:
+        return {"passed": False, "reasons": [f"the models could not be compared on the same people: {error}"],
+                "checks": [], "scored_on": scope, "scored_people": []}
+    return {**gate(candidate, rescored, manifest["gate_tolerance"]), "scored_on": scope, "scored_people": people}
 
 
 def stable_report(path):
@@ -318,7 +329,7 @@ def verify(s3, request, manifest, attempt_id, output):
                     for name, entry in receipt["outputs"].items()}
         recomputed = train(work, gold_run_id, manifest, work / "recheck")
         report, assessment = check_training(work, gold_run_id, accepted, recomputed, manifest)
-        result = run_gate(manifest, report, baseline_report(work))
+        result = run_gate(manifest, report, baseline_report(work), work, gold_run_id, accepted.get("model"))
         if result != receipt.get("gate"):
             raise ValueError("The recorded gate differs from a recomputation")
     baseline = manifest["baseline_run"]

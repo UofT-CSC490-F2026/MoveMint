@@ -163,6 +163,12 @@ def run_chain(clients, storage, *, name, sources, s3_sources=None, silver_runs=(
     from infra.worker.training_worker import DEFAULT_GATE_TOLERANCE
 
     check_name(name)
+    if exercise_id != "sit_to_stand":
+        # The chain builds sit-to-stand gold (gold-<name>), and its AWS role may only start that gold
+        # workflow, so another exercise would fail at training after a wasted gold run.
+        raise ValueError(f"The chain trains sit_to_stand only. For {exercise_id}, run "
+                         f"python -m infra.scripts.exercise_run --batch <batch> --exercise {exercise_id} "
+                         "--train train-<name> [--baseline <run>] [--extra-silver-runs ... --gold-run-id ...]")
     unknown = set(sources) - set(SILVER_DATASETS)
     if unknown or (not sources and not silver_runs):
         raise ValueError(f"Sources must be silver datasets {SILVER_DATASETS}, or give --silver-runs")

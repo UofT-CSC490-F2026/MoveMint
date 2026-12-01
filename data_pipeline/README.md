@@ -65,7 +65,7 @@ into the default paths, or point the commands at another folder:
 | UI-PRMD Kinect segmented (correct + incorrect) | [UI-PRMD dataset page](https://www.idahofallshighered.org/vakanski/ui-prmd.html) | `data/sample-raw-data/UI-PRMD/Segmented/Kinect/{Positions,Angles}` |
 | KINECAL | `python -m data_pipeline.kinecal download` (PhysioNet) | `data/sample-raw-data/kinecal` |
 | REHAB24-6 | [Zenodo 13305826](https://zenodo.org/records/13305826) | `data/sample-raw-data/REHAB24` |
-| YouTube clips | `python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json` | `data/sample-raw-data/youtube` |
+| YouTube clips | `python -m data_pipeline.youtube --manifest data_pipeline/manifests/youtube.json` | `data/sample-raw-data/youtube` |
 
 Silver and gold tables (`data/sample-clean-data`, `data/gold`) and app sessions
 (`data/frontend`) are outputs: rebuild them locally with the commands below or use the
@@ -231,7 +231,7 @@ contracts in [the cloud workflow guide](../infra/WORKFLOW.md#new-exercise-ingest
 ## Download YouTube videos
 
 The curated raw dataset manifest is
-[`data/sample-raw-data/manifests/youtube.json`](../data/sample-raw-data/manifests/youtube.json).
+[`data_pipeline/manifests/youtube.json`](manifests/youtube.json).
 It contains 13 unique video sources and 26 proposed clip intervals from the
 exercise table, including the longer sit-to-stand routine mentioned in its notes.
 All annotations are unreviewed; null boundaries require inspection. Exercise IDs
@@ -239,15 +239,15 @@ are candidate labels, not registered exercise-library entries. Heel/toe movement
 that were not distinguished in the table remain explicitly unresolved.
 
 ```powershell
-python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json --validate-only
-python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json
+python -m data_pipeline.youtube --manifest data_pipeline/manifests/youtube.json --validate-only
+python -m data_pipeline.youtube --manifest data_pipeline/manifests/youtube.json
 ```
 
 Saving uses this layout (the actual video extension can differ):
 
 ```text
 data/sample-raw-data/youtube/
-  manifest.json                 # generated snapshot of data/sample-raw-data/manifests/youtube.json
+  manifest.json                 # generated snapshot of data_pipeline/manifests/youtube.json
   -w4DXEG-E7M.mp4                # complete source video
   -w4DXEG-E7M.info.json          # all exercise clips/reps referencing this video
   rBslnsgKjGc.mp4
@@ -264,7 +264,7 @@ original video, not a separate media file. All clip and repetition timestamps
 therefore remain in the original video's clock, with no offset conversion.
 Existing files in other layouts are left untouched; there is no automatic migration.
 
-The curated `data/sample-raw-data/manifests/youtube.json` is versioned in Git. Downloaded media,
+The curated `data_pipeline/manifests/youtube.json` is versioned in Git. Downloaded media,
 source metadata, the generated manifest snapshot and the archive are ignored in
 this default directory. Edit the curated manifest rather than the output snapshot.
 A custom `--output` directory
@@ -322,11 +322,11 @@ The separate `correct` field describes movement quality: `true` for correct,
 `false` for incorrect, and `null` or omitted when unknown. It is retained in
 generated metadata independently of review status.
 
-After editing `data/sample-raw-data/manifests/youtube.json`, synchronize existing sidecars without network
+After editing `data_pipeline/manifests/youtube.json`, synchronize existing sidecars without network
 access or redownloading videos:
 
 ```powershell
-python -m data_pipeline.youtube --manifest data/sample-raw-data/manifests/youtube.json --sync-metadata
+python -m data_pipeline.youtube --manifest data_pipeline/manifests/youtube.json --sync-metadata
 ```
 
 Each `<video_id>.info.json` gains a `movemint` block containing all that video's
@@ -402,7 +402,7 @@ python -m pip install -r requirements-pose.txt
 python -m data_pipeline.youtube_pose --download-model
 ```
 
-The default manifest is `data/sample-raw-data/manifests/youtube.json`, raw videos
+The default manifest is `data_pipeline/manifests/youtube.json`, raw videos
 are read from `data/sample-raw-data/youtube`, and the output is:
 
 ```text
@@ -419,7 +419,7 @@ Model SHA-256, MediaPipe/PyAV versions and a normalized-manifest hash are stored
 in Parquet metadata. Model files and the default generated outputs are Git-ignored.
 
 ```powershell
-python -m data_pipeline.youtube_pose --manifest data/sample-raw-data/manifests/youtube.json --raw-dir data/sample-raw-data/youtube --output data/another-clean-run
+python -m data_pipeline.youtube_pose --manifest data_pipeline/manifests/youtube.json --raw-dir data/sample-raw-data/youtube --output data/another-clean-run
 # Select a clip; use '=' because this particular ID starts with '-'.
 python -m data_pipeline.youtube_pose --clip-id=-w4DXEG-E7M_01 --output data/single-clip-run
 ```

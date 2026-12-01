@@ -44,7 +44,7 @@ def main(argv=None) -> int:
     parser.add_argument("--output", type=Path, required=True, help="directory for results")
     parser.add_argument("--seed", type=int, default=490)
     parser.add_argument("--train-sources", nargs="+", default=["ui_prmd"])
-    parser.add_argument("--manifest", type=Path, default=ROOT / "data/sample-raw-data/manifests/youtube.json")
+    parser.add_argument("--manifest", type=Path, default=ROOT / "data_pipeline/manifests/youtube.json")
     args = parser.parse_args(argv)
     if args.output.exists():
         parser.error(f"{args.output}: refusing to overwrite")

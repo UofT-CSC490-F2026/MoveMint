@@ -37,7 +37,7 @@ locals {
     COGNITO_USER_POOL_ID  = aws_cognito_user_pool.app.id
     COGNITO_APP_CLIENT_ID = aws_cognito_user_pool_client.web.id
     NOTIFY_MODE           = "aws"
-    NOTIFY_FROM_EMAIL     = var.ses_emails[0]
+    NOTIFY_FROM_EMAIL     = local.sender_email
     NOTIFY_SMS            = "off"  # email only: the host may not use SNS, and the free plan has no SMS
     EMAIL_STRIP_PLUS      = "true" # demo: name+tag@x is delivered to verified name@x
     APP_URL               = local.app_url
@@ -63,15 +63,8 @@ resource "aws_ssm_parameter" "origin_secret" {
 }
 
 resource "aws_iam_role" "api" {
-  name = "${local.name}-api-host"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Action    = "sts:AssumeRole"
-      Principal = { Service = "ec2.amazonaws.com" }
-    }]
-  })
+  name               = "${local.name}-api-host"
+  assume_role_policy = local.assume_role["ec2"]
 }
 
 # Session Manager instead of SSH: no key pair, no port 22.
@@ -182,7 +175,8 @@ resource "aws_volume_attachment" "data" {
   instance_id = aws_instance.api.id
 }
 
-# A fixed address, so CloudFront's origin name survives a stop and start.
+# The host's public address, for outbound calls only (ECR, SSM, SES, ...): CloudFront comes in through the
+# VPC origin.
 resource "aws_eip" "api" {
   domain   = "vpc"
   instance = aws_instance.api.id

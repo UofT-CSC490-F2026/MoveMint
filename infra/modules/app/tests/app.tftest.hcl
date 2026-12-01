@@ -48,6 +48,15 @@ mock_provider "aws" {
   mock_resource "aws_kms_key" {
     defaults = { arn = "arn:aws:kms:us-east-2:123456789012:key/00000000-0000-0000-0000-000000000000" }
   }
+  mock_resource "aws_instance" {
+    defaults = { arn = "arn:aws:ec2:us-east-2:123456789012:instance/i-0123456789abcdef0", private_dns = "ip-10-41-0-10.us-east-2.compute.internal" }
+  }
+  mock_resource "aws_cloudfront_vpc_origin" {
+    defaults = { id = "vo_0123456789abcdef" }
+  }
+  mock_data "aws_security_group" {
+    defaults = { id = "sg-0cf0000000000000a" }
+  }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012" }
   }
@@ -61,6 +70,11 @@ mock_provider "random" {}
 override_data {
   target = data.archive_file.cognito_sender
   values = { output_path = "cognito_sender.zip", output_base64sha256 = "AAAA" }
+}
+
+override_data {
+  target = data.archive_file.cognito_allowlist
+  values = { output_path = "cognito_allowlist.zip", output_base64sha256 = "AAAA" }
 }
 
 variables {
@@ -99,8 +113,16 @@ run "only_cloudfront_reaches_the_api" {
   command = apply
 
   assert {
-    condition     = aws_vpc_security_group_ingress_rule.api_from_cloudfront.from_port == 8000 && aws_vpc_security_group_ingress_rule.api_from_cloudfront.prefix_list_id != null
-    error_message = "The API port must admit only CloudFront's prefix list."
+    condition     = aws_vpc_security_group_ingress_rule.api_from_vpc_origin.referenced_security_group_id == "sg-0cf0000000000000a" && aws_vpc_security_group_ingress_rule.api_from_vpc_origin.from_port == 8000
+    error_message = "The API port must admit CloudFront's VPC-origin group."
+  }
+  assert {
+    condition     = alltrue([for o in aws_cloudfront_distribution.app.origin : length(o.vpc_origin_config) == 1 && length(o.custom_origin_config) == 0 if o.origin_id == "api"])
+    error_message = "CloudFront must reach the API through the VPC origin, not the public address."
+  }
+  assert {
+    condition     = aws_cloudfront_vpc_origin.api.vpc_origin_endpoint_config[0].arn == aws_instance.api.arn && aws_cloudfront_vpc_origin.api.vpc_origin_endpoint_config[0].http_port == 8000
+    error_message = "The VPC origin must point at the API host's port."
   }
   assert {
     condition     = aws_vpc_security_group_ingress_rule.database_from_api.referenced_security_group_id == aws_security_group.api.id
@@ -138,6 +160,19 @@ run "host_is_hardened_and_configured" {
   assert {
     condition     = strcontains(aws_instance.api.user_data, "vol0123456789abcdef0")
     error_message = "First boot must mount the attached data volume."
+  }
+}
+
+run "only_the_ses_list_can_sign_up" {
+  command = apply
+
+  assert {
+    condition     = aws_cognito_user_pool.app.lambda_config[0].pre_sign_up == aws_lambda_function.cognito_allowlist.arn
+    error_message = "Sign-up must go through the allowlist Lambda."
+  }
+  assert {
+    condition     = aws_lambda_function.cognito_allowlist.environment[0].variables.ALLOWED == "sender@example.com,tester@example.com"
+    error_message = "The allowlist must be the SES list."
   }
 }
 

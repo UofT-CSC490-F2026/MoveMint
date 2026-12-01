@@ -118,7 +118,7 @@ whole app from one URL:
 
 ```text
 Browser ─ CloudFront ─┬─ /*      → S3 site bucket (the built frontend)
-                      └─ /api/*  → EC2 t4g.small :8000 (X-Origin-Secret header; SG allows CloudFront only)
+                      └─ /api/*  → VPC origin → EC2 t4g.small :8000 (private IP; X-Origin-Secret header)
 EC2 (IMDSv2, SSM, no SSH) ─ Docker: uvicorn backend.app.main:app, 1 worker; /data on its own EBS volume
 RDS PostgreSQL 17 db.t4g.micro (private) · Cognito (email codes) · SES (sandbox)
 ```
@@ -128,29 +128,6 @@ One uvicorn worker because live coaching keeps its context in memory. Systemd ti
 
 **Before any prod apply, publish or deploy**, check nothing is running: `python -m infra.scripts.deploy_api
 --check`. A prod plan should touch only `module.app`; anything else is someone's unapplied change.
-
-First release:
-
-1. Put the email addresses in git-ignored `envs/prod/app.local.auto.tfvars`:
-   `app_ses_emails = ["<sender>", "<tester>", ...]`. In the SES sandbox only these can receive email.
-2. Publish the API image (arm64 build, smoke test, push, digest pinned in `api.auto.tfvars`):
-   `python -m infra.scripts.publish_api_image --model form-analysis-model/artifacts/<name>/model.joblib`.
-   `--model` is sit-to-stand; the other exercises' models come from `form-analysis-model/exercise_models.json`,
-   and the smoke test fails unless every model loads. Without the foundation's local state, add
-   `--repository <account>.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`.
-3. `python -m infra.scripts.build_cognito_sender` (packages the Lambda that sends Cognito's code emails), then
-   `terraform -chdir=infra/envs/prod plan -out=app.tfplan`, then apply. **Click the SES verification email
-   for the sender before applying**: Cognito won't create the user pool until the sender is verified.
-4. Check `curl -s "$(terraform -chdir=infra/envs/prod output -json app | jq -r .url)/api/health"` → `{"ok": true}`.
-5. Frontend: write git-ignored `frontend/.env.production.local` with `VITE_USE_MOCKS=false`,
-   `VITE_COGNITO_REGION` and `VITE_COGNITO_CLIENT_ID` (from `terraform output -json app`), then release it as in
-   [Releasing a change](#releasing-a-change) (B).
-6. On the host (`aws ssm start-session --target <instance_id>`, needs the Session Manager plugin):
-   `sudo docker exec movemint-api python -m backend.app.migrate create-clinic '{"name":"...","headFirstName":"...","headEmail":"<verified>"}'`.
-   The head accepts from the emailed link; then, optionally, fictional patients with two weeks of results:
-   `... migrate seed-demo '{"clinicId":"<id from list-clinics>"}'`. Heads invite clinicians in the app.
-   Test accounts: the app sends mail for `name+tag@x` to `name@x` (`EMAIL_STRIP_PLUS`), so one verified inbox
-   can hold many accounts. This covers Cognito's code emails too (the `cognito_sender` Lambda).
 
 ### Releasing a change
 
@@ -164,10 +141,7 @@ Python with `requirements.txt`, Node 22, Terraform >= 1.10.
    list or order makes the plan delete identities or change the sender. The sender is
    `aws ssm get-parameter --region us-east-2 --name /movemint-prod/api/NOTIFY_FROM_EMAIL --query Parameter.Value --output text`,
    the rest `aws sesv2 list-email-identities --region us-east-2 --query "EmailIdentities[].IdentityName"`:
-   `app_ses_emails = ["<sender>", "<the others>"]`.
-3. `frontend/.env.production.local` (git-ignored), from `terraform -chdir=infra/envs/prod output -json app`:
-   `VITE_USE_MOCKS=false`, `VITE_COGNITO_REGION=us-east-2`, `VITE_COGNITO_CLIENT_ID=<cognito.client_id>`.
-   No `VITE_DEV_TOKEN` here or in a `.env.local`: the build would ship it.
+   `app_ses_emails = ["<sender>", "<the others>"]`. In the SES sandbox only these can receive email.
 
 **Before every release**, check nothing is running (`python -m infra.scripts.deploy_api --check` → `Running
 workflows: none`), and that main's "Release check" passed for what you're releasing.
@@ -183,33 +157,26 @@ workflows: none`), and that main's "Release check" passed for what you're releas
 
 **A. API** (code, migrations, models; ~10 min, ~30 s without the API):
 
-1. `python -m infra.scripts.publish_api_image --model form-analysis-model/artifacts/kinecal-v4/model.joblib --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`
-   (the current sit-to-stand model is in `api.auto.tfvars`'s release note). Builds arm64, smoke-tests every model,
-   pushes, pins the digest in `api.auto.tfvars`.
+1. `python -m infra.scripts.publish_api_image --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines`
+   Serves the sit-to-stand model named in `api.auto.tfvars`'s release note (`--model` for another) and the models
+   `form-analysis-model/exercise_models.json` lists. Builds arm64, smoke-tests every model, pushes, pins the digest in
+   `api.auto.tfvars`. With the foundation's local state, `--repository` can be left out.
 2. `python -m infra.scripts.build_cognito_sender`, then `terraform -chdir=infra/envs/prod plan -out=app.tfplan`.
    Expect `1 to change` (`setting["IMAGE"]`). Anything else is an unapplied change of someone's: stop and ask.
 3. `terraform -chdir=infra/envs/prod apply app.tfplan`
-4. `python -m infra.scripts.deploy_api` → `Deployed sha256:…; health 200`. Migrations run here, before the new
-   container starts.
+4. `python -m infra.scripts.deploy_api` → `Deployed sha256:…`, then the live checks: health through CloudFront, the
+   database revision and every model loading in the running container, and Cognito's signing keys. Migrations run
+   here, before the new container starts.
 5. Commit `infra/envs/prod/api.auto.tfvars`, so main says what's live.
 
 Roll back: the previous digest back in `api.auto.tfvars` (`git log -p infra/envs/prod/api.auto.tfvars`), steps 2–4.
 
-**B. Frontend** (~2 min, no downtime). Assets first and kept, `index.html` last, so open pages keep working:
-
-1. `aws s3 cp s3://movemint-prod-site-013ab63371e41ca8980b2c70c1/index.html index.rollback.html` (the live page, git-ignored, for rollback)
-2. `npm --prefix frontend ci`, then `npm --prefix frontend run build`, then `npm --prefix frontend run check:bundle`.
-   Stop if the check fails: the build also reads `frontend/.env.local`, so a `VITE_DEV_TOKEN` there would ship.
-3. `aws s3 sync frontend/dist s3://movemint-prod-site-013ab63371e41ca8980b2c70c1 --exclude index.html`, then
-   `aws s3 cp frontend/dist/mediapipe/wasm s3://movemint-prod-site-013ab63371e41ca8980b2c70c1/mediapipe/wasm --recursive --exclude "*" --include "*.wasm" --content-type application/wasm`
-   and `aws s3 cp frontend/dist/manifest.webmanifest s3://movemint-prod-site-013ab63371e41ca8980b2c70c1/manifest.webmanifest --content-type application/manifest+json`
-   (MediaPipe is served from `/mediapipe/`; browsers load WebAssembly slower, or not at all, without that type,
-   and the manifest is what "Add to Home Screen" reads).
-4. `aws s3 cp frontend/dist/index.html s3://movemint-prod-site-013ab63371e41ca8980b2c70c1/index.html --cache-control no-cache`
-5. `aws cloudfront create-invalidation --distribution-id E1CQN0ESF3T81L --paths "/*"`
-
-Roll back: copy the saved `index.html` back (step 4 with its path) and invalidate. Check in the browser's Network tab
-that `/assets/index-<hash>.js` is the new one.
+**B. Frontend** (~2 min, no downtime): `python -m infra.scripts.deploy_frontend`. It builds with the settings from
+`terraform output app` (not `frontend/.env*`, and any `VITE_DEV_TOKEN` there is overridden), then runs
+`npm run check:bundle` (the same check as CI: no mock or developer code, no dev token, entry under 400 kB) and
+refuses a bundle built for another Cognito client. It saves the live page to `index.rollback.html`, uploads assets
+first (the `.wasm` files and the web app manifest with their own content types, which browsers need) and
+`index.html` last, and invalidates CloudFront. Roll back: `python -m infra.scripts.deploy_frontend --rollback`.
 
 The security headers (Content-Security-Policy, still report-only, and Permissions-Policy) come from CloudFront
 (`infra/modules/app/web.tf`), so a change to them is a Terraform release, not this one. After one, open a
@@ -217,14 +184,29 @@ camera session and check the console: any "Content-Security-Policy-Report-Only" 
 block. When a release shows none, rename the header there to `Content-Security-Policy` to enforce it.
 
 **C. A trained model.** `python -m infra.scripts.workflow promote <train-run> --name <name>` copies it to
-`form-analysis-model/artifacts/<name>/`. Sit-to-stand: pass it as A's `--model`. Shoulder abduction or side leg
-raise: point its entry in `form-analysis-model/exercise_models.json` at it. Commit both, then A; the smoke test
+`form-analysis-model/artifacts/<name>/`. Sit-to-stand: pass it as A's `--model` (the release note then names
+it). Shoulder abduction or side leg raise: point its entry in `form-analysis-model/exercise_models.json` at it. Commit both, then A; the smoke test
 fails the publish if any model doesn't load.
 
 **Host script.** `aws ssm start-session --target <instance_id>`, write the new
 `/opt/movemint/movemint-api.sh`, then `python -m infra.scripts.deploy_api`.
 
+**First release only** (an empty `module.app`): the setup above, with your own SES list. Pass A's `--model`, since
+there is no release note yet. **Click the SES verification email for the sender before applying**: Cognito won't
+create the user pool until the sender is verified. After A and B, make the first clinic on the host
+(`aws ssm start-session --target <instance_id>`, needs the Session Manager plugin):
+`sudo docker exec movemint-api python -m backend.app.migrate create-clinic '{"name":"...","headFirstName":"...","headEmail":"<verified>"}'`.
+The head accepts from the emailed link; heads invite clinicians in the app. Optionally, fictional patients with two
+weeks of results: `... migrate seed-demo '{"clinicId":"<id from list-clinics>"}'`, or demo accounts as in
+[Who is in the app](#who-is-in-the-app).
+Test accounts: mail for `name+tag@x` goes to `name@x` (`EMAIL_STRIP_PLUS`, Cognito's code emails included), so one
+verified inbox can hold many accounts.
+
 ### Who is in the app
+
+Only the SES list can sign up (`name+tag@x` counts as `x`): a pre sign-up Lambda (`modules/app/cognito_allowlist`)
+refuses any other address before Cognito makes a login or sends a code. To let someone in, add their inbox to
+`app_ses_emails`, apply, and have them click the SES verification email.
 
 `python -m infra.scripts.demo_users list`: every clinic and user, with their sign-in email, role, clinic and how much
 data they hold (counts only).
@@ -249,14 +231,16 @@ uploading; its `plan` job (Run workflow only) runs a read-only prod plan and fai
 
 One-time setup (an admin):
 
-1. The merge queue, from `.github/rulesets/main.json` (PRs only into main, those five checks, squash through the
+1. The merge queue, from `.github/rulesets/main.json` (PRs only into main, its six required checks, squash through the
    queue; admins can bypass): `gh api repos/UofT-CSC490-F2026/MoveMint/rulesets --method POST --input .github/rulesets/main.json`.
    Members then press "Merge when ready" instead of "Merge". Change it in Settings > Rules > Rulesets.
 2. For the plan: apply prod once (`ci.tf` adds the GitHub OIDC provider and a read-only role), then Settings >
-   Environments > New `prod-plan` with required reviewers; repository variable `AWS_PLAN_ROLE_ARN` =
-   `terraform -chdir=infra/envs/prod output -raw ci_plan_role_arn`; environment secret `APP_SES_EMAILS` = the
-   `app_ses_emails` list as JSON (`["<sender>", ...]`). The repository is public, so Actions logs are too: the plan
-   prints only addresses and actions, with the SES addresses masked.
+   Environments > New `prod-plan` with required reviewers and deployment branches limited to `main` (the role can read
+   the state's secrets, so no branch's own workflow code may run with it); environment secret `AWS_PLAN_ROLE_ARN` =
+   `terraform -chdir=infra/envs/prod output -raw ci_plan_role_arn` (a secret, so logs mask the account ID);
+   environment secret `APP_SES_EMAILS` = the `app_ses_emails` list as JSON (`["<sender>", ...]`). The repository is
+   public, so Actions logs are too: the plan prints only addresses and actions, with every email address replaced by
+   `<email>`.
 
 Things that bit the first release:
 
@@ -283,6 +267,11 @@ Tasks run in two subnets with temporary public IPv4 addresses for outbound HTTPS
 (image pulls and logs). There are no inbound rules, NAT gateway, load balancer, or
 always-running service. S3 traffic goes through a gateway endpoint. A future
 private database would need its own private subnets and security groups.
+
+The demo API host: CloudFront reaches it through a VPC origin, by its private IP inside AWS, and its security
+group admits only CloudFront's `CloudFront-VPCOrigins-Service-SG`. The host keeps a public IP for outbound calls
+only (ECR, SSM, Secrets Manager, Logs, SES, Cognito's signing keys). The hop from CloudFront to the host is plain
+HTTP on AWS's private network.
 
 ## Backups and restore
 

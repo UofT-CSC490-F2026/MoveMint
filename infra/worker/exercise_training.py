@@ -28,6 +28,7 @@ RECIPE_FILE = "exercise_recipe.json"
 GOLD_TABLES = ("movement_features", "participant_splits")
 SYNTHETIC_FILE = "synthetic.parquet"
 VOLATILE_REPORT_FIELDS = ("gold",)  # the staged gold folder's temporary path
+BASELINE_MODEL = "baseline_model.joblib"
 
 
 def form_analysis(module):
@@ -113,8 +114,9 @@ def staged_inputs(s3, manifest, cleaned_bucket):
             if (baseline["request"]["dataset"] != "training" or baseline["summary"].get("trainer") != TRAINER
                     or baseline["summary"].get("exercise_id") != manifest["exercise_id"]):
                 raise ValueError(f"baseline_run must be an accepted {TRAINER} run for {manifest['exercise_id']}")
-            entry = baseline["outputs"]["report"]
-            download_pinned(s3, *split_uri(entry["uri"]), entry, work / "baseline_report.json")
+            for name, filename in (("report", "baseline_report.json"), ("model", BASELINE_MODEL)):
+                entry = baseline["outputs"][name]
+                download_pinned(s3, *split_uri(entry["uri"]), entry, work / filename)
         yield work, gold_run_id
 
 
@@ -143,6 +145,26 @@ def stable_report(report):
 def gate_view(report):
     """The report in the shape training_worker.gate compares: test metrics per source."""
     return None if report is None else {"test": {report["exercise_id"]: report.get("test_rates") or {}}}
+
+
+def same_people_views(work, gold_run_id, manifest, candidate_model):
+    """(candidate view, baseline view, people): both models scored on the same reps, in gate_view's shape.
+
+    Each report's own test rates come from its own gold run's test people, which a fresh split
+    redraws; comparing those would judge the two models on different people. So both are scored on
+    this gold run's test people, leaving out anyone in the baseline's training group (its cv_people),
+    whose reps the baseline has already seen.
+    """
+    import joblib
+
+    form_analysis("exercise_model")  # the pickled models' module must be importable
+    score = form_analysis("exercise_training").rescore_test
+    seen = json.loads((work / "baseline_report.json").read_text(encoding="utf-8"))["cv_people"]
+    gold, exercise_id = work / "gold" / gold_run_id, manifest["exercise_id"]
+    baseline = score(joblib.load(work / BASELINE_MODEL), gold, exercise_id, exclude=seen)
+    candidate = score(joblib.load(candidate_model), gold, exercise_id, exclude=seen)
+    return ({"test": {exercise_id: candidate["test_rates"]}}, {"test": {exercise_id: baseline["test_rates"]}},
+            baseline["test_people"])
 
 
 def check_report(work, gold_run_id, report, synthetic, manifest):

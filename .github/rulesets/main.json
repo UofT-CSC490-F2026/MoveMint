@@ -12,7 +12,7 @@
     {"type": "required_status_checks", "parameters": {
       "strict_required_status_checks_policy": false,
       "required_status_checks": [
-        {"context": "backend"}, {"context": "frontend"}, {"context": "terraform"},
+        {"context": "backend"}, {"context": "pipelines"}, {"context": "frontend"}, {"context": "terraform"},
         {"context": "api-image"}, {"context": "frontend-build"}]}},
     {"type": "merge_queue", "parameters": {
       "merge_method": "SQUASH", "grouping_strategy": "ALLGREEN", "check_response_timeout_minutes": 60,
