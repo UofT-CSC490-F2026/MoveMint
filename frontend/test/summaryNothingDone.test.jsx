@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import Summary from "@/components/session/Summary.jsx";
 import { getExercise } from "@/data/exercises.js";
 
-vi.mock("@/lib/speech.js", () => ({ speak: vi.fn(), stopSpeaking: vi.fn() }));
+vi.mock("@/lib/speech/speech.js", () => ({ speak: vi.fn(), stopSpeaking: vi.fn() }));
 
 const empty = {
   kind: "reps",

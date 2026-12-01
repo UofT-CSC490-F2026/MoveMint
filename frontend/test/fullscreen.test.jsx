@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/auth/AuthContext.jsx";
-import DisplaySettings from "@/components/DisplaySettings.jsx";
+import DisplaySettings from "@/components/settings/DisplaySettings.jsx";
 import CameraSetup from "@/components/session/CameraSetup.jsx";
 import RestBetweenSets from "@/components/session/RestBetweenSets.jsx";
 import Summary, { adjustCount } from "@/components/session/Summary.jsx";

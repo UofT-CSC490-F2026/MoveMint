@@ -2,10 +2,10 @@
 // exercise loads with what screens need, and every exercise the camera counts has a counter.
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import Pictogram from "@/components/Pictogram.jsx";
+import Pictogram from "@/components/ui/Pictogram.jsx";
 import { EXERCISES, describeTarget, getExercise } from "@/data/exercises.js";
-import { COUNTERS } from "@/lib/counters/index.js";
-import { canTrackLive, createLiveSession } from "@/lib/liveSession.js";
+import { COUNTERS } from "@/lib/pose/counters/index.js";
+import { canTrackLive, createLiveSession } from "@/lib/session/liveSession.js";
 
 const exerciseFiles = Object.entries(import.meta.glob(["../../exercises/*.json", "!../../exercises/*.schema.json"],
   { eager: true, import: "default" }));
@@ -46,7 +46,7 @@ describe("camera counters", () => {
   it("every exercise the camera counts has a counter, and only those can start a live session", () => {
     for (const exercise of Object.values(EXERCISES)) {
       if (exercise.camera) {
-        expect(COUNTERS[exercise.camera.counter], `lib/counters/${exercise.camera.counter}.js`).toBeDefined();
+        expect(COUNTERS[exercise.camera.counter], `lib/pose/counters/${exercise.camera.counter}.js`).toBeDefined();
         expect(canTrackLive(exercise.id)).toBe(true);
         expect(() => createLiveSession({ exerciseId: exercise.id, target: 10 })).not.toThrow();
       } else {

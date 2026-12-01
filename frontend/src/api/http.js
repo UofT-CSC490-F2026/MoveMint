@@ -2,8 +2,8 @@
 // exports is mocks/api.js; api/index.js picks one. JSDoc here describes each call for both.
 import { ApiError, browserTimeZone, reportSignedOut } from "@/api/core.js";
 import { getAccessToken, getIdToken } from "@/auth/tokens.js";
-import { readFeedbackStream } from "@/lib/feedbackStream.js";
-import { createCoachingTransport } from "@/lib/coachingTransport.js";
+import { readFeedbackStream } from "@/lib/session/feedbackStream.js";
+import { createCoachingTransport } from "@/lib/session/coachingTransport.js";
 import { getExercise } from "@/data/exercises.js";
 
 const coachingTransport = createCoachingTransport();
@@ -474,7 +474,7 @@ export async function setPatientBirthYear(patientId, birthYear) {
 /**
  * The coaching voice: `text` spoken by the backend's natural voice (Amazon Polly), as an MP3 Blob.
  * Throws an ApiError when it can't (code "speech_off" when the backend has it turned off); the caller
- * then uses the browser's own voice (lib/speech.js). Mock mode has no server voice.
+ * then uses the browser's own voice (lib/speech/speech.js). Mock mode has no server voice.
  */
 export async function getSpeechAudio(text, { signal } = {}) {
   // Not signed out on a 401: a missed clip falls back to the browser voice, and the next real call signs them out.

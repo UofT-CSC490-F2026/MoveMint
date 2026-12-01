@@ -1,9 +1,9 @@
 import { useEffect, useId, useState } from "react";
 import { ApiError, getReminder, saveReminder } from "@/api/index.js";
 import { useAuth } from "@/auth/AuthContext.jsx";
-import Button from "@/components/Button.jsx";
-import Heading from "@/components/Heading.jsx";
-import TextField, { FormError, Notice } from "@/components/TextField.jsx";
+import Button from "@/components/ui/Button.jsx";
+import Heading from "@/components/ui/Heading.jsx";
+import TextField, { FormError, Notice } from "@/components/ui/TextField.jsx";
 
 // Every half hour from 6 a.m. to 9 p.m., as "09:00" for the server and "9:00 a.m." to read.
 const TIMES = Array.from({ length: 31 }, (_, i) => {

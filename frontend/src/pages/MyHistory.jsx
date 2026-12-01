@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { getMyAudit } from "@/api/index.js";
-import Button from "@/components/Button.jsx";
+import Button from "@/components/ui/Button.jsx";
 import { useLoad } from "@/hooks/useLoad.js";
 import { formatLongDateTime } from "@/lib/format.js";
 

@@ -1,8 +1,8 @@
 // Every camera counter says how its exercise is set up, so the camera screens match the exercise.
 import { describe, expect, it } from "vitest";
-import { COUNTERS, cameraSetup } from "@/lib/counters/index.js";
+import { COUNTERS, cameraSetup } from "@/lib/pose/counters/index.js";
 import { EXERCISES } from "@/data/exercises.js";
-import { getReadyLine, sessionLines } from "@/lib/spokenLines.js";
+import { getReadyLine, sessionLines } from "@/lib/speech/spokenLines.js";
 
 const FIELDS = ["getReady", "place", "clinicSpace", "clinicPlace", "repsName"];
 

@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const T = { timeout: 5000 };
 const camera = { start: vi.fn(), stop: vi.fn(), status: "ready", preload: () => Promise.resolve() };
-vi.mock("@/lib/useCamera.js", () => ({ useCamera: () => camera }));
+vi.mock("@/hooks/useCamera.js", () => ({ useCamera: () => camera }));
 vi.mock("@/components/session/CameraSetup.jsx", () => ({
   default: ({ onReady }) => <button onClick={onReady}>Camera ready</button>,
 }));
@@ -86,7 +86,7 @@ describe("after a camera session", () => {
     expect(saved.body.sessionId).toBeUndefined();
     // Today tries the waiting upload again.
     await vi.waitFor(() => expect(posts(calls, "/api/sessions")).toHaveLength(2), T);
-    const { pendingCount } = await import("@/lib/pendingUploads.js");
+    const { pendingCount } = await import("@/lib/session/pendingUploads.js");
     await vi.waitFor(() => expect(pendingCount()).toBe(0), T);
   });
 
@@ -94,7 +94,7 @@ describe("after a camera session", () => {
     const calls = realBackend([[422, { error: "bad payload", stage: "land" }]]);
     await doSession(userEvent.setup());
     expect(posts(calls, "/api/results")[0].body.sessionId).toBeUndefined();
-    const { pendingCount } = await import("@/lib/pendingUploads.js");
+    const { pendingCount } = await import("@/lib/session/pendingUploads.js");
     expect(pendingCount()).toBe(0);
     expect(posts(calls, "/api/sessions")).toHaveLength(1);
   });

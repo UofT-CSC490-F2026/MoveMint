@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import Button from "@/components/Button.jsx";
+import Button from "@/components/ui/Button.jsx";
 import { NOTICES, useAuth } from "@/auth/AuthContext.jsx";
 import { IDLE_MINUTES } from "@/config.js";
 

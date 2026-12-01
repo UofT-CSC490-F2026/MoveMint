@@ -25,7 +25,7 @@ export const COUNTERS = Object.fromEntries(
     .filter(([path]) => !path.endsWith("/index.js"))
     .map(([path, counter]) => {
       const name = path.split("/").at(-1).replace(/\.js$/, "");
-      if (counter?.id !== name) throw new Error(`lib/counters/${name}.js must export a counter with id "${name}"`);
+      if (counter?.id !== name) throw new Error(`lib/pose/counters/${name}.js must export a counter with id "${name}"`);
       return [name, counter];
     }),
 );

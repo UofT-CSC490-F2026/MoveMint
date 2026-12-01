@@ -1,5 +1,5 @@
 import { Component } from "react";
-import Button from "@/components/Button.jsx";
+import Button from "@/components/ui/Button.jsx";
 
 /**
  * Catches a crash in a page (MediaPipe, the camera, a bad answer from the server) so it doesn't blank the

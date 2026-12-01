@@ -4,9 +4,9 @@ import { ApiError, getMyBirthYear, lookupInvite, redeemReferralCode } from "@/ap
 import { useAuth } from "@/auth/AuthContext.jsx";
 import { AuthFailure } from "@/auth/providers.js";
 import { signedInEmail } from "@/auth/tokens.js";
-import Button from "@/components/Button.jsx";
-import { ArrowIcon } from "@/components/Icons.jsx";
-import TextField, { FormError, Notice } from "@/components/TextField.jsx";
+import Button from "@/components/ui/Button.jsx";
+import { ArrowIcon } from "@/components/ui/Icons.jsx";
+import TextField, { FormError, Notice } from "@/components/ui/TextField.jsx";
 import { forgetInvite, takeInvite } from "@/lib/invite.js";
 import { looksLikeEmail } from "@/pages/SignIn.jsx";
 

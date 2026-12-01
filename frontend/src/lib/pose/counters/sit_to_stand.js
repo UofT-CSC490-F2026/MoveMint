@@ -2,7 +2,7 @@
 // Camera counter for sit to stand: one rep per stand-up that follows a sit (knee angle, with
 // hysteresis and a minimum dwell time). Same thresholds as data_pipeline/shared/segmentation.py, for a
 // rough live count only: the pipeline does the real measuring.
-import { SEATED_MAX_DEG, STANDING_MIN_DEG, kneeAngle } from "@/lib/pose.js";
+import { SEATED_MAX_DEG, STANDING_MIN_DEG, kneeAngle } from "@/lib/pose/pose.js";
 
 const MIN_DWELL_MS = 200;
 

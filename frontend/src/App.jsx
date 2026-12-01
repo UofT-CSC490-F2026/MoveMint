@@ -1,9 +1,9 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext.jsx";
 import IdleTimeout from "@/auth/IdleTimeout.jsx";
-import AppShell from "@/components/AppShell.jsx";
-import Button from "@/components/Button.jsx";
-import ErrorBoundary from "@/components/ErrorBoundary.jsx";
+import AppShell from "@/components/layout/AppShell.jsx";
+import Button from "@/components/ui/Button.jsx";
+import ErrorBoundary from "@/components/layout/ErrorBoundary.jsx";
 import ClinicianInvite from "@/pages/ClinicianInvite.jsx";
 import EmergencyContact from "@/pages/EmergencyContact.jsx";
 import Help from "@/pages/Help.jsx";

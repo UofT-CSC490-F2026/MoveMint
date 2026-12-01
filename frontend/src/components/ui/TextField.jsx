@@ -1,5 +1,5 @@
 import { forwardRef, useId, useState } from "react";
-import { AlertIcon } from "@/components/Icons.jsx";
+import { AlertIcon } from "@/components/ui/Icons.jsx";
 
 /**
  * A large labelled input: label above (never placeholder-only), optional hint, and the error right

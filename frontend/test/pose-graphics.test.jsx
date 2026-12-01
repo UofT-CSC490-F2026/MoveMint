@@ -5,7 +5,7 @@ vi.mock("@mediapipe/tasks-vision", () => ({
   PoseLandmarker: { createFromOptions: vi.fn() },
 }));
 import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision";
-import { createLandmarker } from "@/lib/pose.js";
+import { createLandmarker } from "@/lib/pose/pose.js";
 
 it("rejects missing WebGL before creating a MediaPipe graph", async () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);

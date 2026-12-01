@@ -2,8 +2,8 @@ import { useLocation } from "react-router-dom";
 import { getEmergencyContact } from "@/api/index.js";
 import { useAuth } from "@/auth/AuthContext.jsx";
 import { contactChannel } from "@/lib/contactChannel.js";
-import Button from "@/components/Button.jsx";
-import Heading from "@/components/Heading.jsx";
+import Button from "@/components/ui/Button.jsx";
+import Heading from "@/components/ui/Heading.jsx";
 import { useLoad } from "@/hooks/useLoad.js";
 
 /**

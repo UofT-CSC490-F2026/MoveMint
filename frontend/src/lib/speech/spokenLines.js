@@ -1,8 +1,8 @@
 // @ts-check
 // What the session screens say aloud, in one place, so a session can fetch the natural voice for its
-// lines ahead (lib/speech.js preloadSpeech) and the counts and cues play on time.
-import { COUNT_IN_S } from "@/lib/liveSession.js";
-import { cameraSetup } from "@/lib/counters/index.js";
+// lines ahead (lib/speech/speech.js preloadSpeech) and the counts and cues play on time.
+import { COUNT_IN_S } from "@/lib/session/liveSession.js";
+import { cameraSetup } from "@/lib/pose/counters/index.js";
 
 const SIDE_NAMES = { left: "Left side", right: "Right side" };
 

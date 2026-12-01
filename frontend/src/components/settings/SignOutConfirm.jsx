@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import Button from "@/components/Button.jsx";
+import Button from "@/components/ui/Button.jsx";
 
 /**
  * Asks before signing out. Two versions:

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, getEmergencyContact, removeEmergencyContact, saveEmergencyContact } from "@/api/index.js";
 import { useAuth } from "@/auth/AuthContext.jsx";
-import Button from "@/components/Button.jsx";
-import { CheckIcon, MailIcon, PhoneIcon } from "@/components/Icons.jsx";
-import TextField, { FormError } from "@/components/TextField.jsx";
+import Button from "@/components/ui/Button.jsx";
+import { CheckIcon, MailIcon, PhoneIcon } from "@/components/ui/Icons.jsx";
+import TextField, { FormError } from "@/components/ui/TextField.jsx";
 
 /** What Settings and Help say after a save here (passed as location state `saved`). */
 export const CONTACT_SAVED = {

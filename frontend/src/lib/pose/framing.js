@@ -2,7 +2,7 @@
 // "Where to stand" checks for the camera setup step, from MediaPipe image landmarks (0 to 1).
 // Directions are from the patient's point of view: the camera's left is the patient's right.
 
-import { STANDING_MIN_DEG, kneeAngle } from "@/lib/pose.js";
+import { STANDING_MIN_DEG, kneeAngle } from "@/lib/pose/pose.js";
 
 export const VISIBLE = 0.5;
 const EDGE = 0.02;

@@ -1,6 +1,6 @@
-// The live session engine (lib/liveSession.js), fed made-up poses frame by frame at 30 fps.
+// The live session engine (lib/session/liveSession.js), fed made-up poses frame by frame at 30 fps.
 import { describe, expect, it } from "vitest";
-import { CALIBRATION_MS, FINISH_AFTER_TARGET_MS, LOST_AFTER_MS, MIDDLE_MESSAGE, createLiveSession } from "@/lib/liveSession.js";
+import { CALIBRATION_MS, FINISH_AFTER_TARGET_MS, LOST_AFTER_MS, MIDDLE_MESSAGE, createLiveSession } from "@/lib/session/liveSession.js";
 import { pose, nobody } from "./poses.js";
 
 const FRAME = 1000 / 30;

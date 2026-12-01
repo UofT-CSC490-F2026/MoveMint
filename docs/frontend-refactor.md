@@ -30,7 +30,9 @@ before. Items within a phase are independent and can go in parallel PRs.
    to it as their files are split in phase 7.
 4. **API split.** 3.1 with 5.2. Confirm the 1.3 check passes on a build with no mock code. Done 2026-11-30:
    a real-API build has no mock data, mock or dev sign-in, or demo hints, and `check:bundle` fails if any come back.
-5. **File moves, one PR, no logic changes.** 7.3, 7.5. Merge it quickly and tell the team.
+5. **File moves, one PR, no logic changes.** 7.3, 7.5. Merge it quickly and tell the team. Done 2026-11-30.
+   Two follow-ups from 7.3 and 7.5 are logic changes, so they moved to phase 7: the camera handling shared by
+   `Session` and `RecordBaseline`, and the `angle` helper in `abductionCounter.js` that repeats `pose.js`'s.
 6. **Shared UI and copy.** 7.1, 3.5, 5.1, then 6.1, 6.2, 6.3. The safety wording (6.1) must be in
    place before 3.6 rewrites `Session`.
 7. **Big files.** 3.7, 7.2, then 3.6.
@@ -244,7 +246,7 @@ time after the moves.
   | `components/AccountSettings.jsx` | 482 | 4 |
   | `components/session/TapToCount.jsx` | 435 | 5 |
 
-- [ ] **7.3 Move files to the right folder.**
+- [x] **7.3 Move files to the right folder.**
   - `pages/` holds routes only. `pages/clinician/AccessHistory.jsx` and `pages/clinician/Programme.jsx`
     are sections inside `PatientDetail`, and `pages/clinician/ClinicianHelp.jsx` is a section inside
     `Help`. Move them to `components/clinician/`.
@@ -267,7 +269,7 @@ time after the moves.
   components with plain functions. Move `formatDate`, `formatDateTime`, `formatDay`, `ago` and `percent`
   out, and use them in `Today.jsx`, `Progress.jsx` and `MyHistory.jsx`, which each format dates their
   own way. `Flags`, `LoadState` and `SmallButton` stay in `common.jsx`.
-- [ ] **7.5 Group `lib/` by area.** `lib/` has 23 files in one folder covering unrelated things. Suggested
+- [x] **7.5 Group `lib/` by area.** `lib/` has 23 files in one folder covering unrelated things. Suggested
   subfolders:
   - `lib/pose/`: `pose.js`, `framing.js`, `standingCalibration.js`, `fallDetection.js`, `handStop.js`,
     `bodyOutline.js`, and `counters/`
@@ -295,7 +297,9 @@ src/
   pages/               routes only
     clinician/
   components/
-    ui/                Button, TextField, Input, Card, Dialog, PageTitle, ErrorText, BigNumber, Heading, Icons, Logo
+    ui/                Button, TextField, Input, Card, Dialog, PageTitle, ErrorText, BigNumber, Heading, Icons, Logo,
+                       Pictogram, RouteLine
+    layout/            AppShell, StepLayout, ErrorBoundary
     settings/          AccountSettings, DisplaySettings, ReminderSettings, EmergencyContactSection, SignOutConfirm
     session/           (as now)
     clinician/

@@ -1,9 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/pose.js", () => ({ createLandmarker: vi.fn() }));
-import { createLandmarker } from "@/lib/pose.js";
-import { useCamera } from "@/lib/useCamera.js";
+vi.mock("@/lib/pose/pose.js", () => ({ createLandmarker: vi.fn() }));
+import { createLandmarker } from "@/lib/pose/pose.js";
+import { useCamera } from "@/hooks/useCamera.js";
 
 function cameraStream() {
   const track = { stop: vi.fn() };

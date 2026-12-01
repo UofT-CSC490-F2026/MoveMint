@@ -1,6 +1,6 @@
-import Button from "@/components/Button.jsx";
-import Pictogram from "@/components/Pictogram.jsx";
-import { PauseIcon, PlayIcon, StopIcon } from "@/components/Icons.jsx";
+import Button from "@/components/ui/Button.jsx";
+import Pictogram from "@/components/ui/Pictogram.jsx";
+import { PauseIcon, PlayIcon, StopIcon } from "@/components/ui/Icons.jsx";
 import SessionHelpButton from "@/components/session/SessionHelp.jsx";
 
 /**

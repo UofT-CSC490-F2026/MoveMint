@@ -1,5 +1,5 @@
 import CameraView from "@/components/session/CameraView.jsx";
-import { AlertIcon, CameraIcon, CheckIcon, RaiseHandIcon } from "@/components/Icons.jsx";
+import { AlertIcon, CameraIcon, CheckIcon, RaiseHandIcon } from "@/components/ui/Icons.jsx";
 
 /**
  * The camera screens (Find your spot and the camera exercise): the camera fills the window, showing the
@@ -7,7 +7,7 @@ import { AlertIcon, CameraIcon, CheckIcon, RaiseHandIcon } from "@/components/Ic
  * the head is at the top middle and the feet at the bottom middle. Corner cards are solid (never
  * see-through) so they keep their contrast over any room, and they are sized by the window's height, so
  * they read from 2 to 3 metres on any laptop whatever the text-size setting. Setup asks for the hips near the
- * middle (lib/framing.js), and captions are kept short (lib/onScreen.js), so the cards stay clear of the body.
+ * middle (lib/pose/framing.js), and captions are kept short (lib/onScreen.js), so the cards stay clear of the body.
  */
 export function FullScreen({ camera, guide = false, good = false, children }) {
   return (

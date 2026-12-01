@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/auth/AuthContext.jsx";
-import Button from "@/components/Button.jsx";
-import { CheckIcon } from "@/components/Icons.jsx";
-import { FormError } from "@/components/TextField.jsx";
+import Button from "@/components/ui/Button.jsx";
+import { CheckIcon } from "@/components/ui/Icons.jsx";
+import { FormError } from "@/components/ui/TextField.jsx";
 
 /**
  * Settings > Delete my account. Says exactly what goes and what stays, suggests downloading first, and

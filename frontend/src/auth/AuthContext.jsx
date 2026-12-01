@@ -5,7 +5,7 @@ import { ApiError, acceptClinicianInvite, deleteMyAccount, getMe, getMyClinic, g
 import { provider } from "@/auth/providers.js";
 import { adoptAccountDisplay } from "@/lib/display.js";
 import { hasTokens } from "@/auth/tokens.js";
-import { clearSpeechCache } from "@/lib/speech.js";
+import { clearSpeechCache } from "@/lib/speech/speech.js";
 import { clearPersonalData } from "@/lib/storage.js";
 
 /**

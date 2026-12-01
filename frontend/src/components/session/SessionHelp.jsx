@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useOptionalAuth } from "@/auth/AuthContext.jsx";
-import Button from "@/components/Button.jsx";
-import EmergencyContactSection from "@/components/EmergencyContactSection.jsx";
-import { AlertIcon, HelpIcon } from "@/components/Icons.jsx";
-import { stopSpeaking } from "@/lib/speech.js";
+import Button from "@/components/ui/Button.jsx";
+import EmergencyContactSection from "@/components/settings/EmergencyContactSection.jsx";
+import { AlertIcon, HelpIcon } from "@/components/ui/Icons.jsx";
+import { stopSpeaking } from "@/lib/speech/speech.js";
 import ReadAloudButton from "@/components/session/ReadAloudButton.jsx";
 import SoundToggle from "@/components/session/SoundToggle.jsx";
 

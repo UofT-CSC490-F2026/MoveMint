@@ -1,8 +1,8 @@
 import { getProgress } from "@/api/index.js";
 import { getExercise } from "@/data/exercises.js";
-import Button from "@/components/Button.jsx";
-import Pictogram from "@/components/Pictogram.jsx";
-import { CalendarIcon, CheckIcon, ProgressIcon, TodayIcon, TrendUpIcon } from "@/components/Icons.jsx";
+import Button from "@/components/ui/Button.jsx";
+import Pictogram from "@/components/ui/Pictogram.jsx";
+import { CalendarIcon, CheckIcon, ProgressIcon, TodayIcon, TrendUpIcon } from "@/components/ui/Icons.jsx";
 import { useLoad } from "@/hooks/useLoad.js";
 import { LONG_DAY, formatDay } from "@/lib/format.js";
 

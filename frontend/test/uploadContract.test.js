@@ -5,7 +5,7 @@
 // If this fails, the upload's shape changed. Make sure that's on purpose and the pipeline accepts it, then
 // update the files with: npx vitest run -u test/uploadContract.test.js
 import { describe, expect, it } from "vitest";
-import { CALIBRATION_MS, createLiveSession } from "@/lib/liveSession.js";
+import { CALIBRATION_MS, createLiveSession } from "@/lib/session/liveSession.js";
 import { pose } from "./poses.js";
 
 const FRAME = 1000 / 30;

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { beginLine, getReadyLine, sessionLines, BEGIN, getReadyText } from "@/lib/spokenLines.js";
+import { beginLine, getReadyLine, sessionLines, BEGIN, getReadyText } from "@/lib/speech/spokenLines.js";
 import { getExercise } from "@/data/exercises.js";
 
 it.each(["arm_abduction", "shoulder_abduction", "side_leg_raise"])("preloads both sides of %s before the camera session", (id) => {

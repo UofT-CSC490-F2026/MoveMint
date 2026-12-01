@@ -20,7 +20,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createFallDetector, FALL_LIMITS } from "../src/lib/fallDetection.js";
+import { createFallDetector, FALL_LIMITS } from "../src/lib/pose/fallDetection.js";
 
 const point = ([x, y, z, visibility, presence]) => ({ x, y, z, visibility, presence });
 

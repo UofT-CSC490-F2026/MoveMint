@@ -62,7 +62,7 @@ If `add-fall-detection` is merged first, update its consent line in `queue_unwel
 |---|---|
 | `frontend/src/api/index.js` | Rename `textWhenUnwell` → `notifyWhenUnwell` in mocks, JSDoc and `saveEmergencyContact`; add `email`. Mock unwell answer (line ~178): contact alert `channel: "email"` when the contact has an email. Mock `/api/me` returns `smsEnabled: false`. |
 | `frontend/src/pages/EmergencyContact.jsx` | Add an email field (type `email`, autocomplete `email`); rename the toggle and reword it from "text" to "email"; show the server's `contact_email_needed` message. |
-| `frontend/src/components/EmergencyContactSection.jsx` | Show the email; reword line ~57. |
+| `frontend/src/components/settings/EmergencyContactSection.jsx` | Show the email; reword line ~57. |
 | `frontend/src/components/session/Unwell.jsx` | `texted` → `notified`; wording follows the alert's `channel`. |
 | `frontend/src/pages/clinician/PatientDetail.jsx` | Show the contact email (line ~302). `ALERT_TO` (line ~848): label by channel ("Email to their emergency contact" / "Text to …"). |
 | Reminder settings (grep `channel` in `frontend/src/pages`) | Hide the SMS option when `smsEnabled` is false. |

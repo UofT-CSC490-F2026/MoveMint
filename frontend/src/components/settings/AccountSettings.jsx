@@ -3,9 +3,9 @@ import { ApiError, getAlertEmail, getMyBirthYear, setAlertEmail, setMyBirthYear,
 import { signedInEmail } from "@/auth/tokens.js";
 import { useAuth } from "@/auth/AuthContext.jsx";
 import { AuthFailure } from "@/auth/providers.js";
-import Button from "@/components/Button.jsx";
-import Heading from "@/components/Heading.jsx";
-import TextField, { FormError, Notice } from "@/components/TextField.jsx";
+import Button from "@/components/ui/Button.jsx";
+import Heading from "@/components/ui/Heading.jsx";
+import TextField, { FormError, Notice } from "@/components/ui/TextField.jsx";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SIX_DIGITS = /^\d{6}$/;

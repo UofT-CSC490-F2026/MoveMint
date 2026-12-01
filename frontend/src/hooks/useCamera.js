@@ -3,7 +3,7 @@
 // camera stays on from camera setup through the count-in and the exercise, and each step's
 // <CameraView> just attaches to it. Steps listen to pose results with subscribe().
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createLandmarker } from "@/lib/pose.js";
+import { createLandmarker } from "@/lib/pose/pose.js";
 
 /** Plain categories for the problem screens. */
 function classify(error) {

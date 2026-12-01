@@ -16,7 +16,7 @@ vi.mock("@/data/exercises.js", async (importOriginal) => {
 });
 
 const camera = { start: vi.fn(), stop: vi.fn(), status: "idle" };
-vi.mock("@/lib/useCamera.js", () => ({ useCamera: () => camera }));
+vi.mock("@/hooks/useCamera.js", () => ({ useCamera: () => camera }));
 vi.mock("@/components/session/CameraSetup.jsx", () => ({
   default: ({ onReady, onManual, leaveLabel }) => (
     <div>

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "@/components/Button.jsx";
-import { AlertIcon, CheckIcon, PhoneIcon, RaiseHandIcon, SpeakerIcon } from "@/components/Icons.jsx";
-import { speak, stopSpeaking } from "@/lib/speech.js";
-import { listenForAnswer } from "@/lib/voiceAnswer.js";
+import Button from "@/components/ui/Button.jsx";
+import { AlertIcon, CheckIcon, PhoneIcon, RaiseHandIcon, SpeakerIcon } from "@/components/ui/Icons.jsx";
+import { speak, stopSpeaking } from "@/lib/speech/speech.js";
+import { listenForAnswer } from "@/lib/speech/voiceAnswer.js";
 import { fallDebugEnabled } from "@/components/session/FallDebug.jsx";
 
 // Long enough for someone across the room or on the floor to answer; the question is repeated.

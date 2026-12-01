@@ -5,7 +5,7 @@ import { expireReferralCode, listPatients, listReferralCodes, resendInvite } fro
 import BulkReminder from "@/components/clinician/BulkReminder.jsx";
 import { Flags, LoadState, SmallButton, When } from "@/components/clinician/common.jsx";
 import { formatDate, formatDateTime, percent } from "@/lib/format.js";
-import { AlertIcon } from "@/components/Icons.jsx";
+import { AlertIcon } from "@/components/ui/Icons.jsx";
 import { InviteForm, codeStatus, sentMessage } from "@/components/clinician/Invites.jsx";
 import { useLoad } from "@/hooks/useLoad.js";
 

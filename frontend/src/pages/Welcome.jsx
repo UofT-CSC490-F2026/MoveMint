@@ -1,7 +1,7 @@
 import { useAuth } from "@/auth/AuthContext.jsx";
-import Button from "@/components/Button.jsx";
-import { ArrowIcon, CameraIcon, ProgressIcon, TicketIcon } from "@/components/Icons.jsx";
-import { Notice } from "@/components/TextField.jsx";
+import Button from "@/components/ui/Button.jsx";
+import { ArrowIcon, CameraIcon, ProgressIcon, TicketIcon } from "@/components/ui/Icons.jsx";
+import { Notice } from "@/components/ui/TextField.jsx";
 import { MOCK_HINT } from "@/mocks/accounts.js";
 // Build-time constants: a production build leaves out the demo and developer hints.
 import { DEV_TOKEN, USE_MOCKS } from "@/config.js";

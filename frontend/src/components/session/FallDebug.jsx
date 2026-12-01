@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FALL_LIMITS, FALL_POINTS } from "@/lib/fallDetection.js";
+import { FALL_LIMITS, FALL_POINTS } from "@/lib/pose/fallDetection.js";
 import { DEBUG_SWITCHES } from "@/config.js";
 
 // Developer-only view of the fall detector, turned on with ?debugFall=1 in the URL (npm run dev only;

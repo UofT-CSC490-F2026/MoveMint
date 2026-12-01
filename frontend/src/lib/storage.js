@@ -25,7 +25,7 @@ export const KEYS = {
   // Text size, colours and on-screen words (lib/display.js). Kept: the account's choice is applied at
   // every sign-in anyway, and a larger text size helps whoever signs in next.
   display: { name: "movemint.display", area: "local", personal: false },
-  // Coaching sound on or off (lib/speech.js).
+  // Coaching sound on or off (lib/speech/speech.js).
   sound: { name: "movemint.sound", area: "local", personal: true },
   // The "you can change this screen in Settings" tip, shown once (CameraSetup.jsx).
   screenSettingsTip: { name: "movemint.tip.screenSettings", area: "local", personal: true },

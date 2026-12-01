@@ -744,7 +744,7 @@ export async function setPatientBirthYear(patientId, birthYear) {
   return yearView(birthYear);
 }
 
-// No natural voice in mock mode: lib/speech.js uses the browser's own.
+// No natural voice in mock mode: lib/speech/speech.js uses the browser's own.
 export async function getSpeechAudio() {
   throw new ApiError(503, "speech_off", "No coaching voice in mock mode.");
 }

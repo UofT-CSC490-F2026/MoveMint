@@ -1,11 +1,11 @@
-// Where to stand and how the laptop is angled (lib/framing.js), the outline, and the raised-hand stop.
+// Where to stand and how the laptop is angled (lib/pose/framing.js), the outline, and the raised-hand stop.
 import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import CameraSetup from "@/components/session/CameraSetup.jsx";
-import { bodyOutline, outlineCentre } from "@/lib/bodyOutline.js";
-import { cameraTilt, checkFraming } from "@/lib/framing.js";
-import { HAND_HOLD_MS, createHandStop, handRaised, bothHandsRaised } from "@/lib/handStop.js";
+import { bodyOutline, outlineCentre } from "@/lib/pose/bodyOutline.js";
+import { cameraTilt, checkFraming } from "@/lib/pose/framing.js";
+import { HAND_HOLD_MS, createHandStop, handRaised, bothHandsRaised } from "@/lib/pose/handStop.js";
 import { nobody, pose } from "./poses.js";
 
 /** The test pose moved and scaled in the picture: nose and ankle heights are chosen, hips at image x. */

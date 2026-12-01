@@ -3,13 +3,13 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, getEmergencyContact, getToday, prepareCoaching, reportFall, reportUnwell, saveExerciseResult, uploadSession } from "@/api/index.js";
 import { useAuth } from "@/auth/AuthContext.jsx";
 import { contactChannel } from "@/lib/contactChannel.js";
-import { queueUpload, shouldRetry } from "@/lib/pendingUploads.js";
+import { queueUpload, shouldRetry } from "@/lib/session/pendingUploads.js";
 import { getExercise } from "@/data/exercises.js";
-import { canTrackLive } from "@/lib/liveSession.js";
+import { canTrackLive } from "@/lib/session/liveSession.js";
 import { combineParts, restBefore, sessionParts } from "@/lib/prescription.js";
-import { LockIcon } from "@/components/Icons.jsx";
-import { useCamera } from "@/lib/useCamera.js";
-import Button from "@/components/Button.jsx";
+import { LockIcon } from "@/components/ui/Icons.jsx";
+import { useCamera } from "@/hooks/useCamera.js";
+import Button from "@/components/ui/Button.jsx";
 import CameraSetup from "@/components/session/CameraSetup.jsx";
 import LiveSession from "@/components/session/LiveSession.jsx";
 import RestBetweenSets from "@/components/session/RestBetweenSets.jsx";
@@ -17,16 +17,16 @@ import SafetyCheck from "@/components/session/SafetyCheck.jsx";
 import Summary, { didAny } from "@/components/session/Summary.jsx";
 import TapToCount from "@/components/session/TapToCount.jsx";
 import Unwell from "@/components/session/Unwell.jsx";
-import { preloadSpeech, speak, stopSpeaking } from "@/lib/speech.js";
-import { primeMicrophone } from "@/lib/voiceAnswer.js";
-import { sessionLines } from "@/lib/spokenLines.js";
+import { preloadSpeech, speak, stopSpeaking } from "@/lib/speech/speech.js";
+import { primeMicrophone } from "@/lib/speech/voiceAnswer.js";
+import { sessionLines } from "@/lib/speech/spokenLines.js";
 
 // A session is a fixed sequence of steps. Each step is its own component; this page decides
 // which one is showing, owns the camera (so it stays on from setup to the end), and saves the result.
 // Camera sessions: camera setup, then LiveSession (count-in, calibration, live count). When it ends, the
 // joint positions upload in the background while the patient answers "How did that feel?"; the result is
 // then saved with the session summary (each rep and message) and linked to the upload. If the upload
-// fails, the result is saved anyway and the upload is tried again later (lib/pendingUploads.js).
+// fails, the result is saved anyway and the upload is tried again later (lib/session/pendingUploads.js).
 //
 // The exercise goes through its parts in order: each set, and within a set each side (lib/prescription.js
 // sessionParts), with a rest between sets that ends when they say they're ready. On camera, each set is
@@ -139,7 +139,7 @@ export default function Session() {
   const parts = useMemo(() => (exercise ? sessionParts(exercise, stop?.item) : []), [exercise, stop]);
 
   // Fetch the natural voice for what this session will say while they read the safety check, so
-  // counts and cues play on time (lib/speech.js). The "I feel unwell" message comes first.
+  // counts and cues play on time (lib/speech/speech.js). The "I feel unwell" message comes first.
   useEffect(() => {
     if (!exercise) return;
     const target = stop?.item?.target ?? exercise.defaultTarget;

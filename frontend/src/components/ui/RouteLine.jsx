@@ -1,6 +1,6 @@
-import Pictogram from "@/components/Pictogram.jsx";
-import Button from "@/components/Button.jsx";
-import { ArrowIcon, CheckIcon, LockIcon } from "@/components/Icons.jsx";
+import Pictogram from "@/components/ui/Pictogram.jsx";
+import Button from "@/components/ui/Button.jsx";
+import { ArrowIcon, CheckIcon, LockIcon } from "@/components/ui/Icons.jsx";
 import { getExercise } from "@/data/exercises.js";
 import { describeAmount } from "@/lib/prescription.js";
 

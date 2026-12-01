@@ -1,4 +1,4 @@
-// lib/speech.js: the natural voice from /api/speech, and the browser's voice whenever it can't be used.
+// lib/speech/speech.js: the natural voice from /api/speech, and the browser's voice whenever it can't be used.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const spoken = []; // what the browser voice said
@@ -34,7 +34,7 @@ afterEach(() => {
 async function load({ mocks = false, fetch } = {}) {
   vi.stubEnv("VITE_USE_MOCKS", mocks ? "true" : "false");
   if (fetch) vi.stubGlobal("fetch", fetch);
-  return import("@/lib/speech.js");
+  return import("@/lib/speech/speech.js");
 }
 
 const clipResponse = (text) => ({ ok: true, status: 200, blob: async () => ({ text }) });

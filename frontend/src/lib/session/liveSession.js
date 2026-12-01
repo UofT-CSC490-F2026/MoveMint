@@ -5,12 +5,12 @@
 // The first CALIBRATION_MS of the recording is the standing calibration the pipeline expects, so
 // recording starts (or restarts) with calibration: if the person moves, sits or leaves the frame,
 // the calibration and the recording begin again.
-import { checkFraming, spotOf, stoodStill } from "@/lib/framing.js";
-import { HAND_NOTICE_MS, createHandStop, bothHandsRaised } from "@/lib/handStop.js";
+import { checkFraming, spotOf, stoodStill } from "@/lib/pose/framing.js";
+import { HAND_NOTICE_MS, createHandStop, bothHandsRaised } from "@/lib/pose/handStop.js";
 import { getExercise } from "@/data/exercises.js";
-import { COUNTERS } from "@/lib/counters/index.js";
-import { buildPayload, landmarkRows } from "@/lib/pose.js";
-import { checkStandingCalibration } from "@/lib/standingCalibration.js";
+import { COUNTERS } from "@/lib/pose/counters/index.js";
+import { buildPayload, landmarkRows } from "@/lib/pose/pose.js";
+import { checkStandingCalibration } from "@/lib/pose/standingCalibration.js";
 
 export const COUNT_IN_S = 5;
 export const CALIBRATION_MS = 3000;
@@ -29,7 +29,7 @@ const OFF_MIDDLE_MS = 2000; // standing outside the band this long (seated time 
 const MIDDLE_REMIND_MS = 8000; // at most one reminder this often
 export const MIDDLE_MESSAGE = "Step back to the middle of the screen";
 
-/** The camera counter for an exercise (exercises/<id>.json "camera.counter", in lib/counters/), or null. */
+/** The camera counter for an exercise (exercises/<id>.json "camera.counter", in lib/pose/counters/), or null. */
 export const counterFor = (exerciseId) => COUNTERS[getExercise(exerciseId)?.camera?.counter] ?? null;
 export const canTrackLive = (exerciseId, position = null) => {
   const camera = getExercise(exerciseId)?.camera;

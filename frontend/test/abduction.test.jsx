@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createLiveSession, canTrackLive } from "@/lib/liveSession.js";
+import { createLiveSession, canTrackLive } from "@/lib/session/liveSession.js";
 import { getExercise } from "@/data/exercises.js";
 import { pose } from "./poses.js";
-import legCounter from "@/lib/counters/side_leg_raise.js";
-import armCounter from "@/lib/counters/shoulder_abduction.js";
+import legCounter from "@/lib/pose/counters/side_leg_raise.js";
+import armCounter from "@/lib/pose/counters/shoulder_abduction.js";
 
 function raised(exercise, elevation = 0, side = "right") {
   const result = pose({ knee: 180 });

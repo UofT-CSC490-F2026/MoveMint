@@ -13,7 +13,7 @@ const angle = (a, b) => {
   return size > 1e-8 ? Math.acos(Math.max(-1, Math.min(1, a.reduce((s, v, i) => s + v * b[i], 0) / size))) * 180 / Math.PI : NaN;
 };
 
-// How each exercise is set up and described (lib/counters/index.js cameraSetup).
+// How each exercise is set up and described (lib/pose/counters/index.js cameraSetup).
 const SETUP = {
   shoulder_abduction: {
     getReady: "Stand tall, arms by your sides",

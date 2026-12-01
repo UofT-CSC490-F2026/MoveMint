@@ -525,7 +525,7 @@ chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
 
 `POST /api/speech` (anyone signed in) takes `{text}` (1–1500 characters) and returns `audio/mpeg`: the
 line spoken by an Amazon Polly neural voice, a little slower than normal (SSML `prosody rate="90%"`).
-The frontend (`frontend/src/lib/speech.js`) plays it, and uses the browser's own voice instead when this
+The frontend (`frontend/src/lib/speech/speech.js`) plays it, and uses the browser's own voice instead when this
 is off, slow (over 1.2 s), failing or blocked from playing, so coaching never goes silent. Counts and
 the "I feel unwell" message never wait for the network.
 

@@ -1,8 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { ASSESSMENT_TIMEOUT_MS, COACHING_TIMEOUT_MS, createLiveCoaching } from "@/lib/liveCoaching.js";
-import { readFeedbackStream } from "@/lib/feedbackStream.js";
+import { ASSESSMENT_TIMEOUT_MS, COACHING_TIMEOUT_MS, createLiveCoaching } from "@/lib/session/liveCoaching.js";
+import { readFeedbackStream } from "@/lib/session/feedbackStream.js";
 import { pose } from "./poses.js";
 import { getExercise } from "@/data/exercises.js";
 

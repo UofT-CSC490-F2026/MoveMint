@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => {
     build: {
       rolldownOptions: { treeshake: { moduleSideEffects: (id) => !/[\\/]src[\\/]mocks[\\/]/.test(id) } },
     },
-    // import "@/lib/pose.js" means src/lib/pose.js, from any folder (also in vitest.config.js and jsconfig.json).
+    // import "@/lib/pose/pose.js" means src/lib/pose/pose.js, from any folder (also in vitest.config.js and jsconfig.json).
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     server: {
       port: 5174,

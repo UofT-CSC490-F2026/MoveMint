@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createReferralCode, expireReferralCode, listReferralCodes, resendInvite } from "@/api/index.js";
 import { LoadState, SmallButton } from "@/components/clinician/common.jsx";
 import { formatDate } from "@/lib/format.js";
-import { AlertIcon, CheckIcon } from "@/components/Icons.jsx";
+import { AlertIcon, CheckIcon } from "@/components/ui/Icons.jsx";
 import { InviteForm, codeStatus, sentMessage, spaced } from "@/components/clinician/Invites.jsx";
 import { useLoad } from "@/hooks/useLoad.js";
 

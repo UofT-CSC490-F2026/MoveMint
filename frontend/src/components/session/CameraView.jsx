@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { PoseLandmarker } from "@mediapipe/tasks-vision";
-import { CameraIcon } from "@/components/Icons.jsx";
-import { bodyOutline, outlineCentre } from "@/lib/bodyOutline.js";
+import { CameraIcon } from "@/components/ui/Icons.jsx";
+import { bodyOutline, outlineCentre } from "@/lib/pose/bodyOutline.js";
 
 // Body joints only: shoulders, elbows, wrists, hips, knees, ankles (no face, hand or foot detail).
 const BODY_POINTS = new Set([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]);

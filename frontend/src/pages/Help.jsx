@@ -1,13 +1,13 @@
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext.jsx";
-import Button from "@/components/Button.jsx";
-import DisplaySettings from "@/components/DisplaySettings.jsx";
-import EmergencyContactSection from "@/components/EmergencyContactSection.jsx";
-import { AlertIcon, MailIcon, PeopleIcon, SettingsIcon, TicketIcon } from "@/components/Icons.jsx";
-import { Notice } from "@/components/TextField.jsx";
+import Button from "@/components/ui/Button.jsx";
+import DisplaySettings from "@/components/settings/DisplaySettings.jsx";
+import EmergencyContactSection from "@/components/settings/EmergencyContactSection.jsx";
+import { AlertIcon, MailIcon, PeopleIcon, SettingsIcon, TicketIcon } from "@/components/ui/Icons.jsx";
+import { Notice } from "@/components/ui/TextField.jsx";
 import { backLabel, backTo } from "@/lib/helpBack.js";
 import { CONTACT_SAVED } from "@/pages/EmergencyContact.jsx";
-import ClinicianHelp from "@/pages/clinician/ClinicianHelp.jsx";
+import ClinicianHelp from "@/components/clinician/ClinicianHelp.jsx";
 
 
 /**

@@ -302,7 +302,7 @@ don't, and Joan has done everything today.
 ### Possible fall check-in (prototype)
 
 Home camera exercise subscribes to the existing MediaPipe stream using
-`lib/fallDetection.js`; no extra model, camera capture, or video upload is added.
+`lib/pose/fallDetection.js`; no extra model, camera capture, or video upload is added.
 It looks for rapid downward image-space hip travel (scaled by recent upright torso
 length), a strongly tilted torso, and a lowered posture sustained for one second.
 It runs only during active exercise, after calibration. It is disabled during
@@ -310,14 +310,14 @@ pauses, count-in, setup, rest, manual counting, and clinician baseline capture.
 Missing/multiple/low-confidence poses or frame gaps over 500 ms clear the candidate;
 tracking loss alone never confirms a fall. Being seen going down (hips below standing,
 tipped over or foreshortened) and then not seen for 10 s does open the check-in, which
-can be answered by voice from out of view (`lost_after_going_down` in `lib/fallDetection.js`). World landmarks are hip-centred and
+can be answered by voice from out of view (`lost_after_going_down` in `lib/pose/fallDetection.js`). World landmarks are hip-centred and
 are not used as a global hip-height trajectory.
 
 A detection stops counting and coaching and shows and speaks an “Are you okay?”
 check-in. “I'm okay” ends the set early with the existing summary/upload flow.
 The question is short and repeated every 30 seconds, held off for 8 seconds after the patient is heard
 talking. The patient can press a button or say “I'm okay” or
-“help” (`lib/voiceAnswer.js`, the browser's speech recognition, listening only during the check-in
+“help” (`lib/speech/voiceAnswer.js`, the browser's speech recognition, listening only during the check-in
 and paused while the app is talking; “not okay”, “hurt”, “no” and the like count as help). With
 `?debugFall=1`, everything recognised is logged to the console as `[voice]` lines. The
 microphone is requested when the patient presses “I'm ready” on the safety screen. Without speech
@@ -357,11 +357,11 @@ Do not ask participants to perform falls. MoveMint does not call emergency servi
 
 Sit to stand can be done with the camera (the other exercises are counted by tapping until they
 have a live counter). After the safety check and camera setup, `components/session/LiveSession.jsx`
-runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame by frame).
+runs the exercise; the logic is in `lib/session/liveSession.js` (no React, tested frame by frame).
 
 - **Finding the spot:** a body outline follows the person left and right, dashed until they are in
   place, then solid. Anywhere across the picture is fine while the whole body is in view. One
-  instruction at a time (`lib/framing.js`): step back, come closer, step left/right, or change the
+  instruction at a time (`lib/pose/framing.js`): step back, come closer, step left/right, or change the
   laptop angle (screen forward/back when the body would fit but is cut off, or when the camera looks
   more than 20° up or down; a level table when it leans sideways).
 - **Count-in:** 5 to 1, shown large and spoken. Pause holds it; Carry on starts again from 5.
@@ -393,7 +393,7 @@ runs the exercise; the logic is in `lib/liveSession.js` (no React, tested frame 
   - `sessionId`: once the upload has gone through
 
   Save waits up to 15 s for the upload. If it fails or is slow, the result is saved anyway and the
-  upload is tried again when Today opens (`lib/pendingUploads.js`). That's in memory only, so a
+  upload is tried again when Today opens (`lib/session/pendingUploads.js`). That's in memory only, so a
   recording still waiting when the tab closes is lost; the count and summary never are. The patient
   sees their live count, not the server's measures: those are for the care team.
 
@@ -542,23 +542,33 @@ field, nothing relies on colour alone.
 
 ```
 src/
-  api/          the only place screens get data from (mock or real)
-  auth/         who is signed in (AuthContext), sign-in providers, tokens, idle timeout
-  mocks/        fictional demo data
-  data/         reads the exercise registry (../exercises/*.json); screens get exercises from here
-  lib/counters/ camera counters, one per exercise the camera counts
-  lib/pose.js   MediaPipe capture + payload_version "1" contract, copied from data_pipeline/demo/frontend
-  components/   AppShell (header + nav), RouteLine, Pictogram, Icons, Button, AccountSettings
-  pages/        Today, Session, Welcome / SignIn / Join, Progress, Help, Settings, EmergencyContact
-  pages/clinician/  PatientList, PatientDetail, PlanEditor, ReferralCodes
-  assets/fonts/ Atkinson Hyperlegible Next (OFL), self-hosted
+  config.js          build settings (VITE_*), read in one place
+  api/               the only place screens get data from: index.js picks http.js (real) or the mock
+  mocks/             mock mode: api.js (the same calls as api/http.js) and its fictional demo data
+  auth/              who is signed in (AuthContext), sign-in providers, tokens, idle timeout
+  data/              reads the exercise registry (../exercises/*.json); screens get exercises from here
+  hooks/             useLoad, useAction, useCamera
+  lib/               logic with no React: format, storage (everything kept on the device), invite, ...
+    pose/            MediaPipe capture (pose.js, the payload_version "1" contract), framing, calibration,
+                     fall detection, and counters/ (one per exercise the camera counts)
+    session/         the live session engine, coaching, uploads
+    speech/          spoken coaching, spoken lines, voice answers
+  components/
+    ui/              building blocks: Button, TextField, Heading, Icons, Logo, Pictogram, RouteLine
+    layout/          AppShell (header + nav), StepLayout, ErrorBoundary
+    settings/        the sections of Settings
+    session/         the exercise session's screens
+    clinician/       clinician sections; patient-detail/ holds PatientDetail's
+  pages/             routes only: Today, Session, Welcome / SignIn / Join, Progress, Help, Settings, ...
+    clinician/       PatientList, PatientDetail, PlanEditor, ReferralCodes, RecordBaseline, Team
+  assets/fonts/      Atkinson Hyperlegible Next (OFL), self-hosted
 ```
 
 ## Adding an exercise
 
 See `../exercises/README.md`. In short: a JSON file in `exercises/` (shared with the backend), a
-pictogram in `src/components/Pictogram.jsx` (a plain figure until then) and, if the camera counts it,
-a counter in `src/lib/counters/` plus the pipeline's side. Plans, Today and tap-to-count pick it up.
+pictogram in `src/components/ui/Pictogram.jsx` (a plain figure until then) and, if the camera counts it,
+a counter in `src/lib/pose/counters/` plus the pipeline's side. Plans, Today and tap-to-count pick it up.
 
 ## Design rules (short version)
 

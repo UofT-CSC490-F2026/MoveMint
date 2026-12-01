@@ -3,8 +3,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import ErrorBoundary from "@/components/ErrorBoundary.jsx";
-import Button from "@/components/Button.jsx";
+import ErrorBoundary from "@/components/layout/ErrorBoundary.jsx";
+import Button from "@/components/ui/Button.jsx";
 
 function Broken() {
   throw new Error("pose model failed");

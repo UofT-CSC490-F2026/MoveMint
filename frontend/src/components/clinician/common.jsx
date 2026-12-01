@@ -1,6 +1,6 @@
 // Shared pieces for the clinician screens: compact (16px) and dense, but still WCAG AA, and never
 // colour alone: every flag is an icon plus words.
-import { AlertIcon } from "@/components/Icons.jsx";
+import { AlertIcon } from "@/components/ui/Icons.jsx";
 import { ago, formatDate, formatDateTime } from "@/lib/format.js";
 
 export const REASONS = {

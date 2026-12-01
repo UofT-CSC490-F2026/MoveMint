@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { cameraInstruction } from "@/data/exercises.js";
-import { cameraSetup } from "@/lib/counters/index.js";
-import Button from "@/components/Button.jsx";
-import { useFullScreenLayout } from "@/components/AppShell.jsx";
+import { cameraSetup } from "@/lib/pose/counters/index.js";
+import Button from "@/components/ui/Button.jsx";
+import { useFullScreenLayout } from "@/components/layout/AppShell.jsx";
 import ReadAloudButton from "@/components/session/ReadAloudButton.jsx";
 import { CameraOn, Caption, Corner, FullScreen } from "@/components/session/FullScreen.jsx";
-import { ArrowIcon, CameraIcon, LockIcon } from "@/components/Icons.jsx";
+import { ArrowIcon, CameraIcon, LockIcon } from "@/components/ui/Icons.jsx";
 import SessionHelpButton from "@/components/session/SessionHelp.jsx";
-import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodStill } from "@/lib/framing.js";
-import { speak, stopSpeaking } from "@/lib/speech.js";
+import { DARK_LEVEL, TOO_DARK, checkFraming, measureBrightness, spotOf, stoodStill } from "@/lib/pose/framing.js";
+import { speak, stopSpeaking } from "@/lib/speech/speech.js";
 import { onScreen } from "@/lib/onScreen.js";
 import { KEYS, getItem, setItem } from "@/lib/storage.js";
 
@@ -340,7 +340,7 @@ function FindYourSpot({ exercise, stepLabel, camera, onReady, onManual, onBack, 
   );
 }
 
-// Which framing problems mean "too close" or "too far" (lib/framing.js codes).
+// Which framing problems mean "too close" or "too far" (lib/pose/framing.js codes).
 const DISTANCE = { close: "close", head: "close", feet: "close", far: "far", ok: "ok" };
 const DISTANCE_STEPS = [
   { id: "close", label: "Too close" },
