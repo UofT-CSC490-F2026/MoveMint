@@ -26,10 +26,11 @@ output "log_group" {
 output "cognito" {
   description = "Values the frontend build needs (VITE_COGNITO_REGION, VITE_COGNITO_CLIENT_ID, VITE_OPEN_SIGN_UP)."
   value = {
-    region       = data.aws_region.current.region
-    user_pool_id = aws_cognito_user_pool.app.id
-    client_id    = aws_cognito_user_pool_client.web.id
-    open_sign_up = var.open_sign_up
+    region              = data.aws_region.current.region
+    user_pool_id        = aws_cognito_user_pool.app.id
+    client_id           = aws_cognito_user_pool_client.web.id
+    open_sign_up        = var.open_sign_up
+    offer_free_accounts = var.open_sign_up || var.offer_free_accounts
   }
 }
 
