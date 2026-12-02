@@ -1,7 +1,0 @@
-{
-  "clinicId": "05c696fe-efde-4c2a-9606-726233949e6f",
-  "users": [
-    {"email": "alessia.ruberto04@gmail.com", "firstName": "Alessia", "role": "clinician"},
-    {"email": "alessia.ruberto04+patient@gmail.com", "firstName": "Alessia Demo Patient", "role": "patient", "clinician": "alessia.ruberto04@gmail.com", "resultsDays": 14}
-  ]
-}
