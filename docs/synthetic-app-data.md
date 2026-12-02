@@ -36,7 +36,7 @@ mid-way through each rise and sit) at `fps` frames a second. Knee bend follows a
 frames), `multi_pose_every` (two people detected) and `camera_view`. Face, hand and foot
 landmarks copy a nearby joint; visibility and presence are fixed at 0.95 / 0.99.
 
-## What it can't show
+## Scope
 
 Synthetic sessions are clean, regular movement: they test the contract, segmentation and
 features, not model accuracy on real older adults. Model results come only from the labelled

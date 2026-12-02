@@ -55,8 +55,14 @@ variable "app_offer_free_accounts" {
   default     = false
 }
 
+variable "app_final_snapshot_name" {
+  description = "Teardown: a new name for the database's final snapshot, e.g. movemint-prod-app-final-2026-12-31."
+  type        = string
+  default     = null
+}
+
 variable "app_restore_db_snapshot" {
-  description = "Restore only: RDS snapshot to recreate the app database from (movemint-prod-app-final after a teardown)."
+  description = "Restore only: RDS snapshot to recreate the app database from (the teardown's final snapshot)."
   type        = string
   default     = null
 }

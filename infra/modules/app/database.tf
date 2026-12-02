@@ -40,9 +40,9 @@ resource "aws_db_instance" "app" {
   copy_tags_to_snapshot       = true
   deletion_protection         = !var.teardown
   # Destroying the instance always leaves this snapshot: the restore source (DEPLOYMENT.md, app restore).
-  # The name is fixed, so delete or rename the old one before the next teardown.
+  # Each teardown names its own snapshot (final_snapshot_name), so earlier ones are kept.
   skip_final_snapshot       = false
-  final_snapshot_identifier = "${local.name}-app-final"
+  final_snapshot_identifier = coalesce(var.final_snapshot_name, "${local.name}-app-final")
   delete_automated_backups  = var.teardown
   snapshot_identifier       = var.restore_db_snapshot
   apply_immediately         = true

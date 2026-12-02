@@ -217,7 +217,11 @@ def relink_users(db, spec):
     for old in users:
         record(db, None, "user.relinked", userId=str(users[old].id))
     db.commit()
-    return {"relinked": len(users), "notFound": sorted(olds - users.keys())}
+    # Users still on an old-pool login (made-up demo/dev subs never had one).
+    left = db.scalars(select(User.cognito_sub).where(User.cognito_sub.is_not(None), User.cognito_sub.not_in(news),
+                                                     User.cognito_sub.not_like("demo-%"),
+                                                     User.cognito_sub.not_like("dev-%"))).all()
+    return {"relinked": len(users), "notFound": sorted(olds - users.keys()), "notInExport": sorted(left)}
 
 
 def remove_user(db, sub, processor=None):

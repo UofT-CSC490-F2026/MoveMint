@@ -100,6 +100,10 @@ run "database_is_private_encrypted_and_protected" {
     error_message = "Deletion protection stays on until teardown."
   }
   assert {
+    condition     = aws_db_instance.app.final_snapshot_identifier == "movemint-prod-app-final"
+    error_message = "Without a teardown name the final snapshot is <name>-app-final."
+  }
+  assert {
     condition     = one([for p in aws_db_parameter_group.app.parameter : p.value if p.name == "rds.force_ssl"]) == "1"
     error_message = "Connections to the database must use TLS."
   }
@@ -211,7 +215,8 @@ run "open_sign_up_offers_free_accounts_by_itself" {
 run "teardown_turns_off_every_guard" {
   command = apply
   variables {
-    teardown = true
+    teardown            = true
+    final_snapshot_name = "movemint-prod-app-final-2026-12-31"
   }
 
   assert {
@@ -219,8 +224,8 @@ run "teardown_turns_off_every_guard" {
     error_message = "Teardown must allow deleting the database, still leaving a final snapshot."
   }
   assert {
-    condition     = aws_db_instance.app.final_snapshot_identifier == "movemint-prod-app-final"
-    error_message = "The final snapshot must have the name the restore steps use."
+    condition     = aws_db_instance.app.final_snapshot_identifier == "movemint-prod-app-final-2026-12-31"
+    error_message = "The final snapshot must take the teardown's name, so an earlier one can't block the destroy."
   }
   assert {
     condition     = aws_cognito_user_pool.app.deletion_protection == "INACTIVE" && aws_s3_bucket.site.force_destroy

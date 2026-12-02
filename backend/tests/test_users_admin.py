@@ -75,10 +75,16 @@ def test_relink_users_moves_each_user_to_their_new_login(db):
                                          {"oldSub": "sub-lee", "newSub": "sub-kim"},  # swaps: two steps
                                          {"oldSub": "sub-kim", "newSub": "sub-lee"},
                                          {"oldSub": "sub-gone", "newSub": "new-gone"}]})
-    assert result == {"relinked": 3, "notFound": ["sub-gone"]}
+    assert result == {"relinked": 3, "notFound": ["sub-gone"], "notInExport": []}
     subs = {u["firstName"]: u["cognitoSub"] for u in inventory(db)["users"]}
     assert subs == {"Pat": "new-pat", "Lee": "sub-kim", "Kim": "sub-lee"}
     assert by_name(inventory(db))["Pat"]["results"] == 9  # their data comes with them
+
+
+def test_relink_users_lists_users_the_export_missed(db):
+    seed_users(db, SPEC, now=NOW)
+    result = relink_users(db, {"users": [{"oldSub": "sub-pat", "newSub": "new-pat"}]})
+    assert result["notInExport"] == ["sub-kim", "sub-lee"]
 
 
 def test_relink_users_refuses_a_shared_or_taken_login_and_changes_nothing(db):
