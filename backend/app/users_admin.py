@@ -190,6 +190,40 @@ def seed_users(db, spec, now=None):
 
 # ------------------------------------------------------------------------------------------------ removal
 
+def relink_users(db, spec):
+    """After a restore into a new Cognito pool: point each user at their new login (committed, all or none).
+
+    spec: {"users": [{"oldSub", "newSub"}]}, made by infra/scripts/demo_users.py relink from the export taken
+    before teardown. Cognito can't keep a sub, so the email is the link between old and new logins."""
+    pairs = [(p.get("oldSub"), p.get("newSub")) for p in spec.get("users") or []]
+    if not pairs or not all(old and new for old, new in pairs):
+        raise ValueError('List users as [{"oldSub", "newSub"}].')
+    if len({new for _, new in pairs}) != len(pairs):
+        raise ValueError("Two users can't share one login.")
+    news = {new for _, new in pairs}
+    olds = {old for old, _ in pairs}
+    # A new sub already held by someone who isn't being moved off it would make two users share a login.
+    taken = db.scalars(select(User.cognito_sub).where(User.cognito_sub.in_(news - olds))).all()
+    if taken:
+        raise ValueError(f"Already linked to another user: {', '.join(sorted(taken))}")
+    users = {u.cognito_sub: u for u in db.scalars(select(User).where(User.cognito_sub.in_(olds)))}
+    # Two steps, so swapping subs between users never trips the unique constraint halfway.
+    for user in users.values():
+        user.cognito_sub = None
+    db.flush()
+    for old, new in pairs:
+        if old in users:
+            users[old].cognito_sub = new
+    for old in users:
+        record(db, None, "user.relinked", userId=str(users[old].id))
+    db.commit()
+    # Users still on an old-pool login (made-up demo/dev subs never had one).
+    left = db.scalars(select(User.cognito_sub).where(User.cognito_sub.is_not(None), User.cognito_sub.not_in(news),
+                                                     User.cognito_sub.not_like("demo-%"),
+                                                     User.cognito_sub.not_like("dev-%"))).all()
+    return {"relinked": len(users), "notFound": sorted(olds - users.keys()), "notInExport": sorted(left)}
+
+
 def remove_user(db, sub, processor=None):
     """Remove the user with this Cognito sub (committed). Returns what was done; raises ValueError when they
     can't be removed yet (a clinic's last head, or a clinician who is still someone's main clinician)."""

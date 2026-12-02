@@ -178,6 +178,9 @@ resource "aws_cloudfront_vpc_origin" "api" {
   }
 }
 
+# One address for the app: static files from S3 by default, /api/* to the host. PriceClass_100 serves from
+# North American and European edges only (the cheapest class; the users are in Toronto). No custom domain,
+# so the default *.cloudfront.net certificate.
 resource "aws_cloudfront_distribution" "app" {
   enabled             = true
   comment             = "${local.name} web app"
@@ -207,6 +210,8 @@ resource "aws_cloudfront_distribution" "app" {
     }
   }
 
+  # The built frontend, read-only methods. Assets have content-hashed names and are cached at the edge;
+  # index.html is uploaded no-cache, and deploy_frontend invalidates after each upload.
   default_cache_behavior {
     target_origin_id           = "site"
     viewer_protocol_policy     = "redirect-to-https"
@@ -221,6 +226,8 @@ resource "aws_cloudfront_distribution" "app" {
     }
   }
 
+  # The API: never cached (answers are per user), every method, and every viewer header and query string
+  # passed on except Host (the host answers to its own name, not the CloudFront one).
   ordered_cache_behavior {
     path_pattern               = "/api/*"
     target_origin_id           = "api"

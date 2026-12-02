@@ -64,6 +64,24 @@ variable "teardown" {
   default     = false
 }
 
+variable "final_snapshot_name" {
+  description = "Name of the RDS snapshot taken when the database is destroyed. null = <name>-app-final. Must not exist yet."
+  type        = string
+  default     = null
+}
+
+variable "restore_db_snapshot" {
+  description = "RDS snapshot to create the database from (restore only, e.g. the teardown's <name>-app-final). null = an empty database."
+  type        = string
+  default     = null
+}
+
+variable "restore_data_snapshot" {
+  description = "EBS snapshot (an AWS Backup recovery point of /data, snap-...) to create the /data volume from. null = an empty volume."
+  type        = string
+  default     = null
+}
+
 variable "instance_type" {
   description = "API host size; t4g.small has the 2 GB the model and pipeline need."
   type        = string

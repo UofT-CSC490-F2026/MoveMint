@@ -268,9 +268,49 @@ Things that bit the first release:
   host only by copying it there (or replacing the instance).
 - Gmail often files SES mail from a gmail.com sender under Spam.
 
-Teardown: `app_teardown = true` in `app.local.auto.tfvars`, apply (turns off deletion protection); then
-remove `api_image` from `api.auto.tfvars` and apply (destroys `module.app` only). Left behind: `api-*` images
-in ECR, AWS Backup recovery points for `/data`, the final RDS snapshot.
+### Teardown and restore
+
+Teardown (`<date>` below is the teardown date, e.g. `2026-12-31`):
+
+1. `python -m infra.scripts.demo_users export --file infra/envs/prod/logins.local.json`. Cognito has no
+   backup, so this (every login's email and `sub`) is what a restore re-links users from. It is also stored
+   in the `movemint-prod-app-logins` secret, so anyone with deploy access can restore.
+2. Stop the host and snapshot `/data`. With the host stopped, `/data` matches the database's final snapshot;
+   unlike the daily recovery points (14 days), this snapshot doesn't expire:
+   - `aws ec2 stop-instances --region us-east-2 --instance-ids <instance_id>` (`terraform output app`), then
+     `aws ec2 wait instance-stopped --region us-east-2 --instance-ids <instance_id>`
+   - `aws ec2 describe-volumes --region us-east-2 --filters Name=tag:Name,Values=movemint-prod-api-data --query "Volumes[0].VolumeId"`
+   - `aws ec2 create-snapshot --region us-east-2 --volume-id <vol-...> --description "movemint /data at teardown <date>" --tag-specifications "ResourceType=snapshot,Tags=[{Key=Name,Value=movemint-prod-api-data-teardown}]"`,
+     then `aws ec2 wait snapshot-completed --region us-east-2 --snapshot-ids <snap-...>`
+3. In `app.local.auto.tfvars`: `app_teardown = true` and `app_final_snapshot_name = "movemint-prod-app-final-<date>"`
+   (each teardown keeps its own snapshot). Apply (turns off deletion protection); then remove `api_image` from
+   `api.auto.tfvars` and apply (destroys `module.app` only).
+
+Left behind: the final RDS snapshot, the `/data` teardown snapshot, the `movemint-prod-app-logins` secret
+(about $0.40/month), the daily `/data` recovery points in `movemint-backups` (14 days), `api-*` images in ECR,
+and the export file. Everything else (Cognito pool, host, CloudFront, site bucket) is recreated empty and
+refilled below.
+
+Restore (the same release, from the repository root):
+
+1. Find the `/data` snapshot: `aws ec2 describe-snapshots --region us-east-2 --owner-ids self --filters
+   Name=tag:Name,Values=movemint-prod-api-data-teardown --query "sort_by(Snapshots, &StartTime)[-1].SnapshotId"`.
+2. In `app.local.auto.tfvars`: `app_teardown = false`, remove `app_final_snapshot_name`, and add
+   `app_restore_db_snapshot = "movemint-prod-app-final-<date>"` and `app_restore_data_snapshot = "snap-..."`.
+   Put `api_image` back in `api.auto.tfvars` (the same digest), plan (only `module.app` is created) and apply.
+   The database and `/data` start from the snapshots; Terraform reads them only at creation, so later applies
+   leave them alone.
+3. `python -m infra.scripts.deploy_api` (migrations are a no-op on a restored database), then
+   `python -m infra.scripts.deploy_frontend`.
+4. Teardown deleted the SES identities, so each `app_ses_emails` inbox gets AWS's verification email again:
+   click them (or nobody gets a sign-in code). Then `python -m infra.scripts.demo_users relink` recreates each
+   login in the new pool and points the app's user at it. It refuses if two users would share a login, and
+   fails if any exported login or app user is left unmatched (`notFound`, `notInExport`).
+5. Check: `python -m infra.scripts.demo_users list` shows every user with their email and data counts as before
+   teardown; sign in as one patient and one clinician.
+6. Remove the two `app_restore_*` lines (a plan then shows no changes). Delete the export file and the secret
+   (`aws secretsmanager delete-secret --region us-east-2 --secret-id movemint-prod-app-logins
+   --force-delete-without-recovery`).
 
 ## Retired: the clinical-only task
 
@@ -292,6 +332,9 @@ only (ECR, SSM, Secrets Manager, Logs, SES, Cognito's signing keys). The hop fro
 HTTP on AWS's private network.
 
 ## Backups and restore
+
+This section is the pipeline's data buckets. The web app (database, `/data`, Cognito users) is in
+[Teardown and restore](#teardown-and-restore).
 
 `modules/backup` gives each environment a daily AWS Backup plan (05:00 UTC) for
 its raw and cleaned buckets. It keeps recovery points for 14 days in dev and 35 in

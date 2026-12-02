@@ -39,8 +39,15 @@ resource "aws_db_instance" "app" {
   backup_retention_period     = 1 # the free plan allows at most 1 day
   copy_tags_to_snapshot       = true
   deletion_protection         = !var.teardown
-  skip_final_snapshot         = var.teardown
-  final_snapshot_identifier   = var.teardown ? null : "${local.name}-app-final"
-  delete_automated_backups    = var.teardown
-  apply_immediately           = true
+  # Destroying the instance always leaves this snapshot: the restore source (DEPLOYMENT.md, app restore).
+  # Each teardown names its own snapshot (final_snapshot_name), so earlier ones are kept.
+  skip_final_snapshot       = false
+  final_snapshot_identifier = coalesce(var.final_snapshot_name, "${local.name}-app-final")
+  delete_automated_backups  = var.teardown
+  snapshot_identifier       = var.restore_db_snapshot
+  apply_immediately         = true
+  lifecycle {
+    # Only read at creation: clearing the variable after a restore mustn't replace the database.
+    ignore_changes = [snapshot_identifier]
+  }
 }

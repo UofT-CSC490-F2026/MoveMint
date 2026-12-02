@@ -3,6 +3,11 @@
     python -m infra.scripts.demo_users list                          clinics and users, with sign-in emails
     python -m infra.scripts.demo_users seed --file <users.json>      logins + app accounts (see the template)
     python -m infra.scripts.demo_users remove --email <email>        a patient and their data, or a clinician
+    python -m infra.scripts.demo_users export --file <logins.local.json>   every login's email and sub (before teardown),
+                                                                     also kept in Secrets Manager (LOGINS_SECRET)
+    python -m infra.scripts.demo_users relink [--file <logins.local.json>] after a restore: recreate those logins in
+                                                                     the new pool and re-link the app's users
+                                                                     (no --file: read the secret)
 
 Template: infra/envs/prod/demo-users.example.json. Keep real addresses in a git-ignored *.local.json.
 Only SES-verified inboxes can receive the sign-in code while SES is in its sandbox, so seed refuses any
@@ -20,6 +25,9 @@ import subprocess
 
 from .prod_host import REGION, app_output, run_admin
 from .s3_runtime import command_json
+
+# Outlives the teardown, so a restore doesn't depend on one person's local export file.
+LOGINS_SECRET = "movemint-prod-app-logins"
 
 
 def cognito_users(pool_id):
@@ -73,6 +81,25 @@ def login_for(pool_id, email):
     return sub_of(user)
 
 
+def store_logins(path):
+    """Put the export file in LOGINS_SECRET (made on first use). Passed as file://, so emails stay off the
+    command line."""
+    value = f"file://{path.resolve()}"
+    put = subprocess.run(["aws", "secretsmanager", "put-secret-value", "--region", REGION, "--secret-id", LOGINS_SECRET,
+                          "--secret-string", value], capture_output=True, text=True)
+    if put.returncode and "ResourceNotFoundException" in put.stderr:
+        subprocess.run(["aws", "secretsmanager", "create-secret", "--region", REGION, "--name", LOGINS_SECRET,
+                        "--description", "MoveMint app logins (email, old sub) for re-linking after a restore",
+                        "--secret-string", value], check=True, capture_output=True)
+    elif put.returncode:
+        raise SystemExit(put.stderr.strip())
+
+
+def stored_logins():
+    return command_json("aws", "secretsmanager", "get-secret-value", "--region", REGION, "--output", "json",
+                        "--secret-id", LOGINS_SECRET)["SecretString"]
+
+
 def show(listing, logins):
     for clinic in listing["clinics"]:
         print(f"Clinic {clinic['name']} ({clinic['id']}): {clinic['heads']} head(s), "
@@ -103,9 +130,35 @@ def main(argv=None):
     remove = commands.add_parser("remove")
     remove.add_argument("--email", required=True)
     remove.add_argument("--keep-login", action="store_true", help="leave the Cognito login (they could join again)")
+    commands.add_parser("export").add_argument("--file", type=Path, required=True, help="a git-ignored *.local.json")
+    commands.add_parser("relink").add_argument("--file", type=Path,
+                                               help=f"the export (default: the {LOGINS_SECRET} secret)")
     args = parser.parse_args(argv)
     app = app_output()
     pool_id, instance = app["cognito"]["user_pool_id"], app["instance_id"]
+
+    if args.command == "export":
+        # Cognito has no backup: this file (emails, so keep it out of git) is what a restore re-links from.
+        logins = [{"email": login["email"], "sub": sub} for sub, login in sorted(cognito_users(pool_id).items())
+                  if login["email"]]
+        args.file.write_text(json.dumps({"logins": logins}, indent=2) + "\n", encoding="utf-8")
+        store_logins(args.file)
+        print(f"Wrote {len(logins)} login(s) to {args.file} and the {LOGINS_SECRET} secret.")
+        return
+
+    if args.command == "relink":
+        text = args.file.read_text(encoding="utf-8") if args.file else stored_logins()
+        pairs = [{"oldSub": login["sub"], "newSub": login_for(pool_id, login["email"])}
+                 for login in json.loads(text)["logins"]]
+        result = run_admin(instance, "relink-users", {"users": pairs})
+        print(json.dumps(result, indent=2))
+        if not result.get("ok"):
+            raise SystemExit(1)
+        if result.get("notFound") or result.get("notInExport"):
+            # The matched users are linked; the rest are listed above for a manual check.
+            raise SystemExit("Not a clean re-link: notFound = exported logins with no user here, "
+                             "notInExport = users who still can't sign in.")
+        return
 
     if args.command == "list":
         listing = run_admin(instance, "inventory")

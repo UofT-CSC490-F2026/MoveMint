@@ -1,3 +1,9 @@
+# One data workflow (a dataset pipeline or the frontend-session batch; infra/WORKFLOW.md): a Step Functions
+# state machine that runs three Fargate stages in order on the pinned worker image:
+#   process -> writes a candidate run (an attempt) to the cleaned bucket
+#   verify  -> a separate task recomputes from the same pinned inputs; the tables must match
+#   record  -> conditionally creates runs/<run_id>/SUCCESS.json, the only thing downstream code trusts
+# The definition's first Choice step (dataset_rule below) refuses any dataset not in var.datasets.
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 

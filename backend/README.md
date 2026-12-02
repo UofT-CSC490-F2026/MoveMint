@@ -239,7 +239,8 @@ Every change is in the audit log (`clinic.created`, `clinician.invited` / `invit
 so they show in their history.
 
 The seed (`python -m backend.app.seed`) makes one demo clinic, "Maple Street Physio (demo)". Dev tokens
-for each person: `python -m backend.app.dev_auth token <sub>`.
+for each person: `python -m backend.app.dev_auth token <sub>`. How all synthetic app data is made:
+[docs/synthetic-app-data.md](../docs/synthetic-app-data.md).
 
 | sub | Who |
 |---|---|
