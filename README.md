@@ -4,6 +4,9 @@
   <img src="docs/assets/readme-banner.svg" alt="MoveMint — Refresh Your Mobility. Strength and mobility for older adults." width="100%">
 </p>
 
+[![critical path coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/critical.svg)](#test-coverage)
+[![python coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/python.svg)](#test-coverage)
+[![frontend coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/frontend.svg)](#test-coverage)
 [![test coverage](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/coverage.yml/badge.svg)](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/coverage.yml)
 [![tests](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/tests.yml/badge.svg?event=merge_group)](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/tests.yml)
 [![terraform](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/terraform.yml/badge.svg?event=merge_group)](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/terraform.yml)
