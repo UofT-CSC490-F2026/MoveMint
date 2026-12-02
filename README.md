@@ -1,5 +1,137 @@
-# MoveMint
+<p align="center">
+  <img src="docs/assets/readme-banner.svg" alt="MoveMint — Refresh Your Mobility. Strength and mobility for older adults." width="100%">
+</p>
 
-Train and evaluate sit-to-stand correctness classifiers with
-[form-analysis-model](form-analysis-model/README.md). The guide also explains the
-additional labels needed for specific natural-language correction feedback.
+**MoveMint helps older adults build strength and maintain mobility through camera-guided exercise at home.** When appointments are hard to access, handouts and videos leave people to judge their own form and count their own repetitions. MoveMint uses a laptop webcam to count repetitions, assess form, and give one spoken cue at a time, with simple controls and guidance usable from across a room.
+
+Designed for older adults who can exercise independently, with a chair for support when needed, MoveMint also lets clinicians assign plans and review progress between appointments. Personal reference movements help account for individual differences in movement. Pose estimation runs in the browser, so **body landmarks, rather than webcam video, are sent to the server**.
+
+Built for the University of Toronto's CSC490 course. The prototype supports sit-to-stand, shoulder abduction, and side leg raises; clinical evaluation remains future work.
+
+<p align="center">
+  <a href="#try-the-demo">Try the demo</a> ·
+  <a href="#run-the-full-app-locally">Run locally</a> ·
+  <a href="#reproduce-data-and-models">Data &amp; models</a> ·
+  <a href="report/main.pdf">Project report</a>
+</p>
+
+## Try the demo
+
+Use **Node.js 22.12+ (22 LTS)** and npm. From the repository root, in PowerShell:
+
+```powershell
+npm --prefix frontend ci
+$env:VITE_USE_MOCKS = "true"
+npm --prefix frontend run dev
+```
+
+Open **http://localhost:5174**. Sign in as `margaret@example.com` for the patient view or `lee@example.com` for the clinician view; any six digits work as the mock email code. Mock mode needs no database, AWS account, or API key, and does not perform server-side form assessment. Open a new tab to reset its demo data.
+
+Camera features need webcam permission and internet access to load MediaPipe's model and WebAssembly files. Use localhost for local camera access.
+
+## Run the full app locally
+
+Use **Python 3.12**, Node.js as above, and **Docker with Compose** running. PostgreSQL 17 runs in Docker; the API and frontend run on your machine. The commands below use PowerShell and start from the repository root. Bash instructions are in the [backend guide](backend/README.md#run-it-locally).
+
+### 1. Start the database and API
+
+```powershell
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
+
+docker compose -f backend/docker-compose.yml up -d --wait
+$env:DATABASE_URL = "postgresql+psycopg://movemint:movemint@localhost:5432/movemint"
+$env:AUTH_MODE = "dev"
+$env:NOTIFY_MODE = "log"
+$env:SPEECH_MODE = "off"
+$env:FORM_FEEDBACK_MODE = "heuristic"
+$env:FORM_HEURISTIC_ONLY = "false"
+$env:FORM_FAST_LIVE_ENABLED = "true"
+
+.venv/Scripts/python.exe -m alembic -c backend/alembic.ini upgrade head
+.venv/Scripts/python.exe -m backend.app.seed
+.venv/Scripts/python.exe -m uvicorn backend.app.main:app --reload --port 8000
+```
+
+Leave this terminal running. The seed creates a fictional clinic, clinicians, and patients. `NOTIFY_MODE=log` logs notifications locally; speech uses the browser voice. Heuristic coaching uses local cues and the committed classifiers, so no OpenAI key or AWS credentials are required. Other settings are documented in [backend/.env.example](backend/.env.example).
+
+### 2. Connect the frontend
+
+In a second PowerShell terminal at the repository root:
+
+```powershell
+Invoke-RestMethod http://localhost:8000/api/health
+$env:AUTH_MODE = "dev"
+$env:VITE_USE_MOCKS = "false"
+$env:VITE_DEV_TOKEN = .venv/Scripts/python.exe -m backend.app.dev_auth token dev-margaret
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+Open a new tab at **http://localhost:5174** and press **Sign in**. Vite proxies `/api` to port 8000; API documentation is at **http://localhost:8000/docs**. To switch to clinician Lee, stop Vite, regenerate `VITE_DEV_TOKEN` with `dev-clinician` instead of `dev-margaret`, restart Vite, and open a new tab. Tokens last 12 hours.
+
+For the personalized classifier workflow, record and approve a baseline with at least three usable repetitions in the clinician view before assessing home repetitions. The seed's carried-over baselines unlock demo exercises but do not supply reference recordings. See the [frontend guide](frontend/README.md) for other demo accounts and the complete patient/clinician walkthrough.
+
+### 3. Verify the setup
+
+With PostgreSQL still running, from the repository root:
+
+```powershell
+npm --prefix frontend test
+npm --prefix frontend run build
+.venv/Scripts/python.exe -m pytest backend -q
+.venv/Scripts/python.exe -m unittest discover -s data_pipeline/tests
+.venv/Scripts/python.exe -m unittest discover -s form-analysis-model/tests
+.venv/Scripts/python.exe -m unittest discover -s form-analysis-heuristic/tests
+```
+
+Backend tests create and reset a separate `movemint_test` database. Stop the app with Ctrl+C in each terminal, then `docker compose -f backend/docker-compose.yml stop`; the database volume persists. Seeding again adds missing records without resetting edits.
+
+## Reproduce data and models
+
+Raw datasets and generated tables under `data/` are **not included in Git**. The [data guide](data_pipeline/README.md#getting-the-data) lists sources and required layouts for UI-PRMD, KINECAL, REHAB24, and reviewed YouTube clips. Clinical joint recordings and video-derived poses are normalized into a shared pose schema, then measured into repetition-level features with participant-level train/test splits.
+
+The following reproduces a **UI-PRMD sit-to-stand baseline**, independently of the report's later model variants. Download and extract UI-PRMD's segmented Kinect recordings, including correct and incorrect movements, to `data/sample-raw-data/UI-PRMD/Segmented/Kinect/{Positions,Angles}`. Use a fresh output location when repeating a run.
+
+```powershell
+# Separate pipeline environment: root requirements include video/AWS dependencies.
+python -m venv .venv-pipeline
+.venv-pipeline/Scripts/python.exe -m pip install -r requirements.txt
+.venv-pipeline/Scripts/python.exe -m data_pipeline.clinical data/sample-raw-data/UI-PRMD/Segmented --segmented --output data/reproduction/silver --env-only
+.venv-pipeline/Scripts/python.exe -m data_pipeline.gold data/reproduction/silver --output data/reproduction/gold --datasets ui_prmd --seed 490 --n-test 2 --env-only
+
+# Separate training environment: its pinned PyArrow version differs from the pipeline.
+python -m venv form-analysis-model/.venv
+form-analysis-model/.venv/Scripts/python.exe -m pip install -r form-analysis-model/requirements.txt
+$goldRun = (Get-Content data/reproduction/gold/LATEST).Trim()
+form-analysis-model/.venv/Scripts/python.exe form-analysis-model/train.py --gold-run "data/reproduction/gold/$goldRun" --features form --model logistic --train-sources ui_prmd --no-fit-assumed-normal --no-synthetic --seed 490 --output form-analysis-model/artifacts/reproduction-ui-prmd
+```
+
+Gold contains `rep_features.parquet`, `rep_baselines.parquet`, and `participant_splits.parquet`. Training writes `model.joblib`, reports, predictions, input hashes, and dependency versions. Preserve these files and the split assignments when comparing runs.
+
+For the project's full experiments and deployed model recipes:
+
+- [Model guide](form-analysis-model/README.md): movement features, synthetic faults, training, evaluation, and inference. Committed artifacts let the app run without retraining.
+- [Report experiment notes](report-erinsver/README-experiments.md): input run IDs, ablation settings, and figure generation. Some report results use committed artifacts because their source tables are not included; rerunning every figure's experiment requires those inputs.
+- [AWS workflow guide](infra/WORKFLOW.md): version-pinned inputs and separate processing, verification, and publication stages. [Deployment instructions](infra/DEPLOYMENT.md) cover provisioning; local reproduction does not require AWS.
+
+## Codebase map
+
+| Path | Purpose |
+| --- | --- |
+| [frontend/](frontend/README.md) | React/Vite interface, browser MediaPipe, spoken guidance, and mock demo |
+| [backend/](backend/README.md) | FastAPI, PostgreSQL/Alembic, authentication, plans, sessions, and alerts |
+| [data_pipeline/](data_pipeline/README.md) | Source ingestion, pose normalization, calibration, and feature extraction |
+| [form-analysis-model/](form-analysis-model/README.md) | Classifier training, saved models, and evaluation reports |
+| [form-analysis-heuristic/](form-analysis-heuristic/README.md) | Geometric form checks and corrective cues |
+| [exercises/](exercises/README.md) | Shared exercise definitions |
+| [infra/](infra/README.md) | Terraform and reproducible AWS workflows |
+| [report/](report/) | Final report, LaTeX sources, and experiment figures |
+
+To rebuild the report with TeX Live and `latexmk`, run from the repository root:
+
+```powershell
+latexmk -cd -pdf -interaction=nonstopmode -halt-on-error report/main.tex
+```
+
+The generated PDF is `report/main.pdf`.
