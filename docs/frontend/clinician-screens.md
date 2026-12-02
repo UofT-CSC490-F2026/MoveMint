@@ -34,7 +34,7 @@ own nav: Patients, Referral codes, Settings, Help, plus Team for clinic heads. D
   locked at home. Camera exercises get **Record baseline**
   (`/clinician/patients/:id/baseline/:exerciseId`). The patient does the exercise on the clinician's
   computer with the same camera screens as at home, aiming for 3 good reps. The clinician then sees
-  each rep as measured and chooses **Use as baseline** (needs 3 usable reps) or **Record again**.
+  each rep as measured and chooses **Approve for home** (needs 3 usable reps) or **Record again**.
   Other exercises get **Mark as done together**, with an optional note. Mock patient Ruth has
   nothing introduced yet.
 - **Recent exercises:** a camera result has **Show session**. It lists each rep as counted live
