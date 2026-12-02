@@ -9,7 +9,7 @@ import { Paused } from "@/components/session/Paused.jsx";
 import { PauseIcon } from "@/components/ui/Icons.jsx";
 import { effectiveCaptions, readDisplay } from "@/lib/display.js";
 import { COUNT_IN_S, createLiveSession } from "@/lib/session/liveSession.js";
-import { isSoundOn, speak, stopSpeaking } from "@/lib/speech/speech.js";
+import { cancelQueuedSpeech, isSoundOn, speak, stopSpeaking } from "@/lib/speech/speech.js";
 import { beginLine, CALIBRATE, FOUND, getReadyLine, LOST, liveRepLine } from "@/lib/speech/spokenLines.js";
 import { cameraSetup } from "@/lib/pose/counters/index.js";
 import { streamCoaching } from "@/api/index.js";
@@ -19,7 +19,7 @@ import { createFallDetector } from "@/lib/pose/fallDetection.js";
 import FallCheckIn from "@/components/session/FallCheckIn.jsx";
 import FallDebug, { createFallDebugLog, fallDebugEnabled } from "@/components/session/FallDebug.jsx";
 import { onScreen } from "@/lib/onScreen.js";
-import { USE_MOCKS } from "@/config.js";
+import { COACHING_RETRY_MS, DEBUG_SWITCHES, USE_MOCKS } from "@/config.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
@@ -36,6 +36,8 @@ const URGENT = new Set([
   "framing",
 ]);
 const REPEAT_SPOKEN_MS = 6000; // the same correction is spoken at most this often
+const RETRY_LINE = "Let's try that one again.";
+const RETRY_QUEUE = "coaching-retry";
 
 /**
  * The camera exercise: a 5 s count-in, a 3 s standing calibration (the start of the recording), then
@@ -99,29 +101,48 @@ export default function LiveSession({
   const coachingPaused = useRef(false);
   const remoteUntil = useRef(0);
   const safetyUntil = useRef(0);
+  const fallbackTimer = useRef(null);
+  const pendingRetry = useRef(null);
   const [coachState, setCoachState] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false); // the full-screen view (and its Help button) stays while Help is open
 
   useFullScreenLayout();
   useEffect(() => headingRef.current?.focus(), []);
+  const clearRetry = useCallback(() => {
+    clearTimeout(fallbackTimer.current);
+    fallbackTimer.current = null;
+    pendingRetry.current = null;
+    cancelQueuedSpeech(RETRY_QUEUE);
+  }, []);
   useEffect(() => {
     flowStopped.current = false;
     return () => {
       flowStopped.current = true;
+      clearRetry();
       stopSpeaking();
     };
-  }, []);
+  }, [clearRetry]);
 
   // urgent: counts and "can't see you" are said on time, in the browser's voice if the clip isn't here yet.
   const say = useCallback(
-    (text, { always = false, urgent = false, interrupt = false, onEnd, onStart, queueKey = "correction" } = {}) => {
+    (
+      text,
+      {
+        always = false,
+        urgent = false,
+        interrupt = false,
+        onEnd,
+        onStart,
+        queueKey = onEnd ? null : "correction",
+      } = {},
+    ) => {
       const now = performance.now();
       if (!always && text === lastSpoken.current.text && now - lastSpoken.current.at < REPEAT_SPOKEN_MS) return;
       speak(text, {
         urgent,
         onEnd,
         wait: !interrupt,
-        queueKey: onEnd ? null : queueKey,
+        queueKey,
         onStart: () => {
           lastSpoken.current = { text, at: performance.now() };
           onStart?.();
@@ -140,12 +161,82 @@ export default function LiveSession({
     });
   }, []);
 
+  const giveCue = useCallback(
+    (cue) => {
+      const pending = pendingRetry.current;
+      if (DEBUG_SWITCHES && pending)
+        console.debug("[coaching] cue timing", {
+          repIndex: cue.repIndex,
+          waitAfterAssessmentMs: Math.round((pending.cueArrivedAt ?? performance.now()) - pending.rejectedAt),
+          requestLatencyMs: cue.latencyMs,
+          retryDelayMs: COACHING_RETRY_MS,
+        });
+      clearRetry();
+      remoteUntil.current = performance.now() + HOLD_MESSAGE_MS;
+      show(cue.text, "adjust", true);
+      sessionRef.current?.noteCoaching(cue);
+      say(cue.text, { urgent: true });
+    },
+    [clearRetry, say, show],
+  );
+
+  const deliverRetry = useCallback(
+    function deliverPendingRetry() {
+      clearTimeout(fallbackTimer.current);
+      fallbackTimer.current = null;
+      const pending = pendingRetry.current;
+      const current = sessionRef.current?.view;
+      if (!pending) return;
+      if (
+        finished.current ||
+        flowStopped.current ||
+        coachingPaused.current ||
+        current?.phase !== "exercising" ||
+        current.formState !== "incorrect"
+      ) {
+        clearRetry();
+        return;
+      }
+      if (current.lost || performance.now() < safetyUntil.current) {
+        fallbackTimer.current = setTimeout(
+          deliverPendingRetry,
+          Math.max(1000, safetyUntil.current - performance.now()),
+        );
+        return;
+      }
+      if (pending.cue) {
+        giveCue(pending.cue);
+        return;
+      }
+      if (pending.delivered || pending.queued) return;
+      pending.queued = true;
+      show(RETRY_LINE, "adjust", true);
+      say(RETRY_LINE, {
+        always: true,
+        urgent: true,
+        queueKey: RETRY_QUEUE,
+        onStart: () => {
+          pending.delivered = true;
+        },
+        onEnd: ({ cancelled = false } = {}) => {
+          pending.queued = false;
+          if (!cancelled) pending.delivered = true;
+          if (cancelled && !pending.delivered && pendingRetry.current === pending) {
+            fallbackTimer.current = setTimeout(deliverPendingRetry, 1000);
+          }
+        },
+      });
+    },
+    [clearRetry, giveCue, say, show],
+  );
+
   useEffect(() => {
     if (!coaching || !exercise.camera) return undefined;
     const controller = createLiveCoaching({
       request: streamCoaching,
       onState(state) {
         setCoachState(state);
+        if (["coaching_unavailable", "unavailable"].includes(state?.status) && pendingRetry.current) deliverRetry();
         if (state?.status === "unavailable" && requireAssessment && sessionRef.current) {
           const next = sessionRef.current.formUnavailable(state.reason);
           setView(next);
@@ -159,6 +250,17 @@ export default function LiveSession({
         const previous = sessionRef.current.view;
         const next = sessionRef.current.assessAttempt(rep);
         setView(next);
+        if (next.events.includes("form_incorrect")) {
+          clearRetry();
+          pendingRetry.current = {
+            repIndex: rep.rep_index,
+            rejectedAt: performance.now(),
+            delivered: false,
+            queued: false,
+            cue: null,
+          };
+          fallbackTimer.current = setTimeout(deliverRetry, COACHING_RETRY_MS);
+        } else if (next.formState !== "incorrect") clearRetry();
         if (!next.lost && performance.now() >= safetyUntil.current) {
           if (
             previous.formState !== next.formState ||
@@ -172,40 +274,44 @@ export default function LiveSession({
       },
       onCue(cue) {
         const current = sessionRef.current?.view;
-        if (
-          finished.current ||
-          coachingPaused.current ||
-          current?.phase !== "exercising" ||
-          current.lost ||
-          performance.now() < safetyUntil.current
-        )
+        if (finished.current || coachingPaused.current || current?.phase !== "exercising" || flowStopped.current)
           return;
         if (requireAssessment && current.formState !== "incorrect") return;
-        remoteUntil.current = performance.now() + HOLD_MESSAGE_MS;
-        show(cue.text, "adjust", true);
-        sessionRef.current.noteCoaching(cue); // clinician summary includes displayed cues, even with sound off
-        say(cue.text, { urgent: true });
+        const pending = pendingRetry.current;
+        if (pending && cue.repIndex != null && String(cue.repIndex) !== String(pending.repIndex)) return;
+        if (pending) pending.cueArrivedAt = performance.now();
+        if (current.lost || performance.now() < safetyUntil.current) {
+          if (pending) {
+            pending.cue = cue;
+            deliverRetry(); // deliver the real cue once the safety prompt has cleared
+          }
+          return;
+        }
+        giveCue(cue);
       },
     });
     coach.current = controller;
     return () => {
+      clearRetry();
       controller.close();
       coach.current = null;
     };
-  }, [coaching, exercise, requireAssessment, total, say, show]);
+  }, [coaching, exercise, requireAssessment, total, say, show, clearRetry, deliverRetry, giveCue]);
 
   useEffect(() => {
     if (camera.status === "error") {
+      clearRetry();
       coachingPaused.current = true;
       coach.current?.suspend();
     }
-  }, [camera.status]);
+  }, [camera.status, clearRetry]);
 
   const finish = useCallback(
     (stoppedEarly) => {
       if (finished.current) return;
       finished.current = true;
       flowStopped.current = true;
+      clearRetry();
       coach.current?.close();
       stopSpeaking();
       const session = sessionRef.current;
@@ -227,7 +333,7 @@ export default function LiveSession({
         },
       });
     },
-    [camera, exercise, onFinish, total],
+    [camera, exercise, onFinish, total, clearRetry],
   );
 
   // Finish the setup instructions before counting, so the first number cannot cut them off.
@@ -299,6 +405,7 @@ export default function LiveSession({
           const incident = { eventId: crypto.randomUUID() };
           fallIncident.current = incident;
           flowStopped.current = true;
+          clearRetry();
           coachingPaused.current = true;
           coach.current?.suspend();
           session.pause();
@@ -348,7 +455,7 @@ export default function LiveSession({
       }
       if (next.phase === "done") finish(next.handStopped && next.reps < total);
     });
-  }, [stage, subscribe, videoRef, delegate, say, show, total, finish, exercise, side, onFall, fallDebug]);
+  }, [stage, subscribe, videoRef, delegate, say, show, total, finish, exercise, side, onFall, fallDebug, clearRetry]);
 
   if (fall)
     return (
@@ -395,6 +502,7 @@ export default function LiveSession({
   const reps = view.reps;
   const pause = () => {
     flowStopped.current = true;
+    clearRetry();
     fallDetector.current.reset();
     coachingPaused.current = true;
     coach.current?.suspend();
@@ -411,6 +519,7 @@ export default function LiveSession({
   };
   const stop = () => {
     flowStopped.current = true;
+    clearRetry();
     coachingPaused.current = true;
     coach.current?.suspend();
     setConfirming(true);
@@ -419,6 +528,7 @@ export default function LiveSession({
   };
   const unwell = () => {
     flowStopped.current = true;
+    clearRetry();
     finished.current = true;
     coach.current?.close();
     stopSpeaking();
@@ -428,6 +538,7 @@ export default function LiveSession({
     onBack && stage === "countin" && !confirming
       ? () => {
           flowStopped.current = true;
+          clearRetry();
           finished.current = true;
           coach.current?.close();
           stopSpeaking();

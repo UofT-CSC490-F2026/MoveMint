@@ -211,6 +211,15 @@ function drainSpeech() {
   startLine(next.text, next.options);
 }
 
+/** Discard obsolete waiting feedback without interrupting a line already being spoken. */
+export function cancelQueuedSpeech(queueKey) {
+  const discarded = waiting.filter((line) => line.options.queueKey === queueKey);
+  for (let i = waiting.length - 1; i >= 0; i -= 1) {
+    if (waiting[i].options.queueKey === queueKey) waiting.splice(i, 1);
+  }
+  for (const line of discarded) line.options.onEnd?.({ cancelled: true });
+}
+
 function playClip(url, text, myTurn, done, onStart) {
   const audio = audioPlayer();
   if (!audio) {
