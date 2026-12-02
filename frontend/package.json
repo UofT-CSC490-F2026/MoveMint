@@ -18,7 +18,8 @@
     "typecheck": "tsc -p jsconfig.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "fall:replay": "node scripts/fall-replay.js ../data/frontend/landing/demo-user ../data/frontend/landing/pf66394cc064e1ee3"
+    "fall:replay": "node scripts/fall-replay.js ../data/frontend/landing/demo-user ../data/frontend/landing/pf66394cc064e1ee3",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.1.1",
@@ -29,7 +30,9 @@
     "tailwind-merge": "3.7.2"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "4.3.3",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",

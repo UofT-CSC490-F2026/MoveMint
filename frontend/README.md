@@ -216,6 +216,39 @@ field, nothing relies on colour alone.
 | `accessHistory`, `reminders`, `patientTrend`, `programme`, `yourInformation`, `displayFollowsAccount` | one feature each (`.test.jsx`)                                                                               |
 | `prescription-camera.test.jsx`                                                                        | camera sets uploaded with set_index, the plan editor's load and side                                         |
 
+### End-to-end tests
+
+`e2e/` runs every user flow in Chromium against the real backend (CI: the `e2e` job, on every PR):
+
+```bash
+docker compose -f backend/docker-compose.yml up -d   # from the repo root; Postgres
+pip install -r backend/requirements-dev.txt         # the backend, in the repo's .venv
+npx playwright install chromium                     # once
+npm run e2e                                         # starts both servers, then the tests
+```
+
+- **Backend:** `e2e/server.py` empties and migrates its own database, `movemint_e2e` (never `movemint`), seeds
+  it, and starts uvicorn on port 8010 with `AUTH_MODE=cognito` and `NOTIFY_MODE=log`. If your Postgres role
+  can't create databases, create it once as a superuser (`CREATE DATABASE movemint_e2e OWNER movemint`), or point
+  `E2E_DATABASE_URL` elsewhere. `E2E_PYTHON` picks the Python (default: the repo's `.venv`).
+- **Sign-in:** `e2e/fake-cognito.js` answers the app's Cognito calls in the browser (`page.route`): email codes,
+  sign-up, email changes, `DeleteUser`. Codes land in a mailbox the tests read; tokens are signed with
+  `e2e/.keys/`, whose public key the backend trusts (`COGNITO_JWKS_FILE`). Nothing reaches AWS.
+- **Data:** each test makes its own clinic (`e2e/db_helper.py world`: head Hana, clinicians Cole and Vi,
+  patients Pat and Quinn), so tests run in parallel. The helper also reads the alert outbox and invite codes.
+- **Not covered:** counting reps with the camera. Chromium's fake webcam shows a test pattern, so MediaPipe finds
+  nobody; the tests check the camera starts, and count by tapping.
+
+| Spec                | Covers                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `auth.spec.js`      | email codes (wrong, expired, stopped), unknown email, sign out, idle timeout, who sees which screen                         |
+| `join.spec.js`      | care team code, bad year of birth, expired and used codes and invites, joining a care team, free account                    |
+| `patient.spec.js`   | tap-to-count saved (Today, Progress, clinician), "I feel unwell" alerts, the fake webcam                                    |
+| `settings.spec.js`  | name, year of birth, time zone, text size, email change, emergency contact, access history, add a clinician, delete account |
+| `clinician.spec.js` | unwell report and notes, plan change, locked exercise, referral codes, email invite, bulk reminder, alert email             |
+| `head.spec.js`      | inviting and removing clinicians, care teams, view-only and head access, another clinic                                     |
+| `a11y.spec.js`      | an axe scan (WCAG 2.1 AA) of each main screen                                                                               |
+
 ## Supported browsers
 
 Chrome or Edge 111, Firefox 114 and Safari 16.4 or newer: what Tailwind CSS v4 needs, set as `build.target` in
