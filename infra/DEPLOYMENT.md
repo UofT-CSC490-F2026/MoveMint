@@ -395,7 +395,7 @@ terraform fmt -check -recursive infra
 terraform -chdir=infra/foundation validate
 terraform -chdir=infra/envs/dev validate
 terraform -chdir=infra/envs/prod validate
-python -m unittest discover -s infra/tests -q
+python -m pytest infra/tests -q
 ```
 
 Plus the module tests in the [README](README.md#tests).

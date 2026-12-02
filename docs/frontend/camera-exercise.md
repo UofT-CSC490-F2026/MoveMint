@@ -37,9 +37,10 @@ Failed report saves offer retry with the same event ID. Mock mode saves a local
 report and explicitly reports that no real alert was sent.
 
 **Evaluation** (`npm run fall:replay`; `scripts/fall-replay.js` replays recordings frame by frame
-as the app would; `test/fallReplay.test.jsx` guards the results):
+as the app would; `test/fallReplay.test.jsx` guards the results on a machine that has the recordings.
+They are git-ignored, so CI skips that check):
 
-- Normal exercise: 24 recorded sit-to-stand sessions (20.6 min, `data/frontend/landing`):
+- Normal exercise: 24 of the team's own recorded sit-to-stand sessions (20.6 min, local `data/frontend/landing`):
   no fall flagged; the closest was a 1.1 s lean in the chair (lying limit 2 s).
 - UR Fall Detection Dataset, front camera (`python -m data_pipeline.fall_videos --download --download-model`;
   CC BY-NC-SA 4.0, kept under the git-ignored `data/external/`): clips stop

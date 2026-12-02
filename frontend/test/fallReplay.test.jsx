@@ -1,4 +1,5 @@
-// Replays the committed, normal sit-to-stand sessions in data/frontend/landing through the fall detector:
+// Replays the team's own normal sit-to-stand recordings in data/frontend/landing (git-ignored, so only on a
+// machine that has them; CI skips this check) through the fall detector:
 // normal exercise must never be flagged as a fall. Only these participants' folders are used: other
 // folders may hold local test sessions with pretend falls. Skipped when the recordings aren't there.
 import { existsSync, readdirSync, readFileSync } from "node:fs";

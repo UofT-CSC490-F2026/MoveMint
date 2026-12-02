@@ -24,7 +24,7 @@ as learning movements and do not count toward the target. Clinic baseline captur
 their local movement counters.
 
 Use `VITE_USE_MOCKS=false`, sign in, and run `backend/` on port 8000. The backend needs the committed models
-and three eligible reference reps. With `FORM_FEEDBACK_MODE=heuristic` (the local default) cues come
+and three eligible reference reps. With `FORM_FEEDBACK_MODE=heuristic` (set in `backend/.env.example` and the Docker images; unset means `llm`) cues come
 from the geometric checks in `form-analysis-heuristic/`; generated wording needs a server-side
 `OPENAI_API_KEY` (see `backend/README.md`). Mock mode sends no poses and invents no form feedback. The clinician's
 baseline recording screen remains a recording flow; live home coaching is enabled by `Session.jsx`.

@@ -1,5 +1,8 @@
 # Cloud training results (dev, 2026-11-28)
 
+These are the first cloud runs, with the earlier five-input recipe (no synthetic faults). The app now
+runs kinecal-v4 ([form-analysis-model/README.md](../form-analysis-model/README.md)).
+
 Four sit-to-stand chains ran in dev (`us-east-2`). Each one trains `form-analysis-model`'s logistic
 model (`form_without_duration_v1`, threshold 0.5) on an accepted gold run, then gates it against the
 previous run. Source: each run's `runs/<run_id>/SUCCESS.json` and `training/report.md` in the dev
