@@ -87,13 +87,13 @@ For the personalized classifier workflow, record and approve a baseline with at 
 
 With PostgreSQL still running, from the repository root:
 
+The pipeline suite also needs the root pipeline requirements and the pose model at `data/models/pose_landmarker_full.task`; see [Test coverage](#test-coverage) for dependency installation and the model download reference. Use pytest for all Python suites so both pytest-style tests and `unittest.TestCase` tests are collected, matching CI.
+
 ```powershell
 npm --prefix frontend test
 npm --prefix frontend run build
 .venv/Scripts/python.exe -m pytest backend -q
-.venv/Scripts/python.exe -m unittest discover -s data_pipeline/tests
-.venv/Scripts/python.exe -m unittest discover -s form-analysis-model/tests
-.venv/Scripts/python.exe -m unittest discover -s form-analysis-heuristic/tests
+.venv/Scripts/python.exe -m pytest data_pipeline/tests form-analysis-model/tests form-analysis-heuristic/tests -q
 ```
 
 Backend tests create and reset a separate `movemint_test` database. Stop the app with Ctrl+C in each terminal, then `docker compose -f backend/docker-compose.yml stop`; the database volume persists. Seeding again adds missing records without resetting edits.
