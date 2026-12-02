@@ -1,8 +1,8 @@
-# Free tier plan
+# Free accounts
 
-A free account anyone can make without a referral code, with heuristic-only coaching and a cautious
-starter plan, that can later join a clinician. Phases are numbered by topic; **Order** at the end says
-what ships when.
+Built: a free account anyone can make without a referral code, with heuristic-only coaching and a cautious
+starter plan, that can later join a clinician. Off on the live demo until SES production access
+(`infra/DEPLOYMENT.md`, Who is in the app). Phases are numbered by topic.
 
 ## Phase 1: Backend
 
@@ -49,7 +49,7 @@ All steps are done (`backend/tests/test_free_tier.py`).
 
 ## Phase 2: Infra
 
-1. **SES production access: request it now.** AWS takes days, and until then sign-up email only reaches
+1. **SES production access** gates opening sign-up: until then sign-up email only reaches
    verified inboxes.
 2. **Abuse protection (done).** No API Gateway (the API is EC2 behind CloudFront), and no WAF (about
    $6+/month): `POST /api/patients/self` allows 10 sign-ups an hour per address, in memory
@@ -112,15 +112,7 @@ work). Real ads would still need the team's agreement, and must keep third-party
 - "Chair" → "sturdy support" for side leg raises (instructions, camera setup wording and picture label,
   hold and help text, safety card). Sit to stand keeps "chair".
 
-Still to do in Phase 5:
+Next steps for Phase 5:
 
 - **Missing GIFs:** arm raises seated, arm raises holding a support, side leg raises with a chair as the
   support. Until they exist the closest GIF shows and `instructionsByPosition` covers the difference.
-
-## Order
-
-1. Phase 5 (done) and **request SES production access** (Phase 2.1).
-2. Phase 1 steps 1–8 and Phase 2.2 (done).
-3. Phase 3 and the Phase 2.3 switch (done). Turn the switch on once SES production access is granted.
-4. Phase 1 step 9 (done).
-5. Phase 4 (placeholder ads, done).

@@ -18,8 +18,7 @@ don't, and Joan has done everything today.
 ## Clinician screens
 
 Clinician accounts land on `/clinician/patients` (mock: lee@example.com, any 6 digits for the email code), with their
-own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (16px body, WCAG AA; see the
-`clinician-dashboard-ux` skill).
+own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (16px body, WCAG AA).
 
 - **Patients:** the list sorted by who needs attention, with the reason in words (felt unwell, no
   activity, low adherence, no plan); search by name and sort by column. An Age column shows "about 78"
@@ -49,4 +48,4 @@ own nav: Patients, Referral codes, Settings, Help. Denser than the patient app (
   the list shows each invite as Sent, Joined, Expired or Not sent, with Resend and Cancel, and Invite again
   once one has run out (the address is forgotten by then, so it's typed again).
 
-Not built yet: patient age, bulk actions.
+Next steps: bulk actions beyond reminders (for example, pausing several patients at once).

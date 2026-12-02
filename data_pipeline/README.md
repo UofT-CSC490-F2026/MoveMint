@@ -5,34 +5,43 @@ are implementation modules, not additional commands:
 
 ```text
 data_pipeline/
-  clinical.py           # clean a clinical dataset at a supplied path
-  kinecal.py            # download/clean Kinect v2 five-times sit-to-stand recordings
-  gold.py               # silver measurements -> gold features and frozen participant splits
-  exercise_gold.py      # gold measurements for the balance and leg-raise datasets
-  synthetic.py          # synthetic faulty reps from correct reps (training only)
-  frontend.py           # app webcam sessions: landing JSON -> silver -> inference gold
+  clinical.py           # clean UI-PRMD at a supplied path (m05 sit-to-stand, m06, m07)
+  kinecal.py            # download/clean KINECAL sit-to-stand and balance trials
+  rehab24.py            # REHAB24-6 Ex1/Ex4 videos -> silver (shoulder abduction, side leg raise)
   youtube.py            # download YouTube videos and source metadata
   youtube_pose.py       # extract MediaPipe poses from annotated raw videos
-  fall_videos.py        # UR Fall videos -> app-format poses for frontend/scripts/fall-replay.js (not committed)
-  adapters/
-    ui_prmd.py          # UI-PRMD reading, joint mapping, and labels
-    kinecal.py          # KINECAL source clocks, measured Kinect joints and cohort assumptions
-    frontend.py         # frontend payload contract and session cleaning
-    youtube_pose.py     # video decoding, MediaPipe, clip and rep mapping
-  shared/
-    config.py           # clinical settings and repository path defaults
-    dataset_mapper.py   # adapter contract, validated tables, Parquet writer/storage
-    coordinates.py      # world-coordinate normalization and Kinect kinematics
-    calibration.py      # standing calibration: tilt correction, framing and visibility checks
-    segmentation.py     # automatic sit-to-stand rep segmentation (knee-angle hysteresis)
-    rep_screen.py       # frontend sessions: flags walking as moved_from_spot, not a sit-to-stand
-    schema.py           # canonical Arrow schemas
-    validation.py       # canonical data integrity checks
+  gold.py               # sit-to-stand silver -> gold features and frozen participant splits
+  exercise_gold.py      # gold measurements for the other exercises (exercise_v5)
+  synthetic.py          # synthetic faulty reps (+ synthetic_arm.py, synthetic_leg.py); training only
+  frontend.py           # app webcam sessions: landing JSON -> silver -> inference gold
+  session_cache.py      # per-recording measurement cache for the API's session processing
+  session_summary.py    # per-session summary the API returns
+  fall_videos.py        # UR Fall videos -> app-format poses for frontend/scripts/fall-replay.js
+  adapters/             # one per source: ui_prmd, kinecal, rehab24, youtube_pose, frontend
+  shared/               # schemas, validation, mapper/writer, coordinates, calibration, segmentation,
+                        # features (sit-to-stand, arm, leg, movement), splits, rep screening, config
+  manifests/youtube.json  # curated, reviewed YouTube clips and reps
   tests/
-  demo/                 # local capture demo (server and frontend)
-  diagrams/             # silver and gold DBML specs
-  envs/                 # .env.configs.local: local settings
+  demo/                 # earlier capture prototype (see demo/README.md)
+  diagrams/             # silver, gold, exercise-gold and app DBML specs, and their guide
+  envs/                 # .env.configs.local / .dev: settings
 ```
+
+## Design decisions
+
+| Decision | Why |
+|---|---|
+| Bronze → silver → gold; every source becomes the same three silver tables | Gold and models need no source-specific code; a new dataset is one adapter |
+| MediaPipe's 33 joint IDs, metres, hip-centred world coordinates | The app runs MediaPipe, so training data is in the format it sees |
+| Never zero-fill; missing joints make dependent features NULL | A zero is a real position and would teach the model invented data |
+| Splits by participant, seeded, carried forward between runs | No person in both train and test; earlier test results stay valid |
+| Label-free personal baselines (first 3 usable reps) | Older adults move differently from the young adults in UI-PRMD; comparing with the person's own normal closes that gap |
+| Writes refuse to overwrite; provenance in each Parquet footer | Every model result traces back to exact inputs |
+| `assumed_normal` labels for KINECAL, never ground truth | Cohort data sets normal ranges and false-alarm checks, not "incorrect" examples |
+| Separate exercise gold (`exercise_gold.py`) for non-sit-to-stand exercises | Each exercise keeps its own features while sharing the split rule ([decision](../docs/cloud-pipeline-decisions.md)) |
+| App sessions get their own inference tables, same feature code | An unlabelled rep can never be mistaken for a labelled one, yet the model reads it unchanged |
+
+The schema guide with the reasoning per table is [diagrams/README.md](diagrams/README.md).
 
 Conventions:
 
@@ -44,7 +53,7 @@ Conventions:
   repository root.
 - Validation raises `ValueError("<path>: <message>")`; CLIs log the error and exit 1.
 - Never zero-fill: a missing joint makes the features that need it NULL.
-- Tests use `unittest`: `python -m unittest discover -s data_pipeline/tests`.
+- Tests: `python -m pytest data_pipeline/tests -q` (as in CI).
 
 The A2 build guide these came from is `a2-final:a2/CLAUDE.md`.
 
@@ -74,7 +83,7 @@ Why each dataset is here (what it gives the app that the others don't):
 | UI-PRMD sit-to-stand (`m05`) | The only labelled correct **and** incorrect sit-to-stands: the binary label the form classifier trains on | Healthy adults performing the errors on purpose, Kinect joints (mapped to MediaPipe's) |
 | KINECAL | The target population: older adults' five-times sit-to-stand, with participant groups including fall history (`--groups FHs FHm`), and eyes-open balance trials for the balance gold | No form labels: reps are `assumed_normal` (a cohort assumption, never reviewed), so they set normal ranges and baselines, not "incorrect" examples |
 | REHAB24-6 (Ex1, Ex4) | Shoulder abduction and side leg raise, the plan's other exercises, filmed from front, half-profile and side: we run MediaPipe on the video, exactly as the app does | Only the original 30 FPS Ex1/Ex4 videos are used; reps come from the dataset's own annotations, not our segmentation |
-| YouTube clips | Real homes, cameras and lighting through the app's own pose model: the domain shift test | One label class, so all of it goes to `test`, never training |
+| YouTube clips | Real homes, cameras and lighting through the app's own pose model: the domain shift test | Few people (5 videos); reps are reviewed and labelled by hand in the manifest, and AI-generated videos are never used for synthetic faults |
 | App sessions (`data/frontend`) | What the deployed model actually sees | Unlabelled: inference input only ([synthetic stand-ins](../docs/synthetic-app-data.md) in tests) |
 
 Silver and gold tables (`data/sample-clean-data`, `data/gold`) and app sessions
@@ -226,10 +235,9 @@ This writes `ui_prmd_shoulder_abduction`. People do not all use the same arm
 (s01 raises the right arm, s10 the left), so later feature code must find the
 moving arm per repetition.
 
-The current gold feature builder and trained form models remain specific to
-sit-to-stand. Gold skips these registered new exercises, including labelled `m06`
-reps, instead of computing sit-to-stand features for them. The silver tables are
-the ingestion handoff for future exercise-specific feature/model work.
+`gold.py` computes sit-to-stand features only and skips these exercises; they go
+through `exercise_gold.py` instead (below), which feeds the shoulder abduction and
+side leg raise models.
 
 **AWS:** use `infra.scripts.exercise_data` to persist selected raw skeletons in
 bronze and `infra.scripts.exercise_run` to run four silver workflows followed by
@@ -514,11 +522,10 @@ they do not expand shell expressions or variables. Errors return exit status 1,
 including attempted overwrites. Writes are not atomic; a failed run can leave
 partial files, so choose a fresh `PIPELINE_OUTPUT_URI` for a retry or another run.
 
-For future infrastructure, invoke the same module with `--env-only` and inject
-these settings, replacing local locations with S3 URIs. Python callers can use
-`run_pipeline(PipelineConfig.load(None))`. The existing storage abstraction
-handles both paths and URIs; infrastructure code can remain separate from the
-mapper and normalization logic.
+The cloud workers call the same module with `--env-only` and S3 URIs
+([WORKFLOW.md](../infra/WORKFLOW.md)). Python callers can use
+`run_pipeline(PipelineConfig.load(None))`; the storage abstraction handles both
+paths and URIs, so infrastructure code stays separate from the mapper.
 
 ## Python API
 
@@ -581,8 +588,8 @@ rise (~42 cm) matches the root's independent vertical travel (`hip_world_offset`
 Of the six orders and their inverses, only ZXY passes both checks.
 
 **Unit discrepancy:** the paper describes millimetres, but this local export has
-thigh/shin offsets around 30â€“40 and root depth around -230, consistent with
-centimetres (roughly 0.3â€“0.4 m limbs and 2.3 m camera distance). The adapter
+thigh/shin offsets around 30–40 and root depth around -230, consistent with
+centimetres (roughly 0.3–0.4 m limbs and 2.3 m camera distance). The adapter
 defaults to `cm` for this sample; this is an inference from the supplied data.
 Select `mm` for a confirmed millimetre export. Units are never guessed per frame
 or per subject and the chosen source unit is stored in metadata.
@@ -625,7 +632,8 @@ frame) from before re-centring, so global pelvis motion is not lost.
 Every adapter must make each dataset folder look the same to gold and model code:
 
 - `exercise_id` uses the canonical spelling in `shared/schema.py` `EXERCISE_IDS`
-  (`sit_to_stand`). Mappers reject other IDs unless a registry is passed explicitly.
+  (`sit_to_stand`, `shoulder_abduction`, `side_leg_raise`, `standing_straight_leg_raise` and the
+  three balance trials). Mappers reject other IDs unless a registry is passed explicitly.
 - `parquet_metadata()` returns every key in `REQUIRED_METADATA_KEYS`; `map()` fails otherwise:
 
   | Key | Values |
@@ -658,7 +666,7 @@ and fill the required metadata. Gold and model code should need no changes.
 Use **pose_world_landmarks**, which MediaPipe provides in metres relative to
 the hips, as documented in the
 [Pose Landmarker guide](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/python).
-Convert them to schema dictionaries with IDs 0â€“32 and run the same
+Convert them to schema dictionaries with IDs 0–32 and run the same
 `normalize_world_landmarks` function from `shared/coordinates.py`. Preserve real video
 timestamps and confidence values; keep image landmarks in their separate field.
 
@@ -682,7 +690,7 @@ Full and segmented sources are selected separately to avoid duplicating training
 examples. Split by dataset-qualified participant ID across all episodes and
 correct/incorrect variants.
 
-Run checks with `python -m unittest discover -s data_pipeline/tests -v`.
+Run checks with `python -m pytest data_pipeline/tests -q`.
 
 ## Gold layer
 
@@ -692,7 +700,7 @@ models. The spec is `data_pipeline/diagrams/gold_schema.dbml`; the build guide i
 ```bash
 python -m data_pipeline.gold                          # every dataset under GOLD_INPUT_URI
 python -m data_pipeline.gold --datasets ui_prmd youtube --seed 490 --n-test 2
-python -m unittest discover -s data_pipeline/tests -v
+python -m pytest data_pipeline/tests -q
 ```
 
 Defaults come from `GOLD_*` keys in `data_pipeline/envs/.env.configs.local` (CLI > env > file).
@@ -751,7 +759,7 @@ written into `rep_features`. Design and first results:
 [2026-11-22 experiment](../docs/experiments/2026-11-22-synthetic-faults.md).
 
 **Splits and leakage.** Drawn within each dataset (`numpy` seed, sorted IDs). Datasets with
-one label class (YouTube) go entirely to `test`. `cv_fold` numbers train_pool participants,
+one label class go entirely to `test` (KINECAL cohorts use a held-out fraction). `cv_fold` numbers train_pool participants,
 one per fold (LOSO). With a previous split (`--previous-split`, default `LATEST`), existing
 participants keep their role and fold; changing a role needs a new `split_version`. Split
 columns never go on rep rows; training joins on `participant_id`.
@@ -884,7 +892,7 @@ incomplete one is rebuilt rather than frozen. Schema: `GoldSessionRepFeatures` a
 
 ## REHAB24 video ingestion
 
-`python -m data_pipeline.rehab24` reads the production raw prefix
+`python -m data_pipeline.rehab24` reads the team's raw prefix
 `s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/REHAB24/v1/`
 by default. The local reference layout is `data/sample-raw-data/REHAB24/`:
 

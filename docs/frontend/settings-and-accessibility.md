@@ -15,12 +15,10 @@ emergency contact, and a "Looking for settings?" link. Signed out, text size and
 - No password or sign-in app sections: everyone signs in with an email code.
 - **Your name** (everyone): `PUT /api/me/name`; everywhere the app shows it updates at once.
 - **Your email** (everyone): the one they sign in with. Step 1, the new email: Cognito
-  `UpdateUserAttributes` sends a 6-digit code to it. Step 2, the code: `VerifyUserAttribute`. Until the
-  code is right, the old email is still the sign-in (needs the user pool's
-  `AttributesRequireVerificationBeforeUpdate`; see `docs/backend-handover.md`). "Send the code again"
-  calls `GetUserAttributeVerificationCode`. A taken email or a wrong code is said plainly. Not with the
-  dev token. It says sign-in codes go to this email (and, until the change is confirmed, still to the
-  old one). For clinicians, it says this isn't where unwell alerts go.
+  `UpdateUserAttributes` sends a 6-digit code to it. Step 2, the code: `VerifyUserAttribute` confirms it.
+  "Send the code again" calls `GetUserAttributeVerificationCode`. A taken email or a wrong code is said
+  plainly. Not with the dev token. It says sign-in codes go to this email. For clinicians, it says this
+  isn't where unwell alerts go. Sign-in design: [accounts-and-clinics.md](../accounts-and-clinics.md).
 - **Unwell alerts** (clinicians): where "I feel unwell" emails go. Typed twice to catch typos. With
   none set, it says plainly that they won't be emailed. `GET`/`PUT /api/me/alert-email`.
 

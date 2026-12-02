@@ -62,9 +62,10 @@ Folder layout:
 
 - **Parquet tables** (`Recording`, `PoseFrame`, `RepAnnotation`, and every `Gold…` table) are
   the data files.
-- **Lookup tables** (`Exercise`, `TargetArea`, `ExerciseTargetArea`, `Joint`) are planned for a
-  Postgres registry. No database exists yet; the IDs are constants in `shared/schema.py`.
-  Pose data stores only the IDs, so names can change without rewriting Parquet.
+- **Lookup tables** (`Exercise`, `TargetArea`, `ExerciseTargetArea`, `Joint`) describe reference
+  data. Exercise IDs live in `shared/schema.py` and the app's registry (`exercises/*.json`); the
+  app's own Postgres tables are in `app_schema.dbml`. Pose data stores only the IDs, so names can
+  change without rewriting Parquet.
 - **Nested types** (`LandmarkStruct`, `HipOffsetStruct`) are drawn as tables only to show
   their fields. They are stored *inside* `PoseFrame` columns, not as separate files.
 - **Silver stubs** in `gold_schema.dbml` (`Recording`, `RepAnnotation`, `PoseFrame`) repeat
@@ -158,7 +159,7 @@ erDiagram
 | Partial landmark lists are allowed for other sensors | Kinect measures 12 matching joints. The schema forbids inventing the rest (face, fingers, heels). |
 | `Recording`, `PoseFrame` and `RepAnnotation` are separate tables | Most jobs (counting reps, drawing splits, filtering labels) never need frames. Separate tables let them read a few KB instead of every landmark, and labels can be fixed without rewriting pose data. |
 | Keys are logical, not enforced by Parquet | See section 2. Enforced by `validation.py`. |
-| Account and clinical records stay out of the Parquet files | Keeps personal data out of training files; that belongs in the planned Postgres registry. |
+| Account and clinical records stay out of the Parquet files | Keeps personal data out of training files; that lives in the app's Postgres (`app_schema.dbml`). |
 | `schema_version` and the required metadata keys are stored in each Parquet file's footer | Provenance travels with the data (section 5). |
 | One pose extraction per dataset folder, named by `pose_model_version` | See "Pose extraction" in section 7. |
 
@@ -422,7 +423,7 @@ source, plot a few frames and check that standing knees are near 180° and ankle
 
 | Rule | Why it matters |
 |---|---|
-| One row per repetition; one rep = one training example | The app's feedback is per rep, and the planned models (rules, logistic regression, LightGBM) need one fixed-length row per example |
+| One row per repetition; one rep = one training example | The app's feedback is per rep, and the tabular models (logistic regression, boosted trees) need one fixed-length row per example |
 | Target: binary `correct` vs `incorrect`, sit-to-stand only | The data has no mistake-type labels yet, so there are no per-mistake columns |
 | Splits are by participant, in one table, never on rep rows | Keeps each person on one side of train/test, and a rep's role changes between cross-validation folds (section 10.3) |
 | Every feature must be computable from MediaPipe world landmarks | The app only has MediaPipe; a Kinect-only feature could never be used in production |
@@ -516,9 +517,9 @@ label-free, it is fine to compute it for test participants too.
 
 **Two caveats.** Relative features hide a person who is *always* wrong, so the absolute values stay
 in the table. And UI-PRMD's "first 3" reps can include deliberately incorrect ones, so training
-builds its own reference instead: up to 3 *other* correct reps of the same person, same camera
-view first (`correct_loo` in `a2-final:a2/models/reference.py`). That reference is computed during
-training, not stored in gold.
+builds its own reference instead: the person's correct reps, chosen by label, standing in for the
+clinician-approved baseline the app records (`form-analysis-model`). That reference is computed
+during training, not stored in gold.
 
 ### 10.3 `GoldParticipantSplit`: one row per person
 
@@ -610,12 +611,12 @@ The differences:
 
 Training never reads this table, and training gold skips app silver (`segmentation = none`).
 
-### 10.7 Planned and optional tables
+### 10.7 Synthetic and optional tables
 
-- **`GoldSyntheticRepFeatures` (planned, not generated yet):** practice mistakes made from correct
-  senior reps by changing their signals (too shallow, too fast, extra lean, asymmetry) and
-  recomputing features with the same code. Training-only: rows come only from training-fold videos
-  and never appear in `GoldRepFeatures`, predictions or any reported metric.
+- **`GoldSyntheticRepFeatures`:** practice mistakes made from correct train-pool reps by moving
+  their 3D body points (too shallow, trunk lean, asymmetry, stance, arm position) and re-measuring
+  with the same code (`data_pipeline/synthetic.py`). Training-only: never in `GoldRepFeatures` or a
+  reported real-data metric. Results: [docs/experiments](../../docs/experiments/).
 - **`GoldRepSequence` (optional):** each rep as a fixed-length series of angles, for future sequence
   models (1D-CNN, GRU). Same key and split rules as `GoldRepFeatures`.
 
@@ -656,30 +657,29 @@ If any check fails, the run writes nothing.
 
 ## 13. How the models use gold
 
-Training (`a2-final:a2/models/train.py`) reads `rep_features` and `participant_splits` from a gold run, joins
-them on `participant_id`, and keeps only `is_usable` rows. It compares three feature sets:
+Training ([`form-analysis-model`](../../form-analysis-model/README.md), locally or in the cloud
+workflow) reads `rep_features`, `participant_splits` and the movement sidecar from a gold run, joins
+them on `participant_id`, and keeps only `is_usable` rows. The app's sit-to-stand model
+(`kinecal-v4`) is a logistic regression on five form features plus two comparisons with the
+person's reference reps (stance width and arm position), with synthetic faults at 30% of the
+incorrect class's weight.
 
-| Feature set | Columns | Idea |
-|---|---|---|
-| `raw` | The 15 absolute timing, knee, hip, trunk, symmetry and smoothness features | What the rep looked like |
-| `relative` | `raw` plus the 6 person-relative features | Both views |
-| `relative_only` | The 6 person-relative features | How the rep differs from the person's own normal; constant offsets (camera tilt, sensor, age) cancel out |
-
-Each combination of model and feature set is scored with leave-one-person-out cross-validation on
-`train_pool` people, then tested once on the `test` people. Predictions are written in the
-`GoldRepPrediction` format, so every reported number can be traced back to its gold run.
+Models are compared with leave-one-person-out cross-validation on `train_pool` people, then tested
+once on the `test` people. Every report names its gold run, so each number traces back to its inputs.
+The A2 model ladder (rules, logistic regression, LightGBM over `raw` / `relative` / `relative_only`
+feature sets) is kept in tag `a2-final`.
 
 ---
 
-## 14. Known issues and gaps
+## 14. Design trade-offs and next steps
 
-### Training data and app data are processed slightly differently (G32)
+### Two steps run only on app data (G32)
 
-The training tables and the app tables share feature columns, but two steps run only on app data.
-Until training data goes through the same steps, model scores on app sessions are provisional,
-especially for trunk lean and rep timing.
+Training and app tables share feature columns; tilt correction and automatic rep boundaries run only
+on app sessions. Each rep is also compared with the person's own references, which cancels a constant camera
+tilt. Next step: run both steps on training data too.
 
-| Difference | Affects | Planned fix |
+| Difference | Affects | Next step |
 |---|---|---|
 | **Tilt correction.** App sessions are rotated so "up" is gravity. UI-PRMD and YouTube use camera axes, so their lean includes each camera's tilt (the demo sessions measured 15–17°). | `trunk_lean_max_deg`, `pelvis_rise_m` and their baseline deltas | Estimate tilt for training recordings from their standing frames and apply the same rotation, or switch tilt correction off for app data until then |
 | **Rep boundaries.** Training reps come from the dataset or a reviewer and include some hold time. App reps are found automatically, edge to edge, so they exclude holds. | `rep_duration_ms`, `rise_frac`, `jerk_norm`, `knee_peak_velocity_norm`, `rep_duration_ratio_to_baseline` | Run the same segmenter on the training recordings, check the counts against the hand counts, and compare the feature distributions |
@@ -687,19 +687,16 @@ especially for trunk lean and rep timing.
 The flipped-frame filter also runs only on app data, but that isn't a mismatch: YouTube training
 data has no such frames.
 
-### Documentation and data caveats
+### Data choices
 
-- `data-schema.dbml` says YouTube `camera_view` is "checked against hip-line yaw", but the adapter
-  doesn't run that check yet.
-- The `RepAnnotation` table note in `data-schema.dbml` still describes boundaries as "original
-  frame/timestamp space across model extractions"; the column notes (clip-local
-  `PoseFrame.frame_index` values) are the accurate description.
-- **UI-PRMD** has 10 healthy young adults performing incorrect reps on purpose. It is the only
-  source of real mistakes, but it says little about how older adults move. It is used to learn
-  which features separate good reps from bad ones and as the only real-mistake test.
-- **Model choice is sensitive** at this data size. With about 9 people in cross-validation, one
-  person's result moves balanced accuracy by about 0.05, and the top model combinations are often
-  within that margin. Treat "which model won" with care.
+- **UI-PRMD** (10 healthy adults performing mistakes on purpose) supplies the real labelled
+  mistakes; KINECAL older adults set normal ranges and false-alarm checks; synthetic faults add
+  mistakes UI-PRMD lacks. Together they cover what no single dataset does.
+- **Small cohorts:** with about 9 people in cross-validation, one person moves balanced accuracy by
+  about 0.05. That is why results are reported per person, the gate tolerance is 0.05, and the
+  simpler logistic model is preferred when models tie.
+- YouTube `camera_view` comes from the reviewer's manifest (`data-schema.dbml` notes a yaw check as a
+  next step); `RepAnnotation` boundaries are clip-local `PoseFrame.frame_index` values.
 
 ## 15. Adding a new dataset
 

@@ -1,7 +1,8 @@
 # Cloud pipeline decisions
 
-Why the [cloud pipeline plan](cloud-pipeline-plan.md) is the way it is, for the final write-up.
-Newest first within each phase.
+Why the cloud data pipeline ([infra/WORKFLOW.md](../infra/WORKFLOW.md)) is built the way it is.
+Newest first within each phase. Results of the first cloud runs:
+[cloud-training-results.md](cloud-training-results.md).
 
 ## Phase 2 (2026-11-28)
 
@@ -10,7 +11,7 @@ Newest first within each phase.
 | 2026-11-29: Option A, keep the separate exercise gold (`exercise_gold.py`, `exercise_v5`); replaces the one gold contract below. Splits are per (person, exercise) with the shared `assign_splits` rule | Its correctness problems (splits, provenance, versions, CV leakage, null labels, mixed grains) were fixed in place | One gold contract (PR 6): cleaner tables, but a large refactor of code. Revisit at about 5+ exercises |
 | One gold contract: shared `reps`, splits and baselines, one feature table per exercise | One split, baseline, label and quality rule for every exercise; a new exercise adds only its feature table and config; the trainer already joins a base table and the movement sidecar | Two contracts (5a): separate splits, baselines, workers and `run` paths, and a clash on `movement_features.parquet`. One wide table: mostly null columns, so null checks mean nothing. Long format: loses column types, training has to pivot |
 | Rep exercises only; balance trials are not trained | The model gives form feedback, so it needs reps with faults to learn. KINECAL has no hold time: `start_end.csv` is a fixed 0–20 s window (checked on 6 participants, fallers included); `sway_metrics.csv` holds sway measures, not labels | A one-class balance model: it can flag an unusual trial but not say what is wrong |
-| Next: UI-PRMD `m07` shoulder abduction and `m10` scaption; not exclusive | Labelled, already in the git copy, fine for seniors as a warm-up. Arm raises appear in other datasets too: KIMORE lifting arms (scores), REHAB24-6 arm abduction (labels), InfiniteRep front raises and delt flys, RepCount front raise, maybe MobiPhysio "abduction" | UI-PRMD has no shoulder press. Calf raise needs heel and foot joints outside the 12 shared ones |
+| Second exercise: UI-PRMD `m07` shoulder abduction (built, with REHAB24 Ex1); side leg raise from REHAB24 Ex4 | Labelled, already in the git copy, fine for seniors as a warm-up. Arm raises appear in other datasets too: KIMORE lifting arms (scores), REHAB24-6 arm abduction (labels), InfiniteRep front raises and delt flys, RepCount front raise, maybe MobiPhysio "abduction" | UI-PRMD has no shoulder press. Calf raise needs heel and foot joints outside the 12 shared ones |
 | Unlabelled healthy reps train as `assumed_normal` plus synthetic faults | How `kinecal-v4` trains: cohort reps as correct, faults weighted 0.3, scored on real reps only | No labels at all: nothing to learn faults from |
 | Test people drawn per dataset with carry-forward, one split table for all exercises | Same rule as sit-to-stand; a person has one role everywhere, so no leakage across exercises | 5a's hash split: no test people guaranteed in a small dataset (UI-PRMD has 10). Revisit with more data |
 | `a2/` move with no shim; same-day follow-up PR into `final-proj-form-analysis-model` | A shim needs Python files in `a2/`, which keeps only `a2.pdf`; deep imports would need `sys.modules` aliasing | A temporary re-export shim |

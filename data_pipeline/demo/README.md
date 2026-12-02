@@ -1,5 +1,9 @@
 # Capture demo (React + Python backend)
 
+The research prototype the app's camera path grew from; the app itself is `frontend/` + `backend/`
+([root README](../../README.md)). Kept as a developer tool for replaying saved sessions and comparing
+models and feedback wording offline.
+
 A demo of the app's capture path: the browser runs MediaPipe pose (`@mediapipe/tasks-vision` 1.1.1,
 same release as the Python `mediapipe==1.1.1`), posts landmarks only (no video), and the backend runs
 the frontend pipeline (`data_pipeline/frontend.py`): land → silver → inference gold.
@@ -87,11 +91,10 @@ measurements). To try it, start the backend with:
 form-analysis-model/.venv/Scripts/python.exe -m data_pipeline.demo.server --form-model form-analysis-model/artifacts/movement-v2-final/model.joblib
 ```
 
-The original six-feature model remains the default. The expanded model falsely
-flags all four correct webcam test reps, and its training set has no heel/toe
-landmarks to learn heel-lift or foot-angle detections. Measurements and timestamped
-events appear in the raw response; flags remain evidence for a binary decision,
-not confirmed mistake diagnoses.
+The default stays the smaller model: the expanded one flagged correct webcam test
+reps, and its training data has no heel/toe landmarks for heel-lift or foot-angle
+checks, so it remains an experiment. Flags explain a binary decision; they are not
+mistake diagnoses.
 
 Replay saved landmark sessions without a camera or GPT requests:
 
@@ -162,9 +165,8 @@ There are two different calibration steps:
 
 Assessment uses full-precision gold features. The displayed metrics are rounded.
 Reference selection in the demo follows acquisition time, while offline training
-uses filename order as its chronology proxy. The model remains a research
-candidate whose webcam accuracy has not been established. Explanations describe
-differences; they do not establish a specific correction or causal joint.
+uses filename order as its chronology proxy. Explanations describe differences
+from the person's references, not a causal joint.
 
 API additions:
 

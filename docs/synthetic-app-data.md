@@ -40,5 +40,5 @@ landmarks copy a nearby joint; visibility and presence are fixed at 0.95 / 0.99.
 
 Synthetic sessions are clean, regular movement: they test the contract, segmentation and
 features, not model accuracy on real older adults. Model results come only from the labelled
-datasets in [`data/`](../data/). Camera rep counting in the browser isn't covered by e2e, as
-there is no recorded video of a person to feed the fake webcam.
+datasets ([data guide](../data_pipeline/README.md#getting-the-data)). Browser rep counting is tested frame by frame in the frontend
+suite; feeding a recorded video to e2e's fake webcam is a next step.

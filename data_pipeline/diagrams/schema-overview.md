@@ -67,7 +67,7 @@ erDiagram
 | Pose frame | one moment in a recording | Kept even when no body is found, with empty positions, so timing stays intact |
 | Body point | one joint in one frame | Stored inside the pose frame. Sources without a joint leave it out instead of guessing |
 | Rep | one repetition | Start and end, and whether it was done correctly. The label comes from the dataset, a reviewer, or (video-level) the reviewed label of the clip an automatically found rep sits in. App sessions have no labels, so they have no rows here |
-| Exercise, Joint | lookup lists | Planned for a Postgres registry (no database exists yet); today the IDs are constants in `data_pipeline/shared/schema.py`, and pose data only keeps the IDs |
+| Exercise, Joint | lookup lists | IDs are constants in `data_pipeline/shared/schema.py` and the app registry `exercises/*.json`; pose data only keeps the IDs |
 
 ## App upload: what the browser sends
 
@@ -134,17 +134,17 @@ erDiagram
     number fold "which round the person is left out"
   }
   PRACTICE_MISTAKE {
-    text status "PLANNED, not generated yet"
-    text mistake "too shallow, too fast, lean, asymmetry"
+    text source "data_pipeline/synthetic.py"
+    text mistake "too shallow, lean, asymmetry, stance, arm position"
     text note "training only, never scored"
   }
   PREDICTION {
-    text model "rules, logistic regression, LightGBM, person distance"
+    text model "logistic regression or boosted trees"
     number probability "chance the rep is correct"
     text used_for "cross-validation or final test"
   }
   MODEL {
-    text model_id "timestamp, model and feature set"
+    text model_id "artifact name, e.g. kinecal-v4"
     text status "candidate, registered or rejected"
     text gold_run "training data it was built from"
     number metrics "CV and test results, gate result"
@@ -170,11 +170,11 @@ erDiagram
 | Table | One row is | Why it exists |
 |---|---|---|
 | Rep measurements | one rep | What the models learn from. Unusable reps stay, marked with the reason |
-| Personal baseline | one person and exercise | Older adults move slower and less deeply than young adults; comparing a rep with the person's own normal removes that gap. Gold uses the person's first 3 usable reps. Training replaces it with up to 3 *other* correct reps of the same person, same camera view first (`correct_loo` in `a2-final:a2/models/reference.py`), because a "first 3" set can include incorrect reps. In the app it is the user's first 3 usable reps across sessions |
+| Personal baseline | one person and exercise | Older adults move slower and less deeply than young adults; comparing a rep with the person's own normal removes that gap. Gold uses the person's first 3 usable reps. Training replaces it with the person's correct reps, chosen by label (`form-analysis-model`), because a "first 3" set can include incorrect reps. In the app it is the user's first 3 usable reps across sessions |
 | Train/test role | one person | Every rep of a person is on the same side, so test results reflect people the model has never seen |
-| Practice mistake | one altered rep | **Planned, not generated yet.** Made from correct reps by exaggerating a mistake, because real mistakes from older adults are scarce. Used for training only |
+| Practice mistake | one altered rep | Made from correct train-pool reps by exaggerating a mistake, because real mistakes from older adults are scarce. Used for training only |
 | Prediction | one rep, one model run | Model output kept so accuracy can be reported per person |
-| Model | one saved model | Files in `a2-final:a2/models/registry/` (`model.joblib`, `model_card.json`, `export.json`), not a DBML table. A model is registered only if it passes the gate against the frozen baseline |
+| Model | one saved model | `form-analysis-model/artifacts/<name>/` (`model.joblib`, `report.json`), not a DBML table. A cloud model is promoted only if it passes the gate against the frozen baseline |
 | Session calibration | one app session | Checks the camera setup from 3 s of standing still and corrects camera tilt; a failed check tells the app to ask the user to adjust the camera |
 | Session rep measurements | one automatically found app rep | The model's input for app sessions: same measurements as training, no label |
 
