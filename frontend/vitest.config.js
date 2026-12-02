@@ -25,21 +25,22 @@ export default defineConfig({
     setupFiles: ["./test/setup.js"],
     include: ["test/**/*.test.{js,jsx}"],
     testTimeout: 20000,
-    // npm run test:coverage. Only the safety-critical logic has a floor, so restructuring (7.5) can't
-    // quietly lose its tests: fall detection, how the emergency contact is reached, and rep counting.
+    // npm run test:coverage. Reports every src file (scripts/summarize_coverage.py reads the json-summary).
+    // Only the safety-critical logic has a floor, so restructuring can't quietly lose its tests: fall
+    // detection, how the emergency contact is reached, and rep counting.
     coverage: {
       provider: "v8",
-      include: [
-        "src/lib/pose/fallDetection.js",
-        "src/lib/contactChannel.js",
-        "src/lib/pose/counters/shared/abductionCounter.js",
-        "src/lib/pose/counters/*.js",
-      ],
+      include: ["src/**/*.{js,jsx}"],
+      reporter: ["text-summary", "json-summary", "html"],
+      // Still write the report when a test fails, so the summary can show the failure.
+      reportOnFailure: true,
       thresholds: {
-        statements: 95,
-        branches: 90,
-        functions: 100,
-        lines: 95,
+        "{src/lib/pose/counters/*.js,src/lib/pose/counters/shared/abductionCounter.js}": {
+          statements: 95,
+          branches: 90,
+          functions: 100,
+          lines: 95,
+        },
         // Per file too, so a drop in one isn't hidden by the others.
         "src/lib/pose/fallDetection.js": { statements: 95, branches: 90, functions: 100, lines: 95 },
         "src/lib/contactChannel.js": { statements: 100, branches: 100, functions: 100, lines: 100 },

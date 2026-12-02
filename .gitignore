@@ -61,6 +61,10 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ipynb_checkpoints/
+# Coverage data and reports (.coveragerc, scripts/summarize_coverage.py)
+.coverage
+.coverage.*
+/build/
 
 # Experiment tracking and local run output
 wandb/
