@@ -1,6 +1,6 @@
 // @ts-check
 // Phrases used on more than one screen, so they read the same everywhere. Text used on one screen only
-// stays in that screen's JSX, next to its markup (decision in docs/frontend-refactor.md, section 6).
+// stays in that screen's JSX, next to its markup, so it is easy to find and change.
 // Safety and emergency wording is in copy/safety.js.
 
 /** MoveMint can't be reached: a heading. */

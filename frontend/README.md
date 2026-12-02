@@ -1,7 +1,7 @@
 # MoveMint frontend
 
 The patient and clinician web app. React 18 + Vite, JSX, Tailwind CSS v4. Design context lives in
-`../PRODUCT.md` and `../.impeccable/` (Impeccable design skill).
+`../PRODUCT.md` and `../DESIGN.md`.
 
 ## Run it
 
@@ -74,17 +74,17 @@ below), so you can tell at a glance who you are.
 
 ### Who's in the demo clinic, "Maple Street Physio (demo)"
 
-| Person             | Switch with                        | Role                                          | What you should see                                                                |
-| ------------------ | ---------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Lee                | `dev-clinician`                    | Head (also treats patients)                   | **Team** in the nav. Patients: Margaret; Walter and Ruth tagged "Not on care team" |
-| Sam                | `dev-sam`                          | Clinician                                     | Patients: Walter only. No Team                                                     |
-| Priya              | `dev-priya`                        | Clinician                                     | Patients: Ruth; Margaret tagged "View only". No Team                               |
-| Margaret           | `dev-margaret`                     | Patient (main clinician Lee, Priya view only) | Today; Settings > "Your care team": Lee and Priya                                  |
-| Walter             | `dev-walter`                       | Patient (Sam's)                               | Today                                                                              |
-| Ruth               | `dev-ruth`                         | Patient (Priya's)                             | Today                                                                              |
-| Jordan             | `dev-jordan jordan@clinic.example` | Invited clinician, not joined yet             | The invitation: "Lee invited you to join…"                                         |
-| Anyone else        | any unlisted name, e.g. `dev-new`  | No account                                    | The patient "Enter your code" screen (try `DEMO2026`)                              |
-| Someone you invite | `dev-<name> <the invited email>`   | Invited clinician or head                     | The invitation for that email                                                      |
+| Person | Switch with | Role | What you should see |
+| ------------------ | ---------------------------------- | ---------------------------------------------------------------------------------- |
+| Lee | `dev-clinician` | Head (also treats patients) | **Team** in the nav. Patients: Margaret; Walter and Ruth tagged "Not on care team" |
+| Sam | `dev-sam` | Clinician | Patients: Walter only. No Team |
+| Priya | `dev-priya` | Clinician | Patients: Ruth; Margaret tagged "View only". No Team |
+| Margaret | `dev-margaret` | Patient (main clinician Lee, Priya view only) | Today; Settings > "Your care team": Lee and Priya |
+| Walter | `dev-walter` | Patient (Sam's) | Today |
+| Ruth | `dev-ruth` | Patient (Priya's) | Today |
+| Jordan | `dev-jordan jordan@clinic.example` | Invited clinician, not joined yet | The invitation: "Lee invited you to join…" |
+| Anyone else | any unlisted name, e.g. `dev-new` | No account | The patient "Enter your code" screen (try `DEMO2026`) |
+| Someone you invite | `dev-<name> <the invited email>` | Invited clinician or head | The invitation for that email |
 
 Lee's sign-in is `dev-clinician`, not `dev-lee` (it was named before the clinic existed), so `dev-lee` is
 "anyone else".
@@ -129,32 +129,33 @@ Sam and Priya are in Lee's clinic (Team page, care teams), but mock mode can't s
 Screens get all their data from `src/api/index.js`, which picks one of two sets of the same functions when the app
 is built: `src/api/http.js` calls the backend under `/api`, and `src/mocks/api.js` answers in the browser from the fake
 data in `src/mocks/`. `VITE_USE_MOCKS=false` picks the real one, and a production build then contains no mock code
-(`npm run check:bundle` checks). `test/apiParity.test.js` keeps the two in step. The calls:
+(`npm run check:bundle` checks). `test/apiParity.test.js` keeps the two in step. The main calls (all 67,
+each with its endpoint, are in `src/api/http.js`; the backend side is in `../backend/README.md`):
 
-| Function                                                                                                | Backend today                                                                                                                  | Source                             |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
-| `getToday()`                                                                                            | `GET /api/today`                                                                                                               | mock unless `VITE_USE_MOCKS=false` |
-| `saveExerciseResult()`                                                                                  | `POST /api/results`                                                                                                            | mock unless `VITE_USE_MOCKS=false` |
-| `reportUnwell()`                                                                                        | `POST /api/alerts/unwell` (saved; the clinician is emailed, and the emergency contact texted if the patient agreed)            | mock unless `VITE_USE_MOCKS=false` |
-| `getEmergencyContact()`, `saveEmergencyContact()`, `removeEmergencyContact()`                           | `GET`/`PUT`/`DELETE /api/me/emergency-contact`                                                                                 | mock unless `VITE_USE_MOCKS=false` |
-| `getProgress(days)`                                                                                     | `GET /api/me/progress`                                                                                                         | mock unless `VITE_USE_MOCKS=false` |
-| `getTimeZone()`, `setTimeZone(zone)`                                                                    | from `GET /api/today`; `PUT /api/me/timezone`                                                                                  | mock unless `VITE_USE_MOCKS=false` |
-| `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)`, `acknowledgeUnwellReport(id, reportId)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan`, `POST .../unwell-reports/{reportId}/acknowledge` | mock unless `VITE_USE_MOCKS=false` |
-| `previewBulkReminders(ids)`, `sendBulkReminders(ids)`                                                   | `POST /api/reminders/bulk/preview`, `POST /api/reminders/bulk` (clinicians; see Bulk reminders below)                          | mock unless `VITE_USE_MOCKS=false` |
-| `addNote(patientId, body)`                                                                              | `POST /api/patients/{id}/notes` (notes and plan history also come with the patient detail)                                     | mock unless `VITE_USE_MOCKS=false` |
-| `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)`                           | `/api/referral-codes`                                                                                                          | mock unless `VITE_USE_MOCKS=false` |
-| `createInvite({firstName, email, daysValid})`, `resendInvite(code)`                                     | `/api/invites`                                                                                                                 | mock unless `VITE_USE_MOCKS=false` |
-| `lookupInvite(code)`, `redeemReferralCode({referralCode, birthYear?})`                                  | `/api/invites/lookup`, `/api/me/referral-code`                                                                                 | mock unless `VITE_USE_MOCKS=false` |
-| `getExerciseTrends(id, weeks)`                                                                          | `GET /api/patients/{id}/exercise-trends?weeks=12`                                                                              | mock unless `VITE_USE_MOCKS=false` |
-| `getAlertEmail()`, `setAlertEmail(email)`                                                               | `GET`/`PUT /api/me/alert-email` (clinicians; 422 `invalid_email` for a bad address)                                            | mock unless `VITE_USE_MOCKS=false` |
-| `getMe()`                                                                                               | `GET /api/me`                                                                                                                  | mock unless `VITE_USE_MOCKS=false` |
-| `signUpPatient()`                                                                                       | `POST /api/patients`                                                                                                           | mock unless `VITE_USE_MOCKS=false` |
-| `uploadSession(payload)`                                                                                | `POST /api/sessions` (`backend/`)                                                                                              | mock unless `VITE_USE_MOCKS=false` |
+| Function                                                                                                | Endpoint                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `getToday()`                                                                                            | `GET /api/today`                                                                                                               |
+| `saveExerciseResult()`                                                                                  | `POST /api/results`                                                                                                            |
+| `reportUnwell()`                                                                                        | `POST /api/alerts/unwell` (saved; the clinician is emailed, and the emergency contact too if the patient agreed)               |
+| `getEmergencyContact()`, `saveEmergencyContact()`, `removeEmergencyContact()`                           | `GET`/`PUT`/`DELETE /api/me/emergency-contact`                                                                                 |
+| `getProgress(days)`                                                                                     | `GET /api/me/progress`                                                                                                         |
+| `getTimeZone()`, `setTimeZone(zone)`                                                                    | from `GET /api/today`; `PUT /api/me/timezone`                                                                                  |
+| `listPatients()`, `getPatientDetail(id)`, `savePlan(id, plan)`, `acknowledgeUnwellReport(id, reportId)` | `GET /api/patients`, `GET /api/patients/{id}`, `PUT /api/patients/{id}/plan`, `POST .../unwell-reports/{reportId}/acknowledge` |
+| `previewBulkReminders(ids)`, `sendBulkReminders(ids)`                                                   | `POST /api/reminders/bulk/preview`, `POST /api/reminders/bulk` (clinicians; see Bulk reminders below)                          |
+| `addNote(patientId, body)`                                                                              | `POST /api/patients/{id}/notes` (notes and plan history also come with the patient detail)                                     |
+| `listReferralCodes()`, `createReferralCode(days)`, `expireReferralCode(code)`                           | `/api/referral-codes`                                                                                                          |
+| `createInvite({firstName, email, daysValid})`, `resendInvite(code)`                                     | `/api/invites`                                                                                                                 |
+| `lookupInvite(code)`, `redeemReferralCode({referralCode, birthYear?})`                                  | `/api/invites/lookup`, `/api/me/referral-code`                                                                                 |
+| `getExerciseTrends(id, weeks)`                                                                          | `GET /api/patients/{id}/exercise-trends?weeks=12`                                                                              |
+| `getAlertEmail()`, `setAlertEmail(email)`                                                               | `GET`/`PUT /api/me/alert-email` (clinicians; 422 `invalid_email` for a bad address)                                            |
+| `getMe()`                                                                                               | `GET /api/me`                                                                                                                  |
+| `signUpPatient()`                                                                                       | `POST /api/patients`                                                                                                           |
+| `uploadSession(payload)`                                                                                | `POST /api/sessions` (`backend/`)                                                                                              |
 
 To use the real backend, copy `.env.example` to `.env.local`, set `VITE_USE_MOCKS=false`, and start
 the API from the repo root with `uvicorn backend.app.main:app --reload --port 8000` (see
 `../backend/README.md`). Vite proxies `/api` to it; set `API_PROXY_TARGET` to point somewhere else.
-Uploads need a signed-in patient: see Sign-in below.
+Uploads need a signed-in patient: see [Sign-in](../docs/frontend/sign-in.md).
 
 ## How it behaves
 
@@ -215,6 +216,20 @@ field, nothing relies on colour alone.
 | `hooks.test.jsx`, `dialog.test.jsx`, `storage.test.js`, `cn.test.js`                                  | `useLoad`, `useAction`, `<Dialog>`, what's kept on the device, class merging                                 |
 | `accessHistory`, `reminders`, `patientTrend`, `programme`, `yourInformation`, `displayFollowsAccount` | one feature each (`.test.jsx`)                                                                               |
 | `prescription-camera.test.jsx`                                                                        | camera sets uploaded with set_index, the plan editor's load and side                                         |
+| `a11y.test.jsx`                                                                                       | colour contrast (7:1 in both themes), an axe scan of every screen, text size and colours                     |
+| `fallDetection.test.jsx`, `fallReplay.test.jsx`                                                       | the fall detector frame by frame, and on recorded sessions (never flags normal exercise)                     |
+| `standingCalibration.test.jsx`, `camera-failure.test.jsx`, `pose-graphics.test.jsx`                   | standing calibration, losing tracking, no WebGL or GPU                                                       |
+| `abduction.test.jsx`, `cameraSetupWording.test.js`                                                    | arm and leg raises on camera (sides, waiting for the server); each counter's setup wording                   |
+| `coaching.test.jsx`, `coachingFallback.test.jsx`, `coachingTransport.test.jsx`                        | live coaching: cues, the "try that one again" fallback, the streaming transport                              |
+| `speech.test.jsx`, `spokenLines.test.jsx`                                                             | the server voice and the browser fallback; what each step says                                               |
+| `fullscreen.test.jsx`, `cameraDrawings.test.jsx`                                                      | the full-screen camera: words on screen, the skeleton and outline, fixing a miscount                         |
+| `upload.test.jsx`, `summaryNothingDone.test.jsx`                                                      | the background upload linked to the result; the summary when nothing was counted                             |
+| `sessionHelp.test.jsx`, `errorBoundary.test.jsx`                                                      | Help during a session; a crashed page shows a calm message                                                   |
+| `locked.test.jsx`, `baseline.test.jsx`                                                                | exercises not introduced in clinic yet; recording and approving a baseline                                   |
+| `invites.test.jsx`, `clinic-teams.test.jsx`                                                           | emailed invites; clinics, the Team page, care teams and view-only access                                     |
+| `bulk-reminders.test.jsx`, `today-extras.test.jsx`                                                    | bulk reminders; "Your plan has changed", days of the week, the Age column                                    |
+| `freeAccount.test.jsx`, `adSlot.test.jsx`                                                             | free accounts (self-check, adding a clinician, training consent); ads during rests                           |
+| `contactChannel.test.js`                                                                              | how an alert reaches the emergency contact (matches the backend)                                             |
 
 ### End-to-end tests
 

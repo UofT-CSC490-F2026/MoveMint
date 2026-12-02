@@ -8,8 +8,9 @@ How this part of the web app behaves. Running it, the structure and the tests: [
 Patients, Referral codes, **Settings**, Help). Help is back to being help: what to do if unwell, the
 emergency contact, and a "Looking for settings?" link. Signed out, text size and colours stay on Help.
 
-- **Patients:** daily reminder, text size and colours, time zone, name, year of birth, email, your
-  information, sign out.
+- **Patients:** daily reminder, emergency contact, your care team, text size and colours (and the
+  exercise screen), time zone, name, year of birth, email, your information (free accounts also choose
+  whether their recordings may train MoveMint), sign out.
 - **Clinicians:** unwell alert email, name, email, time zone (the times in their alert emails), text size
   and colours, sign out.
 - No password or sign-in app sections: everyone signs in with an email code.
@@ -30,6 +31,9 @@ emergency contact, and a "Looking for settings?" link. Signed out, text size and
 - **Colours:** Standard, or **High contrast**: brighter background, near-black ink, solid lines, never
   pure black on pure white. Until the person chooses, colours follow the computer's "increase
   contrast" setting (`prefers-contrast: more`).
+- **Exercise screen** (patients, in Settings): words on screen (can be hidden only while sound is on,
+  so there is always some feedback), sound, and the camera view's drawings: the skeleton over the joints
+  and the body outline to stand inside, each shown or hidden on its own.
 - Choices apply at once, are kept on this device (`localStorage`, `lib/display.js`), and are applied
   before the first paint.
 
