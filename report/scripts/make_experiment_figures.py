@@ -3,7 +3,7 @@
 Inputs (paths relative to the repository root):
   data/gold/predictions/20261024T000210Z.parquet + data/gold/gold-20261023T222109Z-9581fa43  (A2 ladder)
   form-analysis-model/artifacts/<name>/{report.json,cv-*.csv,test.csv,cv.csv}                (committed models)
-  ABL: a folder of train.py outputs for the ablation runs (see report/README-experiments.md)
+  ABL: a folder of train.py outputs for the ablation runs (see report-erinsver/README-experiments.md)
 Numbers typed in by hand are marked HAND and come from docs/experiments/2026-11-28-landmark-synthetic-faults.md.
 """
 import json, sys
@@ -14,7 +14,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 ROOT, ABL, OUT = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
-OUT.mkdir(parents=True, exist_ok=True)
 ART = ROOT / "form-analysis-model/artifacts"
 G, O, B, GREY, INK = "#1F8A70", "#D9731A", "#4A78C2", "#9A9A9A", "#222222"
 plt.rcParams.update({"font.family": "serif", "font.serif": ["Times New Roman", "Nimbus Roman", "Liberation Serif", "DejaVu Serif"],

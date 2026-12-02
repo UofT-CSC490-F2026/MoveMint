@@ -1,29 +1,173 @@
 \section{Experiments, Key Metrics, and Results}
 \label{sec:experiments}
 
-\subsection{Setup and Metrics}
-% TODO: datasets and splits (UI-PRMD leave-one-person-out CV + held-out people, KINECAL half train / half test, fallers test only).
-% TODO: metrics: catch rate, false-alarm rate (UI-PRMD, KINECAL, fallers), balanced accuracy, synthetic catch / right-cause rate.
+% Every number in this section was recomputed on 2 Dec from run outputs, not from READMEs:
+%   - A2 baseline: data/gold/predictions/20261024T000210Z.parquet joined to gold-20261023T222109Z-9581fa43.
+%   - Sit-to-stand models: form-analysis-model/artifacts/kinecal-v{2,3,4}/ (report.json, cv-logistic.csv, test.csv).
+%   - Ablations: train.py re-run on gold-20261125T190023Z-03547cac with --features form; the re-runs
+%     reproduce kinecal-v2 and kinecal-v3 exactly. Commands: report-erinsver/README-experiments.md.
+%   - Shoulder abduction and side leg raise: artifacts/*/report.md and cv.csv from the cloud runs.
+% Figures are built by scripts/make_experiment_figures.py. Two more ready-made options are in
+% figures/exp/: per-person.pdf and score-distribution.pdf.
 
-\subsection{Sit-to-Stand: Baseline to Final Model}
-% TODO: headline table (A2 baseline -> relative_only -> kinecal-v2 -> v3 -> v4), catch vs false-alarm figure.
+We evaluate the question a user would ask of MoveMint: when it corrects me, is it right, and when I move normally, does it leave me alone?
+
+\subsection{Evaluation Setup}
+
+\paragraph{Data and splits.} Table~\ref{tab:eval-data} lists the evaluation data for sit-to-stand. Splits are by person and frozen, so no participant appears in both training and test. Within the training pool we use leave-one-person-out cross-validation (CV). Each person's first three correct repetitions serve as their references and are never scored, which mirrors the clinician-approved baseline in the application.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+\textbf{Source} & \textbf{Split} & \textbf{People} & \textbf{Scored reps} & \textbf{Labels} \\
+\midrule
+UI-PRMD~\cite{vakanski2018} & CV & 8 & 136 & 56 correct, 80 incorrect \\
+UI-PRMD & Test & 2 & 34 & 14 correct, 20 incorrect \\
+KINECAL adults~\cite{kinecal} & CV & 30 & 57 & none; assumed correct \\
+KINECAL adults & Test & 32 & 58 & none; assumed correct \\
+KINECAL fallers & Test only & 21 & 40 & none; assumed correct \\
+\bottomrule
+\end{tabular}
+\caption{Sit-to-stand evaluation data. Reference repetitions are excluded from the counts.}
+\label{tab:eval-data}
+\end{table}
+
+\paragraph{Metrics.} We report two rates as counts. The \emph{catch rate} is the share of incorrect repetitions that the model flags. The \emph{false-alarm rate} is the share of correct repetitions that it flags. We weight false alarms heavily, because a wrong correction costs an older adult's trust and is repeated on every repetition. KINECAL has no form labels, so its false-alarm rate rests on the assumption that these adults performed a clinical test normally; it is a proxy for how often MoveMint would interrupt ordinary older-adult movement, and it is the only such measure we have. Balanced accuracy is reported where both classes exist.
+
+\paragraph{Uncertainty.} The test sets are small: a catch rate of 15 of 20 has a 95\% Wilson interval of 53--89\%. We read differences of one or two repetitions as noise and look for effects that agree across CV, test, and both cohorts. Training is deterministic; three seeds gave identical results.
+
+\subsection{Baseline}
+
+Our baseline is the model ladder from our second assignment: fixed threshold rules, logistic regression, and gradient-boosted trees, each trained on three feature sets. Figure~\ref{fig:baseline} shows the result that redirected the project. Every model given absolute joint measurements flagged all 11 held-out correct repetitions by older adults, and adding person-relative features alongside them barely helped (10 of 11 for logistic regression). Only when the absolute measurements were removed, so that the model saw each repetition purely as a difference from the person's own references, did false alarms fall to 3 of 11, while balanced accuracy on UI-PRMD rose from 0.80 to 0.94. The rules baseline is not a weak one: it catches 99\% of incorrect UI-PRMD repetitions, but it does so by flagging 49\% of correct ones.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth]{figures/exp/baseline-ladder.pdf}
+\caption{Baseline ladder from the second assignment. Left: correct repetitions by older adults in held-out YouTube videos that each model flagged. Right: balanced accuracy on UI-PRMD under leave-one-person-out CV.}
+\label{fig:baseline}
+\end{figure}
+
+\subsection{From the Baseline to the Deployed Model}
+
+The baseline left two problems: only 11 older-adult repetitions to test on, and a model that had never seen an older adult in training. Adding KINECAL addressed both. Table~\ref{tab:sts-results} follows the model from there to the deployed version, changing one thing per row.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{UI-PRMD CV}} & \multicolumn{2}{c}{\textbf{UI-PRMD test}} & \multicolumn{2}{c}{\textbf{Flagged, assumed correct}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+\textbf{Model} & Caught & Flagged & Caught & Flagged & KINECAL & Fallers \\
+ & (of 80) & (of 56) & (of 20) & (of 14) & (of 58) & (of 40) \\
+\midrule
+Logistic, UI-PRMD labels only & 69 & 0 & 10 & 1 & 9 & 6 \\
+\quad + KINECAL as correct examples & 66 & 0 & 10 & 0 & 3 & 5 \\
+\quad + 3 synthetic faults & 66 & 3 & 12 & 0 & 5 & 5 \\
+\quad + stance/arm inputs, 6 faults \textbf{(deployed)} & 66 & 2 & \textbf{15} & \textbf{0} & 5 & 7 \\
+\midrule
+Boosted trees, with KINECAL & 67 & 4 & 9 & 0 & 5 & 4 \\
+Logistic, 38 inputs & 75 & 8 & 15 & 2 & 13 & 12 \\
+Logistic, 38 inputs + acceptance gate & 80 & 37 & 20 & 12 & 56 & 38 \\
+\bottomrule
+\end{tabular}
+\caption{Sit-to-stand results. ``Caught'' counts incorrect repetitions flagged; ``Flagged'' counts correct or assumed-correct repetitions flagged. The first four rows change one thing at a time; the last three are alternatives we rejected.}
+\label{tab:sts-results}
+\end{table}
+
+The deployed model catches 15 of 20 incorrect test repetitions with no false alarms on the 14 correct ones, and flags 5 of 58 repetitions (8.6\%) from KINECAL adults. Against the model trained on UI-PRMD labels alone, that is five more errors caught and four fewer normal older-adult repetitions flagged. Fallers are flagged more often (7 of 40), which we expected: their movement differs most from the training data, and we cannot tell from the data whether those repetitions are errors.
+
+With the pace rule, the complete system raises some cue on 9 of 58 KINECAL repetitions, an upper estimate since those participants were told to stand up as quickly as possible.
 
 \subsection{Ablations}
-% TODO: model vs rules vs full system; feature set and model family; reference reps; KINECAL as assumed-normal; synthetic faults (weight sweep, per fault).
 
-\subsection{Generalizing to Shoulder Abduction}
-% TODO: rule baseline vs local v1 vs cloud-v1/v2/v3; feedback cue accuracy.
+Figure~\ref{fig:ablations} isolates three decisions, each with every other setting held fixed.
 
-\subsection{Pipeline and Infrastructure Results}
-% TODO: promotion gate example, reproducibility, data volumes, tests, latency, cost.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/exp/ablations.pdf}
+\caption{Ablations on held-out data. (a) Fitting KINECAL older adults as correct examples. (b) Logistic regression against boosted trees on identical data. (c) The share of the incorrect class's training weight given to synthetic faults (five-input model, three faults).}
+\label{fig:ablations}
+\end{figure}
+
+\paragraph{Older adults in training.} Fitting the KINECAL training half as correct examples cut false alarms on the KINECAL test half from 9 to 3 of 58, at a cost of 3 of 80 caught errors in CV. On the four held-out YouTube repetitions it also removed three false alarms. This was the largest single improvement after person-relative features, and it used data with no form labels at all.
+
+\paragraph{Model family.} On identical data, boosted trees were no better than logistic regression on any cohort except fallers, and flagged all four correct YouTube repetitions where logistic regression flagged none. Adding synthetic faults widened the gap: boosted trees then flagged 14 of 57 KINECAL repetitions in CV against 6 for logistic regression. With about 200 real repetitions, the linear model generalizes better, and it also gives a per-feature contribution that we use to name the cause.
+
+\paragraph{Synthetic-fault weight.} Without a cap, synthetic repetitions would outnumber real mistakes. We fixed their share of the incorrect class's weight and swept it. Catch rate on real test errors rose from 10 to 12 of 20 by a share of 0.2 and then stayed flat, while false alarms on KINECAL rose from 3 to 5 of 58. We chose 0.3, on the plateau.
+
+\paragraph{Number of inputs.} A 38-input variant that adds every movement measurement caught more errors in CV (75 of 80) but flagged 13 of 58 KINECAL repetitions and 12 of 40 from fallers, more than double the deployed model. The two inputs we did add, stance-width and arm-position shift, were chosen because each maps to one instruction.
+
+\subsection{Does the Model Name the Right Fault?}
+
+Real labels say only correct or incorrect, so we checked the named cause on synthetic faults of known type generated from held-out people. Trained on real repetitions only, the model caught 14\% of shallow repetitions; synthetic faults raised that to 87\%, and the stance inputs raised feet-too-wide and too-narrow from 9\% to 100\% and 95\%, naming stance as the top cause for 91--94\% of those caught. Arm-position changes are caught only 23\% of the time because wrist tracking is noisy, and since these faults share a generator with the training faults, the figures are an upper bound.
+% Numbers from docs/experiments/2026-11-28-landmark-synthetic-faults.md (run log), not re-run on 2 Dec.
+
+\subsection{Generalizing to Other Exercises}
+
+The same recipe transferred to shoulder abduction with one lesson. Adding REHAB24-6 with all of its labels raised false alarms in CV from 1 of 70 to 14 of 76, because its ``incorrect'' label mixes raises to shoulder height with overhead raises. Keeping only its correct repetitions restored the model: the deployed version catches 75 of 80 incorrect repetitions in CV with 4 of 76 false alarms, and 20 of 20 on held-out people with 4 of 20 false alarms, all from REHAB24-6. We added side leg raise as our third exercise using REHAB24-6, the only dataset that labels it. On held-out people it catches 21 of 25 incorrect repetitions and flags 2 of 15 correct ones; with a single dataset of ten people, and more false alarms in cross-validation, it has the least evidence behind it of the three models.
+
+\subsection{Platform and System Results}
+
+\paragraph{Reproducibility.} Re-running training from the repository reproduced the committed five-input models to the last digit. In the cloud, four successive sit-to-stand chains, run as the pipeline moved from laptop orchestration to Step Functions and from git inputs to S3, produced byte-identical models. The promotion gate, which compares each candidate with the previous model on the same test people, passed these unchanged models and rejected the boosted-trees candidate, whose YouTube false-alarm rate rose from 0 to 1.0 against a tolerance of 0.05.
+% The four-chain result is from docs/cloud-training-results.md (run records in the dev bucket), not re-checked on 2 Dec.
+
+\paragraph{Latency.} In the deployed application, the round trip for one repetition, from the browser sending it to the assessment and cue arriving back, took 215\,ms at the median and at most 308\,ms over 16 repetitions in a sit-to-stand session with heuristic cues. Scoring with the classifier accounts for only 4.7\,ms of that (median over 500 calls; 6.6\,ms at the 95th percentile), so the time is spent on the network, measurement, and reference comparison. Both figures are well inside the one-second budget for a cue to arrive while the person is still on the same repetition; an LLM-worded cue was not, as Section~\ref{sec:explanation-investigation} describes.
+% End-to-end: dan, 2 Dec, deployed prod app in Chrome, PerformanceResourceTiming duration of each POST /api/coaching
+%   (request start to end of the NDJSON stream): 308, 257, 211, 198, 236, 242, 223, 218, 308, 231, 168, 174, 105, 84, 96, 182 ms.
+%   Excludes speech synthesis and on-screen rendering. Classifier: cloud container, artifacts/kinecal-v4, example input.
+
+\paragraph{Pipeline cost.} One sit-to-stand gold and training chain took 14 minutes end to end (gold 8, training 4) and about \$0.01 of Fargate compute across its six tasks. Verification repeats the work, so it accounts for 44\% of that compute; at this scale, reproducibility costs well under a cent per run.
+% chain-sts-009 (dev, 29 Nov): 641 billed task-seconds at us-east-2 Fargate rates (1 vCPU, 4 GiB, x86: $0.0583/h). Excludes S3 and logs.
+
+\subsection{User Testing}
+
+We ran a formative usability study on 1 December with eight adults from our target age range: five aged 65--74 and three aged 45--64. Their self-rated comfort with computers ranged from 2 to 5 on a five-point scale (median 3.5). We recruited testers through friends and family and ran each session in the tester's own home. Every tester used the clinician-supported route and completed all three exercises (sit-to-stand, shoulder abduction, and side leg raise), then answered a questionnaire.
+% TODO (optional): say who set up the clinician side and whether a team member stayed in the room during the session.
+
+
+
+Figure~\ref{fig:user-study} shows the responses. The design decisions aimed at exercising away from the screen held up best: all eight testers agreed that the spoken coaching was clear and helpful, seven knew where to stand, and seven felt safe. Overall ease of use averaged 4.25 out of 5, with no rating below 3, and five testers said they would use MoveMint for their home exercises; the other three answered ``maybe'' and none answered ``no''.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/exp/user-study.pdf}
+\caption{Questionnaire responses from the eight testers, centred on the neutral answer.}
+\label{fig:user-study}
+\end{figure}
+
+The most important finding came from watching the sessions, not the questionnaire. Calibration needs the person to stand still for three seconds, but the voiceover counted down (``beginning in 5, 4, \ldots'') before saying so, and many testers took the countdown as the signal to start their repetitions. This hurt their experience of the app: they did many unnecessary repetitions before the exercise had even begun, and moving also spoiled the standing reference that every later measurement relies on. After receiving this feedback, we fixed the voiceover so that calibration no longer sounds like a countdown to exercise.
+
+The questionnaire's weaker results point to further work. Getting started, which covers the referral code and safety check, was the lowest-rated step: only five agreed it was easy, and the tester least comfortable with computers disagreed. One tester could not read the screen from where they stood. Three were neutral about the camera even after being told that video stays on the device, which suggests the privacy message needs to be shown, not only stated. Repetition counting was exact for four testers and off by one or two for three, with one unsure; this is the first measurement of the counter with real users, and it supports keeping the count correction on the summary screen. Ease of use also tracked age: the three testers aged 45--64 all rated it 5, against a mean of 3.8 for the five aged 65--74.
+
+With eight testers these are observations, not estimates, and no tester was 75 or older. The study measured usability, not whether the feedback improves how people exercise.
 
 \subsection{What Did Not Work}
+
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}p{0.27\linewidth}p{0.42\linewidth}p{0.25\linewidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Evidence} & \textbf{What we did instead} \\
+\midrule
+Absolute joint measurements & Flagged 11 of 11 correct older-adult repetitions & Person-relative features only \\
+Boosted trees & No gain on real data; flagged 4 of 4 correct YouTube repetitions; rejected by the gate & Logistic regression \\
+Acceptance gate on 38 inputs & Flagged 56 of 58 KINECAL repetitions & Disabled by default \\
+REHAB24-6 ``incorrect'' labels & False alarms rose from 1 of 70 to 14 of 76 & Used its correct repetitions only \\
+\bottomrule
+\end{tabular}
+\caption{Approaches that did not work, the evidence, and the replacement.}
+\label{tab:negative}
+\end{table}
+% Table sources: "too fast" from docs/experiments/2026-11-22-synthetic-faults.md; arm rule from the 28 Nov log;
+% LLM latency is team-reported from development, not benchmarked.
+
 \paragraph{From classification to corrective explanations.}
 \label{sec:explanation-investigation}
-We tested logistic regression and boosted trees, with boosted trees selected by participant-level cross-validation for the expanded 33-feature experiment. To generate coaching, we passed feature contributions from logistic regression or feature-replacement sensitivity from boosted trees to an LLM. Neither explanation directly supplied the error-and-correction labels missing from our data, limiting the reliability of corrective advice.
+The hardest step was turning a flag into a correction. We passed the classifier's per-feature contributions to an LLM under a strict output schema, but the contributions describe what differed from the references, not what the person should do, and our data has no error-and-correction labels to bridge the two. The LLM was also slow, taking up to 10\,s per cue against under 1\,s for fixed heuristic cues, so we deployed the heuristic cues (see Section~\ref{sec:explanation-research} for next steps).
 
-Latency was a major practical limitation: during development, LLM-generated feedback took up to 10\,s, compared with under 1\,s for the model combined with heuristic feedback. This delay made corrections poorly timed for ongoing exercise. We therefore favoured model assessment with direct, measurement-based heuristic cues. Further research on reliable explanations and faster language generation is proposed in Section~\ref{sec:explanation-research}.
-% Latency figures are team-reported development observations, not p50/p95 benchmarks.
-% Boosted-tree experiment: commit 5e83229; heuristic latency change: 7ae22d8.
-
-% TODO: one table: idea, evidence, what we did instead.
+\paragraph{Limitations.} Only ten people carry sit-to-stand form labels, two of them in the test set; their errors are simulated by healthy young adults; KINECAL false alarms assume its participants moved correctly; and the test split has been used throughout development. Labelled recordings of older adults (Section~\ref{sec:future-work}) would address all four.

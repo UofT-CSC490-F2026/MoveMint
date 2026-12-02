@@ -19,11 +19,4 @@ the gold run in the repo), and the held-out synthetic-fault check (numbers from
 `docs/experiments/2026-11-28-landmark-synthetic-faults.md`). Their figures come from the committed
 `artifacts/kinecal-v4` and `artifacts/movement-gated` outputs.
 
-For figures, install NumPy, pandas, and Matplotlib, then run from the repository root:
-
-```text
-python report/scripts/make_experiment_figures.py . <folder-of-ablation-outputs> report/figures/exp
-```
-
-The script also needs the source prediction and gold files named in its header;
-installing its dependencies alone does not reproduce the plots without those inputs.
+Figures: `python scripts/make_experiment_figures.py <repo root> <folder of ablation outputs> figures/exp`.

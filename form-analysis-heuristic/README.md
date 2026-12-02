@@ -1,6 +1,6 @@
 # Rep-level heuristic feedback
 
-Set these in **`form-analysis-model/.env`**, then restart the backend. Exported process environment variables override the file:
+Set these in **`form-analysis-model/.env`** (the file must be named `.env`; `.env.example` is the template), then restart the backend. Exported process environment variables override the file, so `backend/.env` values only apply if you export them, and the API Docker images set `FORM_FEEDBACK_MODE=heuristic` and `FORM_FAST_LIVE_ENABLED=true` directly:
 
 ```dotenv
 FORM_FEEDBACK_MODE=heuristic
@@ -9,17 +9,19 @@ FORM_HEURISTIC_THRESHOLD=0.35
 FORM_HEURISTIC_ACCOMMODATION_REPS=5
 ```
 
-Use `FORM_FEEDBACK_MODE=llm` to restore the old path (also the compatibility default when unset). No frontend flag or OpenAI key is needed for heuristic mode. Use `VITE_USE_MOCKS=false` to connect the frontend to the backend. The existing completed-attempt → `/api/coaching` → NDJSON → spoken cue flow carries heuristic feedback, including its source and selected issue. Saved complete sets also contain `assessment.heuristic_feedback`.
+Use `FORM_FEEDBACK_MODE=llm` to restore the old LLM path. **`llm` is also the code default when nothing is set**, with fast live inference off, so a local backend without `form-analysis-model/.env` silently runs the old path. No frontend flag or OpenAI key is needed for heuristic mode. Use `VITE_USE_MOCKS=false` to connect the frontend to the backend. The existing completed-attempt → `/api/coaching` → NDJSON → spoken cue flow carries heuristic feedback, including its source and selected issue. Saved complete sets also contain `assessment.heuristic_feedback`.
 
-Set `FORM_HEURISTIC_ONLY=true` in `form-analysis-model/.env` alongside `FORM_FEEDBACK_MODE=heuristic` to assess sit-to-stand using geometric checks even when references exist. This skips model loading and classification. Responses report `heuristic_only=true`, `classifier_enabled=false`, and `assessment_basis=heuristic_only`. No classifier probability is reported. Restart the backend after changing settings. The switch defaults to false and currently supports sit-to-stand only.
+Set `FORM_HEURISTIC_ONLY=true` in `form-analysis-model/.env` alongside `FORM_FEEDBACK_MODE=heuristic` to assess every exercise with geometric checks alone, even when references exist. This skips model loading and classification. Responses report `heuristic_only=true`, `classifier_enabled=false`, and `assessment_basis=heuristic_only`. No classifier probability is reported. Restart the backend after changing settings. The switch defaults to false and applies to every exercise registered in the engine (sit-to-stand, side leg raise and shoulder abduction).
 
 When three usable selected baseline reps are available, each heuristic is personalized immediately. Measure the nonnegative deviation for each baseline rep using its recording's standing calibration, then take the arithmetic mean per check. The current rep's adjusted score is `clip(current deviation - mean baseline deviation, 0, 1)`; the existing global/per-check threshold applies afterward. For example, a baseline deviation of 0.6 and current deviation of 0.7 produce a score of 0.1, accepted with the default 0.35 tolerance. A current deviation of 1.1 produces 0.5 and triggers feedback. Subtraction happens before clipping so large baseline deviations do not conceal further worsening. Checks missing from any of the three references retain their default tolerance. Fewer than three measurable references use the original checks. Baseline measurement never increments failure counts.
 
 The profile is cached per participant, exercise, camera view, and server-selected reference IDs, warmed by `/api/coaching/prepare`, and shared by live and saved-session assessments. Metadata includes `form_analysis.heuristic_baseline` (rep count and means), `heuristic_baseline_reps`, and feedback `raw_scores`, `baseline_scores`, and adjusted `scores`. Existing three-failure temporary accommodations still apply to deviations beyond the personalized tolerance. Baselines describe the person's usual movement; these prototype checks do not establish its clinical safety.
 
-With `FORM_HEURISTIC_ONLY=false` and three usable approved references, the classification model and its required feature preprocessing remain: geometric feedback runs for incorrect completed reps. Heuristic mode skips model attribution and all LLM generation. Without three usable references, sit-to-stand uses geometric checks directly for feedback and rep acceptance. The baseline-relative classifier is skipped, no probability is reported, and `assessment_basis=heuristic_without_baseline` identifies the fallback. Reps pass when every check is within tolerance, or can count through the existing temporary accommodation. Poor pose tracking or failed standing calibration still prevents assessment. A classifier error without a supported heuristic finding receives no invented correction when the classifier is used.
+With `FORM_HEURISTIC_ONLY=false` and three usable approved references, the classification model and its required feature preprocessing remain: geometric feedback runs for incorrect completed reps. Heuristic mode skips model attribution and all LLM generation. Without three usable references, every supported exercise uses geometric checks directly for feedback and rep acceptance. The baseline-relative classifier is skipped, no probability is reported, and `assessment_basis=heuristic_without_baseline` identifies the fallback. Reps pass when every check is within tolerance, or can count through the existing temporary accommodation. Poor pose tracking or failed standing calibration still prevents assessment. A classifier error without a supported heuristic finding receives no invented correction when the classifier is used.
 
-Sit-to-stand, like every exercise, is locked until the clinician approves a baseline, in either feedback mode. The short standing camera calibration is still required; it is separate from the clinician's movement baseline.
+For clinic patients, every exercise, sit-to-stand included, is locked until the clinician approves a baseline, in either feedback mode. Free accounts without a care team instead get a `self_guided` baseline at sign-up (`backend/app/self_guided.py`): it unlocks their starter plan but has no reference reps, so their reps take the `heuristic_without_baseline` path above. The short standing camera calibration is always required; it is separate from the movement baseline.
+
+`FORM_BASELINE_GATE_ENABLED` (default `true`) controls the personal range-and-distance gate that runs alongside the classifier when an approved baseline exists; see the [model README](../form-analysis-model/README.md#range-and-distance-acceptance-gate).
 
 ## Fast live inference
 
@@ -171,7 +173,11 @@ history, and previously assessed reps are not classified again.
 `form_heuristics/shoulder_abduction.py` is registered as `shoulder_abduction`,
 matching the arm model and data schema. It uses the same completed-rep interface,
 incorrect-classifier gate, three-reference baseline subtraction, cue ranking,
-retry cache and temporary accommodations as the other modules. Its runtime uses
+retry cache and temporary accommodations as the other modules. One exception to the
+gate: the shoulder model's recipe sets `heuristic_overrides: {"elbow_bent": 0.5}`
+(`form-analysis-model/form_analysis/exercise_model.py`), so on a rep the classifier
+passed the engine still checks `elbow_bent` at a stricter 0.5 threshold, and a clear
+elbow bend fails the rep and gets the elbow cue. Its runtime uses
 only the Python standard library.
 
 Required joints are shoulders (11, 12), elbows (13, 14), wrists (15, 16), and
@@ -193,9 +199,10 @@ both arms is ambiguous and returns insufficient data. Top-phase frames lie withi
 In the app the engine measures with `signed=True`: values below zero are kept, and the mean of the
 three reference reps is subtracted before clipping, so every check compares a rep with that
 person's own raise. For example, references reaching 150 degrees and a rep reaching 120 degrees
-give `too_low` about 1.0, although both clear the 80-degree floor. Replayed on 170 UI-PRMD m07
-reps, this cued 91 of 100 incorrect reps (63 of 69 low raises as `too_low`; 2 before) against
-40 before. `measure()` called directly still returns nonnegative scores.
+give `too_low` about 1.0, although both clear the 80-degree floor. In a one-off replay on 170
+UI-PRMD m07 reps (not saved in the repository), this cued 91 of 100 incorrect reps (63 of 69
+low raises as `too_low`; 2 before) against 40 before. `measure()` called directly still returns
+nonnegative scores.
 
 The arm-plane check covers both forward and backward drift. View-sensitive checks
 require hip-axis alignment with calibration (dot product at least .85) for 80% of
