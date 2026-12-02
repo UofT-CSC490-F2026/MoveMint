@@ -3,7 +3,7 @@ name: Release check
 # Every release step except the ones that change AWS (push, apply, deploy, upload), so a PR is known to
 # release cleanly before it merges. Nothing here can overwrite prod: the API image is built and
 # smoke-tested but not pushed, the frontend is built but not uploaded, and the plan is read-only.
-#   - api-image, frontend-build: in the merge queue and on "Run workflow"; skipped at once on the PR itself.
+#   - api-image, frontend-build: on every PR, in the merge queue and on "Run workflow".
 #   - plan: only on "Run workflow", in the prod-plan environment (a reviewer approves each run), with the role
 #     from its secret AWS_PLAN_ROLE_ARN (infra/envs/prod/ci.tf, DEPLOYMENT.md), so the account ID is masked.
 #     Its actions are pinned by commit, since they run with AWS credentials.
@@ -23,7 +23,6 @@ concurrency:
 
 jobs:
   api-image:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04-arm  # the demo host is arm64 (t4g): build natively
     timeout-minutes: 30
     steps:
@@ -38,7 +37,6 @@ jobs:
         run: python -m infra.scripts.publish_api_image --skip-push
 
   frontend-build:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
