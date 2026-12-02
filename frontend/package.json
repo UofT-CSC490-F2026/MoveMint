@@ -22,25 +22,25 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "1.1.1",
+    "@mediapipe/tasks-vision": "1.2.3",
     "clsx": "2.1.1",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "react-router-dom": "7.18.5",
+    "react-router-dom": "7.18.7",
     "tailwind-merge": "3.7.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
-    "@tailwindcss/vite": "4.3.3",
+    "@tailwindcss/vite": "4.3.5",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.13",
     "@types/react": "18.3.32",
     "@types/react-dom": "18.3.7",
-    "@vitejs/plugin-react": "6.1.2",
-    "@vitest/coverage-v8": "5.1.1",
+    "@vitejs/plugin-react": "6.3.0",
+    "@vitest/coverage-v8": "5.1.2",
     "axe-core": "4.14.1",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
@@ -48,9 +48,9 @@
     "jsdom": "31.0.1",
     "prettier": "3.10.1",
     "rollup-plugin-visualizer": "7.3.0",
-    "tailwindcss": "4.3.3",
+    "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.3.5",
-    "vitest": "5.1.1"
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
   }
 }
