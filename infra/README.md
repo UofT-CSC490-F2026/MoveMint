@@ -94,6 +94,26 @@ got a random suffix when first created (`movemint-dev-raw-…`) and are now pinn
 each root's `recovery.auto.tfvars.json`, so a recreated environment keeps the same
 `s3://` URIs. Scripts still read names from Terraform outputs. For what is currently deployed, see [evidence/](evidence/README.md).
 
+**Web app release path.** The web app (`modules/app`) is a reusable module like the others. To keep the
+demo's cost down (~$37/month), only prod runs it full time. The release is tested before it reaches prod:
+
+- every PR runs the backend and frontend suites and Playwright e2e of every user flow against a real API
+  and Postgres;
+- Release check builds and smoke-tests the exact API image, which prod then pins by digest;
+- the released models are checked against their SHA-256 and example scores
+  (`form-analysis-model/tests/test_released_models.py`).
+
+Next steps, as usage grows:
+
+1. **`module "app"` in dev, on demand**: created for a release or a drill, then destroyed, so dev mirrors
+   prod without paying for a second app full time.
+2. **Promote one digest image → dev → cloud e2e → prod**, with a short canary in an e2e clinic. This adds a
+   write OIDC role per environment and, while SES is in its sandbox, a verified test inbox for sign-in codes.
+3. **Camera rep counting in e2e**, once a recorded video of a person is available for the fake webcam.
+   Counting is covered today by the pipeline tests with [synthetic sessions](../docs/synthetic-app-data.md).
+4. **Restore drill on the on-demand dev app** (step 1): teardown → restore → relink → verify
+   ([steps](DEPLOYMENT.md#teardown-and-restore)), recorded in [evidence/](evidence/README.md).
+
 ## Quickstart (existing deployment)
 
 From the repository root, signed in to AWS (`aws login`). On Windows use

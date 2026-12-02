@@ -150,6 +150,8 @@ module "app" {
   offer_free_accounts   = var.app_offer_free_accounts
   backup_vault_name     = data.aws_backup_vault.data.name
   teardown              = var.app_teardown
+  restore_db_snapshot   = var.app_restore_db_snapshot
+  restore_data_snapshot = var.app_restore_data_snapshot
   log_retention_days    = local.log_retention_days
   backup_retention_days = 14
 }

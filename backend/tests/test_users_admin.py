@@ -9,7 +9,7 @@ from sqlalchemy import select
 from backend.app import models
 from backend.app.migrate import handler
 from backend.app.sessions import SessionProcessor
-from backend.app.users_admin import inventory, remove_user, seed_users
+from backend.app.users_admin import inventory, relink_users, remove_user, seed_users
 
 from .conftest import TEST_DATABASE_URL
 
@@ -69,12 +69,41 @@ def test_remove_user_deletes_a_patient_and_unlinks_a_clinician(db, data_dirs):
         remove_user(db, "sub-nobody", processor)
 
 
+def test_relink_users_moves_each_user_to_their_new_login(db):
+    seed_users(db, SPEC, now=NOW)
+    result = relink_users(db, {"users": [{"oldSub": "sub-pat", "newSub": "new-pat"},
+                                         {"oldSub": "sub-lee", "newSub": "sub-kim"},  # swaps: two steps
+                                         {"oldSub": "sub-kim", "newSub": "sub-lee"},
+                                         {"oldSub": "sub-gone", "newSub": "new-gone"}]})
+    assert result == {"relinked": 3, "notFound": ["sub-gone"]}
+    subs = {u["firstName"]: u["cognitoSub"] for u in inventory(db)["users"]}
+    assert subs == {"Pat": "new-pat", "Lee": "sub-kim", "Kim": "sub-lee"}
+    assert by_name(inventory(db))["Pat"]["results"] == 9  # their data comes with them
+
+
+def test_relink_users_refuses_a_shared_or_taken_login_and_changes_nothing(db):
+    seed_users(db, SPEC, now=NOW)
+    with pytest.raises(ValueError, match="share one login"):
+        relink_users(db, {"users": [{"oldSub": "sub-pat", "newSub": "x"}, {"oldSub": "sub-lee", "newSub": "x"}]})
+    with pytest.raises(ValueError, match="sub-kim"):  # Kim keeps sub-kim, so Pat can't take it
+        relink_users(db, {"users": [{"oldSub": "sub-pat", "newSub": "sub-kim"}]})
+    with pytest.raises(ValueError, match="oldSub"):
+        relink_users(db, {"users": [{"oldSub": "sub-pat"}]})
+    with pytest.raises(ValueError, match="oldSub"):
+        relink_users(db, {})
+    assert by_name(inventory(db))["Pat"]["cognitoSub"] == "sub-pat"
+
+
 def test_the_commands_through_migrate(db, env, tmp_path):
     env = {**env, "FRONTEND_LANDING_URI": str(tmp_path / "landing"), "FRONTEND_SILVER_URI": str(tmp_path / "silver"),
            "FRONTEND_GOLD_URI": str(tmp_path / "gold"), "FRONTEND_CONFIG": "none"}
     assert handler({"command": "seed-users", **SPEC}, environ=env)["ok"]
     listed = handler({"command": "inventory"}, environ=env)
     assert listed["ok"] and [c["name"] for c in listed["clinics"]] == ["Demo clinic"]
-    assert handler({"command": "remove-user", "cognitoSub": "sub-pat"}, environ=env)["removed"] == "patient"
+    relinked = handler({"command": "relink-users", "users": [{"oldSub": "sub-pat", "newSub": "new-pat"}]}, environ=env)
+    assert relinked["ok"] and relinked["relinked"] == 1
+    taken = handler({"command": "relink-users", "users": [{"oldSub": "sub-kim", "newSub": "sub-lee"}]}, environ=env)
+    assert taken["ok"] is False and "sub-lee" in taken["error"]
+    assert handler({"command": "remove-user", "cognitoSub": "new-pat"}, environ=env)["removed"] == "patient"
     refused = handler({"command": "remove-user", "cognitoSub": "sub-lee"}, environ=env)
     assert refused["ok"] is False and "only head" in refused["error"]

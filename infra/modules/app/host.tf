@@ -124,9 +124,14 @@ resource "aws_ebs_volume" "data" {
   size              = 20
   type              = "gp3"
   encrypted         = true
+  snapshot_id       = var.restore_data_snapshot
   tags = {
     Name   = "${local.name}-api-data"
     Backup = "${local.name}-api-data"
+  }
+  lifecycle {
+    # Only read at creation: clearing the variable after a restore mustn't replace the volume.
+    ignore_changes = [snapshot_id]
   }
 }
 

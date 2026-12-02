@@ -215,8 +215,12 @@ run "teardown_turns_off_every_guard" {
   }
 
   assert {
-    condition     = !aws_db_instance.app.deletion_protection && aws_db_instance.app.skip_final_snapshot
-    error_message = "Teardown must allow deleting the database without a snapshot."
+    condition     = !aws_db_instance.app.deletion_protection && !aws_db_instance.app.skip_final_snapshot
+    error_message = "Teardown must allow deleting the database, still leaving a final snapshot."
+  }
+  assert {
+    condition     = aws_db_instance.app.final_snapshot_identifier == "movemint-prod-app-final"
+    error_message = "The final snapshot must have the name the restore steps use."
   }
   assert {
     condition     = aws_cognito_user_pool.app.deletion_protection == "INACTIVE" && aws_s3_bucket.site.force_destroy
@@ -225,6 +229,24 @@ run "teardown_turns_off_every_guard" {
   assert {
     condition     = !aws_instance.api.disable_api_termination
     error_message = "Teardown must allow terminating the host."
+  }
+}
+
+run "restore_recreates_the_database_and_data_from_snapshots" {
+  state_key = "restore" # a fresh app: snapshots are only read when the resources are created
+  command   = apply
+  variables {
+    restore_db_snapshot   = "movemint-prod-app-final"
+    restore_data_snapshot = "snap-0123456789abcdef0"
+  }
+
+  assert {
+    condition     = aws_db_instance.app.snapshot_identifier == "movemint-prod-app-final"
+    error_message = "The database must be created from the given snapshot."
+  }
+  assert {
+    condition     = aws_ebs_volume.data.snapshot_id == "snap-0123456789abcdef0" && aws_ebs_volume.data.encrypted
+    error_message = "/data must be created, encrypted, from the given recovery point."
   }
 }
 

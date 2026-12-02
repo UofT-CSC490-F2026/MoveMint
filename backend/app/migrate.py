@@ -21,6 +21,8 @@ kept for a Lambda deployment that isn't built. Never put either behind CloudFron
     {"command": "seed-users", "clinic": "...", "users": [{"sub", "email", "firstName", "role", ...}]}
                                               demo accounts people can sign in as (users_admin.seed_users);
                                               run through infra/scripts/demo_users.py, which makes the logins
+    {"command": "relink-users", "users": [{"oldSub", "newSub"}]}
+                                              after a restore into a new Cognito pool (demo_users.py relink)
     {"command": "remove-user", "cognitoSub": "<sub>"}
                                               a patient and their data, or a clinician from their clinic
     {"command": "send-alerts"}                retry unwell alerts that failed (every 5 minutes; uses NOTIFY_MODE)
@@ -115,14 +117,16 @@ def handler(event, context=None, *, environ=None):
                 except SystemExit as exc:
                     return {"ok": False, "command": name, "error": str(exc)}
                 return {"ok": True, "command": name, "careTeamOf": head.first_name, "added": added}
-        if name in ("inventory", "seed-users", "remove-user"):
-            from .users_admin import inventory, remove_user, seed_users
+        if name in ("inventory", "seed-users", "relink-users", "remove-user"):
+            from .users_admin import inventory, relink_users, remove_user, seed_users
             with make_sessionmaker(engine)() as db:
                 try:
                     if name == "inventory":
                         return {"ok": True, "command": name, **inventory(db)}
                     if name == "seed-users":
                         return {"ok": True, "command": name, **seed_users(db, event)}
+                    if name == "relink-users":
+                        return {"ok": True, "command": name, **relink_users(db, event)}
                     return {"ok": True, "command": name,
                             **remove_user(db, event.get("cognitoSub") or "", _processor(settings, env))}
                 except ValueError as exc:

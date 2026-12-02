@@ -265,9 +265,38 @@ Things that bit the first release:
   host only by copying it there (or replacing the instance).
 - Gmail often files SES mail from a gmail.com sender under Spam.
 
-Teardown: `app_teardown = true` in `app.local.auto.tfvars`, apply (turns off deletion protection); then
-remove `api_image` from `api.auto.tfvars` and apply (destroys `module.app` only). Left behind: `api-*` images
-in ECR, AWS Backup recovery points for `/data`, the final RDS snapshot.
+### Teardown and restore
+
+Teardown:
+
+1. `python -m infra.scripts.demo_users export --file infra/envs/prod/logins.local.json`. Cognito has no
+   backup, so this (every login's email and `sub`, git-ignored) is what a restore re-links users from.
+2. Delete any earlier `movemint-prod-app-final` RDS snapshot (its name is fixed).
+3. `app_teardown = true` in `app.local.auto.tfvars`, apply (turns off deletion protection); then remove
+   `api_image` from `api.auto.tfvars` and apply (destroys `module.app` only).
+
+Left behind: the `movemint-prod-app-final` RDS snapshot (taken on destroy), the `/data` recovery points in
+`movemint-backups` (daily, 14 days), `api-*` images in ECR, and the export file. Everything else (Cognito
+pool, host, CloudFront, site bucket) is recreated empty and refilled below.
+
+Restore (the same release, from the repository root):
+
+1. Find the newest `/data` recovery point: `aws backup list-recovery-points-by-backup-vault --region us-east-2
+   --backup-vault-name movemint-backups --by-resource-type EBS --query "sort_by(RecoveryPoints, &CreationDate)[-1].RecoveryPointArn"`;
+   its ARN ends in `snapshot/snap-...`.
+2. In `app.local.auto.tfvars`: `app_teardown = false`, `app_restore_db_snapshot = "movemint-prod-app-final"`,
+   `app_restore_data_snapshot = "snap-..."`. Put `api_image` back in `api.auto.tfvars` (the same digest), plan
+   (only `module.app` is created) and apply. The database and `/data` start from the snapshots; Terraform reads
+   them only at creation, so later applies leave them alone.
+3. `python -m infra.scripts.deploy_api` (migrations are a no-op on a restored database), then
+   `python -m infra.scripts.deploy_frontend`.
+4. Teardown deleted the SES identities, so each `app_ses_emails` inbox gets AWS's verification email again:
+   click them (or nobody gets a sign-in code). Then
+   `python -m infra.scripts.demo_users relink --file infra/envs/prod/logins.local.json` recreates each login in the new pool and points the app's user at it (`relink-users`; refuses, changing nothing, if two
+   users would share a login).
+5. Check: `python -m infra.scripts.demo_users list` shows every user with their email and data counts as before
+   teardown; sign in as one patient and one clinician.
+6. Remove the two `app_restore_*` lines once it's up (a plan then shows no changes), and delete the export file.
 
 ## Retired: the clinical-only task
 
@@ -289,6 +318,9 @@ only (ECR, SSM, Secrets Manager, Logs, SES, Cognito's signing keys). The hop fro
 HTTP on AWS's private network.
 
 ## Backups and restore
+
+This section is the pipeline's data buckets. The web app (database, `/data`, Cognito users) is in
+[Teardown and restore](#teardown-and-restore).
 
 `modules/backup` gives each environment a daily AWS Backup plan (05:00 UTC) for
 its raw and cleaned buckets. It keeps recovery points for 14 days in dev and 35 in

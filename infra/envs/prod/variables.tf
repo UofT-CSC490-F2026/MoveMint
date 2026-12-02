@@ -55,6 +55,18 @@ variable "app_offer_free_accounts" {
   default     = false
 }
 
+variable "app_restore_db_snapshot" {
+  description = "Restore only: RDS snapshot to recreate the app database from (movemint-prod-app-final after a teardown)."
+  type        = string
+  default     = null
+}
+
+variable "app_restore_data_snapshot" {
+  description = "Restore only: EBS snapshot (snap-..., an AWS Backup recovery point) to recreate /data from."
+  type        = string
+  default     = null
+}
+
 variable "app_teardown" {
   description = "true turns off the web app's deletion protection, ready for removal."
   type        = bool

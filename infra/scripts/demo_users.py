@@ -3,6 +3,9 @@
     python -m infra.scripts.demo_users list                          clinics and users, with sign-in emails
     python -m infra.scripts.demo_users seed --file <users.json>      logins + app accounts (see the template)
     python -m infra.scripts.demo_users remove --email <email>        a patient and their data, or a clinician
+    python -m infra.scripts.demo_users export --file <logins.local.json>   every login's email and sub (before teardown)
+    python -m infra.scripts.demo_users relink --file <logins.local.json>   after a restore: recreate those logins in
+                                                                     the new pool and re-link the app's users
 
 Template: infra/envs/prod/demo-users.example.json. Keep real addresses in a git-ignored *.local.json.
 Only SES-verified inboxes can receive the sign-in code while SES is in its sandbox, so seed refuses any
@@ -103,9 +106,28 @@ def main(argv=None):
     remove = commands.add_parser("remove")
     remove.add_argument("--email", required=True)
     remove.add_argument("--keep-login", action="store_true", help="leave the Cognito login (they could join again)")
+    for name in ("export", "relink"):
+        commands.add_parser(name).add_argument("--file", type=Path, required=True, help="a git-ignored *.local.json")
     args = parser.parse_args(argv)
     app = app_output()
     pool_id, instance = app["cognito"]["user_pool_id"], app["instance_id"]
+
+    if args.command == "export":
+        # Cognito has no backup: this file (emails, so keep it out of git) is what a restore re-links from.
+        logins = [{"email": login["email"], "sub": sub} for sub, login in sorted(cognito_users(pool_id).items())
+                  if login["email"]]
+        args.file.write_text(json.dumps({"logins": logins}, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote {len(logins)} login(s) to {args.file}.")
+        return
+
+    if args.command == "relink":
+        logins = json.loads(args.file.read_text(encoding="utf-8"))["logins"]
+        pairs = [{"oldSub": login["sub"], "newSub": login_for(pool_id, login["email"])} for login in logins]
+        result = run_admin(instance, "relink-users", {"users": pairs})
+        print(json.dumps(result, indent=2))
+        if not result.get("ok"):
+            raise SystemExit(1)
+        return
 
     if args.command == "list":
         listing = run_admin(instance, "inventory")

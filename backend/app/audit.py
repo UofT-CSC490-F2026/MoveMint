@@ -41,6 +41,7 @@ ACTIONS = {
     "clinician.joined": "Joined the clinic",
     "clinician.role_changed": "Changed a clinician's role in the clinic",
     "clinician.removed": "Removed a clinician from the clinic",
+    "user.relinked": "Linked to a new login after a restore",
     "clinic.created": "Set up a clinic",
     "care_team.added": "Added someone to the care team",
     "care_team.removed": "Took someone off the care team",

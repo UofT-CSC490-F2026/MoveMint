@@ -45,6 +45,35 @@ class DemoUsersTest(unittest.TestCase):
         self.assertEqual(sent[:2], ("i-1", "seed-users"))
         self.assertEqual(sent[2]["users"][0]["sub"], "sub-lee")
 
+    def test_export_then_relink_maps_each_old_login_to_the_new_one_by_email(self):
+        old_pool = {"sub-lee": {"email": "lee@ok.example", "status": "CONFIRMED"},
+                    "sub-none": {"email": None, "status": "CONFIRMED"}}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "logins.local.json"
+            with mock.patch.object(demo_users, "app_output", return_value=APP), \
+                    mock.patch.object(demo_users, "cognito_users", return_value=old_pool), \
+                    mock.patch("builtins.print"):
+                demo_users.main(["export", "--file", str(path)])
+            self.assertEqual(json.loads(path.read_text())["logins"], [{"email": "lee@ok.example", "sub": "sub-lee"}])
+            with mock.patch.object(demo_users, "app_output", return_value=APP), \
+                    mock.patch.object(demo_users, "login_for", return_value="new-lee") as login_for, \
+                    mock.patch.object(demo_users, "run_admin", return_value={"ok": True}) as run_admin, \
+                    mock.patch("builtins.print"):
+                demo_users.main(["relink", "--file", str(path)])
+        login_for.assert_called_once_with("pool", "lee@ok.example")
+        run_admin.assert_called_once_with("i-1", "relink-users", {"users": [{"oldSub": "sub-lee", "newSub": "new-lee"}]})
+
+    def test_relink_fails_loudly_when_the_host_refuses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "logins.local.json"
+            path.write_text(json.dumps({"logins": [{"email": "lee@ok.example", "sub": "sub-lee"}]}))
+            with mock.patch.object(demo_users, "app_output", return_value=APP), \
+                    mock.patch.object(demo_users, "login_for", return_value="new-lee"), \
+                    mock.patch.object(demo_users, "run_admin", return_value={"ok": False, "error": "taken"}), \
+                    mock.patch("builtins.print"):
+                with self.assertRaises(SystemExit):
+                    demo_users.main(["relink", "--file", str(path)])
+
     def test_a_command_that_crashes_reports_its_error_not_a_blank(self):
         crashed = {"Status": "Failed", "StandardOutputContent": "",
                    "StandardErrorContent": "Traceback ...\nbackend.app.lifecycle.StorageDeleteFailed\n"}

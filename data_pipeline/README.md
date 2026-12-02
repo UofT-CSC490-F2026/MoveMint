@@ -67,6 +67,16 @@ into the default paths, or point the commands at another folder:
 | REHAB24-6 | [Zenodo 13305826](https://zenodo.org/records/13305826) | `data/sample-raw-data/REHAB24` |
 | YouTube clips | `python -m data_pipeline.youtube --manifest data_pipeline/manifests/youtube.json` | `data/sample-raw-data/youtube` |
 
+Why each dataset is here (what it gives the app that the others don't):
+
+| Data | What it gives MoveMint | Limit we work around |
+|---|---|---|
+| UI-PRMD sit-to-stand (`m05`) | The only labelled correct **and** incorrect sit-to-stands: the binary label the form classifier trains on | Healthy adults performing the errors on purpose, Kinect joints (mapped to MediaPipe's) |
+| KINECAL | The target population: older adults' five-times sit-to-stand, with participant groups including fall history (`--groups FHs FHm`), and eyes-open balance trials for the balance gold | No form labels: reps are `assumed_normal` (a cohort assumption, never reviewed), so they set normal ranges and baselines, not "incorrect" examples |
+| REHAB24-6 (Ex1, Ex4) | Shoulder abduction and side leg raise, the plan's other exercises, filmed from front, half-profile and side: we run MediaPipe on the video, exactly as the app does | Only the original 30 FPS Ex1/Ex4 videos are used; reps come from the dataset's own annotations, not our segmentation |
+| YouTube clips | Real homes, cameras and lighting through the app's own pose model: the domain shift test | One label class, so all of it goes to `test`, never training |
+| App sessions (`data/frontend`) | What the deployed model actually sees | Unlabelled: inference input only ([synthetic stand-ins](../docs/synthetic-app-data.md) in tests) |
+
 Silver and gold tables (`data/sample-clean-data`, `data/gold`) and app sessions
 (`data/frontend`) are outputs: rebuild them locally with the commands below or use the
 accepted runs in the cleaned bucket ([WORKFLOW.md](../infra/WORKFLOW.md)). App webcam

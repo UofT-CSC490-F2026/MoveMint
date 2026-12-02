@@ -47,6 +47,10 @@ resource "aws_cognito_user_pool" "app" {
   }
 }
 
+# The browser's client: public (a single-page app can't keep a secret), so it may only start USER_AUTH
+# (the emailed-code flow) and refresh. Unknown emails get the same answer as known ones, so the sign-in
+# form can't be used to find out who has an account. Access and ID tokens last an hour; the refresh
+# token keeps someone signed in for 30 days.
 resource "aws_cognito_user_pool_client" "web" {
   name                          = "${local.name}-web"
   user_pool_id                  = aws_cognito_user_pool.app.id
@@ -76,6 +80,8 @@ data "aws_caller_identity" "current" {}
 resource "aws_kms_key" "cognito_sender" {
   description             = "${local.name} Cognito email codes"
   deletion_window_in_days = 7
+  # The account administers the key (IAM decides who); Cognito may only encrypt, and only for this
+  # account's user pools (the confused-deputy guard). Only the sender Lambda's role may decrypt (below).
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
