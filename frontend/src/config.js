@@ -14,6 +14,10 @@ export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 export const SERVER_SPEECH = import.meta.env.VITE_SPEECH_PROVIDER === "server";
 export const BROWSER_VOICE = import.meta.env.VITE_BROWSER_VOICE || null;
 
+/** Delay after a rejected assessment before a missing-cue retry prompt (milliseconds). */
+const retryDelay = Number(import.meta.env.VITE_COACHING_RETRY_MS);
+export const COACHING_RETRY_MS = Number.isFinite(retryDelay) && retryDelay > 0 ? retryDelay : 4000;
+
 /** Signed out after this many minutes without use (VITE_IDLE_MINUTES, for trying it out quickly). */
 export const IDLE_MINUTES = Number(import.meta.env.VITE_IDLE_MINUTES) || 15;
 

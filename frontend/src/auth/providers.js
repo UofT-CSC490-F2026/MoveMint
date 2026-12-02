@@ -19,7 +19,14 @@
 // resendEmailCode() sends the code again.
 import { loadMockAccounts, mockToken, saveMockAccounts, subFromMockToken } from "@/mocks/accountStore.js";
 import { clearTokens, getAccessToken, saveTokens, setRefresher, setSignedInEmail } from "@/auth/tokens.js";
-import { COGNITO_CLIENT_ID, COGNITO_REGION, DEV_ID_TOKEN, DEV_TOKEN, OFFER_FREE_ACCOUNTS, USE_MOCKS } from "@/config.js";
+import {
+  COGNITO_CLIENT_ID,
+  COGNITO_REGION,
+  DEV_ID_TOKEN,
+  DEV_TOKEN,
+  OFFER_FREE_ACCOUNTS,
+  USE_MOCKS,
+} from "@/config.js";
 import { KEYS, getItem, removeItem, setItem } from "@/lib/storage.js";
 import { OFFLINE } from "@/copy/common.js";
 

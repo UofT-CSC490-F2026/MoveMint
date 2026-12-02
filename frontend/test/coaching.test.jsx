@@ -293,10 +293,12 @@ describe("live coaching", () => {
         }),
       );
       expect(screen.getByText("Count paused. Adjust and try again.")).toBeInTheDocument();
+      expect(spoken.mock.calls.some(([line]) => /count paused|pausing count/i.test(line.text))).toBe(false);
       act(() => options.onEvent(cue()));
       expect(screen.getByText("Lower back toward the chair comfortably.")).toBeInTheDocument();
       if (soundOn) expect(spoken.mock.calls.at(-1)[0].text).toContain("chair");
       else expect(spoken).not.toHaveBeenCalled();
+      expect(spoken.mock.calls.some(([line]) => /count paused|pausing count/i.test(line.text))).toBe(false);
       feed(500, 90);
       feed(700, 170);
       expect(screen.getByText("0 of 10")).toBeInTheDocument();

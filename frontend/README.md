@@ -30,6 +30,15 @@ the steps silently. A hard timeout recovers stuck browser speech. Camera framing
 remain active while the calibration instruction speaks; calibration recording waits until the instruction ends.
 Server audio remains optional: set `VITE_SPEECH_PROVIDER=server` only when `/api/speech` is available.
 
+Rejected attempts wait four seconds for a correction, then say "Let's try that one again" if none arrives.
+An explicit coaching failure triggers this fallback sooner; safety prompts take priority. Corrections received
+during a safety prompt are held until it clears. A correction, successful retry, Pause or leaving the session
+cancels any pending fallback. The separate 45-second coaching stream timeout stays unchanged.
+Tune `VITE_COACHING_RETRY_MS` in `.env.local` and restart Vite to change the four-second delay.
+Development console messages labelled `[coaching] cue timing` report `waitAfterAssessmentMs` separately from
+the request's total latency. Use several test sessions to choose a delay just above typical cue arrival;
+for example, 6000–8000 ms if corrections usually arrive about five seconds after assessment.
+
 A build for the deployed demo needs the real settings, or it silently falls back to mocks: put
 `VITE_USE_MOCKS=false`, `VITE_COGNITO_REGION` and `VITE_COGNITO_CLIENT_ID` in git-ignored
 `.env.production.local`, then `npm run build` with Node 22 (upload steps in `infra/DEPLOYMENT.md`).
