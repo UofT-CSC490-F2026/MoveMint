@@ -9,11 +9,14 @@ Designed for older adults who can exercise independently, with a chair for suppo
 Built for the University of Toronto's CSC490 course. The prototype supports sit-to-stand, shoulder abduction, and side leg raises; clinical evaluation remains future work.
 
 <p align="center">
+  <a href="https://d1kfi63lwtsztq.cloudfront.net">Live app</a> ·
   <a href="#try-the-demo">Try the demo</a> ·
   <a href="#run-the-full-app-locally">Run locally</a> ·
   <a href="#reproduce-data-and-models">Data &amp; models</a> ·
   <a href="report/main.pdf">Project report</a>
 </p>
+
+**Live app access:** The deployed app only works with approved email addresses to limit load and infrastructure costs. To explore MoveMint without an approved email, run the [local demo](#try-the-demo).
 
 ## Try the demo
 
