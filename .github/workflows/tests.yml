@@ -47,6 +47,8 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r backend/requirements-dev.txt
       - run: pytest backend -q
+      # The served models again, with the API's library versions (the pipelines job uses the root requirements).
+      - run: python -m pytest form-analysis-model/tests/test_released_models.py -q
 
   pipelines:
     runs-on: ubuntu-latest
