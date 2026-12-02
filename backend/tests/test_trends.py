@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
 
-from backend.app import exercises, models, patient_api
+from backend.app import exercises, models
+from backend.app.core import clock as app_clock
 from .conftest import assign, make_clinician
 
 pytestmark = pytest.mark.usefixtures("hold_exercise")  # balance_hold: see conftest
@@ -27,7 +28,7 @@ def arm_raise(monkeypatch):
 
 @pytest.fixture
 def clock(monkeypatch):
-    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: NOW)
 
 
 @pytest.fixture

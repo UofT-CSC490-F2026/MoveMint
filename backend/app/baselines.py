@@ -5,6 +5,8 @@ Every exercise requires introduction in clinic and an approved baseline (models.
     BASELINE_REPS reps the classifier can use as references (form_analysis.references.reference_eligible),
     that the clinician chose as the ideal;
   - the others: marked as done together in clinic (no recording until they get a camera counter).
+Free accounts have no clinician: their starter plan's exercises get a "self_guided" baseline instead
+(self_guided.py), and their coaching is heuristic only (coaching_references).
 """
 
 from datetime import date
@@ -12,11 +14,12 @@ from http import HTTPStatus
 
 from sqlalchemy import select
 
+from .core.clock import as_utc
 from .deps import ApiError
 # Exercises the camera can count: camera is set in exercises/<id>.json (the frontend has a counter for
 # each, and the pipeline processes it; tests/test_exercises.py checks both).
 from .exercises import CAMERA_EXERCISES
-from .models import Baseline, Session, User
+from .models import Baseline, Patient, Session, User
 
 BASELINE_REPS = 3
 
@@ -31,8 +34,6 @@ def current_baselines(db, patient_id):
 def introduced_since(db, patient_id, tz):
     """{exercise_id: the patient's first calendar day it was introduced}. Exercises carried over from
     before baselines count as always introduced. Used so adherence only counts what could be done."""
-    from .patient_api import as_utc  # here to avoid an import cycle
-
     days = {}
     for row in db.scalars(select(Baseline).where(Baseline.patient_id == patient_id)):
         day = date.min if row.method == "carried_over" else as_utc(row.approved_at).astimezone(tz).date()
@@ -59,6 +60,24 @@ def pipeline_baseline_sessions(db, patient_id, participant_id, candidate=None):
     if candidate:
         clinic.add(candidate)
     return sorted(approved), sorted(clinic - approved)
+
+
+def coaching_references(db, user):
+    """The reference sessions coaching and session processing compare this patient with.
+
+    Their approved camera baselines; None when they have none (chronological home references, as for
+    exercises carried over from before baselines); [] for free accounts: heuristic only, as no clinician
+    has seen how they move, so their own recordings are no ideal to compare with. An account that started
+    free (self_check, as in clinician_api) and later joined a clinician stays heuristic only until that
+    clinician approves a camera baseline: its home recordings were never checked by anyone.
+    """
+    patient = db.get(Patient, user.id)
+    if patient is not None and patient.tier == "free":
+        return []
+    approved, _ = pipeline_baseline_sessions(db, user.id, user.participant_id)
+    if patient is not None and patient.self_check is not None:
+        return approved
+    return approved or None
 
 
 def baseline_check(summary):
@@ -93,8 +112,6 @@ def approvable_reps(summary):
 
 
 def baseline_view(baseline, approver=None):
-    from .patient_api import as_utc  # here to avoid an import cycle
-
     return {"id": baseline.id, "exerciseId": baseline.exercise_id, "method": baseline.method,
             "sessionId": baseline.session_id, "usableReps": baseline.usable_reps, "note": baseline.note,
             "approvedAt": as_utc(baseline.approved_at),

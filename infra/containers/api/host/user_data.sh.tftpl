@@ -1,0 +1,81 @@
+#!/bin/bash
+# First boot of the MoveMint demo host (Amazon Linux 2023): Docker, the /data volume, the API
+# service and its schedules. Rendered by infra/modules/app; settings stay in SSM, not here.
+set -euxo pipefail
+
+dnf install -y docker jq
+systemctl enable --now docker
+
+install -d -m 755 /etc/movemint /opt/movemint
+cat >/etc/movemint/host.env <<'ENV'
+AWS_REGION=${region}
+PARAM_PREFIX=${param_prefix}
+LOG_GROUP=${log_group}
+ENV
+base64 -d >/opt/movemint/movemint-api.sh <<'SCRIPT'
+${api_script}
+SCRIPT
+chmod 755 /opt/movemint/movemint-api.sh
+
+# The data volume is attached after launch: wait for it, format it once, mount it by UUID.
+device=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_serial}
+for _ in $(seq 1 60); do [ -e "$device" ] && break; sleep 5; done
+blkid "$device" || mkfs.xfs "$device"
+uuid=$(blkid -s UUID -o value "$device")
+mkdir -p /data
+grep -q "$uuid" /etc/fstab || echo "UUID=$uuid /data xfs defaults,nofail 0 2" >>/etc/fstab
+mount -a
+
+cat >/etc/systemd/system/movemint-api.service <<'UNIT'
+[Unit]
+Description=MoveMint API container
+After=docker.service network-online.target data.mount
+Requires=docker.service
+Wants=network-online.target
+# On the very first boot the settings may not exist yet (Terraform writes them once CloudFront is up).
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/movemint/movemint-api.sh
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+# Scheduled admin commands (backend/app/migrate.py), run inside the API container.
+cat >/etc/systemd/system/movemint-task@.service <<'UNIT'
+[Unit]
+Description=MoveMint %i
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec movemint-api python -m backend.app.migrate %i
+UNIT
+
+timer() {
+  cat >/etc/systemd/system/movemint-$1.timer <<UNIT
+[Unit]
+Description=MoveMint $1
+
+[Timer]
+OnCalendar=$2
+Unit=movemint-task@$1.service
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+}
+timer send-alerts '*:0/5'
+timer send-reminders '*:0/15'
+timer forget-invites 'daily'
+
+systemctl daemon-reload
+systemctl enable movemint-api.service movemint-send-alerts.timer movemint-send-reminders.timer movemint-forget-invites.timer
+systemctl start movemint-send-alerts.timer movemint-send-reminders.timer movemint-forget-invites.timer
+systemctl start movemint-api.service

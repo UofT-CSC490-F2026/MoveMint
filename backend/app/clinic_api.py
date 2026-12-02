@@ -28,12 +28,13 @@ from fastapi import APIRouter, Depends
 from pydantic import Field
 from sqlalchemy import func, select, update
 
+from .core import clock
+from .core.clock import as_utc
+from .core.schemas import CamelModel
 from .access import clinic_of_patient, membership, patient_for, require_head, set_main_clinician
-from .accounts import now
 from .audit import record
 from .deps import ApiError, get_db, require_clinician, require_patient
 from .models import CareTeamMember, Clinic, ClinicMember, ClinicianInvite, Patient, ReferralCode, User
-from .patient_api import CamelModel, as_utc
 
 router = APIRouter(prefix="/api")
 
@@ -160,7 +161,7 @@ def remove_member(user_id: uuid.UUID, body: RemoveIn = RemoveIn(), head=Depends(
     for row in list(db.scalars(select(CareTeamMember).where(CareTeamMember.clinician_id == user_id))):
         record(db, user, "care_team.removed", row.patient_id, clinicianId=str(user_id))
         db.delete(row)
-    at = now()
+    at = clock.utcnow()
     expired = db.execute(update(ReferralCode)
                          .where(ReferralCode.clinician_id == user_id, ReferralCode.redeemed_at.is_(None),
                                 ReferralCode.expires_at > at)
@@ -228,7 +229,7 @@ def set_care_team(patient_id: uuid.UUID, body: list[CareTeamMemberIn], head=Depe
         row = current.get(clinician_id)
         if row is None:
             db.add(CareTeamMember(patient_id=user.id, clinician_id=clinician_id, access=want.access,
-                                  is_main=want.is_main, added_by=actor.id, added_at=now()))
+                                  is_main=want.is_main, added_by=actor.id, added_at=clock.utcnow()))
             record(db, actor, "care_team.added", user.id, clinicianId=str(clinician_id), access=want.access)
         elif row.access != want.access or row.is_main != want.is_main:
             if row.access != want.access:
@@ -251,7 +252,7 @@ def join_care_team(patient_id: uuid.UUID, head=Depends(require_head), db=Depends
     row = db.get(CareTeamMember, (user.id, actor.id))
     if row is None:
         db.add(CareTeamMember(patient_id=user.id, clinician_id=actor.id, access="full", added_by=actor.id,
-                              added_at=now()))
+                              added_at=clock.utcnow()))
         record(db, actor, "care_team.added", user.id, clinicianId=str(actor.id), access="full")
     elif row.access != "full":
         record(db, actor, "care_team.access_changed", user.id, clinicianId=str(actor.id), previous=row.access,

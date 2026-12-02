@@ -21,7 +21,8 @@ class REHAB24WorkflowTests(unittest.TestCase):
         s3 = MemoryS3()
         storage = SimpleNamespace(raw_bucket="raw", cleaned_bucket="cleaned")
         with tempfile.TemporaryDirectory() as directory:
-            root = fixture(Path(directory))
+            # Two people, so the labelled exercise gold can hold one out as test.
+            root = fixture(Path(directory), people=(7, 8))
             prefix = "datasets/REHAB24/v1"
             for path in root.rglob("*"):
                 if path.is_file() and path.name != "model.task":
@@ -36,7 +37,7 @@ class REHAB24WorkflowTests(unittest.TestCase):
             with patch.object(s3, "get_paginator", create=True, return_value=SimpleNamespace(paginate=pages)):
                 request = workflow.prepare_from_s3(s3, storage, "rehab24", "rehab24-test", prefix)
             manifest = worker.load_request_manifest(s3, request, "raw")
-            self.assertEqual(len(manifest["files"]), 3)
+            self.assertEqual(len(manifest["files"]), 5)
             self.assertTrue(all(e["path"] not in excluded for e in manifest["files"]))
             # Changing the current object must not affect the pinned run.
             s3.put_object("raw", prefix + "/Segmentation.csv", b"changed after preparation")
@@ -58,8 +59,8 @@ class REHAB24WorkflowTests(unittest.TestCase):
             with patch.object(rehab24_worker, "verify_silver", side_effect=verify):
                 worker.verify(s3, request, manifest, attempt, output)
             accepted = worker.record_success(s3, request, attempt, output)
-            self.assertEqual(accepted["summary"]["correct_reps"], 2)
-            self.assertEqual(accepted["summary"]["incorrect_reps"], 2)
+            self.assertEqual(accepted["summary"]["correct_reps"], 4)
+            self.assertEqual(accepted["summary"]["incorrect_reps"], 4)
             # Independent source checks reject a changed label, even with valid schemas.
             path = local / "rehab24/rep_annotations.parquet"
             original = pq.read_table(path)
@@ -78,8 +79,8 @@ class REHAB24WorkflowTests(unittest.TestCase):
             exercise_gold_worker.process(s3, gold_request, gold_manifest, gold_attempt, gold_output)
             exercise_gold_worker.verify(s3, gold_request, gold_manifest, gold_attempt, gold_output)
             gold = worker.record_success(s3, gold_request, gold_attempt, gold_output)
-            self.assertEqual(gold["summary"]["exercise_windows"], {"shoulder_abduction": 2, "side_leg_raise": 2})
-            self.assertEqual(gold["summary"]["labelled_windows"], 4)
+            self.assertEqual(gold["summary"]["exercise_windows"], {"shoulder_abduction": 4, "side_leg_raise": 4})
+            self.assertEqual(gold["summary"]["labelled_windows"], 8)
 
 
 if __name__ == "__main__":

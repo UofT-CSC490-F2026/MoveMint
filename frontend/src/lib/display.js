@@ -1,3 +1,4 @@
+// @ts-check
 // Display settings: text size, colours and words on screen during camera exercises. Kept on this device (localStorage),
 // applied to <html> before the app draws, so pages never flash at the wrong size. Everything is sized in rem, so a bigger root size
 // scales the whole layout evenly (like browser zoom), and the browser's own text-size setting still counts.
@@ -9,25 +10,30 @@
 // captions: whether the camera exercise shows its spoken coaching as words on screen (LiveSession.jsx).
 //   null = not chosen: shown. false = hidden, but only while sound is on (effectiveCaptions), and safety
 //   words ("I can't see you", "Keep both hands up to stop") always show. The count is always shown.
+// skeleton, outline: the camera view's lines over the joints and its body outline (where to stand).
+//   null = not chosen: shown (showSkeleton, showOutline). false = hidden. Each is its own choice.
+import { KEYS, getJSON, setJSON } from "@/lib/storage.js";
 
-const KEY = "movemint.display";
 export const TEXT_SIZES = ["standard", "large", "largest"];
 export const CONTRASTS = ["standard", "high"];
-const DEFAULTS = { textSize: "standard", contrast: null, captions: null }; // null = not chosen
-const isCaptions = (value) => value === true || value === false;
+const DEFAULTS = { textSize: "standard", contrast: null, captions: null, skeleton: null, outline: null }; // null = not chosen
+const isChosen = (value) => value === true || value === false;
+// The camera exercise's on/off choices: each is adopted from the account on its own (adoptAccountDisplay).
+const CAMERA_CHOICES = ["captions", "skeleton", "outline"];
 
 export function readDisplay() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return {
-      textSize: TEXT_SIZES.includes(saved.textSize) ? saved.textSize : DEFAULTS.textSize,
-      contrast: CONTRASTS.includes(saved.contrast) ? saved.contrast : DEFAULTS.contrast,
-      captions: isCaptions(saved.captions) ? saved.captions : DEFAULTS.captions,
-    };
-  } catch {
-    return { ...DEFAULTS };
-  }
+  const saved = getJSON(KEYS.display, {});
+  return {
+    textSize: TEXT_SIZES.includes(saved.textSize) ? saved.textSize : DEFAULTS.textSize,
+    contrast: CONTRASTS.includes(saved.contrast) ? saved.contrast : DEFAULTS.contrast,
+    ...Object.fromEntries(CAMERA_CHOICES.map((name) => [name, isChosen(saved[name]) ? saved[name] : DEFAULTS[name]])),
+  };
 }
+
+/** Whether the camera view draws the skeleton over the joints: unless they chose to hide it. */
+export const showSkeleton = (settings) => settings.skeleton !== false;
+/** Whether the camera view draws the body outline (where to stand): unless they chose to hide it. */
+export const showOutline = (settings) => settings.outline !== false;
 
 /**
  * Whether the camera exercise shows its words on screen. Hidden only when they chose that AND sound is on:
@@ -56,30 +62,28 @@ export function applyDisplay(settings, root = document.documentElement) {
 
 /**
  * At sign-in: the account's choices (GET /api/me display) win, so they follow the person to any device.
- * An account with nothing chosen keeps this device's settings. Captions are taken on their own: an
- * account that has chosen text size but not captions keeps this device's choice. (An old cameraLayout
- * value is ignored: there is one camera view now.)
+ * An account with nothing chosen keeps this device's settings. The camera choices (captions, skeleton,
+ * outline) are each taken on their own: an account that has chosen text size but not captions keeps this
+ * device's captions. (An old cameraLayout value is ignored: there is one camera view now.)
  */
 export function adoptAccountDisplay(display) {
   if (!display) return;
   const device = readDisplay();
-  const captions = isCaptions(display.captions) ? display.captions : device.captions;
+  const camera = Object.fromEntries(
+    CAMERA_CHOICES.map((name) => [name, isChosen(display[name]) ? display[name] : device[name]]),
+  );
   if (!display.textSize && !display.contrast) {
-    if (captions !== device.captions) saveDisplay({ ...device, captions });
+    if (CAMERA_CHOICES.some((name) => camera[name] !== device[name])) saveDisplay({ ...device, ...camera });
     return;
   }
   saveDisplay({
     textSize: TEXT_SIZES.includes(display.textSize) ? display.textSize : "standard",
     contrast: CONTRASTS.includes(display.contrast) ? display.contrast : null,
-    captions,
+    ...camera,
   });
 }
 
 export function saveDisplay(settings) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(settings));
-  } catch {
-    // private browsing: still applied for this visit
-  }
+  setJSON(KEYS.display, settings); // private browsing: still applied for this visit
   applyDisplay(settings);
 }

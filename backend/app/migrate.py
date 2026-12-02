@@ -1,7 +1,9 @@
-"""Admin tasks as a Lambda handler, for where only Lambda can reach the database (Aurora in the VPC).
+"""Migrations, scheduled jobs and admin commands, from one command line.
 
-Deploy it as a second function from the same image, with CMD ["backend.app.migrate.handler"] and the
-same DATABASE_URL. Invoke it from the console or the CLI only; never put it behind CloudFront.
+In prod (EC2, infra/DEPLOYMENT.md): python -m backend.app.migrate <command> '<json options>', printing JSON
+on its last line (infra/scripts/demo_users.py reads it). Deploys run `upgrade`; systemd timers run
+`send-alerts`, `send-reminders` and `forget-invites`. `handler` takes the same commands as a Lambda event,
+kept for a Lambda deployment that isn't built. Never put either behind CloudFront.
 
     {"command": "upgrade"}                    alembic upgrade head (the default)
     {"command": "current"}                    the database's migration revision
@@ -12,20 +14,27 @@ same DATABASE_URL. Invoke it from the console or the CLI only; never put it behi
     {"command": "list-clinics"}               each clinic's id and name, with counts (no names or addresses)
     ("add-clinician" is no longer used: heads invite clinicians from the app.)
     {"command": "seed"}                       fictional dev data; refused unless ALLOW_SEED=true
-    {"command": "send-alerts"}                retry unwell alerts that failed (run every few minutes on a
-                                              schedule, e.g. an EventBridge rule; uses NOTIFY_MODE)
+    {"command": "seed-demo", "clinicId": "<id>"}
+                                              fictional patients with two weeks of results, under the clinic's
+                                              head (who must have signed in); nobody can sign in as them
+    {"command": "inventory"}                  every clinic and user: role, clinic, care team, data counts
+    {"command": "seed-users", "clinic": "...", "users": [{"sub", "email", "firstName", "role", ...}]}
+                                              demo accounts people can sign in as (users_admin.seed_users);
+                                              run through infra/scripts/demo_users.py, which makes the logins
+    {"command": "relink-users", "users": [{"oldSub", "newSub"}]}
+                                              after a restore into a new Cognito pool (demo_users.py relink)
+    {"command": "remove-user", "cognitoSub": "<sub>"}
+                                              a patient and their data, or a clinician from their clinic
+    {"command": "send-alerts"}                retry unwell alerts that failed (every 5 minutes; uses NOTIFY_MODE)
     {"command": "send-reminders"}             send the daily reminders that are due (every 15 minutes)
     {"command": "forget-invites"}             forget the email addresses of invites that ran out unused
                                               (once a day is enough; listing codes also does it)
 
-    aws lambda invoke --function-name movemint-dev-migrate --payload '{"command":"upgrade"}' \\
-        --cli-binary-format raw-in-base64-out out.json
 """
 
 from datetime import datetime, timezone
 import logging
 import os
-from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
@@ -33,16 +42,23 @@ from alembic.migration import MigrationContext
 
 from .admin import ADD_CLINICIAN_GONE, create_clinic, invite_head, list_clinics
 from .config import Settings
+from .core.paths import ALEMBIC_INI
 from .db import make_engine, make_sessionmaker
 from .notify import make_sender, retry_alerts
 
 LOGGER = logging.getLogger("movemint.migrate")
-ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 
 def _current(engine):
     with engine.connect() as connection:
         return MigrationContext.configure(connection).get_current_revision()
+
+
+def _processor(settings, env):
+    """The app's session storage, to delete a removed patient's recordings. No models are loaded."""
+    from data_pipeline.shared.config import FrontendConfig
+    from .sessions import SessionProcessor
+    return SessionProcessor(FrontendConfig.load(settings.frontend_config, environ=env), analysis=False)
 
 
 def handler(event, context=None, *, environ=None):
@@ -93,6 +109,29 @@ def handler(event, context=None, *, environ=None):
             with make_sessionmaker(engine)() as db:
                 margaret = seed(db)
                 return {"ok": True, "command": name, "margaretId": str(margaret.id)}
+        if name == "seed-demo":
+            from .seed import seed_demo
+            with make_sessionmaker(engine)() as db:
+                try:
+                    head, added = seed_demo(db, event.get("clinicId"))
+                except SystemExit as exc:
+                    return {"ok": False, "command": name, "error": str(exc)}
+                return {"ok": True, "command": name, "careTeamOf": head.first_name, "added": added}
+        if name in ("inventory", "seed-users", "relink-users", "remove-user"):
+            from .users_admin import inventory, relink_users, remove_user, seed_users
+            with make_sessionmaker(engine)() as db:
+                try:
+                    if name == "inventory":
+                        return {"ok": True, "command": name, **inventory(db)}
+                    if name == "seed-users":
+                        return {"ok": True, "command": name, **seed_users(db, event)}
+                    if name == "relink-users":
+                        return {"ok": True, "command": name, **relink_users(db, event)}
+                    return {"ok": True, "command": name,
+                            **remove_user(db, event.get("cognitoSub") or "", _processor(settings, env))}
+                except ValueError as exc:
+                    db.rollback()
+                    return {"ok": False, "command": name, "error": str(exc)}
         if name == "send-alerts":
             with make_sessionmaker(engine)() as db:
                 tried = retry_alerts(db, make_sender(settings), datetime.now(timezone.utc))
@@ -109,3 +148,31 @@ def handler(event, context=None, *, environ=None):
         return {"ok": False, "command": name, "error": "unknown command"}
     finally:
         engine.dispose()
+
+
+def main(argv=None, *, environ=None):
+    """The same commands from a shell, for the demo host (no Lambda there):
+
+        python -m backend.app.migrate send-alerts
+        python -m backend.app.migrate create-clinic '{"name": "...", "headFirstName": "...", "headEmail": "..."}'
+
+    Prints the result as JSON; exits 1 when it isn't ok."""
+    import argparse
+    import json
+    import sys
+
+    parser = argparse.ArgumentParser(description="MoveMint admin commands")
+    parser.add_argument("command", nargs="?", default="upgrade")
+    parser.add_argument("options", nargs="?", default="{}", help="the command's other fields, as a JSON object")
+    args = parser.parse_args(argv)
+    options = json.loads(args.options)
+    if not isinstance(options, dict):
+        parser.error("options must be a JSON object")
+    logging.basicConfig(level=logging.INFO)
+    result = handler({**options, "command": args.command}, environ=environ)
+    print(json.dumps(result, default=str))
+    sys.exit(0 if result.get("ok") else 1)
+
+
+if __name__ == "__main__":
+    main()

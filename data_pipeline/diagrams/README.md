@@ -11,6 +11,7 @@ spec; this file is the explanation for people.
 | [`data-schema.dbml`](data-schema.dbml) | The silver spec: every column, type and rule |
 | [`gold_schema.dbml`](gold_schema.dbml) | The gold spec |
 | [`exercise_gold_schema.dbml`](exercise_gold_schema.dbml) | Separate gold measurements for balance trials and leg raises; nullable labels, no inferred successful holds |
+| [`app_schema.dbml`](app_schema.dbml) | The app's Postgres tables (users, plans, results, sessions index). Generated from `backend/app/models.py` by `python -m backend.app.schema_dbml --write`; a backend test fails when it is stale |
 | [`schema-overview.md`](schema-overview.md) | A simplified picture of both layers, for a first look |
 | [`pipeline.md`](pipeline.md) | How data flows from raw recordings to a trained model and the app |
 | `render.sh` | Regenerates the SVG diagrams from the DBML and Mermaid sources |

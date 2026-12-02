@@ -1,10 +1,21 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ApiError, acceptClinicianInvite, deleteMyAccount, getMe, getMyClinic, getMyClinicianInvite, setSignedOutHandler,
-  signUpPatient } from "../api/index.js";
-import { provider } from "./providers.js";
-import { adoptAccountDisplay } from "../lib/display.js";
-import { hasTokens } from "./tokens.js";
+import {
+  ApiError,
+  acceptClinicianInvite,
+  deleteMyAccount,
+  getMe,
+  getMyClinic,
+  getMyClinicianInvite,
+  setSignedOutHandler,
+  signUpFree,
+  signUpPatient,
+} from "@/api/index.js";
+import { provider } from "@/auth/providers.js";
+import { adoptAccountDisplay } from "@/lib/display.js";
+import { hasTokens } from "@/auth/tokens.js";
+import { clearSpeechCache } from "@/lib/speech/speech.js";
+import { clearPersonalData, setStorageUser } from "@/lib/storage.js";
 
 /**
  * Who is signed in. status:
@@ -13,7 +24,8 @@ import { hasTokens } from "./tokens.js";
  *   needsCode  has an account but hasn't entered their care team's code yet (backend: not_registered)
  *   needsInviteAccept  has a sign-in but no account, and a clinic invited their email: invite = what it says
  *   noClinic   a clinician no longer in any clinic (removed): user is set, but they can reach nothing
- *   signedIn   user = { id, role, firstName, clinic } (clinic: { id, name, myRole }, clinicians only)
+ *   signedIn   user = { id, role, firstName, clinic } (clinic: { id, name, myRole }, clinicians only);
+ *              patients also have tier ("free": no care team, "care_team") and trainingConsent
  *   offline    couldn't reach MoveMint to check; offer "Try again"
  * notice: a plain message for the Welcome screen after being signed out ("Your session ended...").
  */
@@ -27,12 +39,22 @@ export const NOTICES = {
 };
 
 // smsEnabled: whether texts can be chosen anywhere (NOTIFY_SMS); off when the answer doesn't say.
-const toUser = (me) => ({ id: me.id, role: me.role, firstName: me.first_name, smsEnabled: Boolean(me.smsEnabled) });
+// tier: patients only. A patient whose answer doesn't say has a care team (the safe wording: never claims
+// nobody is told when someone is).
+const toUser = (me) => ({
+  id: me.id,
+  role: me.role,
+  firstName: me.first_name,
+  smsEnabled: Boolean(me.smsEnabled),
+  ...(me.role === "patient" ? { tier: me.tier ?? "care_team", trainingConsent: Boolean(me.trainingConsent) } : {}),
+});
 
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ status: "loading", user: null, notice: null, invite: null });
   const statusRef = useRef("loading");
   statusRef.current = state.status;
+  // While check() runs it handles its own 401s, so the global 401 handler below stays out of the way.
+  const checking = useRef(0);
 
   // useNavigate() changes identity on every route change; keep it in a ref so the startup check
   // below runs once, not on every navigation.
@@ -41,10 +63,19 @@ export function AuthProvider({ children }) {
   navigateRef.current = navigate;
 
   // Wherever they were (Help is open to everyone), signing out lands on Welcome, where the notice shows.
+  // Shared devices: nothing about the last person stays (see lib/storage.js for what's kept and why).
   const signedOut = useCallback((notice = null) => {
     provider.signOut();
+    clearPersonalData();
+    clearSpeechCache();
     setState({ status: "signedOut", user: null, notice });
     navigateRef.current("/welcome", { replace: true });
+  }, []);
+
+  /** Someone is in: their device choices (lib/storage.js perUser keys) are read under their id from now on. */
+  const enter = useCallback((status, user) => {
+    setStorageUser(user.id);
+    setState({ status, user, notice: null, invite: null });
   }, []);
 
   /** Ask the backend who this token belongs to. */
@@ -53,6 +84,7 @@ export function AuthProvider({ children }) {
       setState((s) => ({ status: "signedOut", user: null, notice: s.notice }));
       return "signedOut";
     }
+    checking.current += 1;
     try {
       const me = await getMe();
       adoptAccountDisplay(me.display); // text size and colours follow the person
@@ -62,14 +94,15 @@ export function AuthProvider({ children }) {
           user.clinic = await getMyClinic();
         } catch (error) {
           if (error instanceof ApiError && error.code === "no_clinic") {
-            setState({ status: "noClinic", user, notice: null, invite: null });
+            enter("noClinic", user);
             return "noClinic";
           }
+          if (error instanceof ApiError && error.status === 401) throw error;
           // Only the Team page and its nav need it; every clinician endpoint still checks the clinic itself.
           user.clinic = null;
         }
       }
-      setState({ status: "signedIn", user, notice: null, invite: null });
+      enter("signedIn", user);
       return "signedIn";
     } catch (error) {
       if (error instanceof ApiError && error.code === "not_registered") {
@@ -81,18 +114,23 @@ export function AuthProvider({ children }) {
         return status;
       }
       if (error instanceof ApiError && error.status === 401) {
-        signedOut(error.code === "expired" ? NOTICES.expired : null);
+        // A token the backend rejects: clear it. Reopening the app with one that wasn't expired (revoked)
+        // needs no message; while signing in, or for an expired one, say why they're back on Welcome.
+        const quiet = statusRef.current === "loading" && error.code !== "expired";
+        signedOut(quiet ? null : NOTICES.expired);
         return "signedOut";
       }
       setState({ status: "offline", user: null, notice: null });
       return "offline";
+    } finally {
+      checking.current -= 1;
     }
-  }, [signedOut]);
+  }, [enter, signedOut]);
 
   useEffect(() => {
-    // Any API call that comes back 401 ends the sign-in, wherever it happened.
+    // Any other API call that comes back 401 ends the sign-in, wherever it happened.
     setSignedOutHandler((error) => {
-      if (statusRef.current === "signedOut") return;
+      if (statusRef.current === "signedOut" || checking.current > 0) return;
       signedOut(error.code === "expired" ? NOTICES.expired : NOTICES.signedOut);
     });
     provider.restore();
@@ -103,6 +141,7 @@ export function AuthProvider({ children }) {
     () => ({
       ...state,
       canSignUp: provider.canSignUp,
+      canSignUpFree: Boolean(provider.canSignUpFree),
       canChangeEmail: Boolean(provider.canChangeEmail),
       providerKind: provider.kind,
       retry: check,
@@ -144,6 +183,22 @@ export function AuthProvider({ children }) {
       async finishSignUp(details) {
         try {
           const me = await signUpPatient(details);
+          enter("signedIn", toUser(me));
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "already_registered") {
+            await check();
+            return;
+          }
+          throw error;
+        }
+      },
+      /**
+       * A free account, no code: { firstName, birthYear, selfCheck, trainingConsent }. Throws ApiError
+       * (see_doctor_first, too_many_signups...).
+       */
+      async finishFreeSignUp(details) {
+        try {
+          const me = await signUpFree(details);
           setState({ status: "signedIn", user: toUser(me), notice: null });
         } catch (error) {
           if (error instanceof ApiError && error.code === "already_registered") {
@@ -153,6 +208,11 @@ export function AuthProvider({ children }) {
           throw error;
         }
       },
+      /** After the account changed on the server (consent, joining a clinician): the same answer as getMe(). */
+      updateUser: (me) =>
+        setState((s) =>
+          s.user ? { ...s, user: { ...s.user, ...toUser({ ...me, smsEnabled: s.user.smsEnabled }) } } : s,
+        ),
       signOut: (notice = NOTICES.signedOut) => signedOut(notice),
       /**
        * Delete the patient's account: their MoveMint data first (throws ApiError if that fails, so nothing
@@ -170,7 +230,7 @@ export function AuthProvider({ children }) {
       },
       clearNotice: () => setState((s) => ({ ...s, notice: null })),
     }),
-    [state, check, signedOut],
+    [state, check, enter, signedOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -179,6 +239,15 @@ export function AuthProvider({ children }) {
 /** Whether someone is signed in; false outside <AuthProvider> (screens that also work signed out). */
 export function useSignedIn() {
   return useContext(AuthContext)?.status === "signedIn";
+}
+
+/**
+ * Whether the signed-in patient has a care team: false only for a free account. Screens word what happens
+ * (who is told, who sees it) by this, so nothing says "your care team will be told" when nobody will be.
+ * True outside <AuthProvider> and while signed out.
+ */
+export function useHasCareTeam() {
+  return useContext(AuthContext)?.user?.tier !== "free";
 }
 
 /** The auth state, or null outside <AuthProvider> (session screens are also rendered on their own). */

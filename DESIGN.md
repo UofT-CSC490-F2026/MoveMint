@@ -178,7 +178,7 @@ Shapes are geometric: circles for stops and pictogram heads, round-capped stroke
 - **Hover / Focus:** hover darkens the fill (Deep Mint or Deep Ground). Focus is a 4px navy ring at a 4px offset, ground-coloured on mint surfaces. Only `background-color` transitions, so the focus ring appears at full strength immediately.
 
 ### Logo
-- **Mark:** the team's figure-in-a-scalloped-badge logo, traced to a single-colour SVG (`src/components/Logo.jsx`; files in `src/assets/logo/`; the original artwork is kept as `movemint-logo-original.png`).
+- **Mark:** the team's figure-in-a-scalloped-badge logo, traced to a single-colour SVG (`src/components/ui/Logo.jsx`; files in `src/assets/logo/`; the original artwork is kept as `movemint-logo-original.png`).
 - **Colour:** always one flat colour from the palette. Warm Ground (#f5f1e6) on the mint header bar; Station Mint (#065c4a) on light grounds and as the favicon. The original light teal (#2bb997) is retired because it reads at only 2.2:1 on the warm ground.
 - **Size:** 56px in the header, beside the "MoveMint" wordmark in title-size bold.
 

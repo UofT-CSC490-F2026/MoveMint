@@ -1,7 +1,8 @@
 # MoveMint backend
 
-FastAPI app for the patient and clinician web app. It runs locally with `uvicorn` and on AWS Lambda
-through Mangum (`backend.app.main.handler`), so the code only has to be written once. Decisions and
+FastAPI app for the patient and clinician web app. It runs locally with `uvicorn`, and in prod as one
+container on EC2 (see "Running on the demo host (prod)"). How the code is organised: "Layout" and
+"Backend structure: what we changed and what we kept". Decisions and
 build order are in the "MoveMint backend: proposed decisions" doc.
 
 Done so far:
@@ -46,22 +47,24 @@ Dev tokens last 12 hours (`--hours` to change). Restart `npm run dev` after chan
 
 ## Sign-in
 
-Cognito handles accounts and sign-in (a 6-digit code emailed each time: no passwords); the API only checks the access token on each request
+Cognito handles accounts and sign-in (a code emailed each time: 6 digits at sign-up, 8 at sign-in; no passwords); the API only checks the access token on each request
 (signature against Cognito's public keys, issuer, app client, `token_use=access`, expiry). It never
 calls Cognito, so Lambda in the VPC needs no internet access for this. The user and their role come
 from our `users` table, looked up by the token's `sub`.
 
 | Endpoint | Who | What |
 |---|---|---|
-| `GET /api/me` | anyone signed in | `{id, role, first_name}`; 403 `not_registered` if they haven't signed up |
+| `GET /api/me` | anyone signed in | `{id, role, first_name}`, and for patients `tier` (`free` or `care_team`) and `trainingConsent`; 403 `not_registered` if they haven't signed up |
 | `POST /api/patients` | new Cognito account | `{referral_code, first_name, birth_year, timezone?}`: redeems the code, creates the patient with a random `participant_id`; `birth_year` is required (only the year, less identifying than a date of birth); an age under 18 or over 120 is 400 `invalid_birth_year` with a plain message, and nothing is created; `timezone` (the browser's IANA zone) defaults to `America/Toronto` |
+| `POST /api/patients/self` | new Cognito account | a free account, no code: `{first_name, birth_year, timezone?, self_check: {red_flags, fallen_last_year, uses_walking_aid, stands_without_hands}, training_consent?}`. No care team; a starter plan chosen by the answers (`app/self_guided.py`), its exercises unlocked with `self_guided` baselines; coaching is heuristic only. A red flag is 422 `see_doctor_first` and nothing is created. At most 10 an hour from one address (429 `too_many_signups`, `app/ratelimit.py`) |
+| `PUT /api/me/training-consent` | patient | `{trainingConsent}`: whether their recordings may be used to improve MoveMint (audit-logged) |
 | `POST /api/referral-codes` | clinician | new 8-character code, `{days_valid}` 1–90, default 14 |
 | `GET /api/referral-codes` | clinician | their codes with status (`active` / `redeemed` / `expired`) and patient |
 | `POST /api/referral-codes/{code}/expire` | clinician | stop an unused code from working; for an invite, this is Cancel, and it forgets the address |
 | `POST /api/invites` | clinician | `{first_name, email, days_valid?}`: a new code, emailed to that address with a link to `APP_URL/join#invite=<code>`. Returns the code like the list, with `invite {first_name, email, delivery, sent_at, sends}`. `delivery`: `sent`, `logged`, `not_sent` (`NOTIFY_MODE=off`) or `failed`; the code is made even if sending fails. 422 `invalid_email`; 503 `invites_not_configured` when `NOTIFY_MODE=aws` has no `APP_URL` |
 | `POST /api/invites/{code}/resend` | clinician | the same code, emailed again; at most 5 sends (429 `too_many_sends`); 409 once used or expired |
 | `POST /api/invites/lookup` | anyone (no sign-in) | `{code}` → `{status: active / used / expired, first_name, clinician}` (names only while active). For the Join screen; never redeems. A POST so the code stays out of addresses and logs |
-| `POST /api/me/referral-code` | patient with an account | `{referral_code, birth_year?}`: join the code's clinician (discharged and coming back, or moving). The old clinician loses access; a discharged patient becomes active (a paused one stays paused). `birth_year` only if they never gave it (400 `birth_year_needed`) |
+| `POST /api/me/referral-code` | patient with an account | `{referral_code, birth_year?}`: join the code's clinician (discharged and coming back, or moving). The old clinician loses access; a discharged patient becomes active (a paused one stays paused). `birth_year` only if they never gave it (400 `birth_year_needed`). A free account becomes `care_team`; its starter plan and its exercises stay unlocked |
 | `POST /api/sessions` | patient | upload; `participant_id` in the payload is replaced by theirs. Optional `set_index` (1–5) and `side` (`left` / `right` / `null`) say which set and side the recording is; anything else is a 422 before processing. May be gzipped (`Content-Encoding: gzip`): a minute of recording is about 5 MB of JSON, and Lambda takes at most 6 MB per request. Unpacked, it must still be under 100 MB |
 | `GET /api/sessions` | signed in | patients see their own; clinicians see their own patients' |
 
@@ -106,7 +109,7 @@ Uploaded sessions go to the `FRONTEND_*` locations in `data_pipeline/envs/.env.c
 ## Patient endpoints
 
 All need a signed-in patient (clinicians get 403). Bodies and responses use the frontend's camelCase
-names, so each mock in `frontend/src/api/index.js` can switch to `request(...)` without reshaping data.
+names, so each call in `frontend/src/api/http.js` and its mock in `frontend/src/mocks/api.js` answer the same shape.
 "Today" is the patient's calendar day in `patients.timezone` (default `America/Toronto`). Times are
 ISO 8601 in UTC.
 
@@ -236,7 +239,8 @@ Every change is in the audit log (`clinic.created`, `clinician.invited` / `invit
 so they show in their history.
 
 The seed (`python -m backend.app.seed`) makes one demo clinic, "Maple Street Physio (demo)". Dev tokens
-for each person: `python -m backend.app.dev_auth token <sub>`.
+for each person: `python -m backend.app.dev_auth token <sub>`. How all synthetic app data is made:
+[docs/synthetic-app-data.md](../docs/synthetic-app-data.md).
 
 | sub | Who |
 |---|---|
@@ -525,7 +529,7 @@ chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
 
 `POST /api/speech` (anyone signed in) takes `{text}` (1–1500 characters) and returns `audio/mpeg`: the
 line spoken by an Amazon Polly neural voice, a little slower than normal (SSML `prosody rate="90%"`).
-The frontend (`frontend/src/lib/speech.js`) plays it, and uses the browser's own voice instead when this
+The frontend (`frontend/src/lib/speech/speech.js`) plays it, and uses the browser's own voice instead when this
 is off, slow (over 1.2 s), failing or blocked from playing, so coaching never goes silent. Counts and
 the "I feel unwell" message never wait for the network.
 
@@ -543,7 +547,10 @@ the "I feel unwell" message never wait for the network.
   (`com.amazonaws.<region>.polly`, roughly US$7 a month per AZ) or a NAT. Until then, leave
   `SPEECH_MODE=off`: everyone gets the browser's voice. The S3 cache goes through the existing gateway endpoint.
 
-## Running on Lambda
+## Running on Lambda (not deployed)
+
+Prod runs on EC2 instead (next section, `infra/DEPLOYMENT.md`). The Mangum handlers are kept so the same app
+could run on Lambda:
 
 - API: `backend.app.main.handler`.
 - Admin tasks: a second function from the same image with `backend.app.migrate.handler`, invoked
@@ -553,6 +560,15 @@ the "I feel unwell" message never wait for the network.
   "email": ...}` (a new head for a clinic left without one), `"list-clinics"`, and `"seed"` (only with
   `ALLOW_SEED=true`). The same as `python -m backend.app.admin create-clinic | invite-head | list-clinics`.
   `add-clinician` is gone. See `docs/backend-handover.md` for the rest of the deploy.
+
+## Running on the demo host (prod)
+
+The prod demo runs the API as one container on EC2 (`infra/containers/api`, `infra/modules/app`; steps in
+`infra/DEPLOYMENT.md`). There is no admin Lambda there: the same commands run from a shell,
+`python -m backend.app.migrate <command> '<json options>'`, printing JSON and exiting 1 on failure.
+`seed-demo` (`{"clinicId": ...}`) adds fictional patients Margaret, Walter and Ruth with plans and two weeks
+of tap-to-count results under the clinic's head, who must have accepted their invitation first. Their
+Cognito subs are made up (`demo-...`), so nobody can sign in as them; running it again adds nothing.
 
 ## Settings
 
@@ -623,32 +639,74 @@ run without Docker: `TEST_DATABASE_URL=sqlite:///test.db pytest backend` (Postgr
 ## Layout
 
 ```
-app/main.py       FastAPI app, session routes, error handling, Mangum handler
-app/accounts.py   /api/me, patient sign-up, referral codes, joining a new clinician with a code
-app/invites.py    emailing a referral code to a patient, and the Join screen's lookup
-app/patient_api.py  today, results, unwell reports, emergency contact, progress
-app/clinician_api.py  patient list, patient detail, plan changes
-app/exercises.py  the exercise registry (../exercises/*.json): checked at start-up; plans only use these
-app/baselines.py  baseline rules (3 usable reps, camera exercises, locking)
-app/baseline_api.py  clinician baseline endpoints (the recording upload is in main.py)
-app/notify.py     unwell alerts: who is told, the messages, senders (off / log / aws), retries
-app/audit.py      the audit log and its endpoints
-app/reminders.py  daily reminders: settings and sending
-app/bulk_reminders.py  reminders a clinician sends now to patients picked on the list
-app/lifecycle.py  pause / resume / discharge, transfer, patient export and deletion
-app/trends.py     each exercise over time, week by week, for the patient page
-app/speech.py     the coaching voice: text to MP3 with Polly, cached
-app/birth_year.py year of birth: the sign-up check, and changing it later (patient or clinician)
-app/migrate.py    Lambda handler for migrations, adding clinicians, dev seed
-app/auth.py       access-token checks (Cognito, or the dev stand-in)
-app/deps.py       database session, signed-in user, role checks
-app/dev_auth.py   local Cognito stand-in: python -m backend.app.dev_auth token <sub>
-app/admin.py      python -m backend.app.admin add-clinician ...
-app/db.py         engine, sessions, declarative base
-app/models.py     the tables
-app/seed.py       dev data (Margaret with clinician Lee and emergency contact Daniel, code DEMO2026)
-migrations/       Alembic migrations
-app/sessions.py   land -> silver -> gold for an upload, and the summary it returns (from data_pipeline/demo/server.py)
-app/config.py     settings from environment variables
+app/main.py              builds the app: settings, app.state, origin check, error handlers, routers; Mangum handler
+app/core/paths.py        every folder the backend finds by location (exercises/, form-analysis-*, alembic.ini, .dev-keys)
+app/core/clock.py        utcnow (tests move it with monkeypatch), as_utc, aware, day_bounds
+app/core/schemas.py      CamelModel: request bodies in camelCase
+app/core/responses.py    DemoJSONResponse: every response's JSON
+app/config.py            settings from environment variables
+app/db.py                engine, sessions, declarative base
+app/models.py            the tables
+app/auth.py              access-token checks (Cognito, or the dev stand-in)
+app/deps.py              database session, signed-in user, role checks, ApiError
+app/access.py            which patients a clinician can reach and what they can do there
+
+Routers (one per area; each module's docstring lists its endpoints)
+app/accounts.py          /api/me, patient and free sign-up, referral codes, display settings
+app/invites.py           emailing a referral code to a patient, and the Join screen's lookup
+app/clinician_invites.py inviting a clinician to a clinic by email
+app/clinic_api.py        the clinic's team and each patient's care team
+app/patient_api.py       today, results, unwell reports, emergency contact, progress
+app/clinician_api.py     patient list, patient detail, plan changes
+app/baseline_api.py      clinician baseline endpoints (the recording upload is in sessions_api.py)
+app/sessions_api.py      session uploads, the session list, live coaching, clinic baseline recordings
+app/trends.py            each exercise over time, week by week, for the patient page
+app/birth_year.py        year of birth: the sign-up check, and changing it later
+app/audit.py             the audit log and its endpoints
+app/reminders.py         daily reminders: settings and sending
+app/bulk_reminders.py    reminders a clinician sends now to patients picked on the list
+app/lifecycle.py         pause / resume / discharge, transfer, patient export and deletion
+app/speech.py            the coaching voice: text to MP3 with Polly, cached
+
+Logic shared by the routers
+app/exercises.py         the exercise registry (../exercises/*.json): checked at start-up; plans only use these
+app/baselines.py         baseline rules (3 usable reps, camera exercises, locking)
+app/sessions.py          land -> silver -> gold for an upload, and the summary it returns
+app/live_inference.py    in-memory live assessment
+app/reference_capture.py the reference check a clinic baseline recording must pass
+app/coaching.py          loads the form-analysis model (load_analysis, used by the image's smoke test)
+app/notify.py            unwell alerts: who is told, the messages, senders (off / log / aws), retries
+app/self_guided.py       free accounts: the sign-up self-check and the starter plan it chooses
+app/ratelimit.py         per-address limit on free sign-ups (in memory: one worker)
+app/users_admin.py       inventory, seed-users, remove-user for the demo host
+
+Command line (python -m backend.app.<name>)
+app/migrate.py           migrations, scheduled jobs (send-alerts, send-reminders, forget-invites) and admin commands
+app/admin.py             create-clinic, invite-head, list-clinics
+app/seed.py              dev data (Margaret with clinician Lee and emergency contact Daniel, code DEMO2026)
+app/dev_auth.py          local Cognito stand-in: python -m backend.app.dev_auth token <sub>
+migrations/              Alembic migrations
 tests/
 ```
+
+## Backend structure: what we changed and what we kept
+
+**Changed**
+
+| Change | Why |
+|---|---|
+| File paths are set once, in `core/paths.py`, instead of each file building its own with `Path(__file__).parents[n]` | A file that moved used to point at the wrong folder without any error. `tests/test_paths.py` checks that each path exists |
+| Shared helpers (`CamelModel`, the clock) moved out of `patient_api` and `accounts` into `core/` | Modules no longer import these from routers, and the API has one `utcnow()` instead of two (the command-line scripts `seed`, `migrate` and `users_admin` still read the system clock). Tests move time with `monkeypatch.setattr(clock, "utcnow", ...)` |
+| The session upload and live-coaching endpoints moved out of `create_app()` into `sessions_api.py` | `main.py` only builds the app and connects the routers |
+
+**Kept on purpose**
+
+| Kept | Why | When we'd change it |
+|---|---|---|
+| Deployment paths: `backend.app.main:app`, `python -m backend.app.migrate <command>`, `coaching.load_analysis` | The Dockerfiles, deploy script, systemd timers and `demo_users.py` call them by name | Only together with an `infra/` change |
+| One module per feature, with the routers still at the top of `backend/app/` | Moving every router means updating the many tests that patch functions by module, in a deployed app, for little gain at this size | When more people work on the backend at once: a `routers/` and `services/` split |
+| `models.py` as one file | 491 lines, readable as is; splitting it risks Alembic losing track of tables | If it keeps growing |
+| Responses built by `*_view()` functions rather than `response_model` | A `response_model` drops any key it doesn't declare, which could silently break the frontend | Add response schemas one endpoint at a time, checked against the frontend's mocks |
+| The API runs as one container on EC2, not on Lambda (the Mangum handler is kept but not deployed) | Live coaching keeps model and reference context in memory between requests, streams cues back as they're made, and uploads run the pose pipeline in the request (about 5 MB of JSON a minute, over Lambda's 6 MB request limit for longer sessions). All of that needs one long-running process | If uploads move to S3 with a background worker and live coaching keeps its context outside the process |
+| Sync endpoints, one uvicorn worker, live coaching state and rate limits in memory | Rewriting this changes behaviour, not just structure | When running more than one worker or server |
+

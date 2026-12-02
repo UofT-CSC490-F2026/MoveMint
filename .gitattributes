@@ -1,3 +1,9 @@
 # Preserve exact bytes for the hashed, executed question pool and raw outputs.
 a3/experiments/part5/questions.tsv -text
 a3/reports/part5/data/responses.jsonl -text
+
+# Lambda sources are zipped and hashed by Terraform: LF on every checkout, so local and CI plans match.
+infra/modules/app/cognito_*/** text eol=lf
+
+# Model artifacts are hashed byte for byte (cloud-run.json, test_released_models.py).
+form-analysis-model/artifacts/** -text

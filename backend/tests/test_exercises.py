@@ -16,7 +16,9 @@ from backend.app import exercises
 from backend.app.baselines import CAMERA_EXERCISES
 
 ROOT = Path(__file__).resolve().parents[2]
-COUNTERS = ROOT / "frontend" / "src" / "lib" / "counters"
+COUNTERS = ROOT / "frontend" / "src" / "lib" / "pose" / "counters"
+
+DEMOS = ROOT / "frontend" / "public" / "exercises"
 
 GOOD = {"id": "arm_raise", "name": "Arm raises", "bodyArea": "upper", "kind": "reps", "sides": "each",
         "positions": ["seated", "standing"], "loads": True, "defaultTarget": {"reps": 10},
@@ -35,7 +37,7 @@ def test_the_registry_loads_with_each_file_named_by_its_id():
 def test_every_camera_exercise_has_a_frontend_counter_and_the_pipeline_knows_it():
     for exercise_id in CAMERA_EXERCISES:
         counter = exercises.EXERCISES[exercise_id]["camera"]["counter"]
-        assert (COUNTERS / f"{counter}.js").is_file(), f"add frontend/src/lib/counters/{counter}.js"
+        assert (COUNTERS / f"{counter}.js").is_file(), f"add frontend/src/lib/pose/counters/{counter}.js"
         canonical = EXERCISE_ALIASES.get(exercise_id, exercise_id)
         assert canonical in EXERCISE_IDS, f"add {canonical} to data_pipeline/shared/schema.py EXERCISE_IDS"
         assert canonical in EXERCISE_ALIASES.values(), f"add {canonical} to EXERCISE_ALIASES in gold_schema.py"
@@ -53,9 +55,22 @@ def test_the_seed_only_uses_registered_exercises():
     assert {item["exercise_id"] for item in seed.MARGARET_PLAN} <= set(exercises.EXERCISES)
 
 
+def test_every_demo_picture_and_its_still_frame_exist():
+    for exercise in exercises.EXERCISES.values():
+        for picture in (exercise.get("demo") or {}).values():
+            for one in picture.values() if "left" in picture else [picture]:
+                assert (DEMOS / one["src"]).is_file(), f"add frontend/public/exercises/{one['src']}"
+                still = one["src"].removesuffix(".gif") + ".png"
+                assert (DEMOS / still).is_file(), f"add the still frame frontend/public/exercises/{still}"
+
+
 def test_a_good_new_exercise_passes():
     assert exercises.check(GOOD, "arm_raise.json") == []
     assert exercises.check({**GOOD, "camera": {"counter": "arm_raise", "view": "side"}}) == []
+    picture = {"src": "arm_raise-left.gif", "alt": "A person lifts their arm."}
+    assert exercises.check({**GOOD, "instructionsByPosition": {"seated": "Sit tall."},
+                            "demo": {"default": {"left": picture, "right": picture}}}) == []
+    assert exercises.check({**GOOD, "sides": "none", "demo": {"seated": picture}}) == []
 
 
 @pytest.mark.parametrize("change, problem", [
@@ -73,6 +88,13 @@ def test_a_good_new_exercise_passes():
     ({"camera": {"counter": "arm_raise"}}, "camera"),
     ({"camera": {"counter": "arm_raise", "view": "above"}}, "camera"),
     ({"colour": "red"}, "unknown fields"),
+    ({"instructionsByPosition": {"standing_with_support": "Hold on."}}, "instructionsByPosition"),
+    ({"instructionsByPosition": {"seated": ""}}, "instructionsByPosition"),
+    ({"demo": {}}, "demo"),
+    ({"demo": {"lying": {"src": "a.gif", "alt": "A"}}}, "demo"),
+    ({"demo": {"default": {"src": "a.gif", "alt": "A"}}}, "demo default must be {left, right}"),
+    ({"demo": {"default": {"left": {"src": "a.mp4", "alt": "A"}, "right": {"src": "b.gif", "alt": "B"}}}}, "demo"),
+    ({"demo": {"default": {"left": {"src": "a.gif", "alt": ""}, "right": {"src": "b.gif", "alt": "B"}}}}, "demo"),
 ], ids=lambda value: value if isinstance(value, str) else None)
 def test_mistakes_are_named(change, problem):
     data = {**copy.deepcopy(GOOD), **change}

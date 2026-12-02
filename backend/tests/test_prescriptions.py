@@ -10,7 +10,8 @@ import pytest
 from sqlalchemy import select
 
 from data_pipeline.tests.frontend_fixtures import session_payload
-from backend.app import exercises, models, patient_api
+from backend.app import exercises, models
+from backend.app.core import clock as app_clock
 
 from .conftest import introduce, assign
 
@@ -33,7 +34,7 @@ def arm_raise(monkeypatch):
 @pytest.fixture
 def clock(monkeypatch):
     state = {"now": NOW}
-    monkeypatch.setattr(patient_api, "utcnow", lambda: state["now"])
+    monkeypatch.setattr(app_clock, "utcnow", lambda: state["now"])
     return state
 
 

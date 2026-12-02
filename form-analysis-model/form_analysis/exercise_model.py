@@ -127,11 +127,12 @@ def split_references(rows):
     return references, frame.drop(index=references.index, errors="ignore")
 
 
-def build_table(rows, exercise_id):
+def build_table(rows, exercise_id, floor_zero=None):
     """Relative inputs for every labelled, non-reference usable rep (real and synthetic) that has references.
 
     An unlabelled rep is left out: a null label is unknown, not incorrect. So are the incorrect and
-    synthetic reps of a recipe's correct_only_sources.
+    synthetic reps of a recipe's correct_only_sources. floor_zero (default: the recipe's) is passed
+    to relative_inputs, so an older model can be scored with the clipping it was trained with.
     """
     rows = rows[(rows.exercise_id == exercise_id) & rows.is_usable & rows.label_correct.notna()].copy()
     correct_only = RECIPES[exercise_id].get("correct_only_sources", ())
@@ -145,7 +146,7 @@ def build_table(rows, exercise_id):
             continue
         medians = reference_medians(refs.to_dict("records"), exercise_id)
         for rep in others[others.participant_id == person].to_dict("records"):
-            values = relative_inputs(rep, medians, exercise_id)
+            values = relative_inputs(rep, medians, exercise_id, floor_zero=floor_zero)
             if any(values[n] is None for n in names):
                 continue
             out.append({"participant_id": person, "recording_id": rep["recording_id"], "rep_index": rep.get("rep_index"),

@@ -57,3 +57,21 @@ output "chain_workflow" {
     alerts_topic_arn  = try(module.chain[0].alerts_topic_arn, null)
   }
 }
+
+output "app" {
+  description = "The demo web app: URL, CloudFront, site bucket, host, logs and Cognito IDs (null until api_image is set)."
+  value = try({
+    url               = module.app[0].url
+    distribution_id   = module.app[0].distribution_id
+    site_bucket       = module.app[0].site_bucket
+    instance_id       = module.app[0].instance_id
+    log_group         = module.app[0].log_group
+    cognito           = module.app[0].cognito
+    database_endpoint = module.app[0].database_endpoint
+  }, null)
+}
+
+output "ci_plan_role_arn" {
+  description = "The read-only plan role (ci.tf); set it as the prod-plan environment secret AWS_PLAN_ROLE_ARN."
+  value       = var.ci_plan_repository == null ? null : aws_iam_role.ci_plan[0].arn
+}

@@ -86,7 +86,8 @@ class YouTubePoseTests(unittest.TestCase):
         with patch("data_pipeline.adapters.youtube_pose.YouTubePoseMapper", side_effect=self.pipeline_mapper):
             result = run_pipeline(PipelineConfig(str(self.root), str(output)), manifest=manifest, model=self.model)
             recordings = pq.read_table(result.paths["recordings"]).to_pylist()
-            self.assertEqual(recordings[0]["video_uri"], (self.root / "example.mp4").as_uri())
+            # The pipeline resolves paths; on macOS the temp folder /var is a link to /private/var.
+            self.assertEqual(recordings[0]["video_uri"], (self.root / "example.mp4").resolve().as_uri())
             self.assertEqual(result.pose_frames.num_rows, 4)
             self.assertEqual(main(["--manifest", str(manifest), "--raw-dir", str(self.root),
                                    "--output", str(output), "--model", str(self.model)]), 1)

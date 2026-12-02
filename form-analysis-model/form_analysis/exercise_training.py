@@ -65,6 +65,33 @@ def rates(counts):
             "incorrect_detection_rate": counts["caught"] / counts["real_incorrect"] if counts.get("real_incorrect") else None}
 
 
+def rescore_test(model, gold, exercise_id, exclude=()):
+    """Gate rates of an already-fitted model on this gold run's real held-out test reps.
+
+    The promotion gate scores the baseline and the candidate with it on the same people: the
+    candidate's test people minus `exclude` (the baseline's training people, whose reps the baseline
+    has seen). The model's own clipping (recipe floor_zero_inputs) is applied. A model made for
+    another gold feature set is refused: a column can keep its name but measure something else.
+    """
+    if model.exercise_id != exercise_id:
+        raise ValueError(f"the model is for {model.exercise_id}, not {exercise_id}")
+    version = gold_provenance(gold)["feature_set_version"]
+    if model.input_version != version:
+        raise ValueError(f"the model was trained on gold feature set {model.input_version}; this gold is {version}")
+    floor_zero = tuple((model.recipe or {}).get("floor_zero_inputs", ()))
+    table = build_table(pd.read_parquet(Path(gold) / "movement_features.parquet"), exercise_id, floor_zero=floor_zero)
+    missing = set(model.inputs) - set(table.columns)
+    if missing:
+        raise ValueError(f"this gold run has no {', '.join(sorted(missing))} for the model's inputs")
+    _, test = partition_table(table, pd.read_parquet(Path(gold) / "participant_splits.parquet"), exercise_id)
+    test = test[~test.synthetic & ~test.participant_id.isin(set(exclude))]
+    if test.empty:
+        raise ValueError("every test person of this gold run was in the baseline's training group; "
+                         "build the gold with the baseline's gold run as its previous run")
+    counts = evaluate(model, test)
+    return {"test_people": sorted(set(test.participant_id)), "test_rates": rates(counts) if counts else {}}
+
+
 def plain(value):
     if hasattr(value, "item"):
         value = value.item()

@@ -19,18 +19,22 @@ from data_pipeline.rehab24 import run_pipeline, source_files
 from data_pipeline.shared.config import PipelineConfig
 
 
-def fixture(root):
+def fixture(root, people=(7,)):
+    """Two labelled reps per person per exercise. Gold tests need two people: a labelled
+    dataset must hold one out as test (exercise_gold.exercise_splits)."""
     fields = ["video_id", "repetition_number", "exercise_id", "person_id", "first_frame",
               "last_frame", "cam17_orientation", "correctness"]
     with (root / "Segmentation.csv").open("w", newline="") as stream:
         writer = csv.writer(stream, delimiter=";")
         writer.writerow(fields)
         for exercise in (1, 4):
-            for rep, start, end, correct in ((1, 1, 20, 1), (2, 26, 60, 0)):
-                writer.writerow([f"PM_00{exercise}", rep, exercise, 7, start, end, "front", correct])
-            video = root / f"videos/Ex{exercise}/PM_00{exercise}-Camera17-30fps.mp4"
-            video.parent.mkdir(parents=True)
-            video.write_bytes(b"video")
+            for index, person in enumerate(people):
+                video_id = f"PM_{index}0{exercise}"
+                for rep, start, end, correct in ((1, 1, 20, 1), (2, 26, 60, 0)):
+                    writer.writerow([video_id, rep, exercise, person, start, end, "front", correct])
+                video = root / f"videos/Ex{exercise}/{video_id}-Camera17-30fps.mp4"
+                video.parent.mkdir(parents=True, exist_ok=True)
+                video.write_bytes(b"video")
     (root / "model.task").write_bytes(b"model")
     return root
 
@@ -80,14 +84,15 @@ class REHAB24Tests(unittest.TestCase):
         self.assertEqual({s["participant_id"] for s in selected}, {"rehab24:7"})
 
     def test_labels_full_timeline_world_coordinates_and_gold(self):
+        self.root = fixture(Path(self.enterContext(tempfile.TemporaryDirectory())), people=(7, 8))
         m = mapper(self.root, self.root / "model.task")
         tables = m.map()
         reps = tables.rep_annotations.to_pylist()
         self.assertEqual([(r["start_frame"], r["end_frame"], r["correct"]) for r in reps],
-                         [(0, 20, True), (25, 60, False)] * 2)
+                         [(0, 20, True), (25, 60, False)] * 4)
         self.assertTrue(all(r["label_source"] == "dataset" and r["reviewed"] is None for r in reps))
         frames = tables.pose_frames.to_pylist()
-        self.assertEqual(len(frames), 120)
+        self.assertEqual(len(frames), 240)
         self.assertFalse(frames[5]["pose_detected"])
         self.assertIsNone(frames[5]["world_landmarks"])
         self.assertEqual(len(frames[0]["world_landmarks"]), 33)
@@ -98,12 +103,16 @@ class REHAB24Tests(unittest.TestCase):
             m.write_parquet(config=PipelineConfig(str(self.root), str(silver)))
         paths = build_gold(silver, self.root / "gold", run_id="test")
         features = pq.read_table(paths["movement_features"]).to_pylist()
-        self.assertEqual(len(features), 4)
-        self.assertEqual([f["label_correct"] for f in features], [True, False] * 2)
+        self.assertEqual(len(features), 8)
+        self.assertEqual([f["label_correct"] for f in features], [True, False] * 4)
         arms = [f for f in features if f["exercise_id"] == "shoulder_abduction"]
         self.assertTrue(all(f["right_shoulder_max_deg"] > 70 for f in arms))
         self.assertTrue(all(f["is_usable"] for f in features))
-        self.assertEqual(pq.read_table(paths["participant_splits"]).num_rows, 1)
+        splits = pq.read_table(paths["participant_splits"]).to_pylist()
+        # Each exercise holds one of the two people out as test.
+        self.assertEqual(sorted((r["exercise_id"], r["split_role"]) for r in splits),
+                         [("shoulder_abduction", "test"), ("shoulder_abduction", "train_pool"),
+                          ("side_leg_raise", "test"), ("side_leg_raise", "train_pool")])
 
     def test_bad_labels_overlap_and_out_of_bounds_fail(self):
         path = self.root / "Segmentation.csv"

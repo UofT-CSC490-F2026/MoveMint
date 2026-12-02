@@ -12,6 +12,7 @@ crash.*.log
 infra/.smoke-*/
 infra/.requests/
 infra/envs/*/alerts.local.auto.tfvars*
+# Local datasets, downloads, MediaPipe models and generated files: nothing under data/ is committed.
 /data/
 
 # Local artifacts left behind when the A2 code moved to the top-level layout.
@@ -31,22 +32,14 @@ dist/
 *.secret.tfvars
 *.secret.tfvars.json
 *.local.auto.tfvars
-
-# Generated YouTube assets stay local; curated inputs live in data/sample-raw-data/manifests.
-data/sample-raw-data/youtube/*
-data/sample-raw-data/new-exercises/
-
-# Downloaded MediaPipe models and generated YouTube pose tables.
-data/models/*.task
-data/models/*.download
-
-#local data
-a2/data/frontend
+# Demo accounts with real addresses (infra/scripts/demo_users.py; the template is demo-users.example.json)
+*.local.json
+# The live index.html saved before a frontend release (infra/DEPLOYMENT.md, B)
+*.rollback.html
 
 .env
 .env.*
 !.env.example
-data/frontend/debug/80df5d62-3047-47ff-824c-a7d186c9a5f8.json
 # Backend local settings.
 backend/.env
 .pytest_cache/
@@ -68,6 +61,10 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ipynb_checkpoints/
+# Coverage data and reports (.coveragerc, scripts/summarize_coverage.py)
+.coverage
+.coverage.*
+/build/
 
 # Experiment tracking and local run output
 wandb/
@@ -75,7 +72,11 @@ wandb/
 # OS / editor clutter
 .DS_Store
 Thumbs.db
-# rewritten on every local app run
-data/frontend/gold/LATEST
 # Stray CLI output (backend/app/migrate.py writes it to the repo root)
 /out.json
+
+# Models copied in for an API image build (infra/scripts/publish_api_image.py)
+infra/containers/api/build/
+
+# Cognito email sender build (infra/modules/app/auth.tf)
+infra/modules/app/.build/

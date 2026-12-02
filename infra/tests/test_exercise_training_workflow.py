@@ -23,6 +23,8 @@ from infra.worker.run_requests import success_reference
 
 STORAGE = SimpleNamespace(raw_bucket="raw", cleaned_bucket="cleaned")
 GOLD_RUN = "exercise-gold-ex"
+OTHER_GOLD_RUN = "exercise-gold-ex-reseeded"  # same silver, another seeded split: other test people
+CARRIED_GOLD_RUN = "exercise-gold-ex-carried"  # same silver, the first gold's split carried forward
 SILVER_RUN = "ex-silver"
 
 
@@ -60,6 +62,9 @@ class ShoulderAbductionTrainingTests(unittest.TestCase):
         root = Path(cls.tmp.name)
         cls.silver = write_exercise_silver(root / "silver", cls.EXERCISE, cls.FOLDER, cls.POSE, *cls.PEAKS)
         cls.gold = build_gold(root / "silver", root / "gold", run_id=GOLD_RUN)
+        cls.other_gold = build_gold(root / "silver", root / "other-gold", run_id=OTHER_GOLD_RUN, seed=7)
+        cls.carried_gold = build_gold(root / "silver", root / "carried-gold", run_id=CARRIED_GOLD_RUN,
+                                      previous_split=cls.gold["participant_splits"])
 
     @classmethod
     def tearDownClass(cls):
@@ -71,6 +76,8 @@ class ShoulderAbductionTrainingTests(unittest.TestCase):
                                            for name in ("recordings", "pose_frames", "rep_annotations")})
         reference, _ = success_reference(self.s3, "cleaned", SILVER_RUN)
         self.accept(GOLD_RUN, "exercise_gold", self.gold, inputs={"silver_runs": [reference]})
+        self.accept(OTHER_GOLD_RUN, "exercise_gold", self.other_gold, inputs={"silver_runs": [reference]})
+        self.accept(CARRIED_GOLD_RUN, "exercise_gold", self.carried_gold, inputs={"silver_runs": [reference]})
 
     def accept(self, run_id, dataset, files, inputs=None):
         """An accepted run holding these local files as its outputs, with verified.json and SUCCESS.json."""
@@ -88,9 +95,9 @@ class ShoulderAbductionTrainingTests(unittest.TestCase):
                              summary={}, image="pinned", inputs=inputs or {}))
         return worker.record_success(self.s3, request, attempt, output)
 
-    def train(self, run_id, recipe=None, baseline=None):
+    def train(self, run_id, recipe=None, baseline=None, gold_run=GOLD_RUN):
         recipe = recipe or exercise_training.default_recipe(self.EXERCISE)
-        request = workflow.prepare_training(self.s3, STORAGE, run_id, GOLD_RUN, dict(recipe),
+        request = workflow.prepare_training(self.s3, STORAGE, run_id, gold_run, dict(recipe),
                                             baseline_run_id=baseline, exercise_id=self.EXERCISE)
         manifest = training.load_manifest(self.s3, request, "raw", "cleaned")
         attempt = str(uuid4())
@@ -131,6 +138,47 @@ class ShoulderAbductionTrainingTests(unittest.TestCase):
         self.assertEqual((summary["status"], summary["baseline_run"]), ("registered", "train-sa-001"))
         self.assertEqual({check["metric"] for check in summary["gate"]["checks"]},
                          {"false_alarm_rate", "incorrect_detection_rate"})
+
+    def load_model(self, record):
+        import joblib
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.joblib"
+            path.write_bytes(self.s3.objects[worker.split_uri(record["outputs"]["model"]["uri"])][0])
+            return joblib.load(path)
+
+    def test_both_models_are_scored_on_test_people_the_baseline_never_trained_on(self):
+        first = self.train("train-sa-001")
+        second = self.train("train-sa-002", baseline="train-sa-001", gold_run=CARRIED_GOLD_RUN)
+        seen = set(self.report(first)["cv_people"])
+        gate = second["summary"]["gate"]
+        self.assertEqual(gate["scored_on"], "candidate_test_people_unseen_by_baseline")
+        self.assertTrue(gate["scored_people"])
+        self.assertFalse(seen & set(gate["scored_people"]), "the baseline must not be scored on its own training people")
+        score = exercise_training.form_analysis("exercise_training").rescore_test
+        gold = Path(self.carried_gold["movement_features"]).parent
+        expected = {"baseline": score(self.load_model(first), gold, self.EXERCISE, exclude=seen)["test_rates"],
+                    "candidate": score(self.load_model(second), gold, self.EXERCISE, exclude=seen)["test_rates"]}
+        compared = [metric for metric, value in expected["baseline"].items() if value is not None]
+        for side in ("baseline", "candidate"):
+            self.assertEqual({c["metric"]: c[side] for c in gate["checks"]},
+                             {metric: expected[side][metric] for metric in compared})
+
+    def test_a_fresh_split_whose_test_people_the_baseline_trained_on_is_rejected(self):
+        first = self.train("train-sa-001")
+        second = self.train("train-sa-002", baseline="train-sa-001", gold_run=OTHER_GOLD_RUN)
+        seen, test = set(self.report(first)["cv_people"]), set(self.report(second)["test_people"])
+        self.assertTrue(test <= seen, "this reseeded gold must hold out only people the baseline trained on")
+        gate = second["summary"]["gate"]
+        self.assertEqual((second["summary"]["status"], gate["scored_people"]), ("rejected", []))
+        self.assertRegex(gate["reasons"][0], "previous run")
+
+    def test_a_baseline_for_another_gold_feature_set_is_refused(self):
+        first = self.train("train-sa-001")
+        model = self.load_model(first)
+        model.input_version = "an_older_feature_set"
+        score = exercise_training.form_analysis("exercise_training").rescore_test
+        with self.assertRaisesRegex(ValueError, "an_older_feature_set"):
+            score(model, Path(self.gold["movement_features"]).parent, self.EXERCISE)
 
     def test_real_reps_only_needs_no_silver(self):
         recipe = {**exercise_training.default_recipe(self.EXERCISE), "synthetic_weight": None}

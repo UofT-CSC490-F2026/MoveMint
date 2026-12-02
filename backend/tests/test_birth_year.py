@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
 
-from backend.app import models, patient_api
+from backend.app import models
+from backend.app.core import clock as app_clock
 from .conftest import assign, make_clinician, clinic_of
 from backend.app.models import Patient, ReferralCode, User
 
@@ -25,7 +26,7 @@ def join(client, bearer, **body):
 
 
 def test_saved_at_sign_up_and_shown_to_the_clinician_as_an_age(client, bearer, code, db, clinician_client, monkeypatch):
-    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: NOW)
     assert join(client, bearer, birth_year=1948).status_code == 201
     user = db.scalar(select(User).where(User.cognito_sub == "sub-ida"))
     assert db.get(Patient, user.id).birth_year == 1948
@@ -81,7 +82,7 @@ def old_timer(db, clinician):
 
 
 def test_a_patient_adds_their_own_and_it_is_audited(app, old_timer, bearer, db, clinician_client, monkeypatch):
-    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: NOW)
     olive = TestClient(app, headers=bearer("sub-olive"))
     assert olive.get("/api/me/birth-year").json() == {"birthYear": None, "age": None}
     assert olive.put("/api/me/birth-year", json={"birthYear": 1950}).json() == {"birthYear": 1950, "age": 76}
@@ -95,7 +96,7 @@ def test_a_patient_adds_their_own_and_it_is_audited(app, old_timer, bearer, db, 
 
 
 def test_their_clinician_can_add_or_fix_it(clinician_client, old_timer, db, monkeypatch):
-    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: NOW)
     saved = clinician_client.put(f"/api/patients/{old_timer.id}/birth-year", json={"birthYear": 1944})
     assert saved.status_code == 200 and saved.json() == {"birthYear": 1944, "age": 82}
     assert db.get(Patient, old_timer.id).birth_year == 1944

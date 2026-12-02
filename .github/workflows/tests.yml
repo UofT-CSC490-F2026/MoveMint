@@ -1,19 +1,14 @@
 name: App tests
 
-# Backend (pytest on Postgres) and frontend (vitest). Runs when a PR is opened, reopened or marked
-# ready, not on every push to it. To rerun after new pushes: "Run workflow" on the Actions tab, or
-# close and reopen the PR.
+# Backend (pytest on Postgres), the pipeline, model and infra unit suites, frontend (vitest) and the
+# browser e2e. Never on a push. They run:
+#   - on every PR, so a failure shows before review;
+#   - again when the PR enters the merge queue ("Merge when ready"): on the PR merged with the latest main,
+#     so it merges only if they still pass;
+#   - on "Run workflow" (Actions tab, any branch).
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review]
-    paths:
-      - 'backend/**'
-      - 'frontend/**'
-      - 'data_pipeline/**'
-      - 'form-analysis-model/**'
-      - 'form-analysis-heuristic/**'
-      - 'exercises/**'
-      - '.github/workflows/tests.yml'
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -52,6 +47,33 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r backend/requirements-dev.txt
       - run: pytest backend -q
+      # The served models again, with the API's library versions (the pipelines job uses the root requirements).
+      - run: python -m pytest form-analysis-model/tests/test_released_models.py -q
+
+  pipelines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt python-dotenv==1.2.4 pytest==9.2.0
+      # The pose model some pipeline tests read; git-ignored, so fetched here. Same file, URL and checksum as
+      # infra/containers/workflow/Dockerfile.
+      - run: |
+          mkdir -p data/models
+          curl -fsSL -o data/models/pose_landmarker_full.task \
+            https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+          echo "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1  data/models/pose_landmarker_full.task" | sha256sum -c -
+      # python -m puts the repo root on the import path, so `import infra` and `import data_pipeline` work.
+      # Two runs: both groups have a test_synthetic.py, which can't share one pytest session.
+      - run: python -m pytest infra/tests data_pipeline/tests -q
+      - run: python -m pytest form-analysis-model/tests form-analysis-heuristic/tests -q
 
   frontend:
     runs-on: ubuntu-latest
@@ -69,4 +91,57 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm test
+      - run: npm audit --audit-level=high  # fails on a known high or critical vulnerability
+      - run: npm run format:check  # formatted with Prettier (npm run format)
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:coverage  # the tests, plus a coverage floor on the safety-critical logic
+
+  # Every user flow in a real browser (frontend/e2e/): the backend on its own movemint_e2e database, the app
+  # from Vite, and a fake Cognito. On every PR, so a broken flow shows before review.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: movemint
+          POSTGRES_PASSWORD: movemint
+          POSTGRES_DB: movemint
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U movemint -d movemint"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r ../backend/requirements-dev.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+        env:
+          E2E_PYTHON: python
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7

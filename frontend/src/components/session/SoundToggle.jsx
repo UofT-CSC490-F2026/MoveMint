@@ -1,7 +1,7 @@
 import { useState } from "react";
-import Button from "../Button.jsx";
-import { SoundOffIcon, SpeakerIcon } from "../Icons.jsx";
-import { canSpeak, isSoundOn, setSoundOn } from "../../lib/speech.js";
+import Button from "@/components/ui/Button.jsx";
+import { SoundOffIcon, SpeakerIcon } from "@/components/ui/Icons.jsx";
+import { canSpeak, isSoundOn, setSoundOn } from "@/lib/speech/speech.js";
 
 /** Turns spoken coaching on or off. Messages always stay on screen either way. */
 export default function SoundToggle({ className = "" }) {

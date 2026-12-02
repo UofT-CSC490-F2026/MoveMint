@@ -6,10 +6,11 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
-from backend.app import models, notify, patient_api
+from backend.app import models, notify
+from backend.app.core import clock as app_clock
 from backend.app.config import Settings
 from backend.app.migrate import handler
-from backend.app.notify import AwsSender, SendError, retry_alerts, textable
+from backend.app.notify import AwsSender, SendError, retry_alerts, textable, without_plus
 
 from .conftest import TEST_DATABASE_URL, assign
 
@@ -32,7 +33,7 @@ class FakeSender:
 
 @pytest.fixture
 def clock(monkeypatch):
-    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: NOW)
 
 
 @pytest.fixture
@@ -317,6 +318,26 @@ def test_aws_sends_email_with_ses_and_texts_with_sns():
         AwsSender("alerts@movemint.example", ses=Broken()).send(email)
     with pytest.raises(ValueError, match="NOTIFY_FROM_EMAIL"):
         AwsSender(None)
+
+
+def test_strip_plus_sends_to_the_base_inbox():
+    assert without_plus("lee+demo+2@clinic.example") == "lee@clinic.example"
+    assert without_plus("lee@clinic.example") == "lee@clinic.example"
+    calls = []
+
+    class Client:
+        def send_email(self, **kwargs):
+            calls.append(kwargs["Destination"]["ToAddresses"])
+
+    email = models.Alert(channel="email", destination="lee+demo@clinic.example", subject="S", body="B")
+    AwsSender("a@movemint.example", ses=Client()).send(email)
+    AwsSender("a@movemint.example", ses=Client(), strip_plus=True).send(email)
+    assert calls == [["lee+demo@clinic.example"], ["lee@clinic.example"]]
+    assert not Settings.from_env({}).email_strip_plus
+    assert Settings.from_env({"EMAIL_STRIP_PLUS": "true"}).email_strip_plus
+    settings = Settings.from_env({"NOTIFY_MODE": "aws", "NOTIFY_FROM_EMAIL": "a@movemint.example",
+                                  "EMAIL_STRIP_PLUS": "true"})
+    assert notify.make_sender(settings, quick=True).strip_plus
 
 
 def test_with_texts_off_senders_refuse_them():

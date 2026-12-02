@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { useAuth } from "../auth/AuthContext.jsx";
-import Button from "../components/Button.jsx";
-import { CheckIcon } from "../components/Icons.jsx";
-import { FormError } from "../components/TextField.jsx";
+import { useAuth, useHasCareTeam } from "@/auth/AuthContext.jsx";
+import Button from "@/components/ui/Button.jsx";
+import { CheckIcon } from "@/components/ui/Icons.jsx";
+import { FormError } from "@/components/ui/TextField.jsx";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 /**
  * Settings > Delete my account. Says exactly what goes and what stays, suggests downloading first, and
@@ -10,6 +11,7 @@ import { FormError } from "../components/TextField.jsx";
  */
 export default function DeleteAccount() {
   const { deleteAccount } = useAuth();
+  const hasCareTeam = useHasCareTeam();
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -34,23 +36,25 @@ export default function DeleteAccount() {
   return (
     <section aria-labelledby="delete-heading" className="flex max-w-3xl flex-col gap-6">
       <header>
-        <h1 ref={headingRef} tabIndex={-1} id="delete-heading" className="text-display font-bold tracking-[-0.02em] outline-none">
+        <PageTitle ref={headingRef} tabIndex={-1} id="delete-heading">
           Delete your account
-        </h1>
-        <p className="mt-3 text-lead [text-wrap:pretty]">
-          Think about talking to your care team first. They may want to pause your programme instead.
-        </p>
+        </PageTitle>
+        {hasCareTeam && (
+          <p className="mt-3 text-lead [text-wrap:pretty]">
+            Think about talking to your care team first. They may want to pause your programme instead.
+          </p>
+        )}
       </header>
       <div className="flex flex-col gap-2 text-lead">
         <p className="font-bold">This deletes, and can’t be undone:</p>
         <ul className="flex list-disc flex-col gap-1 pl-7">
           <li>your sign-in, exercises, results and progress</li>
           <li>your emergency contact and reminders</li>
-          <li>your care team’s notes about you in MoveMint</li>
+          {hasCareTeam && <li>your care team’s notes about you in MoveMint</li>}
         </ul>
         <p className="mt-2 text-ink-soft [text-wrap:pretty]">
-          A record of who looked at your information is kept, as privacy law asks. You can download your information first
-          from Settings.
+          A record of who looked at your information is kept, as privacy law asks. You can download your information
+          first from Settings.
         </p>
       </div>
       <label
@@ -59,7 +63,9 @@ export default function DeleteAccount() {
         }`}
       >
         <input type="checkbox" className="sr-only" checked={sure} onChange={(e) => setSure(e.target.checked)} />
-        <span className="flex-1 text-lead font-bold">I understand that my account and information will be deleted for good</span>
+        <span className="flex-1 text-lead font-bold">
+          I understand that my account and information will be deleted for good
+        </span>
         <span
           aria-hidden="true"
           className={`flex size-14 shrink-0 items-center justify-center rounded-marker border-4 ${

@@ -23,7 +23,7 @@ progress counts an exercise as planned only on its days.
 """
 
 from collections import Counter, defaultdict
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta
 from http import HTTPStatus
 import re
 from typing import Literal
@@ -31,10 +31,12 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from pydantic.alias_generators import to_camel
+from pydantic import Field, field_validator, model_validator
 from sqlalchemy import or_, select
 
+from .core import clock
+from .core.clock import as_utc, day_bounds
+from .core.schemas import CamelModel
 from .audit import record
 from .baselines import current_baselines, introduced_since, require_baseline
 from .deps import ApiError, get_current_user, get_db, require_patient
@@ -46,32 +48,20 @@ router = APIRouter(prefix="/api")
 
 EXERCISE_ID = r"^[a-z0-9_]{1,64}$"
 PHONE = re.compile(r"^[0-9+()\-.\s]{7,32}$")
-EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # as accounts.EMAIL (which imports this module)
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # as accounts.EMAIL (accounts -> birth_year imports this module)
 
 
-def utcnow():
-    """The clock, in one place so tests can move it."""
-    return datetime.now(timezone.utc)
-
-
-def as_utc(value):
-    """Postgres returns aware datetimes; SQLite returns naive ones in UTC."""
-    if value is None:
+def shared_since(patient):
+    """When the care team's view of this patient's history begins (UTC), or None for all of it: a free account
+    that joined a clinician with "Start fresh" shares only from the moment they joined (accounts.py redeem_code).
+    Every clinician view of results, unwell reports, progress, trends, sessions and the audit log starts here
+    (planned/done counts from the start of that day, progress_view); the patient's own views don't."""
+    if patient is None or patient.history_shared_since is None:
         return None
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
-
-
-def day_bounds(day, tz):
-    """[start, end) of a calendar day in the patient's zone, in UTC."""
-    start = datetime.combine(day, time.min, tzinfo=tz)
-    return start.astimezone(timezone.utc), (start + timedelta(days=1)).astimezone(timezone.utc)
+    return as_utc(patient.history_shared_since)
 
 
 # ---------------------------------------------------------------------------------------- request bodies
-
-class CamelModel(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
-
 
 class Side(CamelModel):
     side: Literal["left", "right"] | None = None
@@ -126,7 +116,7 @@ class IncompleteEntry(CamelModel):
 
 
 class LiveSummary(CamelModel):
-    """What the browser saw during a camera session (frontend lib/liveSession.js summary())."""
+    """What the browser saw during a camera session (frontend lib/session/liveSession.js summary())."""
 
     version: Literal[1]
     recording_id: str | None = Field(None, max_length=64)
@@ -410,7 +400,7 @@ def resolve_plan_item(db, user, patient, ref, now, *, strict):
 @router.get("/today")
 def get_today(context=Depends(get_patient), db=Depends(get_db)):
     user, patient = context
-    return today_view(db, user, patient, utcnow())
+    return today_view(db, user, patient, clock.utcnow())
 
 
 @router.post("/results", status_code=HTTPStatus.CREATED)
@@ -418,7 +408,7 @@ def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)
     """Saves one finished exercise and returns today's plan, updated (like the mock)."""
     user, patient = context
     require_active(patient)
-    now = utcnow()
+    now = clock.utcnow()
     item = resolve_plan_item(db, user, patient, body, now, strict=True)
     if item is not None and item.exercise_id != body.exercise_id:
         raise ApiError(HTTPStatus.BAD_REQUEST, "That result is for a different exercise.", "wrong_exercise")
@@ -482,7 +472,7 @@ def report_unwell(body: UnwellIn, context=Depends(get_patient), db=Depends(get_d
         if existing:
             alerts = list(db.scalars(select(Alert).where(Alert.unwell_report_id == existing.id)))
             return safety_report_response(db, existing, user, patient, alerts)
-    now = utcnow()
+    now = clock.utcnow()
     item = resolve_plan_item(db, user, patient, body, now, strict=False)
     details = {key: value for key, value in {
         "sides": [side.model_dump() for side in body.sides] if body.sides else None,
@@ -575,7 +565,7 @@ def get_progress(days: int = Query(28, ge=1, le=365), context=Depends(get_patien
     week, and only from the day it was introduced in clinic: before that it was locked, so it couldn't
     be done. One done on another day counts as extra."""
     user, patient = context
-    return progress_view(db, user, patient, days, utcnow())
+    return progress_view(db, user, patient, days, clock.utcnow())
 
 
 def best_set_view(result):
@@ -586,25 +576,32 @@ def best_set_view(result):
     return {"value": value, "unit": unit, "at": as_utc(result.created_at)}
 
 
-def progress_view(db, user, patient, days, now):
-    """The /api/me/progress body for one patient; clinicians' views reuse it."""
+def progress_view(db, user, patient, days, now, since=None):
+    """The /api/me/progress body for one patient; clinicians' views reuse it, with since = shared_since(patient):
+    nothing before it shows, and days before its day have nothing planned. The planned/done/extra counts of
+    its own day include that whole day (so exercise done that morning isn't shown as missed), but which
+    exercises, the unwell reports and the last activity start at `since` itself."""
     tz = ZoneInfo(patient.timezone)
     last = now.astimezone(tz).date()
     first = last - timedelta(days=days - 1)
     start, _ = day_bounds(first, tz)
+    since_day = as_utc(since).astimezone(tz).date() if since is not None else None
+    counted_from = max(start, day_bounds(since_day, tz)[0]) if since is not None else start
+    shown_from = max(start, since) if since is not None else start
     _, end = day_bounds(last, tz)
     items = active_items(db, user.id, first, last)
-    results = list(db.scalars(
+    counted = list(db.scalars(
         select(ExerciseResult)
-        .where(ExerciseResult.patient_id == user.id, ExerciseResult.created_at >= start,
+        .where(ExerciseResult.patient_id == user.id, ExerciseResult.created_at >= counted_from,
                ExerciseResult.created_at < end)
         .order_by(ExerciseResult.created_at, ExerciseResult.id)))
+    results = [r for r in counted if as_utc(r.created_at) >= shown_from]
     reports = list(db.scalars(select(UnwellReport.reported_at).where(
-        UnwellReport.patient_id == user.id, UnwellReport.reported_at >= start, UnwellReport.reported_at < end)))
+        UnwellReport.patient_id == user.id, UnwellReport.reported_at >= shown_from, UnwellReport.reported_at < end)))
 
     local_day = lambda moment: as_utc(moment).astimezone(tz).date()  # noqa: E731
     results_by_day = defaultdict(list)
-    for result in results:
+    for result in counted:
         results_by_day[local_day(result.created_at)].append(result)
     unwell_by_day = Counter(local_day(moment) for moment in reports)
     introduced = introduced_since(db, user.id, tz)
@@ -613,7 +610,8 @@ def progress_view(db, user, patient, days, now):
     for offset in range(days):
         day = first + timedelta(days=offset)
         planned_ids = {item.id for item in items
-                       if is_scheduled(item, day) and introduced.get(item.exercise_id, date.max) <= day}
+                       if is_scheduled(item, day) and introduced.get(item.exercise_id, date.max) <= day
+                       and (since_day is None or day >= since_day)}
         done_ids = {r.plan_item_id for r in results_by_day[day] if r.plan_item_id in planned_ids}
         extra = sum(1 for r in results_by_day[day] if r.plan_item_id not in planned_ids)
         day_rows.append({"date": day.isoformat(), "planned": len(planned_ids), "done": len(done_ids),
@@ -636,13 +634,15 @@ def progress_view(db, user, patient, days, now):
     # exercise (any time, not only in this window) and in their latest. Only shown when they differ in time.
     for exercise_id, entry in by_exercise.items():
         ordered = select(ExerciseResult).where(ExerciseResult.patient_id == user.id,
-                                               ExerciseResult.exercise_id == exercise_id)
+                                               ExerciseResult.exercise_id == exercise_id,
+                                               *([ExerciseResult.created_at >= since] if since is not None else []))
         first_result = db.scalars(ordered.order_by(ExerciseResult.created_at, ExerciseResult.id).limit(1)).first()
         latest_result = db.scalars(ordered.order_by(ExerciseResult.created_at.desc(), ExerciseResult.id.desc())
                                    .limit(1)).first()
         entry["firstBest"] = best_set_view(first_result)
         entry["latestBest"] = best_set_view(latest_result) if latest_result.id != first_result.id else None
-    last_activity = db.scalar(select(ExerciseResult.created_at).where(ExerciseResult.patient_id == user.id)
+    last_activity = db.scalar(select(ExerciseResult.created_at).where(
+        ExerciseResult.patient_id == user.id, *([ExerciseResult.created_at >= since] if since is not None else []))
                               .order_by(ExerciseResult.created_at.desc()).limit(1))
     return {
         "from": first.isoformat(), "to": last.isoformat(), "timezone": patient.timezone,

@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import Summary from "../src/components/session/Summary.jsx";
-import { getExercise } from "../src/data/exercises.js";
+import Summary from "@/components/session/Summary.jsx";
+import { getExercise } from "@/data/exercises.js";
 
-vi.mock("../src/lib/speech.js", () => ({ speak: vi.fn(), stopSpeaking: vi.fn() }));
+vi.mock("@/lib/speech/speech.js", () => ({ speak: vi.fn(), stopSpeaking: vi.fn() }));
 
 const empty = {
   kind: "reps",
@@ -19,8 +19,17 @@ describe("Summary when nothing was counted", () => {
     const onLeave = vi.fn();
     const onTryAgain = vi.fn();
     const onUnwell = vi.fn();
-    render(<Summary exercise={getExercise("sit_to_stand")} result={empty} stepLabel="Step 3 of 3"
-      onSave={vi.fn()} onLeave={onLeave} onTryAgain={onTryAgain} onUnwell={onUnwell} />);
+    render(
+      <Summary
+        exercise={getExercise("sit_to_stand")}
+        result={empty}
+        stepLabel="Step 3 of 3"
+        onSave={vi.fn()}
+        onLeave={onLeave}
+        onTryAgain={onTryAgain}
+        onUnwell={onUnwell}
+      />,
+    );
 
     expect(screen.getByRole("heading", { name: "That’s OK" })).toHaveFocus();
     expect(screen.getByText("Nothing was counted, so nothing is saved.")).toBeInTheDocument();

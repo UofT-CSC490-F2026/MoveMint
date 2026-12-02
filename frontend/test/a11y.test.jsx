@@ -1,14 +1,15 @@
 // Accessibility checks (the senior-accessible-ui and clinician-dashboard-ux checklists, the parts a test can do):
 // - every text/background colour pair in both themes meets WCAG AAA (7:1);
 // - axe-core finds no violations on each screen (colour contrast is checked above instead: jsdom can't render).
-// Still checked by hand: 200% zoom, real screen readers, touch target sizes on a device (see README).
+// Still checked by hand: 200% zoom, real screen readers, touch target sizes on a device (see docs/frontend/settings-and-accessibility.md).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
+import { renderApp } from "./renderApp.jsx";
+import { passSafetyCheck, startExercise } from "./sessionSteps.js";
 
 const T = { timeout: 5000 };
 
@@ -16,13 +17,16 @@ const T = { timeout: 5000 };
 
 const css = readFileSync(resolve(__dirname, "../src/index.css"), "utf8");
 function tokens(block) {
-  return Object.fromEntries([...block.matchAll(/--color-([a-z-]+):\s*(#[0-9a-f]{6})/gi)].map(([, name, hex]) => [name, hex]));
+  return Object.fromEntries(
+    [...block.matchAll(/--color-([a-z-]+):\s*(#[0-9a-f]{6})/gi)].map(([, name, hex]) => [name, hex]),
+  );
 }
 const STANDARD = tokens(css.slice(css.indexOf("@theme"), css.indexOf("--text-body")));
 const HIGH = { ...STANDARD, ...tokens(css.slice(css.indexOf('html[data-contrast="high"]'))) };
 
 function luminance(hex) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
@@ -33,14 +37,26 @@ const ratio = (a, b) => {
 
 // [text, background] pairs the screens use.
 const PAIRS = [
-  ["ink", "ground"], ["ink-soft", "ground"], ["mint", "ground"], ["vermilion", "ground"],
-  ["ground", "mint"], ["ground", "mint-deep"], ["ground", "ink"], ["ground", "vermilion"],
-  ["ink", "ground-deep"], ["ink-soft", "ground-deep"], ["mint", "ground-deep"],
-  ["ink", "mint-pale"], ["mint", "mint-pale"],
+  ["ink", "ground"],
+  ["ink-soft", "ground"],
+  ["mint", "ground"],
+  ["vermilion", "ground"],
+  ["ground", "mint"],
+  ["ground", "mint-deep"],
+  ["ground", "ink"],
+  ["ground", "vermilion"],
+  ["ink", "ground-deep"],
+  ["ink-soft", "ground-deep"],
+  ["mint", "ground-deep"],
+  ["ink", "mint-pale"],
+  ["mint", "mint-pale"],
 ];
 
 describe("colour contrast", () => {
-  for (const [name, theme] of [["standard", STANDARD], ["high contrast", HIGH]]) {
+  for (const [name, theme] of [
+    ["standard", STANDARD],
+    ["high contrast", HIGH],
+  ]) {
     it(`${name}: every text colour is at least 7:1 on its background`, () => {
       const weak = PAIRS.map(([fg, bg]) => [`${fg} on ${bg}`, ratio(theme[fg], theme[bg])]).filter(([, r]) => r < 7);
       expect(weak.map(([pair, r]) => `${pair}: ${r.toFixed(2)}:1`)).toEqual([]);
@@ -48,7 +64,8 @@ describe("colour contrast", () => {
   }
 
   it("high contrast is never weaker than standard", () => {
-    for (const [fg, bg] of PAIRS) expect(ratio(HIGH[fg], HIGH[bg])).toBeGreaterThanOrEqual(ratio(STANDARD[fg], STANDARD[bg]) - 0.01);
+    for (const [fg, bg] of PAIRS)
+      expect(ratio(HIGH[fg], HIGH[bg])).toBeGreaterThanOrEqual(ratio(STANDARD[fg], STANDARD[bg]) - 0.01);
   });
 });
 
@@ -61,10 +78,7 @@ style.textContent = ".hidden { display: none; }";
 document.head.append(style);
 
 async function show(path, account) {
-  if (account) sessionStorage.setItem("movemint.auth", JSON.stringify({ accessToken: `mock:${account}` }));
-  const { default: App } = await import("../src/App.jsx");
-  const { AuthProvider } = await import("../src/auth/AuthContext.jsx");
-  return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+  return renderApp(path, { account: account });
 }
 
 async function violations(container) {
@@ -81,6 +95,9 @@ const SCREENS = [
   ["Welcome", "/welcome", null, /Welcome/],
   ["Sign in", "/sign-in", null, /Welcome back/],
   ["Join with a code", "/join", null, /code/i],
+  ["Free account self-check", "/join?flow=free", null, /Before you start/],
+  ["Settings, free account", "/settings", "mock-june", "Settings"],
+  ["Add your clinician", "/settings/add-clinician", "mock-june", "Add your clinician"],
   ["Help, signed out", "/help", null, "Help"],
   ["Today", "/", "mock-margaret", /Margaret/],
   ["Progress", "/progress", "mock-margaret", /progress/i],
@@ -97,8 +114,12 @@ const SCREENS = [
   ["Settings, clinician", "/settings", "mock-lee", "Settings"],
   ["Team", "/clinician/team", "mock-lee", "Team"],
   ["Clinician invitation, signed out", "/clinician-invite", null, /Join your clinic/],
-  ["Record baseline", "/clinician/patients/00000000-0000-4000-8000-000000000016/baseline/sit_to_stand", "mock-lee",
-    /with Ruth/],
+  [
+    "Record baseline",
+    "/clinician/patients/00000000-0000-4000-8000-000000000016/baseline/sit_to_stand",
+    "mock-lee",
+    /with Ruth/,
+  ],
 ];
 
 describe("axe finds no problems", () => {
@@ -113,9 +134,7 @@ describe("axe finds no problems", () => {
   it("a session: tap-to-count, the summary, and 'I feel unwell'", async () => {
     const user = userEvent.setup();
     const { container } = await show("/session/arm_abduction", "mock-margaret");
-    await screen.findAllByRole("checkbox", {}, T);
-    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-    await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I did one" }, T));
     expect(await violations(container)).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Stop" }));
@@ -124,12 +143,25 @@ describe("axe finds no problems", () => {
     expect(await violations(container)).toEqual([]);
   });
 
+  it("How to do it: the picture has alt text and can be paused, showing a still frame", async () => {
+    const user = userEvent.setup();
+    const { container } = await show("/session/side_leg_raise", "mock-margaret");
+    await passSafetyCheck(user);
+    await h1("How to do it");
+    const picture = screen.getByRole("img", { name: /lifts the leg on the left of the picture.*your left leg/ });
+    expect(picture).toHaveAttribute("src", "/exercises/side_leg_raise-left.gif");
+    expect(container.querySelector("source")).toHaveAttribute("media", "(prefers-reduced-motion: reduce)");
+    expect(await violations(container)).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Pause the picture" }));
+    expect(picture).toHaveAttribute("src", "/exercises/side_leg_raise-left.png");
+    await user.click(screen.getByRole("button", { name: "Play the picture" }));
+    expect(picture).toHaveAttribute("src", "/exercises/side_leg_raise-left.gif");
+  });
+
   it("the unwell screen", async () => {
     const user = userEvent.setup();
     const { container } = await show("/session/arm_abduction", "mock-margaret");
-    await screen.findAllByRole("checkbox", {}, T);
-    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-    await user.click(screen.getAllByRole("button").find((b) => /ready|start|begin/i.test(b.textContent)));
+    await startExercise(user);
     await user.click(await screen.findByRole("button", { name: "I feel unwell" }, T));
     await h1("Stop and sit down");
     await screen.findByText(/We emailed/, {}, T);
@@ -139,9 +171,12 @@ describe("axe finds no problems", () => {
 
 describe("text size and colours", () => {
   it("apply at once, are remembered, and follow the computer's contrast until chosen", async () => {
-    localStorage.clear();
-    window.matchMedia = (query) => ({ matches: query === "(prefers-contrast: more)", addEventListener() {}, removeEventListener() {} });
-    const { applyDisplay, readDisplay } = await import("../src/lib/display.js");
+    window.matchMedia = (query) => ({
+      matches: query === "(prefers-contrast: more)",
+      addEventListener() {},
+      removeEventListener() {},
+    });
+    const { applyDisplay, readDisplay } = await import("@/lib/display.js");
     applyDisplay(readDisplay());
     expect(document.documentElement.dataset.contrast).toBe("high"); // the computer asks for more contrast
 
@@ -155,10 +190,15 @@ describe("text size and colours", () => {
     expect(screen.getByText("Text size: Largest.")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: /^Standard colours/ }));
     expect(document.documentElement.dataset.contrast).toBeUndefined();
-    expect(JSON.parse(localStorage.getItem("movemint.display"))).toEqual({ textSize: "largest", contrast: "standard", captions: null });
+    expect(JSON.parse(localStorage.getItem("movemint.display"))).toEqual({
+      textSize: "largest",
+      contrast: "standard",
+      captions: null,
+      skeleton: null,
+      outline: null,
+    });
     await user.click(screen.getByRole("radio", { name: /^Standard$/ }));
     expect(document.documentElement.dataset.textSize).toBeUndefined();
-    localStorage.clear();
     delete window.matchMedia;
   });
 });

@@ -24,12 +24,13 @@ from fastapi import APIRouter, Depends
 from pydantic import Field, model_validator
 from sqlalchemy import select
 
+from .core.schemas import CamelModel
 from .audit import record
 from .baselines import current_baselines
 from .deps import ApiError, get_db
 from .models import Patient, User
 from .notify import SendError, get_sender, textable
-from .patient_api import CamelModel, get_patient, today_view
+from .patient_api import get_patient, today_view
 
 LOGGER = logging.getLogger("movemint.reminders")
 router = APIRouter(prefix="/api")

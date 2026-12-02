@@ -8,6 +8,11 @@ REP_COLUMNS = ("rep_index", "start_ms", "end_ms", "rep_duration_ms", "start_post
                "trunk_lean_max_deg", "pelvis_rise_m", "knee_asymmetry_max_deg", "signal_leg",
                "detection_rate", "is_usable", "exclusion_reason", "knee_rom_ratio_to_baseline",
                "trunk_lean_delta_deg", "rep_duration_ratio_to_baseline")
+# Arm and leg raise measurements (shared/arm_features.py, shared/leg_features.py), shown in the clinician's
+# baseline review. Null for sit-to-stand, so a rep carries them only when they were measured.
+EXERCISE_COLUMNS = ("arm_peak_elevation_deg", "arm_elbow_min_deg", "arm_plane_deg", "arm_shoulder_hike_norm",
+                    "arm_trunk_side_lean_deg", "leg_peak_abduction_deg", "leg_knee_min_deg", "leg_forward_deg",
+                    "leg_hip_hike_norm", "leg_trunk_side_lean_deg", "moving_side")
 
 
 def _rounded(value):
@@ -58,7 +63,9 @@ def summarize(payload, landed, silver_run, gold_paths, timings, *, analysis=None
         },
         "calibration": {key: _rounded(value) for key, value in calibration.items()
                         if key not in ("rotation", "gold_run_id", "recording_id", "participant_id")},
-        "reps": [{key: _rounded(rep[key]) for key in REP_COLUMNS} for rep in reps],
+        "reps": [{**{key: _rounded(rep[key]) for key in REP_COLUMNS},
+                  **{key: _rounded(rep[key]) for key in EXERCISE_COLUMNS if rep.get(key) is not None}}
+                 for rep in reps],
         "baseline": {key: _rounded(value) for key, value in baselines[0].items()} if baselines else None,
         "sessions_in_run": len(sources),
         "paths": {"landed": landed, "silver_run": str(silver_run), **gold_paths},

@@ -1,5 +1,8 @@
 # MoveMint backend: handover to the cloud track
 
+> Historical (2026-11-22). The Lambda deployment described here was never built: prod runs the API as one
+> container on EC2, see `infra/DEPLOYMENT.md`. Current code layout: `backend/README.md`, "Layout".
+
 2026-11-22 · Emily (backend track). Shared copy of the Claude doc
 [MoveMint backend: handover to the cloud track](https://claude.ai/artifact/8P4qU9sRXb9fexWjRzsi8H);
 edit this file through pull requests. The Terraform it describes lives in `infra/`.

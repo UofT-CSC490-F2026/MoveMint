@@ -5,7 +5,7 @@ vi.mock("@mediapipe/tasks-vision", () => ({
   PoseLandmarker: { createFromOptions: vi.fn() },
 }));
 import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision";
-import { createLandmarker } from "../src/lib/pose.js";
+import { createLandmarker } from "@/lib/pose/pose.js";
 
 it("rejects missing WebGL before creating a MediaPipe graph", async () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -17,7 +17,8 @@ it("rejects missing WebGL before creating a MediaPipe graph", async () => {
 it("releases the probe context and retains CPU fallback when GPU initialization fails", async () => {
   const loseContext = vi.fn();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-    isContextLost: () => false, getExtension: () => ({ loseContext }),
+    isContextLost: () => false,
+    getExtension: () => ({ loseContext }),
   });
   const landmarker = {};
   PoseLandmarker.createFromOptions.mockRejectedValueOnce(new Error("GPU failed")).mockResolvedValueOnce(landmarker);

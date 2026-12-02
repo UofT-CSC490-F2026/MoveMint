@@ -2,7 +2,7 @@
 
   POST /api/speech      anyone signed in: {text} -> audio/mpeg
 
-The frontend (frontend/src/lib/speech.js) plays this audio and falls back to the browser's own voice
+The frontend (frontend/src/lib/speech/speech.js) plays this audio and falls back to the browser's own voice
 when it's off, slow or fails, so coaching never goes silent.
 
 Most of what the app says is the same few hundred lines ("Hold.", "3.", an exercise's instructions),

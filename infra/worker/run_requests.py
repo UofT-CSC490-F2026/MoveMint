@@ -291,13 +291,13 @@ def prepare_training(s3, storage, run_id, gold_run_id, recipe, *, baseline_run_i
                      youtube_manifest=None, gate_tolerance=None):
     """Pin the gold run, manifest, recipe and frozen baseline; the request is checked before any upload.
 
-    Exercises the exercise_model trainer supports (shoulder_abduction) train on an accepted
-    exercise_gold run and pin only their recipe; sit-to-stand pins the YouTube manifest."""
+    exercise_routes says which gold workflow and trainer each exercise uses. exercise_model
+    exercises pin only their recipe; sit-to-stand pins the YouTube manifest."""
     from . import exercise_training
-    from .training_worker import DEFAULT_GATE_TOLERANCE, TRAINER, validate_training_request
+    from .exercise_routes import route
+    from .training_worker import DEFAULT_GATE_TOLERANCE, validate_training_request
 
-    trainer = exercise_training.TRAINER if exercise_id in exercise_training.EXERCISES else TRAINER
-    gold_dataset = "exercise_gold" if trainer == exercise_training.TRAINER else "gold"
+    trainer, gold_dataset = route(exercise_id).trainer, route(exercise_id).gold_dataset
     gold_run = accepted_reference(s3, storage, gold_run_id, gold_dataset)
     baseline_run = accepted_reference(s3, storage, baseline_run_id, "training")
     if baseline_run is not None:  # checked now, before the request uses up run_id

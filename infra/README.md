@@ -66,7 +66,8 @@ infra/
     chain/             # Parent state machine: silver → gold → training in one execution
     alerts/            # Failure emails for a state machine
     backup/            # Daily AWS Backup plan for an environment's buckets
-  containers/          # Dockerfile for the workflow image
+    app/               # Prod demo web app: CloudFront, S3 site, EC2 API host, RDS, Cognito, SES
+  containers/          # Dockerfile for the workflow image; api/ for the web app's API image and host scripts
   worker/              # Code inside the Fargate tasks: one worker per dataset (packaged in the image)
   scripts/             # Operator CLIs: publish an image, prepare/start/inspect runs, repair restored records
   tests/               # Python unit tests for the scripts and worker (no AWS needed)
@@ -93,6 +94,26 @@ got a random suffix when first created (`movemint-dev-raw-…`) and are now pinn
 each root's `recovery.auto.tfvars.json`, so a recreated environment keeps the same
 `s3://` URIs. Scripts still read names from Terraform outputs. For what is currently deployed, see [evidence/](evidence/README.md).
 
+**Web app release path.** The web app (`modules/app`) is a reusable module like the others. To keep the
+demo's cost down (~$37/month), only prod runs it full time. The release is tested before it reaches prod:
+
+- every PR runs the backend and frontend suites and Playwright e2e of every user flow against a real API
+  and Postgres;
+- Release check builds and smoke-tests the exact API image, which prod then pins by digest;
+- the released models are checked against their SHA-256 and example scores
+  (`form-analysis-model/tests/test_released_models.py`).
+
+Next steps, as usage grows:
+
+1. **`module "app"` in dev, on demand**: created for a release or a drill, then destroyed, so dev mirrors
+   prod without paying for a second app full time.
+2. **Promote one digest image → dev → cloud e2e → prod**, with a short canary in an e2e clinic. This adds a
+   write OIDC role per environment and, while SES is in its sandbox, a verified test inbox for sign-in codes.
+3. **Camera rep counting in e2e**, once a recorded video of a person is available for the fake webcam.
+   Counting is covered today by the pipeline tests with [synthetic sessions](../docs/synthetic-app-data.md).
+4. **Restore drill on the on-demand dev app** (step 1): teardown → restore → relink → verify
+   ([steps](DEPLOYMENT.md#teardown-and-restore)), recorded in [evidence/](evidence/README.md).
+
 ## Quickstart (existing deployment)
 
 From the repository root, signed in to AWS (`aws login`). On Windows use
@@ -110,7 +131,7 @@ python -m infra.scripts.workflow start --request-file infra/.requests/clinical.j
 
 A successful run ends with `SUCCEEDED` and prints the URI of its `SUCCESS.json`.
 Setting up from nothing (foundation, state, first image) is in
-[DEPLOYMENT.md](DEPLOYMENT.md).
+[DEPLOYMENT.md](DEPLOYMENT.md), and so is the prod demo web app (release, redeploy, teardown).
 
 ## Security settings
 
@@ -193,6 +214,7 @@ Python appears only where Terraform does not apply:
 | `scripts/publish_image.py` | Builds the image, smoke-tests real inference, pushes it, and pins the digest in tfvars. Building artifacts is a release step, so Terraform deploys only an immutable image that already passed its checks. |
 | `scripts/restore.py` | After an AWS Backup restore, rewrites run manifests and success records to the restored objects' new version IDs and bucket names, then verifies every accepted run. Rewriting object contents is a one-off data repair, and Terraform has no restore-job resource. |
 | `scripts/s3_runtime.py` | Shared helper for the CLIs: reads Terraform outputs and lends them temporary AWS CLI credentials. |
+| `scripts/run_monitor.py` | Shared by `exercise_run` and `rehab24_run`: starts a run once (or attaches to the running one) and waits for its accepted `SUCCESS.json`, renewing expired credentials. Watching runs is a laptop-side operation, not infrastructure. |
 
 Backups are a Terraform module (`modules/backup`), not a script; `restore.py` only
 repairs records after a restore. State-backend
@@ -202,7 +224,7 @@ To re-verify an accepted silver run's tables against the original local sources:
 
 ```sh
 python -m infra.worker.verify_pipeline_s3 clinical --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source data/sample-raw-data/UI-PRMD/Segmented
-python -m infra.worker.verify_pipeline_s3 youtube --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source data/sample-raw-data/youtube --manifest data/sample-raw-data/manifests/youtube.json
+python -m infra.worker.verify_pipeline_s3 youtube --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source data/sample-raw-data/youtube --manifest data_pipeline/manifests/youtube.json
 ```
 
 Use the accepted attempt from the run's `SUCCESS.json`. Passing verification

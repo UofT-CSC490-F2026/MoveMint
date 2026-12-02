@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "../Button.jsx";
-import SessionBar from "./SessionBar.jsx";
-import SoundToggle from "./SoundToggle.jsx";
-import { useFullScreenLayout } from "../AppShell.jsx";
-import { ArrowIcon, RaiseHandIcon } from "../Icons.jsx";
-import CameraView from "./CameraView.jsx";
-import { ConfirmStop } from "./TapToCount.jsx";
-import { createHandStop, handRaised } from "../../lib/handStop.js";
-import { speak, stopSpeaking } from "../../lib/speech.js";
-
-const BIG_NUMBER = "tabular text-[clamp(4.5rem,18vh,10rem)] font-bold leading-none tracking-[-0.03em]";
+import Button from "@/components/ui/Button.jsx";
+import SessionBar from "@/components/session/SessionBar.jsx";
+import SoundToggle from "@/components/session/SoundToggle.jsx";
+import { useFullScreenLayout } from "@/components/layout/AppShell.jsx";
+import { ArrowIcon, RaiseHandIcon } from "@/components/ui/Icons.jsx";
+import CameraView from "@/components/session/CameraView.jsx";
+import { ConfirmStop } from "@/components/session/ConfirmStop.jsx";
+import { AdSlot } from "@/components/session/AdSlot.jsx";
+import { createHandStop, handRaised } from "@/lib/pose/handStop.js";
+import { speak, stopSpeaking } from "@/lib/speech/speech.js";
+import BigNumber from "@/components/ui/BigNumber.jsx";
 
 /**
  * Rest between sets: a countdown, then "Ready when you are". The next set never starts by itself:
@@ -88,7 +88,7 @@ export default function RestBetweenSets({ exercise, seconds, nextLabel, subtitle
             <p aria-live="polite" className="flex flex-wrap items-baseline gap-x-5 text-ink">
               {left > 0 ? (
                 <>
-                  <span className={BIG_NUMBER}>{left}</span>
+                  <BigNumber>{left}</BigNumber>
                   <span className="text-display font-bold">{paused ? "seconds (paused)" : "seconds of rest"}</span>
                 </>
               ) : (
@@ -116,6 +116,7 @@ export default function RestBetweenSets({ exercise, seconds, nextLabel, subtitle
               )}
             </div>
           </div>
+          <AdSlot />
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <Button ref={readyRef} size="hero" onClick={onReady} className="justify-between! sm:min-w-[24rem]">
               <span>I’m ready</span>

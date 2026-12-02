@@ -1,24 +1,49 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "../Button.jsx";
-import ReadAloudButton from "./ReadAloudButton.jsx";
-import { ArrowIcon, ChairIcon, CheckIcon, ClearSpaceIcon, PhoneIcon, ShoeIcon } from "../Icons.jsx";
-import { stopSpeaking } from "../../lib/speech.js";
+import Button from "@/components/ui/Button.jsx";
+import ReadAloudButton from "@/components/session/ReadAloudButton.jsx";
+import { ArrowIcon, ChairIcon, CheckIcon, ClearSpaceIcon, PhoneIcon, ShoeIcon } from "@/components/ui/Icons.jsx";
+import { stopSpeaking } from "@/lib/speech/speech.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
+import { useHasCareTeam } from "@/auth/AuthContext.jsx";
 
-const ITEMS = [
-  { id: "space", label: "Clear space", detail: "Move rugs, cords and furniture out of the way.", Icon: ClearSpaceIcon },
-  { id: "chair", label: "Sturdy chair", detail: "A solid chair with no wheels, close by.", Icon: ChairIcon },
-  { id: "shoes", label: "Proper shoes", detail: "Flat shoes that fit well. Not socks or slippers.", Icon: ShoeIcon },
-  { id: "phone", label: "Phone nearby", detail: "Keep your phone where you can reach it.", Icon: PhoneIcon },
-];
+const CHAIR = {
+  id: "chair",
+  label: "Sturdy chair",
+  detail: "A solid chair with no wheels, close by.",
+  Icon: ChairIcon,
+};
+// Something to hold. A walker counts: not everyone who uses one has a chair they can hold.
+const SUPPORT = {
+  id: "support",
+  label: "Sturdy support",
+  detail: "A solid chair, or a walker with the brakes on, close by.",
+  Icon: ChairIcon,
+};
+
+/** The four things to check. Sit to stand needs a real chair to sit on; the others need something sturdy to hold. */
+function itemsFor(exercise) {
+  return [
+    {
+      id: "space",
+      label: "Clear space",
+      detail: "Move rugs, cords and furniture out of the way.",
+      Icon: ClearSpaceIcon,
+    },
+    exercise.id === "sit_to_stand" ? CHAIR : SUPPORT,
+    { id: "shoes", label: "Proper shoes", detail: "Flat shoes that fit well. Not socks or slippers.", Icon: ShoeIcon },
+    { id: "phone", label: "Phone nearby", detail: "Keep your phone where you can reach it.", Icon: PhoneIcon },
+  ];
+}
 
 const STOP_NOTE = "Stop if you feel pain, dizzy or short of breath. “I feel unwell” is always on screen.";
 
-const READ_ALOUD = [
-  "Before you start, check these four things.",
-  ...ITEMS.map((item) => `${item.label}. ${item.detail}`),
-  STOP_NOTE,
-  "Tick each one, then press I’m ready.",
-].join(" ");
+const readAloud = (items) =>
+  [
+    "Before you start, check these four things.",
+    ...items.map((item) => `${item.label}. ${item.detail}`),
+    STOP_NOTE,
+    "Tick each one, then press I’m ready.",
+  ].join(" ");
 
 /** "a", "a and b", "a, b and c" */
 function listNames(names) {
@@ -31,8 +56,17 @@ function listNames(names) {
  * patient can also have their emergency contact told this session; fallContactBy says how ("email" or
  * "text"), and null means they can't be told (no email saved), so it isn't offered.
  */
-export default function SafetyCheck({ exercise, stepLabel, onReady, fallMonitoring = false, notifyFallContact = false, onNotifyFallContact,
-  fallContactBy = null }) {
+export default function SafetyCheck({
+  exercise,
+  stepLabel,
+  onReady,
+  fallMonitoring = false,
+  notifyFallContact = false,
+  onNotifyFallContact,
+  fallContactBy = null,
+}) {
+  const items = itemsFor(exercise);
+  const hasCareTeam = useHasCareTeam();
   const [checked, setChecked] = useState({});
   const [missing, setMissing] = useState([]);
   const inputs = useRef({});
@@ -46,7 +80,7 @@ export default function SafetyCheck({ exercise, stepLabel, onReady, fallMonitori
   };
 
   const handleReady = () => {
-    const left = ITEMS.filter((item) => !checked[item.id]).map((item) => item.id);
+    const left = items.filter((item) => !checked[item.id]).map((item) => item.id);
     if (left.length) {
       setMissing(left);
       inputs.current[left[0]]?.focus();
@@ -56,27 +90,25 @@ export default function SafetyCheck({ exercise, stepLabel, onReady, fallMonitori
     onReady();
   };
 
-  const missingNames = ITEMS.filter((item) => missing.includes(item.id)).map((item) => item.label.toLowerCase());
+  const missingNames = items.filter((item) => missing.includes(item.id)).map((item) => item.label.toLowerCase());
 
   return (
     // Fits a 1280×720 laptop with "I'm ready" in view: compact cards, one short safety line.
     <section aria-labelledby="safety-heading" className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <header>
-          <h1 id="safety-heading" className="text-display font-bold tracking-[-0.02em]">
-            Before you start
-          </h1>
+          <PageTitle id="safety-heading">Before you start</PageTitle>
           <p className="mt-2 text-lead text-ink-soft">
             {exercise.name} · {stepLabel}
           </p>
         </header>
-        <ReadAloudButton text={READ_ALOUD} />
+        <ReadAloudButton text={readAloud(items)} />
       </div>
 
       <fieldset>
         <legend className="text-lead font-bold">Tick each one when it is true</legend>
         <ul className="mt-3 grid gap-3 md:grid-cols-2">
-          {ITEMS.map(({ id, label, detail, Icon }) => {
+          {items.map(({ id, label, detail, Icon }) => {
             const on = Boolean(checked[id]);
             return (
               <li key={id}>
@@ -121,17 +153,40 @@ export default function SafetyCheck({ exercise, stepLabel, onReady, fallMonitori
         </ul>
       </fieldset>
 
-      {fallMonitoring && <div className="flex flex-col gap-3 text-body">
-        <p>During active camera exercise, MoveMint checks for possible falls. It can miss falls or mistake other movements for a fall. Checks stop when paused, resting, or the camera is off.</p>
-        <p>If a possible fall is detected, the exercise stops and asks if you are okay. You can answer by pressing a button or by saying “I’m okay” or “help”, so your browser may ask to use your microphone. If you need help or do not answer within a minute and a half, we will try to notify your care team. MoveMint does not call emergency services.</p>
-        {fallContactBy ? <label className="flex min-h-14 cursor-pointer items-center gap-3">
-          <input type="checkbox" className="size-6" checked={notifyFallContact}
-            onChange={(event) => onNotifyFallContact(event.target.checked)} />
-          Also try to {fallContactBy === "text" ? "text" : "email"} my saved emergency contact if I need help or do not answer, for this session.
-        </label> : <p className="text-ink-soft">
-          To have your emergency contact emailed too, add their email address in Settings after your exercise.
-        </p>}
-      </div>}
+      {fallMonitoring && (
+        <div className="flex flex-col gap-3 text-body">
+          <p>
+            During active camera exercise, MoveMint checks for possible falls. It can miss falls or mistake other
+            movements for a fall. Checks stop when paused, resting, or the camera is off.
+          </p>
+          <p>
+            If a possible fall is detected, the exercise stops and asks if you are okay. You can answer by pressing a
+            button or by saying “I’m okay” or “help”, so your browser may ask to use your microphone.{" "}
+            {hasCareTeam
+              ? "If you need help or do not answer within a minute and a half, we will try to notify your care team."
+              : "You don’t have a care team, so only your emergency contact can be told, if you choose that below."}{" "}
+            MoveMint does not call emergency services.
+          </p>
+          {fallContactBy ? (
+            <label className="flex min-h-14 cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-6"
+                checked={notifyFallContact}
+                onChange={(event) => onNotifyFallContact(event.target.checked)}
+              />
+              {hasCareTeam ? "Also try" : "Try"} to {fallContactBy === "text" ? "text" : "email"} my saved emergency
+              contact if I need help or do not answer within a minute and a half, for this session.
+            </label>
+          ) : (
+            <p className={hasCareTeam ? "text-ink-soft" : "font-bold"}>
+              {hasCareTeam
+                ? "To have your emergency contact emailed too, add their email address in Settings after your exercise."
+                : "Nobody will be told if you fall. To have someone emailed, add an emergency contact with an email address in Settings after your exercise."}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-1">
         <p className="max-w-4xl text-body font-bold text-ink [text-wrap:pretty]">{STOP_NOTE}</p>

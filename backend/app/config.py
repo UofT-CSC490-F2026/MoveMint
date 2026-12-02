@@ -6,9 +6,10 @@ from pathlib import Path
 
 from data_pipeline.shared.config import LOCAL_CONFIG
 
+from .core.paths import DEV_KEYS_DIR
+
 # Matches backend/docker-compose.yml. Lambda gets the real value from its environment.
 LOCAL_DATABASE_URL = "postgresql+psycopg://movemint:movemint@localhost:5432/movemint"
-DEV_KEYS_DIR = Path(__file__).resolve().parents[1] / ".dev-keys"
 AUTH_MODES = ("cognito", "dev")
 NOTIFY_MODES = ("off", "log", "aws")
 SWITCH = {"on": True, "off": False}
@@ -41,6 +42,8 @@ class Settings:
     notify_from_email: str | None = None
     # Texts (SNS SMS) to emergency contacts and for reminders. Off by default: everything goes by email.
     notify_sms: bool = False
+    # Demo only: send mail for name+tag@x to name@x, so test accounts reuse SES-verified inboxes.
+    email_strip_plus: bool = False
     # The app's public address (https://..., no trailing slash), for the link in emailed invites.
     # Unset: http://localhost:5173 (the Vite dev server), except that NOTIFY_MODE=aws refuses to send.
     app_url: str | None = None
@@ -92,6 +95,7 @@ class Settings:
             notify_mode=notify_mode,
             notify_from_email=env.get("NOTIFY_FROM_EMAIL") or None,
             notify_sms=SWITCH[notify_sms],
+            email_strip_plus=(env.get("EMAIL_STRIP_PLUS") or "").strip().lower() == "true",
             app_url=(env.get("APP_URL") or "").strip().rstrip("/") or None,
             speech_mode=speech_mode,
             speech_voice=(env.get("SPEECH_VOICE") or "").strip() or "Joanna",

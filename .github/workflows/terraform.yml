@@ -1,14 +1,10 @@
 name: Terraform checks
 
-# Offline checks only: no AWS credentials, no state, no plan or apply.
+# Offline checks only: no AWS credentials, no state, no plan or apply. Like tests.yml: on every PR, in the
+# merge queue and on "Run workflow".
 on:
   pull_request:
-    paths:
-      - 'infra/**/*.tf'
-      - 'infra/**/*.tftest.hcl'
-      - 'infra/**/*.tftpl'
-      - 'infra/**/*.tfvars'
-      - '.github/workflows/terraform.yml'
+  merge_group:
   workflow_dispatch:
 
 permissions:

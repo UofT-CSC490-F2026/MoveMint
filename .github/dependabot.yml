@@ -1,0 +1,17 @@
+# Weekly pull requests for frontend dependency updates (plan 9.13). Minor and patch updates come grouped in one
+# pull request, so they're one review; each major update gets its own, since those can change behaviour.
+# Security updates come as soon as there is one, outside this schedule.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      frontend-minor-and-patch:
+        update-types: ["minor", "patch"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

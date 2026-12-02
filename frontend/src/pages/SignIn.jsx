@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext.jsx";
-import { AuthFailure } from "../auth/providers.js";
-import Button from "../components/Button.jsx";
-import { HelpIcon, MailIcon, TeamIcon, TicketIcon } from "../components/Icons.jsx";
-import StepLayout, { LINK, LinkCards } from "../components/StepLayout.jsx";
-import TextField, { FormError, Notice } from "../components/TextField.jsx";
-import { hasInvite } from "../lib/invite.js";
+import { useAuth } from "@/auth/AuthContext.jsx";
+import { AuthFailure } from "@/auth/providers.js";
+import Button from "@/components/ui/Button.jsx";
+import { HelpIcon, MailIcon, TeamIcon, TicketIcon } from "@/components/ui/Icons.jsx";
+import StepLayout, { LINK, LinkCards } from "@/components/layout/StepLayout.jsx";
+import TextField, { FormError, Notice } from "@/components/ui/TextField.jsx";
+import { hasInvite } from "@/lib/invite.js";
+import { OFFLINE } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 export const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
 export const BUSINESS_EMAIL = "business@movemint.ca";
-const OFFLINE = "We couldn't reach MoveMint. Check that your internet is on, then try again.";
 
 /**
  * Sign in with no password: the email, then the 6-digit code we email to it. Patients and clinicians
@@ -37,7 +38,8 @@ export default function SignIn() {
     // Came from an emailed invite but already had an account: back to it, to join that clinician.
     else if (status === "signedIn" && hasInvite()) navigate("/join", { replace: true });
     else if (status === "signedIn") navigate("/", { replace: true });
-    else setErrors({ form: OFFLINE });
+    // signedOut: the token was refused, and they're already on Welcome with the reason.
+    else if (status !== "signedOut") setErrors({ form: OFFLINE });
   }
 
   async function submit(event) {
@@ -89,16 +91,19 @@ export default function SignIn() {
   }
 
   return (
-    <StepLayout steps={STEPS} title="Signing in takes 2 steps" step={devMode ? null : 1} below={<OtherWaysIn canSignUp={auth.canSignUp} />}>
+    <StepLayout
+      steps={STEPS}
+      title="Signing in takes 2 steps"
+      step={devMode ? null : 1}
+      below={<OtherWaysIn canSignUp={auth.canSignUp} canSignUpFree={auth.canSignUpFree} />}
+    >
       <form onSubmit={submit} noValidate aria-labelledby="sign-in-heading" className="flex flex-col gap-6 md:gap-8">
         <header>
           {/* Not "Sign in": that's the button's job, and the same words on both read as two of one control. */}
-          <h1 id="sign-in-heading" className="text-display font-bold tracking-[-0.02em]">
-            Welcome back
-          </h1>
+          <PageTitle id="sign-in-heading">Welcome back</PageTitle>
           {!devMode && (
             <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
-              Type the email you use for MoveMint. We will email you a code with 6 numbers. There is no password to
+              Type the email you use for MoveMint. We will email you a code with 8 numbers. There is no password to
               remember.
             </p>
           )}
@@ -150,8 +155,8 @@ function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (!/^\d{6}$/.test(code.trim())) {
-      setError("Type the 6 numbers from the email, with no spaces.");
+    if (!/^\d{6,8}$/.test(code.trim())) {
+      setError("Type the 8 numbers from the email, with no spaces.");
       codeRef.current?.focus();
       return;
     }
@@ -189,16 +194,11 @@ function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
     <StepLayout steps={STEPS} title="Signing in takes 2 steps" step={2}>
       <form onSubmit={submit} noValidate aria-labelledby="code-step-heading" className="flex flex-col gap-6 md:gap-8">
         <header>
-          <h1
-            ref={headingRef}
-            tabIndex={-1}
-            id="code-step-heading"
-            className="text-display font-bold tracking-[-0.02em] outline-none"
-          >
+          <PageTitle ref={headingRef} tabIndex={-1} id="code-step-heading">
             Check your email
-          </h1>
+          </PageTitle>
           <p className="mt-3 text-lead text-ink-soft [text-wrap:pretty]">
-            We sent a code with 6 numbers to <strong className="break-all text-ink">{pending.email}</strong>. It can
+            We sent a code with 8 numbers to <strong className="break-all text-ink">{pending.email}</strong>. It can
             take a minute to arrive. Check your junk mail too.
           </p>
         </header>
@@ -209,14 +209,14 @@ function CodeStep({ pending, onSignedIn, onNewPending, onChangeEmail }) {
           size="code"
           inputMode="numeric"
           autoComplete="one-time-code"
-          maxLength={6}
+          maxLength={8}
           value={code}
           onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
           error={error}
           inputClassName="max-w-xs tabular tracking-widest"
         />
         {sentAgain && <Notice>We sent a new code to {pending.email}. Use the newest email.</Notice>}
-        {auth.providerKind === "mock" && <p className="text-body text-ink-soft">Demo mode: any 6 numbers work.</p>}
+        {auth.providerKind === "mock" && <p className="text-body text-ink-soft">Demo mode: any 6 to 8 numbers work.</p>}
 
         <div className="flex flex-col items-start gap-4">
           <Button type="submit" size="hero" disabled={busy} className="w-full sm:w-auto sm:min-w-[20rem]">
@@ -245,13 +245,23 @@ const STEPS = [
 ];
 
 /** Below step 1: the other ways into MoveMint, each a small card. */
-function OtherWaysIn({ canSignUp }) {
+function OtherWaysIn({ canSignUp, canSignUpFree }) {
   const link = LINK;
   const ways = [
     canSignUp && {
       question: "New to MoveMint?",
       Icon: TicketIcon,
-      action: (
+      action: canSignUpFree ? (
+        <>
+          <Link to="/join?flow=free" className={link}>
+            Create a free account
+          </Link>{" "}
+          or{" "}
+          <Link to="/join" className={link}>
+            start with the code from your care team
+          </Link>
+        </>
+      ) : (
         <Link to="/join" className={link}>
           Start with the code from your care team
         </Link>

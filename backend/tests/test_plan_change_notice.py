@@ -4,7 +4,8 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from backend.app import models, patient_api
+from backend.app import models
+from backend.app.core import clock as app_clock
 from .conftest import assign
 
 NOW = datetime(2026, 11, 26, 15, 0, tzinfo=timezone.utc)  # Thursday 26 November, 10:00 in Toronto
@@ -13,7 +14,7 @@ TODAY = date(2026, 11, 26)
 
 @pytest.fixture
 def ada(db, patient, clinician, monkeypatch):
-    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW)
+    monkeypatch.setattr(app_clock, "utcnow", lambda: NOW)
     db.add(models.Patient(user_id=patient.id, clinician_id=clinician.id))
     db.flush()
     assign(db, patient.id, clinician.id)
@@ -56,7 +57,7 @@ def test_a_change_starting_later_waits_until_it_starts(patient_client, ada, clin
     change(db, ada, clinician, TODAY - timedelta(days=20), NOW - timedelta(days=20))
     later = change(db, ada, clinician, TODAY + timedelta(days=3))
     assert notice(patient_client) is None
-    monkeypatch.setattr(patient_api, "utcnow", lambda: NOW + timedelta(days=3))
+    monkeypatch.setattr(app_clock, "utcnow", lambda: NOW + timedelta(days=3))
     assert notice(patient_client)["id"] == later.id
 
 

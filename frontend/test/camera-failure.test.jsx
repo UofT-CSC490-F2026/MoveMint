@@ -1,9 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../src/lib/pose.js", () => ({ createLandmarker: vi.fn() }));
-import { createLandmarker } from "../src/lib/pose.js";
-import { useCamera } from "../src/lib/useCamera.js";
+vi.mock("@/lib/pose/pose.js", () => ({ createLandmarker: vi.fn() }));
+import { createLandmarker } from "@/lib/pose/pose.js";
+import { useCamera } from "@/hooks/useCamera.js";
 
 function cameraStream() {
   const track = { stop: vi.fn() };
@@ -25,9 +25,15 @@ describe("camera tracking failures", () => {
 
   it("stops a broken graph after its first frame and recreates it on retry", async () => {
     const track = cameraStream();
-    const failed = { detectForVideo: vi.fn(() => { throw new TypeError("activeTexture"); }), close: vi.fn() };
+    const failed = {
+      detectForVideo: vi.fn(() => {
+        throw new TypeError("activeTexture");
+      }),
+      close: vi.fn(),
+    };
     const replacement = { detectForVideo: vi.fn(), close: vi.fn() };
-    createLandmarker.mockResolvedValueOnce({ landmarker: failed, delegate: "GPU" })
+    createLandmarker
+      .mockResolvedValueOnce({ landmarker: failed, delegate: "GPU" })
       .mockResolvedValueOnce({ landmarker: replacement, delegate: "CPU" });
     const { result } = renderHook(useCamera);
     await act(async () => result.current.start());

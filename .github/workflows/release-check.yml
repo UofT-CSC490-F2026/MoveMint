@@ -1,0 +1,143 @@
+name: Release check
+
+# Every release step except the ones that change AWS (push, apply, deploy, upload), so a PR is known to
+# release cleanly before it merges. Nothing here can overwrite prod: the API image is built and
+# smoke-tested but not pushed, the frontend is built but not uploaded, and the plan is read-only.
+#   - api-image, frontend-build: on every PR, in the merge queue and on "Run workflow". On a PR, api-image
+#     runs only if the PR touches what the image is built from (the changes job), and whenever that job
+#     doesn't succeed, so an error builds the image rather than skipping a required check.
+#   - plan: only on "Run workflow", in the prod-plan environment (a reviewer approves each run), with the role
+#     from its secret AWS_PLAN_ROLE_ARN (infra/envs/prod/ci.tf, DEPLOYMENT.md), so the account ID is masked.
+#     Its actions are pinned by commit, since they run with AWS credentials.
+# The repository is public, so its logs are too: the plan prints only resource addresses and actions, with
+# every email address (SES identities, alert subscriptions) replaced by <email>.
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Whether the PR touches the API image's inputs (infra/containers/api/Dockerfile, publish_api_image.py and
+  # what it imports, .dockerignore).
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      api: ${{ steps.diff.outputs.api }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          pattern='^(backend/|data_pipeline/|exercises/|form-analysis-model/|form-analysis-heuristic/|infra/containers/api/|infra/scripts/(publish_api_image|s3_runtime)\.py$|\.dockerignore$|infra/envs/prod/api\.auto\.tfvars$|\.github/workflows/release-check\.yml$)'
+          if grep -qE "$pattern" <<< "$files"; then echo "api=true" >> "$GITHUB_OUTPUT"; else echo "api=false" >> "$GITHUB_OUTPUT"; fi
+
+  api-image:
+    needs: changes
+    # Skipped only when changes succeeded and found nothing. In the merge queue and on "Run workflow" changes is
+    # skipped, so this always runs; if changes fails on a PR, this runs too (fail closed).
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.api == 'true') }}
+    runs-on: ubuntu-24.04-arm  # the demo host is arm64 (t4g): build natively
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and smoke-test (not pushed)
+        # The pinned release's sit-to-stand model; the others come from exercise_models.json.
+        run: python -m infra.scripts.publish_api_image --skip-push
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Production build (not uploaded)
+        env:  # as DEPLOYMENT.md's frontend release; the client id is public (it is in the served bundle)
+          VITE_USE_MOCKS: 'false'
+          VITE_COGNITO_REGION: us-east-2
+          VITE_COGNITO_CLIENT_ID: ${{ vars.COGNITO_CLIENT_ID || '7c2ogc2g8098ho2m9c4bqhe26i' }}
+        run: npm run build
+      - name: The bundle uses the real API and has no dev token
+        run: npm run check:bundle
+
+  plan:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: prod-plan
+    permissions:
+      contents: read
+      id-token: write  # OIDC sign-in to the read-only role
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: '3.12'
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd  # v3
+        with:
+          terraform_version: 1.17.0
+          terraform_wrapper: false
+      - name: Plan role (the prod-plan secret AWS_PLAN_ROLE_ARN)
+        env:
+          AWS_PLAN_ROLE_ARN: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+        run: |
+          test -n "$AWS_PLAN_ROLE_ARN" || { echo "Set the prod-plan secret AWS_PLAN_ROLE_ARN"; exit 1; }
+          # The secret masks the whole ARN; mask the account ID on its own too (ARNs in plan errors).
+          echo "::add-mask::$(echo "$AWS_PLAN_ROLE_ARN" | cut -d: -f5)"
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a  # v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          aws-region: us-east-2
+      - name: SES addresses (the git-ignored app.local.auto.tfvars)
+        env:
+          APP_SES_EMAILS: ${{ secrets.APP_SES_EMAILS }}  # a JSON list, sender first, as in app.local.auto.tfvars
+        run: |
+          test -n "$APP_SES_EMAILS" || { echo "Set the APP_SES_EMAILS secret"; exit 1; }
+          for email in $(echo "$APP_SES_EMAILS" | jq -r '.[]'); do echo "::add-mask::$email"; done
+          echo "app_ses_emails = $APP_SES_EMAILS" > infra/envs/prod/app.local.auto.tfvars
+      - run: python -m infra.scripts.build_cognito_sender
+      - run: terraform -chdir=infra/envs/prod init -input=false -no-color -backend-config=backend.hcl > /dev/null
+      - name: Plan (read-only, no lock)
+        run: |
+          # Masks don't cover the alert addresses or, reliably, the step summary: redact every email printed.
+          redact() { sed -E 's/[^"[:space:]]+@[^"[:space:]]+/<email>/g'; }
+          terraform -chdir=infra/envs/prod plan -lock=false -input=false -no-color -out=ci.tfplan > plan.txt 2>&1 \
+            || { tail -40 plan.txt | redact; exit 1; }
+          grep -E '^(Plan:|No changes)' plan.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          terraform -chdir=infra/envs/prod show -json ci.tfplan \
+            | jq -r '.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"])
+                     | "\(.change.actions | join("+"))  \(.address)"' | redact | tee changes.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          if grep -Eq '^[a-z+]*delete' changes.txt; then  # delete, delete+create or create+delete (replace)
+            echo "The plan deletes or replaces something: read it on a machine before anyone applies." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

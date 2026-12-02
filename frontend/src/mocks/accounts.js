@@ -3,6 +3,7 @@
 
 export const MOCK_HINT = {
   email: "margaret@example.com",
+  freeEmail: "june@example.com",
   code: "DEMO2026",
 };
 
@@ -23,11 +24,25 @@ export const MOCK_INVITES = {
 // Accounts that exist before anyone signs up. Everyone signs in with an email code: any 6 digits work.
 export const MOCK_ACCOUNTS = {
   "margaret@example.com": { sub: "mock-margaret", confirmed: true },
+  "june@example.com": { sub: "mock-june", confirmed: true },
   "lee@example.com": { sub: "mock-lee", confirmed: true },
 };
 
-// Profiles in our database (users table), by Cognito sub.
+// Profiles in our database (users table), by Cognito sub. June has a free account: no care team.
 export const MOCK_PROFILES = {
-  "mock-margaret": { id: "00000000-0000-4000-8000-000000000001", role: "patient", first_name: "Margaret" },
+  "mock-margaret": {
+    id: "00000000-0000-4000-8000-000000000001",
+    role: "patient",
+    first_name: "Margaret",
+    tier: "care_team",
+    trainingConsent: false,
+  },
+  "mock-june": {
+    id: "00000000-0000-4000-8000-000000000003",
+    role: "patient",
+    first_name: "June",
+    tier: "free",
+    trainingConsent: false,
+  },
   "mock-lee": { id: "00000000-0000-4000-8000-000000000002", role: "clinician", first_name: "Lee" },
 };

@@ -1,14 +1,17 @@
 import { Link, useLocation } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext.jsx";
-import Button from "../components/Button.jsx";
-import DisplaySettings from "../components/DisplaySettings.jsx";
-import EmergencyContactSection from "../components/EmergencyContactSection.jsx";
-import { AlertIcon, MailIcon, PeopleIcon, SettingsIcon, TicketIcon } from "../components/Icons.jsx";
-import { Notice } from "../components/TextField.jsx";
-import { backLabel, backTo } from "../lib/helpBack.js";
-import { CONTACT_SAVED } from "./EmergencyContact.jsx";
-import ClinicianHelp from "./clinician/ClinicianHelp.jsx";
-
+import { useAuth } from "@/auth/AuthContext.jsx";
+import Button from "@/components/ui/Button.jsx";
+import DisplaySettings from "@/components/settings/DisplaySettings.jsx";
+import EmergencyContactSection from "@/components/settings/EmergencyContactSection.jsx";
+import { MailIcon, PeopleIcon, SettingsIcon, TicketIcon } from "@/components/ui/Icons.jsx";
+import { Notice } from "@/components/ui/TextField.jsx";
+import { backLabel, backTo } from "@/lib/helpBack.js";
+import { CONTACT_SAVED } from "@/pages/EmergencyContact.jsx";
+import ClinicianHelp from "@/components/clinician/ClinicianHelp.jsx";
+import Call911 from "@/components/ui/Call911.jsx";
+import { UNWELL_ADVICE } from "@/copy/safety.js";
+import { BACK_TO_TODAY } from "@/copy/common.js";
+import PageTitle from "@/components/ui/PageTitle.jsx";
 
 /**
  * Open to everyone. Clinicians get their own page (ClinicianHelp), styled like the rest of their screens.
@@ -18,7 +21,7 @@ import ClinicianHelp from "./clinician/ClinicianHelp.jsx";
  * colours are here, since Settings needs an account.
  */
 export default function Help() {
-  const { status, user, signOut, canSignUp } = useAuth();
+  const { status, user, signOut, canSignUp, canSignUpFree } = useAuth();
   const location = useLocation();
   const from = SIGNED_OUT_PAGES.includes(location.state?.from) ? location.state.from : "/welcome";
   const signedIn = status === "signedIn";
@@ -31,7 +34,7 @@ export default function Help() {
     // Phones keep one column, in the same order.
     <section className="flex flex-col gap-10">
       <header className="max-w-3xl">
-        <h1 className="text-display font-bold tracking-[-0.02em]">Help</h1>
+        <PageTitle>Help</PageTitle>
         {CONTACT_SAVED[location.state?.saved] && (
           <div className="mt-6">
             <Notice>{CONTACT_SAVED[location.state.saved]}</Notice>
@@ -39,9 +42,13 @@ export default function Help() {
         )}
       </header>
 
-      {!signedIn && status !== "needsCode" && (
-        ["/sign-in", "/clinician-invite"].includes(from) ? <SignInHelp canSignUp={canSignUp} /> : <WelcomeHelp canSignUp={canSignUp} />
-      )}
+      {!signedIn &&
+        status !== "needsCode" &&
+        (["/sign-in", "/clinician-invite"].includes(from) ? (
+          <SignInHelp canSignUp={canSignUp} canSignUpFree={canSignUpFree} />
+        ) : (
+          <WelcomeHelp canSignUp={canSignUp} canSignUpFree={canSignUpFree} />
+        ))}
 
       {/* Patients: what to do if unwell, beside who to call. Items stretch, so both end level. */}
       {/* Signed out: the unwell advice gets its own row (advice beside the 911 box), and text size and
@@ -70,7 +77,8 @@ export default function Help() {
                 Looking for settings?
               </h2>
               <p className="mt-2 max-w-2xl text-lead text-ink-soft [text-wrap:pretty]">
-                Reminders, your emergency contact, text size, your time zone, your email and signing out are in Settings.
+                Reminders, your emergency contact, text size, your time zone, your email and signing out are in
+                Settings.
               </p>
             </div>
           </div>
@@ -85,7 +93,9 @@ export default function Help() {
           <h2 id="account-heading" className="text-title font-bold">
             Your account
           </h2>
-          <p className="mt-3 text-lead text-ink-soft">You are signed in. On a shared computer, sign out when you are done.</p>
+          <p className="mt-3 text-lead text-ink-soft">
+            You are signed in. On a shared computer, sign out when you are done.
+          </p>
           <Button variant="secondary" className="mt-6" onClick={() => signOut()}>
             Sign out
           </Button>
@@ -94,7 +104,7 @@ export default function Help() {
 
       {signedIn ? (
         <Button to={backTo(location.state?.from, "/")} variant="secondary" className="self-start">
-          {backLabel(location.state?.from, "Back to Today")}
+          {backLabel(location.state?.from, BACK_TO_TODAY)}
         </Button>
       ) : (
         <Button to={from} variant="secondary" className="self-start">
@@ -117,20 +127,9 @@ function UnwellHelp({ wide = false }) {
         <h2 id="unwell-heading" className="text-title font-bold">
           If you feel unwell
         </h2>
-        <p className="text-lead [text-wrap:pretty]">Stop exercising and sit down on your chair. Rest until you feel better.</p>
+        <p className="text-lead [text-wrap:pretty]">{UNWELL_ADVICE}</p>
       </div>
-      <div className="rounded-control border-4 border-ink p-6">
-        <p className="flex items-center gap-3 text-title font-bold [text-wrap:balance]">
-          <AlertIcon className="size-10 shrink-0" />
-          Call 911 now if you have:
-        </p>
-        <ul className="mt-3 flex list-disc flex-col gap-2 pl-7 text-lead">
-          <li>chest pain or pressure</li>
-          <li>trouble breathing</li>
-          <li>a sudden bad headache, or you feel faint</li>
-          <li>a fall where you are hurt</li>
-        </ul>
-      </div>
+      <Call911 />
     </section>
   );
 }
@@ -152,7 +151,7 @@ function Topic({ question, Icon, children }) {
 }
 
 /** Opened from Welcome: how to get in, for people who've used MoveMint and people who haven't. */
-function WelcomeHelp({ canSignUp }) {
+function WelcomeHelp({ canSignUp, canSignUpFree }) {
   return (
     <section aria-labelledby="start-heading" className="flex flex-col gap-6">
       <h2 id="start-heading" className="text-title font-bold">
@@ -165,8 +164,18 @@ function WelcomeHelp({ canSignUp }) {
         </Topic>
         {canSignUp && (
           <Topic question="New to MoveMint?" Icon={TicketIcon}>
-            You need the code from your care team. It is on the paper they gave you. If you can’t find it, call your
-            care team and ask for it. Then choose <strong className="text-ink">I have a code</strong>.
+            {canSignUpFree ? (
+              <>
+                Choose <strong className="text-ink">Create a free account</strong>. If your care team gave you a code
+                (on paper or in an email), choose <strong className="text-ink">I have a code from my care team</strong>{" "}
+                instead.
+              </>
+            ) : (
+              <>
+                Ask your care team for a code (on paper or in an email), then choose{" "}
+                <strong className="text-ink">I have a code from my care team</strong>.
+              </>
+            )}
           </Topic>
         )}
         <Topic question="Want someone to help?" Icon={PeopleIcon}>
@@ -182,7 +191,7 @@ function WelcomeHelp({ canSignUp }) {
 }
 
 /** Opened from Sign in: the email code, and what to do when it doesn't come. */
-function SignInHelp({ canSignUp }) {
+function SignInHelp({ canSignUp, canSignUpFree }) {
   return (
     <section aria-labelledby="sign-in-help-heading" className="flex flex-col gap-6">
       <h2 id="sign-in-help-heading" className="text-title font-bold">
@@ -190,14 +199,14 @@ function SignInHelp({ canSignUp }) {
       </h2>
       <ul className="grid gap-4 md:grid-cols-2">
         <Topic question="How do I sign in?" Icon={MailIcon}>
-          Type the email you use for MoveMint. We will email you a code with 6 numbers. Type the code to sign in.
+          Type the email you use for MoveMint. We will email you a code with 8 numbers. Type the code to sign in.
         </Topic>
         <Topic question="The code hasn’t come">
           It can take a minute. Look in your junk or spam mail too. Still nothing? Choose{" "}
           <strong className="text-ink">Send a new code</strong>, and use the newest email.
         </Topic>
         <Topic question="The code doesn’t work">
-          Check that you typed all 6 numbers. If you asked for more than one code, only the newest one works.
+          Check that you typed all the numbers. If you asked for more than one code, only the newest one works.
         </Topic>
         <Topic question="Not sure which email you used?">
           Try any other email you use. If none of them work, call your care team for help.
@@ -206,8 +215,16 @@ function SignInHelp({ canSignUp }) {
       {canSignUp && (
         <p className="text-lead [text-wrap:pretty]">
           Never used MoveMint?{" "}
+          {canSignUpFree && (
+            <>
+              <Link to="/join?flow=free" className="font-bold text-mint underline">
+                Create a free account
+              </Link>
+              , or{" "}
+            </>
+          )}
           <Link to="/join" className="font-bold text-mint underline">
-            Start with the code from your care team
+            {canSignUpFree ? "start" : "Start"} with the code from your care team
           </Link>
           .
         </p>

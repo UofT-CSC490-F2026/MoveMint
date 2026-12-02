@@ -2,6 +2,13 @@
   <img src="docs/assets/readme-banner.svg" alt="MoveMint — Refresh Your Mobility. Strength and mobility for older adults." width="100%">
 </p>
 
+[![critical path coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/critical.svg)](#test-coverage)
+[![python coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/python.svg)](#test-coverage)
+[![frontend coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/frontend.svg)](#test-coverage)
+[![tests](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/tests.yml/badge.svg?event=merge_group)](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/tests.yml)
+[![terraform](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/terraform.yml/badge.svg?event=merge_group)](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/terraform.yml)
+[![database](https://img.shields.io/badge/database-PostgreSQL%2017-336791)](backend/README.md)
+
 **MoveMint helps older adults build strength and maintain mobility through camera-guided exercise at home.** When appointments are hard to access, handouts and videos leave people to judge their own form and count their own repetitions. MoveMint uses a laptop webcam to count repetitions, assess form, and give one spoken cue at a time, with simple controls and guidance usable from across a room.
 
 Designed for older adults who can exercise independently, with a chair for support when needed, MoveMint also lets clinicians assign plans and review progress between appointments. Personal reference movements help account for individual differences in movement. Pose estimation runs in the browser, so **body landmarks, rather than webcam video, are sent to the server**.
@@ -12,11 +19,14 @@ Built for the University of Toronto's CSC490 course. The prototype supports sit-
   <a href="https://d1kfi63lwtsztq.cloudfront.net">Live app</a> ·
   <a href="#try-the-demo">Try the demo</a> ·
   <a href="#run-the-full-app-locally">Run locally</a> ·
+  <a href="#test-coverage">Test coverage</a> ·
   <a href="#reproduce-data-and-models">Data &amp; models</a> ·
   <a href="report/main.pdf">Project report</a>
 </p>
 
 **Live app access:** The deployed app only works with approved email addresses to limit load and infrastructure costs. To explore MoveMint without an approved email, run the [local demo](#try-the-demo).
+
+The deployed demo uses [synthetic app data](docs/synthetic-app-data.md) for people, plans, results, and camera sessions.
 
 ## Try the demo
 
@@ -138,3 +148,29 @@ latexmk -cd -pdf -interaction=nonstopmode -halt-on-error report/main.tex
 ```
 
 The generated PDF is `report/main.pdf`.
+
+## Test coverage
+
+The badges measure the **critical path**: the code that runs when someone uses MoveMint (the web app, the
+API and its migrations, and the session pipeline and form-analysis modules the API loads). Ops scripts,
+workers, training and offline data pipelines are measured too and reported as "Tooling". The python badge
+is the Python part of the critical path; the frontend badge is all of `frontend/src`.
+[`coverage.yml`](.github/workflows/coverage.yml) runs every suite on each PR and comments the table, then
+again in the merge queue, where a line floor (critical path 92%, python 94%, frontend 89%) or a failed test
+stops the merge. On main it refreshes the badges (kept on the `coverage-badges` branch, since main only takes
+merge-queue changes). `backend/tests/test_critical_path.py` keeps the critical path complete: it fails if
+the API loads a repo module the list leaves out.
+
+Locally, use the app environment above with PostgreSQL running. Install the root pipeline requirements and `python-dotenv` as well to run the infrastructure and offline pipeline suites:
+
+```powershell
+.venv/Scripts/python.exe -m pip install -r requirements.txt python-dotenv==1.2.4 pytest-cov==7.1.0
+New-Item -ItemType Directory -Force build/coverage | Out-Null
+.venv/Scripts/python.exe -m pytest backend -q --cov --cov-report= --junitxml=build/coverage/pytest-backend.xml
+.venv/Scripts/python.exe -m pytest infra/tests data_pipeline/tests -q --cov --cov-append --cov-report= --junitxml=build/coverage/pytest-pipelines.xml
+.venv/Scripts/python.exe -m pytest form-analysis-model/tests form-analysis-heuristic/tests -q --cov --cov-append --cov-report=json --junitxml=build/coverage/pytest-models.xml
+npm --prefix frontend run test:coverage -- --reporter=dot --reporter=json --outputFile=coverage/tests.json
+.venv/Scripts/python.exe .github/scripts/summarize_coverage.py
+```
+
+The combined report is `build/coverage/summary/coverage-summary.md`. Pipeline tests need the pose model at `data/models/pose_landmarker_full.task`; the [coverage workflow](.github/workflows/coverage.yml) records its download URL and SHA-256 checksum.
