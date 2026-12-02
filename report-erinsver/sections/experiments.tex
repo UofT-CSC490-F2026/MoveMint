@@ -120,7 +120,8 @@ The same recipe transferred to shoulder abduction with one lesson. Adding REHAB2
 % Measured 2 Dec in a cloud container with artifacts/kinecal-v4 and its example input.
 % TODO: end-to-end latency in the deployed app (rep end to cue shown, p50/p95).
 
-% TODO: AWS cost and wall time of one gold + training run.
+\paragraph{Pipeline cost.} One sit-to-stand gold and training chain took 14 minutes end to end (gold 8, training 4) and about \$0.01 of Fargate compute across its six tasks. Verification repeats the work, so it accounts for 44\% of that compute; at this scale, reproducibility costs well under a cent per run.
+% chain-sts-009 (dev, 29 Nov): 641 billed task-seconds at us-east-2 Fargate rates (1 vCPU, 4 GiB, x86: $0.0583/h). Excludes S3 and logs.
 
 \subsection{User Testing}
 
