@@ -340,7 +340,7 @@ def train(
         "caveats": [
             "Acceptance-gate defaults are prototype tolerances, not validated safety guarantees. Gate metrics describe referrals before heuristic resolution, not confirmed form errors. Test data never calibrates the gate.",
             "Ten young UI-PRMD subjects, deliberately incorrect Kinect reps; webcam and senior transfer is unproven.",
-            "References are chosen from labels as a stand-in for a supervised setup session; the app does not check its three reference reps.",
+            "References are chosen from labels as a stand-in for the clinician-approved setup session; in the app a clinician approves the three reference reps, which is not a verified form label.",
             "Participants with at most three eligible reps supply calibration only and receive no evaluation score.",
             "Existing test data has been used in prior project experiments; this is not a new independent benchmark.",
             "No structured mistake-type labels; feature evidence cannot establish a specific correction.",
