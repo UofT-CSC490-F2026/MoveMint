@@ -20,9 +20,13 @@ host, RDS, Cognito email sign-in and SES email; release, redeploy and teardown a
 
 The badges measure the **critical path**: the code that runs when someone uses MoveMint (the web app, the
 API and its migrations, and the session pipeline and form-analysis modules the API loads). Ops scripts,
-workers, training and offline data pipelines are measured too and reported as "Tooling".
-[`coverage.yml`](.github/workflows/coverage.yml) runs every suite on each PR and comments the table; on main
-it refreshes the badges (kept on the `coverage-badges` branch, since main only takes merge-queue changes).
+workers, training and offline data pipelines are measured too and reported as "Tooling". The python badge
+is the Python part of the critical path; the frontend badge is all of `frontend/src`.
+[`coverage.yml`](.github/workflows/coverage.yml) runs every suite on each PR and comments the table, then
+again in the merge queue, where a line floor (critical path 92%, python 94%, frontend 89%) or a failed test
+stops the merge. On main it refreshes the badges (kept on the `coverage-badges` branch, since main only takes
+merge-queue changes). `backend/tests/test_critical_path.py` keeps the critical path complete: it fails if
+the API loads a repo module the list leaves out.
 
 Locally, from the repo root (the backend needs Postgres: `docker compose -f backend/docker-compose.yml up -d db`):
 

@@ -1,10 +1,12 @@
 name: Test coverage
 
 # Line and branch coverage of the Python suites (pytest-cov, .coveragerc) and the frontend (Vitest).
-# On a PR: one comment with the table, updated on each push. On main: refreshes the README badges, which
-# live on the `coverage-badges` branch (main only takes changes through the merge queue).
+# On a PR: one comment with the table, updated on each push. In the merge queue: the same run on the PR
+# merged with the latest main, where a missed floor or failed test stops the merge. On main: refreshes the
+# README badges, which live on the `coverage-badges` branch (main only takes changes through the merge queue).
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
