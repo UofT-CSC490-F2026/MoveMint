@@ -61,15 +61,27 @@ jobs:
           curl -fsSL -o data/models/pose_landmarker_full.task \
             https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
           echo "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1  data/models/pose_landmarker_full.task" | sha256sum -c -
-      # The same three pytest sessions as tests.yml, appending to one coverage data file.
-      - name: Python tests
+      # The same three pytest sessions as tests.yml, appending to one coverage data file. Separate steps, so a
+      # failure in one still runs the others and the reports below.
+      - name: Python tests (backend)
         run: |
           mkdir -p build/coverage
           python -m pytest backend -q --cov --cov-report= --junitxml=build/coverage/pytest-backend.xml
-          python -m pytest infra/tests data_pipeline/tests -q --cov --cov-append --cov-report= \
-            --junitxml=build/coverage/pytest-pipelines.xml
-          python -m pytest form-analysis-model/tests form-analysis-heuristic/tests -q --cov --cov-append \
-            --cov-report=json --cov-report=html --junitxml=build/coverage/pytest-models.xml
+      - name: Python tests (pipelines)
+        if: ${{ !cancelled() }}
+        run: >-
+          python -m pytest infra/tests data_pipeline/tests -q --cov --cov-append --cov-report=
+          --junitxml=build/coverage/pytest-pipelines.xml
+      - name: Python tests (models)
+        if: ${{ !cancelled() }}
+        run: >-
+          python -m pytest form-analysis-model/tests form-analysis-heuristic/tests -q --cov --cov-append
+          --cov-report= --junitxml=build/coverage/pytest-models.xml
+      - name: Python coverage reports
+        if: ${{ !cancelled() }}
+        run: |
+          python -m coverage json
+          python -m coverage html
       - name: Frontend tests
         if: ${{ !cancelled() }}
         run: >-

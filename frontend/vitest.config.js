@@ -32,6 +32,8 @@ export default defineConfig({
       provider: "v8",
       include: ["src/**/*.{js,jsx}"],
       reporter: ["text-summary", "json-summary", "html"],
+      // Still write the report when a test fails, so the summary can show the failure.
+      reportOnFailure: true,
       thresholds: {
         "{src/lib/pose/counters/*.js,src/lib/pose/counters/shared/abductionCounter.js}": {
           statements: 95,

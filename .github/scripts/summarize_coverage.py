@@ -22,7 +22,8 @@ BUILD = ROOT / "build/coverage"
 
 # The web app, the API with its migrations, and the pipeline and model modules the API image loads at
 # runtime (the modules in sys.modules after importing backend.app.main and the lazily imported
-# form_analysis.session_analysis, .references and .session_data).
+# form_analysis.session_analysis, .references and .session_data, plus what SessionAnalysis and
+# FeedbackRuntime import lazily: .exercise_model, .exercise_registry and .llm_feedback with its imports).
 CRITICAL_PATH = (
     "frontend/src/", "backend/app/", "backend/migrations/", "form-analysis-heuristic/form_heuristics/",
     *(f"data_pipeline/{name}.py" for name in (
@@ -33,9 +34,10 @@ CRITICAL_PATH = (
         "shared/rep_screen", "shared/schema", "shared/segmentation", "shared/splits", "shared/validation")),
     *(f"form-analysis-model/form_analysis/{name}.py" for name in (
         "__init__", "acceptance_gate", "arm_checks", "artifacts", "attribution", "comparisons", "contracts",
-        "data", "errors", "estimators", "feedback_runtime", "gate_tolerances", "joint_flags", "model",
-        "movement_checks", "pace_checks", "paths", "personal_gate", "references", "runtime_config",
-        "session_analysis", "session_data", "stance_checks")),
+        "data", "errors", "estimators", "exercise_model", "exercise_registry", "feedback_config",
+        "feedback_prompt", "feedback_runtime", "feedback_validation", "findings", "gate_tolerances",
+        "joint_flags", "llm_feedback", "model", "movement_checks", "pace_checks", "paths", "personal_gate",
+        "references", "runtime_config", "session_analysis", "session_data", "stance_checks")),
 )
 # Rows of the table, each a part of the critical path.
 GROUPS = {
