@@ -37,8 +37,10 @@ the project's first version, so schema changes are made in place without bumping
 bronze (raw)                  silver                          gold                               models
 ---------------------------   -----------------------------   --------------------------------   -------------------
 UI-PRMD Kinect .txt files  -> recordings.parquet           -> rep_features.parquet            -> train, evaluate,
-YouTube videos + manifest  -> pose_frames.parquet          -> rep_baselines.parquet              register, export
-app session JSON           -> rep_annotations.parquet      -> participant_splits.parquet     -> predictions
+KINECAL Kinect v2 frames   -> pose_frames.parquet          -> rep_baselines.parquet              register, export
+REHAB24 videos + CSV       -> rep_annotations.parquet      -> participant_splits.parquet     -> predictions
+YouTube videos + manifest
+app session JSON
       (one adapter per source)  (one folder per dataset)      app sessions:
                                                               session_calibrations.parquet
                                                               session_rep_features.parquet
@@ -189,6 +191,10 @@ dataset missing any of them. Adapters may add more.
 Why a fixed set: without it, each source would write its own provenance keys and gold would
 need a code branch per source. With it, gold reads the same keys from every dataset.
 
+The table shows the two original sources. KINECAL (`adapters/kinecal.py`, `kinect_v2`
+sensor, `assumed_normal` labels) and REHAB24 (`adapters/rehab24.py`, MediaPipe on the dataset's
+videos) write the same keys; their commands are in [`data_pipeline/README.md`](../README.md).
+
 YouTube also writes `clip_sources` (each clip's source video, offsets, `target_person`,
 `arm_strategy`), `frame_mapping`, `person_selection`, and the model and manifest hashes.
 
@@ -299,8 +305,8 @@ detection rates couldn't be compared.
 | `correct` | Whether the rep was done correctly. **This is what the model learns to predict.** Never null. |
 | `start_frame`, `end_frame` | Boundaries as `PoseFrame.frame_index` values. Start is included and end is excluded, so `30, 120` means frames 30–119. |
 | `start_ms`, `end_ms` | The same boundaries in milliseconds |
-| `label_source` | Where `correct` came from: `dataset`, `manual_review` or `video_level` |
-| `reviewed` | Whether a person confirmed the label. Required for `manual_review` and `video_level`; null for `dataset`. |
+| `label_source` | Where `correct` came from: `dataset`, `manual_review`, `video_level`, or `assumed_normal` (KINECAL: no form label, treated as correct because of the cohort) |
+| `reviewed` | Whether a person confirmed the label. Required for `manual_review` and `video_level`; null for `dataset` and `assumed_normal`. |
 
 Checked on write: `0 <= start < end <= frame_count` (and the same in ms), unique keys, allowed
 `label_source` values, and `reviewed` present where required.
@@ -312,6 +318,7 @@ or evaluated on trusted labels only.
 |---|---|---|---|
 | ui_prmd | `dataset` | null | 100 true, 100 false |
 | youtube | `manual_review` | true | 17 true, 8 false |
+| kinecal | `assumed_normal` | null | all true |
 
 Lookup tables: `Exercise` holds stable snake_case IDs such as `sit_to_stand`, and adapters must
 use the exact IDs in `EXERCISE_IDS`. (UI-PRMD once wrote `sit-to-stand`, which would silently drop
@@ -424,7 +431,7 @@ source, plot a few frames and check that standing knees are near 180° and ankle
 | Rule | Why it matters |
 |---|---|
 | One row per repetition; one rep = one training example | The app's feedback is per rep, and the tabular models (logistic regression, boosted trees) need one fixed-length row per example |
-| Target: binary `correct` vs `incorrect`, sit-to-stand only | The data has no mistake-type labels yet, so there are no per-mistake columns |
+| Target: binary `correct` vs `incorrect`, sit-to-stand only | The data has no mistake-type labels yet, so there are no per-mistake columns. Shoulder abduction and side leg raise have their own gold (`exercise_gold.py`, [`exercise_gold_schema.dbml`](exercise_gold_schema.dbml)) |
 | Splits are by participant, in one table, never on rep rows | Keeps each person on one side of train/test, and a rep's role changes between cross-validation folds (section 10.3) |
 | Every feature must be computable from MediaPipe world landmarks | The app only has MediaPipe; a Kinect-only feature could never be used in production |
 | Only the 12 joints common to all sources (11–16, 23–28), selected by `joint_id` | No feature can depend on a joint one source lacks |
@@ -492,9 +499,9 @@ Why some features are defined the way they are:
 - **`knee_peak_velocity_norm`.** Older adults move more slowly through a smaller range. Scaling peak
   speed by duration and range makes a slow senior and a fast young adult comparable.
 
-Current gold run (`data/gold/LATEST`): 225 rows. UI-PRMD contributes 200 reps (100 correct, all
-usable). YouTube contributes 25 reps (17 correct, 20 usable; 5 excluded for `low_detection_rate`).
-7 reps use one leg.
+A gold run from UI-PRMD and YouTube alone has 225 rows. UI-PRMD contributes 200 reps (100 correct,
+all usable). YouTube contributes 25 reps (17 correct, 20 usable; 5 excluded for `low_detection_rate`).
+7 reps use one leg. Runs that also include KINECAL, like the one behind kinecal-v4, add its reps.
 
 ### 10.2 `GoldRepBaseline`: one row per person and exercise
 
@@ -511,8 +518,9 @@ Key: `(participant_id, exercise_id, baseline_version)`.
 UI-PRMD, so raw angles and speeds don't transfer between the groups. Comparing each rep with the
 person's own normal removes that gap.
 
-**Why they never use labels:** the app can't know which reps are correct either. There, the
-baseline is the user's calibration reps, ideally done with a physio. Because the baseline is
+**Why they never use labels:** gold has to work for unlabelled data too. In the app, the form
+model's references are a baseline session that a clinician recorded with the patient and approved
+(`backend/app/baselines.py`); free accounts without a clinician get heuristic coaching only. Because the baseline is
 label-free, it is fine to compute it for test participants too.
 
 **Two caveats.** Relative features hide a person who is *always* wrong, so the absolute values stay
@@ -607,7 +615,8 @@ The differences:
 - **Calibration copied in** (`calibration_status`, `camera_tilt_deg`). Trunk lean and pelvis rise
   are measured after tilt correction when calibration passed.
 - Person-relative columns use `GoldRepBaseline` rows for `frontend:` participants: their first 3
-  usable reps across sessions.
+  usable reps across sessions. This is separate from the app's form model, whose reference reps
+  come from the clinician-approved baseline session (`backend/app/baselines.py`).
 
 Training never reads this table, and training gold skips app silver (`segmentation = none`).
 
@@ -673,7 +682,7 @@ feature sets) is kept in tag `a2-final`.
 
 ## 14. Design trade-offs and next steps
 
-### Two steps run only on app data (G32)
+### Two steps run only on app data
 
 Training and app tables share feature columns; tilt correction and automatic rep boundaries run only
 on app sessions. Each rep is also compared with the person's own references, which cancels a constant camera

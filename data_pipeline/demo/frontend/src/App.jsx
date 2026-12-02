@@ -444,7 +444,7 @@ export default function App() {
 
       <section aria-labelledby="camera-log-title">
         <h2 id="camera-log-title">Camera log</h2>
-        <p className="muted">Replay a saved capture for {participantId} with the expanded 33-feature model. Leave Generate AI feedback checked to test GPT without recording again.</p>
+        <p className="muted">Replay a saved capture for {participantId} with the default sit-to-stand model (kinecal-v4). Leave Generate AI feedback checked to test GPT without recording again.</p>
         <p className="muted small">References come from earlier saved captures in the same camera view. Live reference resets do not apply to replay.</p>
         <p className="muted small">For replay testing, GPT also reviews available reference comparisons when no findings pass the threshold. Those observations do not explain the classifier decision or establish form errors.</p>
         {logsError && <p role="alert" className="notice">{logsError}</p>}
@@ -494,7 +494,7 @@ function Results({ result, feedbackLoading, feedbackError }) {
   return (
     <section className="results">
       <h2>Results</h2>
-      {result.replay_source_session_id && <p className="notice">Replay of {result.replay_source_session_id.slice(0, 8)} using the expanded 33-feature model. {result.replay_reference_policy}</p>}
+      {result.replay_source_session_id && <p className="notice">Replay of {result.replay_source_session_id.slice(0, 8)} using the default sit-to-stand model. {result.replay_reference_policy}</p>}
       {!calOk && <p className="error" role="alert">
         Camera calibration did not pass ({calibration.calibration_status.replaceAll("_", " ")}).
         Movement tracking may still be usable, but these reps cannot become references or receive form assessments.

@@ -2,8 +2,8 @@
 
 Simplified, plain-language views of the two data layers. They show what each table
 represents and how tables relate, with only the key fields. For every column, type and
-rule, see the full diagrams (`data-schema.svg`, `gold-schema.svg`) generated from the DBML
-specs, which remain the source of truth. Regenerate with `./render.sh`.
+rule, see the DBML specs, which remain the source of truth. `./render.sh` draws them as
+`data-schema.svg` and `gold-schema.svg` (not committed).
 
 ## Silver: standard pose data
 
@@ -56,7 +56,7 @@ erDiagram
     number rep "order within the recording"
     number start_end "frames and milliseconds"
     yesno correct "the label to predict"
-    text label_source "dataset, reviewer or video-level"
+    text label_source "dataset, reviewer, video-level or assumed normal"
   }
 ```
 
@@ -170,7 +170,7 @@ erDiagram
 | Table | One row is | Why it exists |
 |---|---|---|
 | Rep measurements | one rep | What the models learn from. Unusable reps stay, marked with the reason |
-| Personal baseline | one person and exercise | Older adults move slower and less deeply than young adults; comparing a rep with the person's own normal removes that gap. Gold uses the person's first 3 usable reps. Training replaces it with the person's correct reps, chosen by label (`form-analysis-model`), because a "first 3" set can include incorrect reps. In the app it is the user's first 3 usable reps across sessions |
+| Personal baseline | one person and exercise | Older adults move slower and less deeply than young adults; comparing a rep with the person's own normal removes that gap. Gold uses the person's first 3 usable reps. Training replaces it with the person's correct reps, chosen by label (`form-analysis-model`), because a "first 3" set can include incorrect reps. In the app, the form model's references are a baseline session a clinician approved |
 | Train/test role | one person | Every rep of a person is on the same side, so test results reflect people the model has never seen |
 | Practice mistake | one altered rep | Made from correct train-pool reps by exaggerating a mistake, because real mistakes from older adults are scarce. Used for training only |
 | Prediction | one rep, one model run | Model output kept so accuracy can be reported per person |
@@ -178,7 +178,7 @@ erDiagram
 | Session calibration | one app session | Checks the camera setup from 3 s of standing still and corrects camera tilt; a failed check tells the app to ask the user to adjust the camera |
 | Session rep measurements | one automatically found app rep | The model's input for app sessions: same measurements as training, no label |
 
-The app-session tables (`GoldSessionCalibration`, `GoldSessionRepFeatures`, proposal G32) are
+The app-session tables (`GoldSessionCalibration`, `GoldSessionRepFeatures`) are
 written only by the app pipeline (`data_pipeline/frontend.py`) and never read by training.
 A sequence table for future deep-learning models is defined in the DBML but is optional and
 not shown here.

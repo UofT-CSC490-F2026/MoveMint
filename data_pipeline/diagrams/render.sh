@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 npx -y @softwaretechnik/dbml-renderer@1.0.31 -i data-schema.dbml -o data-schema.svg
 npx -y @softwaretechnik/dbml-renderer@1.0.31 -i gold_schema.dbml -o gold-schema.svg
 npx -y @softwaretechnik/dbml-renderer@1.0.31 -i app_schema.dbml -o app-schema.svg
+npx -y @softwaretechnik/dbml-renderer@1.0.31 -i exercise_gold_schema.dbml -o exercise-gold-schema.svg
 
 # Mermaid diagrams. puppeteer is listed explicitly because npx doesn't always install it
 # for mermaid-cli. mermaid-cli names outputs <name>-1.svg, <name>-2.svg, ... per diagram.

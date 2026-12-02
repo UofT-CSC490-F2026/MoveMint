@@ -24,7 +24,7 @@ data_pipeline/
   tests/
   demo/                 # earlier capture prototype (see demo/README.md)
   diagrams/             # silver, gold, exercise-gold and app DBML specs, and their guide
-  envs/                 # .env.configs.local / .dev: settings
+  envs/                 # .env.configs.local: local settings (.env.configs.dev is an empty placeholder)
 ```
 
 ## Design decisions
@@ -140,16 +140,12 @@ Gold preserves that provenance. `kinecal` participants are split equally between
 train_pool and test on first assignment; previous assignments are retained.
 Fallers stay a separate source, held out by the single-class default.
 
-The form-analysis trainer uses these reps for reference calibration and flag-rate
-checks; it excludes them from supervised form fitting. Experimental synthetic
-faults can use train-pool source reps after reserving the first three references:
-
-```powershell
-python -X utf8 -m data_pipeline.synthetic --datasets kinecal --roles train_pool --output form-analysis-model/artifacts/movement-kinecal-diagnostics/synthetic.parquet
-```
-
-Generating diagnostics does not enable synthetic training. See the
-[current real-only form training policy](../form-analysis-model/README.md#kinecal-and-separate-pace-coaching).
+The app's sit-to-stand model (kinecal-v4) fits KINECAL train-pool reps as correct
+examples (`--fit-assumed-normal`), alongside the labelled UI-PRMD reps and synthetic
+faults made from train-pool correct reps by `data_pipeline/synthetic.py`. KINECAL test
+reps measure false alarms. See the
+[sit-to-stand model](../form-analysis-model/README.md#sit-to-stand-model-kinecal-v4)
+for the recipe and the command that builds the synthetic faults.
 
 ## Ingest the new balance and leg-raise datasets
 
@@ -205,7 +201,7 @@ Extract both below a common input directory, keeping each archive's
 files and excludes `m05` and other movements.
 
 ```powershell
-python -m data_pipeline.clinical "data/sample-raw-data/UI-PRMD/Segmented" --exercise standing_straight_leg_raise --segmented --source-unit mm --output "data/sample-clean-data"
+python -m data_pipeline.clinical "data/sample-raw-data/UI-PRMD/Segmented" --exercise standing_straight_leg_raise --segmented --source-unit cm --output "data/sample-clean-data"
 ```
 
 This writes `ui_prmd_standing_straight_leg_raise` with dataset-provided
@@ -214,10 +210,10 @@ their original IDs across exercises. Full recordings can be ingested using
 `--no-segmented`, but have no supplied repetition boundaries, so their annotation
 table is empty.
 
-The command above uses the published source unit, millimetres. Verify a downloaded
-export's scale before using it: the repository's existing export uses centimetres
-and therefore retains the historical `cm` default. Use `--source-unit cm` only for
-a centimetre export. Positions and local rotations are reconstructed through the
+The command above uses centimetres, matching the team's export (the same archives
+as the shoulder abduction command below). The paper describes millimetres, so check
+a newly downloaded export's scale and pass `--source-unit mm` only if it really is
+in millimetres. Positions and local rotations are reconstructed through the
 existing Brekel kinematics and normalized to hip-centred MediaPipe axes in metres.
 
 ### UI-PRMD shoulder abduction
@@ -250,11 +246,11 @@ contracts in [the cloud workflow guide](../infra/WORKFLOW.md#new-exercise-ingest
 
 The curated raw dataset manifest is
 [`data_pipeline/manifests/youtube.json`](manifests/youtube.json).
-It contains 13 unique video sources and 26 proposed clip intervals from the
-exercise table, including the longer sit-to-stand routine mentioned in its notes.
-All annotations are unreviewed; null boundaries require inspection. Exercise IDs
-are candidate labels, not registered exercise-library entries. Heel/toe movements
-that were not distinguished in the table remain explicitly unresolved.
+It contains 5 source videos and 18 sit-to-stand clips with 25 hand-reviewed reps
+(17 correct, 8 incorrect). Every rep has `status: "reviewed"`; four clips have no
+clip-level status, but their reps are reviewed. The manifest's top-level
+`annotation_status` and `description` still say "unreviewed"/"candidate" from when
+it was first transcribed; the per-clip and per-rep fields are what the pipeline uses.
 
 ```powershell
 python -m data_pipeline.youtube --manifest data_pipeline/manifests/youtube.json --validate-only
@@ -311,9 +307,8 @@ known shared participants must stay in the same training split.
 Raw manifest version 2 nests a `repetitions` list inside each clip. Reps inherit
 the parent clip's `video_id` and `exercise_id`, and use the original video's clock.
 An empty list means no individual reps have been annotated for that clip.
-The initial 13 entries come from the table's candidate single-rep/full-cycle
-intervals and are marked `unreviewed`. They are not verified boundaries or form
-labels. Multiple-rep clips and Shorts need individual boundaries added manually;
+All 25 current reps were added by hand after watching the clips and are marked
+`reviewed`. New multiple-rep clips need individual boundaries added the same way;
 the pipeline does not divide them into guessed equal-duration reps.
 
 For example, **if review establishes** reps at 0-6 seconds and 7-9 seconds, add
@@ -416,7 +411,7 @@ local AWS CLI credential export belong to the development runner.
 Install the pose dependencies in an activated virtual environment, then run:
 
 ```powershell
-python -m pip install -r requirements-pose.txt
+python -m pip install -r requirements.txt   # repository root; includes mediapipe and av
 python -m data_pipeline.youtube_pose --download-model
 ```
 
@@ -681,9 +676,9 @@ performance for older adults.
 
 ## Repetitions
 
-The local `Unsegmented` export contains complete multi-repetition sequences with
-no supplied boundaries. `map_rep_annotations` therefore yields no rows for these
-files; it does not invent ten equal-length repetitions. If official segmented
+UI-PRMD's `Unsegmented` export contains complete multi-repetition sequences with
+no supplied boundaries. If it is ingested (`--no-segmented`), `map_rep_annotations`
+yields no rows for these files; it does not invent ten equal-length repetitions. If official segmented
 files are added, use `segmented=True`: each episode becomes its own recording,
 with one full-interval repetition, index 0, and `correct=False` for `_inc` files.
 Full and segmented sources are selected separately to avoid duplicating training
@@ -807,7 +802,7 @@ directly; it validates the contract and refuses to overwrite an existing session
   "captured_at": "2026-10-23T14:00:00Z",     // timezone required
   "camera_view": "oblique",                  // front | oblique | side | null
   "calibration": {"start_ms": 0, "end_ms": 3000},   // standing still facing the camera; or null
-  "client": {"tasks_vision_version": "0.10.21", "model": "pose_landmarker_full",
+  "client": {"tasks_vision_version": "1.1.1",   "model": "pose_landmarker_full",
              "num_poses": 2, "video_width": 640, "video_height": 480, "user_agent": "..."},
   "frames": [
     {"t_ms": 0.0, "n_poses": 1,
@@ -888,7 +883,9 @@ plus the rep boundaries, `segmentation_method`, `calibration_status` and `camera
 `*_to_baseline` / `*_delta_*` columns. Pass `--baselines` with an earlier run's `rep_baselines.parquet`
 to keep comparing each known person against their original reference; new people get a fresh baseline,
 and the output table holds both. Only complete baselines (3 reps used) are carried forward; an
-incomplete one is rebuilt rather than frozen. Schema: `GoldSessionRepFeatures` and `GoldSessionCalibration` in `data_pipeline/diagrams/gold_schema.dbml` (G32). Known differences from training data (tilt correction, rep boundaries) are tracked as T1 in `data_pipeline/diagrams/README.md`.
+incomplete one is rebuilt rather than frozen. Schema: `GoldSessionRepFeatures` and `GoldSessionCalibration` in `data_pipeline/diagrams/gold_schema.dbml`. Known differences from training data (tilt correction, rep boundaries) are listed under "Two steps run only on app data" in [`diagrams/README.md`](diagrams/README.md#14-design-trade-offs-and-next-steps).
+In the app, the form model's reference reps come from the clinician-approved baseline
+session (`backend/app/baselines.py`), not from these first-three-rep baselines.
 
 ## REHAB24 video ingestion
 
