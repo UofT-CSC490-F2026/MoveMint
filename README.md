@@ -2,9 +2,7 @@
   <img src="docs/assets/readme-banner.svg" alt="MoveMint — Refresh Your Mobility. Strength and mobility for older adults." width="100%">
 </p>
 
-[![critical path coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/critical.svg)](#test-coverage)
-[![python coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/python.svg)](#test-coverage)
-[![frontend coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/frontend.svg)](#test-coverage)
+[![test coverage](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/coverage.yml/badge.svg)](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/coverage.yml)
 [![tests](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/tests.yml/badge.svg?event=merge_group)](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/tests.yml)
 [![terraform](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/terraform.yml/badge.svg?event=merge_group)](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/terraform.yml)
 [![database](https://img.shields.io/badge/database-PostgreSQL%2017-336791)](backend/README.md)
@@ -151,14 +149,16 @@ The generated PDF is `report/main.pdf`.
 
 ## Test coverage
 
-The badges measure the **critical path**: the code that runs when someone uses MoveMint (the web app, the
+The coverage badge shows the workflow status; percentage results appear in PR comments and the workflow's `coverage-reports` artifact.
+
+Coverage reports measure the **critical path**: the code that runs when someone uses MoveMint (the web app, the
 API and its migrations, and the session pipeline and form-analysis modules the API loads). Ops scripts,
-workers, training and offline data pipelines are measured too and reported as "Tooling". The python badge
-is the Python part of the critical path; the frontend badge is all of `frontend/src`.
+workers, training and offline data pipelines are measured too and reported as "Tooling". The Python total
+is the Python part of the critical path; the frontend total is all of `frontend/src`.
 [`coverage.yml`](.github/workflows/coverage.yml) runs every suite on each PR and comments the table, then
 again in the merge queue, where a line floor (critical path 92%, python 94%, frontend 89%) or a failed test
-stops the merge. On main it refreshes the badges (kept on the `coverage-badges` branch, since main only takes
-merge-queue changes). `backend/tests/test_critical_path.py` keeps the critical path complete: it fails if
+stops the merge. Successful runs on main also publish percentage badges and a summary to the `coverage-badges` branch.
+`backend/tests/test_critical_path.py` keeps the critical path complete: it fails if
 the API loads a repo module the list leaves out.
 
 Locally, use the app environment above with PostgreSQL running. Install the root pipeline requirements and `python-dotenv` as well to run the infrastructure and offline pipeline suites:
