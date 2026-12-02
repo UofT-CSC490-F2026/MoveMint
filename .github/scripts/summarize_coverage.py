@@ -24,8 +24,10 @@ BUILD = ROOT / "build/coverage"
 # runtime (the modules in sys.modules after importing backend.app.main and the lazily imported
 # form_analysis.session_analysis, .references and .session_data, plus what SessionAnalysis and
 # FeedbackRuntime import lazily: .exercise_model, .exercise_registry and .llm_feedback with its imports).
+# backend/tests/test_critical_path.py fails if the API loads a repo module that is not listed here.
 CRITICAL_PATH = (
-    "frontend/src/", "backend/app/", "backend/migrations/", "form-analysis-heuristic/form_heuristics/",
+    "frontend/src/", "backend/__init__.py", "backend/app/", "backend/migrations/",
+    "form-analysis-heuristic/form_heuristics/",
     *(f"data_pipeline/{name}.py" for name in (
         "adapters/__init__", "adapters/frontend", "frontend", "gold", "session_cache", "session_summary",
         "shared/__init__", "shared/abduction_live", "shared/arm_features", "shared/arm_position",
@@ -166,7 +168,8 @@ def main():
 
     badges = args.output / "badges"
     badges.mkdir(exist_ok=True)
-    for name, label in (("critical", "critical path"), ("python", "python lines"), ("frontend", "frontend lines")):
+    for name, label in (("critical", "critical path"), ("python", "critical-path python"),
+                        ("frontend", "frontend src")):
         (badges / f"{name}.svg").write_text(badge(label, totals[name]["line_percent"]), encoding="utf-8")
 
     failed = bool(py_tests["failures"] or py_tests["errors"] or fe_tests["failed"])
