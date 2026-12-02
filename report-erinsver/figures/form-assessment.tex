@@ -1,0 +1,27 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=movemint,fill=movemint!5,rounded corners=2pt,
+    text width=2.6cm,minimum height=1.15cm,align=center,font=\footnotesize,inner sep=4pt},
+  decision/.style={box,draw=movemint,thick,fill=movemint!10},
+  flow/.style={-{Latex[length=2mm]},semithick,draw=movemint},
+  label/.style={font=\scriptsize,fill=white,inner sep=2pt}
+]
+\node[box] (rep) at (0,0) {\textbf{Rep features}\\Joint measurements\\and calibration};
+\node[decision] (quality) at (3.65,0) {\textbf{Quality check}\\Enough valid\\movement data?};
+\node[decision] (baseline) at (7.3,0) {\textbf{Reference check}\\Usable personal\\baseline available?};
+\node[box,text width=3.7cm] (personal) at (11.65,0) {\textbf{Personalized assessment}\\Baseline-relative classifier\\and reference-based rules};
+\node[box] (wait) at (3.65,-2) {\textbf{Insufficient data}\\Ask user to adjust\\position or tracking};
+\node[box] (general) at (7.3,-2) {\textbf{General checks}\\Absolute joint angles;\\skip relative classifier};
+\node[box,text width=3.7cm] (output) at (11.65,-2) {\textbf{Feedback and count}\\Prioritize one supported cue;\\count accepted repetitions};
+\draw[flow] (rep) -- (quality);
+\draw[flow] (quality) -- node[label,above]{Yes} (baseline);
+\draw[flow] (quality) -- node[label,right]{No} (wait);
+\draw[flow] (baseline) -- node[label,above]{Yes} (personal);
+\draw[flow] (baseline) -- node[label,right]{No} (general);
+\draw[flow] (personal) -- (output);
+\draw[flow] (general) -- (output);
+\end{tikzpicture}
+\caption{Form-assessment decision flow. Both routes require sufficient tracking quality. Personal references support individualized assessment; without them, geometric checks provide feedback without the relative classifier. Heuristic-only configuration can also bypass the classifier when references exist. Safety prompts take priority over form cues. Implemented in \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/form-analysis-model/form_analysis/session_analysis.py}{session analysis} and checked by \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/form-analysis-heuristic/tests/test_live_inference.py}{baseline and tracking tests}.}
+\label{fig:form-assessment}
+\end{figure}

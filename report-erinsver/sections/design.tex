@@ -1,0 +1,16 @@
+\subsection{Interface Design and Justification}
+\label{sec:interface-design}
+
+We designed for an older adult with limited digital confidence exercising 2--3\,m from a laptop, while giving clinicians a concise view of patient activity. We translated these contexts into shared design rules and reusable colour, typography, and component tokens. WCAG 2.2 supplied measurable accessibility criteria~\cite{wcag22}; Nielsen's usability heuristics supplied practitioner guidance on consistency, visible status, and recognition rather than recall~\cite{nielsen-heuristics}.
+
+\paragraph{Readable, predictable patient screens.}
+The patient interface uses Atkinson Hyperlegible Next, body text of at least 20\,px, and large primary controls. Our text/background palette targets 7:1 contrast, the WCAG enhanced text-contrast threshold, while primary buttons exceed its 44\,px enhanced target-size requirement~\cite{wcag22}. Icons and words accompany colour, and text size and contrast are adjustable. Plain language, one primary action per screen, and consistent navigation reduce the choices and instructions users must remember. The ``Daily Route'' shows completed, next, and later exercises as labelled stops, making progress visible without relying on recall~\cite{nielsen-heuristics}.
+
+\paragraph{Guidance during exercise.}
+Sessions follow a predictable sequence: safety check, demonstration, positioning and calibration, exercise, rest, and summary. A full-screen camera view places the repetition count, one coaching message, and safety controls around the edges, keeping the body visible. Instructions are shown and spoken, with setup speech completed before countdowns begin. Cues state what to do, such as ``Stand tall'', and prioritize safety over form correction and encouragement. Repeated corrections are limited to avoid overwhelming the user. Raising both hands stops a set without reaching the screen; rest ends only when the user is ready. Summaries allow repetition-count corrections, supporting recovery from tracking errors.
+
+\paragraph{Clinician visibility, privacy, and safety.}
+The clinician dashboard sorts patients by need for attention, pairs flags with explanatory text, and offers tables alongside charts. It exposes data freshness and gaps, while safety reports require acknowledgement. Camera images stay in the browser; only landmarks are transmitted, with care-team access controls protecting session records. A safety check precedes exercise, ``I feel unwell'' remains accessible, and the prototype fall check-in asks ``Are you OK?'' before escalating to an opted-in emergency contact.
+
+\paragraph{Evaluation and iteration.}
+Automated axe-core checks and palette-contrast tests support accessibility review. Iterations replaced three camera layouts with one full-screen view and darkened colours to meet contrast targets. User testing also prompted clearer positioning instructions and changes preventing countdowns from interrupting speech. These checks informed revisions; broader testing with older adults remains necessary to assess usability in the intended setting.

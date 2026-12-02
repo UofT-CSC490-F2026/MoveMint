@@ -1,0 +1,29 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=movemint,fill=movemint!5,rounded corners=2pt,
+    text width=2.65cm,minimum height=1.35cm,align=center,font=\footnotesize,inner sep=4pt},
+  flow/.style={-{Latex[length=2mm]},semithick,draw=movemint}
+]
+\node[box] (raw) at (0,0) {\textbf{Raw sources}\\Clinical skeletons\\and videos};
+\node[box] (silver) at (3.35,0) {\textbf{Shared silver}\\Recordings, pose frames,\\rep annotations};
+\node[box] (gold) at (6.7,0) {\textbf{Training gold}\\Rep features\\References\\Person splits};
+\node[box] (train) at (10.05,0) {\textbf{Train / evaluate}\\Held-out people\\Promotion gate};
+\node[box] (model) at (13.4,0) {\textbf{Model artifacts}\\Versioned models\\Exercise registry};
+\node[box] (webcam) at (0,-1.8) {\textbf{Browser webcam}\\Pose landmarks\\Video stays local};
+\node[box] (session) at (3.35,-1.8) {\textbf{Session pipeline}\\Silver and setup\\Rep segmentation\\Features};
+\node[box] (assess) at (6.7,-1.8) {\textbf{Assessment}\\Model / rules\\By user route};
+\node[box] (cue) at (10.05,-1.8) {\textbf{Coaching}\\Visual / spoken\\Session summary};
+\draw[flow] (raw) -- (silver);
+\draw[flow] (silver) -- (gold);
+\draw[flow] (gold) -- (train);
+\draw[flow] (train) -- (model);
+\draw[flow] (webcam) -- (session);
+\draw[flow] (session) -- (assess);
+\draw[flow] (assess) -- (cue);
+\draw[flow,dashed] (model.south) -- (13.4,-2.95) --
+  node[below,font=\scriptsize,text=black]{Release selected artifacts with the API} (6.7,-2.95) -- (assess.south);
+\end{tikzpicture}
+\caption{Updated, condensed version of A2's data-flow diagram. The shared silver/gold structure remains; application assessment is now implemented. Source adapters perform joint mapping and normalization before silver. Cross-checked against \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/data_pipeline/shared/schema.py}{the silver schema}, \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/data_pipeline/gold.py}{training gold}, \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/data_pipeline/frontend.py}{session processing}, and \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/backend/app/coaching.py}{backend assessment integration}.}
+\label{fig:data-flow}
+\end{figure}
