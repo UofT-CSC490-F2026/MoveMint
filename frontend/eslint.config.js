@@ -29,7 +29,9 @@ export default defineConfig([
     },
   },
   {
-    files: ["test/**", "scripts/**", "*.config.js"],
+    files: ["test/**", "e2e/**", "scripts/**", "*.config.js"],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
+  // Playwright fixtures pass their value to a callback named `use`, which isn't React's use().
+  { files: ["e2e/**"], rules: { "react-hooks/rules-of-hooks": "off" } },
 ]);

@@ -5,3 +5,9 @@ dist
 coverage
 # MediaPipe's WebAssembly and model, copied in by scripts/mediapipe-assets.mjs
 public/mediapipe
+
+# Playwright e2e: keys, recordings and reports
+e2e/.keys/
+e2e/.data/
+test-results/
+playwright-report/

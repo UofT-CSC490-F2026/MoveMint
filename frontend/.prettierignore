@@ -5,3 +5,5 @@ src/assets/
 public/
 test/__contract__/
 public/mediapipe/
+test-results/
+playwright-report/
