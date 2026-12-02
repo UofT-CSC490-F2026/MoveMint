@@ -16,7 +16,7 @@ We evaluate the question a user would ask of MoveMint: when it corrects me, is i
 
 \paragraph{Data and splits.} Table~\ref{tab:eval-data} lists the evaluation data for sit-to-stand. Splits are by person and frozen, so no participant appears in both training and test. Within the training pool we use leave-one-person-out cross-validation (CV). Each person's first three correct repetitions serve as their references and are never scored, which mirrors the clinician-approved baseline in the application.
 
-\begin{table}[tbp]
+\begin{table}[H]
 \centering
 \small
 \begin{tabular}{@{}llrrl@{}}
@@ -111,23 +111,21 @@ The same recipe transferred to shoulder abduction with one lesson. Adding REHAB2
 
 \subsection{Platform and System Results}
 
-\paragraph{Reproducibility.} Re-running training from the repository reproduced the committed five-input models to the last digit. In the cloud, four successive sit-to-stand chains, run as the pipeline moved from laptop orchestration to Step Functions and from git inputs to S3, produced byte-identical models.
+\paragraph{Reproducibility.} Re-running training from the repository reproduced the committed five-input models to the last digit. In the cloud, four successive sit-to-stand chains, run as the pipeline moved from laptop orchestration to Step Functions and from git inputs to S3, produced byte-identical models. The promotion gate, which compares each candidate with the previous model on the same test people, passed these unchanged models and rejected the boosted-trees candidate, whose YouTube false-alarm rate rose from 0 to 1.0 against a tolerance of 0.05.
 % The four-chain result is from docs/cloud-training-results.md (run records in the dev bucket), not re-checked on 2 Dec.
 
-\paragraph{The promotion gate works.} The gate compares each candidate with the previous model on the same test people. It passed the unchanged models above and rejected the boosted-trees candidate, because its YouTube false-alarm rate rose from 0 to 1.0 against a tolerance of 0.05. Our local re-run of that candidate matches the cloud figures.
-
-\paragraph{Latency.} Scoring one repetition with the deployed model takes 4.7\,ms at the median and 6.6\,ms at the 95th percentile (500 calls, one CPU core). The classifier is therefore never the bottleneck; cue wording is, as Section~\ref{sec:explanation-investigation} describes.
-% Measured 2 Dec in a cloud container with artifacts/kinecal-v4 and its example input.
-% TODO: end-to-end latency in the deployed app (rep end to cue shown, p50/p95).
+\paragraph{Latency.} In the deployed application, the round trip for one repetition, from the browser sending it to the assessment and cue arriving back, took 215\,ms at the median and at most 308\,ms over 16 repetitions in a sit-to-stand session with heuristic cues. Scoring with the classifier accounts for only 4.7\,ms of that (median over 500 calls; 6.6\,ms at the 95th percentile), so the time is spent on the network, measurement, and reference comparison. Both figures are well inside the one-second budget for a cue to arrive while the person is still on the same repetition; an LLM-worded cue was not, as Section~\ref{sec:explanation-investigation} describes.
+% End-to-end: dan, 2 Dec, deployed prod app in Chrome, PerformanceResourceTiming duration of each POST /api/coaching
+%   (request start to end of the NDJSON stream): 308, 257, 211, 198, 236, 242, 223, 218, 308, 231, 168, 174, 105, 84, 96, 182 ms.
+%   Excludes speech synthesis and on-screen rendering. Classifier: cloud container, artifacts/kinecal-v4, example input.
 
 \paragraph{Pipeline cost.} One sit-to-stand gold and training chain took 14 minutes end to end (gold 8, training 4) and about \$0.01 of Fargate compute across its six tasks. Verification repeats the work, so it accounts for 44\% of that compute; at this scale, reproducibility costs well under a cent per run.
 % chain-sts-009 (dev, 29 Nov): 641 billed task-seconds at us-east-2 Fargate rates (1 vCPU, 4 GiB, x86: $0.0583/h). Excludes S3 and logs.
 
 \subsection{User Testing}
 
-We ran a formative usability study on 1--2 December with eight adults from our target age range: five aged 65--74 and three aged 45--64. Their self-rated comfort with computers ranged from 2 to 5 on a five-point scale (median 3.5). Each tester completed an exercise session in the application and then answered a questionnaire.
-% TODO: describe the procedure in one or two sentences: how testers were recruited, where sessions ran, which exercise(s),
-% which route (clinician-supported or self-directed), and whether a team member helped during the session.
+We ran a formative usability study on 1--2 December with eight adults from our target age range: five aged 65--74 and three aged 45--64. Their self-rated comfort with computers ranged from 2 to 5 on a five-point scale (median 3.5). We recruited testers through friends and family and ran each session in the tester's own home. Every tester used the clinician-supported route and completed all three exercises (sit-to-stand, shoulder abduction, and side leg raise), then answered a questionnaire.
+% TODO (optional): say who set up the clinician side and whether a team member stayed in the room during the session.
 
 
 \begin{figure}[H]
