@@ -205,6 +205,7 @@ including failed attempts' outputs, are never deleted automatically.
 Neither needs AWS credentials:
 
 ```sh
+python -m data_pipeline.youtube_pose --download-model   # once: two workflow tests run the real pose model
 python -m pytest infra/tests -q      # scripts, workers and Lambdas
 
 # Terraform modules, against a mocked AWS provider (creates nothing)

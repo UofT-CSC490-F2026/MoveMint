@@ -34,7 +34,7 @@ Newest first within each phase. Results of the first cloud runs:
 | Parent state machine, not EventBridge rules on `SUCCESS.json` | Choosing the next run's inputs needs state and compute that EventBridge lacks; one execution per chain with built-in retries and history |
 | Keep the workflow guarantees | Version-pinned requests, a separate verify, write-once `SUCCESS.json`, one IAM role per stage |
 | YouTube downloaded on a laptop, then seeded to S3 | YouTube blocks AWS IPs; cookies or proxies would break its terms. Every later run pins the S3 copy |
-| Raw data in S3 only | Remove the 702 MB UI-PRMD git copy once seeded; YouTube can't be re-downloaded, so its S3 copy is the one to protect |
+| Raw data in S3 only | Remove the 702 MB UI-PRMD git copy once seeded (done: `data/` is no longer in git); YouTube can't be re-downloaded, so its S3 copy is the one to protect |
 | S3 by exercise only for `models/<exercise>/` | `runs/<run_id>/` is the immutable record and carries `exercise_id`; moving silver and gold would churn every IAM path |
 | Promote copies into git; the app loads models from git | No serving infrastructure needed yet; the same command can later write `models/<exercise>/current.json` |
 | `clinical_compute` retired; its cluster `moved` into `modules/network` | The silver workflow replaced it; `moved` blocks avoid a recreate |

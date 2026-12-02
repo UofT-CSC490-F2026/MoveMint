@@ -7,7 +7,7 @@ worker image:
 
 | State machine | Request `dataset` | Run IDs | Inputs | Pipeline |
 |---|---|---|---|---|
-| `movemint-<env>-pipeline` | `clinical`, `youtube`, `kinecal`, `kinecal_fallers` | any other | Uploaded raw sources | bronze → silver |
+| `movemint-<env>-pipeline` | `clinical`, `youtube`, `kinecal`, `kinecal_fallers`, `rehab24`, and the new-exercise sources (`shoulder_abduction`, `standing_straight_leg_raise`, `single_leg_balance`, `tandem_stance`, `semi_tandem_stance`; [below](#new-exercise-ingestion-status)) | any other | Uploaded raw sources | bronze → silver |
 | `movemint-<env>-gold` | `gold` | `gold-*` | Accepted silver runs | silver → gold ([below](#silver-to-gold)) |
 | `movemint-<env>-frontend` | `frontend` | `frontend-*` | Uploaded webcam session JSON | sessions → silver → session gold ([below](#frontend-sessions)) |
 | `movemint-<env>-training` | `training` | `train-*` | An accepted gold or exercise gold run + uploaded config and baseline | train → evaluate → gate ([below](#model-training)) |
@@ -22,7 +22,7 @@ no schedule or upload trigger.
 
 ```text
 Complete version-pinned input manifest + run ID
-  → Process (clinical, YouTube, gold, frontend or training)
+  → Process (silver, gold, exercise gold, frontend or training)
   → Verify the persisted outputs in a separate task
   → Conditionally create runs/<run_id>/SUCCESS.json
 ```
@@ -149,8 +149,8 @@ and publication role design as the silver workflow, so nothing is uploaded from
 your machine except a small request manifest.
 
 ```text
-Accepted silver SUCCESS.json versions (one clinical + one YouTube run) [+ previous accepted gold run]
-  → Stage pinned silver tables, run data_pipeline.gold, upload the three tables
+Accepted silver SUCCESS.json versions (one run per dataset: UI-PRMD, YouTube, KINECAL) [+ previous accepted gold run]
+  → Stage pinned silver tables, run data_pipeline.gold, upload the gold tables
   → Verify: recompute gold from the same pinned inputs and timestamp; tables must match exactly
   → Conditionally create runs/<gold-run_id>/SUCCESS.json
 ```
@@ -177,7 +177,7 @@ omitted flag cannot silently redraw the test set. `--seed` and `--n-test` defaul
 from AI-generated videos are never perturbed. `workflow run` adds it when the recipe fits
 synthetic faults.
 
-At most one accepted run per silver dataset (`ui_prmd`, `youtube`) is allowed per
+At most one accepted run per silver dataset (`ui_prmd`, `youtube`, `kinecal`, …) is allowed per
 gold run. The worker checks that every input record is still the pinned version and
 names its own accepted attempt, then downloads and hash-checks every table. Gold runs
 on a local copy; paths are relative so `gold_run_id` is reproducible. The three tables
@@ -308,7 +308,7 @@ remain separate.
 ```powershell
 # Persist actual selected skeleton bytes in the dev raw bucket, once per batch.
 python -m infra.scripts.exercise_data --batch mobility-20261128-v1
-# Run four silver workflows in AWS, then measurement gold; no training is started.
+# Run one silver workflow per exercise in AWS, then measurement gold; no training is started.
 python -m infra.scripts.exercise_run --batch mobility-20261128-v1
 # Only some exercises (here a new one): gold covers just those, under its own run ID
 # (exercise-gold-<batch>-<exercises>), so an accepted all-exercise gold is never reused.
@@ -362,8 +362,8 @@ timestamps; only new participants are assigned. `exercise_seeded_split_v2` requi
 an explicit `--fresh-split` when migrating from old hash splits; old artifacts and
 their metrics are not rewritten. The trainer uses only train-pool people in CV.
 Gold verification recomputes tables and checks complete source
-window coverage before publishing `SUCCESS.json`. The gold receipt pins all four
-accepted silver records. Local request/execution reports are under `infra/.requests/`.
+window coverage before publishing `SUCCESS.json`. The gold receipt pins every
+accepted silver record it read. Local request/execution reports are under `infra/.requests/`.
 
 The existing cloud route is implemented in these files:
 
@@ -390,6 +390,12 @@ detection rates with `--baseline-run` (same exercise). Publish the workflow imag
 dev from `main` (an image published from a branch is replaced by the next apply from `main`),
 and commit the pinned digest in `infra/envs/dev/workflow.auto.tfvars`. Check no one is mid-run on
 dev; the plan should change only the image digest.
+
+The app currently serves `shoulder-abduction-cloud-v3` (run `train-shoulder-abduction-006` on
+`exercise-gold-shoulder-abduction-s3`) and `rehab24-side-leg-abduction-cloud-s2` (run
+`train-rehab24-side-leg-raise-s2-001` on `exercise-gold-rehab24-s2`), listed in
+`form-analysis-model/exercise_models.json`; each artifact's `cloud-run.json` pins its run. The run IDs
+and promoted names in the commands below show the steps; they are not those exact runs.
 
 ```powershell
 python -m infra.scripts.publish_image --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines
@@ -461,7 +467,7 @@ Before every attempt, Step Functions creates a fresh UUID:
 
 ```text
 cleaned/runs/<run_id>/attempts/<uuid>/
-  ui_prmd/ or youtube/       # three canonical Parquet tables
+  <dataset>/                 # three canonical Parquet tables (ui_prmd, youtube, kinecal, rehab24, …)
   inference_pose_frames.parquet   # YouTube inference reference only
   processed.json            # output versions/hashes and request identity
   verified.json             # verification result, versions/hashes, summary
@@ -512,9 +518,11 @@ version, the request-manifest version/hash, and the container image digest.
 
 Workflow history is in Step Functions. The silver workflow's worker logs are in
 `/movemint/<env>/workflow-worker` and its state machine logs in `/movemint/<env>/workflow`.
-The others use `/movemint/<env>/<gold|frontend|training>-worker` and
-`/movemint/<env>/<gold|frontend|training>`. Execution payload logging is disabled. Failed,
-timed-out, and aborted executions email the environment's `alert_emails`. Inspect task
+The others use `/movemint/<env>/<gold|frontend|training|exercise_gold>-worker` and
+`/movemint/<env>/<gold|frontend|training|exercise_gold>`; the chain uses
+`/movemint/<env>/chain-worker` and `/movemint/<env>/chain`. Execution payload logging is disabled. Failed,
+timed-out, and aborted executions email the environment's `alert_emails`, except exercise gold,
+which has no subscribers (`alert_emails = []` in each root's `main.tf`). Inspect task
 failures and the preserved attempt receipts before rerunning. Do not overwrite
 inputs or reuse a logical run ID for another manifest.
 

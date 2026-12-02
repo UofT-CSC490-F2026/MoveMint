@@ -8,6 +8,21 @@ Machine-readable details (task ARNs, image digests, S3 locations, hashes) are in
 Account region for all records: `us-east-2`. Web app releases are also recorded in git:
 `infra/envs/prod/api.auto.tfvars` names the live API image digest and its release note.
 
+## December 1, 2026: current prod API release (pointer, no separate record)
+
+`infra/envs/prod/api.auto.tfvars` pins release `api-20261201T232049Z-c9abec6f`
+(`sha256:b19291ca…bab8a4`), serving `kinecal-v4` (sit-to-stand), `shoulder-abduction-cloud-v3` and
+`rehab24-side-leg-abduction-cloud-s2`. No evidence file was written for this release. Where each model
+came from:
+
+- `shoulder-abduction-cloud-v3`: dev run `train-shoulder-abduction-006` on
+  `exercise-gold-shoulder-abduction-s3`, pinned in the artifact's `cloud-run.json`.
+- `rehab24-side-leg-abduction-cloud-s2`: dev run `train-rehab24-side-leg-raise-s2-001` on
+  `exercise-gold-rehab24-s2`, pinned the same way.
+- `kinecal-v4`: trained with `form-analysis-model/train.py` outside the cloud workflow (its
+  `report.json` names a local gold folder); the cloud sit-to-stand chains that reproduced the earlier
+  recipe are in [docs/cloud-training-results.md](../../docs/cloud-training-results.md).
+
 ## November 30, 2026: three-exercise inference release on the prod API
 
 [inference-release-00bf1d4.json](inference-release-00bf1d4.json) records the prod API release (source
@@ -109,7 +124,7 @@ frontend and training workers. The previous image predated those workers.
   training state machines, the `movemint-dev-data` backup plan, and failure-alert
   topics. A replan afterwards showed no changes.
 - **Alerts:** four team addresses subscribed to each of the four topics (16
-  subscriptions), passed through the git-ignored `envs/dev/alerts.secret.tfvars`.
+  subscriptions), passed through the git-ignored `envs/dev/alerts.secret.tfvars` (now `alerts.local.auto.tfvars`).
   All were pending confirmation at the time of this record.
 - **Test runs**, all `SUCCEEDED` with `SUCCESS.json` naming the release digest above:
 
