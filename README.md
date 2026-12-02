@@ -3,6 +3,9 @@
 [![critical path coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/critical.svg)](#test-coverage)
 [![python coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/python.svg)](#test-coverage)
 [![frontend coverage](https://github.com/UofT-CSC490-F2026/MoveMint/raw/coverage-badges/frontend.svg)](#test-coverage)
+[![tests](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/tests.yml/badge.svg?event=merge_group)](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/tests.yml)
+[![terraform](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/terraform.yml/badge.svg?event=merge_group)](https://github.com/UofT-CSC490-F2026/MoveMint/actions/workflows/terraform.yml)
+[![database](https://img.shields.io/badge/database-PostgreSQL%2017-336791)](backend/README.md)
 
 Train and evaluate sit-to-stand correctness classifiers with
 [form-analysis-model](form-analysis-model/README.md). The guide also explains the
