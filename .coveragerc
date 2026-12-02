@@ -1,0 +1,26 @@
+[run]
+branch = True
+source =
+    backend
+    data_pipeline
+    infra
+    form-analysis-model
+    form-analysis-heuristic
+omit =
+    */tests/*
+    */.venv/*
+    */artifacts/*
+
+[report]
+precision = 2
+show_missing = True
+include_namespace_packages = True
+
+[html]
+directory = build/coverage/python-html
+
+[xml]
+output = build/coverage/python-coverage.xml
+
+[json]
+output = build/coverage/python-coverage.json
