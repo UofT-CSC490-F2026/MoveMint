@@ -18,4 +18,12 @@
 % TODO: promotion gate example, reproducibility, data volumes, tests, latency, cost.
 
 \subsection{What Did Not Work}
+\paragraph{From classification to corrective explanations.}
+\label{sec:explanation-investigation}
+We tested logistic regression and boosted trees, with boosted trees selected by participant-level cross-validation for the expanded 33-feature experiment. To generate coaching, we passed feature contributions from logistic regression or feature-replacement sensitivity from boosted trees to an LLM. Neither explanation directly supplied the error-and-correction labels missing from our data, limiting the reliability of corrective advice.
+
+Latency was a major practical limitation: during development, LLM-generated feedback took up to 10\,s, compared with under 1\,s for the model combined with heuristic feedback. This delay made corrections poorly timed for ongoing exercise. We therefore favoured model assessment with direct, measurement-based heuristic cues. Further research on reliable explanations and faster language generation is proposed in Section~\ref{sec:explanation-research}.
+% Latency figures are team-reported development observations, not p50/p95 benchmarks.
+% Boosted-tree experiment: commit 5e83229; heuristic latency change: 7ae22d8.
+
 % TODO: one table: idea, evidence, what we did instead.

@@ -1,6 +1,13 @@
 \section{Future Work and Next Steps}
 \label{sec:future-work}
 
+\paragraph{Collecting specialist-labelled data.}
+Suitable labelled recordings of older adults performing these exercises are sparse in the datasets available to our project. A next step is to partner with physiotherapists and rehabilitation specialists to collect recordings across different mobility levels, exercise adaptations, and home environments. Beyond correct/incorrect labels, we need annotations identifying specific form errors, when they occur, and the appropriate corrective instructions. Specialist review would help distinguish acceptable adaptations from errors and provide a basis for training and evaluating actionable feedback.
+
+\paragraph{Grounding natural-language feedback in model evidence.}
+\label{sec:explanation-research}
+If specialist partnerships are infeasible, we would investigate whether classifier explanations combined with movement measurements can support reliable LLM-generated corrections using existing data. Building on Section~\ref{sec:explanation-investigation}, research should address both correction quality and latency, comparing faster language generation with fixed heuristic cues. Controlled synthetic faults and held-out real recordings could test whether explanations identify the actual movement issue, rather than merely justify a classification.
+
 \paragraph{Expanding exercise coverage.}
 Supporting more strength, balance, and mobility exercises is a priority, but obtaining suitable clinical datasets has proved difficult. Each new dataset requires mapping its joint definitions and normalizing its coordinates to our shared pose standard, as well as building or adapting ingestion and processing pipelines. New exercises also require appropriate movement measurements, form criteria, and evaluation data. We therefore plan to expand incrementally, prioritizing exercises for which we can obtain suitable data and validate the resulting feedback.
 

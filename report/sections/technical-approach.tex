@@ -20,32 +20,7 @@ Sit-to-stand is supported end to end; shoulder abduction and side leg raise use 
 
 % TODO: Figure: path of one rep (browser pose + counter -> landmark payload -> calibration, segmentation, features -> classifier or general checks + rules -> cue), showing both assessment paths.
 
-\subsection{Designing for Older Adults}
-
-The first two priorities shape the interface: each decision in Table~\ref{tab:design} follows from a constraint of the intended users.
-% TODO: after the 2 Dec user tests, add one clause per row on whether testers found it worked; method and results go in Section~\ref{sec:experiments}.
-
-\begin{table}[h]
-\centering
-\small
-\begin{tabular}{p{0.38\linewidth}p{0.55\linewidth}}
-\hline
-\textbf{User constraint} & \textbf{Design decision} \\
-\hline
-Exercises 2--3\,m from the screen, often holding a chair & Spoken cues, one large status panel, raised hand or ``I'm ready'' ends rest \\
-Reduced vision, hearing, memory; low technology confidence & Plain grade-6 wording, one cue at a time phrased as an action (``Stand tall''), adjustable text size and colours \\
-Wide variation in bodies and ability & Comparison with the person's own approved baseline where one exists \\
-Health data and camera privacy & Pose estimated in the browser; only landmarks are sent, never video; role-based access \\
-Exercising alone & Safety check before each session, ``I feel unwell'' alert, prototype fall check-in with voice answer \\
-Clinicians must trust data and triage quickly & Exercises locked until introduced in clinic, patients sorted by need for attention, miscount correction in the summary \\
-\hline
-\end{tabular}
-\caption{User constraints and the design decisions they motivated.}
-\label{tab:design}
-\end{table}
-
-A session runs: safety check, positioning guide, 5\,s count-in, 3\,s standing calibration, exercise with live coaching, and summary; rest between sets returns to the positioning guide.
-% TODO: add one app screenshot (live session showing a cue).
+\input{sections/design}
 
 \subsection{One Data Contract for Many Sources}
 

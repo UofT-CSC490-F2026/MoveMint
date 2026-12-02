@@ -25,6 +25,10 @@ Copy-Item build/main.pdf main.pdf
 
 `main.pdf` is the reading copy. Auxiliary files stay in the ignored `build/` folder.
 
+The title uses `assets/movemint-logo.pdf`, a vector export of the frontend's mint
+SVG. To refresh it after a logo change, run `node report/scripts/export-logo.cjs`
+from the repository root before compiling.
+
 The draft adapts the motivation and landscape analysis from `../a1/a1.pdf`
 (source: `../a1/a1.tex`) and the scope, dataset assessment, shared pipeline,
 person-relative features, and reproducibility work from `../a2/a2.pdf`. Current

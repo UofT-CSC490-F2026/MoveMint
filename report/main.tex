@@ -7,12 +7,26 @@
 \setlength{\droptitle}{-0.75in}
 \usepackage{charter}
 \usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\definecolor{movemint}{HTML}{065C4A}
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\Large\bfseries\color{movemint}}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection}{1em}{}
+\setlength{\parskip}{0pt}
+\titlespacing*{\paragraph}{0pt}{5pt plus 1pt minus 1pt}{1em}
 \usepackage{array,booktabs,xltabular}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{xurl}
 \usepackage[hidelinks]{hyperref}
 
-\title{\textbf{MoveMint: Camera-Based Exercise Coaching\\for Older Adults at Home}}
+\title{\color{movemint}\begin{tabular}{@{}c@{\hspace{0.7em}}c@{}}
+  \raisebox{-0.12in}{\includegraphics[height=0.52in]{assets/movemint-logo.pdf}} &
+  \begin{tabular}{@{}c@{}}
+    \textbf{MoveMint: Camera-Based Exercise Coaching}\\
+    \textbf{for Older Adults at Home}
+  \end{tabular}
+\end{tabular}}
 \author{Alessia Ruberto \and Emily Shen \and Erin Kim \and Karyna Lim}
 \date{CSC490 Final Project Report \enspace\textbar\enspace University of Toronto \enspace\textbar\enspace December 2026}
 
