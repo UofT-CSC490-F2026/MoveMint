@@ -42,9 +42,13 @@ for example, 6000–8000 ms if corrections usually arrive about five seconds aft
 A build for the deployed demo needs the real settings, or it silently falls back to mocks: put
 `VITE_USE_MOCKS=false`, `VITE_COGNITO_REGION` and `VITE_COGNITO_CLIENT_ID` in git-ignored
 `.env.production.local`, then `npm run build` with Node 22 (upload steps in `infra/DEPLOYMENT.md`).
+`VITE_OFFER_FREE_ACCOUNTS=true` shows "Create a free account" on a Cognito build (off by default; mock mode
+always shows it). It doesn't open sign-up: the user pool decides who gets a login.
 
 Try other Today screen states by adding `?state=` to the address:
-`notStarted`, `inProgress` (default), `allDone`, `restDay`, `error`.
+`notStarted`, `inProgress` (default), `allDone`, `restDay`, `error`, and also `someLocked`, `newPatient`,
+`withSets`, `planChanged` and `paused` (described in [docs/frontend/](../docs/frontend/)), and `noBirthYear` (the
+"Add your year of birth" prompt).
 
 ## Run with the backend: clinicians and patients
 

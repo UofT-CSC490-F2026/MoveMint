@@ -18,8 +18,8 @@ the patient page. Every change is audit-logged, so the patient sees who changed 
 `not_registered`) only gets the code, name and year steps. Help is open to everyone; signing out is in
 Settings (and on Help for someone who hasn't entered their code yet).
 
-After 15 minutes without use (`VITE_IDLE_MINUTES`) an "Are you still there?" dialog counts down 2 minutes,
-then signs out. It never runs on `/session/...`, because people exercise away from the keyboard.
+After 15 minutes without use (`VITE_IDLE_MINUTES`) it signs out. For the last 2 minutes an "Are you still
+there?" dialog counts down. It never runs on `/session/...`, because people exercise away from the keyboard.
 
 How sign-in works depends on the mode (`src/auth/providers.js`):
 

@@ -66,7 +66,8 @@ safety check and camera setup, `components/session/LiveSession.jsx`
 runs the exercise; the logic is in `lib/session/liveSession.js` (no React, tested frame by frame).
 
 - **Finding the spot:** a body outline follows the person left and right, dashed until they are in
-  place, then solid. Anywhere across the picture is fine while the whole body is in view. One
+  place, then solid. The whole body must be in view, with the hips near the middle of the picture
+  (35–65% across), so the corner cards never cover the person. One
   instruction at a time (`lib/pose/framing.js`): step back, come closer, step left/right, or change the
   laptop angle (screen forward/back when the body would fit but is cut off, or when the camera looks
   more than 20° up or down; a level table when it leans sideways).
@@ -78,6 +79,8 @@ runs the exercise; the logic is in `lib/session/liveSession.js` (no React, teste
   time with a Good/Adjust word and icon; "Camera on" always shown; Pause, Stop (asks first),
   "I feel unwell", sound on/off and "Turn camera off" (switches to tapping) always there. If no one
   is seen for 1.5 s it stops counting and says so; a camera failure offers tapping instead.
+  Standing outside the middle 25–75% for 2 s while counting gets "Step back to the middle of the screen"
+  (at most every 8 s); counting carries on.
 - **Walking doesn't count:** a stand-up counts when the feet stayed planted (leaning forward or back
   changes how big the torso looks, not where the feet are). When the feet aren't seen, it must end
   where it began, at the same size and place in the picture. Either way, not right up at the laptop;

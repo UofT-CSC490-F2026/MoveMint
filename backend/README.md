@@ -263,7 +263,8 @@ its item when only its prescription changes from today (results keep the prescri
 done against), and keeps its item from a later date when nothing changes. The column for `position`
 is `body_position`, because `plan_items.position` was already the item's place in the plan.
 
-`reasons`, most urgent first: `unwell` (an unwell report nobody has acknowledged yet, however old),
+`reasons`, most urgent first: `possible_fall` (replaces `unwell` when an unacknowledged report is a possible
+fall), `unwell` (an unwell report nobody has acknowledged yet, however old),
 `needs_baseline` (an exercise in today's plan isn't introduced yet, so it's locked at home), then over the last 7 days `no_activity` (has a plan, did nothing), `low_adherence` (done ÷ planned
 under 50%), `no_plan` (nothing planned today), and last `new` (joined under 30 days ago). While a
 patient is `new`, `no_activity` and `low_adherence` aren't given: the adherence rules start after their first month. The list and detail also give `unacknowledgedUnwell`,
@@ -289,8 +290,8 @@ so they never see a locked exercise; the lock is the safety net.
   consider the patient's ideal with `POST /api/patients/{id}/baselines {exerciseId, sessionId, note?}`.
   It needs at least 3 of those reps, so an approved baseline always enables the classifier, or it's refused with `not_enough_reps`; to record again, just
   upload another.
-- **Other exercises**: `POST /api/patients/{id}/baselines {exerciseId, note?}`, meaning "done
-  together in clinic" (`method: "in_person"`). There's no recording until they get a camera counter.
+- **Exercises without a camera counter** (none at the moment: every exercise in `exercises/` has one):
+  `POST /api/patients/{id}/baselines {exerciseId, note?}`, meaning "done together in clinic" (`method: "in_person"`).
 - **Approving again** replaces the current baseline (`replacedAt`). Earlier ones are kept, in
   `GET /api/patients/{id}/baselines/history`.
 - **Patients:** `/api/today` gives the exercise `status: "locked"` (never `next`) unless it's already
@@ -550,8 +551,8 @@ Cognito subs are made up (`demo-...`), so nobody can sign in as them; running it
 | `TEST_DATABASE_URL` | same server, database `movemint_test` | Tests only; created automatically |
 | `AUTH_MODE` | `cognito` | `dev` = local token stand-in |
 | `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID` | — | Which pool and app client to trust |
-| `COGNITO_JWKS_FILE` | fetched from Cognito | Bundled public keys (for Lambda in the VPC) |
-| `ORIGIN_SECRET` | unset (off) | When set, every request needs this value in `X-Origin-Secret` (CloudFront adds it), so a public function URL only answers CloudFront |
+| `COGNITO_JWKS_FILE` | fetched from Cognito | Bundled public keys, so the API needn't fetch them (the e2e tests use their own) |
+| `ORIGIN_SECRET` | unset (off) | When set, every request needs this value in `X-Origin-Secret` (CloudFront adds it), so the API only answers CloudFront (set in prod) |
 | `NOTIFY_MODE` | `off` | Unwell alerts: `off` (recorded only), `log` (written to the log), `aws` (SES + SNS) |
 | `NOTIFY_FROM_EMAIL` | — | The SES-verified sender, for `NOTIFY_MODE=aws` |
 | `NOTIFY_SMS` | `off` | `on` allows texts (SNS) to emergency contacts and for reminders; `off` sends everything by email |
@@ -561,8 +562,11 @@ Cognito subs are made up (`demo-...`), so nobody can sign in as them; running it
 | `SPEECH_ENGINE` | `neural` | `neural`, `generative` or `standard` |
 | `SPEECH_CACHE_URI` | unset (no cache) | Where clips are kept: a folder or `s3://bucket/prefix` |
 | `ALLOW_SEED` | unset | `true` lets the migrate handler's `seed` command run (dev only) |
-| `FRONTEND_CONFIG` | `data_pipeline/envs/.env.configs.local` | `.env` file with the `FRONTEND_*` paths; `none` = environment only (Lambda) |
+| `FRONTEND_CONFIG` | `data_pipeline/envs/.env.configs.local` | `.env` file with the `FRONTEND_*` paths; `none` = environment only (prod) |
 | `FRONTEND_*_URI` | from that file | Override landing / silver / gold locations (local paths or `s3://`) |
+| `EMAIL_STRIP_PLUS` | unset | `true` sends `name+tag@x` mail to `name@x` (demo: test accounts share one verified inbox) |
+| `EXERCISES_DIR` | `exercises/` | Where the exercise registry is read from |
+| `DEV_KEYS_DIR` | `backend/.dev-keys/` | The `AUTH_MODE=dev` signing key |
 
 ## Tables
 
@@ -583,7 +587,7 @@ Cognito subs are made up (`demo-...`), so nobody can sign in as them; running it
 | `alerts` | each email or text about an unwell report: recipient, channel, destination, the exact text, status, attempts, last error |
 | `audit_events` | who viewed or changed whose data, and when (kept after accounts are deleted) |
 | `sessions` | index of camera uploads; `set_index` and `side` when the app says; `summary` is the exact `POST /api/sessions` response; `purpose` home or baseline, `recorded_by` the clinician for baselines |
-| `baselines` | an exercise introduced in clinic: method (camera, in_person, carried_over), the approved session, approver, `replaced_at` |
+| `baselines` | an exercise introduced in clinic: method (camera, in_person, carried_over, or self_guided for a free account's starter plan), the approved session, approver, `replaced_at` |
 
 `exercise_id` is a plain string matching a file in `exercises/` (`exercises/README.md`).
 
@@ -595,6 +599,8 @@ Cognito subs are made up (`demo-...`), so nobody can sign in as them; running it
    (renames, enum or check-constraint changes, data moves); fix those by hand.
 4. `alembic upgrade head`, then `pytest backend`. `test_models_match_migrations` fails if a model
    change has no migration.
+5. `python -m backend.app.schema_dbml --write` to update `data_pipeline/diagrams/app_schema.dbml`
+   (`test_schema_dbml.py` fails until it matches).
 
 ## Tests
 
@@ -657,6 +663,7 @@ app/migrate.py           migrations, scheduled jobs (send-alerts, send-reminders
 app/admin.py             create-clinic, invite-head, list-clinics
 app/seed.py              dev data: the demo clinic (Lee, Sam, Priya; Margaret, Walter, Ruth; code DEMO2026), and seed-demo
 app/dev_auth.py          local Cognito stand-in: python -m backend.app.dev_auth token <sub>
+app/schema_dbml.py       writes the tables as DBML (data_pipeline/diagrams/app_schema.dbml): --write to update it
 migrations/              Alembic migrations
 tests/
 ```
