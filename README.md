@@ -1,3 +1,5 @@
+
+
 <p align="center">
   <img src="docs/assets/readme-banner.svg" alt="MoveMint — Refresh Your Mobility. Strength and mobility for older adults." width="100%">
 </p>
@@ -23,6 +25,8 @@ Built for the University of Toronto's CSC490 course. The prototype supports sit-
 **Live app access:** The deployed app only works with approved email addresses to limit load and infrastructure costs. To explore MoveMint without an approved email, run the [local demo](#try-the-demo).
 
 The deployed demo uses [synthetic app data](docs/synthetic-app-data.md) for people, plans, results, and camera sessions.
+
+https://github.com/user-attachments/assets/29494db4-4c4b-4c66-ac15-ce242532ddf4
 
 <p align="center">
   <strong>For Developers</strong><br>
