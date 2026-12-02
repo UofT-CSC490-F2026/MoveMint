@@ -1,12 +1,12 @@
 # MoveMint final report
 
-`main.tex` is the entry point. The current draft covers the introduction
+`main.tex` is the entry point. The current draft includes an abstract, the introduction
 and problem statement, and related work (academic and industry), as requested in
 Part Two of `final-proj-requirements.pdf`. Edit the files in `sections/`; references
 live in `references.bib`.
 
-The abstract is deferred. Its earlier draft remains in `sections/abstract.tex`,
-but is excluded from the compiled report until the rest of the report is complete.
+The abstract is in `sections/abstract.tex` and summarizes the current report,
+including the team-reported development latency comparison.
 
 The introduction describes two intended routes: general self-directed preventative
 routines without clinician onboarding, and clinician-supported schedules with
@@ -61,7 +61,7 @@ Before completing the report:
 - Reconcile exercise coverage and deployment claims with the final implementation.
   Sit-to-stand is described as the starting scope, rather than an exhaustive claim
   about final exercise coverage.
-- Revise and restore the abstract with final verified results. A2 metrics describe an earlier
+- Update the abstract as final evaluation results are added. A2 metrics describe an earlier
   model and are deliberately not presented as final results.
 - Preserve the distinction between project goals, implemented features, and
   measured outcomes. A1's press-release testimonials and illustrative outcome
