@@ -167,7 +167,10 @@ workflows: none`), and that main's "Release check" passed for what you're releas
 4. `python -m infra.scripts.deploy_api` → `Deployed sha256:…`, then the live checks: health through CloudFront, the
    database revision and every model loading in the running container, and Cognito's signing keys. Migrations run
    here, before the new container starts.
-5. Commit `infra/envs/prod/api.auto.tfvars`, so main says what's live.
+5. Commit `infra/envs/prod/api.auto.tfvars`, so main says what's live. If you passed `--model`, update the
+   sit-to-stand entry of `EXPECTED` in `form-analysis-model/tests/test_released_models.py` (SHA-256 and
+   example-rep score) in the same commit. Other models change in the PR that edits `exercise_models.json`, which
+   updates `EXPECTED` too.
 
 Roll back: the previous digest back in `api.auto.tfvars` (`git log -p infra/envs/prod/api.auto.tfvars`), steps 2–4.
 

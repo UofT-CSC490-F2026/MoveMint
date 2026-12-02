@@ -1,7 +1,7 @@
 name: Terraform checks
 
-# Offline checks only: no AWS credentials, no state, no plan or apply. Like tests.yml: in the merge queue
-# and on "Run workflow"; skipped at once on the PR itself (a skipped required check counts as passed).
+# Offline checks only: no AWS credentials, no state, no plan or apply. Like tests.yml: on every PR, in the
+# merge queue and on "Run workflow".
 on:
   pull_request:
   merge_group:
@@ -16,7 +16,6 @@ concurrency:
 
 jobs:
   terraform:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

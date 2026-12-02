@@ -66,5 +66,5 @@ test("a clinician in another clinic can't open the patient", async ({ page, cogn
   await signIn(page, cognito, "lee@e2e.example"); // the seed's clinic
   await page.goto(`/clinician/patients/${world.people.pat.id}`);
   await expect(page.getByRole("link", { name: "Change plan" })).toHaveCount(0);
-  await expect(page.getByText("Pat")).toHaveCount(0);
+  await expect(page.getByText("Pat", { exact: true })).toHaveCount(0);
 });

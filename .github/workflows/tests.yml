@@ -1,12 +1,11 @@
 name: App tests
 
-# Backend (pytest on Postgres), the pipeline, model and infra unit suites, and frontend (vitest). Never on a
-# push. They run:
-#   - when a PR enters the merge queue ("Merge when ready"): on the PR merged with the latest main, so only a
-#     PR without conflicts gets there, and it merges only if these pass;
-#   - on "Run workflow" (Actions tab, any branch), to check a branch before asking for a merge.
-# On the PR itself the jobs are skipped at once: a skipped job counts as passed for the required checks, so
-# the PR can enter the queue without a run. The exception is e2e, which runs on every PR too.
+# Backend (pytest on Postgres), the pipeline, model and infra unit suites, frontend (vitest) and the
+# browser e2e. Never on a push. They run:
+#   - on every PR, so a failure shows before review;
+#   - again when the PR enters the merge queue ("Merge when ready"): on the PR merged with the latest main,
+#     so it merges only if they still pass;
+#   - on "Run workflow" (Actions tab, any branch).
 on:
   pull_request:
   merge_group:
@@ -21,7 +20,6 @@ concurrency:
 
 jobs:
   backend:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -49,9 +47,10 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r backend/requirements-dev.txt
       - run: pytest backend -q
+      # The served models again, with the API's library versions (the pipelines job uses the root requirements).
+      - run: python -m pytest form-analysis-model/tests/test_released_models.py -q
 
   pipelines:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -77,7 +76,6 @@ jobs:
       - run: python -m pytest form-analysis-model/tests form-analysis-heuristic/tests -q
 
   frontend:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:

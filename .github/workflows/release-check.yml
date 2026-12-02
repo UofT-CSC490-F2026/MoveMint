@@ -3,7 +3,9 @@ name: Release check
 # Every release step except the ones that change AWS (push, apply, deploy, upload), so a PR is known to
 # release cleanly before it merges. Nothing here can overwrite prod: the API image is built and
 # smoke-tested but not pushed, the frontend is built but not uploaded, and the plan is read-only.
-#   - api-image, frontend-build: in the merge queue and on "Run workflow"; skipped at once on the PR itself.
+#   - api-image, frontend-build: on every PR, in the merge queue and on "Run workflow". On a PR, api-image
+#     runs only if the PR touches what the image is built from (the changes job), and whenever that job
+#     doesn't succeed, so an error builds the image rather than skipping a required check.
 #   - plan: only on "Run workflow", in the prod-plan environment (a reviewer approves each run), with the role
 #     from its secret AWS_PLAN_ROLE_ARN (infra/envs/prod/ci.tf, DEPLOYMENT.md), so the account ID is masked.
 #     Its actions are pinned by commit, since they run with AWS credentials.
@@ -22,8 +24,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Whether the PR touches the API image's inputs (infra/containers/api/Dockerfile, publish_api_image.py and
+  # what it imports, .dockerignore).
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      api: ${{ steps.diff.outputs.api }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          pattern='^(backend/|data_pipeline/|exercises/|form-analysis-model/|form-analysis-heuristic/|infra/containers/api/|infra/scripts/(publish_api_image|s3_runtime)\.py$|\.dockerignore$|infra/envs/prod/api\.auto\.tfvars$|\.github/workflows/release-check\.yml$)'
+          if grep -qE "$pattern" <<< "$files"; then echo "api=true" >> "$GITHUB_OUTPUT"; else echo "api=false" >> "$GITHUB_OUTPUT"; fi
+
   api-image:
-    if: github.event_name != 'pull_request'
+    needs: changes
+    # Skipped only when changes succeeded and found nothing. In the merge queue and on "Run workflow" changes is
+    # skipped, so this always runs; if changes fails on a PR, this runs too (fail closed).
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.api == 'true') }}
     runs-on: ubuntu-24.04-arm  # the demo host is arm64 (t4g): build natively
     timeout-minutes: 30
     steps:
@@ -38,7 +64,6 @@ jobs:
         run: python -m infra.scripts.publish_api_image --skip-push
 
   frontend-build:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
