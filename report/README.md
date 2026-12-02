@@ -1,5 +1,8 @@
 # MoveMint final report
 
+`report/` is the report directory linked from the root README. Experiment inputs,
+reproduction limits, and figure-generation commands are in [README-experiments.md](README-experiments.md).
+
 `main.tex` is the entry point. The current draft includes an abstract, the introduction
 and problem statement, and related work (academic and industry), as requested in
 Part Two of `final-proj-requirements.pdf`. Edit the files in `sections/`; references

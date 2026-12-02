@@ -9,6 +9,11 @@ resource "aws_cognito_user_pool" "app" {
   mfa_configuration        = "OFF"
   deletion_protection      = var.teardown ? "INACTIVE" : "ACTIVE"
 
+  # Keep the current sign-in email until the user confirms the code sent to the new one.
+  user_attribute_update_settings {
+    attributes_require_verification_before_update = ["email"]
+  }
+
   sign_in_policy {
     allowed_first_auth_factors = ["PASSWORD", "EMAIL_OTP"] # Cognito requires PASSWORD; users have none, so they get the email code
   }

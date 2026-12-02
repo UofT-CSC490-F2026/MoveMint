@@ -123,7 +123,7 @@ Gold contains `rep_features.parquet`, `rep_baselines.parquet`, and `participant_
 For the project's full experiments and deployed model recipes:
 
 - [Model guide](form-analysis-model/README.md): movement features, synthetic faults, training, evaluation, and inference. Committed artifacts let the app run without retraining.
-- [Report experiment notes](report-erinsver/README-experiments.md): input run IDs, ablation settings, and figure generation. Some report results use committed artifacts because their source tables are not included; rerunning every figure's experiment requires those inputs.
+- [Report experiment notes](report/README-experiments.md): input run IDs, ablation settings, and figure generation. Some report results use committed artifacts because their source tables are not included; rerunning every figure's experiment requires those inputs.
 - [AWS workflow guide](infra/WORKFLOW.md): version-pinned inputs and separate processing, verification, and publication stages. [Deployment instructions](infra/DEPLOYMENT.md) cover provisioning; local reproduction does not require AWS.
 
 ## Codebase map
@@ -156,8 +156,8 @@ API and its migrations, and the session pipeline and form-analysis modules the A
 workers, training and offline data pipelines are measured too and reported as "Tooling". The Python total
 is the Python part of the critical path; the frontend total is all of `frontend/src`.
 [`coverage.yml`](.github/workflows/coverage.yml) runs every suite on each PR and comments the table, then
-again in the merge queue, where a line floor (critical path 92%, python 94%, frontend 89%) or a failed test
-stops the merge. Successful runs on main also publish percentage badges and a summary to the `coverage-badges` branch.
+again in the merge queue. A missed line floor (critical path 92%, Python 94%, frontend 89%) or a failed test
+fails the coverage workflow. Coverage is not currently a required check in the [versioned main-branch ruleset](.github/rulesets/main.json), so a coverage failure alone does not block a merge under that configuration. Successful runs on main also publish percentage badges and a summary to the `coverage-badges` branch.
 `backend/tests/test_critical_path.py` keeps the critical path complete: it fails if
 the API loads a repo module the list leaves out.
 

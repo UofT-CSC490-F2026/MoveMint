@@ -19,9 +19,11 @@ emergency contact, and a "Looking for settings?" link. Signed out, text size and
   `UpdateUserAttributes` sends a 6-digit code to it. Step 2, the code: `VerifyUserAttribute` confirms it.
   Until then the screen says they still sign in with the old email and their codes still go there, and
   Cancel leaves the old email in place; once the code is right, it says to sign in with the new one from
-  now on. That needs the user pool's `attributes_require_verification_before_update = ["email"]`, which
-  `infra/modules/app/auth.tf` doesn't set yet: without it, Cognito switches to the new (unverified) email
-  at step 1. "Send the code again" calls `GetUserAttributeVerificationCode`. A taken email or a wrong code is said
+  now on. The user pool configures `user_attribute_update_settings` with
+  `attributes_require_verification_before_update = ["email"]` in `infra/modules/app/auth.tf` to preserve
+  the old sign-in until verification. Existing deployments need that Terraform change applied before
+  relying on this behaviour. See [Cognito's attribute-update settings](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_UserAttributeUpdateSettingsType.html).
+  "Send the code again" calls `GetUserAttributeVerificationCode`. A taken email or a wrong code is said
   plainly. Not with the dev token. It says sign-in codes go to this email. For clinicians, it says this
   isn't where unwell alerts go. Sign-in design: [accounts-and-clinics.md](../accounts-and-clinics.md).
 - **Unwell alerts** (clinicians): where "I feel unwell" emails go. Typed twice to catch typos. With

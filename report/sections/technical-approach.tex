@@ -49,7 +49,8 @@ Figure~\ref{fig:form-assessment} shows how usable reference data determines the 
 % TODO: state how the self-directed-route thresholds were chosen and tested.
 
 \paragraph{Design choices.} A personal baseline replaces a generic ideal because older adults vary widely and absolute angles flagged most correct repetitions. References come only from approved recordings (CANNOT CLAIN THIS ANYMORE?), never from a patient's own unreviewed repetitions. A small interpretable model was preferred over gradient-boosted trees, 32-feature variants, and sequence models such as EGCN~\cite{yu2022egcn}: only ten people carry labels, and the cause must be explainable as a cue. Synthetic faults replace hand labelling, which the team is not qualified to do. Supporting results are in Section~\ref{sec:experiments}.
-% TODO: confirm the deployed model versions (backend/README.md lists kinecal-v4 and shoulder-abduction-cloud-v2; the shoulder registry moved to cloud-v3 on 30 Nov).
+The deployed models are \texttt{kinecal-v4} for sit-to-stand, \path{shoulder-abduction-cloud-v3} for shoulder abduction, and \path{rehab24-side-leg-abduction-cloud-s2} for side leg raise.
+% Deployment provenance: infra/evidence/inference-release-00bf1d4.json, form-analysis-model/exercise_models.json, and the backend sit-to-stand default.
 
 \subsection{Live Coaching and Feedback}
 
