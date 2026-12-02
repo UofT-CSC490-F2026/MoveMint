@@ -174,3 +174,11 @@ npm --prefix frontend run test:coverage -- --reporter=dot --reporter=json --outp
 ```
 
 The combined report is `build/coverage/summary/coverage-summary.md`. Pipeline tests need the pose model at `data/models/pose_landmarker_full.task`; the [coverage workflow](.github/workflows/coverage.yml) records its download URL and SHA-256 checksum.
+
+## License
+
+The MoveMint code is released under the [MIT License](LICENSE). The license
+covers this repository's code only. Third-party datasets used for training and
+evaluation (KINECAL, UI-PRMD, REHAB24) are not included in this license and
+keep their own terms; download and use them under those terms.
+
