@@ -88,6 +88,15 @@ variables {
   backup_vault_name    = "movemint-backups"
 }
 
+run "email_changes_keep_the_current_sign_in_until_verified" {
+  command = apply
+
+  assert {
+    condition     = toset(aws_cognito_user_pool.app.user_attribute_update_settings[0].attributes_require_verification_before_update) == toset(["email"])
+    error_message = "Email changes must require verification before replacing the current sign-in email."
+  }
+}
+
 run "database_is_private_encrypted_and_protected" {
   command = apply
 

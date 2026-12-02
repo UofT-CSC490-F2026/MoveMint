@@ -1,0 +1,123 @@
+{
+  "source_commit": "00bf1d4",
+  "account_id": "755610386764",
+  "region": "us-east-2",
+  "instance_id": "i-0477d53285220dceb",
+  "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:7f38a8bef796e63246ad76846b100f367b76bc37a82f7d62d5dec7075b2a7caa",
+  "base_image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:3fc8648d1e9f5f90e955e59d55f4ad2ee624c34f2d753cce58bd147ceca6d341",
+  "image_parameter": "/movemint-prod/api/IMAGE",
+  "image_parameter_version": 2,
+  "models": {
+    "shoulder_abduction": {
+      "path": "artifacts/shoulder-abduction-cloud-v3/model.joblib",
+      "sha256": "d2bd411c6981c50bd115588507d3977cd1a0465130fad388ff253c34a3c68cca"
+    },
+    "side_leg_raise": {
+      "path": "artifacts/rehab24-side-leg-abduction-cloud-s2/model.joblib",
+      "sha256": "818190b04da62bae2e9e173abcfbe5a912e77d73920b7cc56f61b125aeba9315"
+    }
+  },
+  "scope": [
+    "Exercise model runtime and weights",
+    "Heuristic package",
+    "Required pose measurement and live exercise routing",
+    "Exercise registry",
+    "Exercise-specific preparation readiness"
+  ],
+  "frontend_deployed": false,
+  "frontend_index_etag_before_and_after": "bbd72ddda4bd3f09b193be272c03b87c",
+  "unrelated_api_code": "Inherited unchanged from base image; no database migrations or account/auth changes",
+  "verification": {
+    "local_model_and_heuristic_tests": {
+      "passed": 148
+    },
+    "native_arm64_exercises": [
+      "sit_to_stand",
+      "arm_abduction",
+      "side_leg_raise"
+    ],
+    "native_arm64_checks": [
+      "Three completed repetitions per exercise",
+      "Reference selection",
+      "Classifier assessments",
+      "Heuristic feedback",
+      "NDJSON events"
+    ],
+    "application_records_written_by_tests": false,
+    "public_api_health": "passed",
+    "public_unauthenticated_coaching": "401 as expected",
+    "verification_command_id": "4250dbac-2a3b-4f22-a694-ddf3c90a7d79",
+    "promotion_command_id": "21debfba-0ad2-4631-b6e9-81f1057884c4"
+  },
+  "rollback": {
+    "stopped_container": "movemint-api-before-00bf1d4",
+    "image": "755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines@sha256:3fc8648d1e9f5f90e955e59d55f4ad2ee624c34f2d753cce58bd147ceca6d341",
+    "note": "Restore the old container on port 8000 and reset image_parameter to base_image; /data is retained"
+  },
+  "files": {
+    "backend/app/exercises.py": "e8519c9bf58e9db15c131dc880ba1efce8fba941de3a72609abf3186fa6f7b28",
+    "backend/app/live_inference.py": "40aba71693d125976d0943e4e216c3b5148df5dc02698d456903194f92893fbe",
+    "data_pipeline/adapters/frontend.py": "340e81585da9865037356998491f2c70d5b3f0ede424b7fa2cd09feaccd2386c",
+    "data_pipeline/frontend.py": "1d320c235a01030a0a2b93e708f17e066d64d3ba7f301c81ae2941f1a49c2551",
+    "data_pipeline/shared/abduction_live.py": "cb266b1dee20ec09ba2d737794ada1581c9ea4b7f84a252ed3c92c87545ffece",
+    "data_pipeline/shared/arm_features.py": "1c0e1797f566e5d48770778cf9c38ff9ad94cb0dbfbb1cd25f623aca1d22a428",
+    "data_pipeline/shared/gold_schema.py": "e42a928f9efca9cd0055ddcdef1b17b5ca45ae3bd0b9874a5b47871fb0208a61",
+    "data_pipeline/shared/gold_validation.py": "cd578a2cdc91ca0e3da999b2414384e280a5ce0264834b4eebaca8662281f218",
+    "data_pipeline/shared/leg_features.py": "469590e4105037039a3a1dde519e0b291e29f40dc87f453a4439c24e6d77b436",
+    "data_pipeline/shared/mirror.py": "188c87f2892c8f3930ca76a6d67f3e136be2b915ed61996ba25cea5830ca1a28",
+    "data_pipeline/shared/schema.py": "27146084b55d6a0f0d28fa59a6737848c5ae243d6ade20a1ef2d573a6a5e56ea",
+    "exercises/arm_abduction.json": "8713fcef07492e186bf15b2dba99574c2a359489eee79fd7ec006648a6dda2b5",
+    "exercises/exercise.schema.json": "66b56ce389247086a7ecc19c8deff3dc534d6ee51d38a5ea0bf8851e251b5a0a",
+    "exercises/shoulder_abduction.json": "416f000ae2141a1ac9d41f5e15c59ea612aa368ef25d4665f98d69dfe9d0350b",
+    "exercises/side_leg_raise.json": "40559e5d089d282719b2980db655dbd4e526fb6918c52b18cf3cdc74b1858985",
+    "form-analysis-heuristic/form_heuristics/__init__.py": "35f79a9baa7659e8c11724f690f0a86228e491a76f3f2078099b9badd85fd325",
+    "form-analysis-heuristic/form_heuristics/engine.py": "f6a79191489cf6b6ef1a9a2e89b6c911203e07f1b2b67b6e234ff7c9b5ea9327",
+    "form-analysis-heuristic/form_heuristics/shoulder_abduction.py": "ef167e46bc2ccb0efaa9906e309ee49d11c98281fc515919d8eb6905752a3e3c",
+    "form-analysis-heuristic/form_heuristics/side_leg_raise.py": "8d022da714090b1cff78a2cd916b36761d6eaf03537431853b21361785b71681",
+    "form-analysis-heuristic/form_heuristics/sit_to_stand.py": "cb32ad91964c33f496955005fe564841f05fc7653fc30f42f47f29d04ce4eb2e",
+    "form-analysis-model/artifacts/rehab24-side-leg-abduction-cloud-s2/model.joblib": "818190b04da62bae2e9e173abcfbe5a912e77d73920b7cc56f61b125aeba9315",
+    "form-analysis-model/artifacts/shoulder-abduction-cloud-v3/model.joblib": "d2bd411c6981c50bd115588507d3977cd1a0465130fad388ff253c34a3c68cca",
+    "form-analysis-model/exercise_models.json": "addb15b5a865b107c5c0ea3338343fb5de2f05d1ddce13bcb2aa2e0b0505e9d9",
+    "form-analysis-model/form_analysis/__init__.py": "65cb18d921ee7c93d747756a56c917200078b5de693ca2b46d37c0d7f8603774",
+    "form-analysis-model/form_analysis/acceptance_gate.py": "9d8649ac5f218847b211cdb6bc39ce2d8aa443d5a22ca1cd5bd8faea0317d3b2",
+    "form-analysis-model/form_analysis/arm_checks.py": "05b665488f80e2a8cdf10ab6ab1b37b7dc947bd824039c6e86a91b50daac16a1",
+    "form-analysis-model/form_analysis/artifacts.py": "d714d7c6787e00b473b52d4c6fedf777e9e51ae2cad3fbeba12d16666e359b2e",
+    "form-analysis-model/form_analysis/attribution.py": "6437397122a49f76c31e633bc27d7876ca3a2ea4671ce62de2885b51006192d3",
+    "form-analysis-model/form_analysis/cohort_checks.py": "141f72316462e9ad873211d1508e6c1db652fbeddb3de6ffb3b08a7679020419",
+    "form-analysis-model/form_analysis/comparisons.py": "9b5cf2148402d76766ef6d926ff5d834ad6003d45ea22e5ce79306d5938a9a70",
+    "form-analysis-model/form_analysis/contracts.py": "8c7737ae010104a7ed2e97155a0288193fecb3ba2f720dd5dbe0dbda8e4e4f31",
+    "form-analysis-model/form_analysis/data.py": "9e23fa0402313a1ac9bc7119f5dcfa26d92a5e9521e1facce6ef1277c0953528",
+    "form-analysis-model/form_analysis/demo_integration.py": "3991b59ba0ccdcd7769c817387e0327b7bf9bf48bdaa64df322316a964fe16a5",
+    "form-analysis-model/form_analysis/errors.py": "eaaa3f68075db7cbb2a7ea9483b6d58a3fdc3951e2a6c1ddff1466fe5197776e",
+    "form-analysis-model/form_analysis/estimators.py": "f39e23b273b163315b7fa7792bec8fe7b278ac8c696b072a23d15c8d6cca6511",
+    "form-analysis-model/form_analysis/evaluation.py": "a7bb3d3279de8ee3e8807e383ec095d1d32eb632de6234db66936ee6b66c758c",
+    "form-analysis-model/form_analysis/exercise_model.py": "2e307f277b4b3955faea310a0b70fca378e3746ea1aef22a9bd20cc8aec0438a",
+    "form-analysis-model/form_analysis/exercise_registry.py": "b01b390378ae37673c607b40a8bf64960e1cd24ec97a73cb1fb5979d28d1d34f",
+    "form-analysis-model/form_analysis/exercise_training.py": "ed80d1ce40e72b8d13c6bb935803a3b5992e280d967ca0de3273b8fb67ec4b78",
+    "form-analysis-model/form_analysis/feedback_config.py": "0e9b3cb968fe80240a572a8b1d8bd1ce429699f46aec5d1914b46c5306e95855",
+    "form-analysis-model/form_analysis/feedback_prompt.py": "daf99ea6489e7d9cb1be9fec68a799ed9d7b90a20427c0918e77742e6da3e400",
+    "form-analysis-model/form_analysis/feedback_runtime.py": "19f2d94869900023026beb407294db8d6db9dc404e9988ef6510d9891bc20621",
+    "form-analysis-model/form_analysis/feedback_validation.py": "bc2e65b84ffe2bd56912a831f6576b78a1d9fbfa90e366600c09a308a45a3123",
+    "form-analysis-model/form_analysis/findings.py": "7f4b891e5e2a1764ba5915016bf7ce333fcc7c4c83e85cd2223f6d4ed0c7e7db",
+    "form-analysis-model/form_analysis/gate_calibration.py": "c17be6399307009eec4909c0833440c88b49c9b21d87d61887c5531148ad037a",
+    "form-analysis-model/form_analysis/gate_tolerances.py": "d2fa49b6c8de09fcb320d224ced23a9c7dcb3939be0714807d9898911b42e665",
+    "form-analysis-model/form_analysis/joint_flags.py": "a02980f7534dcaff201c6900bc79be213a0da54f2dcd91dae92ba9b4aaeb561c",
+    "form-analysis-model/form_analysis/llm_feedback.py": "d437dfcf70a3829f0a0ce8db51b6814ae6869d3cd3ac7759557b3c8466598f54",
+    "form-analysis-model/form_analysis/model.py": "c507e7a00540ad327957b0450a7b387ef6d6f20370c69af1ebff8af09ff74753",
+    "form-analysis-model/form_analysis/movement_checks.py": "42937c419bd465f0c2d2994ff05cde54c4bde35c524e2a78c421bcbfc5c66e1e",
+    "form-analysis-model/form_analysis/movement_data.py": "a47b7a2642e6355a59238dda71de3ebdbddb6c22b722ac2ba5680d7e1c6ec1a2",
+    "form-analysis-model/form_analysis/pace_checks.py": "a67265cac82c87f20366df9c0bf3a844a2caead83a089b188a0e1292811d5ad8",
+    "form-analysis-model/form_analysis/paths.py": "10ef1b2523b2f7663c0e6212ea4ce22504f1484f2ce0d5d1298a83659e4aaf73",
+    "form-analysis-model/form_analysis/personal_gate.py": "2300cb06f0f945723f7ba85e990a0f75aab5fed6077c0ea258b406daa8f2b47f",
+    "form-analysis-model/form_analysis/references.py": "d38f42a1afd24f999829f5b6a569cbfb22191e775bf0c695384d3fbffea5ff32",
+    "form-analysis-model/form_analysis/replay.py": "3435aea1c7e2b541550b149bbafe4f691ebe983a72e275215acb8e38c4098197",
+    "form-analysis-model/form_analysis/reporting.py": "517b639ba582e7a567a797e7de2ae740b5a0c1324422fa0b2876c047330e3804",
+    "form-analysis-model/form_analysis/runtime_config.py": "943959bb027e8903107f00d9bb92d7c5007f5880377be63e235d7336996cb7a8",
+    "form-analysis-model/form_analysis/session_analysis.py": "52b6b1415d3eef15af11802b894fe2b1c729b3bd75cfaa2bd3be3fc68f30d84c",
+    "form-analysis-model/form_analysis/session_data.py": "b658812617ee0558ca846390c62aa616aee60351ab6cac7d37aec9a48ddc269b",
+    "form-analysis-model/form_analysis/stance_checks.py": "811965d5acf00ae521ca11b94f49dfdd358b2967e2dd32d7cab3f9682d679bd3",
+    "form-analysis-model/form_analysis/storage.py": "bbe4971b9e2f528bc00916e2eeb7b7dde200dc74c0260ab19712f408e40e335e",
+    "form-analysis-model/form_analysis/synthetic.py": "380e68dcab0490df582c59c36ebf098142238b31a4d27437c66e013c3b11553a",
+    "form-analysis-model/form_analysis/training.py": "15c0fb59efadd66c13e6880a57e1d94183c715149030410498fe1162907ea964"
+  }
+}

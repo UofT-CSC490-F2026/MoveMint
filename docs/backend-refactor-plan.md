@@ -1,8 +1,7 @@
-# Backend refactor: plan
+# Backend refactor
 
-Status: 2026-12-01, checked against `main` (72a7394). One PR on `refactor-backend` (rebased onto `main`),
-one commit per step. Kept in the repo so reviewers can follow what moved and why; the design decisions
-themselves are in `backend/README.md` ("Backend structure: what we changed and what we kept").
+Done and deployed 2026-12-01. Kept so reviewers can follow what moved and why; the design decisions are
+in `backend/README.md` ("Backend structure: what we changed and what we kept").
 
 ## Goal
 
@@ -66,7 +65,8 @@ Today 11 modules import from `patient_api` and 4 from `accounts`, mostly for the
 - [x] `backend/README.md`: mark "Running on Lambda" as not deployed (prod runs on EC2, `infra/DEPLOYMENT.md`),
       and say why in "Kept on purpose". Same in `migrate.py`'s docstring.
 - [x] Update the endpoint list in `main.py`'s docstring.
-- [x] `docs/backend-handover.md`: a note at the top pointing to `infra/DEPLOYMENT.md`.
+- [x] Point the Lambda-era handover doc at `infra/DEPLOYMENT.md` (later replaced by
+      `docs/accounts-and-clinics.md`).
 
 ### 5. Check
 

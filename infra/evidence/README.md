@@ -5,7 +5,19 @@ how the platform works now; this folder records what was true at a point in time
 Machine-readable details (task ARNs, image digests, S3 locations, hashes) are in
 [step1-2.json](step1-2.json) and [step3.json](step3.json).
 
-Account region for all records: `us-east-2`.
+Account region for all records: `us-east-2`. Web app releases are also recorded in git:
+`infra/envs/prod/api.auto.tfvars` names the live API image digest and its release note.
+
+## November 30, 2026: three-exercise inference release on the prod API
+
+[inference-release-00bf1d4.json](inference-release-00bf1d4.json) records the prod API release (source
+commit `00bf1d4`) that added live assessment for shoulder abduction and side leg raise next to
+sit-to-stand: the image digest and its base, each model's path and SHA-256, the source files' hashes,
+and the checks. 148 local model and heuristic tests passed; on the native arm64 image, three completed
+repetitions per exercise went through reference selection, classifier assessment, heuristic feedback and
+NDJSON events, without writing application records. Public health passed and unauthenticated coaching
+returned 401. The frontend and database were unchanged. The record includes the rollback container and
+image.
 
 ## November 28, 2026: additional exercises through bronze, silver and gold on dev
 
@@ -39,16 +51,17 @@ checks and 12 mocked Terraform checks. Deployment replaced 13 task revisions and
 added the measurement gold workflow; no bucket or existing subscription changed.
 The new gold topic has no email subscribers. Prod was not deployed.
 
-## Changes not yet applied everywhere
+## Next records
 
 The code changes made after the October 23 deployment (`InvalidRunInput` exit code 2,
 per-stage write paths, S3 lifecycle rules, `default_tags`, failure alerts, task sizing
 variables, the backup vault and plan, and the gold, frontend and training workflows)
 were applied to the foundation, dev and prod on October 24 (below), together with the
-merged pinned bucket names. Still outstanding:
+merged pinned bucket names. Planned next record:
 
-- **Account budget:** not created, because `budget_emails` was not set at the foundation apply.
-- **Restore rehearsal:** `scripts/restore.py` is unit-tested only; no AWS Backup restore has been run.
+- **Restore drill:** a recorded run of the data-bucket restore (`scripts/restore.py`, covered by
+  unit tests) and the web app's teardown → restore → relink, on the on-demand dev app
+  ([infra/README.md](../README.md#environments)).
 
 ## October 24, 2026: prod promoted and all five workflows on prod
 

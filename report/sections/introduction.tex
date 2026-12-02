@@ -1,0 +1,14 @@
+\section{Introduction and Problem Statement}
+\label{sec:introduction}
+
+\subsection{Motivation}
+
+Adults aged 65 and older made up 19.5\% of Canada's population in 2025, a share projected to grow under every national scenario~\cite{statcan-aging2026}. As strength and balance decline, the risk of falling rises, and a fall can reduce confidence and activity as well as cause injury~\cite{who-falls}. Exercise is an effective response: a Cochrane review found that it reduced fall rates among community-dwelling older adults by 23\%, with the strongest evidence for balance and functional exercises~\cite{sherrington2019}, and the Otago Exercise Programme shows that such training can be done at home with professional follow-up~\cite{otago2003}.
+
+Access to that follow-up is limited. Federal projections identify a strong risk of physiotherapist shortages over 2026--2035~\cite{esdc-physiotherapists}, with larger workforce gaps in rural and remote communities~\cite{healthcanada-workforce2025}, and travel can make regular appointments difficult even where a clinician is available. Handouts and demonstration videos extend the reach of care but cannot respond to how a person moves, which leaves older adults to judge their own form and count their own repetitions.
+
+\subsection{Problem Definition and Approach}
+
+MoveMint gives older adults feedback on home exercise whatever their access to professional care. Its primary users are older adults who can exercise independently, possibly with a chair for support, and who may have limited digital experience or changes in vision, hearing, memory, or attention; its secondary users are clinicians who follow many patients between appointments. One camera-guided experience serves a clinician-supported route, where a clinician assigns and reviews a plan, and a self-directed route for people without a clinician. Both require guidance usable from across a room, analysis that allows for individual differences in pace and range of motion, honesty about when tracking is too poor to judge, and records that separate measurements, predictions, and clinician-verified information.
+
+MoveMint is a React web application with a Python backend and AWS infrastructure for data processing and model development. Pose estimation runs in the browser, so webcam video never leaves the device. A session guides camera positioning and calibration, then counts repetitions, assesses form, and gives one spoken cue at a time. We built the complete path from data ingestion to feedback for sit-to-stand and extended it to shoulder abduction and side leg raise. Our contribution is the integration of an accessible camera-based interface, a common data contract for heterogeneous pose sources, and an auditable path from source data to deployed models. Clinical outcomes and long-term adherence remain to be evaluated.

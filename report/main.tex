@@ -1,0 +1,65 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{titling}
+\setlength{\droptitle}{-0.75in}
+\usepackage{mathptmx} % Times New Roman-style text and math
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{float}
+% Compact figure/table spacing, retaining a small visual gap.
+\setlength{\textfloatsep}{6pt plus 1pt minus 1pt}
+\setlength{\intextsep}{6pt plus 1pt minus 1pt}
+\setlength{\floatsep}{4pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{6pt plus 1pt minus 1pt}
+\setlength{\dblfloatsep}{4pt plus 1pt minus 1pt}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\belowcaptionskip}{2pt}
+\raggedbottom
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{xcolor}
+\definecolor{movemint}{HTML}{065C4A}
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\Large\bfseries\color{movemint}}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection}{1em}{}
+\setlength{\parskip}{0pt}
+\titlespacing*{\paragraph}{0pt}{5pt plus 1pt minus 1pt}{1em}
+\usepackage{array,booktabs,xltabular}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+\title{\color{movemint}\begin{tabular}{@{}c@{\hspace{0.7em}}c@{}}
+  \raisebox{-0.12in}{\includegraphics[height=0.52in]{assets/movemint-logo.pdf}} &
+  \begin{tabular}{@{}c@{}}
+    \textbf{MoveMint: Camera-Based Exercise Coaching}\\
+    \textbf{for Older Adults at Home}
+  \end{tabular}
+\end{tabular}}
+\author{Alessia Ruberto \and Emily Shen \and Erin Kim \and Karyna Lim}
+\date{CSC490 Final Project Report \enspace\textbar\enspace University of Toronto \enspace\textbar\enspace December 2026}
+
+\begin{document}
+\maketitle
+
+\input{sections/abstract}
+\input{sections/introduction}
+\input{sections/related-work}
+
+\input{sections/technical-approach}
+\input{sections/experiments}
+\input{sections/future-work}
+\input{sections/team-reflection}
+
+% Reserve one page for the team reflection. The full report must be LESS
+% than 12 pages including figures and appendices, excluding references.
+% Revise the abstract with final, verified results when evaluation is written.
+
+\clearpage
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}

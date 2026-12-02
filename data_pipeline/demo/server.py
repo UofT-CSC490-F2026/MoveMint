@@ -180,7 +180,7 @@ class DemoServer(ThreadingHTTPServer):
         return sorted(logs, key=lambda log: datetime.fromisoformat(log["captured_at"]).timestamp(), reverse=True)
 
     def replay(self, body, *, joint_flag_threshold=.5, llm=True):
-        """Replay a saved log using the expanded model and isolated references.
+        """Replay a saved log with the default sit-to-stand model and isolated references.
 
         GPT remains deferred to /api/feedback, matching the capture UI flow.
         Every replay gets a fresh result ID so a previous response is not reused.
@@ -199,12 +199,13 @@ class DemoServer(ThreadingHTTPServer):
             try:
                 if self.replay_analysis is None:
                     from form_analysis.demo_integration import DemoAnalysis
+                    from form_analysis.paths import DEFAULT_REPLAY_MODEL_PATH
                     self.replay_analysis = DemoAnalysis(
-                        PROJECT_ROOT / "form-analysis-model/artifacts/movement-v2-final/model.joblib",
+                        DEFAULT_REPLAY_MODEL_PATH,
                         feedback_runtime=getattr(self.analysis, "feedback_runtime", None),
                     )
                 if self.replay_analysis.model is None:
-                    return HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "Expanded replay model is unavailable. Train or restore artifacts/movement-v2-final/model.joblib."}
+                    return HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "Replay model is unavailable. Train or restore form-analysis-model/artifacts/kinecal-v4/model.joblib."}
                 directory = Path(self.config.landing_uri) / participant
                 path = directory / f"{session_id}.json"
                 payload = json.loads(path.read_text(encoding="utf-8"))

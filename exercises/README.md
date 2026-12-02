@@ -121,5 +121,6 @@ as in `frontend/test/prescription.test.jsx`.
 
 ## Deploying
 
-The API image needs this folder next to `backend/` (see `docs/backend-handover.md`). Set
+The API image needs this folder next to `backend/` (`infra/containers/api/Dockerfile` copies it; release steps in
+`infra/DEPLOYMENT.md`). Set
 `EXERCISES_DIR` to read it from somewhere else.

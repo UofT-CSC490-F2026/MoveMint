@@ -1,5 +1,8 @@
 # Synthetic faults and joint-flag check (2026-11-22)
 
+Dated record. Paths have since moved: `a2/models/augment.py` → `data_pipeline/synthetic.py`,
+`a2/pipelines/` → `data_pipeline/`, `a2/data/` → `data/`. The deployed recipe is in the final report.
+
 Branch `final-proj-synthetic-data` (from `final-proj-form-analysis-model` at 3f8ce74).
 Gold `gold-20261023T222109Z-9581fa43`, silver `a2/data/sample-clean-data`, seed 490.
 

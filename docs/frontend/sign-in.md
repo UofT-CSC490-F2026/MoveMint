@@ -18,8 +18,8 @@ the patient page. Every change is audit-logged, so the patient sees who changed 
 `not_registered`) only gets the code, name and year steps. Help is open to everyone; signing out is in
 Settings (and on Help for someone who hasn't entered their code yet).
 
-After 15 minutes without use (`VITE_IDLE_MINUTES`) an "Are you still there?" dialog counts down 2 minutes,
-then signs out. It never runs on `/session/...`, because people exercise away from the keyboard.
+After 15 minutes without use (`VITE_IDLE_MINUTES`) it signs out. For the last 2 minutes an "Are you still
+there?" dialog counts down. It never runs on `/session/...`, because people exercise away from the keyboard.
 
 How sign-in works depends on the mode (`src/auth/providers.js`):
 
@@ -27,7 +27,7 @@ How sign-in works depends on the mode (`src/auth/providers.js`):
 |---|---|---|
 | mock | `VITE_USE_MOCKS` unset/true | Demo accounts: margaret@example.com, lee@example.com (clinician); code `DEMO2026`; `USED2026` and `OLD20260` show the errors; any 6 digits for every email code |
 | dev | `VITE_USE_MOCKS=false` + `VITE_DEV_TOKEN` (+ optional `VITE_DEV_ID_TOKEN`) | One person at a time, set with `sh scripts/dev-as.sh <sub> [email]` (see "Run with the backend"; backend `AUTH_MODE=dev`); Sign in is one button, no email code. The ID token carries a verified email, for accepting a clinic invitation |
-| cognito | `VITE_USE_MOCKS=false` + `VITE_COGNITO_REGION` + `VITE_COGNITO_CLIENT_ID` | The real user pool (not yet tried: the pool doesn't exist yet) |
+| cognito | `VITE_USE_MOCKS=false` + `VITE_COGNITO_REGION` + `VITE_COGNITO_CLIENT_ID` | The deployed user pool; `infra.scripts.deploy_frontend` sets these from Terraform |
 
 Tokens are kept in sessionStorage (gone when the browser closes, never in the URL). Who the person is
 always comes from `GET /api/me`.
@@ -59,7 +59,6 @@ ID token in `X-Id-Token`, so the API can check the invited email; a different em
 the invite went to (masked). Mock invites: `JOIN2026` (for grace@example.com, a new patient) and
 `BACK2026` (for margaret@example.com, who already has an account).
 
-**For the cloud track** (see `docs/backend-handover.md`): passwordless sign-in needs the Essentials
-feature plan, email sent through SES, `EMAIL_OTP` allowed as a first sign-in factor, MFA off, and an app
-client with `ALLOW_USER_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`. Set the app client's sign-in session to
-the longest allowed (15 minutes), so there's time to find the email.
+The user pool behind this (Essentials plan, codes sent through SES, `EMAIL_OTP`, MFA off, an app client
+with only `ALLOW_USER_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`) is in `infra/modules/app/auth.tf`; why it is set
+up this way: [accounts-and-clinics.md](../accounts-and-clinics.md).

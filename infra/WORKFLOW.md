@@ -12,6 +12,7 @@ worker image:
 | `movemint-<env>-frontend` | `frontend` | `frontend-*` | Uploaded webcam session JSON | sessions → silver → session gold ([below](#frontend-sessions)) |
 | `movemint-<env>-training` | `training` | `train-*` | An accepted gold or exercise gold run + uploaded config and baseline | train → evaluate → gate ([below](#model-training)) |
 | `movemint-<env>-exercise_gold` | `exercise_gold` | `exercise-gold-*` | Accepted new-exercise silver runs | silver → movement measurement gold ([below](#new-exercise-ingestion-status)) |
+| `movemint-<env>-chain` | (chain request) | `chain-*` | One pinned chain request | starts silver, gold and training in order ([below](#one-command-silver--gold--training-in-the-cloud)) |
 
 Each workflow can write only its own runs. `start` picks the state machine from the
 request's `dataset`. It starts once per complete manifest, with no per-file S3
@@ -372,8 +373,8 @@ The existing cloud route is implemented in these files:
 | KINECAL download | `prepare_kinecal` uploads only `register.csv` and `inventory.json` to raw `uploads/<run_id>/sources/`. `worker/kinecal_worker.py` fetches the inventory's STS-5 frames from PhysioNet into Fargate temporary storage, checks size/MD5, and builds silver. Raw skeleton frames are not persisted to our raw bucket by this route. |
 | Silver publication | `worker/workflow_worker.py` processes, independently verifies, and publishes tables in cleaned `runs/<run_id>/attempts/<uuid>/`, then records the accepted attempt in `SUCCESS.json`. |
 | Cloud chain | `scripts/chain.py`, `worker/chain_worker.py` and `modules/chain/` run silver sources in parallel, then gold, then training. The laptop prepares the requests; it can disconnect after the chain starts. |
-| Exercise routing | `worker/exercise_routes.py` is the one table of which gold workflow (`gold` or `exercise_gold`) and trainer (`form_analysis` or `exercise_model`) each exercise uses, and whether the chain can run it. `run_requests`, `chain.py`, `workflow.py` and `exercise_run` read it. To add a trainable exercise, add a line there and to the trainer's own list (`training_worker.EXERCISES` or `exercise_training.EXERCISES`, which run inside the image); `tests/test_exercise_routes.py` fails if they disagree. The table is read on the laptop side; the dev workflow image pinned with it (`workflow-20261201T010725Z-bc6f9815`) predates it and has the same rule written inline in its `run_requests`, so it behaves the same. The next image publish includes the table. |
-| Gold | `worker/gold_worker.py` stages accepted silver versions and runs `data_pipeline.gold`. Current features are specific to sit-to-stand; the new exercises are skipped. |
+| Exercise routing | `worker/exercise_routes.py` is the one table of which gold workflow (`gold` or `exercise_gold`) and trainer (`form_analysis` or `exercise_model`) each exercise uses, and whether the chain can run it. `run_requests`, `chain.py`, `workflow.py` and `exercise_run` read it. To add a trainable exercise, add a line there and to the trainer's own list (`training_worker.EXERCISES` or `exercise_training.EXERCISES`, which run inside the image); `tests/test_exercise_routes.py` fails if they disagree. |
+| Gold | `worker/gold_worker.py` stages accepted silver versions and runs `data_pipeline.gold` (sit-to-stand features). Other exercises go through `worker/exercise_gold_worker.py` and `data_pipeline.exercise_gold`. |
 | Training | `worker/training_worker.py` invokes `form-analysis-model/form_analysis/training.py` (sit-to-stand) or, through `worker/exercise_training.py`, `form_analysis/exercise_training.py` (shoulder abduction, side leg raise), verifies by retraining from pinned inputs, and gates against a prior accepted model of the same exercise. |
 | App promotion | `workflow promote` downloads a registered model to `form-analysis-model/artifacts/<name>/` with pinned checksums and provenance. Deployment of the app remains separate. |
 
@@ -386,11 +387,9 @@ fresh one. Training remakes the synthetic faults from the gold run and its pinne
 runs with the recipe's seed, so they need no upload; verify remakes them and retrains, and
 the outputs must match byte for byte. The gate compares the held-out false-alarm and
 detection rates with `--baseline-run` (same exercise). Publish the workflow image and apply
-dev first, from `main` once this code is merged: an image from a branch is replaced by the
-next apply from `main`. Commit the pinned digest in `infra/envs/dev/workflow.auto.tfvars` with
-a small PR. If a run can't wait for the merge, apply from the branch, tell the team not to
-apply dev until it merges, then republish from `main`. Check no one is mid-run on dev; the plan
-should change only the image digest.
+dev from `main` (an image published from a branch is replaced by the next apply from `main`),
+and commit the pinned digest in `infra/envs/dev/workflow.auto.tfvars`. Check no one is mid-run on
+dev; the plan should change only the image digest.
 
 ```powershell
 python -m infra.scripts.publish_image --repository 755610386764.dkr.ecr.us-east-2.amazonaws.com/movemint-pipelines
@@ -534,9 +533,10 @@ trigger, database, or web application in this workflow.
 Run the workflow contract tests together with the pipeline tests it depends on:
 
 ```sh
-python -m unittest infra.tests.test_workflow infra.tests.test_gold_workflow infra.tests.test_frontend_workflow infra.tests.test_training_workflow infra.tests.test_exercise_workflow infra.tests.test_exercise_training_workflow infra.tests.test_rehab24_workflow data_pipeline.tests.test_gold_pipeline data_pipeline.tests.test_exercise_gold data_pipeline.tests.test_frontend infra.tests.test_s3_runtime data_pipeline.tests.test_local_runner data_pipeline.tests.test_ui_prmd data_pipeline.tests.test_dataset_mapper data_pipeline.tests.test_youtube data_pipeline.tests.test_youtube_pose -q
+python -m pytest infra/tests data_pipeline/tests -q
 terraform -chdir=infra/modules/workflow test
 ```
+
 ## REHAB24: existing S3 videos to silver and exercise gold
 
 The shared silver workflow accepts `rehab24`. Deploy an updated workflow image
@@ -544,12 +544,11 @@ and apply the workflow module changes before starting it; the image already
 packages the same MediaPipe pose model used by YouTube. The module adds the
 `rehab24/` output folder and dataset choice to the existing stage permissions.
 Dev and prod allow four hours for silver processing, one hour for verification,
-and 8 GiB of memory for silver and exercise gold. Full-batch inference has not
-been benchmarked on Fargate; these are configurable limits rather than measured
-completion times. Larger batches may need separate source prefixes/runs because
-the shared canonical mapper materializes pose tables in memory.
+and 8 GiB of memory for silver and exercise gold, sized for the current batch and
+configurable per environment. The shared canonical mapper keeps a batch's pose tables
+in memory, so larger collections are split into separate source prefixes and runs.
 
-The production source is
+The source batch is
 `s3://movemint-dev-raw-8e742d69cf8caccb807928ce66/datasets/REHAB24/v1/`.
 Preparation lists that prefix and pins only `Segmentation.csv` and annotated,
 non-transposed Ex1/Ex4 30 FPS videos. Other objects are not pinned or downloaded.

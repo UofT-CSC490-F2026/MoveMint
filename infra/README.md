@@ -1,30 +1,27 @@
-# MoveMint infrastructure: data platform
+# MoveMint infrastructure
 
-Terraform for MoveMint's A2 data platform on AWS. It stores raw and cleaned
-exercise-pose data in S3 and runs every data pipeline on Fargate through Step
-Functions workflows that process, independently verify, and then publish each run:
-clinical (UI-PRMD) and YouTube bronze → silver, silver → gold, webcam sessions →
-session gold, and model training with its evaluation gate. Web-app hosting, user
-login, databases and model serving are outside this scope.
+Terraform and release scripts for MoveMint on AWS (`us-east-2`), in two parts:
 
-The new exercise route also persists selected KINECAL balance and UI-PRMD leg-raise
-sources in bronze and runs silver followed by a separate measurement gold workflow.
-See [new exercise ingestion](WORKFLOW.md#new-exercise-ingestion-status) for commands,
-the nullable-label/trial feature contract and the boundary before model training.
-
-REHAB24 Ex1/Ex4 videos also use the shared silver workflow and exercise gold.
-See [REHAB24 ingestion](WORKFLOW.md#rehab24-existing-s3-videos-to-silver-and-exercise-gold)
-for version-pinned processing from the existing raw S3 prefix.
+- **Data platform** (dev and prod): raw and cleaned exercise-pose data in S3, and every data
+  pipeline on Fargate through Step Functions workflows that process, independently verify, and then
+  publish each run: UI-PRMD, KINECAL, YouTube and REHAB24 bronze → silver, silver → gold and exercise
+  gold, webcam sessions → session gold, and model training with its evaluation gate. A parent state
+  machine chains silver → gold → training in one execution.
+- **Web app** (prod, `modules/app`): CloudFront, the built frontend in S3, the API container on EC2,
+  RDS PostgreSQL, Cognito email-code sign-in and SES. Releases are in
+  [DEPLOYMENT.md](DEPLOYMENT.md#5-the-demo-web-app-prod-only).
 
 | Document | Contents |
 |---|---|
-| This README | Architecture, layout, environments, quickstart, and tests |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Bootstrap, remote state, image releases, deploying and promoting environments, backups |
-| [WORKFLOW.md](WORKFLOW.md) | Preparing inputs, starting runs, attempts, success records, and operations |
+| This README | Architecture, layout, environments, design decisions, quickstart, and tests |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Bootstrap, remote state, image releases, the web app, CI, teardown/restore, backups |
+| [WORKFLOW.md](WORKFLOW.md) | Preparing inputs, starting runs, the cloud chain, new exercises, REHAB24, attempts and success records |
 | [modules/workflow/IAM.md](modules/workflow/IAM.md) | Why each workflow permission exists |
 | [evidence/](evidence/README.md) | Dated deployment and verification records |
 
 ## Architecture
+
+Data platform (one workflow; the web app's layout is in [DEPLOYMENT.md](DEPLOYMENT.md#5-the-demo-web-app-prod-only)):
 
 ```mermaid
 flowchart LR
@@ -44,9 +41,10 @@ three separate Fargate tasks, each with its own IAM role that can write only tha
 stage's objects. Only verified outputs can be published, and consumers read the
 accepted outputs from `SUCCESS.json`. See [WORKFLOW.md](WORKFLOW.md).
 
-The same module is instantiated four times per environment: the silver workflow
-above, plus `movemint-<env>-gold`, `-frontend` and `-training`. Each may write only
-its own runs (`gold-*`, `frontend-*`, `train-*`). Gold and training requests pin
+The same module is instantiated five times per environment: the silver workflow
+above, plus `movemint-<env>-gold`, `-frontend`, `-training` and `-exercise_gold`. Each may
+write only its own runs (`gold-*`, `frontend-*`, `train-*`, `exercise-gold-*`).
+`movemint-<env>-chain` (`modules/chain`) starts silver, gold and training in order. Gold and training requests pin
 earlier runs' `SUCCESS.json` versions instead of uploading data again. See the
 [workflow table](WORKFLOW.md).
 
@@ -57,7 +55,8 @@ infra/
   foundation/          # Shared, never-destroyed stack: Terraform state, recovery
                        # snapshots, immutable image repository, account budget
   envs/dev/            # Dev environment: storage + network + compute + workflow
-  envs/prod/           # Prod environment: same modules, separate state and resources
+  envs/prod/           # Prod environment: same modules, separate state and resources,
+                       # plus the web app (module "app") and the CI plan role (ci.tf)
   modules/
     foundation/        # Versioned state/recovery buckets, backup vault, immutable ECR, budget
     storage/           # Raw and cleaned buckets: private, encrypted, versioned, lifecycle rules
@@ -70,12 +69,30 @@ infra/
   containers/          # Dockerfile for the workflow image; api/ for the web app's API image and host scripts
   worker/              # Code inside the Fargate tasks: one worker per dataset (packaged in the image)
   scripts/             # Operator CLIs: publish an image, prepare/start/inspect runs, repair restored records
-  tests/               # Python unit tests for the scripts and worker (no AWS needed)
+  tests/               # Python tests for the scripts, workers and Lambdas (no AWS needed)
   evidence/            # Dated deployment and verification records
 ```
 
-Every module has `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`, and a
-`tests/` folder of `terraform test` checks.
+Every module has `variables.tf`, `outputs.tf`, `versions.tf`, and a `tests/` folder of
+`terraform test` checks. Resources are in `main.tf`, or split by concern in `modules/app`
+(`auth.tf`, `database.tf`, `host.tf`, `network.tf`, `web.tf`, `backup.tf`).
+
+## Design decisions
+
+| Decision | Why |
+|---|---|
+| Dev and prod call the same modules; only a `locals` block differs | Prod runs the code dev tested; a change is reviewed once |
+| Prod pins the exact image digest tested in dev, from an immutable ECR repository | A release can't change between test and deploy |
+| Every run is a version-pinned manifest: process → independent verify → write-once `SUCCESS.json` | Reproducible runs; consumers only read accepted, verified outputs |
+| One IAM role per stage, each writing only its own objects; no delete permission | A faulty stage can't rewrite another stage's output or remove data |
+| A parent Step Functions chain rather than EventBridge rules | Choosing the next run's inputs needs state; one execution per chain with retries and history |
+| Models are promoted into git (`workflow promote`), and the API image bakes them in | No model-serving infrastructure; every release says exactly which model it serves, checked by SHA-256 in CI |
+| Web app on one EC2 container behind CloudFront (VPC origin), RDS in private subnets | Lambda's adapter buffers responses, so cues would arrive at the end of a set, not per rep; one uvicorn worker keeps live-coaching state in memory; about $37/month |
+| Only prod runs the web app full time | Cost; dev gets the same module on demand (next steps below) |
+| Python scripts only where Terraform doesn't apply (runs, image builds, restores) | Runs are data operations, not infrastructure state ([below](#why-there-are-python-scripts)) |
+
+Pipeline-specific decisions and the first cloud results: [docs/cloud-pipeline-decisions.md](../docs/cloud-pipeline-decisions.md),
+[docs/cloud-training-results.md](../docs/cloud-training-results.md).
 
 ## Environments
 
@@ -188,18 +205,19 @@ including failed attempts' outputs, are never deleted automatically.
 Neither needs AWS credentials:
 
 ```sh
-python -m unittest discover -s infra/tests -q      # scripts and worker
+python -m pytest infra/tests -q      # scripts, workers and Lambdas
 
 # Terraform modules, against a mocked AWS provider (creates nothing)
-for module in storage network workflow backup foundation; do
+for module in storage network workflow chain alerts backup foundation app; do
   terraform -chdir=infra/modules/$module init -input=false
   terraform -chdir=infra/modules/$module test
 done
 ```
 
 The module tests check bucket security and lifecycle settings, HTTPS-only egress,
-immutable images, each stage's exact IAM write paths, alerts, the budget, and
-variable validation. Also run `terraform fmt -check -recursive infra` and
+immutable images, each stage's exact IAM write paths, alerts, the budget, the web app's
+settings, and variable validation. CI runs both on every PR (`.github/workflows/terraform.yml`,
+`tests.yml` and `coverage.yml`). Also run `terraform fmt -check -recursive infra` and
 `terraform validate` in each root before opening a pull request.
 
 ## Why there are Python scripts
@@ -209,7 +227,10 @@ Python appears only where Terraform does not apply:
 
 | Code | Why it is not Terraform |
 |---|---|
-| `worker/` | The pipeline workload itself: process, verify and record for each dataset (silver, gold, frontend, training). Terraform deploys it as a digest-pinned container image. |
+| `worker/` | The pipeline workload itself: process, verify and record for each dataset (silver, gold, exercise gold, frontend, training) and the chain's prepare steps. Terraform deploys it as a digest-pinned container image. |
+| `scripts/publish_api_image.py`, `deploy_api.py`, `deploy_frontend.py`, `build_cognito_sender.py` | Web app releases: build and smoke-test the API image, roll it onto the host with live checks, and upload the frontend with rollback. Terraform pins only the tested digest. |
+| `scripts/demo_users.py` | Demo accounts and the Cognito export/relink used by teardown and restore. These are app data, not infrastructure. |
+| `scripts/chain.py`, `exercise_data.py`, `exercise_run.py`, `rehab24_run.py` | Prepare and start the cloud chain and the new-exercise and REHAB24 runs. |
 | `scripts/workflow.py` | Uploads one run's inputs and starts or inspects an execution. Runs are data operations, not infrastructure state: as Terraform resources, every run would live in state and `destroy` would delete data. |
 | `scripts/publish_image.py` | Builds the image, smoke-tests real inference, pushes it, and pins the digest in tfvars. Building artifacts is a release step, so Terraform deploys only an immutable image that already passed its checks. |
 | `scripts/restore.py` | After an AWS Backup restore, rewrites run manifests and success records to the restored objects' new version IDs and bucket names, then verifies every accepted run. Rewriting object contents is a one-off data repair, and Terraform has no restore-job resource. |
@@ -227,9 +248,9 @@ python -m infra.worker.verify_pipeline_s3 clinical --raw s3://RAW-BUCKET/uploads
 python -m infra.worker.verify_pipeline_s3 youtube --raw s3://RAW-BUCKET/uploads/RUN/sources --cleaned s3://CLEANED-BUCKET/runs/RUN/attempts/ATTEMPT --local-source data/sample-raw-data/youtube --manifest data_pipeline/manifests/youtube.json
 ```
 
-Use the accepted attempt from the run's `SUCCESS.json`. Passing verification
-proves data integrity, not clinical validity: the UI-PRMD units are inferred, and
-YouTube labels are reviewer judgements.
+Use the accepted attempt from the run's `SUCCESS.json`. Verification checks data
+integrity (hashes, schemas, exact recomputation); label quality is handled upstream
+(UI-PRMD's scale is checked from bone lengths, YouTube labels are reviewed in the manifest).
 
 ## References
 

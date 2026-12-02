@@ -11,8 +11,9 @@ ROOT = PACKAGE_ROOT.parent
 DEFAULT_MODEL_PATH = PACKAGE_ROOT / "artifacts/kinecal-v4/model.joblib"
 # Training-pool synthetic faults from data_pipeline/synthetic.py, used by the default recipe.
 DEFAULT_SYNTHETIC_PATH = PACKAGE_ROOT / "data/synthetic-train-pool.parquet"
-DEFAULT_REPLAY_MODEL_PATH = PACKAGE_ROOT / "artifacts/movement-v2-final/model.joblib"
-DEFAULT_MANIFEST = ROOT / "data_pipeline/manifests/youtube.json"
+# replay.py scores with the app's sit-to-stand model unless --model is given.
+DEFAULT_REPLAY_MODEL_PATH = DEFAULT_MODEL_PATH
+DEFAULT_MANIFEST = ROOT / "data/sample-raw-data/manifests/youtube.json"
 
 
 def latest_gold_run() -> Path:

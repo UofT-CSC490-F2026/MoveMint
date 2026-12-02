@@ -1,6 +1,6 @@
-# Deploying the data platform
+# Deploying MoveMint
 
-Procedures for setting up, releasing, and promoting the infrastructure. Run every
+Procedures for setting up, releasing, and promoting the data platform and the web app. Run every
 command from the repository root with Terraform >= 1.10, AWS CLI v2, an
 authenticated AWS identity (`aws login`), and the project's Python environment.
 Check `aws sts get-caller-identity` shows the intended account before applying anything.
@@ -242,9 +242,10 @@ Then the Cognito login is deleted (`--keep-login` keeps it).
 
 ### CI
 
-`.github/workflows/`: nothing runs on a push. **App tests**, **Terraform checks** and **Release check** run in the
-merge queue (on the PR merged with the latest main, so only a PR without conflicts gets there) and on "Run workflow"
-for any branch. Release check builds and smoke-tests the API image and builds the frontend, without pushing or
+`.github/workflows/`: **App tests** (backend on Postgres, pipelines, models, frontend, Playwright e2e), **Terraform
+checks**, **Release check** and **Coverage** run on every PR and again in the merge queue (on the PR merged with the
+latest main, so only a PR without conflicts gets there), and on "Run workflow" for any branch. Coverage also runs on
+pushes to main to publish its badges. Release check builds and smoke-tests the API image and builds the frontend, without pushing or
 uploading; its `plan` job (Run workflow only) runs a read-only prod plan and fails on a delete or replace.
 
 One-time setup (an admin):
@@ -260,7 +261,7 @@ One-time setup (an admin):
    public, so Actions logs are too: the plan prints only addresses and actions, with every email address replaced by
    `<email>`.
 
-Things that bit the first release:
+Operational notes from the first release:
 
 - The free plan caps RDS backup retention at 1 day.
 - Cognito email sign-in codes are 8 digits; sign-up and email-change codes are 6.
@@ -323,13 +324,14 @@ The module was removed; its ECS cluster now lives in `modules/network`, carried 
 
 Tasks run in two subnets with temporary public IPv4 addresses for outbound HTTPS
 (image pulls and logs). There are no inbound rules, NAT gateway, load balancer, or
-always-running service. S3 traffic goes through a gateway endpoint. A future
-private database would need its own private subnets and security groups.
+always-running service. S3 traffic goes through a gateway endpoint.
 
 The demo API host: CloudFront reaches it through a VPC origin, by its private IP inside AWS, and its security
 group admits only CloudFront's `CloudFront-VPCOrigins-Service-SG`. The host keeps a public IP for outbound calls
-only (ECR, SSM, Secrets Manager, Logs, SES, Cognito's signing keys). The hop from CloudFront to the host is plain
-HTTP on AWS's private network.
+only (ECR, SSM, Secrets Manager, Logs, SES, Cognito's signing keys), which avoids a NAT gateway (about $32/month).
+RDS sits in its own subnets with no internet route, not publicly accessible, and accepts only the API's security
+group. Browsers reach CloudFront over HTTPS; the CloudFront-to-host hop stays inside AWS's network. Next steps as
+usage grows: TLS on the origin and moving the host to a private subnet behind VPC endpoints.
 
 ## Backups and restore
 

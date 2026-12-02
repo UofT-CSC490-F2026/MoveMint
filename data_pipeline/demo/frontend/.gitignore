@@ -1,2 +1,5 @@
 node_modules/
 dist/
+
+# Saved session payloads ("Download last payload") are recordings of real people; keep them out of git.
+[0-9a-f]*-*-*-*-*.json

@@ -1,5 +1,8 @@
 # Synthetic faults on 3D body points, and the 32-feature model (2026-11-28)
 
+Dated record. Paths have since moved: `a2/models/augment.py` → `data_pipeline/synthetic.py`,
+`a2/pipelines/` → `data_pipeline/`, `a2/data/` → `data/`. The deployed recipe is in the final report.
+
 `a2/models/augment.py` now makes synthetic faults by moving each correct rep's 3D body
 points (`--method landmarks`, `synth_v2`, the default) instead of editing angle signals
 (`--method signals`, `synth_v1`). Moves are rigid, so bone lengths are kept:

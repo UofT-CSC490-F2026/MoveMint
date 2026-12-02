@@ -58,12 +58,16 @@ falls. Thresholds need evaluation with varied cameras and real exercise recordin
 including ordinary sitting, bending, incorrect reps and safe recorded fall datasets.
 Do not ask participants to perform falls. MoveMint does not call emergency services.
 
-Sit to stand can be done with the camera (the other exercises are counted by tapping until they
-have a live counter). After the safety check and camera setup, `components/session/LiveSession.jsx`
+## Camera exercise
+
+Every exercise with `camera` in `exercises/<id>.json` (sit to stand, shoulder abduction, side leg raise)
+has a live counter in `lib/pose/counters/`; the patient can always switch to tapping instead. After the
+safety check and camera setup, `components/session/LiveSession.jsx`
 runs the exercise; the logic is in `lib/session/liveSession.js` (no React, tested frame by frame).
 
 - **Finding the spot:** a body outline follows the person left and right, dashed until they are in
-  place, then solid. Anywhere across the picture is fine while the whole body is in view. One
+  place, then solid. The whole body must be in view, with the hips near the middle of the picture
+  (35–65% across), so the corner cards never cover the person. One
   instruction at a time (`lib/pose/framing.js`): step back, come closer, step left/right, or change the
   laptop angle (screen forward/back when the body would fit but is cut off, or when the camera looks
   more than 20° up or down; a level table when it leans sideways).
@@ -75,6 +79,8 @@ runs the exercise; the logic is in `lib/session/liveSession.js` (no React, teste
   time with a Good/Adjust word and icon; "Camera on" always shown; Pause, Stop (asks first),
   "I feel unwell", sound on/off and "Turn camera off" (switches to tapping) always there. If no one
   is seen for 1.5 s it stops counting and says so; a camera failure offers tapping instead.
+  Standing outside the middle 25–75% for 2 s while counting gets "Step back to the middle of the screen"
+  (at most every 8 s); counting carries on.
 - **Walking doesn't count:** a stand-up counts when the feet stayed planted (leaning forward or back
   changes how big the torso looks, not where the feet are). When the feet aren't seen, it must end
   where it began, at the same size and place in the picture. Either way, not right up at the laptop;
@@ -83,11 +89,11 @@ runs the exercise; the logic is in `lib/session/liveSession.js` (no React, teste
   marked `moved_from_spot` and not usable. Neither tells a squat from a sit-to-stand.
 - **Raised hands:** both hands held above the head for 1.5 s stop the session, as well as the Stop button
   (never instead of it). Lowering either hand carries on. The raised hands are left out of the recording.
-- The outline, angle, walking and hand limits are prototype values, not yet tried with different
-  people, rooms or laptops.
+- The outline, angle, walking and hand limits were tuned on the team's own recordings; tuning them
+  across more people, rooms and laptops is a next step.
 - **Finishing:** 4 s after the target it ends by itself. The camera turns off.
 - **What's sent:** never video. The joint positions (`payload_version` 1, about 5 MB a minute as
-  JSON, gzipped by the browser to stay under Lambda's 6 MB request limit) upload to
+  JSON, gzipped by the browser; the API caps the unpacked size at `MAX_BODY_BYTES`) upload to
   `POST /api/sessions` in the background while the patient answers "How did that feel?".
   The result (`POST /api/results`) then carries:
   - `liveSummary`: each rep (`rep`, `atMs`, `durationMs`) and each message shown (`atMs`, `text`,
@@ -96,7 +102,7 @@ runs the exercise; the logic is in `lib/session/liveSession.js` (no React, teste
   - `sessionId`: once the upload has gone through
 
   Save waits up to 15 s for the upload. If it fails or is slow, the result is saved anyway and the
-  upload is tried again when Today opens (`lib/session/pendingUploads.js`). That's in memory only, so a
+  upload is tried again when Today opens (`lib/session/pendingUploads.js`). Pending uploads are kept in memory only, so no joint data is stored on the device; a
   recording still waiting when the tab closes is lost; the count and summary never are. The patient
   sees their live count, not the server's measures: those are for the care team.
 
@@ -106,4 +112,4 @@ the next one to start. If nothing is ready, Today says the care team will show t
 one directly, or the server refusing its result (`needs_baseline`), shows "Your care team will show
 you this one first". Preview in mock mode with `?state=someLocked` or `?state=newPatient`.
 
-Not built yet: form feedback (step 7).
+Form feedback during the exercise: [live-feedback.md](live-feedback.md).

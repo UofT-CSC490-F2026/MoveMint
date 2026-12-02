@@ -40,7 +40,7 @@ from .notify import SendError, get_sender
 
 router = APIRouter(prefix="/api")
 MAX_SENDS = 5
-DEV_APP_URL = "http://localhost:5173"
+DEV_APP_URL = "http://localhost:5174"
 
 
 class InviteIn(BaseModel):

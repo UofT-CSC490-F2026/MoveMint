@@ -1,0 +1,20 @@
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=movemint,fill=movemint!5,rounded corners=2pt,
+    text width=2.65cm,minimum height=1.2cm,align=center,font=\footnotesize,inner sep=4pt},
+  flow/.style={-{Latex[length=2mm]},semithick,draw=movemint}
+]
+\node[box] (request) at (0,0) {\textbf{Pinned request}\\Input versions\\and checksums};
+\node[box] (process) at (3.35,0) {\textbf{Process}\\Write candidate\\tables and artifacts};
+\node[box] (verify) at (6.7,0) {\textbf{Verify}\\Check outputs\\independently};
+\node[box] (record) at (10.05,0) {\textbf{Record}\\Publish write-once\\\texttt{SUCCESS.json}};
+\node[box] (accepted) at (13.4,0) {\textbf{Accepted run}\\Next jobs pin\\the run record};
+\draw[flow] (request) -- (process);
+\draw[flow] (process) -- (verify);
+\draw[flow] (verify) -- (record);
+\draw[flow] (record) -- (accepted);
+\end{tikzpicture}
+\caption{Step Functions runs separate process, verify, and record Fargate tasks with stage-specific permissions; verification failure prevents publication. See \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/infra/modules/workflow/main.tf}{workflow}, \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/infra/modules/workflow/iam.tf}{IAM}, and \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/infra/worker/workflow_worker.py}{worker} code.}
+\label{fig:workflow}
+\end{figure}

@@ -1,4 +1,4 @@
-"""The clinic's team and each patient's care team (docs/backend-handover.md, Clinics and care teams).
+"""The clinic's team and each patient's care team (docs/accounts-and-clinics.md).
 
 Patients:
   GET  /api/me/care-team                        their care team by first name, main clinician first

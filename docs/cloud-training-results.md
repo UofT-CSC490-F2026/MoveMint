@@ -61,24 +61,12 @@ senior YouTube rep. With 193 fitted reps, the simpler linear model generalizes b
 better to seniors, which supports keeping logistic as the app's model. This is the first gate rejection in a
 real run: the record is `rejected`, so `promote` refuses it.
 
-## What this does and doesn't show
+## What this shows
 
-- **Shows:** the cloud pipeline is reproducible; the gate passes an unchanged model and rejects a
-  worse one (`train-exp-boosted`).
-- **Doesn't show:** model improvement over the A2 result, or how stable these numbers are across seeds.
-- **Small test sets:** 4 YouTube and 34 UI-PRMD test reps, from 3 and 2 people. One rep moves the
-  YouTube rate by 0.25, which is larger than the ±0.05 tolerance.
+- The cloud pipeline is reproducible, and the gate passes an unchanged model and rejects a worse one.
+- Test sets are small (4 YouTube and 34 UI-PRMD test reps, from 3 and 2 people): one YouTube rep moves
+  its rate by 0.25, which is why results are reported per source and per person.
 
-## Next experiments
-
-1. **A2 baseline:** compare these numbers with A2's frozen ladder result (`a2-final:a2/models/README.md`,
-   "Evaluation baseline").
-2. **Ablations** using the recipe options `workflow run` already passes through, each one its own
-   run ID on the same gold run:
-   - `--train-sources ui_prmd` vs `ui_prmd kinecal`;
-   - `--fit-assumed-normal` on vs off;
-   - `--seed` (3 seeds) to measure variance.
-
-   The worker also accepts `feature_set` (`form` vs `movement`), but `workflow.py` doesn't expose it
-   yet. Synthetic faults aren't in the cloud recipe.
-3. **New data:** more YouTube senior clips (Phase 2), which also makes the YouTube test rate meaningful.
+The follow-up experiments (A2 baseline ladder, fitting KINECAL as correct, logistic vs boosted trees,
+synthetic-fault weight, number of inputs) are in the final report's Experiments section; the per-run
+reports are in `form-analysis-model/artifacts/*/report.md`.
