@@ -1,5 +1,5 @@
 """Invite a clinician to a clinic by email; they accept by signing in with that address
-(docs/backend-handover.md, Clinics and care teams).
+(docs/accounts-and-clinics.md).
 
 Heads of the clinic:
   POST   /api/clinic/invites              {firstName, email, role?}  role: clinician (default) or head

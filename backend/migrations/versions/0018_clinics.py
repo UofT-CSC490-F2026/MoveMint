@@ -1,5 +1,4 @@
-"""Clinics, clinic members, clinician invites and patient care teams (docs/backend-handover.md, Clinics and
-care teams).
+"""Clinics, clinic members, clinician invites and patient care teams (docs/accounts-and-clinics.md).
 
 Existing data: each clinician becomes head of their own one-person clinic ("<first name>'s clinic"), each
 patient with a clinician gets a care team of that clinician (main, full access), and each referral code gets

@@ -2,21 +2,7 @@
 
 FastAPI app for the patient and clinician web app. It runs locally with `uvicorn`, and in prod as one
 container on EC2 (see "Running on the demo host (prod)"). How the code is organised: "Layout" and
-"Backend structure: what we changed and what we kept". Decisions and
-build order are in the "MoveMint backend: proposed decisions" doc.
-
-Done so far:
-- Step 1: `GET /api/health` and `GET`/`POST /api/sessions`, ported from `data_pipeline/demo/server.py` with the
-  same responses. Uploads go through the local pipeline (`data_pipeline/frontend.py`).
-- Step 2: Postgres tables and the first Alembic migration. Each processed upload is saved in the
-  `sessions` table, so `GET /api/sessions` survives restarts.
-- Step 3 (backend): sign-in with Cognito access tokens, roles, patient sign-up with a referral code,
-  clinicians' referral codes, and the server setting `participant_id` on uploads. The frontend
-  sign-in screens and idle timeout are on `movemint-frontend`.
-- Step 4 (backend): the `patients` table (clinician, emergency contact, time zone; migration 0002) and
-  the patient endpoints that replace the frontend mocks. See "Patient endpoints".
-- Step 6 (backend): clinician endpoints (patient list by need for attention, patient detail, plan
-  changes), a Lambda handler for migrations and admin tasks, and an optional CloudFront origin check.
+"Backend structure: what we changed and what we kept".
 
 ## Run it locally
 
@@ -49,7 +35,7 @@ Dev tokens last 12 hours (`--hours` to change). Restart `npm run dev` after chan
 
 Cognito handles accounts and sign-in (a code emailed each time: 6 digits at sign-up, 8 at sign-in; no passwords); the API only checks the access token on each request
 (signature against Cognito's public keys, issuer, app client, `token_use=access`, expiry). It never
-calls Cognito, so Lambda in the VPC needs no internet access for this. The user and their role come
+calls Cognito at request time (the keys can be bundled with `COGNITO_JWKS_FILE`). The user and their role come
 from our `users` table, looked up by the token's `sub`.
 
 | Endpoint | Who | What |
@@ -65,7 +51,7 @@ from our `users` table, looked up by the token's `sub`.
 | `POST /api/invites/{code}/resend` | clinician | the same code, emailed again; at most 5 sends (429 `too_many_sends`); 409 once used or expired |
 | `POST /api/invites/lookup` | anyone (no sign-in) | `{code}` → `{status: active / used / expired, first_name, clinician}` (names only while active). For the Join screen; never redeems. A POST so the code stays out of addresses and logs |
 | `POST /api/me/referral-code` | patient with an account | `{referral_code, birth_year?}`: join the code's clinician (discharged and coming back, or moving). The old clinician loses access; a discharged patient becomes active (a paused one stays paused). `birth_year` only if they never gave it (400 `birth_year_needed`). A free account becomes `care_team`; its starter plan and its exercises stay unlocked |
-| `POST /api/sessions` | patient | upload; `participant_id` in the payload is replaced by theirs. Optional `set_index` (1–5) and `side` (`left` / `right` / `null`) say which set and side the recording is; anything else is a 422 before processing. May be gzipped (`Content-Encoding: gzip`): a minute of recording is about 5 MB of JSON, and Lambda takes at most 6 MB per request. Unpacked, it must still be under 100 MB |
+| `POST /api/sessions` | patient | upload; `participant_id` in the payload is replaced by theirs. Optional `set_index` (1–5) and `side` (`left` / `right` / `null`) say which set and side the recording is; anything else is a 422 before processing. May be gzipped (`Content-Encoding: gzip`): a minute of recording is about 5 MB of JSON. Unpacked, it must still be under 100 MB |
 | `GET /api/sessions` | signed in | patients see their own; clinicians see their own patients' |
 
 Errors are `{"error": "<plain-language message>", "code": "<code>"}`. The frontend should switch on
@@ -91,17 +77,15 @@ email attached, delivered by email instead of on paper (the printed handout stil
   audit log records `invite.sent` / `invite.resent` with a masked address (`g•••@example.com`).
 - Whether the email was opened isn't tracked: the clinician sees Sent, Joined or Expired.
 
-Clinician accounts: create the user in Cognito with their email marked verified and no temporary
-password (no invitation; they sign in with an email code), then
-`python -m backend.app.admin add-clinician --first-name Lee --cognito-sub <their sub>`.
+Clinician accounts come from invitations, not the Cognito console: see "Clinics and care teams" and
+[docs/accounts-and-clinics.md](../docs/accounts-and-clinics.md).
 
 Locally, `AUTH_MODE=dev` swaps Cognito for a stand-in (`app/dev_auth.py`): a signing key in
 `backend/.dev-keys/` (Git-ignored) and tokens shaped like Cognito's, checked by the same code.
 `AUTH_MODE` defaults to `cognito`, so a deploy can't accept dev tokens by accident.
 
-Not done yet (needs the cloud track): the Cognito user pool, app client and `patient`/`clinician`
-groups in Terraform, with passwordless email-code sign-in and MFA off (see `docs/backend-handover.md`).
-The API doesn't depend on the groups; roles come from the database.
+The user pool and app client are in Terraform (`infra/modules/app/auth.tf`): passwordless email-code
+sign-in, MFA off. There are no Cognito groups; roles come from the database.
 
 Uploaded sessions go to the `FRONTEND_*` locations in `data_pipeline/envs/.env.configs.local`
 (`data/frontend/`), or wherever `FRONTEND_LANDING_URI` / `FRONTEND_SILVER_URI` / `FRONTEND_GOLD_URI` point.
@@ -127,7 +111,7 @@ ISO 8601 in UTC.
 Errors use the usual `{error, code}`: `unknown_plan_item`, `wrong_exercise`, `unknown_session`,
 `invalid_request` (422).
 
-**"I feel unwell" alerts** (`app/notify.py`):
+**Possible-fall alerts** (`app/notify.py`):
 
 `POST /api/alerts/fall` saves an **unconfirmed possible fall** in the same safety-report
 store and outbox, with `details.kind = suspected_fall`. Body: `{eventId: UUID,
@@ -144,11 +128,12 @@ Notification delivery still requires the configured sender; defaults send nothin
 Clinicians see a “Possible fall” attention flag and the check-in outcome in safety
 reports, acknowledged through the existing report acknowledgement endpoint. No
 schema migration is needed; event type and outcome use the existing JSON details.
+
+**"I feel unwell" alerts** (`app/notify.py`):
 - **Who is told:**
   - The patient's clinician, by email to `users.alert_email`. Clinicians set it themselves in
     Settings (`GET`/`PUT /api/me/alert-email`, `{email}`; patients get 403; a bad address gets 422
-    `invalid_email`; each change is audit-logged with the old and new address). An admin can also set
-    it with `admin add-clinician ... --email`; running that again updates it.
+    `invalid_email`; each change is audit-logged with the old and new address).
   - The emergency contact, only if the patient agreed (`notifyWhenUnwell`): by email when the contact
     has an address; else by text when `NOTIFY_SMS=on` and the number can be texted; else `skipped`.
 - **What they're told:** the clinician's email says when it happened, during which exercise, the
@@ -177,19 +162,11 @@ schema migration is needed; event type and outcome use the existing JSON details
   `{"command": "send-alerts"}`, up to 5 tries and for 24 hours. Run it every few minutes on a schedule.
 - **Clinicians:** each report in the patient detail lists its `alerts`.
 
-**For the cloud track:**
-- Verify the `NOTIFY_FROM_EMAIL` sender in SES, and request production access, or SES only sends to
-  verified addresses.
-- Allow `ses:SendEmail` for the Lambda role (`sns:Publish` only if `NOTIFY_SMS=on`).
-- Give the Lambda (in the VPC) a route to SES (and SNS, with texts on): VPC endpoints or a NAT.
-- Prod: `NOTIFY_MODE=aws`, `NOTIFY_SMS=off`, `NOTIFY_FROM_EMAIL=<verified SES sender>`. Emergency
-  contacts are unverified addresses, so their emails need SES production access.
-- Schedule `send-alerts` (every 5 minutes), `send-reminders` (every 15 minutes) and `forget-invites`
-  (daily), for example with EventBridge rules invoking the migrate function.
-- Set `APP_URL` to the app's public address, for the link in invites. CloudFront must forward the
-  `X-Id-Token` header to the API (with `Authorization`).
-- With `NOTIFY_SMS=on`, SMS in Canada may need an origination number registered in SNS.
-- boto3 comes with the Lambda Python runtime; add it to the image if yours is custom.
+**In prod** (set up in `infra/`, steps in `infra/DEPLOYMENT.md`): `NOTIFY_MODE=aws`, `NOTIFY_SMS=off`,
+`NOTIFY_FROM_EMAIL` a verified SES sender, and `APP_URL` the app's public address. `send-alerts`,
+`send-reminders` and `forget-invites` run on systemd timers on the host. While SES is in the sandbox, only
+verified addresses get email, so emergency contacts need SES production access. CloudFront forwards the
+`X-Id-Token` header to the API (with `Authorization`).
 
 `kind: "walk"` isn't accepted yet (the frontend registry allows it,
 but no exercise uses it); it needs a `steps` target first.
@@ -212,11 +189,11 @@ A clinician removed from their clinic keeps their sign-in but gets 403 `no_clini
 endpoint. A patient's clinic is their main clinician's clinic. A referral code belongs to its creator's
 clinic and stops working if they leave it; redeeming one puts the patient on the creator's care team, as
 main (switching clinicians with a new code replaces the old care team). The decisions behind this are in
-`docs/backend-handover.md`, "Clinics and care teams".
+[docs/accounts-and-clinics.md](../docs/accounts-and-clinics.md).
 
-Clinics are set up by MoveMint (`python -m backend.app.admin create-clinic`, see "Running on Lambda");
-heads invite everyone else from the app. An invitation is matched to the verified email in the ID token
-(`X-Id-Token`), so there's no Cognito console step and nothing secret in the emailed link.
+Clinics are set up by MoveMint (`python -m backend.app.admin create-clinic`, or the migrate command on the
+demo host); heads invite everyone else from the app. An invitation is matched to the verified email in the
+ID token (`X-Id-Token`), so there's no Cognito console step and nothing secret in the emailed link.
 
 | Endpoint | Who | What |
 |---|---|---|
@@ -303,7 +280,7 @@ A patient can't do an exercise at home until their clinician has introduced it i
 approved a baseline. Normally this happens at the first visit, right after the patient signs up,
 so they never see a locked exercise; the lock is the safety net.
 
-- **Camera exercises** (`sit_to_stand` for now; `CAMERA_EXERCISES` in `app/baselines.py`): the
+- **Camera exercises** (every exercise whose JSON has a `camera` block; `CAMERA_EXERCISES` in `app/exercises.py`): the
   clinician records the patient on their own computer. They upload it with
   `POST /api/patients/{id}/baseline-sessions`: the same payload as `/api/sessions`, saved as the
   patient's, `purpose = "baseline"`. The response is the usual summary plus
@@ -341,7 +318,7 @@ it does not silently substitute an unapproved recording.
 
 `POST /api/coaching` accepts the same authenticated, optionally gzipped landmark payload as
 `POST /api/sessions`, but treats it as a temporary snapshot. It requires an active patient and an
-introduced sit-to-stand exercise. It never creates a Session row or lands a partial set in history.
+introduced camera exercise (see "Exercise coaching and deployment"). It never creates a Session row or lands a partial set in history.
 The server overwrites `participant_id`, selects history from that patient's saved sessions, and emits
 NDJSON events: `snapshot` (local assessments), `rep_feedback` (a complete validated cue for the latest
 attempt), and `complete`. A processing failure emits `error`. Previous reps in a cumulative snapshot
@@ -386,10 +363,8 @@ language. Logs distinguish `Coaching assessment ready` from `Coaching cue` and r
 messages and HTTP status codes, without logging credentials. HTTP 200 on the streaming endpoint
 only means the stream opened; it does not mean classification or language generation has finished.
 
-Uvicorn supports incremental delivery. The current Mangum Lambda adapter buffers HTTP responses;
-that deployment receives a completed stream per attempt, rather than individual early events.
-True event-by-event delivery in AWS requires a streaming-capable serving path. This change does not
-alter infrastructure. Requests still start during the set, so coaching no longer waits for set upload.
+Uvicorn delivers events as they're made, so cues arrive one by one. (The unused Mangum Lambda handler
+would buffer the whole stream.) Requests start during the set, so coaching never waits for the set's upload.
 
 ## Exercise coaching and deployment
 
@@ -409,7 +384,7 @@ tap-to-count because the current camera calibration requires standing. New
 camera baselines are recorded standing. Clinician approval remains required.
 
 Exercise weights are selected in `form-analysis-model/exercise_models.json`;
-the defaults are `shoulder-abduction-cloud-v2` for arms and the REHAB24
+the defaults are `shoulder-abduction-cloud-v3` for arms and the REHAB24
 `rehab24-side-leg-abduction-cloud-s2` artifact for legs. Set
 `FORM_EXERCISE_MODEL_REGISTRY` to a mounted registry for a deployment, or override
 individual paths with `SHOULDER_ABDUCTION_MODEL_PATH` and
@@ -437,13 +412,11 @@ to this service. Keep response buffering disabled on the coaching route and
 allow the existing request/time limits through the proxy. No browser URL or AWS
 resource is embedded in the exercise code.
 
-The container runs one Uvicorn worker. Initially deploy one service replica with
+The container runs one Uvicorn worker, and prod runs one replica of it with
 durable `/data` storage: approved reference recordings must survive restarts.
 Contexts, retries and accommodation counters are process-local. Multiple replicas
 require shared recording storage plus consistent session routing or shared state;
 increasing worker/replica counts alone does not preserve coaching continuity.
-This Dockerfile is a streaming alternative to the buffered Mangum handler; it
-does not create an AWS service or change the existing Lambda deployment.
 
 To add another exercise, add its shared JSON and counter module, canonical
 pipeline segmentation/measurement support, model recipe and registry entry, and
@@ -518,7 +491,8 @@ alias only when the persisted application ID differs from the analysis ID.
     before deletion is complete there.
 
 **Display settings:** `GET`/`PUT /api/me/display` `{textSize: standard|large|largest|null, contrast:
-standard|high|null}`, for patients and clinicians. Only the fields sent change, and `null` means not
+standard|high|null, captions, skeleton, outline}` (the last three are booleans or `null`: words on screen,
+and the camera view's joint lines and body outline), for patients and clinicians. Only the fields sent change, and `null` means not
 chosen. `/api/me` includes `display`, so the app can apply it at sign-in.
 
 **Patient list trends:** each patient has `previous7Days` and a `trend` (`up`/`down`/`steady`, or
@@ -541,16 +515,14 @@ the "I feel unwell" message never wait for the network.
 - **Cost:** neural voices are about US$16 per million characters, and most lines repeat ("Hold.", counts,
   an exercise's instructions), so with the cache it's cents a month.
 
-**For the cloud track:**
-- Allow `polly:SynthesizeSpeech`, and `s3:GetObject`/`s3:PutObject` on the cache prefix, for the Lambda role.
-- Polly has no gateway endpoint: the Lambda in the VPC needs a Polly interface endpoint
-  (`com.amazonaws.<region>.polly`, roughly US$7 a month per AZ) or a NAT. Until then, leave
-  `SPEECH_MODE=off`: everyone gets the browser's voice. The S3 cache goes through the existing gateway endpoint.
+Prod runs with `SPEECH_MODE=off` (`infra/modules/app/host.tf`), so everyone gets the browser's voice. Turning
+it on needs `polly:SynthesizeSpeech` (and `s3:GetObject`/`s3:PutObject` on the cache prefix) for the host's role.
 
 ## Running on Lambda (not deployed)
 
-Prod runs on EC2 instead (next section, `infra/DEPLOYMENT.md`). The Mangum handlers are kept so the same app
-could run on Lambda:
+Prod runs on EC2 instead (next section, `infra/DEPLOYMENT.md`). Lambda's Mangum adapter buffers the whole
+response, so live-coaching cues would only arrive at the end of a set, and long uploads go over Lambda's 6 MB
+request limit ("Kept on purpose", below). The Mangum handlers are kept so the same app could run on Lambda:
 
 - API: `backend.app.main.handler`.
 - Admin tasks: a second function from the same image with `backend.app.migrate.handler`, invoked
@@ -559,7 +531,7 @@ could run on Lambda:
   emailed invitation for its first head), `{"command": "invite-head", "clinicId": ..., "firstName": ...,
   "email": ...}` (a new head for a clinic left without one), `"list-clinics"`, and `"seed"` (only with
   `ALLOW_SEED=true`). The same as `python -m backend.app.admin create-clinic | invite-head | list-clinics`.
-  `add-clinician` is gone. See `docs/backend-handover.md` for the rest of the deploy.
+  `add-clinician` is gone.
 
 ## Running on the demo host (prod)
 
@@ -583,7 +555,7 @@ Cognito subs are made up (`demo-...`), so nobody can sign in as them; running it
 | `NOTIFY_MODE` | `off` | Unwell alerts: `off` (recorded only), `log` (written to the log), `aws` (SES + SNS) |
 | `NOTIFY_FROM_EMAIL` | — | The SES-verified sender, for `NOTIFY_MODE=aws` |
 | `NOTIFY_SMS` | `off` | `on` allows texts (SNS) to emergency contacts and for reminders; `off` sends everything by email |
-| `APP_URL` | `http://localhost:5173` | The app's public address (no trailing slash), for the link in emailed invites. Required for invites with `NOTIFY_MODE=aws` |
+| `APP_URL` | `http://localhost:5174` | The app's public address (no trailing slash), for the link in emailed invites. Required for invites with `NOTIFY_MODE=aws` |
 | `SPEECH_MODE` | `off` | Coaching voice: `off` (the browser's voice) or `aws` (Polly) |
 | `SPEECH_VOICE` | `Joanna` | A Polly voice for the engine, e.g. `Joanna`, `Matthew`, `Ruth`, `Stephen` |
 | `SPEECH_ENGINE` | `neural` | `neural`, `generative` or `standard` |
@@ -613,7 +585,7 @@ Cognito subs are made up (`demo-...`), so nobody can sign in as them; running it
 | `sessions` | index of camera uploads; `set_index` and `side` when the app says; `summary` is the exact `POST /api/sessions` response; `purpose` home or baseline, `recorded_by` the clinician for baselines |
 | `baselines` | an exercise introduced in clinic: method (camera, in_person, carried_over), the approved session, approver, `replaced_at` |
 
-`exercise_id` is a plain string matching `frontend/src/data/exercises.js`.
+`exercise_id` is a plain string matching a file in `exercises/` (`exercises/README.md`).
 
 ## Changing the tables
 
@@ -683,7 +655,7 @@ app/users_admin.py       inventory, seed-users, remove-user for the demo host
 Command line (python -m backend.app.<name>)
 app/migrate.py           migrations, scheduled jobs (send-alerts, send-reminders, forget-invites) and admin commands
 app/admin.py             create-clinic, invite-head, list-clinics
-app/seed.py              dev data (Margaret with clinician Lee and emergency contact Daniel, code DEMO2026)
+app/seed.py              dev data: the demo clinic (Lee, Sam, Priya; Margaret, Walter, Ruth; code DEMO2026), and seed-demo
 app/dev_auth.py          local Cognito stand-in: python -m backend.app.dev_auth token <sub>
 migrations/              Alembic migrations
 tests/

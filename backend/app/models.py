@@ -44,7 +44,7 @@ ALERT_CHANNELS = ("email", "sms")
 # pending: not tried yet. sent: handed to the email/text service. logged: written to the log only (dev).
 # failed: tried and failed (retried later). skipped: couldn't be sent (no address, number not textable).
 ALERT_STATUSES = ("pending", "sent", "logged", "failed", "skipped")
-# Clinics (docs/backend-handover.md, Clinics and care teams). A head is a clinician with extra permissions.
+# Clinics (docs/accounts-and-clinics.md). A head is a clinician with extra permissions.
 CLINIC_ROLES = ("head", "clinician")
 # A care-team member's access to one patient: full, or view (read and add notes only).
 CARE_TEAM_ACCESS = ("full", "view")

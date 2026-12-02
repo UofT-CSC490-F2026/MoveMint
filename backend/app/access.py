@@ -1,5 +1,5 @@
-"""Which patients a clinician can reach, and what they can do there (docs/backend-handover.md, Clinics and
-care teams). Every clinician endpoint that takes a patient goes through patient_for.
+"""Which patients a clinician can reach, and what they can do there (docs/accounts-and-clinics.md).
+Every clinician endpoint that takes a patient goes through patient_for.
 
   view   read the patient's record: on their care team, or a head of their clinic
   note   add a note: on their care team (full or view access)
