@@ -1,29 +1,39 @@
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[
-  box/.style={draw=movemint,fill=movemint!5,rounded corners=2pt,
-    text width=2.65cm,minimum height=1.35cm,align=center,font=\footnotesize,inner sep=4pt},
-  flow/.style={-{Latex[length=2mm]},semithick,draw=movemint}
+  font=\footnotesize,
+  stage/.style={draw=black!65,line width=0.5pt,text width=2.7cm,minimum height=1.15cm,
+    align=center,inner sep=3pt},
+  shared/.style={draw=movemint,line width=0.8pt,fill=movemint!10,text width=2.6cm,
+    minimum height=3.15cm,align=center,inner sep=3pt},
+  flow/.style={-{Stealth[length=1.8mm]},line width=0.5pt,draw=black!65},
+  lane/.style={font=\scriptsize\scshape,text=black!55,rotate=90,anchor=center}
 ]
-\node[box] (raw) at (0,0) {\textbf{Raw sources}\\Clinical skeletons\\and videos};
-\node[box] (silver) at (3.35,0) {\textbf{Shared silver}\\Recordings, pose frames,\\rep annotations};
-\node[box] (gold) at (6.7,0) {\textbf{Training gold}\\Rep features\\References\\Person splits};
-\node[box] (train) at (10.05,0) {\textbf{Train / evaluate}\\Held-out people\\Promotion gate};
-\node[box] (model) at (13.4,0) {\textbf{Model artifacts}\\Versioned models\\Exercise registry};
-\node[box] (webcam) at (0,-1.8) {\textbf{Browser webcam}\\Pose landmarks\\Video stays local};
-\node[box] (session) at (3.35,-1.8) {\textbf{Session pipeline}\\Silver and setup\\Rep segmentation\\Features};
-\node[box] (assess) at (6.7,-1.8) {\textbf{Assessment}\\Model / rules\\By user route};
-\node[box] (cue) at (10.05,-1.8) {\textbf{Coaching}\\Visual / spoken\\Session summary};
-\draw[flow] (raw) -- (silver);
-\draw[flow] (silver) -- (gold);
+\node[lane] at (-0.05,0) {offline};
+\node[lane] at (-0.05,-2) {online};
+% offline: build and train
+\node[stage] (src)   at (1.6,0) {Four datasets: lab,\\Kinect and video};
+\node[stage] (adapt) at (4.9,0)  {Adapters: 12 joints,\\MediaPipe axes};
+\node[stage] (gold)  at (11.4,0) {Gold: a row per rep,\\frozen splits};
+\node[stage] (train) at (14.7,0) {Train, then gate\\on held-out people};
+% online: one session
+\node[stage] (cam)   at (1.6,-2) {Browser pose;\\video never leaves};
+\node[stage] (seg)   at (4.9,-2)  {3\,s calibration,\\rep segmentation};
+\node[stage] (ref)   at (11.4,-2) {Difference from\\3 reference reps};
+\node[stage] (cue)   at (14.7,-2) {Classifier and rules,\\one spoken cue};
+% the shared measurement code
+\node[shared] (feat) at (8.15,-1)
+  {\textbf{One feature}\\\textbf{implementation}\\[4pt]joint angles, ranges,\\timing, symmetry\\[4pt]{\scriptsize\ttfamily data\_pipeline/\\shared}};
+\draw[flow] (src) -- (adapt);
+\draw[flow] (adapt) -- (adapt -| feat.west);
+\draw[flow] (gold -| feat.east) -- (gold);
 \draw[flow] (gold) -- (train);
-\draw[flow] (train) -- (model);
-\draw[flow] (webcam) -- (session);
-\draw[flow] (session) -- (assess);
-\draw[flow] (assess) -- (cue);
-\draw[flow,dashed] (model.south) -- (13.4,-2.95) --
-  node[below,font=\scriptsize,text=black]{Release selected artifacts with the API} (6.7,-2.95) -- (assess.south);
+\draw[flow] (cam) -- (seg);
+\draw[flow] (seg) -- (seg -| feat.west);
+\draw[flow] (ref -| feat.east) -- (ref);
+\draw[flow] (ref) -- (cue);
+\draw[flow,dashed] (train) -- node[left,font=\scriptsize,text=black!65,align=right]{model ships in\\the API image} (cue);
 \end{tikzpicture}
-\caption{Updated, condensed version of A2's data-flow diagram. The shared silver/gold structure remains; application assessment is now implemented. Source adapters perform joint mapping and normalization before silver. Cross-checked against \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/data_pipeline/shared/schema.py}{the silver schema}, \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/data_pipeline/gold.py}{training gold}, \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/data_pipeline/frontend.py}{session processing}, and \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/backend/app/coaching.py}{backend assessment integration}.}
+\caption{Data flow, updated from our second assignment. Offline, every source is mapped to one pose format before features are computed; online, a webcam session passes through the same feature code, so training and serving cannot drift apart~\cite{sculley2015}.}
 \label{fig:data-flow}
 \end{figure}

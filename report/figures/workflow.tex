@@ -15,6 +15,6 @@
 \draw[flow] (verify) -- (record);
 \draw[flow] (record) -- (accepted);
 \end{tikzpicture}
-\caption{The A2 cloud workflow remains in use: Step Functions runs separate process, verify, and record Fargate tasks with stage-specific permissions. Verification failure prevents publication. Cross-checked against \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/infra/modules/workflow/main.tf}{the Terraform workflow}, \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/infra/modules/workflow/iam.tf}{IAM policies}, and \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/infra/worker/workflow_worker.py}{worker implementation}.}
+\caption{Step Functions runs separate process, verify, and record Fargate tasks with stage-specific permissions; verification failure prevents publication. See \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/infra/modules/workflow/main.tf}{workflow}, \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/infra/modules/workflow/iam.tf}{IAM}, and \href{https://github.com/UofT-CSC490-F2026/MoveMint/blob/main/infra/worker/workflow_worker.py}{worker} code.}
 \label{fig:workflow}
 \end{figure}
