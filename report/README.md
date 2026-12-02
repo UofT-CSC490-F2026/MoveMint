@@ -29,6 +29,22 @@ The title uses `assets/movemint-logo.pdf`, a vector export of the frontend's min
 SVG. To refresh it after a logo change, run `node report/scripts/export-logo.cjs`
 from the repository root before compiling.
 
+## A2 diagrams reused and checked
+
+The compact TikZ figures in `figures/` adapt the A2 diagrams rather than copying
+outdated implementation labels. They compile directly with the report.
+
+| A2 concept | Current implementation checked | Treatment in report |
+|---|---|---|
+| `a2/diagrams/pipeline.md`: raw → silver → gold → models | `data_pipeline/shared/schema.py`, `data_pipeline/gold.py`, `data_pipeline/frontend.py`, `backend/app/coaching.py` | Preserve the two lanes; show application assessment as implemented and selected models released with the API |
+| `a2/diagrams/schema-overview.md`: shared pose and rep tables | `data_pipeline/shared/schema.py`, `data_pipeline/shared/gold_schema.py`, `data_pipeline/exercise_gold.py` | Summarize the three silver tables and rep-level gold; omit old schema versions and exhaustive field diagrams |
+| A2 report cloud process → verify → record architecture | `infra/modules/workflow/main.tf`, `infra/modules/workflow/iam.tf`, `infra/worker/workflow_worker.py` | Preserve stage separation, version-pinned inputs, and write-once accepted-run records |
+
+`a2/README.md` documents the move to `data_pipeline/diagrams/`. The old sources are
+also available at the `a2-final` tag. Old diagram labels for the standard-library
+demo server, LightGBM-only training choices, JSON-only model exports, and planned
+application scoring are not treated as descriptions of the final application.
+
 The draft adapts the motivation and landscape analysis from `../a1/a1.pdf`
 (source: `../a1/a1.tex`) and the scope, dataset assessment, shared pipeline,
 person-relative features, and reproducibility work from `../a2/a2.pdf`. Current

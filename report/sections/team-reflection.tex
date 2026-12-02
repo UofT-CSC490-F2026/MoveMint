@@ -2,9 +2,13 @@
 \label{sec:team-reflection}
 
 % Keep to one page.
+\paragraph{Understanding users before choosing features.}
+Zohran from Quo emphasized immersing the product team in clients' workflows. This connected the course's AI product management material to our two user groups: older adults exercising away from a screen and clinicians reviewing many patients. Their different needs shaped spoken guidance, predictable patient screens, and a clinician list sorted by need for attention. We learned to define value through the task a user needs to complete, then select AI capabilities that support it.
+
 \paragraph{Choosing methods that fit the problem.}
-Gordon Gibson from Ada encouraged us to use tried-and-true models rather than follow the latest hype. This advice became particularly relevant when we reconsidered our approach to exercise-form feedback. We initially explored explainable vision models, but realized that we lacked the type of data needed to support that approach. Heuristics based on pose measurements offered a more practical alternative: they produced useful, interpretable form feedback with near-instant responsiveness and a direct connection between a detected movement issue and the coaching cue shown to the user.
+Gordon Gibson from Ada advised introducing complexity only when it earns its place. Our LLM-generated coaching could take up to 10\,s, whereas model assessment with heuristic cues responded in under 1\,s (Section~\ref{sec:explanation-investigation}). This reinforced the value of simple baselines: correction quality, available labels, and latency mattered alongside classification accuracy. We learned to let measured user-facing benefits justify additional complexity.
 
-This experience reinforced the course's emphasis on establishing simple baselines and choosing model complexity to match the available data and application requirements. Our goal was to help users adjust their movements while exercising, so responsiveness and understandable feedback mattered alongside predictive performance. We learned to test whether a simpler method met those needs before investing in a more complex model, and to let evidence justify additional complexity.
+\paragraph{Building where it adds value.}
+Kin Lee Yow's build-versus-buy framework emphasized reusing common capabilities and building where the work adds distinctive value, while considering maintenance and risk. We used MediaPipe for pose estimation and managed AWS services for platform capabilities, concentrating custom work on exercise-data normalization, form feedback, and accessible workflows. Integration still required substantial effort, teaching us to assess reusable components by their lifecycle costs and fit within the complete system.
 
-% TODO: what went well, what we would change, and links to course topics (data pipelines, evaluation, baselines and ablations, MLOps / cloud infrastructure, deployment).
+% Speaker connections are based on the team's supplied course notes.
