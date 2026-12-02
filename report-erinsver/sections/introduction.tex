@@ -7,19 +7,8 @@ Adults aged 65 and older made up 19.5\% of Canada's population in 2025, a share 
 
 Access to that follow-up is limited. Federal projections identify a strong risk of physiotherapist shortages over 2026--2035~\cite{esdc-physiotherapists}, with larger workforce gaps in rural and remote communities~\cite{healthcanada-workforce2025}, and travel can make regular appointments difficult even where a clinician is available. Handouts and demonstration videos extend the reach of care but cannot respond to how a person moves, which leaves older adults to judge their own form and count their own repetitions.
 
-\subsection{Problem Definition and Intended Users}
+\subsection{Problem Definition and Approach}
 
-MoveMint addresses this gap: giving older adults feedback on home exercise whatever their access to professional care. Its primary users are older adults who can exercise independently, possibly with a chair for support, and who may have limited digital experience or changes in vision, hearing, memory, or attention. Its secondary users are clinicians who follow many patients between appointments. One camera-guided exercise experience serves two routes:
+MoveMint gives older adults feedback on home exercise whatever their access to professional care. Its primary users are older adults who can exercise independently, possibly with a chair for support, and who may have limited digital experience or changes in vision, hearing, memory, or attention; its secondary users are clinicians who follow many patients between appointments. One camera-guided experience serves a clinician-supported route, where a clinician assigns and reviews a plan, and a self-directed route for people without a clinician. Both require guidance usable from across a room, analysis that allows for individual differences in pace and range of motion, honesty about when tracking is too poor to judge, and records that separate measurements, predictions, and clinician-verified information.
 
-\begin{itemize}
-  \item \textbf{Clinician-supported.} A clinician assigns exercises, sets, and a schedule, the patient follows the plan at home, and the clinician reviews session summaries and adjusts the plan.
-  \item \textbf{Self-directed.} An older adult without a clinician follows general strength, balance, and mobility routines independently.
-\end{itemize}
-
-Both routes impose the same requirements. Guidance must be usable from across a room, movement analysis must allow for individual differences in pace and range of motion, the system must say when tracking is too poor to judge, and session records must separate measurements, model predictions, and clinician-verified information.
-
-\subsection{Approach and Scope}
-
-MoveMint is a web application with a React interface for patients and clinicians, a Python backend, and AWS infrastructure for data processing and model development. Pose estimation runs in the browser, so only body landmarks leave the device and webcam video never does. A session guides camera positioning and calibration, then counts repetitions, assesses form, and gives one spoken cue at a time. We built the complete path from data ingestion to feedback for sit-to-stand first, and then extended it to shoulder abduction and side leg raise.
-
-Our contribution is the integration of three components around an older adult's home exercise workflow: an accessible camera-based interface, a common data contract for heterogeneous pose sources, and an auditable path from source data to trained models. Fall detection with emergency-contact alerts exists only as a prototype, and clinical outcomes, long-term adherence, and usability at scale remain to be evaluated with older adults and clinicians.
+MoveMint is a React web application with a Python backend and AWS infrastructure for data processing and model development. Pose estimation runs in the browser, so webcam video never leaves the device. A session guides camera positioning and calibration, then counts repetitions, assesses form, and gives one spoken cue at a time. We built the complete path from data ingestion to feedback for sit-to-stand and extended it to shoulder abduction and side leg raise. Our contribution is the integration of an accessible camera-based interface, a common data contract for heterogeneous pose sources, and an auditable path from source data to deployed models. Clinical outcomes and long-term adherence remain to be evaluated.
