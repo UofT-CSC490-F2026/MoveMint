@@ -519,8 +519,9 @@ through the official Python SDK.
 The default model is **`gpt-5.6-luna`**, a cost-focused model (as checked November 22,
 2026: $0.20 per million input tokens and $1.20 per million output tokens; see the
 [model page](https://developers.openai.com/api/docs/models/gpt-5.6-luna) for current
-pricing). In the app, cues took up to about 10 s in this mode, against under 1 s for
-heuristic cues, which is why heuristic mode is the default.
+pricing). In development testing, cues took up to about 10 s in this mode (not benchmarked),
+against about 0.2 s measured end to end for heuristic cues, which is why heuristic
+mode is the default.
 
 1. Install the optional dependencies:
 
@@ -675,12 +676,12 @@ These sections describe earlier candidates. Their artifacts (`movement-v2-final`
 - **Replay.** `replay.py` reprocesses saved landmark payloads (session JSON files or a
   participant's landing directory) into isolated silver and gold outputs, a
   `replay-report.json`, and per-rep `inputs/<session-id>/rep-<index>.json` files that work
-  with `predict.py`. It makes no LLM requests and doesn't touch live references. Its
-  default model (`DEFAULT_REPLAY_MODEL_PATH`, `movement-v2-final`) is not in the
-  repository, so always pass `--model`:
+  with `predict.py`. It makes no LLM requests and doesn't touch live references. It
+  scores with the app's sit-to-stand model (`DEFAULT_REPLAY_MODEL_PATH`, the same as
+  `DEFAULT_MODEL_PATH`) unless you pass `--model`:
 
   ```powershell
-  form-analysis-model/.venv/Scripts/python.exe form-analysis-model/replay.py data/frontend/landing/demo-user --model form-analysis-model/artifacts/kinecal-v4/model.joblib
+  form-analysis-model/.venv/Scripts/python.exe form-analysis-model/replay.py data/frontend/landing/demo-user
   ```
 
 - **Capture demo.** `python -m data_pipeline.demo.server --form-model PATH` runs the older
