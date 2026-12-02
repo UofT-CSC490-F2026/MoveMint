@@ -6,7 +6,9 @@ that changes scores would otherwise only show in prod: the API logs a model that
 serving without it (session_analysis.py). The backend job also runs this file, with the API's requirements.
 
 The registry may be ahead of the release: a PR that promotes a model updates exercise_models.json and
-EXPECTED together, and the release catches up when it's published.
+EXPECTED together, and the release catches up when it's published. Likewise DEFAULT_MODEL_PATH (paths.py), the
+sit-to-stand model local runs use, may be ahead of the release: a new model is tried locally first and reaches
+prod only through publish_api_image.py --model, which is what this file pins.
 """
 
 import hashlib
