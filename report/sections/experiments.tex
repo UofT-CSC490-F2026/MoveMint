@@ -42,7 +42,7 @@ KINECAL fallers & Test only & 21 & 40 & none; assumed correct \\
 
 Our baseline is the model ladder from our second assignment: fixed threshold rules, logistic regression, and gradient-boosted trees, each trained on three feature sets. Figure~\ref{fig:baseline} shows the result that redirected the project. Every model given absolute joint measurements flagged all 11 held-out correct repetitions by older adults, and adding person-relative features alongside them barely helped (10 of 11 for logistic regression). Only when the absolute measurements were removed, so that the model saw each repetition purely as a difference from the person's own references, did false alarms fall to 3 of 11, while balanced accuracy on UI-PRMD rose from 0.80 to 0.94. The rules baseline is not a weak one: it catches 99\% of incorrect UI-PRMD repetitions, but it does so by flagging 49\% of correct ones.
 
-\begin{figure}[tbp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=0.78\linewidth]{figures/exp/baseline-ladder.pdf}
 \caption{Baseline ladder from the second assignment. Left: correct repetitions by older adults in held-out YouTube videos that each model flagged. Right: balanced accuracy on UI-PRMD under leave-one-person-out CV.}
@@ -53,7 +53,7 @@ Our baseline is the model ladder from our second assignment: fixed threshold rul
 
 The baseline left two problems: only 11 older-adult repetitions to test on, and a model that had never seen an older adult in training. Adding KINECAL addressed both. Table~\ref{tab:sts-results} follows the model from there to the deployed version, changing one thing per row.
 
-\begin{table}[tbp]
+\begin{table}[H]
 \centering
 \small
 \begin{tabular}{@{}lcccccc@{}}
@@ -85,7 +85,7 @@ With the pace rule, the complete system raises some cue on 9 of 58 KINECAL repet
 
 Figure~\ref{fig:ablations} isolates three decisions, each with every other setting held fixed.
 
-\begin{figure}[tbp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=0.9\linewidth]{figures/exp/ablations.pdf}
 \caption{Ablations on held-out data. (a) Fitting KINECAL older adults as correct examples. (b) Logistic regression against boosted trees on identical data. (c) The share of the incorrect class's training weight given to synthetic faults (five-input model, three faults).}
@@ -124,9 +124,12 @@ The same recipe transferred to shoulder abduction with one lesson. Adding REHAB2
 
 \subsection{User Testing}
 
-We ran a formative usability study on 1--2 December with eight adults from our target age range: five aged 65--74 and three aged 45--64. Their self-rated comfort with computers ranged from 2 to 5 on a five-point scale (median 3.5). We recruited testers through friends and family and ran each session in the tester's own home. Every tester used the clinician-supported route and completed all three exercises (sit-to-stand, shoulder abduction, and side leg raise), then answered a questionnaire.
+We ran a formative usability study on 1 December with eight adults from our target age range: five aged 65--74 and three aged 45--64. Their self-rated comfort with computers ranged from 2 to 5 on a five-point scale (median 3.5). We recruited testers through friends and family and ran each session in the tester's own home. Every tester used the clinician-supported route and completed all three exercises (sit-to-stand, shoulder abduction, and side leg raise), then answered a questionnaire.
 % TODO (optional): say who set up the clinician side and whether a team member stayed in the room during the session.
 
+
+
+Figure~\ref{fig:user-study} shows the responses. The design decisions aimed at exercising away from the screen held up best: all eight testers agreed that the spoken coaching was clear and helpful, seven knew where to stand, and seven felt safe. Overall ease of use averaged 4.25 out of 5, with no rating below 3, and five testers said they would use MoveMint for their home exercises; the other three answered ``maybe'' and none answered ``no''.
 
 \begin{figure}[H]
 \centering
@@ -135,11 +138,7 @@ We ran a formative usability study on 1--2 December with eight adults from our t
 \label{fig:user-study}
 \end{figure}
 
-Figure~\ref{fig:user-study} shows the responses. The design decisions aimed at exercising away from the screen held up best: all eight testers agreed that the spoken coaching was clear and helpful, seven knew where to stand, and seven felt safe. Overall ease of use averaged 4.25 out of 5, with no rating below 3, and five testers said they would use MoveMint for their home exercises; the other three answered ``maybe'' and none answered ``no''.
-
-The most important finding did not come from the questionnaire. In session after session, testers misread the calibration step. Before the exercise, the application needs the person to stand still for three seconds, and the voiceover counted down (``beginning in 5, 4, \ldots'') before telling them to stand still. Many testers took the countdown as the signal to start their repetitions, began moving, and were then told to stand still. We changed the sequence so that it no longer reads as a countdown to exercise.
-% TODO: state the fix precisely (e.g. the stand-still instruction now comes before the countdown) and whether later testers still made the mistake.
-This is a failure that no offline metric in this section could have shown, and it sat in the step on which every later measurement depends: a tester who moves during calibration gets a poor standing reference.
+The most important finding came from watching the sessions, not the questionnaire. Calibration needs the person to stand still for three seconds, but the voiceover counted down (``beginning in 5, 4, \ldots'') before saying so, and many testers took the countdown as the signal to start their repetitions. This hurt their experience of the app: they did many unnecessary repetitions before the exercise had even begun, and moving also spoiled the standing reference that every later measurement relies on. After receiving this feedback, we fixed the voiceover so that calibration no longer sounds like a countdown to exercise.
 
 The questionnaire's weaker results point to further work. Getting started, which covers the referral code and safety check, was the lowest-rated step: only five agreed it was easy, and the tester least comfortable with computers disagreed. One tester could not read the screen from where they stood. Three were neutral about the camera even after being told that video stays on the device, which suggests the privacy message needs to be shown, not only stated. Repetition counting was exact for four testers and off by one or two for three, with one unsure; this is the first measurement of the counter with real users, and it supports keeping the count correction on the summary screen. Ease of use also tracked age: the three testers aged 45--64 all rated it 5, against a mean of 3.8 for the five aged 65--74.
 
@@ -148,7 +147,7 @@ With eight testers these are observations, not estimates, and no tester was 75 o
 \subsection{What Did Not Work}
 
 
-\begin{table}[tbp]
+\begin{table}[H]
 \centering
 \small
 \begin{tabular}{@{}p{0.27\linewidth}p{0.42\linewidth}p{0.25\linewidth}@{}}
