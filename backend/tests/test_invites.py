@@ -62,7 +62,7 @@ def test_the_invite_is_emailed_with_a_link_that_keeps_the_code_out_of_the_addres
     (message,) = sender.sent
     assert message.destination == "grace@example.com" and message.channel == "email"
     assert message.subject == "Lee, your clinician, invited you to MoveMint"
-    link = f"http://localhost:5173/join#invite={body['code']}"
+    link = f"http://localhost:5174/join#invite={body['code']}"
     assert link in message.body and f'href="{link}"' in message.html and ">Start</a>" in message.html
     assert message.body.startswith("Hello Grace Ho,")
     event = db.scalar(select(models.AuditEvent).where(models.AuditEvent.action == "invite.sent"))

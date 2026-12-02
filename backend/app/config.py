@@ -45,7 +45,7 @@ class Settings:
     # Demo only: send mail for name+tag@x to name@x, so test accounts reuse SES-verified inboxes.
     email_strip_plus: bool = False
     # The app's public address (https://..., no trailing slash), for the link in emailed invites.
-    # Unset: http://localhost:5173 (the Vite dev server), except that NOTIFY_MODE=aws refuses to send.
+    # Unset: http://localhost:5174 (the Vite dev server), except that NOTIFY_MODE=aws refuses to send.
     app_url: str | None = None
     # The coaching voice (speech.py): off = the frontend uses the browser's voice, aws = Amazon Polly.
     speech_mode: str = "off"
