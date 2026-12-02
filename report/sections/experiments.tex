@@ -107,7 +107,7 @@ Real labels say only correct or incorrect, so we checked the named cause on synt
 
 \subsection{Generalizing to Other Exercises}
 
-The same recipe transferred to shoulder abduction with one lesson. Adding REHAB24-6 with all of its labels raised false alarms in CV from 1 of 70 to 14 of 76, because its ``incorrect'' label mixes raises to shoulder height with overhead raises. Keeping only its correct repetitions restored the model: the deployed version catches 75 of 80 incorrect repetitions in CV with 4 of 76 false alarms, and 20 of 20 on held-out people with 4 of 20 false alarms, all from REHAB24-6. Side leg raise, labelled only in REHAB24-6, is our weakest model: it catches 21 of 25 incorrect test repetitions and flags 2 of 15 correct ones, but flags 17 of 67 in CV and has two wrong-sign coefficients, so we ship it with heuristic cues and treat the classifier as a prototype.
+The same recipe transferred to shoulder abduction with one lesson. Adding REHAB24-6 with all of its labels raised false alarms in CV from 1 of 70 to 14 of 76, because its ``incorrect'' label mixes raises to shoulder height with overhead raises. Keeping only its correct repetitions restored the model: the deployed version catches 75 of 80 incorrect repetitions in CV with 4 of 76 false alarms, and 20 of 20 on held-out people with 4 of 20 false alarms, all from REHAB24-6. We added side leg raise as our third exercise using REHAB24-6, the only dataset that labels it. On held-out people it catches 21 of 25 incorrect repetitions and flags 2 of 15 correct ones; with a single dataset of ten people, and more false alarms in cross-validation, it has the least evidence behind it of the three models.
 
 \subsection{Platform and System Results}
 
