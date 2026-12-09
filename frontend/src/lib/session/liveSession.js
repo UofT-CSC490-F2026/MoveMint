@@ -123,6 +123,7 @@ export function createLiveSession({
   let feedbackLog = [];
   let incompleteLog = []; // attempts the classifier didn't count, with the cue shown for each
   let formState = requireAssessment ? "checking" : null;
+  let baselineReps = 0;
   const assessedAttempts = new Set();
 
   const at = (t) => Math.round(t - t0);
@@ -143,6 +144,7 @@ export function createLiveSession({
     paused,
     handStopped,
     formState,
+    baselineReps,
     events,
   });
 
@@ -405,9 +407,13 @@ export function createLiveSession({
         return view();
       if (assessment.status === "calibration_reference") {
         assessedAttempts.add(rep.rep_index);
+        baselineReps = Math.min(3, baselineReps + 1);
         if (formState !== "incorrect") {
           formState = "reference";
-          message = "Learning your movement. These reference attempts do not count toward your target.";
+          message =
+            baselineReps >= 3
+              ? "Baseline ready. Keep going — your next repetitions count toward your target."
+              : `Learning your movement: ${baselineReps} of 3 baseline repetitions. These do not count toward your target.`;
           tone = "adjust";
         }
         return view();

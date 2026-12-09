@@ -6,6 +6,7 @@ import { readFeedbackStream } from "@/lib/session/feedbackStream.js";
 import { createCoachingTransport } from "@/lib/session/coachingTransport.js";
 import { getExercise } from "@/data/exercises.js";
 import { OFFLINE } from "@/copy/common.js";
+import { DEMO_SELF_BASELINE } from "@/config.js";
 
 const coachingTransport = createCoachingTransport();
 
@@ -29,6 +30,7 @@ async function rawRequest(
       signal,
       method,
       headers: {
+        ...(DEMO_SELF_BASELINE ? { "X-Demo-Self-Baseline": "true" } : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
@@ -71,7 +73,18 @@ const patientPath = (id) => `/api/patients/${encodeURIComponent(id)}`;
  * previews sets and a chosen side; ?state=planChanged an exercise on another day and "Your plan has changed".
  */
 export async function getToday({ signal } = {}) {
-  return request("/api/today", { signal });
+  const today = await request("/api/today", { signal });
+  if (DEMO_SELF_BASELINE) {
+    let next = false;
+    today.plan = today.plan.map((item) => {
+      if (item.status === "done") return item;
+      if (item.status === "locked" && !getExercise(item.exerciseId)?.camera) return item;
+      const status = next ? "later" : "next";
+      next = true;
+      return { ...item, status };
+    });
+  }
+  return today;
 }
 
 /**
@@ -122,6 +135,7 @@ export async function recordingBody(payload) {
  * the server sets participant_id from the account, whatever the payload says.
  */
 export async function uploadSession(payload) {
+  if (DEMO_SELF_BASELINE) payload = { ...payload, demo_self_baseline: true };
   return request("/api/sessions", { method: "POST", ...(await recordingBody(payload)) });
 }
 
@@ -133,6 +147,7 @@ export async function prepareCoaching(exerciseId) {
 }
 
 export async function streamCoaching(payload, { signal, onEvent }) {
+  if (DEMO_SELF_BASELINE) payload = { ...payload, demo_self_baseline: true };
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const recording = await recordingBody(coachingTransport.payload(payload));
     let response;

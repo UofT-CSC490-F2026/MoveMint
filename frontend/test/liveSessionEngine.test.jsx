@@ -135,6 +135,19 @@ describe("form-gated counting", () => {
     return { session, t };
   }
 
+  it("learns three reference reps once, then counts the next assessed rep", () => {
+    const { session } = checkedSession();
+    for (let index = 0; index < 3; index += 1) {
+      const reference = verdict(index, true, { status: "calibration_reference" });
+      session.assessAttempt(reference);
+      session.assessAttempt(reference);
+      expect(session.view.baselineReps).toBe(index + 1);
+      expect(session.view.reps).toBe(0);
+    }
+    expect(session.view.message).toContain("Baseline ready");
+    expect(session.assessAttempt(verdict(3, true)).reps).toBe(1);
+  });
+
   it("waits for heuristic review without recording an incorrect attempt, then counts its pass once", () => {
     const { session } = checkedSession();
     const pending = verdict(0, false, { heuristic_review_required: true, heuristic_review_status: "pending" });

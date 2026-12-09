@@ -55,6 +55,16 @@ def test_stream_is_authenticated_scoped_and_does_not_save_partial_sets(coaching_
     assert client.post("/api/coaching", json=session_payload()).status_code == 401
 
 
+def test_demo_uses_only_the_current_recording_without_clinic_approval(coaching_api):
+    _, client, processor, _, _ = coaching_api
+    payload = {**session_payload(), "demo_self_baseline": True}
+    response = client.post("/api/coaching", json=payload, headers={"X-Demo-Self-Baseline": "true"})
+    assert response.status_code == 200
+    sessions_api.require_baseline.assert_not_called()
+    assert processor.preview.call_args.kwargs["history_sessions"] == []
+    assert processor.preview.call_args.kwargs["reference_sessions"] == [payload["session_id"]]
+
+
 def test_clinicians_and_patients_without_baselines_cannot_request_coaching(coaching_api, monkeypatch):
     _, client, processor, _, user = coaching_api
     user.role = "clinician"

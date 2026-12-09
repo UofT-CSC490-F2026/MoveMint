@@ -71,8 +71,28 @@ def summarize(payload, landed, silver_run, gold_paths, timings, *, analysis=None
         "paths": {"landed": landed, "silver_run": str(silver_run), **gold_paths},
     }
     if analysis is not None:
+        demo_references = []
+        if payload.get("demo_self_baseline") is True:
+            from form_analysis.references import reference_eligible
+            demo_references = sorted((rep for rep in reps if reference_eligible(rep)),
+                                     key=lambda rep: rep["start_ms"])[:3]
+            reference_sessions = [payload["session_id"]]
+            engine = getattr(analysis, "heuristics", None)
+            if engine is not None and len(demo_references) == 3:
+                from data_pipeline.adapters.frontend import analysis_payload
+                heuristic_baseline = engine.baseline_profile([(analysis_payload(payload), rep) for rep in demo_references])
         analysis.assess(summary, gold_paths, sources, joint_flag_threshold=joint_flag_threshold, llm=llm,
                         reference_sessions=reference_sessions)
+        if payload.get("demo_self_baseline") is True:
+            reference_indices = {rep["rep_index"] for rep in demo_references}
+            for rep in summary["reps"]:
+                if rep["rep_index"] in reference_indices:
+                    rep["assessment"] = {"status": "calibration_reference",
+                                         "message": "Learning your movement baseline."}
+                elif len(demo_references) < 3:
+                    rep["assessment"] = {"status": "awaiting_reference",
+                                         "message": "Complete three well-tracked repetitions to set your baseline."}
+            summary["form_analysis"].update(demo_self_baseline=True, reference_reps_used=len(demo_references))
         if hasattr(analysis, "attach_heuristic_feedback"):
             if heuristic_baseline is not None:
                 analysis.attach_heuristic_feedback(summary, payload, baseline=heuristic_baseline)

@@ -30,7 +30,7 @@ from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field, field_validator, model_validator
 from sqlalchemy import or_, select
 
@@ -404,7 +404,7 @@ def get_today(context=Depends(get_patient), db=Depends(get_db)):
 
 
 @router.post("/results", status_code=HTTPStatus.CREATED)
-def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)):
+def save_result(body: ResultIn, request: Request, context=Depends(get_patient), db=Depends(get_db)):
     """Saves one finished exercise and returns today's plan, updated (like the mock)."""
     user, patient = context
     require_active(patient)
@@ -412,7 +412,9 @@ def save_result(body: ResultIn, context=Depends(get_patient), db=Depends(get_db)
     item = resolve_plan_item(db, user, patient, body, now, strict=True)
     if item is not None and item.exercise_id != body.exercise_id:
         raise ApiError(HTTPStatus.BAD_REQUEST, "That result is for a different exercise.", "wrong_exercise")
-    require_baseline(db, user.id, body.exercise_id)
+    from .baselines import demo_self_baseline
+    if not demo_self_baseline(request, body.exercise_id):
+        require_baseline(db, user.id, body.exercise_id)
     if body.session_id is not None:
         session = db.scalar(select(Session).where(Session.session_id == body.session_id))
         if session is None or session.participant_id != user.participant_id:

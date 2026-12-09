@@ -3,6 +3,13 @@
 The patient and clinician web app. React 18 + Vite, JSX, Tailwind CSS v4. Design context lives in
 `../PRODUCT.md` and `../DESIGN.md`.
 
+The demo camera flow (real API mode) learns a fresh baseline from the first three usable repetitions
+in each recording, then counts subsequent assessed repetitions toward the target. Camera exercises
+can be started from the patient account without switching to a clinician. Restart/redeploy both the
+frontend and backend for this flow; set `VITE_DEMO_SELF_BASELINE=false` and rebuild to restore the
+clinic baseline flow. Demo recordings do not create clinician-approved baselines. Live demo checks
+use incremental uploads and keep the first three reference reps' features and baseline in memory.
+
 ## Run it
 
 ```bash

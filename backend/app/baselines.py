@@ -24,6 +24,15 @@ from .models import Baseline, Patient, Session, User
 BASELINE_REPS = 3
 
 
+def demo_self_baseline(request, exercise_id):
+    """Explicit demo requests may practise camera exercises without clinic approval.
+
+    This never creates an approved clinical baseline or changes patient access.
+    """
+    return (request.headers.get("x-demo-self-baseline") == "true"
+            and exercise_id in CAMERA_EXERCISES)
+
+
 def current_baselines(db, patient_id):
     """{exercise_id: Baseline} for the patient's approved, not replaced, baselines."""
     rows = db.scalars(select(Baseline).where(Baseline.patient_id == patient_id, Baseline.replaced_at.is_(None))

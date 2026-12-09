@@ -6,6 +6,7 @@ import { BackButton } from "@/components/session/BackButton.jsx";
 import { ArrowIcon, PauseIcon, PlayIcon } from "@/components/ui/Icons.jsx";
 import { demoFor } from "@/data/exercises.js";
 import { instructionsLine } from "@/lib/speech/spokenLines.js";
+import { DEMO_SELF_BASELINE } from "@/config.js";
 
 /**
  * "How to do it": a looping picture of the movement for their position and side, the instructions, and
@@ -59,6 +60,11 @@ export default function HowToDoIt({ exercise, position, side, stepLabel, onReady
           <p className="text-body text-ink-soft [text-wrap:pretty]">
             Move slowly, and only as far as feels comfortable.
           </p>
+          {DEMO_SELF_BASELINE && exercise.camera && (
+            <p className="text-lead">
+              Your first 3 camera repetitions set your baseline. After that, we’ll count repetitions toward your target.
+            </p>
+          )}
         </div>
       </div>
 

@@ -10,6 +10,9 @@
 /** Fake data in the browser (the default), or the real backend when VITE_USE_MOCKS=false. */
 export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== "false";
 
+/** Demo: learn a fresh movement baseline in each patient camera recording. */
+export const DEMO_SELF_BASELINE = import.meta.env.VITE_DEMO_SELF_BASELINE !== "false";
+
 /** Browser speech works without a regional AWS voice service. Server clips are opt-in. */
 export const SERVER_SPEECH = import.meta.env.VITE_SPEECH_PROVIDER === "server";
 export const BROWSER_VOICE = import.meta.env.VITE_BROWSER_VOICE || null;

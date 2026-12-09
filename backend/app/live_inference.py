@@ -102,7 +102,8 @@ class LiveInference:
         if not isinstance(token, str) or len(token) != 32:
             raise ContextExpired("Live context expired; resend calibration")
         key = (payload["participant_id"], payload["session_id"], payload["exercise_id"],
-               payload.get("camera_view"), tuple(sorted(reference_sessions or ())), payload.get("side"))
+               payload.get("camera_view"), tuple(sorted(reference_sessions or ())), payload.get("side"),
+               payload.get("demo_self_baseline") is True)
         with self.lock:
             self._trim(self.contexts)
             state = self.contexts.get(key)
@@ -117,9 +118,10 @@ class LiveInference:
 
     def preview(self, payload, *, reference_sessions):
         payload = analysis_payload(payload)
+        demo = payload.get("demo_self_baseline") is True
         started = perf_counter()
         key = (payload["participant_id"], payload["session_id"], payload["exercise_id"],
-               payload.get("camera_view"), tuple(sorted(reference_sessions or ())), payload.get("side"))
+               payload.get("camera_view"), tuple(sorted(reference_sessions or ())), payload.get("side"), demo)
         # Protect retry/state updates independently of the durable upload lock.
         with self.lock:
             self._trim(self.contexts)
@@ -171,9 +173,14 @@ class LiveInference:
                 segments = segment_exercise(rotated, payload["exercise_id"],
                                             standing_deg=standing_threshold(calibration.get("knee_stand_ref_deg")),
                                             calibration_frames=reference_frames, side=payload.get("side"))
-            references, sources = self._reference_rows(payload, reference_sessions)
-            reference_key = (payload["participant_id"], payload["exercise_id"], payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
-            profile = self.references[reference_key]["profile"]
+            if demo:
+                references = state.setdefault("demo_references", [])
+                sources = {}
+                profile = state.get("demo_profile")
+            else:
+                references, sources = self._reference_rows(payload, reference_sessions)
+                reference_key = (payload["participant_id"], payload["exercise_id"], payload.get("camera_view"), tuple(sorted(reference_sessions or ())))
+                profile = self.references[reference_key]["profile"]
             sources = {**sources, recording: {"captured_at": payload["captured_at"], "session_id": payload["session_id"]}}
             reps = []
             for segment in segments:
@@ -188,11 +195,32 @@ class LiveInference:
                 row = {**values, **segment, "recording_id": recording, "participant_id": "frontend:" + payload["participant_id"],
                        "exercise_id": payload["exercise_id"], "camera_view": payload.get("camera_view"),
                        "rep_index": state["next_index"], "calibration_status": calibration["calibration_status"]}
-                assessment = self.processor.analysis._assess_rep(row, references, sources, threshold=.5, llm=False,
-                                                               approved_baseline=bool(reference_sessions))
-                rep = {**row, "assessment": assessment}
                 heuristic_payload = {**payload, "calibration": window,
                                      "frames": state["raw_calibration"] + [f for f in payload["frames"] if f["t_ms"] >= window.get("end_ms", 0)]}
+                if demo and len(references) < 3:
+                    from form_analysis.references import reference_eligible
+                    if reference_eligible(row):
+                        references.append(deepcopy(row))
+                        # Retain only the three reference movements until their profile is built.
+                        # Later requests need their feature rows and profile, not their raw frames.
+                        engine = self.processor.analysis.heuristics
+                        if engine is not None:
+                            reference_payload = {**heuristic_payload, "frames": state["raw_calibration"] + [
+                                f for f in payload["frames"] if row["start_ms"] <= f["t_ms"] <= row["end_ms"]]}
+                            captures = state.setdefault("demo_captures", [])
+                            captures.append((reference_payload, deepcopy(row)))
+                            if len(references) == 3:
+                                profile = engine.baseline_profile(captures)
+                                state["demo_profile"] = profile
+                                del state["demo_captures"]
+                        assessment = {"status": "calibration_reference", "message": "Learning your movement baseline."}
+                    else:
+                        assessment = {"status": "awaiting_reference",
+                                      "message": "Complete three well-tracked repetitions to set your baseline."}
+                else:
+                    assessment = self.processor.analysis._assess_rep(row, references, sources, threshold=.5, llm=False,
+                                                                   approved_baseline=bool(reference_sessions))
+                rep = {**row, "assessment": assessment}
                 self.processor.analysis.attach_heuristic_feedback({"reps": [rep]}, heuristic_payload, baseline=profile)
                 reps.append(rep)
                 state["next_index"] += 1
@@ -212,6 +240,8 @@ class LiveInference:
                       "coaching_transport": {"fast": True, "context_token": state["token"], "next_start_ms": next_start}}
             result["form_analysis"].update(heuristic_baseline=profile,
                                            heuristic_baseline_reps=(profile or {}).get("rep_count", 0))
+            if demo:
+                result["form_analysis"]["demo_self_baseline"] = True
             if self.processor.analysis.heuristic_only or len(references) < 3:
                 result["form_analysis"].update(reference_reps_required=0, baseline_used=False,
                                                assessment_basis="heuristic_only" if self.processor.analysis.heuristic_only else "heuristic_without_baseline")

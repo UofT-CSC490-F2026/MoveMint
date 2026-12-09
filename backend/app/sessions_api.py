@@ -36,6 +36,7 @@ from .core.responses import DemoJSONResponse, dumps
 from .deps import ApiError, get_current_user, get_db, require_clinician, require_patient
 from .patient_api import require_active
 from .sessions import MAX_BODY_BYTES, SessionProcessor
+from .baselines import demo_self_baseline
 
 LOGGER = logging.getLogger("movemint.api")
 
@@ -216,8 +217,11 @@ async def create_session(request: Request, patient=Depends(require_patient), db=
     if details is not None:
         require_active(details)
     if payload is not None and isinstance(payload.get("exercise_id"), str):
-        await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
+        if not demo_self_baseline(request, payload["exercise_id"]):
+            await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
     context = await run_in_threadpool(processing_context, db, patient)
+    if payload and demo_self_baseline(request, payload.get("exercise_id")):
+        context = {"history_sessions": [], "reference_sessions": [payload["session_id"]]}
     status, response = await process_and_save(request, db, body, context=context)
     return DemoJSONResponse(response, status_code=status)
 
@@ -233,7 +237,8 @@ async def prepare_coaching(request: Request, patient=Depends(require_patient), d
     details = await run_in_threadpool(db.get, models.Patient, patient.id)
     if details is not None:
         require_active(details)
-    await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
+    if not demo_self_baseline(request, payload["exercise_id"]):
+        await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
     processor = await run_in_threadpool(request.app.state.get_processor)
     if not isinstance(processor, SessionProcessor) or processor.analysis is None:
         return {"status": "unavailable"}
@@ -263,13 +268,17 @@ async def live_coaching(request: Request, patient=Depends(require_patient), db=D
     details = await run_in_threadpool(db.get, models.Patient, patient.id)
     if details is not None:
         require_active(details)
-    await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
+    if not demo_self_baseline(request, payload["exercise_id"]):
+        await run_in_threadpool(require_baseline, db, patient.id, payload["exercise_id"])
     processor = await run_in_threadpool(request.app.state.get_processor)
     if isinstance(processor, SessionProcessor) and processor.analysis is not None and processor.analysis.fast_live_enabled:
         references = await run_in_threadpool(coaching_references, db, patient)
         context = {"history_sessions": [], "reference_sessions": references}
     else:
         context = await run_in_threadpool(processing_context, db, patient)
+
+    if demo_self_baseline(request, payload["exercise_id"]):
+        context = {"history_sessions": [], "reference_sessions": [payload["session_id"]]}
 
     if isinstance(processor, SessionProcessor) and payload.get("live_context_token"):
         from .live_inference import ContextExpired

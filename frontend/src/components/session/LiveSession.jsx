@@ -19,7 +19,7 @@ import { createFallDetector } from "@/lib/pose/fallDetection.js";
 import FallCheckIn from "@/components/session/FallCheckIn.jsx";
 import FallDebug, { createFallDebugLog, fallDebugEnabled } from "@/components/session/FallDebug.jsx";
 import { onScreen } from "@/lib/onScreen.js";
-import { COACHING_RETRY_MS, DEBUG_SWITCHES, USE_MOCKS } from "@/config.js";
+import { COACHING_RETRY_MS, DEBUG_SWITCHES, USE_MOCKS, DEMO_SELF_BASELINE } from "@/config.js";
 import PageTitle from "@/components/ui/PageTitle.jsx";
 
 const HOLD_MESSAGE_MS = 3000; // a message stays at least this long, unless something more urgent comes
@@ -250,6 +250,8 @@ export default function LiveSession({
         const previous = sessionRef.current.view;
         const next = sessionRef.current.assessAttempt(rep);
         setView(next);
+        if (DEMO_SELF_BASELINE && next.baselineReps !== previous.baselineReps)
+          say(next.message, { always: true, urgent: true, queueKey: "baseline" });
         if (next.events.includes("form_incorrect")) {
           clearRetry();
           pendingRetry.current = {
@@ -664,6 +666,14 @@ export default function LiveSession({
             >
               <div className="h-full bg-mint" style={{ width: `${Math.round(view.calibration * 100)}%` }} />
             </div>
+          </BigNumberCard>
+        ) : DEMO_SELF_BASELINE && requireAssessment && reps === 0 && (view.baselineReps ?? 0) < 3 ? (
+          <BigNumberCard label="Learning your baseline">
+            <p className="text-display font-bold tabular">{view.baselineReps ?? 0} of 3</p>
+            <p>Then we’ll count toward your target.</p>
+            <p className="sr-only">
+              {reps} of {total}
+            </p>
           </BigNumberCard>
         ) : (
           <RepCount reps={reps} total={total} />
