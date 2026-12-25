@@ -38,3 +38,14 @@ def test_preparation_warms_only_approved_references_for_authenticated_patient(mo
     db.commit.assert_not_called()
     app.dependency_overrides.pop(get_current_user)
     assert client.post("/api/coaching/prepare", json={"exercise_id": "sit_to_stand"}).status_code == 401
+
+
+@pytest.mark.parametrize("exercise_id", [["sit_to_stand"], {"id": "sit_to_stand"}])
+def test_preparation_rejects_non_string_exercise_id(exercise_id):
+    user = SimpleNamespace(id="patient", participant_id="own", role="patient")
+    app = main.create_app(Settings(database_url="unused", frontend_config=None), processor=Mock(spec=SessionProcessor))
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_db] = lambda: Mock()
+    response = TestClient(app).post("/api/coaching/prepare", json={"exercise_id": exercise_id})
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_request"

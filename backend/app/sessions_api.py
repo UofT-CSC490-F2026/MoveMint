@@ -228,7 +228,9 @@ async def prepare_coaching(request: Request, patient=Depends(require_patient), d
     if (error := body_size_error(request)) is not None:
         return error
     payload = read_payload(await read_upload(request))
-    if payload is None or payload.get("exercise_id") not in CAMERA_EXERCISES or payload.get("camera_view", "front") not in ("front", "side", "oblique"):
+    exercise_id = payload.get("exercise_id") if payload is not None else None
+    if (not isinstance(exercise_id, str) or exercise_id not in CAMERA_EXERCISES
+            or payload.get("camera_view", "front") not in ("front", "side", "oblique")):
         raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Choose a supported exercise and camera view.", "invalid_request")
     details = await run_in_threadpool(db.get, models.Patient, patient.id)
     if details is not None:
@@ -253,7 +255,8 @@ async def live_coaching(request: Request, patient=Depends(require_patient), db=D
     body = with_participant(await read_upload(request), patient.participant_id)
     payload = read_payload(body)
     recording_part(payload)
-    if payload is None or payload.get("exercise_id") not in CAMERA_EXERCISES:
+    exercise_id = payload.get("exercise_id") if payload is not None else None
+    if not isinstance(exercise_id, str) or exercise_id not in CAMERA_EXERCISES:
         raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, "Choose an exercise that supports camera coaching.", "invalid_request")
     from data_pipeline.adapters.frontend import validate_payload
     try:

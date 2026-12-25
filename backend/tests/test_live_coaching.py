@@ -74,6 +74,15 @@ def test_bad_payload_is_rejected_before_streaming(coaching_api):
     processor.preview.assert_not_called()
 
 
+@pytest.mark.parametrize("exercise_id", [["sit_to_stand"], {"id": "sit_to_stand"}])
+def test_non_string_exercise_id_is_rejected_as_invalid_request(coaching_api, exercise_id):
+    _, client, processor, _, _ = coaching_api
+    response = client.post("/api/coaching", json={**session_payload(), "exercise_id": exercise_id})
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_request"
+    processor.preview.assert_not_called()
+
+
 def test_delivered_cues_survive_the_result_schema():
     from backend.app.patient_api import LiveSummary
 
